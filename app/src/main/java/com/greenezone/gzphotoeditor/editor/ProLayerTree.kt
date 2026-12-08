@@ -48,6 +48,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
     val paintOrder: List<String>
     internal val groupMasks: List<ProGroupMask>
     internal val groupEffectStacks: List<ProEffectStack>
+    internal val groupEffectMasks: List<ProGroupMask>
     internal val hasPassThroughGroups: Boolean
     internal val hasHiddenGroups: Boolean
     private val editable: Set<String>
@@ -60,6 +61,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         val leaves = mutableListOf<String>()
         val masks = mutableListOf<ProGroupMask>()
         val stacks = mutableListOf<ProEffectStack>()
+        val filterMasks = mutableListOf<ProGroupMask>()
         var groups = 0
         var passThrough = false
         var hiddenGroup = false
@@ -93,9 +95,13 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                             require(stack.owner == ProEffectOwner(ProEffectScope.GROUP_OUTPUT, node.id))
                             require(stack.effects.isNotEmpty() && stack.effects.all { effect ->
                                 (effect.groupInsetBevel || effect.expandsGroupAlpha || effect.kind.supportsIsolatedGroupOutput()) &&
-                                    effect.maskId == null && effect.spatialSource == null
+                                    effect.spatialSource == null && effect.paintedMask == null &&
+                                    (effect.maskId == null || effect.groupMask?.let { mask ->
+                                        mask.id == effect.maskId && mask.groupId == node.id
+                                    } == true)
                             })
                             stacks += stack
+                            filterMasks += stack.effects.mapNotNull { it.groupMask }
                         }
                         if (node.compositing == ProGroupCompositing.PASS_THROUGH) {
                             passThrough = true
@@ -113,9 +119,12 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         val effectIds = stacks.flatMap { stack -> stack.effects.map { it.id } }
         require(effectIds.size <= ProMath.MAX_EFFECT_INSTANCES &&
             effectIds.size == effectIds.toSet().size && effectIds.none { it in seen })
-        require(masks.none { it.id in effectIds })
+        val allMasks = masks + filterMasks
+        require(allMasks.map { it.id }.toSet().size == allMasks.size &&
+            allMasks.none { it.id in seen || it.id in effectIds })
         groupMasks = Collections.unmodifiableList(masks)
         groupEffectStacks = Collections.unmodifiableList(stacks)
+        groupEffectMasks = Collections.unmodifiableList(filterMasks)
         hasPassThroughGroups = passThrough
         hasHiddenGroups = hiddenGroup
         editable = unlocked

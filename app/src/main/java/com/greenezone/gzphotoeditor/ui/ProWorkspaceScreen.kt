@@ -1160,6 +1160,7 @@ internal fun ProWorkspaceScreenContent(
     var insetBevelDraft by remember { mutableStateOf<ProInsetBevelDraft?>(null) }
     var insetBevelApply by remember { mutableStateOf<ProInsetBevelApply?>(null) }
     var insetBevelError by remember { mutableStateOf<String?>(null) }
+    var groupFilterEditor by remember { mutableStateOf<ProGroupFilterEditor?>(null) }
     val effectMaskInteraction = rememberProEffectMaskInteraction()
     var effectMaskEditor by effectMaskInteraction.editor
     var effectMaskRequest by effectMaskInteraction.request
@@ -1453,6 +1454,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun closeEffectMask() {
+        groupFilterEditor = null
         if (colorRangeRefinementReview?.target is ProColorRangeRefinementTarget.Filter) closeColorRangeRefinement()
         effectMaskEditor = null
         effectMaskRequest = null
@@ -2985,6 +2987,51 @@ internal fun ProWorkspaceScreenContent(
         applyGroupEdit(draft.owner) { it.groupMask(draft.owner.id, mask) }
     }
 
+    fun ownsGroupFilterEditor(editor: ProGroupFilterEditor): Boolean =
+        groupFilterEditor === editor && section == ProSection.PIXEL && ownsDocumentDeck() &&
+            activeGroupId == editor.groupId && selectedOrderedEffect == editor.effectId &&
+            editor.workId == saveTarget.workId && editor.sourceRevision == sourceRevision &&
+            !finishedOutput && !showFile && !showHelp && !showProjects && !showSave && !showExport &&
+            !showExportRecovery && !confirmDelete && pendingSavedDelete == null && pendingReplace == null &&
+            linkedOriginalsRequest == null && addPickerOwner == null && editor.mask(document) != null
+
+    fun openGroupFilterMask(group: ProLayerNode.Group, effectId: String) {
+        if (section != ProSection.PIXEL || groupEdit(group.id) == null) return
+        val effect = group.effectStack?.effects?.singleOrNull { it.id == effectId } ?: return
+        if (effect.isSpatial || !effect.kind.supportsIsolatedGroupOutput()) return
+        val existing = effect.groupMask
+        val mask = existing ?: ProGroupMask(java.util.UUID.randomUUID().toString(),
+            group.id, ProMath.intendedCanvasSize(document))
+        if (existing == null) {
+            val next = document.withGroupEffectMask(group.id, effect.id, null, mask) ?: return
+            if (!commit(next)) {
+                notice = "This project cannot store another effect mask."
+                return
+            }
+        }
+        selectedOrderedEffect = effect.id
+        groupFilterEditor = ProGroupFilterEditor(group.id, effect.id, mask.id, saveTarget.workId, sourceRevision)
+    }
+
+    fun startGroupFilterStroke(point: BrushPoint, input: ProBrushInput): Boolean {
+        val editor = groupFilterEditor ?: return false
+        return ownsGroupFilterEditor(editor) && editor.begin(document, point, input)
+    }
+
+    fun extendGroupFilterStroke(point: BrushPoint, input: ProBrushInput) {
+        val editor = groupFilterEditor ?: return
+        if (!ownsGroupFilterEditor(editor)) editor.cancelStroke()
+        else if (!editor.extend(document, point, input)) {
+            notice = "This stroke exceeds the mask brush limit. Try a shorter stroke."
+        }
+    }
+
+    fun finishGroupFilterStroke(cancel: Boolean) {
+        val editor = groupFilterEditor ?: return
+        val next = editor.finish(document, cancel || !ownsGroupFilterEditor(editor)) ?: return
+        if (!commit(next)) notice = "This project cannot store another effect mask edit."
+    }
+
     fun toggleGrouping(target: ProHierarchyTarget) {
         val before = grouping ?: return
         val tree = before.editable.layerTree ?: return
@@ -3233,7 +3280,7 @@ internal fun ProWorkspaceScreenContent(
             groupMaskCopy.request != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || cloneDonorReview != null || fillReview != null ||
-            effectMaskStroke != null ||
+            effectMaskStroke != null || groupFilterEditor?.drawing == true ||
             maskCorrectionReview != null || colorRangeRefinementReview != null ||
             insetBevelOpening != null || insetBevelDraft != null || localTone.drawing ||
             liquifyState.liquifyStroke != null || liquifyState.liquifyApplying != null || liquifyState.liquifyAreaCapture != null ||
@@ -3252,6 +3299,7 @@ internal fun ProWorkspaceScreenContent(
         cubicGesture = null
         cloneGesture = null
         cloneCapture = null
+        groupFilterEditor?.cancelStroke()
         effectMaskStroke = null
         liquifyState.liquifyStroke = null
         liquifyState.liquifyAreaCapture = null
@@ -4503,7 +4551,7 @@ internal fun ProWorkspaceScreenContent(
             colorRangeNameEdit != null -> colorRangeNameEdit = null
             insetBevelOpening != null || insetBevelDraft != null -> closeInsetBevel()
             colorRangeRefinementReview?.target is ProColorRangeRefinementTarget.Filter -> closeColorRangeRefinement()
-            effectMaskEditor != null || effectMaskRequest != null -> closeEffectMask()
+            effectMaskEditor != null || effectMaskRequest != null || groupFilterEditor != null -> closeEffectMask()
             maskCorrectionReview != null -> closeMaskCorrectionReview()
             colorRangeRefinementReview != null -> closeColorRangeRefinement()
             fillReview != null -> if (fillReview?.operation != null) clearFillSelection() else closeFillReview()
@@ -6017,6 +6065,8 @@ internal fun ProWorkspaceScreenContent(
     val visibleGroupEdit = groupOpacityEdit?.takeIf { ownsGroupEdit(it.first) }
     val visibleGroupDensity = groupDensityEdit?.takeIf { ownsGroupEdit(it.first) }
     val visibleGroupStroke = groupMaskStroke?.takeIf { ownsGroupEdit(it.owner) }
+    val shownGroupFilter = groupFilterEditor?.takeIf { ownsGroupFilterEditor(it) }
+    val visibleGroupFilter = shownGroupFilter?.preview(document)
     val subjectSourceLayer = active?.takeIf {
         section == ProSection.SUBJECT && !liquifyState.showLiquify && it.liquify == null &&
             !it.hasPhotoPerspective && !it.hasFrozenPaintedPerspective && it.kind == ProLayerKind.IMAGE &&
@@ -6999,7 +7049,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
     val renderDocument = remember(document, ordinaryLayerEdit, visibleGroupEdit, visibleGroupDensity,
-        visibleGroupStroke, visibleSubjectFrame, subjectRenderLayer, shownColorRangeFrame, sampledLayer) {
+        visibleGroupStroke, visibleGroupFilter, visibleSubjectFrame, subjectRenderLayer, shownColorRangeFrame, sampledLayer) {
         val tree = when {
             visibleGroupEdit != null -> {
                 val (target, opacity) = visibleGroupEdit
@@ -7016,6 +7066,7 @@ internal fun ProWorkspaceScreenContent(
             else -> null
         }
         when {
+            visibleGroupFilter != null -> visibleGroupFilter
             tree != null -> document.withLayerTree(tree)
             visibleSubjectFrame != null && subjectRenderLayer != null ->
                 withEditedLayer(visibleSubjectFrame.owner, subjectRenderLayer)
@@ -7101,6 +7152,16 @@ internal fun ProWorkspaceScreenContent(
             latestDocument.layerTree?.node(inspectedGroup.id) === inspectedGroup) {
             notice = "There is not enough memory to inspect this group mask."
             groupMaskView = ProEditableMaskView.COMPOSITE
+        }
+    }
+    val groupFilterView = shownGroupFilter?.view ?: ProEditableMaskView.COMPOSITE
+    val inspectedGroupFilterMask = shownGroupFilter?.mask(renderDocument)
+    val groupFilterInspection = rememberProGroupMaskInspection(inspectedGroupFilterMask,
+        groupFilterView, artboardSize) {
+        if (shownGroupFilter != null && ownsGroupFilterEditor(shownGroupFilter) &&
+            shownGroupFilter.view == groupFilterView) {
+            shownGroupFilter.view = ProEditableMaskView.COMPOSITE
+            notice = "There is not enough memory to inspect this effect mask."
         }
     }
     val selectionForRefinement = compoundSelection?.takeIf {
@@ -7596,7 +7657,8 @@ internal fun ProWorkspaceScreenContent(
                 }?.bitmap
                 val (canvasW, canvasH) = artboardSize
                 val canEditTarget = if (activeGroup == null) canEditLayer(selected)
-                    else section == ProSection.MASK && document.layerTree?.canEdit(activeGroup.id) == true
+                    else (section == ProSection.MASK || section == ProSection.PIXEL && shownGroupFilter != null) &&
+                        document.layerTree?.canEdit(activeGroup.id) == true
                 val canEdit = available && grouping == null && !showingFinishedOutput &&
                     composedCubicBoolean == null &&
                     (section == ProSection.LAYERS || canEditTarget || ProMath.sizedBlankCanvas(document)) &&
@@ -7653,6 +7715,10 @@ internal fun ProWorkspaceScreenContent(
                             }
                         },
                         dragStart = start@{ point, input ->
+                            if (section == ProSection.PIXEL && shownGroupFilter != null) {
+                                startGroupFilterStroke(point, input)
+                                return@start
+                            }
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                 beginEffectMaskStroke(active, point, canvasW, canvasH, input)
                                 return@start
@@ -7709,6 +7775,10 @@ internal fun ProWorkspaceScreenContent(
                             }
                         },
                         drag = drag@{ start, point, input ->
+                            if (section == ProSection.PIXEL && shownGroupFilter != null) {
+                                extendGroupFilterStroke(point, input)
+                                return@drag
+                            }
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                 extendEffectMaskStroke(point, input)
                                 return@drag
@@ -7763,6 +7833,10 @@ internal fun ProWorkspaceScreenContent(
                             }
                         },
                         dragEnd = end@{ cancel ->
+                            if (section == ProSection.PIXEL && shownGroupFilter != null) {
+                                finishGroupFilterStroke(cancel)
+                                return@end
+                            }
                             if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                 finishEffectMaskStroke(cancel)
                                 return@end
@@ -7823,6 +7897,9 @@ internal fun ProWorkspaceScreenContent(
                                 createBrushDraft(point, input)?.let { draft ->
                                     changeLayer { it.withBrushStroke(draft.stroke, draft.dynamics) }
                                 }
+                                true
+                            } else if (section == ProSection.PIXEL && shownGroupFilter != null) {
+                                if (startGroupFilterStroke(point, input)) finishGroupFilterStroke(cancel = false)
                                 true
                             } else if (section == ProSection.PIXEL && effectMaskEditor != null) {
                                 if (beginEffectMaskStroke(active, point, canvasW, canvasH, input)) {
@@ -7885,11 +7962,12 @@ internal fun ProWorkspaceScreenContent(
                         renderedRetexture?.owner ?: composingLiquifyAreaCapture?.owner ?: liquifyState.liquifyBinding ?: liquifyState.liquifyOpening
                     } else if (showMoveGuides) {
                         Triple(ownerId, saveTarget.workId, Triple(contentRevision, selected, active))
-                    } else effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
+                    } else shownGroupFilter ?: effectMaskEditor ?: cubicGestureOwner ?: maskGestureOwner ?:
                         selectionGestureOwner ?: visibleSubjectFrame,
                     cubicEditing = composedCubicEditing,
                     captureStylusTilt = brushDynamicsEnabled && brushStylusTilt,
-                    filterMaskPressure = section == ProSection.PIXEL && effectMaskEditor != null && effectMaskBrush.penPressure,
+                    filterMaskPressure = section == ProSection.PIXEL &&
+                        (shownGroupFilter?.brush?.penPressure == true || effectMaskEditor != null && effectMaskBrush.penPressure),
                     moveGuides = showMoveGuides,
                     guideArtboard = ProGuideArtboard(saveTarget.workId, nativeArtboardSize),
                     rulerSize = nativeArtboardSize.takeIf {
@@ -7907,7 +7985,7 @@ internal fun ProWorkspaceScreenContent(
                     liquifyProtection = liquifyState.liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
-                    compoundCoverage = effectMaskInspection ?: groupMaskInspection ?: linkedMaskInspection
+                    compoundCoverage = groupFilterInspection ?: effectMaskInspection ?: groupMaskInspection ?: linkedMaskInspection
                         ?: coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                     subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                         subjectGuidance?.hints.orEmpty().map {
@@ -7922,7 +8000,7 @@ internal fun ProWorkspaceScreenContent(
             if (chrome) {
                 if (hasWork && expanded) {
                     key(section, showLayerProperties, showAdd, showSavedSelections, showSavedColorRanges, showRefinement) {
-                        ProActiveToolDeck(panelHeight, effectMaskEditor) {
+                        ProActiveToolDeck(panelHeight, shownGroupFilter ?: effectMaskEditor) {
                             if (section == ProSection.LAYERS) ProToolDeckContent {
                                 if (showAdd) {
                                     Text("Add a layer", color = EditorWhite,
@@ -8416,6 +8494,14 @@ internal fun ProWorkspaceScreenContent(
                                     }
 
                                     ProToolDeckContent {
+                                        val maskEditor = shownGroupFilter?.takeIf { it.groupId == group.id }
+                                        if (maskEditor != null) {
+                                            ProGroupFilterPanel(document, group, maskEditor,
+                                                available && unavailable == null, groupFilterInspection != null,
+                                                owns = { ownsGroupEffects(target) && ownsGroupFilterEditor(maskEditor) },
+                                                commit = { commit(it) }, close = { closeEffectMask() },
+                                                failed = { notice = "This project cannot store another effect mask edit." })
+                                        } else {
                                         TextButton(enabled = available && unavailable == null,
                                             onClick = { if (ownsGroupEffects(target)) openEffectActions(setOf(group.id), group = group) },
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-actions-open")) {
@@ -8441,6 +8527,11 @@ internal fun ProWorkspaceScreenContent(
                                             onAddGroupOuterStroke = if (ProRaster.supportsGroupStroke(nativeArtboardSize)) {
                                                 { request -> addGroupEffect(request, ProPixelEffect.NONE, stroke = true) }
                                             } else null,
+                                            onGroupMask = { request ->
+                                                if (selectedGroupEffect() == request.effectId && ownsGroupEffects(request.layer)) {
+                                                    openGroupFilterMask(group, request.effectId)
+                                                }
+                                            },
                                             onSelect = { request ->
                                                 if (ownsGroupEffects(request.layer) && effects.any { it.id == request.effectId }) {
                                                     selectedOrderedEffect = request.effectId
@@ -8473,6 +8564,7 @@ internal fun ProWorkspaceScreenContent(
                                                 }
                                             }
                                         )
+                                        }
                                     }
                                 } else Text("Choose or add a layer in Layers.", color = EditorMuted,
                                     modifier = Modifier.padding(horizontal = 12.dp))
@@ -10428,7 +10520,7 @@ private fun ProLayerTopologyActions(
 
 @Composable
 private fun ProActiveToolDeck(
-    panelHeight: Dp, scrollOwner: ProEffectMaskEditor?, content: @Composable ColumnScope.() -> Unit
+    panelHeight: Dp, scrollOwner: Any?, content: @Composable ColumnScope.() -> Unit
 ) {
     // Replacing the effect stack with a selected mask must start that deck at its own top.
     val scrollState = key(scrollOwner) { rememberScrollState() }

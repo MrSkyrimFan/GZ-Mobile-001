@@ -378,7 +378,8 @@ object ProMath {
 
     internal fun paintedPointCount(document: ProDocument): Int {
         val layerMasks = document.layers.mapNotNull { it.paintedMask?.coverage }
-        val groupMasks = document.layerTree?.groupMasks.orEmpty().map { it.coverage }
+        val groupMasks = (document.layerTree?.groupMasks.orEmpty() +
+            document.layerTree?.groupEffectMasks.orEmpty()).map { it.coverage }
         val effectMasks = document.layers.flatMap { layer ->
             layer.effectStack?.effects.orEmpty().mapNotNull { it.paintedMask?.coverage }
         }
@@ -397,14 +398,15 @@ object ProMath {
             }
             layerMask + effectMasks
         }
-        val groupDabs = document.layerTree?.groupMasks.orEmpty().sumOf { mask ->
+        val groupDabs = (document.layerTree?.groupMasks.orEmpty() +
+            document.layerTree?.groupEffectMasks.orEmpty()).sumOf { mask ->
             mask.coverage.strokes.sumOf { it.reservedDabs(mask.artboard) }
         }
         return photoDabs + groupDabs
     }
 
     private fun validMaskBudgets(document: ProDocument): Boolean {
-        val groups = document.layerTree?.groupMasks.orEmpty()
+        val groups = document.layerTree?.groupMasks.orEmpty() + document.layerTree?.groupEffectMasks.orEmpty()
         val effectMaskIds = document.layers.flatMap { layer ->
             layer.effectStack?.effects.orEmpty().mapNotNull { it.paintedMask?.id }
         }
@@ -453,6 +455,8 @@ object ProMath {
                 }
             }
         }
+        val groupMasks = document.layerTree?.groupEffectMasks.orEmpty()
+        if (groupMasks.any { it.artboard != intendedCanvasSize(document) || !masks.add(it.id) }) return false
         var hasSoftShadow = false
         for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
             if (stack.effects.any { it.groupOuterStroke != null } &&

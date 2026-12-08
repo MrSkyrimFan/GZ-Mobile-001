@@ -36,7 +36,9 @@ data class ProEffectInstance(
     val groupShadow: Boolean = false,
     val groupOuterStroke: ProGroupStrokeColor? = null,
     val groupShadowSoftness: Int = 0,
-    val groupShadowColor: ProGroupStrokeColor = ProGroupStrokeColor.BLACK
+    val groupShadowColor: ProGroupStrokeColor = ProGroupStrokeColor.BLACK,
+    /** Coverage of this effect, independent from the Group composition mask. */
+    val groupMask: ProGroupMask? = null
 ) {
     init {
         require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == isSpatial))
@@ -53,6 +55,8 @@ data class ProEffectInstance(
         require(brightnessRange == null || acceptsBrightnessRange)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
+        require(groupMask == null || (paintedMask == null && !isSpatial &&
+            kind.supportsIsolatedGroupOutput() && groupMask.id == maskId && groupMask.isFixedEffectMask()))
         paintedMask?.refinedRange?.let { range ->
             require(acceptsRefinedMaskRange && (!isSpatial || range.fixedAttachment == null))
         }
@@ -153,6 +157,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
         if (expectedOwner == owner && effects.none { it.expandsGroupAlpha }) ProEffectStackSampler(this) else null
 
     private fun supportsOwner(effect: ProEffectInstance): Boolean = when {
+        effect.groupMask != null -> owner.scope == ProEffectScope.GROUP_OUTPUT && effect.groupMask.groupId == owner.id
         effect.groupInsetBevel || effect.expandsGroupAlpha -> owner.scope == ProEffectScope.GROUP_OUTPUT
         effect.spatialSource != null -> owner.scope == ProEffectScope.LAYER_CONTENT
         else -> true
