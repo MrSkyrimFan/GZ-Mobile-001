@@ -197,7 +197,7 @@ class ProGroupCacheParityTest {
     private fun source(context: Context, owned: MutableList<Uri>, color: Int): Uri {
         val resolver = context.contentResolver
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-group-cache-" + UUID.randomUUID() + ".png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-cache-" + UUID.randomUUID().toString().take(8) + ".png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }))
