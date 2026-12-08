@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "status": "OWNER_HALTED_UNFINISHED",
+  "repository": "MrSkyrimFan/GZ-Mobile-001",
+  "checkpoint_date": "2026-12-08",
+  "user_timezone": "America/Denver",
+  "observed_main_at_utc": "2026-12-08T11:56:15Z",
+  "coordination_issue": 251,
+  "owner_halt_comment": 7516173529,
+  "work_folder": "docs/pro-work/halt-1208",
+  "handoff_branch": "gpt/pro-halt-1208",
+  "last_verified_main": {
+    "commit": "bcdb179355fac3d54f3b49e6b129cbe02634e117",
+    "tree": "82b0edde9c7fabe155275fcf50a97dc5b913dc36",
+    "parents": [
+      "103cfd0599cdb8813080ea9a3c2f2e2d462988c5",
+      "fa87904b0860b7c1847aacb7d651dd791d745422"
+    ],
+    "merged_pr": 280
+  },
+  "ownership": {
+    "gpt": [
+      "Pro",
+      "GIF",
+      "workspace-private feature branches and scoped checks"
+    ],
+    "codex": [
+      "Regular",
+      "Collage",
+      "shared paths",
+      "canonical docs and CI",
+      "integration and merge queue"
+    ],
+    "shared_path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+    "sole_integrator": "Codex"
+  },
+  "halt_rules": [
+    "No feature edits, tests, dispatches, merges, delivery or continued monitoring after this checkpoint.",
+    "Codex is already halted according to Lance.",
+    "Existing ACTIVE/combine requests are suspended by owner halt comment 7516173529.",
+    "This is an unfinished checkpoint, not lane completion or product acceptance.",
+    "Codex intake must return a copyable continue prompt for GPT-6 Pro; Lance controls when to relay it.",
+    "Do not infer shared-file handoff or permission to resume either lane."
+  ],
+  "p11": {
+    "status": "SOURCE_REVIEWED_NOT_RUN_NOT_COMBINED",
+    "branch": "gpt/pro-psd-pass-alpha",
+    "commit": "dc11fa58a4683d153ec60d20542e40411db177b7",
+    "tree": "0ded2ff0dd4a5cbb755b5c796a6b9e2a25f9db7c",
+    "parent": "b96819dff3d6ac3bdd52eb36366406e1323595e1",
+    "original_base": "505a1c932cf2f9106f6f61b38f381f0b4370b80c",
+    "preserved_chain": [
+      "505a1c932cf2f9106f6f61b38f381f0b4370b80c",
+      "b0e04db9c4b82e8b25d269ebf8b1c484f7fa2e86",
+      "b96819dff3d6ac3bdd52eb36366406e1323595e1",
+      "dc11fa58a4683d153ec60d20542e40411db177b7"
+    ],
+    "owned_blobs": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdModel.kt": "ba852e2e078768600ade09653572d966c218bf22",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCodec.kt": "e94a8a6428609e5a9fd54feccf8119cc3278ff32",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "71a422bac185bfa279a1131346536a4b22eb0a76",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdRouteTest.kt": "4225428e08cd8f8d52a8f7b9e7672e2ff418487c",
+      "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProPsdPassOpacityTest.kt": "482c625052ccd45303b4b1422862dbb6883f07d1"
+    },
+    "shared_adapter_blob": "57771506da7690df300c86fec0bd4970f0f807e1",
+    "shared_adapter_owner": "Codex",
+    "shared_adapter_offer_comment": 7514950135,
+    "final_combine_request_comment": 7515985980,
+    "shared_adapter_in_owned_branch": false,
+    "source_combination_received": false,
+    "feature_pr_created": false,
+    "scoped_run_dispatched": false,
+    "workflow_draft_blob": "ee77e717b5739a052f23aee9421714d442b1bf98",
+    "workflow_before_pipefail_blob": "c09795c72b09f6cecf3784aeb1a7af32309bbcd9",
+    "workflow_saved_as": "PSD_CHECK.yml.txt",
+    "workflow_unbound_placeholders": [
+      "__P11_APP_COMMIT__",
+      "__P11_APP_TREE__"
+    ],
+    "proposed_check_branch_not_created": "gpt/check-psd-pass-alpha",
+    "template_check_commit": "f33990e8069c55fb5ed2c91a84d5995a3ab92ed6",
+    "checker_blob": "7eb67ac134c8d9d8cb01ff8bc79b59073ef51984",
+    "checker_sha256": "bd2a25b20e64c7427a2c241e03cbc8e88fa57d9b1a698d64847d4404b48f7a60",
+    "checker_utf8_bytes": 22699,
+    "checker_saved_as": "psd-oracle.py",
+    "reader": {
+      "package": "psd-tools[composite]==1.27.0",
+      "upstream_commit": "1135d3d878aea5f409ff3caa869d5d93c90ee466",
+      "license": "MIT",
+      "license_blob": "0ddde68b9eaf78a88f1b990f5bc2fa2aff67c67f",
+      "setup_python_action": "ece7cb06caefa5fff74198d8649806c4678c61a1",
+      "python_version": "3.13",
+      "installed_or_executed": false,
+      "app_dependency_added": false,
+      "primary_source_blobs": {
+        "psd_tools.composite.composite": "db2b4f3d0cc9542341a795a5cc5fe77c402f0737",
+        "psd_tools.api.psd_image": "bf52fe5606dd88993dda5c08e238f2ba913d73e3",
+        "psd_tools.api.layers": "d417502b846fd0cf8736107c21d17ca45036d4f1",
+        "psd_tools.api.pil_io": "878e84400143b6bef264b46618483d190f2684df",
+        "psd_tools.psd.tagged_blocks": "1e4c063b5ce398db50c130bb45384c7927cae344",
+        "psd_tools.psd.image_resources": "1df3d7870efab962a7f4fe32cf74211853e15fda"
+      }
+    },
+    "exact_android_selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#independentPsdSectionsKeepNestedFoldersAndRejectUnsupportedGroupSemantics",
+      "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#actualPsdPassThroughReadsBackdropAndSurvivesNamedReopen",
+      "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#actualFractionalPsdPassThroughOpacityKeepsBackdropAndNamedWork",
+      "com.greenezone.gzphotoeditor.AndroidProOraInteropTest#automaticOraIsolationResolvesBeforeApplyingGroupOpacity",
+      "com.greenezone.gzphotoeditor.AndroidProOraInteropTest#partialPassThroughAndAdjustmentRejectWithTheirExactUnsupportedRecord"
+    ],
+    "frozen_runner_blobs": {
+      ".github/scripts/android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
+      ".github/scripts/android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      ".github/scripts/android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+      ".github/scripts/android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      ".github/scripts/android-shard-runner.sh": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      ".github/scripts/android-test-with-receipts.sh": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    "jvm_methods": [
+      "fractionalPassOpacityRoundTripsExactFolderAndLayerRecords",
+      "maskedPassFoldersAndNonNormalOrProtectedRecordsStillRefuse",
+      "independentOverlapOracleAttenuatesTheGroupOnceInPremultipliedSpace",
+      "fractionalPassAncestorsReserveClippingScratchAtExactBoundary"
+    ],
+    "external_corpus": {
+      "environment": "GZ_PSD_ORACLE_DIR",
+      "output_requires_explicit_absolute_directory": true,
+      "files_generated_yet": false,
+      "expected_files": 18,
+      "group_opacity_bytes": [
+        0,
+        1,
+        127,
+        128,
+        254,
+        255
+      ],
+      "backdrop_alpha_bytes": [
+        0,
+        128,
+        255
+      ],
+      "float_atol": 0.000001,
+      "float_rtol": 0,
+      "pil_truncate_max_abs_error": 1,
+      "merged_preview": "deliberately wrong opaque magenta"
+    },
+    "pre_dispatch_corrections": [
+      "Structural clipping scratch now counts isolated and fractional Pass Through ancestors; exact32MiB/40MiB JVM witness.",
+      "New pip|tee installer step now explicitly uses shell:bash so pipefail preserves installation failure."
+    ],
+    "shared_adapter_snapshot": "ProOraInterop.shared.kt.txt"
+  },
+  "p04": {
+    "status": "UNFINISHED_UNREVIEWED_UNCOMPILED_UNTESTED_WIP",
+    "branch": "gpt/pro-size-freehand",
+    "commit": "1a26563827c170ef10613121ef0802eda8983a95",
+    "tree": "09aef77f56796aaac56aaa28711f17f2177ca7a7",
+    "sole_parent": "bcdb179355fac3d54f3b49e6b129cbe02634e117",
+    "exact_pre_halt_drafts_preserved_without_fixes": true,
+    "owned_blobs": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt": "6c06a1fb6d7fc21d88acc579196a91015e08b421",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt": "b27c7e5a38283d7c6628df89a38534992a81f82f"
+    },
+    "changes": {
+      "ProImageSize.kt": "+5/-1",
+      "AndroidProAdvancedTransformTest.kt": "+97/-1"
+    },
+    "reservation_comment": 7516022460,
+    "new_android_selector": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandAndKeepsItsConcaveMask",
+    "proposed_controls": [
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAProjectedRectangleAndRetainsItsEditableMask",
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedProjectedEllipseAndEditableVector"
+    ],
+    "known_unfixed_issues": [
+      "Rectangle Feather refusal fixture inherits the Lasso default width/height .6; rectangle extends outside admitted photo aperture and its validity assertion must be corrected.",
+      "Root-only admission also admits inverted hard Lasso; independent Conceal enlargement/pixel witness was requested but not implemented."
+    ],
+    "feature_pr_created": false,
+    "check_branch_created": false,
+    "scoped_run_dispatched": false
+  },
+  "recent_merged_work": [
+    {
+      "pr": 277,
+      "scope": "P04 painted perspective Image Size",
+      "merge": "3cd95e22eda9904b35118423124aa972f8e5570b",
+      "tree": "76083c46d054c9c7c2e93f41ce44d0ba89450536",
+      "scoped_runs": [
+        48036937664
+      ],
+      "standard_run": 48039291789
+    },
+    {
+      "pr": 278,
+      "scope": "P10 Group Inset Bevel masks/native139",
+      "merge": "505a1c932cf2f9106f6f61b38f381f0b4370b80c",
+      "tree": "29fc813f3c4e58af5b2493b52f4ae4e4c443cecd",
+      "scoped_runs": [
+        48037468362,
+        48039914140
+      ],
+      "standard_run": 48042230756
+    },
+    {
+      "pr": 280,
+      "scope": "P09 point-filtered donor Groups",
+      "merge": "bcdb179355fac3d54f3b49e6b129cbe02634e117",
+      "tree": "82b0edde9c7fabe155275fcf50a97dc5b913dc36",
+      "scoped_runs": [
+        48037653048,
+        48040716993,
+        48045267525
+      ],
+      "standard_run": 48046405303
+    }
+  ],
+  "holds": [
+    "Integrated APK remains held.",
+    "No new native version is reserved or introduced by P11 or the P04 WIP.",
+    "Native139 Group bevel masks and independent Saved Actions library13 remain credited.",
+    "Full integrated qualification, exact-merge gates, physical B2/F03/provider/RV5, representative capacity, owner acceptance and workspace locks remain open.",
+    "Video, final onboarding, website and publication gates remain unchanged."
+  ]
+}
