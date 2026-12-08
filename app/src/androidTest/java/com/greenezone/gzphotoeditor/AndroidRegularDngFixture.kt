@@ -39,6 +39,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.ui.LocalPhotoPackageFontVerifier
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
@@ -589,7 +590,7 @@ internal class RegularDngWorkspace private constructor(
         withEditor(compose, verifyPhotoPackageFont = null, test = test)
 
     fun withEditor(
-        compose: ComposeTestRule, verifyPhotoPackageFont: ((Boolean, Boolean) -> Unit)?,
+        compose: ComposeTestRule, verifyPhotoPackageFont: ((TextFont, Boolean, Boolean) -> Unit)?,
         test: (RegularDngEditor) -> Unit
     ) {
         val pickers = RegularDngPickers()
@@ -700,7 +701,7 @@ internal class RegularDngWorkspace private constructor(
 
     private fun mountEditor(
         activity: MainActivity, pickers: RegularDngPickers,
-        verifyPhotoPackageFont: ((Boolean, Boolean) -> Unit)? = null
+        verifyPhotoPackageFont: ((TextFont, Boolean, Boolean) -> Unit)? = null
     ) {
         activity.setContent {
             val fontVerifier = verifyPhotoPackageFont ?: LocalPhotoPackageFontVerifier.current

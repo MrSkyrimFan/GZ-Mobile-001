@@ -108,10 +108,10 @@ object EditDocumentCodec {
         require(stickers.size <= StickerOverlay.LIMIT && stickers.map(StickerOverlay::id).distinct().size == stickers.size)
         val styledText = document.creative.text.filter {
             it.arc != null || it.paragraph != null || it.backdrop != null ||
-                it.font == TextFont.NOTO_NASKH_ARABIC_2_021
+                it.font.bundled
         }
         val hasBackdrop = styledText.any { it.backdrop != null }
-        val hasBundledFont = styledText.any { it.font == TextFont.NOTO_NASKH_ARABIC_2_021 }
+        val hasBundledFont = styledText.any { it.font.bundled }
         val hasParagraph = styledText.any { it.paragraph != null }
         val hasJustifiedText = styledText.any { it.paragraph?.justified == true }
         val hasVerticalAlignment = styledText.any {
@@ -137,7 +137,7 @@ object EditDocumentCodec {
                     styledText.all { it.content.take(500).isNotBlank() } &&
                     document.creative.text.drop(CreativeRaster.MAX_TEXT).none {
                         it.arc != null || it.paragraph != null || it.backdrop != null ||
-                            it.font == TextFont.NOTO_NASKH_ARABIC_2_021
+                            it.font.bundled
                     }) { "Invalid creative layer recipe." }
                 when {
                     hasVerticalAlignment -> TEXT_VERTICAL_ALIGNMENT_VERSION
@@ -522,7 +522,8 @@ object EditDocumentCodec {
         val fontKeys = fields.keys.filter {
             it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_FONT_SUFFIX)
         }.toSet()
-        val bundledFontCount = fontKeys.count { fields[it] == TextFont.NOTO_NASKH_ARABIC_2_021.name }
+        val bundledFontNames = TextFont.entries.filter { it.bundled }.mapTo(hashSetOf()) { it.name }
+        val bundledFontCount = fontKeys.count { fields[it]?.let(bundledFontNames::contains) == true }
         if ((bundledFontVersion && bundledFontCount == 0) ||
             (!exactFonts && bundledFontCount > 0)) return null
         if ((justificationVersion || exactFonts) &&
@@ -801,13 +802,13 @@ object EditDocumentCodec {
             }
             val backdrop = fields[pre + "backdrop"]?.let { TextBackdrop.read(it) ?: return null }
             val font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] }
+            if (exactFonts && font == null) return null
             if (title.isBlank()) {
                 if (arc != null || paragraph != null || backdrop != null ||
-                    font == TextFont.NOTO_NASKH_ARABIC_2_021) return null
+                    font?.bundled == true) return null
                 continue
             }
-            if (exactFonts && font == null) return null
-            if (font == TextFont.NOTO_NASKH_ARABIC_2_021) loadedBundledFonts++
+            if (font?.bundled == true) loadedBundledFonts++
             if (backdrop != null) loadedBackdrops++
             if (arc != null) loadedArcs++
             if (paragraph != null) loadedParagraphs++

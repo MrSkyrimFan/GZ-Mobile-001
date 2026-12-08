@@ -267,7 +267,9 @@ class AndroidLinkedCollageWorkflowTest {
                     CollagePhoto(red.toString(), EditDocument(flipVertical = true,
                         creative = CreativeDocument(text = listOf(TextOverlay("سلام", y = .75f, size = .05f,
                             font = TextFont.NOTO_NASKH_ARABIC_2_021)))), id = "package-b"),
-                    CollagePhoto(blue.toString(), id = "package-c")),
+                    CollagePhoto(blue.toString(), EditDocument(
+                        creative = CreativeDocument(text = listOf(TextOverlay("ईँ क्षि", y = .75f, size = .05f,
+                            font = TextFont.NOTO_SANS_DEVANAGARI_2_007)))), id = "package-c")),
                 layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = .03f,
                     cellMode = CollageCellMode.FIT)
             )
@@ -319,14 +321,14 @@ class AndroidLinkedCollageWorkflowTest {
             assertEquals(beforeBatches, batches())
 
             val restored = Picker()
-            val fontUnavailable = mutableStateOf(false)
+            val fontUnavailable = mutableStateOf<TextFont?>(null)
             current = CollageDocument()
             rule.activityRule.scenario.recreate()
             rule.activityRule.scenario.onActivity { activity ->
                 activity.setContent {
-                    CompositionLocalProvider(LocalPhotoPackageFontVerifier provides { bold, italic ->
-                        if (fontUnavailable.value) throw IOException("Injected unavailable bundled font")
-                        RegularBundledTypeface.verifyNotoNaskhArabic(bold, italic)
+                    CompositionLocalProvider(LocalPhotoPackageFontVerifier provides { font, bold, italic ->
+                        if (fontUnavailable.value == font) throw IOException("Injected unavailable bundled font")
+                        RegularBundledTypeface.verify(font, bold, italic)
                     }) { mount(CollageDocument(), restored) }
                 }
             }
@@ -341,20 +343,27 @@ class AndroidLinkedCollageWorkflowTest {
             waitFor("A collage original does not match the recipe.")
             assertTrue(current.photos.isEmpty())
             assertEquals(beforeBatches, batches())
-            rule.runOnIdle { fontUnavailable.value = true }
+            rule.runOnIdle { fontUnavailable.value = TextFont.NOTO_NASKH_ARABIC_2_021 }
             openPackage(archive, 2)
             waitFor("Noto Naskh Arabic 2.021 could not be verified. " +
                 "Use an app installation with the verified bundled font. Your current edits are unchanged.")
             assertTrue(current.photos.isEmpty())
             assertEquals(beforeBatches, batches())
             assertArrayEquals(encoded, read(archive))
-            rule.runOnIdle { fontUnavailable.value = false }
+            rule.runOnIdle { fontUnavailable.value = TextFont.NOTO_SANS_DEVANAGARI_2_007 }
+            openPackage(archive, 3)
+            waitFor("Noto Sans Devanagari 2.007 could not be verified. " +
+                "Use an app installation with the verified bundled font. Your current edits are unchanged.")
+            assertTrue(current.photos.isEmpty())
+            assertEquals(beforeBatches, batches())
+            assertArrayEquals(encoded, read(archive))
+            rule.runOnIdle { fontUnavailable.value = null }
             for (uri in listOf(red, blue)) {
                 assertEquals(1, resolver.delete(uri, null, null))
                 media.remove(uri)
             }
 
-            openPackage(archive, 3)
+            openPackage(archive, 4)
             waitFor("Collage package opened")
             val adopted = current
             assertEquals(original.layout, adopted.layout)
