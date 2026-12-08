@@ -80,7 +80,7 @@ internal object PrecisionTiff16Reader {
             }
             val storedX = orientation.firstX(y) + x * orientation.stepX
             val storedY = orientation.firstY(y) + x * orientation.stepY
-            return input.u16(pixelOffset(storedX, storedY) + channel * 2)
+            return storedSample(blockIndex(storedX, storedY), offsetInBlock(storedX, storedY), channel)
         }
 
         /** Emits a complete row in the embedded linear working gamut, preserving straight alpha. */
@@ -92,19 +92,23 @@ internal object PrecisionTiff16Reader {
             val row = FloatArray(samplesPerRow)
             val firstX = orientation.firstX(y)
             val firstY = orientation.firstY(y)
-            val firstOffset = pixelOffset(firstX, firstY)
-            val byteStep = orientation.stepX * channels * 2
+            val firstBlock = blockIndex(firstX, firstY)
+            val firstOffset = offsetInBlock(firstX, firstY)
+            val byteStep = orientation.stepX * blocks.pixelBytes
+            val contiguous = orientation.stepY == 0 && blocks.across == 1
             for (x in 0 until info.width) {
                 if (x % 64 == 0) cancelCheck()
                 val outputOffset = x * channels
-                val sourceOffset = if (orientation.stepY == 0 && blocks.across == 1) firstOffset + x * byteStep
-                    else pixelOffset(firstX + x * orientation.stepX, firstY + x * orientation.stepY)
-                val alpha = if (info.hasAlpha) input.u16(sourceOffset + 6) else MAX_SAMPLE
+                val storedX = firstX + x * orientation.stepX
+                val storedY = firstY + x * orientation.stepY
+                val block = if (contiguous) firstBlock else blockIndex(storedX, storedY)
+                val offset = if (contiguous) firstOffset + x * byteStep else offsetInBlock(storedX, storedY)
+                val alpha = if (info.hasAlpha) storedSample(block, offset, 3) else MAX_SAMPLE
                 // TIFF associated alpha multiplies encoded color components before storage.
                 val denominator = if (associatedAlpha) alpha else MAX_SAMPLE
                 for (channel in 0..2) {
                     val encoded = if (denominator == 0) 0.0
-                        else input.u16(sourceOffset + channel * 2) / denominator.toDouble()
+                        else storedSample(block, offset, channel) / denominator.toDouble()
                     val linear = if (encoded <= .04045) encoded / 12.92
                         else ((encoded + .055) / 1.055).pow(2.4)
                     row[outputOffset + channel] = linear.toFloat()
@@ -117,11 +121,15 @@ internal object PrecisionTiff16Reader {
             row.copyInto(destination)
         }
 
-        private fun pixelOffset(x: Int, y: Int): Int {
-            val block = (y / blocks.height) * blocks.across + x / blocks.width
-            val pixel = (y % blocks.height) * blocks.width + x % blocks.width
-            return blockOffsets[block] + pixel * channels * 2
-        }
+        private fun blockIndex(x: Int, y: Int): Int =
+            (y / blocks.height) * blocks.across + x / blocks.width
+
+        private fun offsetInBlock(x: Int, y: Int): Int =
+            ((y % blocks.height) * blocks.width + x % blocks.width) * blocks.pixelBytes
+
+        private fun storedSample(block: Int, offset: Int, channel: Int): Int =
+            if (blocks.planar) input.u16(blockOffsets[channel * blocks.perPlane + block] + offset)
+            else input.u16(blockOffsets[block] + offset + channel * 2)
 
         companion object {
             internal fun read(
@@ -223,6 +231,9 @@ internal object PrecisionTiff16Reader {
         val width: Int,
         val height: Int,
         val across: Int,
+        val perPlane: Int,
+        val planar: Boolean,
+        val pixelBytes: Int,
         val entries: List<ImageBlock>,
         val label: String
     )
@@ -245,7 +256,7 @@ internal object PrecisionTiff16Reader {
             return DecodedBlocks(ByteBuffer.wrap(source).order(order),
                 IntArray(blocks.entries.size) { blocks.entries[it].offset })
         }
-        val pixelBytes = if (layout.hasAlpha) 8 else 6
+        val pixelBytes = blocks.pixelBytes
         val rowBytes = blocks.width * pixelBytes
         val expanded = ByteArray(blocks.entries.sumOf { it.rows * rowBytes })
         val buffer = ByteBuffer.wrap(expanded).order(order)
@@ -362,8 +373,10 @@ internal object PrecisionTiff16Reader {
             supported(predictor == PREDICTOR_NONE ||
                 compression != Compression.UNCOMPRESSED && predictor == PREDICTOR_HORIZONTAL,
                 "TIFF predictor is unsupported for this compression.")
-            supported(number(directory, 266, default = 1) == 1L && number(directory, 284, default = 1) == 1L,
+            val planarConfiguration = number(directory, 284, default = 1)
+            supported(number(directory, 266, default = 1) == 1L && planarConfiguration in 1L..2L,
                 "TIFF fill order or sample layout is unsupported.")
+            val planar = planarConfiguration == 2L
             directory[254]?.let { valid(it.type == LONG, "TIFF NewSubfileType must use LONG.") }
             supported(number(directory, 254, default = 0, shortOrLong = true) == 0L &&
                 number(directory, 255, default = 1) == 1L, "Only a full-resolution TIFF image is supported.")
@@ -378,7 +391,7 @@ internal object PrecisionTiff16Reader {
             }
             verifyMetadata(directory)
 
-            val blocks = readImageBlocks(directory, width.toInt(), height.toInt(), channels.toInt(),
+            val blocks = readImageBlocks(directory, width.toInt(), height.toInt(), channels.toInt(), planar,
                 compression == Compression.UNCOMPRESSED, cancelCheck)
             return Layout(TiffOrientation(width.toInt(), height.toInt(), orientation.toInt()),
                 hasAlpha, readProfile(directory), blocks, compression, predictor == PREDICTOR_HORIZONTAL,
@@ -387,7 +400,7 @@ internal object PrecisionTiff16Reader {
 
         private fun readImageBlocks(
             directory: Map<Int, Field>, width: Int, height: Int, channels: Int,
-            uncompressed: Boolean, cancelCheck: () -> Unit
+            planar: Boolean, uncompressed: Boolean, cancelCheck: () -> Unit
         ): ImageBlocks {
             val tiled = tileFields.any { it in directory }
             val blockWidth: Int
@@ -411,9 +424,11 @@ internal object PrecisionTiff16Reader {
                 blockHeight = minOf(declaredRows, height.toLong()).toInt()
             }
             val across = (width + blockWidth - 1) / blockWidth
-            val count = across * ((height + blockHeight - 1) / blockHeight)
+            val perPlane = across * ((height + blockHeight - 1) / blockHeight)
+            val count = if (planar) perPlane * channels else perPlane
+            val pixelBytes = if (planar) 2 else channels * 2
             if (tiled) {
-                supported(blockWidth.toLong() * blockHeight * count <= PrecisionTiff16.MAX_PIXELS,
+                supported(blockWidth.toLong() * blockHeight * perPlane <= PrecisionTiff16.MAX_PIXELS,
                     "TIFF padded tiles exceed the supported sample limit.")
             }
             val offsets = unsigned(directory, if (tiled) TILE_OFFSETS else 273, count, shortOrLong = true)
@@ -421,15 +436,15 @@ internal object PrecisionTiff16Reader {
             val label = if (tiled) "tile" else "strip"
             val blocks = List(count) { index ->
                 cancelCheck()
-                val rows = if (tiled) blockHeight else minOf(blockHeight, height - index * blockHeight)
+                val rows = if (tiled) blockHeight else minOf(blockHeight, height - index % perPlane * blockHeight)
                 val length = lengths[index]
                 if (uncompressed) {
-                    valid(length == rows.toLong() * blockWidth * channels * 2,
+                    valid(length == rows.toLong() * blockWidth * pixelBytes,
                         "Incorrect uncompressed TIFF $label byte count.")
                 }
                 ImageBlock(reserve(offsets[index], length, "image $label"), length.toInt(), rows)
             }
-            return ImageBlocks(blockWidth, blockHeight, across, blocks, label)
+            return ImageBlocks(blockWidth, blockHeight, across, perPlane, planar, pixelBytes, blocks, label)
         }
 
         private fun readDirectory(cancelCheck: () -> Unit): Map<Int, Field> {
