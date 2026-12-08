@@ -92,10 +92,10 @@ class PrecisionTiff16ReaderTest {
         }
     }
 
-    @Test fun deflateAndHorizontalPredictionPreserveEveryUnsignedSampleAndOriginalIdentity() {
+    @Test fun compressedStripsAndHorizontalPredictionPreserveSamplesAndOriginalIdentity() {
         for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
-            for ((compression, predictor) in listOf(8 to 2, 32_946 to 1)) {
-                val wire = deflatedFixture(order, compression, predictor)
+            for ((compression, predictor) in listOf(8 to 2, 32_946 to 1, 5 to 2)) {
+                val wire = compressedStripFixture(order, compression, predictor)
                 val frame = PrecisionTiff16Reader.read(wire.bytes.inputStream())
                 assertEquals(RegularPrecisionSource.Identity(sha256(wire.bytes), wire.bytes.size.toLong(), 2, 5),
                     frame.identity)
@@ -104,18 +104,56 @@ class PrecisionTiff16ReaderTest {
                 }
             }
         }
-        val trailing = deflatedFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, trailing = true)
+        val trailing = compressedStripFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, trailing = true)
         assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
             PrecisionTiff16Reader.read(trailing.bytes.inputStream())
         }
-        val untagged = deflatedFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, includeProfile = false)
+        val untagged = compressedStripFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, includeProfile = false)
         val assignment = assertThrows(PrecisionTiff16Reader.AssignmentRequired::class.java) {
             PrecisionTiff16Reader.Frame.read(untagged.bytes.inputStream(), {}, inspectUntagged = true)
         }
         assertEquals(sha256(untagged.bytes), assignment.identity.sha256)
-        val brokenUntagged = deflatedFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, trailing = true, includeProfile = false)
+        val brokenUntagged = compressedStripFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, trailing = true, includeProfile = false)
         assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
             PrecisionTiff16Reader.Frame.read(brokenUntagged.bytes.inputStream(), {}, inspectUntagged = true)
+        }
+    }
+
+    @Test fun tiffLzwUsesEarlyWidthsAndResetsTheDictionary() {
+        val expected = ByteArray(2_050) { index -> (index * 67).toByte() }
+        val codes = buildList {
+            add(256 to 9)
+            expected.forEachIndexed { index, byte ->
+                val width = when {
+                    index < 254 -> 9
+                    index < 766 -> 10
+                    index < 1790 -> 11
+                    else -> 12
+                }
+                add((byte.toInt() and 255) to width)
+            }
+            add(257 to 12)
+        }
+        val decoder = TiffLzw()
+        fun decode(bytes: ByteArray, size: Int): ByteArray {
+            return ByteArray(size).also { decoder.decode(bytes, 0, bytes.size, it, 0, it.size) {} }
+        }
+        assertArrayEquals(expected, decode(packTiffLzwCodes(codes), expected.size))
+
+        val repeated = packTiffLzwCodes(listOf(
+            256 to 9, 65 to 9, 258 to 9, 259 to 9, 256 to 9, 66 to 9, 257 to 9
+        ))
+        assertArrayEquals("AAAAAAB".encodeToByteArray(), decode(repeated, 7))
+        for (size in listOf(6, 8)) {
+            assertThrows(PrecisionTiff16Reader.Malformed::class.java) { decode(repeated, size) }
+        }
+        for (malformed in listOf(
+            repeated + byteArrayOf(0),
+            repeated.copyOf(repeated.size - 1),
+            packTiffLzwCodes(listOf(65 to 9, 257 to 9)),
+            packTiffLzwCodes(listOf(256 to 9, 65 to 9, 259 to 9, 257 to 9))
+        )) {
+            assertThrows(PrecisionTiff16Reader.Malformed::class.java) { decode(malformed, 7) }
         }
     }
 
@@ -305,7 +343,7 @@ class PrecisionTiff16ReaderTest {
             wire.mutate { putInt(wire.nextIfd, 176) },
             wire.mutate { putInt(wire.entry(256) + 8, 1_401) },
             wire.mutate { putShort(wire.data(258), 8) },
-            wire.mutate { putShort(wire.entry(259) + 8, 5) }, // LZW.
+            wire.mutate { putShort(wire.entry(259) + 8, 32773.toShort()) }, // PackBits.
             wire.mutate { putShort(wire.entry(262) + 8, 5) }, // CMYK.
             wire.mutate { putShort(wire.entry(266) + 8, 2) },
             wire.mutate { putShort(wire.entry(274) + 8, 9) },
@@ -386,7 +424,7 @@ class PrecisionTiff16ReaderTest {
             bytes.copyOf().also { ByteBuffer.wrap(it).order(order).apply(edit) }
     }
 
-    private fun deflatedFixture(
+    private fun compressedStripFixture(
         order: ByteOrder, compression: Int, predictor: Int,
         trailing: Boolean = false, includeProfile: Boolean = true
     ): Fixture {
@@ -403,10 +441,17 @@ class PrecisionTiff16ReaderTest {
                     payload.putShort((current - previous).toShort())
                 }
             }
-            val bytes = ByteArrayOutputStream()
-            DeflaterOutputStream(bytes).use { it.write(payload.array()) }
-            if (trailing && strip == 2) bytes.write(0x0a)
-            bytes.toByteArray()
+            if (compression == 5) {
+                val codes = listOf(256 to 9) +
+                    payload.array().map { (it.toInt() and 255) to 9 } + (257 to 9)
+                if (trailing && strip == 2) packTiffLzwCodes(codes) + byteArrayOf(0x0a)
+                else packTiffLzwCodes(codes)
+            } else {
+                val bytes = ByteArrayOutputStream()
+                DeflaterOutputStream(bytes).use { it.write(payload.array()) }
+                if (trailing && strip == 2) bytes.write(0x0a)
+                bytes.toByteArray()
+            }
         }
         val encoded = raw.bytes.copyOf(raw.bytes.size + strips.sumOf { it.size })
         val out = ByteBuffer.wrap(encoded).order(order)
@@ -423,6 +468,21 @@ class PrecisionTiff16ReaderTest {
             cursor += data.size
         }
         return raw.copy(bytes = encoded)
+    }
+
+    private fun packTiffLzwCodes(codes: List<Pair<Int, Int>>): ByteArray {
+        val bits = codes.sumOf { it.second }
+        val result = ByteArray((bits + 7) / 8)
+        var offset = 0
+        for ((code, width) in codes) {
+            for (shift in width - 1 downTo 0) {
+                val bit = code ushr shift and 1
+                val index = offset / 8
+                result[index] = (result[index].toInt() or (bit shl (7 - offset % 8))).toByte()
+                offset++
+            }
+        }
+        return result
     }
 
     private fun tiledFixture(order: ByteOrder, useDeflate: Boolean, trailing: Boolean = false): Fixture {
