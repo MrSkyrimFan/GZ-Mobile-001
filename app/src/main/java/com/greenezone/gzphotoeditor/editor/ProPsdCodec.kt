@@ -364,8 +364,8 @@ internal object ProPsdCodec {
         if (section != 0) requirePsd(blend == ProBlend.NORMAL && protection == 0,
             "PSD group $name has unsupported blend or protection.", id)
         if (compositing == ProGroupCompositing.PASS_THROUGH) {
-            requirePsd(blendCode == "norm" && opacity == 255 && !hasMask,
-                "PSD group $name needs a Normal layer record, full opacity and no mask for Pass Through compositing.", id)
+            requirePsd(blendCode == "norm" && !hasMask,
+                "PSD group $name needs a Normal layer record and no mask for Pass Through compositing.", id)
         }
         return Record(id, name, left, top, size, channels, opacity, flags and LAYER_HIDDEN == 0, blend, protection, nativeId,
             notes, userMask, section, clipping == 1, blendClipsAsGroup, folderMask, compositing)

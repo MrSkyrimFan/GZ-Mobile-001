@@ -169,7 +169,7 @@ internal class ProPsdFolder(
 
     init {
         require(id > 0 && ProPsdLimits.validName(name) && children.isNotEmpty() && opacity in 0..255)
-        require(compositing != ProGroupCompositing.PASS_THROUGH || (opacity == 255 && userMask == null))
+        require(compositing != ProGroupCompositing.PASS_THROUGH || userMask == null)
         require(nativeId == null || ProMath.validId(nativeId))
     }
 
