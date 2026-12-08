@@ -663,6 +663,10 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(shared, GifStore.decode(sharedWire.toString()))
             assertNull(GifStore.decode(sharedWire.put("version", if (editOpacity) 28 else 15).toString()))
             val staged = if (editOpacity) {
+                assertEquals(named, GifStore.decodeRecovery(GifStore.encodeRecovery(named)))
+                val malformed = org.json.JSONObject(GifStore.encode(named))
+                malformed.getJSONArray("timedCaptions").getJSONObject(0).put("barOpacity", 101)
+                assertNull(GifStore.decode(malformed.toString()))
                 val beforeOpen = rule.runOnIdle { publications }
                 rule.onNodeWithText("Options", substring = false).performClick()
                 rule.onNodeWithText("Open project…", substring = false).performClick()
