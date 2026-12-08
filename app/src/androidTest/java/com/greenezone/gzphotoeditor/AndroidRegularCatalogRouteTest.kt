@@ -2721,8 +2721,12 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals(identity, asset.precisionIdentity())
                     select(item.id)
                     tap("Batch export…")
-                    awaitText("Choose 16-bit sRGB PNG for RAW photos.")
+                    awaitText("Choose 16-bit PNG or TIFF for RAW photos.")
                     tap("16-bit sRGB PNG")
+                    compose.onNodeWithText("Choose output folder…").assertIsEnabled()
+                    val tiff = compose.onNodeWithText("16-bit Display P3 TIFF", substring = false)
+                    if (!tiff.isDisplayed()) tiff.performScrollTo()
+                    tiff.assertIsDisplayed().assertIsEnabled().performClick()
                     compose.onNodeWithText("Choose output folder…").assertIsEnabled()
                     tap("Back to catalog")
                     select(item.id)
@@ -2977,7 +2981,7 @@ class AndroidRegularCatalogRouteTest {
                         compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                         tap("Batch export…")
                         awaitText(when {
-                            dng -> "Choose 16-bit sRGB PNG for DNG photos."
+                            dng -> "Choose 16-bit PNG or TIFF for DNG photos."
                             else -> "Choose a 16-bit output profile for native Catalog photos."
                         })
                         compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
@@ -2986,7 +2990,10 @@ class AndroidRegularCatalogRouteTest {
                             if (!nativeFormat.isDisplayed()) nativeFormat.performScrollTo()
                             nativeFormat.assertIsDisplayed().assertIsEnabled().performClick()
                             compose.onNodeWithText("Choose output folder…").assertIsEnabled()
-                            compose.onNodeWithText("16-bit Display P3 PNG").assertDoesNotExist()
+                            val p3Png = compose.onNodeWithText("16-bit Display P3 PNG", substring = false)
+                            if (!p3Png.isDisplayed()) p3Png.performScrollTo()
+                            p3Png.assertIsDisplayed().assertIsEnabled().performClick()
+                            compose.onNodeWithText("Choose output folder…").assertIsEnabled()
                         } else if (displayP3 || taggedTiff) {
                             val nativeFormat = compose.onNodeWithText("16-bit Display P3 PNG")
                             if (!nativeFormat.isDisplayed()) nativeFormat.performScrollTo()
