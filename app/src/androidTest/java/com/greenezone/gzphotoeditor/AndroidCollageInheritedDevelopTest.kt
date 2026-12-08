@@ -21,6 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -228,9 +229,38 @@ class AndroidCollageInheritedDevelopTest {
             assertEquals(initial, document.value)
             rule.onNode(edit).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
+            val green = selectCurve("Green")
+            val untouchedChild = requireNotNull(childCheckpoint(storage, initial.photos[1].edits).draft).child
+            green.performTouchInput {
+                down(0, center)
+                moveTo(0, Offset(width * .32f, center.y), delayMillis = 60)
+                moveTo(0, Offset(width * .18f, center.y), delayMillis = 60)
+            }
+            val retiredGreenReset = try {
+                val draftValue = green.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                assertTrue("The held Green drag must change the live midpoint.", draftValue < .5f)
+                val reset = requireNotNull(rule.onNode(
+                    hasText("Reset", substring = false) and hasAnyAncestor(hasTestTag("regular-curve-channels"))
+                ).assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                rule.onNodeWithText("Blue", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { select -> assertTrue(select()) }
+                rule.onNodeWithText("Blue", substring = false).assertIsSelected()
+                reset
+            } finally {
+                rule.onRoot().performTouchInput { up(0) }
+            }
+            rule.waitForIdle()
+            val afterSwitch = requireNotNull(childCheckpoint(storage, untouchedChild.edits).draft).child
+            assertEquals(untouchedChild.revision, afterSwitch.revision)
+            assertEquals(untouchedChild.history, afterSwitch.history)
+            assertEquals(initial, document.value)
+
             selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
             val editingCheckpoint = childCheckpoint(storage, separateEdit)
             assertEquals(initial.photos[1].id, editingCheckpoint.draft?.anchor?.tileId)
+            val redChild = requireNotNull(editingCheckpoint.draft).child
+            rule.runOnIdle { retiredGreenReset() }
+            assertEquals(redChild, childCheckpoint(storage, separateEdit).draft?.child)
             saveProject("Save photo project", childName)
             waitText("Project saved on your phone")
             val separate = requireNotNull(ProjectStore.loadNamed(storage, childName))

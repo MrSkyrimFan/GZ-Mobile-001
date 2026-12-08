@@ -146,7 +146,8 @@ fun EditorDock(
     onAddSticker: () -> Unit = {},
     onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     onSavedLookFiles: (() -> Unit)? = null,
-    ownsDevelopReset: (() -> Boolean)? = null
+    ownsDevelopReset: (() -> Boolean)? = null,
+    onCurveControlTargetChange: (() -> Boolean)? = null
 ) {
     Column(
         modifier = Modifier
@@ -169,7 +170,7 @@ fun EditorDock(
                 document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset
             )
             EditTab.CURVES -> CurveDeck(
-                document, !busy, onCommit, onSlide, onSlideFinished
+                document, !busy, onCommit, onSlide, onSlideFinished, onCurveControlTargetChange
             )
             EditTab.PRIVACY -> PrivacyDeck(
                 document, selectedPrivacyIndex, !busy, onSelectPrivacy, onAddPrivacy,
@@ -539,23 +540,28 @@ internal fun CurveDeck(
 ) {
     var channel by remember { mutableStateOf(CurveChannel.MASTER) }
     var knot by remember { mutableIntStateOf(2) }
+    val mounted = remember { mutableStateOf(true) }
+    DisposableEffect(mounted) {
+        onDispose { mounted.value = false }
+    }
     var controlRevision by remember { mutableIntStateOf(0) }
     val capturedRevision = controlRevision
     val activeChannel = channel
     val activeKnot = knot
     val points = CurveMath.get(document.grade, activeChannel)
 
+    fun ownsControl(): Boolean = mounted.value && capturedRevision == controlRevision
+
     fun selectControl(change: () -> Unit) {
-        if (onControlTargetChange?.invoke() != false) {
-            if (onControlTargetChange != null) controlRevision += 1
+        if (ownsControl() && onControlTargetChange?.invoke() != false) {
+            controlRevision += 1
             change()
         }
     }
 
-    fun ownsControl(): Boolean = capturedRevision == controlRevision
-
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+            .testTag("regular-curve-channels"),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         CurveChannel.entries.forEach { item ->
@@ -563,9 +569,11 @@ internal fun CurveDeck(
                 if (item != channel) selectControl { channel = item }
             }
         }
-        DockChip("Reset", false, enabled) {
-            if (ownsControl()) onCommit(document.copy(grade =
-                CurveMath.put(document.grade, activeChannel, CurveMath.identity)))
+        key(capturedRevision) {
+            DockChip("Reset", false, enabled) {
+                if (ownsControl()) onCommit(document.copy(grade =
+                    CurveMath.put(document.grade, activeChannel, CurveMath.identity)))
+            }
         }
     }
     Row(
