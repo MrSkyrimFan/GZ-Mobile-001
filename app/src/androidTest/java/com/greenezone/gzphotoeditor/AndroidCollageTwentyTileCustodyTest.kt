@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +26,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
+import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -104,6 +106,56 @@ class AndroidCollageTwentyTileCustodyTest {
             assertEquals(collage, undone)
             assertRendered(isolated, undone, colors)
             assertEquals(published, CollageStore.loadNamed(isolated, name))
+
+            fun choose(dock: String, label: String) {
+                val matcher = hasText(label, substring = false) and hasClickAction()
+                rule.onNodeWithTag(dock).performScrollToNode(matcher)
+                rule.onNode(matcher and hasAnyAncestor(hasTestTag(dock)))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            val originalBackground = Color.rgb(24, 28, 128)
+            val editedBackground = Color.rgb(24, 28, 77)
+            assertRendered(isolated, undone, colors, List(20) { originalBackground })
+            choose("collage-photos", "Photo 1")
+            choose("collage-tile-actions", "Edit selected")
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
+            choose("photo-tools", "Curves")
+            rule.onNodeWithText("Blue", substring = false).assertIsEnabled().performTouchInput { click(center) }
+            rule.onNodeWithContentDescription("Adjust Blue • Mid", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.3f)) }
+
+            val firstTile = entries.first()
+            val grade = firstTile.edits.grade
+            val editedTile = firstTile.copy(edits = firstTile.edits.copy(
+                grade = grade.copy(blueCurve = grade.blueCurve.change(2, .3f))
+            ))
+            val applied = collage.copy(photos = listOf(editedTile) + entries.drop(1))
+            val done = rule.onNode(hasText("Done", substring = false) and isEnabled() and hasClickAction())
+            rule.waitUntil(20_000) {
+                CollageChildRecoveryStore.read(isolated).draft?.child?.edits == editedTile.edits && done.isDisplayed()
+            }
+            done.performTouchInput { click(center) }
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isEmpty() }
+            assertEquals(applied, rule.runOnIdle { observed })
+            assertRendered(isolated, applied, colors, List(20) { if (it == 0) editedBackground else originalBackground })
+
+            choose("collage-tile-actions", "Move right")
+            val appliedAndMoved = applied.copy(photos = listOf(entries[1], editedTile) + entries.drop(2))
+            assertEquals(appliedAndMoved, rule.runOnIdle { observed })
+            rule.onNodeWithTag("collage-photos").performScrollToNode(hasText("Photo 2", substring = false))
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+            val movedColors = listOf(colors[1], colors[0]) + colors.drop(2)
+            val movedBackgrounds = List(20) { if (it == 1) editedBackground else originalBackground }
+            assertRendered(isolated, appliedAndMoved, movedColors, movedBackgrounds)
+
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(applied, rule.runOnIdle { observed })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(appliedAndMoved, rule.runOnIdle { observed })
+            assertRendered(isolated, appliedAndMoved, movedColors, movedBackgrounds)
+            assertEquals(published, CollageStore.loadNamed(isolated, name))
             assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         } finally {
             resolver.delete(uri, null, null)
@@ -111,7 +163,9 @@ class AndroidCollageTwentyTileCustodyTest {
         }
     }
 
-    private fun assertRendered(context: ContextWrapper, document: CollageDocument, expected: List<Int>) {
+    private fun assertRendered(
+        context: ContextWrapper, document: CollageDocument, expected: List<Int>, backgrounds: List<Int>? = null
+    ) {
         runBlocking {
             CollageSourceSnapshots(context).use { frames ->
                 val bitmap = frames.render(document, 500, 500, preview = false) {}
@@ -120,6 +174,10 @@ class AndroidCollageTwentyTileCustodyTest {
                         val x = i % 5 * 100 + 50
                         val y = i / 5 * 125 + 62
                         assertEquals("Independent output for tile ${i + 1}", color, bitmap.getPixel(x, y))
+                        backgrounds?.let {
+                            val outsideShape = bitmap.getPixel(i % 5 * 100 + 8, i / 5 * 125 + 12)
+                            assertEquals("Independent Develop output for tile ${i + 1}", it[i], outsideShape)
+                        }
                     }
                 } finally {
                     bitmap.recycle()
@@ -131,7 +189,7 @@ class AndroidCollageTwentyTileCustodyTest {
     private fun png(): ByteArray {
         val surface = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         return try {
-            surface.eraseColor(Color.rgb(24, 28, 32))
+            surface.eraseColor(Color.rgb(24, 28, 128))
             ByteArrayOutputStream().also {
                 check(surface.compress(Bitmap.CompressFormat.PNG, 100, it))
             }.toByteArray()
