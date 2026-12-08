@@ -143,6 +143,20 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         return null
     }
 
+    internal fun hasTransformableGroupAncestors(id: String): Boolean {
+        var ancestor = parentGroup(id)
+        while (ancestor != null) {
+            if (!ancestor.visible || ancestor.opacity <= 0f || ancestor.compositing != ProGroupCompositing.ISOLATED) {
+                return false
+            }
+            val (siblings, index) = requireNotNull(findInSiblings(ancestor.id))
+            // Moving a child changes the ancestor's silhouette used by any outside clip.
+            if (clipsTo(siblings.getOrNull(index + 1), ancestor.id)) return false
+            ancestor = parentGroup(ancestor.id)
+        }
+        return true
+    }
+
     internal fun owningSiblings(ids: Set<String>): List<ProLayerNode>? {
         val first = ids.firstOrNull() ?: return null
         val siblings = findInSiblings(first)?.first ?: return null
