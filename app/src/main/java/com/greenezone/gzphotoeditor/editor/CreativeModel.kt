@@ -6,7 +6,7 @@ data class CropFrame(val left: Float, val top: Float, val right: Float, val bott
     val height get() = bottom - top
 }
 
-enum class TextFont(val label: String, val family: String) {
+enum class TextFont(val label: String, val family: String, internal val bundledVersion: String? = null) {
     SANS("Modern", "sans-serif"),
     SERIF("Classic", "serif"),
     MONO("Typewriter", "monospace"),
@@ -16,7 +16,10 @@ enum class TextFont(val label: String, val family: String) {
     MEDIUM("Medium", "sans-serif-medium"),
     LIGHT("Light", "sans-serif-light"),
     HEAVY("Heavy", "sans-serif-black"),
-    NOTO_NASKH_ARABIC_2_021("Noto Naskh Arabic", "noto-naskh-arabic-2.021")
+    NOTO_NASKH_ARABIC_2_021("Noto Naskh Arabic", "noto-naskh-arabic-2.021", "2.021"),
+    NOTO_SANS_DEVANAGARI_2_007("Noto Sans Devanagari", "noto-sans-devanagari-2.007", "2.007");
+
+    val bundled: Boolean get() = bundledVersion != null
 }
 
 enum class TextAlignment(val label: String) {

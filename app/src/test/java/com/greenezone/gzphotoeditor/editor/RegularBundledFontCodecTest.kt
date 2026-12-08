@@ -48,5 +48,32 @@ class RegularBundledFontCodecTest {
         )) assertNull(EditDocumentCodec.decode(changed))
     }
 
+    @Test fun bothBundledFamiliesKeepTheirExactWireAndRejectUnknownBlankOwners() {
+        val devanagari = TextFont.NOTO_SANS_DEVANAGARI_2_007
+        val document = EditDocument(creative = CreativeDocument(text = listOf(
+            TextOverlay("سلام", font = bundled, bold = true),
+            TextOverlay("ईँ क्षि", font = devanagari, bold = true),
+            TextOverlay("Classic", font = TextFont.SERIF)
+        )))
+        val wire = EditDocumentCodec.encode(document)
+        assertTrue("version=14" in wire.lineSequence())
+        assertTrue("creative.text.1.font=NOTO_SANS_DEVANAGARI_2_007" in wire.lineSequence())
+        assertEquals(document, EditDocumentCodec.decode(wire))
+        assertEquals(wire, EditDocumentCodec.encode(requireNotNull(EditDocumentCodec.decode(wire))))
+
+        val legacy = EditDocumentCodec.encode(EditDocument(creative = CreativeDocument(text = listOf(
+            TextOverlay("Classic", font = TextFont.SERIF)
+        ))))
+        assertNull(EditDocumentCodec.decode(legacy.replace("font=SERIF", "font=NOTO_SANS_DEVANAGARI_2_007")))
+        val invalidOwner = wire.lineSequence().joinToString("\n") {
+            when {
+                it.startsWith("creative.text.2.content=") -> "creative.text.2.content="
+                it == "creative.text.2.font=SERIF" -> "creative.text.2.font=UNKNOWN"
+                else -> it
+            }
+        }
+        assertNull(EditDocumentCodec.decode(invalidOwner))
+    }
+
     private val bundled = TextFont.NOTO_NASKH_ARABIC_2_021
 }
