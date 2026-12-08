@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Movie
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +73,78 @@ class AndroidGifColorQualityTest {
             assertArrayEquals("Repeated source frames must remain visually identical",
                 firstPixels, secondPixels)
         } finally { bitmap.recycle() }
+    }
+
+    @Test fun sharedAutomaticDiffusionReopensAndKeepsIndependentFrameErrors() {
+        val frameCount = 64
+        val firstMiddleVisit = 61
+        val secondMiddleVisit = 62
+        val delay = 100
+        val base = document(true)
+        val clip = requireNotNull(base.video).copy(durationMs = frameCount * delay.toLong(),
+            endMs = frameCount * delay.toLong(), sourceTimesMs = List(frameCount) { it * delay.toLong() })
+        val automatic = GifEncodingPalette(GifPaletteStyle.ADAPTIVE, sharedTable = true)
+        val original = base.copy(video = clip, encodingPalette = automatic)
+        val diffused = original.copy(encodingPalette = automatic.copy(diffusionDither = true))
+        val encoded = GifStore.encode(diffused)
+        assertEquals(28, JSONObject(encoded).getInt("version"))
+        assertEquals(diffused, GifStore.decode(encoded))
+        assertNull(GifStore.decode(JSONObject(encoded).put("version", 27).toString()))
+        assertEquals(27, JSONObject(GifStore.encode(original)).getInt("version"))
+
+        fun write(value: GifDocument): ByteArray = ByteArrayOutputStream().also { output ->
+            GifEncoder.writeFrames(output, value, frameCount, delay) { index ->
+                // The uniform 32-visit sample omits consecutive visits 61 and 62.
+                // Only the two exact colors contribute to the learned table.
+                val middle = index == firstMiddleVisit || index == secondMiddleVisit
+                val red = if (middle) 46 else if (index % 2 == 0) 16 else 80
+                Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(Color.rgb(red, 0, 0))
+                    if (middle) setPixel(2, 0, Color.TRANSPARENT)
+                }
+            }
+        }.toByteArray()
+
+        val plainBytes = write(original)
+        val ditheredBytes = write(diffused)
+        assertArrayEquals(plainBytes.copyOfRange(13, 13 + 768), ditheredBytes.copyOfRange(13, 13 + 768))
+        assertFalse(plainBytes.contentEquals(ditheredBytes))
+        val plain = requireNotNull(Movie.decodeByteArray(plainBytes, 0, plainBytes.size))
+        val dithered = requireNotNull(Movie.decodeByteArray(ditheredBytes, 0, ditheredBytes.size))
+        val duration = frameCount * delay
+        assertEquals(duration, plain.duration())
+        assertEquals(duration, dithered.duration())
+        val bitmap = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
+        try {
+            fun draw(movie: Movie, index: Int) {
+                bitmap.eraseColor(Color.TRANSPARENT)
+                movie.setTime(index * delay + delay / 2)
+                movie.draw(Canvas(bitmap), 0f, 0f)
+            }
+            fun samples(movie: Movie, index: Int, y: Int): IntArray {
+                draw(movie, index)
+                return IntArray(8) { x ->
+                    val pixel = bitmap.getPixel(x, y)
+                    if (Color.alpha(pixel) == 0) -1 else Color.red(pixel)
+                }
+            }
+            // Calculated from the two learned levels, the 8-code bin centers,
+            // and the standard 7/16, 3/16, 5/16, 1/16 error weights.
+            val first = intArrayOf(16, 80, -1, 16, 80, 16, 80, 16)
+            val second = intArrayOf(80, 16, 80, 16, 80, 16, 80, 16)
+            for (visit in listOf(firstMiddleVisit, secondMiddleVisit)) {
+                assertArrayEquals(intArrayOf(16, 16, -1, 16, 16, 16, 16, 16), samples(plain, visit, 0))
+                assertArrayEquals(first, samples(dithered, visit, 0))
+                assertArrayEquals(second, samples(dithered, visit, 1))
+            }
+            draw(plain, secondMiddleVisit)
+            assertEquals(Color.rgb(16, 0, 0), bitmap.getPixel(40, 0))
+            draw(dithered, secondMiddleVisit)
+            // Carrying errors from the preceding frame would select red 16 here.
+            assertEquals(Color.rgb(80, 0, 0), bitmap.getPixel(40, 0))
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Test fun changingColorCountsAndLateTransparencyKeepThePaletteValid() {

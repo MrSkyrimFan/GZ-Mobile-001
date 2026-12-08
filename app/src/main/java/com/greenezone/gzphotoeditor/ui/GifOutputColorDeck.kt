@@ -29,21 +29,24 @@ internal fun GifOutputColorDeck(
         GifOptions {
             val perFrame = if (colors.style == GifPaletteStyle.ADAPTIVE) "Per frame · 256 entries" else "Per frame"
             DockChip(perFrame, !colors.sharedTable, enabled) {
-                if (colors.sharedTable) onColors(colors.copy(sharedTable = false))
+                if (colors.sharedTable) onColors(colors.copy(sharedTable = false,
+                    diffusionDither = colors.diffusionDither && !colors.sharedAdaptive))
             }
             DockChip("Shared · 256 entries", colors.sharedTable, enabled) {
                 if (!colors.sharedTable) onColors(colors.copy(sharedTable = true))
             }
         }
-        if (colors.style == GifPaletteStyle.STABLE_RGB) {
+        if (colors.style == GifPaletteStyle.STABLE_RGB || colors.sharedAdaptive) {
             Text("Dither", color = EditorWhite)
             GifOptions {
                 val off = !colors.orderedDither && !colors.diffusionDither
                 DockChip("Off", off, enabled) {
                     if (!off) onColors(colors.copy(orderedDither = false, diffusionDither = false))
                 }
-                DockChip("Ordered", colors.orderedDither, enabled) {
-                    if (!colors.orderedDither) onColors(colors.copy(orderedDither = true, diffusionDither = false))
+                if (colors.style == GifPaletteStyle.STABLE_RGB) {
+                    DockChip("Ordered", colors.orderedDither, enabled) {
+                        if (!colors.orderedDither) onColors(colors.copy(orderedDither = true, diffusionDither = false))
+                    }
                 }
                 DockChip("Diffusion", colors.diffusionDither, enabled) {
                     if (!colors.diffusionDither) onColors(colors.copy(orderedDither = false, diffusionDither = true))

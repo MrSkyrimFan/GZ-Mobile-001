@@ -244,6 +244,16 @@ internal fun DockChip(
     enabled: Boolean,
     bindAccessibilityAction: Boolean,
     onClick: () -> Unit
+) = DockChip(title, selected, enabled, bindAccessibilityAction, Modifier, onClick)
+
+@Composable
+internal fun DockChip(
+    title: String,
+    selected: Boolean,
+    enabled: Boolean,
+    bindAccessibilityAction: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
 ) {
     val action = if (bindAccessibilityAction && enabled) Modifier.semantics {
         onAccessibilityClick {
@@ -252,7 +262,7 @@ internal fun DockChip(
         }
     } else Modifier
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) ChipSelected else ChipIdle)
             .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)

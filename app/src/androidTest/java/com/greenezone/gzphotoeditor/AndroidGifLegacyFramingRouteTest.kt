@@ -452,8 +452,8 @@ class AndroidGifLegacyFramingRouteTest {
                 assertEquals(rebound, current.value)
                 if (moved) {
                     val identity = requireNotNull(session.value.identity)
-                    val relink = requireNotNull(identity.videoRelink)
-                    assertEquals(requireNotNull(opened.identity).copy(videoRelink = relink), identity)
+                    val relink = identity.videoRelinks.single()
+                    assertEquals(requireNotNull(opened.identity).copy(videoRelinks = listOf(relink)), identity)
                     assertEquals(supplied.toString(), relink.uri)
                     assertEquals(listOf(source.toString()), relink.replaced.toList())
                     assertEquals(fingerprint(sample), relink.fingerprint)
