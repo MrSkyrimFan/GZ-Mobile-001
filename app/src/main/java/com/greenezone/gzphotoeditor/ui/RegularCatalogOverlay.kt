@@ -187,6 +187,7 @@ internal fun RegularCatalogOverlay(
                 onImportCameraRaw = onImportCameraRaw?.let { importRaw -> { if (!operationInProgress) importRaw() } },
                 onSelectItem = onSelectItem,
                 onSelectCollection = onSelectCollection,
+                onFolderMutation = { if (!operationInProgress) onMutation(it) },
                 onOpenItem = { onOpenItem(it, false) },
                 onOpenOriginal = { onOpenItem(it, true) },
                 onVirtualCopy = { target, name ->

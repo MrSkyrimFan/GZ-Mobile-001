@@ -138,7 +138,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val head: Revision,
         val undo: List<Revision> = emptyList(),
         val redo: List<Revision> = emptyList(),
-        val origin: ItemOrigin = ItemOrigin.Original
+        val origin: ItemOrigin = ItemOrigin.Original,
+        val folderId: UUID? = null
     )
 
     data class SmartRule(
@@ -172,17 +173,24 @@ internal class RegularCatalog private constructor(private val state: State) {
         val id: UUID, val version: Long, val name: String, val memberIds: List<UUID>
     )
 
+    /** A local Catalog location. An item can also belong to multiple independent collections. */
+    data class Folder internal constructor(
+        val id: UUID, val version: Long, val name: String, val parentId: UUID? = null
+    )
+
     internal data class Snapshot(
         val sources: List<SourceAsset>,
         val items: List<Item>,
         val collections: List<Collection>,
         val allocatedIds: Set<UUID>,
-        val stacks: List<Stack> = emptyList()
+        val stacks: List<Stack> = emptyList(),
+        val folders: List<Folder> = emptyList()
     )
 
     internal fun dehydrate(): Snapshot = Snapshot(
         state.sources.values.toList(), state.items.values.toList(),
-        state.collections.values.toList(), freeze(state.usedIds), state.stacks.values.toList()
+        state.collections.values.toList(), freeze(state.usedIds), state.stacks.values.toList(),
+        state.folders.values.toList()
     )
 
     data class Query(
@@ -194,7 +202,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val colorLabel: ColorLabel? = null,
         val searchText: String = "",
         val matchAnyTag: Boolean = false,
-        val searchMetadata: Boolean = false
+        val searchMetadata: Boolean = false,
+        val folderId: UUID? = null
     )
 
     enum class SortOrder(val label: String) {
@@ -203,7 +212,8 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     enum class Rejection {
         INVALID_ID, ID_COLLISION, INVALID_SOURCE, SOURCE_CONFLICT, MISSING, STALE,
-        INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT, WRONG_COLLECTION_KIND, STACK_MEMBERSHIP
+        INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT, WRONG_COLLECTION_KIND, STACK_MEMBERSHIP,
+        FOLDER_CONFLICT, FOLDER_NOT_EMPTY
     }
 
     sealed interface Update {
@@ -227,6 +237,10 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     fun stack(id: UUID): Stack? = state.stacks[id]
 
+    fun folder(id: UUID): Folder? = state.folders[id]
+
+    fun folders(): List<Folder> = state.folders.values.toList()
+
     /** Matches the requested metadata and text. Equal sort values retain catalog insertion order. */
     fun query(filter: Query = Query(), sort: SortOrder = SortOrder.ADDED): List<Item> {
         val currentFilter = normalizedRule(
@@ -234,11 +248,13 @@ internal class RegularCatalog private constructor(private val state: State) {
                 matchAnyTag = filter.matchAnyTag)
         ) ?: return emptyList()
         val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
+        if (filter.folderId != null && filter.folderId !in state.folders) return emptyList()
         if (filter.searchText.length > MAX_NAME_CHARS || filter.searchText.any(Char::isISOControl)) return emptyList()
         val search = filter.searchText.trim().canonicalSearchText()
         val smartRule = selected?.rule
         val smartSearch = smartRule?.searchText?.canonicalSearchText().orEmpty()
         val matches = state.items.values.filter { item ->
+            if (filter.folderId != null && item.folderId != filter.folderId) return@filter false
             val metadata = item.metadata
             if (!currentFilter.matches(metadata)) return@filter false
             if (!metadata.matchesSearch(search, filter.searchMetadata)) return@filter false
@@ -257,9 +273,11 @@ internal class RegularCatalog private constructor(private val state: State) {
         itemId: UUID,
         revisionId: UUID,
         name: String,
-        document: EditDocument = EditDocument()
+        document: EditDocument = EditDocument(),
+        folderId: UUID? = null
     ): Update {
         if (state.items.size >= MAX_ITEMS) return reject(Rejection.LIMIT)
+        if (folderId != null && folderId !in state.folders) return reject(Rejection.MISSING)
         val uri = normalizeUri(asset.uri) ?: return reject(Rejection.INVALID_SOURCE)
         if (asset.byteLength <= 0 || !sha256Pattern.matches(asset.sha256) ||
             (asset.managedProfile != null && asset.byteLength > PrecisionPng16.MAX_SOURCE_BYTES) ||
@@ -274,7 +292,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         idFailure(ids)?.let { return reject(it) }
         val metadata = normalizedMetadata(Metadata(name)) ?: return reject(Rejection.INVALID_METADATA)
         return withRecipe(document) { recipe ->
-            val item = Item(itemId, source.id, 1, metadata, Revision(revisionId, recipe))
+            val item = Item(itemId, source.id, 1, metadata, Revision(revisionId, recipe), folderId = folderId)
             val sources = if (current == null) state.sources + (source.id to source) else state.sources
             addItem(item, ids, sources)
         }
@@ -296,7 +314,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         val metadata = normalizedMetadata(item.metadata.copy(name = name)) ?: return reject(Rejection.INVALID_METADATA)
         fun addCopy(recipe: String): Update {
             val copy = Item(newItemId, item.sourceAssetId, 1, metadata, Revision(newRevisionId, recipe),
-                origin = ItemOrigin.VirtualCopy(item.id))
+                origin = ItemOrigin.VirtualCopy(item.id), folderId = item.folderId)
             return addItem(copy, ids, state.sources)
         }
         return if (document == null) addCopy(item.head.recipe) else withRecipe(document, ::addCopy)
@@ -348,6 +366,49 @@ internal class RegularCatalog private constructor(private val state: State) {
         return replaceItem(item.copy(
             head = next, undo = freeze(item.undo + item.head), redo = freeze(item.redo.dropLast(1))
         ))
+    }
+
+    fun createFolder(id: UUID, name: String, parentId: UUID? = null): Update {
+        if (state.folders.size >= MAX_FOLDERS) return reject(Rejection.LIMIT)
+        idFailure(listOf(id))?.let { return reject(it) }
+        if (parentId != null && parentId !in state.folders) return reject(Rejection.MISSING)
+        val label = normalizeLabel(name, MAX_NAME_CHARS) ?: return reject(Rejection.INVALID_METADATA)
+        val folder = Folder(id, 1, label, parentId)
+        if (hasFolderNameConflict(folder)) return reject(Rejection.FOLDER_CONFLICT)
+        return accepted(state.copy(folders = state.folders + (id to folder), usedIds = state.usedIds + id))
+    }
+
+    fun updateFolder(id: UUID, expectedVersion: Long, name: String, parentId: UUID?): Update {
+        val folder = folder(id) ?: return reject(Rejection.MISSING)
+        if (folder.version != expectedVersion) return reject(Rejection.STALE)
+        if (parentId != null && parentId !in state.folders) return reject(Rejection.MISSING)
+        val label = normalizeLabel(name, MAX_NAME_CHARS) ?: return reject(Rejection.INVALID_METADATA)
+        val changed = folder.copy(name = label, parentId = parentId)
+        if (changed == folder) return acceptSame()
+        if (hasFolderNameConflict(changed) || generateSequence(parentId) { state.folders[it]?.parentId }.any { it == id })
+            return reject(Rejection.FOLDER_CONFLICT)
+        if (folder.version == Long.MAX_VALUE) return reject(Rejection.LIMIT)
+        return accepted(state.copy(folders = state.folders + (id to changed.copy(version = folder.version + 1))))
+    }
+
+    fun deleteEmptyFolder(id: UUID, expectedVersion: Long): Update {
+        val folder = folder(id) ?: return reject(Rejection.MISSING)
+        if (folder.version != expectedVersion) return reject(Rejection.STALE)
+        if (state.folders.values.any { it.parentId == id } || state.items.values.any { it.folderId == id })
+            return reject(Rejection.FOLDER_NOT_EMPTY)
+        return accepted(state.copy(folders = state.folders - id))
+    }
+
+    fun moveItemToFolder(itemId: UUID, expectedVersion: Long, folderId: UUID?): Update {
+        val item = item(itemId) ?: return reject(Rejection.MISSING)
+        if (item.version != expectedVersion) return reject(Rejection.STALE)
+        if (folderId != null && folderId !in state.folders) return reject(Rejection.MISSING)
+        if (folderId == item.folderId) return acceptSame()
+        return replaceItem(item.copy(folderId = folderId))
+    }
+
+    private fun hasFolderNameConflict(folder: Folder): Boolean = state.folders.values.any {
+        it.id != folder.id && it.parentId == folder.parentId && it.name.equals(folder.name, ignoreCase = true)
     }
 
     fun createCollection(id: UUID, name: String): Update = createCollectionRecord(id, name, null)
@@ -502,13 +563,15 @@ internal class RegularCatalog private constructor(private val state: State) {
         val usedIds: Set<UUID> = emptySet(),
         val recipeBytes: Long = 0,
         val membershipCount: Int = 0,
-        val stacks: Map<UUID, Stack> = emptyMap()
+        val stacks: Map<UUID, Stack> = emptyMap(),
+        val folders: Map<UUID, Folder> = emptyMap()
     )
 
     companion object {
         const val MAX_SOURCES = 512
         const val MAX_ITEMS = 512
         const val MAX_COLLECTIONS = 128
+        const val MAX_FOLDERS = 128
         const val MAX_STACKS = MAX_ITEMS / 2
         const val MAX_STACK_MEMBERS = 32
         const val MAX_MEMBERSHIPS = 16_384
@@ -555,6 +618,27 @@ internal class RegularCatalog private constructor(private val state: State) {
                 sources[source.id] = source
             }
 
+            require(snapshot.folders.size <= MAX_FOLDERS) { "Catalog folders exceed their bound." }
+            val folders = LinkedHashMap<UUID, Folder>()
+            for (folder in snapshot.folders) {
+                checkActive()
+                claim(folder.id)
+                require(folder.version > 0 && normalizeLabel(folder.name, MAX_NAME_CHARS) == folder.name &&
+                    folders.values.none {
+                        it.parentId == folder.parentId && it.name.equals(folder.name, ignoreCase = true)
+                    }) { "Catalog folder name or version is invalid." }
+                folders[folder.id] = folder
+            }
+            for (folder in folders.values) {
+                checkActive()
+                val ancestors = hashSetOf(folder.id)
+                var parent = folder.parentId
+                while (parent != null) {
+                    require(ancestors.add(parent)) { "Catalog folders cannot contain a cycle." }
+                    parent = requireNotNull(folders[parent]) { "Catalog folder has no parent." }.parentId
+                }
+            }
+
             val items = LinkedHashMap<UUID, Item>()
             val ownedSources = HashSet<UUID>()
             var recipeBytes = 0L
@@ -562,6 +646,7 @@ internal class RegularCatalog private constructor(private val state: State) {
                 checkActive()
                 claim(item.id)
                 require(item.sourceAssetId in sources) { "A catalog item references an unknown source." }
+                require(item.folderId == null || item.folderId in folders) { "A catalog item references an unknown folder." }
                 ownedSources += item.sourceAssetId
                 val origin = item.origin
                 if (origin is ItemOrigin.VirtualCopy) {
@@ -628,7 +713,7 @@ internal class RegularCatalog private constructor(private val state: State) {
             }
             checkActive()
             return RegularCatalog(State(sources, items, collections, freeze(snapshot.allocatedIds),
-                recipeBytes, membershipCount, stacks))
+                recipeBytes, membershipCount, stacks, folders))
         }
 
         private fun normalizeUri(raw: String): String? {

@@ -39,6 +39,7 @@ internal object RegularCatalogCodec {
     private const val SMART_METADATA_SEARCH_VERSION = 18
     private const val LINEAR_DNG_SOURCE_VERSION = 19
 private const val CAMERA_RAW_SOURCE_VERSION = 20
+private const val FOLDER_VERSION = 21
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -65,6 +66,7 @@ private const val CAMERA_RAW_SOURCE_VERSION = 20
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.folders.isNotEmpty() -> FOLDER_VERSION
             snapshot.sources.any { it.rawCamera != null } -> CAMERA_RAW_SOURCE_VERSION
             snapshot.sources.any { it.linearDng != null } -> LINEAR_DNG_SOURCE_VERSION
             snapshot.collections.any { it.rule?.searchMetadata == true } -> SMART_METADATA_SEARCH_VERSION
@@ -154,6 +156,10 @@ private const val CAMERA_RAW_SOURCE_VERSION = 20
                     output.uuid(origin.sourceItemId)
                 }
                 RegularCatalog.ItemOrigin.Unrecorded -> output.writeByte(2)
+            }
+            if (version >= FOLDER_VERSION) {
+                output.writeBoolean(item.folderId != null)
+                item.folderId?.let { output.uuid(it) }
             }
             val metadata = item.metadata
             output.text(metadata.name)
@@ -263,6 +269,17 @@ private const val CAMERA_RAW_SOURCE_VERSION = 20
                 }
             }
         }
+        if (version >= FOLDER_VERSION) {
+            output.writeInt(snapshot.folders.size)
+            for (folder in snapshot.folders) {
+                checkActive()
+                output.uuid(folder.id)
+                output.writeLong(folder.version)
+                output.text(folder.name)
+                output.writeBoolean(folder.parentId != null)
+                folder.parentId?.let { output.uuid(it) }
+            }
+        }
         output.sortedIds(snapshot.allocatedIds, checkActive)
 
         checkActive()
@@ -287,7 +304,7 @@ private const val CAMERA_RAW_SOURCE_VERSION = 20
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..CAMERA_RAW_SOURCE_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..FOLDER_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -434,8 +451,26 @@ private const val CAMERA_RAW_SOURCE_VERSION = 20
                 require(version != PHOTO_STACK_VERSION || stackCount > 0) { "Catalog stack version has no saved stack." }
                 List(stackCount) { stack() }
             } else emptyList()
+            val folders = if (version >= FOLDER_VERSION) {
+                val size = count(RegularCatalog.MAX_FOLDERS)
+                require(size > 0) { "Catalog folder version has no folders." }
+                List(size) {
+                    checkActive()
+                    val id = input.uuid()
+                    val recordVersion = input.readLong()
+                    val name = text(RegularCatalog.MAX_NAME_CHARS)
+                    val parent = folderLink()
+                    RegularCatalog.Folder(id, recordVersion, name, parent)
+                }
+            } else emptyList()
             val allocated = sortedIds(count(RegularCatalog.MAX_ALLOCATED_IDS))
-            return RegularCatalog.Snapshot(sources, items, collections, allocated, stacks)
+            return RegularCatalog.Snapshot(sources, items, collections, allocated, stacks, folders)
+        }
+
+        private fun folderLink(): UUID? = when (input.readUnsignedByte()) {
+            0 -> null
+            1 -> input.uuid()
+            else -> throw Malformed("Invalid catalog folder reference.")
         }
 
         private fun readColorLabel(): RegularCatalog.ColorLabel? {
@@ -459,6 +494,7 @@ private const val CAMERA_RAW_SOURCE_VERSION = 20
                     else -> throw Malformed("Unknown catalog item origin.")
                 }
             }
+            val folderId = if (version >= FOLDER_VERSION) folderLink() else null
             val name = text(RegularCatalog.MAX_NAME_CHARS)
             val rating = input.readUnsignedByte()
             require(rating in 0..5) { "Invalid catalog rating." }
@@ -521,7 +557,7 @@ private const val CAMERA_RAW_SOURCE_VERSION = 20
                 RegularCatalog.Metadata(name, rating, flag, tags, favorite, colorLabel, description, creditLine, copyright,
                     creators, headline),
                 head,
-                List(undo) { revision() }, List(redo) { revision() }, origin
+                List(undo) { revision() }, List(redo) { revision() }, origin, folderId
             )
         }
 

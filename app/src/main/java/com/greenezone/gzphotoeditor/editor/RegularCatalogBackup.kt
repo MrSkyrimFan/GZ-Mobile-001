@@ -35,7 +35,8 @@ internal object RegularCatalogBackup {
             items = append(live.items, imported.items, RegularCatalog.Item::id, checkActive),
             collections = append(live.collections, imported.collections, RegularCatalog.Collection::id, checkActive),
             allocatedIds = live.allocatedIds + imported.allocatedIds,
-            stacks = append(live.stacks, imported.stacks, RegularCatalog.Stack::id, checkActive)
+            stacks = append(live.stacks, imported.stacks, RegularCatalog.Stack::id, checkActive),
+            folders = append(live.folders, imported.folders, RegularCatalog.Folder::id, checkActive)
         )
         checkActive()
         if (next == live) return current
@@ -50,6 +51,7 @@ internal object RegularCatalogBackup {
         snapshot.sources.forEach { add(it.id) }
         snapshot.collections.forEach { add(it.id) }
         snapshot.stacks.forEach { add(it.id) }
+        snapshot.folders.forEach { add(it.id) }
         snapshot.items.forEach { item ->
             add(item.id)
             add(item.head.id)

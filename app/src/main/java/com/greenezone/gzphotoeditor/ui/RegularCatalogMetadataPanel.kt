@@ -38,7 +38,8 @@ internal data class RegularCatalogFilters(
     val colorLabel: RegularCatalog.ColorLabel? = null,
     val searchText: String = "",
     val matchAnyTag: Boolean = false,
-    val searchMetadata: Boolean = false
+    val searchMetadata: Boolean = false,
+    val folderId: UUID? = null
 ) {
     val active: Boolean get() =
         minimumRating != 0 || flag != null || tags.isNotEmpty() || favoritesOnly || colorLabel != null ||
@@ -47,7 +48,7 @@ internal data class RegularCatalogFilters(
     fun query(collectionId: UUID?) = RegularCatalog.Query(
         collectionId = collectionId, requiredTags = tags, minimumRating = minimumRating, flag = flag,
         favoritesOnly = favoritesOnly, colorLabel = colorLabel, searchText = searchText, matchAnyTag = matchAnyTag,
-        searchMetadata = searchMetadata
+        searchMetadata = searchMetadata, folderId = folderId
     )
 }
 
