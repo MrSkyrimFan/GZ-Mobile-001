@@ -4402,6 +4402,7 @@ class AndroidRegularCatalogRouteTest {
                 val caption = "Café at the pier\nMorning light 山"
                 val credit = "Café wire 山"
                 val iptcHeadline = "Pier arrivals 山"
+                val iptcTitle = "Café contact sheet 山"
                 val keywords = listOf("Rail Bridge", "Cafe\u0301 Pier", "RAIL BRIDGE", "港 朝")
                     .map { it.encodeToByteArray() }
                 val importedKeywords = setOf("cafe\u0301 pier", "rail bridge", "港 朝")
@@ -4422,6 +4423,24 @@ class AndroidRegularCatalogRouteTest {
                         RegularJpegIptc.read(malformed.inputStream())
                     }
                 }
+                val maximumTitle = "é".repeat(32)
+                val titleOnly = RegularJpegIptc.read(classicIptcJpeg(
+                    objectNames = listOf(maximumTitle.encodeToByteArray())).inputStream())
+                assertEquals(maximumTitle, titleOnly.patch?.name)
+                val blankTitle = RegularJpegIptc.read(classicIptcJpeg(
+                    objectNames = listOf("   ".encodeToByteArray())).inputStream())
+                assertNull(blankTitle.patch)
+                val malformedTitles = listOf(
+                    listOf("é".repeat(33).encodeToByteArray()),
+                    listOf("One".encodeToByteArray(), "Two".encodeToByteArray()),
+                    listOf(byteArrayOf(0xc3.toByte(), 0x28)),
+                    listOf("Line\nBreak".encodeToByteArray())
+                )
+                for (malformed in malformedTitles) {
+                    assertThrows(RegularJpegIptc.Malformed::class.java) {
+                        RegularJpegIptc.read(classicIptcJpeg(objectNames = malformed).inputStream())
+                    }
+                }
                 val keywordsOnly = RegularJpegIptc.read(classicIptcJpeg(keywords = keywords).inputStream())
                 assertEquals(RegularJpegIptc.Inspection(
                     RegularCatalogXmp.Patch(name = null, rating = null, tags = importedKeywords)), keywordsOnly)
@@ -4440,7 +4459,7 @@ class AndroidRegularCatalogRouteTest {
                         keywordsUnavailable = true), inspection)
                 }
                 val jpegBytes = classicIptcJpeg(caption.replace("\n", "\r\n"), credit, iptcHeadline,
-                    keywords = keywords)
+                    keywords = keywords, objectNames = listOf(iptcTitle.encodeToByteArray()))
                 val jpeg = owned("classic-iptc.jpg", jpegBytes)
                 val priorPhoto = requireNotNull(fixture.native())
                 val priorItem = requireNotNull(fixture.catalog().item(itemId))
@@ -4505,9 +4524,11 @@ class AndroidRegularCatalogRouteTest {
                     }
 
                     val keywordField = "regular-catalog-xmp-field-keywords"
+                    val titleField = "regular-catalog-xmp-field-title"
                     fun previewIptc() {
                         touch(Tags.IPTC_ORIGINAL)
                         awaitText("IPTC from original JPEG")
+                        awaitText("Title · $iptcTitle")
                         awaitText("Description · $caption")
                         awaitText("Credit · $credit")
                         awaitText("Headline · $iptcHeadline")
@@ -4545,6 +4566,9 @@ class AndroidRegularCatalogRouteTest {
                     compose.onNodeWithTag(keywordField).assertIsOn()
                     touch(keywordField)
                     compose.onNodeWithTag(keywordField).assertIsOff()
+                    compose.onNodeWithTag(titleField).assertIsOn()
+                    touch(titleField)
+                    compose.onNodeWithTag(titleField).assertIsOff()
                     touch(CatalogXmpTags.APPLY)
                     awaitText("IPTC metadata imported.")
                     val withCaption = neutral.copy(version = neutral.version + 1,
@@ -4555,7 +4579,7 @@ class AndroidRegularCatalogRouteTest {
                     awaitText("Credit · $credit")
                     touch(keywordField)
                     val withBoth = withCaption.copy(version = withCaption.version + 1,
-                        metadata = withCaption.metadata.copy(creditLine = credit))
+                        metadata = withCaption.metadata.copy(name = iptcTitle, creditLine = credit))
                     touch(CatalogXmpTags.APPLY)
                     compose.waitUntil(15_000) {
                         compose.onAllNodesWithText("IPTC from original JPEG").fetchSemanticsNodes().isEmpty() &&
@@ -4593,6 +4617,9 @@ class AndroidRegularCatalogRouteTest {
                     awaitText("Replace keywords · $keywordText")
                     compose.onNodeWithTag(keywordField).assertIsOff()
                     assertEquals(beforeKeywords, fixture.catalog().item(copy.id))
+                    compose.onNodeWithTag(titleField).assertIsOn()
+                    touch(titleField)
+                    compose.onNodeWithTag(titleField).assertIsOff()
                     touch(keywordField)
                     compose.onNodeWithTag(keywordField).assertIsOn()
                     touch(CatalogXmpTags.APPLY)
@@ -4749,7 +4776,8 @@ class AndroidRegularCatalogRouteTest {
             ByteArrayOutputStream().also { buffer ->
                 DataOutputStream(buffer).use { output ->
                     val fields = byLines.map { 80 to it } + listOf(
-                        105 to "Embedded TIFF headline", 110 to "Embedded TIFF credit", 116 to copyright)
+                        5 to "Embedded TIFF title", 105 to "Embedded TIFF headline",
+                        110 to "Embedded TIFF credit", 116 to copyright)
                     for ((dataset, text) in fields) {
                         val bytes = text.toByteArray(Charsets.US_ASCII)
                         output.writeByte(0x1c)
@@ -4804,7 +4832,8 @@ class AndroidRegularCatalogRouteTest {
                 fun review() {
                     panelAction(if (iptc) Tags.IPTC_ORIGINAL else Tags.XMP_ORIGINAL)
                     awaitText("$metadataKind from original $label")
-                    awaitText(if (iptc) "Headline · Embedded TIFF headline" else "Title · Embedded $label title")
+                    awaitText("Title · Embedded $label title")
+                    if (iptc) awaitText("Headline · Embedded TIFF headline")
                     awaitText("Credit · Embedded $label credit")
                     if (iptc) {
                         awaitText("Creators\n" + byLines.joinToString("\n"))
@@ -4836,7 +4865,8 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(CatalogXmpTags.APPLY)
                 awaitText(if (iptc) "IPTC metadata imported." else "Original XMP metadata imported.")
                 val updated = item.copy(version = item.version + 1,
-                    metadata = item.metadata.copy(creditLine = "Embedded $label credit",
+                    metadata = item.metadata.copy(name = if (iptc) "Embedded TIFF title" else item.metadata.name,
+                        creditLine = "Embedded $label credit",
                         copyrightNotice = copyright.takeIf { iptc }, creators = byLines.takeIf { iptc }))
                 assertEquals(updated, fixture.catalog().item(item.id))
                 assertEquals(sibling, fixture.catalog().item(siblingId))
@@ -5860,7 +5890,8 @@ class AndroidRegularCatalogRouteTest {
         repeatedCredit: Boolean = false,
         keywords: List<ByteArray> = emptyList(),
         byLines: List<String> = emptyList(),
-        copyrights: List<String> = emptyList()
+        copyrights: List<String> = emptyList(),
+        objectNames: List<ByteArray> = emptyList()
     ): ByteArray {
         fun data(write: DataOutputStream.() -> Unit): ByteArray =
             ByteArrayOutputStream().also { output -> DataOutputStream(output).use(write) }.toByteArray()
@@ -5884,7 +5915,7 @@ class AndroidRegularCatalogRouteTest {
                 write(value)
             }
             dataset(1, 90, byteArrayOf(0x1b, 0x25, 0x47))
-            dataset(2, 5, "Unselected IPTC title".encodeToByteArray())
+            for (objectName in objectNames) dataset(2, 5, objectName)
             for (keyword in keywords) dataset(2, 25, keyword)
             for (byLine in byLines) dataset(2, 80, byLine.encodeToByteArray())
             headline?.let { dataset(2, 105, it.encodeToByteArray()) }

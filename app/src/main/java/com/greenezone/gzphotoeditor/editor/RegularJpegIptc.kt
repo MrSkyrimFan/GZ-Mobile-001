@@ -14,6 +14,8 @@ internal object RegularJpegIptc {
     private const val RESOURCE_SIGNATURE = 0x3842494d // 8BIM
     private const val DATASET_MARKER = 0x1c
     private const val CHARACTER_SET = 0x015a
+    private const val OBJECT_NAME = 0x0205
+    private const val MAX_OBJECT_NAME_BYTES = 64
     private const val KEYWORD = 0x0219
     private const val MAX_KEYWORD_BYTES = 64
     const val MAX_PACKET_BYTES = 65_533
@@ -94,6 +96,7 @@ internal object RegularJpegIptc {
             }
             val maximum = when (dataset) {
                 CHARACTER_SET, CREDIT -> 32
+                OBJECT_NAME -> MAX_OBJECT_NAME_BYTES
                 COPYRIGHT -> 128
                 HEADLINE -> RegularCatalog.MAX_HEADLINE_BYTES
                 CAPTION -> 2_000
@@ -123,6 +126,13 @@ internal object RegularJpegIptc {
             throw Malformed("The IPTC text does not match its character encoding.", invalid)
         }
 
+        val title = fields[OBJECT_NAME]?.let {
+            val name = decode(it)
+            if (name.any { it.isISOControl() || it == '\uFFFE' || it == '\uFFFF' }) {
+                throw Malformed("The IPTC title is invalid.")
+            }
+            name.trim().takeIf(String::isNotEmpty)
+        }
         val caption = fields[CAPTION]?.let {
             RegularCatalog.normalizeDescription(decode(it)) ?: throw Malformed("The IPTC caption is invalid.")
         }
@@ -147,8 +157,9 @@ internal object RegularJpegIptc {
         } catch (_: Malformed) {
             null
         }
-        val patch = if (caption == null && credit == null && headline == null && tags == null && copyright == null && creators == null) null
-        else RegularCatalogXmp.Patch(name = null, rating = null, tags = tags,
+        val patch = if (title == null && caption == null && credit == null && headline == null &&
+            tags == null && copyright == null && creators == null) null
+        else RegularCatalogXmp.Patch(name = title, rating = null, tags = tags,
             description = caption, creditLine = credit, copyrightNotice = copyright, creators = creators,
             headline = headline)
         return Inspection(patch, keywordsUnavailable || (keywords.isNotEmpty() && tags == null))
