@@ -141,8 +141,9 @@ object GifEncoder {
         renderFrame(source, doc, maxEdge, cancel, null, listOfNotNull(timedCaption?.let { GifCaptionPresentation(it) }))
 
     internal fun renderCaptionFrame(source: Bitmap, doc: GifDocument, maxEdge: Int? = null,
-                                    cancel: (() -> Unit)? = null, appearance: GifCaptionStack?): Bitmap =
-        renderFrame(source, doc, maxEdge, cancel, null, appearance?.layers.orEmpty())
+                                    cancel: (() -> Unit)? = null, appearance: GifCaptionStack?,
+                                    colors: ImagePipeline.GifColors? = null): Bitmap =
+        renderFrame(source, doc, maxEdge, cancel, colors, appearance?.layers.orEmpty())
 
     private fun renderFrame(
         source: Bitmap, doc: GifDocument, maxEdge: Int?, cancel: (() -> Unit)?,

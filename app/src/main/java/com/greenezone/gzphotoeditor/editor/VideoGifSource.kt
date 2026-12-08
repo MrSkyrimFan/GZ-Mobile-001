@@ -414,6 +414,20 @@ object VideoGifSource {
                 .getOrNull()
         } else null
 
+    /** Consult Android's second metadata route once before direct SDR decoding. */
+    internal fun retrieverColorTransfer(context: Context, uri: Uri, checkActive: () -> Unit): Int? {
+        checkActive()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val reader = MediaMetadataRetriever()
+        return try {
+            reader.setDataSource(context, uri)
+            checkActive()
+            val transfer = retrieverColorTransfer(reader)
+            checkActive()
+            transfer
+        } finally { reader.release() }
+    }
+
     internal fun isVerifiedSdrFrame(bitmap: Bitmap): Boolean =
         bitmap.config == Bitmap.Config.ARGB_8888 && bitmap.colorSpace?.isSrgb == true
 
