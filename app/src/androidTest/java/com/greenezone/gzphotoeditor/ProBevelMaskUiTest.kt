@@ -199,6 +199,18 @@ class ProBevelMaskUiTest {
         checkpoint(work, beforeLink)
         val beforePosition = snapshot(work)
         tag("pro-effect-mask-position")
+        input("pro-effect-mask-position-left", "8")
+        rule.onNodeWithTag("pro-effect-mask-position-apply").assertIsDisplayed().assertIsEnabled()
+        rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        val cancelledPosition = snapshot(work)
+        assertEquals(beforePosition.document, cancelledPosition.document)
+        assertEquals(beforePosition.session.history, cancelledPosition.session.history)
+        assertEquals(beforePosition.session.contentRevision, cancelledPosition.session.contentRevision)
+        assertEquals(beforePosition.session.sourceRevision, cancelledPosition.session.sourceRevision)
+        assertOwners(identity)
+        tag("pro-effect-mask-position")
         input("pro-effect-mask-position-left", "4")
         rule.onNodeWithTag("pro-effect-mask-position-apply").assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
