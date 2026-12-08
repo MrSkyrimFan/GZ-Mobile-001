@@ -38,6 +38,7 @@ Escalate only a genuine owner-only product/scope decision, missing essential acc
 
 ## Batching and Codex usage
 
+- During Lance’s authorized parallel pre-Video phase use the [parallel ownership handoff](docs/PARALLEL_HANDOFF.md) and [coordination issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) before application changes. Codex owns cross-workspace files and the merge queue. The existing bounded subagent rule governs Codex’s own subagents.
 - Resume from the [active batch in the work ledger](docs/WORK_LEDGER.md#active-batch). Use its exact base, candidate, confirmed issues, current run and next decision. Check listed live state once at intake. Resume the unfinished step. Earlier handoffs, logs and receipts are history unless a new owner instruction activates them.
 - Maintain one list of confirmed issues with evidence. Before dispatch, group all known related application and fixture corrections, review the affected paths together, and enumerate the checks that cover the group. Prepare one combined candidate and one targeted run for that batch. Keep the existing candidate, exact-merge and final delivery gates.
 - Reuse a verified result when its relevant inputs match. Any repeated read, review or test needs a named new question or invalidated input. Start another run only for a material change, a diagnosed infrastructure failure or an existing required gate. Before retrying an application failure, collect the applicable failed outcomes from the current run, retain its passing evidence, and apply one grouped correction.
