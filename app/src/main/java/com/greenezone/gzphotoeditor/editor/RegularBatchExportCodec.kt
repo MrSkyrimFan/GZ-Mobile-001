@@ -54,6 +54,7 @@ internal object RegularBatchExportCodec {
     private const val CAMERA_RAW_PNG16_VERSION = 18
     private const val CUSTOM_SIZE_VERSION = 19
     private const val NATIVE_RIGHTS_VERSION = 20
+    private const val RAW_NATIVE_OUTPUT_VERSION = 21
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -93,11 +94,13 @@ internal object RegularBatchExportCodec {
         val raw = firstSource.isRaw
         val cameraRaw = raw && snapshot.items.any { it.source.rawCamera != null }
         val linearDng = raw && snapshot.items.any { it.source.linearDng != null }
+        val extendedRaw = raw && (nativeTiff16 || pairedNative || hasDisplayP3)
         val p3Input = firstSource.png16DisplayP3 != null
         val mixedPng16Input = firstSource.precisionFormat == RegularPrecisionFormat.PNG16 &&
             snapshot.items.any { it.source.png16Profile != firstSource.png16Profile }
         val tiffInput = firstSource.tiff16 != null
         val version = when {
+            extendedRaw -> RAW_NATIVE_OUTPUT_VERSION
             tiffInput -> TIFF16_INPUT_VERSION
             pairedNative && differentPairProfiles(firstOutputs) -> INDEPENDENT_PAIRED_PROFILES_VERSION
             pairedNative -> PAIRED_NATIVE_VERSION
@@ -116,6 +119,7 @@ internal object RegularBatchExportCodec {
         }
         val sizedNative = nativePrecision && hasNonOriginalSize(snapshot.items)
         val layout = when {
+            extendedRaw -> RAW_NATIVE_OUTPUT_VERSION
             cameraRaw -> CAMERA_RAW_PNG16_VERSION
             linearDng -> LINEAR_DNG_PNG16_VERSION
             sizedNative -> NATIVE_SIZED_OUTPUT_VERSION
@@ -127,9 +131,9 @@ internal object RegularBatchExportCodec {
         out.writeShort(if (hasNativeRights) NATIVE_RIGHTS_VERSION else sizeLayout)
         if (hasNativeRights) out.writeByte(sizeLayout)
         if (customSizes) out.writeByte(layout)
-        if (cameraRaw || linearDng) out.writeByte(if (sizedNative) 1 else 0)
+        if (extendedRaw || cameraRaw || linearDng) out.writeByte(if (sizedNative) 1 else 0)
         else if (sizedNative) out.writeByte(version)
-        if (tiffInput) out.writeByte(when {
+        if (tiffInput || extendedRaw) out.writeByte(when {
             pairedNative -> 2
             nativeTiff16 -> 1
             else -> 0
@@ -139,8 +143,10 @@ internal object RegularBatchExportCodec {
         out.text(snapshot.status.name)
         out.text(snapshot.rendering.name)
         val wireHasSizes = version >= STAGE_DIMENSIONS_VERSION
-        val wireHasInputProfile = tiffInput || version == MIXED_INPUT_PNG16_VERSION || nativeTiff16 || pairedNative
-        val wireHasPngOutputProfile = tiffInput || version in DISPLAY_P3_INPUT_PNG16_VERSION..MIXED_INPUT_PNG16_VERSION ||
+        val wireHasInputProfile = !extendedRaw &&
+            (tiffInput || version == MIXED_INPUT_PNG16_VERSION || nativeTiff16 || pairedNative)
+        val wireHasPngOutputProfile = extendedRaw || tiffInput ||
+            version in DISPLAY_P3_INPUT_PNG16_VERSION..MIXED_INPUT_PNG16_VERSION ||
             version == DISPLAY_P3_PNG_VERSION || version == JPEG_COPYRIGHT_VERSION || pairedNative
         if (wireHasSizes) out.writeByte(if (names == null) 0 else 1)
         if (names != null) out.text(names.prefix)
@@ -165,7 +171,7 @@ internal object RegularBatchExportCodec {
             out.writeLong(source.byteLength)
             if (nativePrecision) {
                 if (wireHasInputProfile) out.writeByte(if (source.managedProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 1 else 0)
-                if (cameraRaw) {
+                if (extendedRaw || cameraRaw) {
                     val camera = source.rawCamera
                     out.writeByte(if (camera != null) 2 else if (source.linearDng != null) 1 else 0)
                     if (camera != null) out.text(camera.format.name)
@@ -209,12 +215,16 @@ internal object RegularBatchExportCodec {
         val sizeLayout = if (hasNativeRights) input.readUnsignedByte() else schema
         val customSizes = sizeLayout == CUSTOM_SIZE_VERSION
         val headerVersion = if (customSizes) input.readUnsignedByte() else sizeLayout
-        require(headerVersion in LEGACY_NAMES_VERSION..CAMERA_RAW_PNG16_VERSION) { "Unsupported batch journal." }
+        val extendedRaw = headerVersion == RAW_NATIVE_OUTPUT_VERSION
+        require(extendedRaw || headerVersion in LEGACY_NAMES_VERSION..CAMERA_RAW_PNG16_VERSION) {
+            "Unsupported batch journal."
+        }
         val linearDng = headerVersion == LINEAR_DNG_PNG16_VERSION
         val cameraRaw = headerVersion == CAMERA_RAW_PNG16_VERSION
         val sizedNative = headerVersion == NATIVE_SIZED_OUTPUT_VERSION ||
-            ((linearDng || cameraRaw) && input.readFlag("native RAW output sizes"))
+            ((extendedRaw || linearDng || cameraRaw) && input.readFlag("native RAW output sizes"))
         val version = when {
+            extendedRaw -> RAW_NATIVE_OUTPUT_VERSION
             linearDng || cameraRaw -> BAYER_DNG_PNG16_VERSION
             sizedNative -> input.boundedNativeLayout()
             else -> headerVersion
@@ -225,17 +235,17 @@ internal object RegularBatchExportCodec {
         val p3Input = version == DISPLAY_P3_INPUT_PNG16_VERSION
         val mixedPng16Input = version == MIXED_INPUT_PNG16_VERSION
         val tiffInput = version == TIFF16_INPUT_VERSION
-        val tiffInputOutputMode = if (tiffInput) input.readUnsignedByte() else 0
-        require(tiffInputOutputMode in 0..2) { "Invalid TIFF16 batch output mode." }
-        val nativeTiff16 = version == NATIVE_TIFF16_VERSION || tiffInputOutputMode == 1
+        val nativeOutputMode = if (extendedRaw || tiffInput) input.readUnsignedByte() else 0
+        require(nativeOutputMode in 0..2) { "Invalid native batch output mode." }
+        val nativeTiff16 = version == NATIVE_TIFF16_VERSION || nativeOutputMode == 1
         val independentPairProfiles = version == INDEPENDENT_PAIRED_PROFILES_VERSION
-        val pairedNative = version == PAIRED_NATIVE_VERSION || independentPairProfiles || tiffInputOutputMode == 2
-        val hasDisplayP3Flag = hasCopyright || tiffInput || version == DISPLAY_P3_PNG_VERSION ||
+        val pairedNative = version == PAIRED_NATIVE_VERSION || independentPairProfiles || nativeOutputMode == 2
+        val hasDisplayP3Flag = extendedRaw || hasCopyright || tiffInput || version == DISPLAY_P3_PNG_VERSION ||
             p3Input || mixedPng16Input || pairedNative
-        val nativePrecision = version in NATIVE_PNG16_VERSION..TIFF16_INPUT_VERSION
+        val nativePrecision = extendedRaw || version in NATIVE_PNG16_VERSION..TIFF16_INPUT_VERSION
         val nativePng16 = nativePrecision && !nativeTiff16 && !pairedNative
         val nativeDisplayP3 = version == NATIVE_DISPLAY_P3_PNG16_VERSION
-        val bayerDng = version == BAYER_DNG_PNG16_VERSION
+        val bayerDng = extendedRaw || version == BAYER_DNG_PNG16_VERSION
         val jobId = input.uuid()
         val revision = input.readLong()
         val status = input.enumeration<JobStatus>()
@@ -262,8 +272,8 @@ internal object RegularBatchExportCodec {
             val sourceUri = input.uri()
             val sourceSha = input.sha()
             val sourceLength = input.readLong()
-            val sourceDisplayP3 = p3Input || ((tiffInput || mixedPng16Input || nativeTiff16 || pairedNative) &&
-                input.readFlag("source Display P3"))
+            val sourceDisplayP3 = p3Input || (!extendedRaw &&
+                (tiffInput || mixedPng16Input || nativeTiff16 || pairedNative) && input.readFlag("source Display P3"))
             val asset = when {
                 tiffInput -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     tiff16 = RegularCatalog.Tiff16(input.readInt(), input.readInt(),
@@ -271,7 +281,7 @@ internal object RegularBatchExportCodec {
                 sourceDisplayP3 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
                 bayerDng -> {
-                    val type = if (cameraRaw) input.readUnsignedByte()
+                    val type = if (extendedRaw || cameraRaw) input.readUnsignedByte()
                         else if (linearDng && input.readFlag("LinearRaw DNG source")) 1 else 0
                     val camera = if (type == 2) {
                         val name = decodeText(input.textBytes(64))
@@ -349,7 +359,11 @@ internal object RegularBatchExportCodec {
         }
         val identity = Identity(checksum.hex(), counter.count)
         val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items, names), checkActive)
-        require(!pairedNative || tiffInput || differentPairProfiles(job.items.first().outputs) == independentPairProfiles) {
+        val firstOutputs = job.items.first().outputs
+        require(!extendedRaw || nativeTiff16 || pairedNative || firstOutputs.single().plan.displayP3Png) {
+            "The extended RAW journal must contain TIFF16 or Display P3 PNG16 output."
+        }
+        require(!pairedNative || extendedRaw || tiffInput || differentPairProfiles(firstOutputs) == independentPairProfiles) {
             "The frozen PNG16 and TIFF16 profiles do not match the batch journal version."
         }
         if (expected != null && expected != identity) throw Stale()
