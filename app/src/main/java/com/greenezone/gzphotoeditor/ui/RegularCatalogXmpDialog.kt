@@ -64,7 +64,7 @@ internal enum class CatalogMetadataOrigin(val title: String, val description: St
     SIDECAR("XMP sidecar",
         "XMP transfers title, headline, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels."),
     ORIGINAL_IPTC("IPTC from original JPEG",
-        "Review the caption, headline, credit and keywords embedded in the original photo."),
+        "Review supported IPTC fields from the original photo and choose which to apply."),
     ORIGINAL_XMP("XMP from original JPEG",
         "Review supported metadata embedded in the original before applying any fields.");
 
@@ -188,7 +188,7 @@ internal fun RegularCatalogXmpDialog(
                             inspection.keywordsUnavailable ->
                                 "The $format's IPTC keywords exceed Catalog limits or contain unsupported text."
                             inspection.patch == null ->
-                                "No supported IPTC caption, headline, credit line or keywords were found in this $format."
+                                "No supported IPTC fields were found in this $format."
                             else -> null
                         }
                     }
