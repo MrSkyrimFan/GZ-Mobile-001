@@ -155,6 +155,7 @@ object ProStore {
     private const val GROUP_SHADOW_RANGE_VERSION = 133
     private const val GROUP_FROZEN_MASK_VERSION = 134
     private const val MASKED_GROUP_FROZEN_MASK_VERSION = 135
+    private const val GROUP_FILTER_MASK_VERSION = 136
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -166,6 +167,7 @@ object ProStore {
     private const val GROUP_VISIBILITY = "visible"
     private const val GROUP_EFFECT = "groupEffect"
     private const val GROUP_POINT_EFFECT_STACK = "groupEffectStack"
+    private const val GROUP_FILTER_MASK = "groupFilterMask"
     private const val FILTER_MASK = "filterMask"
     private const val EFFECT_RECORD_VERSION = 1
     private const val BEVEL_EFFECT_RECORD_VERSION = 2
@@ -488,6 +490,23 @@ object ProStore {
                         allowCanvasExtent = version >= GROUP_MASK_CANVAS_EXTENT_VERSION)
                     require(importedSamples + importedGroupSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
                 }
+                if (node.has(GROUP_POINT_EFFECT_STACK)) {
+                    val instances = node.getJSONObject(GROUP_POINT_EFFECT_STACK).getJSONArray("instances")
+                    require(instances.length() in 1..ProEffectStack.MAX_EFFECTS)
+                    for (effectIndex in 0 until instances.length()) {
+                        val effect = instances.getJSONObject(effectIndex)
+                        if (!effect.has(GROUP_FILTER_MASK)) continue
+                        require(version >= GROUP_FILTER_MASK_VERSION)
+                        val mask = effect.getJSONObject(GROUP_FILTER_MASK)
+                        // This wire admits fixed artboard paint only. Reserve the shared point
+                        // budget before any Group or effect mask allocates typed strokes.
+                        require(mask.length() == 8 && mask.get("group") == node.get("id") &&
+                            !mask.has("operations") && !mask.has("pixelBase") && !mask.has("placement") &&
+                            !mask.has(ProAuthoredRefinementCodec.FIELD))
+                        countPaint(mask.getJSONArray("strokes"), strict = true,
+                            allowPressure = true, allowFlow = true)
+                    }
+                }
                 countGroupMasks(node.getJSONArray("children"), depth + 1)
             }
         }
@@ -561,7 +580,8 @@ object ProStore {
         effects.any { it.groupBevelLight != ProGroupBevelLight.UPPER_LEFT }
 
     private fun ProEffectStack.legacyGroupInvert(): ProEffectInstance? = effects.singleOrNull()?.takeIf {
-        it.kind == ProPixelEffect.INVERT && it.amount == .5f && it.strength == 255 && it.brightnessRange == null
+        it.kind == ProPixelEffect.INVERT && it.amount == .5f && it.strength == 255 && it.brightnessRange == null &&
+            it.maskId == null && it.paintedMask == null && it.groupMask == null
     }
 
     private fun spatialEffectSource(placement: String, source: ProMaskSourceRef): JSONObject = JSONObject()
@@ -1058,6 +1078,7 @@ object ProStore {
                                 stack.effects.forEach { effect ->
                                     instances.put(effect.toNativeEffectHeader().apply {
                                         effect.brightnessRange?.let { put(BRIGHTNESS_RANGE, it.toNativeJson()) }
+                                        effect.groupMask?.let { put(GROUP_FILTER_MASK, ProGroupMaskCodec.encode(it)) }
                                         if (effect.groupBevelLight != ProGroupBevelLight.UPPER_LEFT) {
                                             put(GROUP_BEVEL_LIGHT, effect.groupBevelLight.name)
                                         }
@@ -1088,6 +1109,14 @@ object ProStore {
         return id
     }
 
+    private fun JSONObject.readGroupFilterMask(groupId: String, version: Int): ProGroupMask {
+        require(version >= GROUP_FILTER_MASK_VERSION && length() == 8 &&
+            !has("operations") && !has("pixelBase") && !has("placement") &&
+            !has(ProAuthoredRefinementCodec.FIELD))
+        return ProGroupMaskCodec.decode(this, expectedGroupId = groupId, allowPressure = true, allowFlow = true)
+            .also { require(it.isFixedEffectMask()) }
+    }
+
     private fun JSONObject.readGroupPointEffects(
         groupId: String, effectIds: MutableSet<String>, version: Int
     ): ProEffectStack {
@@ -1102,7 +1131,9 @@ object ProStore {
             val hasStrokeColor = item.has(GROUP_STROKE_COLOR)
             val hasSoftness = item.has(GROUP_SHADOW_SOFTNESS)
             val hasShadowColor = item.has(GROUP_SHADOW_COLOR)
-            require(item.length() == 5 + listOf(hasRange, hasLight, hasStrokeColor, hasSoftness, hasShadowColor).count { it })
+            val hasFilterMask = item.has(GROUP_FILTER_MASK)
+            require(item.length() == 5 +
+                listOf(hasRange, hasLight, hasStrokeColor, hasSoftness, hasShadowColor, hasFilterMask).count { it })
             require(!hasRange || version >= GROUP_POINT_RANGE_VERSION)
             val effectId = readHierarchyId(item.get("id"))
             require(effectIds.add(effectId))
@@ -1110,6 +1141,7 @@ object ProStore {
             val bevel = nativeKind == GROUP_INSET_BEVEL
             val shadow = nativeKind == GROUP_SHADOW
             val stroke = nativeKind == GROUP_OUTER_STROKE
+            require(!hasFilterMask || (version >= GROUP_FILTER_MASK_VERSION && !bevel && !shadow && !stroke))
             require(stroke == hasStrokeColor)
             require(!hasLight || (bevel && version >= GROUP_BEVEL_LIGHT_VERSION))
             require(!hasSoftness || (shadow && version >= GROUP_SHADOW_SOFTNESS_VERSION))
@@ -1143,8 +1175,12 @@ object ProStore {
                 ProGroupBevelLight.valueOf(item.get(GROUP_BEVEL_LIGHT) as String)
                     .also { require(it != ProGroupBevelLight.UPPER_LEFT) }
             } else ProGroupBevelLight.UPPER_LEFT
+            val filterMask = if (hasFilterMask) {
+                item.getJSONObject(GROUP_FILTER_MASK).readGroupFilterMask(groupId, version)
+            } else null
             ProEffectInstance(effectId, kind, effectAmount(item),
                 exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
+                maskId = filterMask?.id, groupMask = filterMask,
                 brightnessRange = range, groupInsetBevel = bevel, groupBevelLight = light, groupShadow = shadow,
                 groupOuterStroke = if (stroke) ProGroupStrokeColor.valueOf(item.get(GROUP_STROKE_COLOR) as String)
                     else null, groupShadowSoftness = softness, groupShadowColor = shadowColor)
@@ -1366,6 +1402,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectMasks?.isNotEmpty() == true -> GROUP_FILTER_MASK_VERSION
                 ProLayerPrecision.hasFrozenPaintedPerspectiveUnderGroupMask(document) -> MASKED_GROUP_FROZEN_MASK_VERSION
                 ProLayerPrecision.hasFrozenPaintedPerspectiveInGroup(document) -> GROUP_FROZEN_MASK_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupShadowRange } == true -> GROUP_SHADOW_RANGE_VERSION
@@ -1724,7 +1761,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..MASKED_GROUP_FROZEN_MASK_VERSION) return null
+            if (version !in 1..GROUP_FILTER_MASK_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1770,6 +1807,7 @@ object ProStore {
                     allowGroupPressure = version >= GROUP_STROKE_PRESSURE_VERSION,
                     version = version, effectIds = effectIds)
             }
+            if (version == GROUP_FILTER_MASK_VERSION && tree?.groupEffectMasks.isNullOrEmpty()) return null
             if (version == GROUP_EFFECT_VERSION && tree?.groupEffectStacks.isNullOrEmpty()) return null
             if (version == GROUP_POINT_EFFECT_VERSION &&
                 tree?.groupEffectStacks?.any { it.legacyGroupInvert() == null } != true) return null
@@ -2434,7 +2472,7 @@ object ProStore {
             FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION, GROUP_BEVEL_RANGE_VERSION,
             GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION, EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION,
             GROUP_STROKE_RANGE_VERSION, GROUP_SHADOW_RANGE_VERSION, GROUP_FROZEN_MASK_VERSION,
-            MASKED_GROUP_FROZEN_MASK_VERSION)
+            MASKED_GROUP_FROZEN_MASK_VERSION, GROUP_FILTER_MASK_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
