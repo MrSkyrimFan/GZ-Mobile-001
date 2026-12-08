@@ -45,7 +45,16 @@ import org.junit.runner.RunWith
 class AndroidRegularBundledFontRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun actualFontSelectionChangesExportAndColdNamedReopenRetainsItsExactIdentity() {
+    @Test fun actualFontSelectionChangesExportAndColdNamedReopenRetainsItsExactIdentity() =
+        verifySelectedFont(Bundled, CAPTION, PROJECT, TextDirection.RTL, expectsDifferentPixels = true)
+
+    @Test fun devanagariFontKeepsShapedTextThroughNamedReopenAndPng() =
+        verifySelectedFont(Devanagari, "ईँ क्षि त्र ज्ञ\nCafé 日本語", "Bundled Devanagari",
+            TextDirection.LTR, expectsDifferentPixels = false)
+
+    private fun verifySelectedFont(
+        font: TextFont, text: String, project: String, direction: TextDirection, expectsDifferentPixels: Boolean
+    ) {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val originalBytes = source()
         val untouched = byteArrayOf(14, 54, 26, 78)
@@ -61,28 +70,29 @@ class AndroidRegularBundledFontRouteTest {
                 tap("Text")
                 tap("+ Add text")
                 val caption = hasSetTextAction() and hasAnyAncestor(isDialog())
-                compose.onNode(caption).performTextInput(CAPTION)
+                compose.onNode(caption).performTextInput(text)
                 compose.onNodeWithText("Apply", substring = false).assertIsEnabled().performClick()
-                editor.awaitRegular { it.ownerId == entry.ownerId && it.document.creative.text.singleOrNull()?.content == CAPTION }
+                editor.awaitRegular { it.ownerId == entry.ownerId && it.document.creative.text.singleOrNull()?.content == text }
                 compose.onNodeWithTag("regular-text-controls").performScrollToIndex(13)
                 tap("Paragraph")
+                val directionLabel = if (direction == TextDirection.RTL) "Right to left" else "Left to right"
                 compose.onNodeWithTag("regular-text-paragraph-directions")
-                    .performScrollToNode(hasText("Right to left", substring = false))
-                tap("Right to left")
+                    .performScrollToNode(hasText(directionLabel, substring = false))
+                tap(directionLabel)
                 val system = editor.awaitRegular { it.ownerId == entry.ownerId &&
-                    it.document.creative.text.singleOrNull()?.paragraph == TextParagraph(TextDirection.RTL) }
+                    it.document.creative.text.singleOrNull()?.paragraph == TextParagraph(direction) }
                 assertEquals(TextFont.SANS, system.document.creative.text.single().font)
                 editor.sendOrdinaryPng(systemOutput) { assertArrayEquals(untouched, fixture.read(systemOutput)) }
                 editor.waitText("Saved 360 × 320", substring = true)
 
                 compose.onNodeWithTag("regular-text-controls").performScrollToIndex(0)
                 tap("Font")
-                compose.onNodeWithTag("regular-text-fonts").performScrollToIndex(TextFont.entries.lastIndex)
-                tap("Noto Naskh Arabic")
+                compose.onNodeWithTag("regular-text-fonts").performScrollToIndex(TextFont.entries.indexOf(font))
+                tap(font.label)
                 val chosen = editor.awaitRegular { it.ownerId == entry.ownerId &&
-                    it.document.creative.text.singleOrNull()?.font == Bundled }
+                    it.document.creative.text.singleOrNull()?.font == font }
                 assertEquals(system.document.copy(creative = system.document.creative.copy(
-                    text = listOf(system.document.creative.text.single().copy(font = Bundled))
+                    text = listOf(system.document.creative.text.single().copy(font = font))
                 )), chosen.document)
                 assertEquals(system.history.undo.size + 1, chosen.history.undo.size)
                 assertEquals(system.document, chosen.history.undo.last())
@@ -90,9 +100,9 @@ class AndroidRegularBundledFontRouteTest {
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == system.document }
                 editor.redo()
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == chosen.document }
-                editor.saveProject(PROJECT)
-                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
-                assertEquals(PROJECT, named.project.name)
+                editor.saveProject(project)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(project, named.project.name)
                 assertEquals(chosen.document, named.content.document)
                 saved = editor.awaitRegular { it.ownerId == entry.ownerId && it.savedRef == named.project &&
                     it.document == chosen.document && it.clean == chosen.document }
@@ -100,10 +110,10 @@ class AndroidRegularBundledFontRouteTest {
             fixture.withEditor(compose) { editor ->
                 val cold = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef &&
                     it.uri == input && it.document == saved.document }
-                editor.openProject(PROJECT)
+                editor.openProject(project)
                 val reopened = editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef &&
                     it.uri == input && it.document == cold.document }
-                assertEquals(Bundled, reopened.document.creative.text.single().font)
+                assertEquals(font, reopened.document.creative.text.single().font)
                 editor.sendOrdinaryPng(bundledOutput) { assertArrayEquals(untouched, fixture.read(bundledOutput)) }
                 editor.waitText("Saved 360 × 320", substring = true)
             }
@@ -113,8 +123,10 @@ class AndroidRegularBundledFontRouteTest {
             assertEquals(Base, bundled.first())
             assertTrue(system.count { it != Base } > 50)
             assertTrue(bundled.count { it != Base } > 50)
-            assertTrue("A silent system-face substitution must change this receipt.",
-                system.indices.count { system[it] != bundled[it] } > 50)
+            if (expectsDifferentPixels) {
+                assertTrue("The bundled Arabic face changes this rendered reference.",
+                    system.indices.count { system[it] != bundled[it] } > 50)
+            }
             assertArrayEquals(originalBytes, fixture.read(input))
         }
     }
@@ -128,6 +140,12 @@ class AndroidRegularBundledFontRouteTest {
                 "d328b92b6bb762fd61d6438dddb7b00dd0663115afb292a358101808efe117b2")
             expectResource(apk, "OFL.txt", 4382,
                 "a7a5a25eb188bf1cd96982030d53e23c33485c69b1044a562254226857ee13af")
+            expectResource(apk, "NotoDeva-Regular.ttf", 243520,
+                "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313", directory = "noto_sans_deva_2_007")
+            expectResource(apk, "NotoDeva-Bold.ttf", 250176,
+                "6a09c8d797cfc803d32cdc731e809424d74cbaff59f503de34ade421a08e5bc2", directory = "noto_sans_deva_2_007")
+            expectResource(apk, "OFL.txt", 4386,
+                "a216f6f8d85c7228093e0ee5e258d9d377e6671f68acb4db1930b29583d0f331", directory = "noto_sans_deva_2_007")
         }
 
         val basic = TextOverlay(content = "العربية مرحبا", width = .82f, height = .48f, size = .14f)
@@ -143,20 +161,30 @@ class AndroidRegularBundledFontRouteTest {
         val bold = render(basic.copy(font = Bundled, bold = true))
         assertTrue(normal.indices.count { normal[it] != bold[it] } > 100)
         val glyphs = Paint().apply {
-            typeface = RegularBundledTypeface.notoNaskhArabic(isBold = false, isItalic = false)
+            typeface = RegularBundledTypeface.get(Bundled, isBold = false, isItalic = false)
         }
         assertTrue(glyphs.hasGlyph("é"))
         assertTrue(glyphs.hasGlyph("日"))
         val fallback = render(basic.copy(font = Bundled, content = "日本語",
             paragraph = TextParagraph(TextDirection.LTR)))
         assertTrue(fallback.count { it != Base } > 100)
+
+        val indic = basic.copy(font = Devanagari, content = "ईँ क्षि त्र ज्ञ",
+            paragraph = TextParagraph(TextDirection.LTR))
+        val indicRegular = render(indic)
+        val indicBold = render(indic.copy(bold = true))
+        assertTrue(indicRegular.count { it != Base } > 100)
+        assertTrue(indicBold.count { it != Base } > 100)
+        assertTrue(indicRegular.indices.count { indicRegular[it] != indicBold[it] } > 100)
     }
 
     private fun tap(label: String) = compose.onNodeWithText(label, substring = false)
         .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
 
-    private fun expectResource(apk: ZipFile, name: String, length: Int, digest: String) {
-        val entry = requireNotNull(apk.getEntry("gz_fonts/noto_naskh_arabic_2_021/" + name))
+    private fun expectResource(
+        apk: ZipFile, name: String, length: Int, digest: String, directory: String = "noto_naskh_arabic_2_021"
+    ) {
+        val entry = requireNotNull(apk.getEntry("gz_fonts/" + directory + "/" + name))
         assertEquals(length.toLong(), entry.size)
         val hash = MessageDigest.getInstance("SHA-256")
         apk.getInputStream(entry).use { stream ->
@@ -207,6 +235,7 @@ class AndroidRegularBundledFontRouteTest {
     private companion object {
         val Base = Color.rgb(22, 39, 66)
         val Bundled = TextFont.NOTO_NASKH_ARABIC_2_021
+        val Devanagari = TextFont.NOTO_SANS_DEVANAGARI_2_007
         const val CAPTION = "سلام العربية ٤٢\nCafé 日本語"
         const val PROJECT = "Bundled Arabic font"
     }

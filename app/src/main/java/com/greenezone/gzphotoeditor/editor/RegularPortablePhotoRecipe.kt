@@ -65,12 +65,13 @@ internal data class RegularPortablePhotoRecipe(
         }
     }
 
-    class UnavailableBundledFont(cause: Exception) : IOException(
-        "Noto Naskh Arabic 2.021 could not be verified. Use an app installation with the verified bundled font. " +
+    class UnavailableBundledFont(font: TextFont, cause: Exception) : IOException(
+        "${font.label} ${font.bundledVersion} could not be verified. " +
+            "Use an app installation with the verified bundled font. " +
             "Your current edits are unchanged.", cause
     )
 
-    fun verifyBundledFonts(verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit) {
+    fun verifyBundledFonts(verifyTypeface: (TextFont, Boolean, Boolean) -> Unit, checkActive: () -> Unit) {
         verifyPortableFonts(documents(), verifyTypeface, checkActive)
     }
 
@@ -175,19 +176,19 @@ internal data class RegularPortablePhotoRecipe(
 }
 
 internal fun verifyPortableFonts(
-    documents: Sequence<EditDocument>, verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit
+    documents: Sequence<EditDocument>, verifyTypeface: (TextFont, Boolean, Boolean) -> Unit, checkActive: () -> Unit
 ) {
     val styles = documents.flatMap { it.creative.text.asSequence() }
-        .filter { it.font == TextFont.NOTO_NASKH_ARABIC_2_021 }
-        .map { it.bold to it.italic }.distinct()
-    for ((bold, italic) in styles) {
+        .filter { it.font.bundled }
+        .map { Triple(it.font, it.bold, it.italic) }.distinct()
+    for ((font, bold, italic) in styles) {
         checkActive()
         try {
-            verifyTypeface(bold, italic)
+            verifyTypeface(font, bold, italic)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            throw RegularPortablePhotoRecipe.UnavailableBundledFont(failure)
+            throw RegularPortablePhotoRecipe.UnavailableBundledFont(font, failure)
         }
     }
     checkActive()

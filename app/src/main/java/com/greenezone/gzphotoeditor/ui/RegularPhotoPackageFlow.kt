@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
+import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import kotlinx.coroutines.CancellationException
@@ -47,8 +48,8 @@ private sealed interface RegularPackageRelink {
     data class Managed(override val archive: Uri, val expected: RegularPortablePhotoFile.LinkedManagedOriginals) : RegularPackageRelink
 }
 
-internal val LocalPhotoPackageFontVerifier = staticCompositionLocalOf<(Boolean, Boolean) -> Unit> {
-    RegularBundledTypeface::verifyNotoNaskhArabic
+internal val LocalPhotoPackageFontVerifier = staticCompositionLocalOf<(TextFont, Boolean, Boolean) -> Unit> {
+    RegularBundledTypeface::verify
 }
 
 @Composable

@@ -45,11 +45,11 @@ internal object LinkedCollageFile {
         open(context, stream, includesArtwork = false, checkActive = checkActive)
 
     fun open(context: Context, stream: InputStream, includesArtwork: Boolean, checkActive: () -> Unit): Opened =
-        readRecipe(context, stream, includesArtwork, RegularBundledTypeface::verifyNotoNaskhArabic, checkActive)
+        readRecipe(context, stream, includesArtwork, RegularBundledTypeface::verify, checkActive)
 
     internal fun readRecipe(
         context: Context, stream: InputStream, includesArtwork: Boolean,
-        verifyTypeface: ((Boolean, Boolean) -> Unit)?, checkActive: () -> Unit
+        verifyTypeface: ((TextFont, Boolean, Boolean) -> Unit)?, checkActive: () -> Unit
     ): Opened {
         val bytes = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32_768)

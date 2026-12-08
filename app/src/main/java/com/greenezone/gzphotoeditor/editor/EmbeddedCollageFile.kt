@@ -188,10 +188,10 @@ internal object EmbeddedCollageFile {
     }
 
     fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Staged =
-        open(context, stream, RegularBundledTypeface::verifyNotoNaskhArabic, checkActive)
+        open(context, stream, RegularBundledTypeface::verify, checkActive)
 
     internal fun open(
-        context: Context, stream: InputStream, verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit
+        context: Context, stream: InputStream, verifyTypeface: (TextFont, Boolean, Boolean) -> Unit, checkActive: () -> Unit
     ): Staged {
         val input = DataInputStream(stream.buffered(65_536))
         checkActive()
@@ -261,7 +261,7 @@ internal object EmbeddedCollageFile {
 
     private fun decodeRecipe(
         context: Context, bytes: ByteArray, includesArtwork: Boolean, checkActive: () -> Unit,
-        verifyTypeface: ((Boolean, Boolean) -> Unit)? = null
+        verifyTypeface: ((TextFont, Boolean, Boolean) -> Unit)? = null
     ): LinkedCollageFile.Opened {
         require(bytes.size in 1..MAX_RECIPE_BYTES)
         val recipe = ByteArrayInputStream(bytes).use {

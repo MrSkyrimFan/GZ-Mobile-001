@@ -268,10 +268,10 @@ internal object RegularPortablePhotoFile {
     }
 
     fun open(context: Context, source: Uri, checkActive: () -> Unit): Imported =
-        open(context, source, RegularBundledTypeface::verifyNotoNaskhArabic, checkActive)
+        open(context, source, RegularBundledTypeface::verify, checkActive)
 
     internal fun open(
-        context: Context, source: Uri, verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit
+        context: Context, source: Uri, verifyTypeface: (TextFont, Boolean, Boolean) -> Unit, checkActive: () -> Unit
     ): Imported {
         require(source.scheme == "content")
         return requireNotNull(context.contentResolver.openInputStream(source)).use { stream ->
@@ -306,7 +306,7 @@ internal object RegularPortablePhotoFile {
     private fun read(
         context: Context, stream: InputStream, linkedUri: Uri?, expectedLink: LinkedOriginal?,
         managedRelink: ManagedRelink?, checkActive: () -> Unit,
-        verifyTypeface: (Boolean, Boolean) -> Unit = RegularBundledTypeface::verifyNotoNaskhArabic
+        verifyTypeface: (TextFont, Boolean, Boolean) -> Unit = RegularBundledTypeface::verify
     ): Imported {
         val input = DataInputStream(stream.buffered(65_536))
         checkActive()
@@ -527,7 +527,7 @@ internal object RegularPortablePhotoFile {
 
     private fun readManaged(
         context: Context, input: DataInputStream, managed: ManagedPhoto, linked: Boolean,
-        relink: ManagedRelink?, checkActive: () -> Unit, verifyTypeface: (Boolean, Boolean) -> Unit
+        relink: ManagedRelink?, checkActive: () -> Unit, verifyTypeface: (TextFont, Boolean, Boolean) -> Unit
     ): Imported {
         val (recipe, recipeSha) = readRecipe(input, checkActive)
         requireManagedRecipe(recipe, managed)

@@ -45,7 +45,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -326,15 +326,23 @@ class AndroidRegularPhotoPackageRouteTest {
         val retained = arrayListOf<Uri>()
         val text = TextOverlay(content = "سلام", font = TextFont.SERIF)
         val document = EditDocument().let { it.copy(creative = it.creative.copy(text = listOf(text))) }
-        fun bundledDocument(bold: Boolean, italic: Boolean): EditDocument = document.copy(
+        val arabic = TextFont.NOTO_NASKH_ARABIC_2_021
+        val devanagari = TextFont.NOTO_SANS_DEVANAGARI_2_007
+        fun bundledDocument(font: TextFont, bold: Boolean, italic: Boolean): EditDocument = document.copy(
             creative = document.creative.copy(text = listOf(
-                text.copy(font = TextFont.NOTO_NASKH_ARABIC_2_021, bold = bold, italic = italic)
+                text.copy(content = if (font == devanagari) "ईँ क्षि" else text.content,
+                    font = font, bold = bold, italic = italic)
             ))
         )
-        val reset = bundledDocument(bold = false, italic = true)
+        val reset = bundledDocument(arabic, bold = false, italic = true)
         val history = EditHistory(
-            undo = listOf(bundledDocument(bold = true, italic = false)),
-            redo = listOf(bundledDocument(bold = true, italic = true))
+            undo = listOf(bundledDocument(arabic, bold = true, italic = false),
+                bundledDocument(devanagari, bold = true, italic = false)),
+            redo = listOf(bundledDocument(arabic, bold = true, italic = true))
+        )
+        val expectedStyles = listOf(
+            Triple(arabic, false, true), Triple(arabic, true, false),
+            Triple(devanagari, true, false), Triple(arabic, true, true)
         )
         val recipe = RegularPortablePhotoRecipe(document, reset, history, null, 64, 64)
         try {
@@ -351,24 +359,32 @@ class AndroidRegularPhotoPackageRouteTest {
                     val priorEdit = EditDocument(grade = Grade(exposure = .35f))
                     val project = "Protected photo"
                     assertTrue(ProjectStore.save(receiving.storage, project, prior, priorEdit))
-                    val available = AtomicBoolean(false)
-                    val checkedStyles = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
-                    receiving.withEditor(compose, verifyPhotoPackageFont = { bold, italic ->
-                        checkedStyles += bold to italic
-                        if (!available.get()) throw IOException("The fixture's bundled font is unavailable.")
-                        RegularBundledTypeface.verifyNotoNaskhArabic(bold, italic)
+                    val unavailable = AtomicReference<TextFont?>(arabic)
+                    val checkedStyles = CopyOnWriteArrayList<Triple<TextFont, Boolean, Boolean>>()
+                    receiving.withEditor(compose, verifyPhotoPackageFont = { font, bold, italic ->
+                        checkedStyles += Triple(font, bold, italic)
+                        if (unavailable.get() == font) throw IOException("The fixture's bundled font is unavailable.")
+                        RegularBundledTypeface.verify(font, bold, italic)
                     }) { editor ->
                         editor.openProject(project)
                         val current = editor.awaitRegular { it.uri == prior && it.document == priorEdit }
                         editor.openPhotoPackage(archive)
                         editor.waitText("Noto Naskh Arabic 2.021 could not be verified", substring = true)
                         editor.waitText("Your current edits are unchanged.", substring = true)
-                        assertEquals(listOf(false to true), checkedStyles.toList())
+                        assertEquals(expectedStyles.take(1), checkedStyles.toList())
                         assertEquals(current, editor.awaitRegular { it.uri == prior })
                         assertArrayEquals(priorBytes, receiving.read(prior))
 
                         checkedStyles.clear()
-                        available.set(true)
+                        unavailable.set(devanagari)
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Noto Sans Devanagari 2.007 could not be verified", substring = true)
+                        assertEquals(expectedStyles.take(3), checkedStyles.toList())
+                        assertEquals(current, editor.awaitRegular { it.uri == prior })
+                        assertArrayEquals(priorBytes, receiving.read(prior))
+
+                        checkedStyles.clear()
+                        unavailable.set(null)
                         editor.openPhotoPackage(archive)
                         awaitPackageOpened()
                         val imported = editor.awaitRegular {
@@ -379,7 +395,7 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertEquals(TextFont.SERIF, imported.document.creative.text.single().font)
                         assertEquals(reset, imported.reset)
                         assertEquals(history, imported.history)
-                        assertEquals(listOf(false to true, true to false, true to true), checkedStyles.toList())
+                        assertEquals(expectedStyles, checkedStyles.toList())
                         assertArrayEquals(original, receiving.read(imported.uri))
                         assertArrayEquals(priorBytes, receiving.read(prior))
                         assertArrayEquals(archiveBytes, sending.read(archive))
