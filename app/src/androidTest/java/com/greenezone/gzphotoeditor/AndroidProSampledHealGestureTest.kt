@@ -581,9 +581,9 @@ class AndroidProSampledHealGestureTest {
                 waitForEditableCanvas()
             }
             fun armHeal() {
-                waitForEditableCanvas()
                 rule.openProTool("Layers")
                 tag("pro-layer-0")
+                waitForEditableCanvas()
                 rule.openProTool("Repair")
                 tag("pro-sampled-heal")
                 tag("pro-clone-sample-visible")

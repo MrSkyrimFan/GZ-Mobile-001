@@ -388,9 +388,9 @@ class ProMaskedDonorTest {
             }
         }
         fun openClone() {
-            waitForEditableCanvas()
             rule.openProTool("Layers")
             tag("pro-layer-0")
+            waitForEditableCanvas()
             rule.openProTool("Repair")
             tag("pro-continuous-clone")
         }
