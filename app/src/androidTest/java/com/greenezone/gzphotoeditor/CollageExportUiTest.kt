@@ -41,6 +41,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -889,6 +890,144 @@ class CollageExportUiTest {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
             check(folder.deleteRecursively())
+        }
+    }
+
+    @Test fun mountedPrivacyTilesKeepBlurAndPixelationIndependentInNamedPng() {
+        val original = document("gz-tile-privacy.png", "image/png")
+        val target = document("gz-tile-privacy-output.png", "image/png")
+        val pattern = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val originalBytes = try {
+            val pixels = IntArray(32 * 32) { if (it % 2 == 0) Color.WHITE else Color.BLACK }
+            pattern.setPixels(pixels, 0, 32, 0, 0, 32, 32)
+            ByteArrayOutputStream().use { output ->
+                assertTrue(pattern.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            pattern.recycle()
+        }
+        rewrite(original, originalBytes)
+        val sentinel = byteArrayOf(47, 61, 83)
+        rewrite(target, sentinel)
+        val initial = CollageDocument(
+            List(3) { verifiedTile(original, originalBytes) },
+            CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                cornerRadius = 0f, border = 0f, quality = CollageQuality.STANDARD)
+        )
+        val workFolder = Files.createTempDirectory(context.cacheDir.toPath(), "privacy-tiles-").toFile()
+        val storage = object : ContextWrapper(context) {
+            private val files = File(workFolder, "files").apply { check(mkdir()) }
+            override fun getFilesDir() = files
+            override fun getCacheDir() = workFolder
+        }
+        val exportJournal = PendingExportJournal(storage.filesDir)
+        val picker = chooseDestination(target, ImageExportFormat.PNG)
+        val active = mutableStateOf(true)
+        val epoch = mutableIntStateOf(0)
+        var lastDocument = initial
+        fun waitText(label: String) = rule.waitUntil(30_000) {
+            rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty()
+        }
+        fun tap(label: String) = rule.onNodeWithText(label, substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+        fun choose(tag: String, label: String) {
+            val match = hasText(label, substring = false)
+            rule.onNodeWithTag(tag).performScrollToNode(match)
+            rule.onNode(match and hasAnyAncestor(hasTestTag(tag))).assertIsEnabled().performTouchInput { click(center) }
+        }
+        fun option(label: String) {
+            tap("Options")
+            tap(label)
+        }
+        try {
+            rule.setContent {
+                if (active.value) key(epoch.intValue) {
+                    var content by remember { mutableStateOf(if (epoch.intValue == 0) initial else CollageDocument()) }
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides picker) {
+                        CollageWorkspaceScreen(content, { content = it; lastDocument = it }, {})
+                    }
+                }
+            }
+            val kinds = listOf(PrivacyKind.BLUR, PrivacyKind.PIXELATE)
+            for ((index, kind) in kinds.withIndex()) {
+                choose("collage-sections", "Photos")
+                tap("Photo ${index + 1}")
+                choose("collage-tile-actions", "Edit selected")
+                rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
+                choose("photo-tools", "Privacy")
+                choose("privacy-edits", "+ ${kind.title}")
+                val strength = rule.onNodeWithContentDescription("Adjust Strength", substring = false)
+                strength.assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
+                tap("Done")
+                rule.waitUntil(20_000) { rule.runOnIdle { lastDocument.photos[index].edits.privacy.singleOrNull()?.kind == kind } }
+                val applied = rule.runOnIdle { lastDocument }
+                assertEquals(1f, applied.photos[index].edits.privacy.single().strength, 0f)
+                assertEquals(initial.photos.map { it.id }, applied.photos.map { it.id })
+                assertEquals(initial.photos[2], applied.photos[2])
+            }
+            val edited = rule.runOnIdle { lastDocument }
+            assertEquals(kinds, edited.photos.take(2).map { it.edits.privacy.single().kind })
+            val name = "Private collage tiles"
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            waitText("Collage project saved")
+            assertEquals(edited, requireNotNull(CollageStore.loadNamed(storage, name)).content)
+            rule.runOnIdle { lastDocument = CollageDocument(); epoch.intValue++ }
+            waitText("Use Options to add photos or open a saved project.")
+            option("Open project…")
+            waitText(name)
+            tap(name)
+            rule.onNode(hasText("Open", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            waitText("Saved collage opened")
+            assertEquals(edited, rule.runOnIdle { lastDocument })
+            option("Export image…")
+            tap("JPEG · JPG  ▾")
+            tap("PNG · Lossless")
+            assertArrayEquals(sentinel, read(target))
+            tap("Save PNG")
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                    exportJournal.read(ExportWorkspace.COLLAGE) == null
+            }
+            val data = read(target)
+            val info = BitmapFactory.Options()
+            val png = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size, info))
+            try {
+                assertEquals("image/png", info.outMimeType)
+                assertEquals(CollageQuality.STANDARD.maxEdge, png.width)
+                assertEquals(png.width, png.height)
+                fun stripeRange(tile: Int, y: Int): Int {
+                    val left = png.width * (tile + .36f) / 3f
+                    val right = png.width * (tile + .64f) / 3f
+                    val red = (left.toInt()..right.toInt() step 2).map { x ->
+                        val pixel = png.getPixel(x, y)
+                        assertEquals(255, Color.alpha(pixel))
+                        Color.red(pixel)
+                    }
+                    return red.max() - red.min()
+                }
+                val center = png.height / 2
+                val sibling = stripeRange(2, center)
+                assertTrue("Independent source sibling must retain its black and white pattern", sibling >= 200)
+                for (tile in 0..1) {
+                    assertTrue("${kinds[tile]} must conceal the stripe pattern inside its region",
+                        stripeRange(tile, center) <= 70)
+                    assertTrue("${kinds[tile]} must keep the stripe pattern outside its region",
+                        stripeRange(tile, png.height / 4) >= 200)
+                }
+            } finally {
+                png.recycle()
+            }
+            assertEquals(edited, requireNotNull(CollageStore.loadNamed(storage, name)).content)
+            assertArrayEquals(originalBytes, read(original))
+        } finally {
+            rule.runOnIdle { active.value = false }
+            rule.waitForIdle()
+            check(workFolder.deleteRecursively())
         }
     }
 
