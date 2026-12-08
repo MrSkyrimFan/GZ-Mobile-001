@@ -141,6 +141,8 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     @Test fun lzwTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::lzwTiffFixtureStrip)
 
+    @Test fun planarTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::separateTiffFixturePlanes)
+
     @Test fun tiledTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::deflateTiffFixtureTile)
 
     @Test fun associatedTiledTiffRestoresStraightRgbaAndKeepsTheNamedOriginal() =
@@ -265,6 +267,33 @@ class AndroidRegularTiffSharpeningRouteTest {
             result.putInt(offsetField, uncompressed.size)
             result.putInt(lengthField, payload.size)
         }
+    }
+
+    private fun separateTiffFixturePlanes(uncompressed: ByteArray): ByteArray {
+        val source = ByteBuffer.wrap(uncompressed).order(ByteOrder.LITTLE_ENDIAN)
+        val offsets = tiffFieldOffset(source, 273)
+        val counts = tiffFieldOffset(source, 279)
+        val firstPixel = source.getInt(offsets)
+        val chunkyBytes = source.getInt(counts)
+        check(chunkyBytes == 3 * 2 * 4 * 2)
+        val planeBytes = chunkyBytes / 4
+        val offsetTable = (uncompressed.size + 1) and 1.inv()
+        val countTable = offsetTable + 4 * Int.SIZE_BYTES
+        val planes = countTable + 4 * Int.SIZE_BYTES
+        val result = uncompressed.copyOf(planes + chunkyBytes)
+        val out = ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN)
+        out.putShort(tiffFieldOffset(source, 284), 2)
+        out.putShort(offsets - 6, 4).putInt(offsets - 4, 4).putInt(offsets, offsetTable)
+        out.putShort(counts - 6, 4).putInt(counts - 4, 4).putInt(counts, countTable)
+        for (channel in 0..3) {
+            val target = planes + (3 - channel) * planeBytes
+            out.putInt(offsetTable + channel * Int.SIZE_BYTES, target)
+            out.putInt(countTable + channel * Int.SIZE_BYTES, planeBytes)
+            for (pixel in 0 until planeBytes / 2) {
+                out.putShort(target + pixel * 2, source.getShort(firstPixel + (pixel * 4 + channel) * 2))
+            }
+        }
+        return result
     }
 
     private fun deflateTiffFixtureTile(uncompressed: ByteArray): ByteArray {
