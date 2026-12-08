@@ -233,8 +233,15 @@ class ProFilterSelectUiTest {
 
         openMask()
         for ((tag, value) in listOf("pro-effect-mask-radius" to .05f, "pro-effect-mask-softness" to 0f)) {
-            rule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
-                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+            val slider = rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            // SetProgress correctly returns false for an unchanged value. Exercise
+            // a different setting first when the requested value is already selected.
+            if (slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current == value) {
+                slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.15f)) }
+                assertEquals(.15f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, .0001f)
+            }
+            slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+            assertEquals(value, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, .0001f)
         }
         val beforePaint = snapshot(work)
         canvas.performTouchInput {
