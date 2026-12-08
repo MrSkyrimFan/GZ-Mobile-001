@@ -196,6 +196,7 @@ object GifEncoder {
     private fun drawTimedBar(canvas: Canvas, width: Int, height: Int, appearance: GifCaptionPresentation,
                              cancel: (() -> Unit)?) {
         cancel?.invoke()
+        if (appearance.barOpacityPercent == 0) return
         val center = appearance.placement.centerY() * height
         val size = appearance.colorBarSize
         val halfHeight = (height * (size?.heightPercent?.div(200f) ?: .045f)).coerceAtLeast(.5f)
@@ -204,7 +205,10 @@ object GifEncoder {
         val right = halfWidth?.let { .5f + it } ?: .875f
         canvas.drawRect(width * left, (center - halfHeight).coerceAtLeast(0f),
             width * right, (center + halfHeight).coerceAtMost(height.toFloat()),
-            Paint().apply { color = appearance.tone.color })
+            Paint().apply {
+                color = appearance.tone.color
+                alpha = (appearance.barOpacityPercent * 255 + 50) / 100
+            })
     }
 
     /** Caller owns output stream; loader transfers ownership of each temporary bitmap. */
