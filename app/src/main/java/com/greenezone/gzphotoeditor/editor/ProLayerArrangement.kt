@@ -35,7 +35,7 @@ internal object ProLayerArrangement {
     private fun groupTarget(document: ProDocument, id: String): Target? {
         val tree = document.layerTree ?: return null
         val group = tree.node(id) as? ProLayerNode.Group ?: return null
-        if (!group.visible || !tree.hasVisibleIsolatedAncestors(id)) return null
+        if (!group.visible || !tree.hasTransformableGroupAncestors(id)) return null
         return targets(document, setOf(id), allowNestedGroupMasks = true)?.singleOrNull()
     }
 

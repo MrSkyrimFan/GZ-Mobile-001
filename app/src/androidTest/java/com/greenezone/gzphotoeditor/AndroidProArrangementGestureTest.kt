@@ -60,6 +60,8 @@ import com.greenezone.gzphotoeditor.editor.ProOraInterop
 import com.greenezone.gzphotoeditor.editor.ProOraRejected
 import com.greenezone.gzphotoeditor.editor.ProPsdNativeBridge
 import com.greenezone.gzphotoeditor.editor.ProPsdRejected
+import com.greenezone.gzphotoeditor.editor.ProArrangementResult
+import com.greenezone.gzphotoeditor.editor.ProLayerArrangement
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
@@ -635,6 +637,16 @@ class AndroidProArrangementGestureTest {
         val roots = if (parent != null) listOf(parent) else listOf(node(reference), group)
         val original = ProDocument(listOf(reference, photo, child), canvasSize = size,
             background = ProBackground.TRANSPARENT, layerTree = ProLayerTree(roots))
+        if (parent != null) {
+            val overlay = rectangle("Outside clip", .5f, .5f, Color.MAGENTA).withNewLayerId()
+            val protected = original.copy(layers = original.layers + overlay,
+                layerTree = ProLayerTree(listOf(parent, node(overlay).copy(locked = true, clippingBase = parent.id))))
+            assertFalse(ProLayerArrangement.canOffsetGroup(protected, groupId))
+            assertTrue(ProLayerArrangement.transformGroup(protected, groupId, 8, 0, 100, 0) is
+                ProArrangementResult.Declined)
+            assertTrue(ProLayerArrangement.transformGroup(protected, groupId, 0, 0, 200, 90) is
+                ProArrangementResult.Declined)
+        }
 
         fun openNamed(expected: ProDocument) {
             rule.runOnIdle {
