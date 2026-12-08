@@ -42,6 +42,7 @@ internal class RegularPhotoPreviewState {
     var beforeStamp by mutableStateOf<Pair<Bitmap, PhotoGeometry>?>(null)
     var cropPreview by mutableStateOf<CropPreview?>(null)
     var beforeImage by mutableStateOf<Bitmap?>(null)
+    var precisionBefore by mutableStateOf<Pair<PreviewStamp, Bitmap>?>(null)
     var filterThumbs by mutableStateOf<List<Bitmap>>(emptyList())
     var quickSource by mutableStateOf<Bitmap?>(null)
 }
@@ -179,15 +180,17 @@ internal fun RenderRegularPrecisionPreview(
     document: EditDocument,
     proof: RegularOutputProof?,
     wideGamut: Boolean = false,
+    before: Boolean = false,
     onWidePreviewFailure: () -> Unit = {},
     onError: (String) -> Unit
 ) {
     val scratch = LocalContext.current.cacheDir
     val report by rememberUpdatedState(onError)
     val fallback by rememberUpdatedState(onWidePreviewFailure)
-    LaunchedEffect(original, source, document, proof, wideGamut, scratch) {
+    LaunchedEffect(original, source, document, proof, wideGamut, before, scratch) {
         val stamp = PreviewStamp(original, document, proof, wideGamut)
-        if (state.processedStamp == stamp) return@LaunchedEffect
+        val currentStamp = if (before) state.precisionBefore?.first else state.processedStamp
+        if (currentStamp == stamp) return@LaunchedEffect
         var unowned: Bitmap? = null
         try {
             val result = if (document == EditDocument() && proof == null && !wideGamut) original
@@ -203,8 +206,12 @@ internal fun RenderRegularPrecisionPreview(
                 bitmap.also { unowned = it }
             }
             currentCoroutineContext().ensureActive()
-            state.processed = result
-            state.processedStamp = stamp
+            if (before) {
+                state.precisionBefore = stamp to result
+            } else {
+                state.processed = result
+                state.processedStamp = stamp
+            }
             unowned = null
         } catch (cancelled: CancellationException) {
             throw cancelled

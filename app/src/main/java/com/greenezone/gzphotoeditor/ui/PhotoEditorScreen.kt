@@ -891,6 +891,7 @@ fun PhotoEditorScreen(
             bitmap, restored?.takeIf { photo.precision != null || it.privacy.isNotEmpty() } ?: EditDocument()
         )
         previewState.beforeImage = bitmap
+        previewState.precisionBefore = null
         previewState.beforeStamp = bitmap to PhotoGeometry.from(EditDocument())
         previewState.filterThumbs = emptyList()
         previewState.quickSource = null
@@ -1208,6 +1209,7 @@ fun PhotoEditorScreen(
         previewState.processed = null
         previewState.processedStamp = null
         previewState.beforeImage = null
+        previewState.precisionBefore = null
         previewState.beforeStamp = null
         previewState.filterThumbs = emptyList()
         previewState.quickSource = null
@@ -3824,15 +3826,27 @@ fun PhotoEditorScreen(
     val widePreviewActive = useRegularWidePreviewWindow(widePreviewRequested && loadedPrecision != null &&
         previewOriginal != null && nativeReady && workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog)
     val wideBefore = widePreviewActive && compare
-    val precisionPreviewDocument = if (wideBefore) EditDocument() else document
-    val precisionPreviewProof = if (wideBefore) null else outputProof
-    val widePreviewReady = widePreviewActive && previewOriginal?.let {
-        previewState.processedStamp == PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = true)
-    } == true
+    val precisionPreviewDocument = if (compare) {
+        EditDocument(
+            precisionPerspective = document.precisionPerspective,
+            precisionLens = document.precisionLens.copy(edgeLight = 0f, useVignetteWithCalibration = false)
+        )
+    } else document
+    val precisionPreviewProof = if (compare) null else outputProof
+    val expectedPrecisionPreview = previewOriginal?.let {
+        PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = widePreviewActive)
+    }
+    val precisionBeforeImage = previewState.precisionBefore
+        ?.takeIf { it.first == expectedPrecisionPreview }?.second
+    val widePreviewReady = widePreviewActive && if (wideBefore) precisionBeforeImage != null
+        else previewState.processedStamp == expectedPrecisionPreview
     if (loadedPrecision != null && previewOriginal != null) {
         RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, precisionPreviewDocument,
-            precisionPreviewProof, wideGamut = widePreviewActive,
-            onWidePreviewFailure = { widePreviewRequested = false }) { notice = it }
+            precisionPreviewProof, wideGamut = widePreviewActive, before = compare,
+            onWidePreviewFailure = { widePreviewRequested = false }) { message ->
+            if (compare && !widePreviewActive) compare = false
+            notice = message
+        }
     } else {
         RenderRegularPhotoPreview(
             state = previewState,
@@ -4462,6 +4476,17 @@ fun PhotoEditorScreen(
     // Only attach handles when the matching uncropped image is actually shown.
     val readyCrop = previewState.cropPreview?.takeIf { cropTab && it.source === original && it.edits == previewEdits }
     val selectedImage = when {
+        compare && loadedPrecision != null -> precisionBeforeImage ?: if (precisionPreviewDocument == EditDocument() &&
+            !widePreviewActive) {
+            original
+        } else {
+            // Keep the matching edited geometry visible until the neutral render arrives.
+            previewState.processed.takeIf {
+                val stamp = previewState.processedStamp
+                stamp != null && stamp.source === previewOriginal && stamp.edits == document &&
+                    stamp.wideGamut == widePreviewActive
+            } ?: original
+        }
         widePreviewActive -> previewState.processed.takeIf { widePreviewReady } ?: original
         compare -> previewState.beforeImage ?: original
         precisionSource != null && (previewState.processedStamp?.proof != outputProof ||

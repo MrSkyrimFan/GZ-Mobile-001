@@ -19,16 +19,20 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCanvasSetup
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
@@ -39,6 +43,9 @@ import com.greenezone.gzphotoeditor.editor.ProMaskStroke
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProPrecisionBridge
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -47,6 +54,7 @@ import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.util.UUID
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,6 +67,14 @@ class RegularProGroupTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Test fun maskedEffectKeepsEditableProWorkWhenPrecisionBringIsUnavailable() {
+        assertUnavailablePrecisionBring(refinedSelection = false)
+    }
+
+    @Test fun refinedEffectSelectionKeepsEditableProWorkWhenPrecisionBringIsUnavailable() {
+        assertUnavailablePrecisionBring(refinedSelection = true)
+    }
+
+    private fun assertUnavailablePrecisionBring(refinedSelection: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val size = ProPixelSize(96, 64)
         val profile = RegularWorkingProfile.DISPLAY_P3
@@ -109,10 +125,22 @@ class RegularProGroupTest {
             val upperUri = fixture.tiff("group-filter-upper", upperBytes)
             val layers = listOf(layer(lowerUri, "Lower original", lowerBytes), layer(upperUri, "Upper original", upperBytes))
             val groupId = UUID.randomUUID().toString()
-            val mask = ProGroupMask(
+            val paintedMask = ProGroupMask(
                 UUID.randomUUID().toString(), groupId, size,
                 coverage = ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0)))
             )
+            val mask = if (refinedSelection) {
+                paintedMask.copy(
+                    placement = ProGroupMaskPlacement(x = .125, linked = true),
+                    selection = ProCompoundSelection(
+                        listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                            ProSelectionShape.Rectangle(.25, .25, .75, .75))),
+                        ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 4)
+                    )
+                )
+            } else {
+                paintedMask
+            }
             val stack = ProEffectStack(
                 ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId),
                 listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT,
@@ -123,6 +151,8 @@ class RegularProGroupTest {
             val canvas = ProDocument(layers = layers, background = ProBackground.TRANSPARENT,
                 sourceAspectRatio = size.aspect, canvasSize = size, layerTree = ProLayerTree(listOf(group)))
             val seed = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            val version = if (refinedSelection) 138 else 136
+            assertEquals(version, JSONObject(ProStore.encode(seed)).getInt("version"))
             Closeable {
                 ProStore.deletionTarget(fixture.storage, name)?.let { target ->
                     assertTrue(ProStore.deleteNamed(fixture.storage, target))
