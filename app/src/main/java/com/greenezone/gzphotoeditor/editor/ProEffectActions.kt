@@ -100,8 +100,13 @@ internal data class ProPhotoOpacityActionPattern(override val opacity: Float) : 
     }
 }
 
-internal data class ProGroupOpacityActionPattern(override val opacity: Float) : ProOpacityActionPattern {
+internal data class ProGroupOpacityActionPattern(
+    override val opacity: Float,
+    val compositing: ProGroupCompositing = ProGroupCompositing.ISOLATED
+) : ProOpacityActionPattern {
     override val scope: ProEffectScope get() = ProEffectScope.GROUP_OUTPUT
+    val compositingLabel: String get() =
+        if (compositing == ProGroupCompositing.ISOLATED) "Isolated" else "Pass through"
 
     init {
         require(opacity in 0f..1f && opacity.toRawBits() >= 0)
@@ -266,8 +271,8 @@ internal object ProEffectActions {
     fun captureGroupOpacity(document: ProDocument, id: String): ProGroupOpacityActionPattern? {
         val tree = document.layerTree ?: return null
         val group = tree.node(id) as? ProLayerNode.Group ?: return null
-        if (groupProblem(tree, group) != null) return null
-        return ProGroupOpacityActionPattern(if (group.opacity == 0f) 0f else group.opacity)
+        if (!tree.canEdit(group.id)) return null
+        return ProGroupOpacityActionPattern(if (group.opacity == 0f) 0f else group.opacity, group.compositing)
     }
 
     fun capturePhotoAppearance(
@@ -442,11 +447,13 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("This action sets group opacity to a single value.")
         }
         val tree = document.layerTree
-        val incompatible = "This opacity action needs isolated sibling groups. Select only groups at the same level."
+        val incompatible = if (pattern.compositing == ProGroupCompositing.ISOLATED) {
+            "This opacity action needs isolated sibling groups. Select only groups at the same level."
+        } else "This opacity action needs Pass through sibling groups. Select only groups at the same level."
         val siblings = tree?.owningSiblings(selectedIds) ?: return ProActionPreflight.Declined(incompatible)
         val targets = siblings.filter { it.id in selectedIds }.map { node ->
             val group = node as? ProLayerNode.Group ?: return ProActionPreflight.Declined(incompatible)
-            groupProblem(tree, group)?.let { return ProActionPreflight.Declined(it) }
+            groupOpacityProblem(tree, group, pattern)?.let { return ProActionPreflight.Declined(it) }
             ProOpacityActionTarget(group.id, group.name, group.opacity, pattern.opacity)
         }
         val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
@@ -651,6 +658,9 @@ internal object ProEffectActions {
         val incompatible = "The selected groups changed. Review the opacity action again."
         val tree = current.layerTree ?: return ProActionApplication.Declined(incompatible)
         val updated = changing.fold(tree) { working, id ->
+            val group = working.node(id) as? ProLayerNode.Group
+                ?: return ProActionApplication.Declined(incompatible)
+            groupOpacityProblem(working, group, pattern)?.let { return ProActionApplication.Declined(it) }
             working.groupOpacity(id, pattern.opacity) ?: return ProActionApplication.Declined(incompatible)
         }
         val next = current.copy(layerTree = updated)
@@ -659,6 +669,16 @@ internal object ProEffectActions {
             return ProActionApplication.Declined("The resulting group opacity exceeds the group rendering budget.")
         }
         return ProActionApplication.Applied(next)
+    }
+
+    private fun groupOpacityProblem(
+        tree: ProLayerTree?, group: ProLayerNode.Group, pattern: ProGroupOpacityActionPattern
+    ): String? = when {
+        tree?.canEdit(group.id) != true -> "${group.name} is locked."
+        group.compositing != pattern.compositing -> if (pattern.compositing == ProGroupCompositing.ISOLATED) {
+            "${group.name} must use Isolated compositing for saved actions."
+        } else "${group.name} must use Pass through compositing for this saved opacity action."
+        else -> null
     }
 
     private fun groupProblem(tree: ProLayerTree?, group: ProLayerNode.Group): String? = when {
