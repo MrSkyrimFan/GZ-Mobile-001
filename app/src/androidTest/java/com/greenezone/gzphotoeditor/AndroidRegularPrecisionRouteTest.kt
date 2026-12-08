@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.net.Uri
 import android.os.Process
 import android.provider.MediaStore
@@ -21,6 +22,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -68,6 +71,9 @@ import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -547,6 +553,19 @@ class AndroidRegularPrecisionRouteTest {
                 }
                 assertEquals(recipe, adjusted.history.undo.last())
                 exposureValue("+0.25")
+                expectPerspectiveComparisonPixel(horizontal, exposure = .25)
+                compose.onNodeWithText("Before", substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithText("Edited", substring = false).assertIsDisplayed()
+                expectPerspectiveComparisonPixel(horizontal, exposure = 0.0)
+                compose.onNodeWithText("Edited", substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                expectPerspectiveComparisonPixel(horizontal, exposure = .25)
+                val compared = awaitRegular(fixture.store) { it.ownerId == adjusted.ownerId }
+                assertEquals(adjusted.document, compared.document)
+                assertEquals(adjusted.history, compared.history)
+                assertEquals(adjusted.contentRevision, compared.contentRevision)
+                assertEquals(adjusted.precision, compared.precision)
                 compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
                 awaitRegular(fixture.store) {
                     it.ownerId == reopened.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
@@ -593,6 +612,38 @@ class AndroidRegularPrecisionRouteTest {
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertArrayEquals(original, fixture.read(source))
             }
+        }
+    }
+
+    private fun expectPerspectiveComparisonPixel(horizontal: Boolean, exposure: Double) {
+        // The tilted grid mixes green into this originally red-only column. Its blue is constant.
+        fun expectedCode(originalCode: Int): Int {
+            val encoded = originalCode / 65_535.0
+            val developed = ((encoded + .055) / 1.055).pow(2.4) * 2.0.pow(exposure)
+            return ((1.055 * developed.pow(1.0 / 2.4) - .055) * 255).roundToInt()
+        }
+        val green = expectedCode(29_167)
+        val blue = expectedCode(32_769)
+        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+        var actual: Pair<Int, Int>? = null
+        try {
+            compose.waitUntil(15_000) {
+                val node = canvas.fetchSemanticsNode()
+                val side = minOf(node.size.width, node.size.height).toFloat()
+                val clip = node.boundsInRoot
+                val left = node.positionInRoot.x + (node.size.width - side) / 2f - clip.left
+                val top = node.positionInRoot.y + (node.size.height - side) / 2f - clip.top
+                val x = (left + side * (if (horizontal) .9f else .3f)).roundToInt()
+                val y = (top + side * (if (horizontal) .3f else .9f)).roundToInt()
+                val capture = canvas.captureToImage()
+                if (x !in 0 until capture.width || y !in 0 until capture.height) return@waitUntil false
+                val color = capture.toPixelMap()[x, y].toArgb()
+                val sample = Color.green(color) to Color.blue(color)
+                actual = sample
+                abs(sample.first - green) <= 3 && abs(sample.second - blue) <= 3
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Expected aligned comparison green/blue $green/$blue at EV $exposure, found $actual", timeout)
         }
     }
 
