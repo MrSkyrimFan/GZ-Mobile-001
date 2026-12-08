@@ -128,18 +128,25 @@ class AndroidCollageHeaderInsetsTest {
                 val options = rule.onNodeWithTag("workspace-options")
                 val tools = rule.onNodeWithTag("workspace-tools")
                 assertFalse(target(options).overlaps(target(tools)))
-                val sections = rule.onNodeWithTag("collage-sections")
-                // Move the last part of the section list into view before touching Photos.
+                val sections = rule.onNodeWithTag("collage-sections").performScrollTo()
+                // Scroll the dock vertically and the section strip horizontally before touching Photos.
                 sections.performScrollToIndex(CollageSection.TILES.ordinal)
                 val photos = rule.onNode(hasText("Photos", substring = false) and
                     hasAnyAncestor(hasTestTag("collage-sections")))
                 target(photos)
                 photos.performTouchInput { click(center) }.assertIsSelected()
+                val photoList = rule.onNodeWithTag("collage-photos").performScrollTo()
                 val second = rule.onNodeWithText("Photo 2", substring = false)
                 target(second)
                 second.performTouchInput { click(center) }.assertIsSelected()
+                rule.onNodeWithTag("collage-tile-actions").performScrollTo()
                 val edit = target(rule.onNodeWithText("Edit selected", substring = false))
+                val header = rule.onNodeWithTag("workspace-header").fetchSemanticsNode().boundsInRoot
+                val dock = rule.onNodeWithTag("collage-controls-dock").fetchSemanticsNode().boundsInRoot
+                assertFalse("The Photos dock must clear the header: $dock and $header", dock.overlaps(header))
                 assertFalse(target(options).overlaps(edit))
+                assertFalse(target(options).overlaps(dock))
+                target(tools)
                 options.performTouchInput { click(center) }
                 val openProject = "workspace-command-open_project"
                 rule.waitUntil(5_000) {
@@ -149,6 +156,8 @@ class AndroidCollageHeaderInsetsTest {
                     .assertIsEnabled().performTouchInput { click(center) }
                 waitForSavedCollages()
                 rule.onNodeWithText("Cancel", substring = false).assertIsDisplayed().performTouchInput { click(center) }
+                photoList.performScrollTo()
+                target(second)
                 second.assertIsSelected()
                 assertEquals(initial, rule.runOnIdle { document.value })
                 assertTrue(original.contentEquals(requireNotNull(activity.contentResolver.openInputStream(source)).use {

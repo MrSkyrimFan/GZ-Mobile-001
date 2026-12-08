@@ -1416,7 +1416,10 @@ class AndroidGifDepartureContractTest {
     @Test fun adaptiveSharedPhotoSequenceReopensAndSavesExactColors() =
         verifySharedPhotoPalette(adaptive = true)
 
-    private fun verifySharedPhotoPalette(adaptive: Boolean) = isolated { context ->
+    @Test fun adaptiveSharedDiffusionPhotoSequenceStagesAndReopens() =
+        verifySharedPhotoPalette(adaptive = true, diffusion = true)
+
+    private fun verifySharedPhotoPalette(adaptive: Boolean, diffusion: Boolean = false) = isolated { context ->
         val gray = photo("gz-shared-gray.png", Color.rgb(128, 128, 128))
         val blue = photo("gz-shared-gray-blue.png", Color.BLUE)
         val grayBytes = bytes(gray)
@@ -1475,16 +1478,27 @@ class AndroidGifDepartureContractTest {
         rule.runOnIdle { assertEquals(local, current) }
         val localLabel = if (adaptive) "Per frame · 256 entries" else "Per frame"
         rule.onNodeWithText(localLabel, substring = false).performScrollTo().assertIsSelected()
+        if (diffusion) rule.onNodeWithText("Diffusion", substring = false).assertDoesNotExist()
         val (localStage, localBytes) = stagePreview(local)
         assertPaletteAnimation(localBytes)
         rule.onNodeWithText("Close preview", substring = false).performClick()
         rule.waitUntil(15_000) { !localStage.exists() && journal.read(ExportWorkspace.GIF) == null }
 
         chooseColor("Shared · 256 entries")
-        val shared = local.copy(encodingPalette = local.encodingPalette.copy(sharedTable = true))
-        rule.runOnIdle { assertEquals(shared, current) }
+        val shared = local.copy(encodingPalette = local.encodingPalette.copy(sharedTable = true,
+            diffusionDither = diffusion))
+        if (diffusion) {
+            rule.onNodeWithText("Off", substring = false).performScrollTo().assertIsSelected()
+            chooseColor("Diffusion")
+            rule.runOnIdle { assertEquals(shared, current) }
+            chooseColor(localLabel)
+            rule.runOnIdle { assertEquals(local, current) }
+            rule.onNodeWithText("Diffusion", substring = false).assertDoesNotExist()
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == shared }
+        } else rule.runOnIdle { assertEquals(shared, current) }
         val wire = GifStore.encode(shared)
-        val sharedVersion = if (adaptive) 27 else 22
+        val sharedVersion = if (diffusion) 28 else if (adaptive) 27 else 22
         val localVersion = if (adaptive) 5 else 9
         assertTrue(wire.startsWith("{\"version\":$sharedVersion,"))
         assertEquals(shared, GifStore.decode(wire))
@@ -1499,7 +1513,11 @@ class AndroidGifDepartureContractTest {
         val withBar = shared.copy(timedCaptions = sizedBar)
         assertEquals(withBar, GifStore.decode(GifStore.encode(withBar)))
 
-        val name = if (adaptive) "Adaptive shared photos" else "Shared grayscale"
+        val name = when {
+            diffusion -> "Shared dithered photos"
+            adaptive -> "Adaptive shared photos"
+            else -> "Shared grayscale"
+        }
         option("Save project")
         rule.onNode(hasSetTextAction()).performTextInput(name)
         rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
@@ -1515,6 +1533,7 @@ class AndroidGifDepartureContractTest {
                 retained.identity?.ownerId != owner && retained.identity?.project?.name == name && current == shared
             }
             rule.onNode(hasText("Output colors", substring = false) and hasClickAction()).assertIsSelected()
+            if (diffusion) rule.onNodeWithText("Diffusion", substring = false).performScrollTo().assertIsSelected()
         }
         val (sharedStage, sharedBytes) = stagePreview(shared)
         assertEquals(0xf0, localBytes[10].toInt() and 255)

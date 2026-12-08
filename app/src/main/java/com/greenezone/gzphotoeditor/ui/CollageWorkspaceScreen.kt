@@ -2277,68 +2277,76 @@ internal fun CollageWorkspaceScreenContent(
                         if (!hasCurrentWork()) "No active collage to delete." else null) { requestDeleteWork() },
                     WorkspaceCommand(WorkspaceCommandId.HELP, "Help", !busy()) { showHelp = true }
                 )
-                Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                )) {
-                    EditorWorkspaceHeader(
-                        workspace = WorkspaceMode.COLLAGE, commands = commands,
-                        canUndo = history.undo.isNotEmpty() && !busy(),
-                        canRedo = history.redo.isNotEmpty() && !busy(),
-                        onUndo = ::undoCollage, onRedo = ::redoCollage,
-                        onChooseWorkspace = ::requestSwitch,
-                        menuExpanded = menuExpanded, onMenuExpandedChange = { menuExpanded = it },
-                        enabled = !busy(), onBack = ::requestBack
-                    )
-                    if (notice.isNotBlank()) Text(notice, color = EditorMuted, fontSize = 11.sp,
-                        modifier = Modifier.fillMaxWidth().background(EditorSurface).padding(horizontal = 12.dp))
-                }
-                val hasPhotos = document.photos.isNotEmpty()
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(EditorSurface)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (hasPhotos && toolsExpanded) {
-                        val displayedEntry = tileEntry()
-                        val relinkEntry = displayedEntry?.takeIf(::canRelink)
-                        val displayedOwner = documentId
-                        val displayedRevision = contentRevision
-                        val displayedSelection = tileSelection
-                        CollageControls(
-                            document = document, selected = selected, section = section, control = control,
-                            enabled = !busy(),
-                            onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
-                            onLayoutFinished = ::finishLayout,
-                            onSection = { section = it }, onControl = { control = it },
-                            onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
-                            onReplace = ::requestReplace,
-                            relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
-                            onRelink = relinkEntry?.let { entry ->
-                                { requestRelink(entry, displayedRevision, displayedSelection) }
-                            },
-                            tileTarget = displayedEntry?.let {
-                                CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
-                            },
-                            onEdit = ::requestEditingTile,
-                            onMove = ::moveSelectedTile,
-                            onRemove = ::removeSelectedTile
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxWidth().windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )) {
+                        EditorWorkspaceHeader(
+                            workspace = WorkspaceMode.COLLAGE, commands = commands,
+                            canUndo = history.undo.isNotEmpty() && !busy(),
+                            canRedo = history.redo.isNotEmpty() && !busy(),
+                            onUndo = ::undoCollage, onRedo = ::redoCollage,
+                            onChooseWorkspace = ::requestSwitch,
+                            menuExpanded = menuExpanded, onMenuExpandedChange = { menuExpanded = it },
+                            enabled = !busy(), onBack = ::requestBack
                         )
+                        if (notice.isNotBlank()) Text(notice, color = EditorMuted, fontSize = 11.sp,
+                            modifier = Modifier.fillMaxWidth().background(EditorSurface).padding(horizontal = 12.dp))
                     }
-                    if (!hasPhotos) Text("© 2026 Greenezone Software LLC", color = EditorMuted,
-                        fontSize = 10.sp, modifier = Modifier.padding(start = 16.dp, top = 7.dp))
-                    Box {
-                        WorkspaceToolsBar(expanded = hasPhotos && toolsExpanded,
-                            onOpenTools = { toolsMenuOpen = true },
-                            onToggleExpanded = { toolsExpanded = !toolsExpanded },
-                            target = if (hasPhotos) section.label else "Add photos to edit",
-                            enabled = hasPhotos && !busy())
-                        DropdownMenu(expanded = toolsMenuOpen,
-                            onDismissRequest = { toolsMenuOpen = false }) {
-                            CollageSection.entries.forEach { choice ->
-                                DropdownMenuItem(text = { Text(choice.label) }, onClick = {
-                                    section = choice
-                                    toolsExpanded = true
-                                    toolsMenuOpen = false
-                                })
+                    Spacer(Modifier.weight(1f))
+                    val hasPhotos = document.photos.isNotEmpty()
+                    Column(Modifier.fillMaxWidth().testTag("collage-controls-dock").background(EditorSurface)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (hasPhotos && toolsExpanded) {
+                            val displayedEntry = tileEntry()
+                            val relinkEntry = displayedEntry?.takeIf(::canRelink)
+                            val displayedOwner = documentId
+                            val displayedRevision = contentRevision
+                            val displayedSelection = tileSelection
+                            val controlsScroll = rememberScrollState()
+                            LaunchedEffect(section) { controlsScroll.scrollTo(0) }
+                            // Keep the Tools bar visible when enlarged controls need to scroll.
+                            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(controlsScroll)) {
+                                CollageControls(
+                                    document = document, selected = selected, section = section, control = control,
+                                    enabled = !busy(),
+                                    onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
+                                    onLayoutFinished = ::finishLayout,
+                                    onSection = { section = it }, onControl = { control = it },
+                                    onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
+                                    onReplace = ::requestReplace,
+                                    relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
+                                    onRelink = relinkEntry?.let { entry ->
+                                        { requestRelink(entry, displayedRevision, displayedSelection) }
+                                    },
+                                    tileTarget = displayedEntry?.let {
+                                        CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
+                                    },
+                                    onEdit = ::requestEditingTile,
+                                    onMove = ::moveSelectedTile,
+                                    onRemove = ::removeSelectedTile
+                                )
+                            }
+                        }
+                        if (!hasPhotos) Text("© 2026 Greenezone Software LLC", color = EditorMuted,
+                            fontSize = 10.sp, modifier = Modifier.padding(start = 16.dp, top = 7.dp))
+                        Box {
+                            WorkspaceToolsBar(expanded = hasPhotos && toolsExpanded,
+                                onOpenTools = { toolsMenuOpen = true },
+                                onToggleExpanded = { toolsExpanded = !toolsExpanded },
+                                target = if (hasPhotos) section.label else "Add photos to edit",
+                                enabled = hasPhotos && !busy())
+                            DropdownMenu(expanded = toolsMenuOpen,
+                                onDismissRequest = { toolsMenuOpen = false }) {
+                                CollageSection.entries.forEach { choice ->
+                                    DropdownMenuItem(text = { Text(choice.label) }, onClick = {
+                                        section = choice
+                                        toolsExpanded = true
+                                        toolsMenuOpen = false
+                                    })
+                                }
                             }
                         }
                     }
@@ -2789,7 +2797,7 @@ private fun CollageControls(
             }
         }
         CollageSection.TILES -> {
-            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-photos"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(document.photos, key = { _, photo -> photo.id }) { index, photo ->
