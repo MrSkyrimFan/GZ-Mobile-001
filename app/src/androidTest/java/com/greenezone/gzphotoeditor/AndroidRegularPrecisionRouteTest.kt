@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.net.Uri
 import android.os.Process
 import android.provider.MediaStore
@@ -21,6 +22,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -68,6 +71,9 @@ import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -547,6 +553,19 @@ class AndroidRegularPrecisionRouteTest {
                 }
                 assertEquals(recipe, adjusted.history.undo.last())
                 exposureValue("+0.25")
+                expectPerspectiveComparisonPixel(horizontal, exposure = .25)
+                compose.onNodeWithText("Before", substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithText("Edited", substring = false).assertIsDisplayed()
+                expectPerspectiveComparisonPixel(horizontal, exposure = 0.0)
+                compose.onNodeWithText("Edited", substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                expectPerspectiveComparisonPixel(horizontal, exposure = .25)
+                val compared = awaitRegular(fixture.store) { it.ownerId == adjusted.ownerId }
+                assertEquals(adjusted.document, compared.document)
+                assertEquals(adjusted.history, compared.history)
+                assertEquals(adjusted.contentRevision, compared.contentRevision)
+                assertEquals(adjusted.precision, compared.precision)
                 compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
                 awaitRegular(fixture.store) {
                     it.ownerId == reopened.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
@@ -594,6 +613,60 @@ class AndroidRegularPrecisionRouteTest {
                 assertArrayEquals(original, fixture.read(source))
             }
         }
+    }
+
+    private fun expectPerspectiveComparisonPixel(horizontal: Boolean, exposure: Double) {
+        // The tilted grid mixes green into this originally red-only column. Its blue is constant.
+        fun expectedCode(originalCode: Int): Int {
+            val encoded = originalCode / 65_535.0
+            val developed = ((encoded + .055) / 1.055).pow(2.4) * 2.0.pow(exposure)
+            return ((1.055 * developed.pow(1.0 / 2.4) - .055) * 255).roundToInt()
+        }
+        val green = expectedCode(29_167)
+        val blue = expectedCode(32_769)
+        val position = if (horizontal) 4 to 1 else 1 to 4
+        awaitGridPixels(listOf(position), "aligned green $green and blue $blue at EV $exposure",
+            hideChrome = !horizontal) { pixels ->
+            val sample = pixels.single()
+            abs(Color.green(sample) - green) <= 3 && abs(Color.blue(sample) - blue) <= 3
+        }
+    }
+
+    private fun awaitGridPixels(
+        cells: List<Pair<Int, Int>>,
+        expected: String,
+        hideChrome: Boolean = true,
+        matches: (List<Int>) -> Boolean
+    ): List<Int> {
+        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+        var actual = emptyList<Int>()
+        // Capture the photo without overlapping Develop chrome at the bottom sample.
+        if (hideChrome) canvas.performSemanticsAction(SemanticsActions.OnClick) { it() }
+        try {
+            compose.waitUntil(15_000) {
+                val node = canvas.fetchSemanticsNode()
+                val side = minOf(node.size.width, node.size.height).toFloat()
+                val clip = node.boundsInRoot
+                val left = node.positionInRoot.x + (node.size.width - side) / 2f - clip.left
+                val top = node.positionInRoot.y + (node.size.height - side) / 2f - clip.top
+                val coordinates = cells.map { (column, row) ->
+                    (left + side * (column + .5f) / 5f).roundToInt() to
+                        (top + side * (row + .5f) / 5f).roundToInt()
+                }
+                val capture = canvas.captureToImage()
+                if (coordinates.any { (x, y) -> x !in 0 until capture.width || y !in 0 until capture.height }) {
+                    return@waitUntil false
+                }
+                val pixels = capture.toPixelMap()
+                actual = coordinates.map { (x, y) -> pixels[x, y].toArgb() }
+                matches(actual)
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Expected $expected, sampled ${actual.map { Integer.toHexString(it) }}", timeout)
+        } finally {
+            if (hideChrome) canvas.performSemanticsAction(SemanticsActions.OnClick) { it() }
+        }
+        return actual
     }
 
     private fun withPerspectiveEditor(fixture: WorkspaceFixture, test: (EditorPickers) -> Unit) {
@@ -775,9 +848,34 @@ class AndroidRegularPrecisionRouteTest {
                 tap("Open project…")
                 compose.onNodeWithText(project, substring = false).performScrollTo().assertIsDisplayed().performClick()
                 tap("Open project")
-                val reopened = awaitRegular(fixture.store) { it.ownerId != recovered.ownerId && it.document == corrected }
+                var reopened = awaitRegular(fixture.store) { it.ownerId != recovered.ownerId && it.document == corrected }
                 assertEquals(photoIdentity, reopened.precision)
                 assertEquals(recovered.savedRef, reopened.savedRef)
+
+                val opticalCells = listOf(0 to 4, 1 to 4)
+                val neutralOptical = awaitGridPixels(opticalCells, "lens-corrected green mixing") { pixels ->
+                    Color.green(pixels[1]) - Color.green(pixels[0]) >= 10
+                }.last()
+                awaitMountedExposure(reopened.ownerId)
+                compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.25f)) }
+                val brighter = corrected.copy(grade = corrected.grade.copy(exposure = .25f))
+                val exposed = awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == brighter }
+                awaitGridPixels(opticalCells, "brighter lens-corrected sample") { pixels ->
+                    Color.blue(pixels[1]) - Color.blue(neutralOptical) >= 3
+                }
+                compose.onNodeWithText("Before", substring = false).assertIsEnabled().performTouchInput { click(center) }
+                awaitGridPixels(opticalCells, "neutral lens-corrected sample at the same coordinate") { pixels ->
+                    abs(Color.green(pixels[1]) - Color.green(neutralOptical)) <= 2 &&
+                        abs(Color.blue(pixels[1]) - Color.blue(neutralOptical)) <= 2
+                }
+                compose.onNodeWithText("Edited", substring = false).assertIsEnabled().performTouchInput { click(center) }
+                assertEquals(exposed, awaitRegular(fixture.store) { it.ownerId == exposed.ownerId })
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                val restoredGeometry = awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == corrected }
+                assertEquals(reopened.history.undo, restoredGeometry.history.undo)
+                assertEquals(listOf(brighter), restoredGeometry.history.redo)
+                reopened = restoredGeometry
 
                 tap("Options")
                 tap("Export image…")
