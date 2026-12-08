@@ -138,7 +138,8 @@ class ProMaskedDonorTest {
             ProMaskStroke(List(512) { ProMaskPoint(.25f, .25f) }, .05f, 255)
         })
         fun budgetDocument(count: Int): ProDocument {
-            val donors = List(count) { lower.withNewLayerId() }
+            // A new layer also needs its own native placement identity.
+            val donors = List(count) { layer(lowerUri, "Budget photo", half, .25f) }
             val groups = donors.map { donor ->
                 val id = UUID.randomUUID().toString()
                 ProLayerNode.Group(id, "Budget donor", listOf(node(donor)),
