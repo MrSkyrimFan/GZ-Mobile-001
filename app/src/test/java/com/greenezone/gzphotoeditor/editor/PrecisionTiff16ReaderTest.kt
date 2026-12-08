@@ -119,6 +119,40 @@ class PrecisionTiff16ReaderTest {
         }
     }
 
+    @Test fun separateColorPlanesKeepExactSamplesAcrossEndianCompressionAndOrientation() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val inputs = listOf(fixture(order, alpha = false, planar = true), fixture(order, planar = true),
+                compressedStripFixture(order, 8, 2, planar = true), compressedStripFixture(order, 5, 2, planar = true))
+            for ((index, wire) in inputs.withIndex()) {
+                val bytes = wire.mutate { putShort(wire.data(274), 6) }
+                val frame = PrecisionTiff16Reader.read(bytes.inputStream())
+                val channels = if (index == 0) 3 else 4
+                assertEquals(RegularPrecisionSource.Identity(sha256(bytes), bytes.size.toLong(), 5, 2), frame.identity)
+                assertEquals(channels == 4, frame.info.hasAlpha)
+                val row = FloatArray(5 * channels)
+                for (y in 0..1) {
+                    frame.writeLinearRgbRow(y, row)
+                    for (x in 0..4) {
+                        val at = ((4 - x) * 2 + y) * channels
+                        for (channel in 0 until channels) {
+                            assertEquals(wire.samples[at + channel], frame.sample(x, y, channel))
+                        }
+                        if (channels == 4) assertEquals(wire.samples[at + 3] / 65_535f, row[x * channels + 3], 0f)
+                    }
+                }
+            }
+        }
+        val incomplete = fixture(planar = true)
+        assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
+            PrecisionTiff16Reader.read(incomplete.mutate { putInt(incomplete.entry(273) + 4, 11) }.inputStream())
+        }
+        assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
+            PrecisionTiff16Reader.read(incomplete.mutate {
+                putInt(incomplete.data(273) + 4, getInt(incomplete.data(273)))
+            }.inputStream())
+        }
+    }
+
     @Test fun tiffLzwUsesEarlyWidthsAndResetsTheDictionary() {
         val expected = ByteArray(2_050) { index -> (index * 67).toByte() }
         val codes = buildList {
@@ -183,8 +217,10 @@ class PrecisionTiff16ReaderTest {
     }
 
     @Test fun tiledTiffKeepsRowsAndOrientationAcrossThePaddedEdgeTiles() {
-        for ((order, useDeflate) in listOf(ByteOrder.LITTLE_ENDIAN to false, ByteOrder.BIG_ENDIAN to true)) {
-            val wire = tiledFixture(order, useDeflate)
+        for ((order, useDeflate, planar) in listOf(Triple(ByteOrder.LITTLE_ENDIAN, false, false),
+            Triple(ByteOrder.BIG_ENDIAN, true, false), Triple(ByteOrder.LITTLE_ENDIAN, false, true),
+            Triple(ByteOrder.BIG_ENDIAN, true, true))) {
+            val wire = tiledFixture(order, useDeflate, planar = planar)
             for (orientation in listOf(1, 2, 6)) {
                 val bytes = wire.mutate { putShort(wire.data(274), orientation.toShort()) }
                 val frame = PrecisionTiff16Reader.read(bytes.inputStream())
@@ -347,7 +383,7 @@ class PrecisionTiff16ReaderTest {
             wire.mutate { putShort(wire.entry(262) + 8, 5) }, // CMYK.
             wire.mutate { putShort(wire.entry(266) + 8, 2) },
             wire.mutate { putShort(wire.entry(274) + 8, 9) },
-            wire.mutate { putShort(wire.entry(284) + 8, 2) }, // Separate planes.
+            wire.mutate { putShort(wire.entry(284) + 8, 3) }, // Unknown sample layout.
             wire.mutate { putShort(wire.data(339), 3) }, // Float.
             wire.mutate { putShort(wire.entry(338) + 8, 0) }, // Unspecified alpha.
             rgb.mutate { putShort(rgb.entry(339), 338) }, // Extra samples on RGB.
@@ -426,19 +462,20 @@ class PrecisionTiff16ReaderTest {
 
     private fun compressedStripFixture(
         order: ByteOrder, compression: Int, predictor: Int,
-        trailing: Boolean = false, includeProfile: Boolean = true
+        trailing: Boolean = false, includeProfile: Boolean = true, planar: Boolean = false
     ): Fixture {
-        val raw = fixture(order, includeProfile = includeProfile, predictor = predictor)
-        val strips = List(3) { strip ->
-            val first = strip * 2
+        val raw = fixture(order, includeProfile = includeProfile, predictor = predictor, planar = planar)
+        val components = if (planar) 1 else 4
+        val strips = List(if (planar) 12 else 3) { strip ->
+            val first = strip % 3 * 2
+            val plane = strip / 3
             val rows = minOf(2, 5 - first)
-            val payload = ByteBuffer.allocate(rows * 2 * 4 * 2).order(order)
+            val payload = ByteBuffer.allocate(rows * 2 * components * 2).order(order)
             for (y in first until first + rows) {
-                val start = y * 8
-                for (sample in 0 until 8) {
-                    val current = raw.samples[start + sample]
-                    val previous = if (predictor == 2 && sample >= 4) raw.samples[start + sample - 4] else 0
-                    payload.putShort((current - previous).toShort())
+                for (x in 0..1) for (component in 0 until components) {
+                    val at = (y * 2 + x) * 4 + plane + component
+                    val previous = if (predictor == 2 && x > 0) raw.samples[at - 4] else 0
+                    payload.putShort((raw.samples[at] - previous).toShort())
                 }
             }
             if (compression == 5) {
@@ -485,18 +522,23 @@ class PrecisionTiff16ReaderTest {
         return result
     }
 
-    private fun tiledFixture(order: ByteOrder, useDeflate: Boolean, trailing: Boolean = false): Fixture {
+    private fun tiledFixture(
+        order: ByteOrder, useDeflate: Boolean, trailing: Boolean = false, planar: Boolean = false
+    ): Fixture {
         val width = 19
         val height = 17
         val samples = IntArray(width * height * 4) { (it * 9973) and 65_535 }
-        val tiles = List(4) { tile ->
-            val payload = ByteBuffer.allocate(16 * 16 * 8).order(order)
+        val components = if (planar) 1 else 4
+        val tiles = List(if (planar) 16 else 4) { index ->
+            val tile = index % 4
+            val plane = index / 4
+            val payload = ByteBuffer.allocate(16 * 16 * components * 2).order(order)
             for (row in 0 until 16) {
                 val y = tile / 2 * 16 + row
                 val previous = IntArray(4)
                 for (column in 0 until 16) {
                     val x = tile % 2 * 16 + column
-                    for (channel in 0..3) {
+                    for (channel in plane until plane + components) {
                         val sample = if (x < width && y < height) samples[(y * width + x) * 4 + channel] else 0x7abc
                         val encoded = if (useDeflate) sample - previous[channel] else sample
                         payload.putShort(encoded.toShort())
@@ -532,8 +574,9 @@ class PrecisionTiff16ReaderTest {
         val fields = listOf(
             short(256, width), short(257, height), Tag(258, 3, 4, shorts(16, 16, 16, 16)),
             short(259, if (useDeflate) 8 else 1), short(262, 2), short(274, 1), short(277, 4),
-            short(284, 1), short(317, if (useDeflate) 2 else 1), short(322, 16), short(323, 16),
-            Tag(324, 4, 4, longs(*tileOffsets)), Tag(325, 4, 4, longs(*tiles.map { it.size }.toIntArray())),
+            short(284, if (planar) 2 else 1), short(317, if (useDeflate) 2 else 1), short(322, 16), short(323, 16),
+            Tag(324, 4, tiles.size, longs(*tileOffsets)),
+            Tag(325, 4, tiles.size, longs(*tiles.map { it.size }.toIntArray())),
             short(338, 2), Tag(34_675, 7, profile.size, profile)
         )
         output.putShort(directoryOffset, fields.size.toShort())
@@ -562,21 +605,31 @@ class PrecisionTiff16ReaderTest {
         space: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
         includeProfile: Boolean = true,
         xmp: Tag? = null,
-        predictor: Int? = null
+        predictor: Int? = null,
+        planar: Boolean = false
     ): Fixture {
         val width = 2
         val height = 5
         val channels = if (alpha) 4 else 3
-        val stripOffsets = intArrayOf(76, 24, 119)
-        val rowBytes = width * channels * 2
+        val stripOffsets = if (planar) IntArray(channels * 3) { 24 + (channels * 3 - 1 - it) * 10 }
+            else intArrayOf(76, 24, 119)
+        val rowBytes = width * (if (planar) 1 else channels) * 2
+        val stripLengths = IntArray(stripOffsets.size) { if (it % 3 == 2) rowBytes else rowBytes * 2 }
         val output = ByteBuffer.allocate(2048 + (xmp?.bytes?.size ?: 0)).order(order)
         val marker = if (order == ByteOrder.LITTLE_ENDIAN) 0x49.toByte() else 0x4d.toByte()
         output.put(marker).put(marker).putShort(42).putInt(176)
         val samples = IntArray(width * height * channels) { (it * 9973) and 65_535 }
         intArrayOf(32_768, 32_769, 65_535, 0).copyInto(samples)
-        for (y in 0 until height) {
-            output.position(stripOffsets[y / 2] + (y % 2) * rowBytes)
-            for (i in 0 until width * channels) output.putShort(samples[y * width * channels + i].toShort())
+        if (planar) {
+            for (channel in 0 until channels) for (y in 0 until height) {
+                output.position(stripOffsets[channel * 3 + y / 2] + (y % 2) * rowBytes)
+                for (x in 0 until width) output.putShort(samples[(y * width + x) * channels + channel].toShort())
+            }
+        } else {
+            for (y in 0 until height) {
+                output.position(stripOffsets[y / 2] + (y % 2) * rowBytes)
+                for (i in 0 until width * channels) output.putShort(samples[y * width * channels + i].toShort())
+            }
         }
         fun shorts(vararg values: Int): ByteArray = ByteBuffer.allocate(values.size * 2).order(order).apply {
             values.forEach { putShort(it.toShort()) }
@@ -591,8 +644,9 @@ class PrecisionTiff16ReaderTest {
         val tags = (listOf(
             wide(256, width), wide(257, height), Tag(258, 3, channels, shorts(*IntArray(channels) { 16 })),
             short(259, 1), short(262, 2), short(266, 1), wide(273, *stripOffsets), short(274, 1),
-            short(277, channels), wide(278, 2), wide(279, rowBytes * 2, rowBytes * 2, rowBytes),
-            Tag(282, 5, 1, longs(300, 1)), Tag(283, 5, 1, longs(300, 1)), short(284, 1), short(296, 2),
+            short(277, channels), wide(278, 2), wide(279, *stripLengths),
+            Tag(282, 5, 1, longs(300, 1)), Tag(283, 5, 1, longs(300, 1)),
+            short(284, if (planar) 2 else 1), short(296, 2),
             Tag(305, 2, 8, byteArrayOf(70, 105, 120, 116, 117, 114, 101, 0)),
             Tag(339, 3, channels, shorts(*IntArray(channels) { 1 }))
         ) + listOfNotNull(
