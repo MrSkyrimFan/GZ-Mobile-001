@@ -69,12 +69,16 @@ internal fun ProEffectMaskPanel(
     onClose: () -> Unit,
     onSetMaskEnabled: (Boolean) -> Unit,
     onRemove: () -> Unit,
-    groupOutput: Boolean = false
+    groupOutput: Boolean = false,
+    groupMaskLinked: Boolean = false,
+    extraMaskActions: @Composable () -> Unit = {}
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-effect-mask-panel")) {
         Text("Effect mask · $effectName", color = EditorWhite, fontSize = 15.sp)
         Text(layerName, color = EditorMuted, fontSize = 13.sp)
-        if (groupOutput) Text("Effect coverage · Fixed to canvas", color = EditorMuted, fontSize = 13.sp)
+        if (groupOutput) Text(
+            if (groupMaskLinked) "Effect coverage · Linked to group" else "Effect coverage · Fixed to canvas",
+            color = EditorMuted, fontSize = 13.sp)
         FlowRow(Modifier.fillMaxWidth()) {
             TextButton(onClick = onClose, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-back")) { Text("Effect stack") }
@@ -87,6 +91,7 @@ internal fun ProEffectMaskPanel(
                 Text("Remove effect mask")
             }
         }
+        extraMaskActions()
         if (hasRefinedRange) {
             Text("Base · Refined photo Color range", color = EditorMuted, fontSize = 13.sp)
         }

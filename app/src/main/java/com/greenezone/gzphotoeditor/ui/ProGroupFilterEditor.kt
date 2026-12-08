@@ -21,7 +21,7 @@ internal class ProGroupFilterEditor(
         if (!tree.canEdit(groupId) || group.compositing != ProGroupCompositing.ISOLATED) return null
         val effect = group.effectStack?.effects?.singleOrNull { it.id == effectId } ?: return null
         return effect.groupMask?.takeIf {
-            it.id == maskId && effect.maskId == it.id && it.groupId == groupId && it.isFixedEffectMask()
+            it.id == maskId && effect.maskId == it.id && it.groupId == groupId && it.isPlacedEffectMask()
         }
     }
 

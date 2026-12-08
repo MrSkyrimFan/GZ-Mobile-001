@@ -340,7 +340,7 @@ class ProGroupFilterUiTest {
         sourcePixel: (Int) -> Int = { BACKDROP }, projectName: String? = null, test: (Work, File) -> Unit
     ) {
         val activity = rule.activity
-        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "group-filter-ui-").toFile()
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pgf-").toFile()
         var outputFolder: File? = null
         var fixture: Work? = null
         var testFailure: Throwable? = null
@@ -348,7 +348,7 @@ class ProGroupFilterUiTest {
             // These are ordinary picker fixtures. The Pro package root requires canonical original fingerprints.
             val fixtureRoot = File(activity.filesDir, "collage-package-sources-v1")
             check(fixtureRoot.isDirectory || fixtureRoot.mkdirs())
-            val mediaFolder = Files.createTempDirectory(fixtureRoot.toPath(), "filter-ui-").toFile()
+            val mediaFolder = Files.createTempDirectory(fixtureRoot.toPath(), "pgfm-").toFile()
             outputFolder = mediaFolder
             val files = File(folder, "files").apply { check(mkdir()) }
             val context = object : ContextWrapper(activity) {
@@ -413,7 +413,7 @@ class ProGroupFilterUiTest {
     }
 
     private fun ownedPng(folder: File, role: String, write: (OutputStream) -> Unit): Uri {
-        val file = File.createTempFile(role + "-", ".png", folder)
+        val file = File.createTempFile(role.take(2) + "-", ".png", folder)
         file.outputStream().use(write)
         val activity = rule.activity
         val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
