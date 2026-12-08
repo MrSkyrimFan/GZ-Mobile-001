@@ -111,10 +111,15 @@ class ProPassOpacityUiTest {
     fun savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo() {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pass-opacity-ui-").toFile()
         val storage = object : ContextWrapper(context) { override fun getFilesDir() = folder }
-        val sourceFolder = File(folder, "sources").apply { check(mkdir()) }
+        var mediaFolder: File? = null
         val library = ProActionLibrary(folder)
         val work = Work()
         try {
+            // Use the same ordinary picker root as the existing Pass Through gesture fixture.
+            val sourceRoot = File(context.filesDir, "collage-package-sources-v1")
+            check(sourceRoot.isDirectory || sourceRoot.mkdirs())
+            val sourceFolder = Files.createTempDirectory(sourceRoot.toPath(), "pass-src-").toFile()
+            mediaFolder = sourceFolder
             val size = ProPixelSize(64, 64)
             val donorUri = source(sourceFolder, "donor", Color.rgb(160, 32, 16))
             val targetUri = source(sourceFolder, "target", Color.rgb(64, 64, 64))
@@ -311,7 +316,8 @@ class ProPassOpacityUiTest {
         } finally {
             rule.runOnIdle { work.mounted.value = false }
             rule.waitForIdle()
-            check(folder.deleteRecursively())
+            try { check(folder.deleteRecursively()) }
+            finally { mediaFolder?.let { check(it.deleteRecursively()) } }
         }
     }
 
