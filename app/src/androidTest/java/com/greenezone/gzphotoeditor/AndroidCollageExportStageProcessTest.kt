@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Process
 import android.provider.MediaStore
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -48,6 +50,7 @@ import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -89,9 +92,30 @@ class AndroidCollageExportStageProcessTest {
             val frozen = PendingImageRecipe(ExportSettings(format = ImageExportFormat.PNG),
                 CollageStore.encode(CollageDocument(listOf(CollagePhoto(source.toString()))))).encode()
             val initial = store.begin(ExportWorkspace.COLLAGE, "image/png", "Collage.png", frozen)
-            val claimed = requireNotNull(store.claim(initial, FAILED_PROVIDER))
+            val blockedStage = requireNotNull(store.claim(initial, FAILED_PROVIDER))
             val stageStore = CollageExportStages(folder, store)
             val expected = png(Color.RED)
+
+            // Fail midway through encoding the private stage before any destination bytes can be exposed.
+            val noSpace = assertThrows(IOException::class.java) {
+                stageStore.write(blockedStage, 32, 32, {}) {
+                    it.write(expected, 0, 12)
+                    it.flush()
+                    throw IOException("Private stage write failed.", ErrnoException("write", OsConstants.ENOSPC))
+                }
+            }
+            assertEquals(OsConstants.ENOSPC, (noSpace.cause as ErrnoException).errno)
+            assertNull(stageStore.read(blockedStage) {})
+            assertTrue(File(folder, "pending-collage-stages").listFiles()?.isEmpty() == true)
+            assertEquals(PendingExportPhase.PREPARING, store.read(ExportWorkspace.COLLAGE)?.phase)
+            val noSpaceAttempt = requireNotNull(store.failed(blockedStage))
+            assertEquals(PendingExportPhase.RETRY, noSpaceAttempt.phase)
+            val afterStorage = store.retry(noSpaceAttempt)
+            assertEquals(frozen, afterStorage.recipe)
+            assertEquals(blockedStage.stageKey, afterStorage.stageKey)
+            assertTrue(afterStorage.uncertainDestinations.isEmpty())
+
+            val claimed = requireNotNull(store.claim(afterStorage, FAILED_PROVIDER))
             val stage = stageStore.write(claimed, 32, 32, {}) {
                 it.write(expected)
                 true
@@ -116,6 +140,37 @@ class AndroidCollageExportStageProcessTest {
             assertEquals(stage.sha256, retained.sha256)
             assertArrayEquals(expected, retained.file.readBytes())
 
+            val partialFile = File(folder, "partial.png")
+            val partialUri = FileProvider.getUriForFile(target, target.packageName + ".nativework", partialFile)
+            val partialAttempt = requireNotNull(store.claim(retry, partialUri))
+            val prefixLength = expected.size / 2
+            var triedReadback = false
+            val interrupted = assertThrows(IOException::class.java) {
+                stageStore.publishToDestination(partialAttempt, retained, openDestination = {
+                    object : FilterOutputStream(partialFile.outputStream()) {
+                        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                            out.write(bytes, offset, minOf(prefixLength, length))
+                            throw IOException("Provider interrupted the write.")
+                        }
+                    }
+                }, openReadback = {
+                    triedReadback = true
+                    partialFile.inputStream()
+                }, checkActive = {})
+            }
+            assertEquals("Provider interrupted the write.", interrupted.message)
+            assertFalse(triedReadback)
+            assertArrayEquals(expected.copyOf(prefixLength), partialFile.readBytes())
+            val partialFailure = requireNotNull(store.failed(partialAttempt))
+            assertEquals(PendingExportPhase.DESTINATION_UNCERTAIN, partialFailure.phase)
+            val afterPartial = store.retry(partialFailure)
+            assertEquals(listOf(FAILED_PROVIDER.toString(), partialUri.toString()), afterPartial.uncertainDestinations)
+            val partialIdentity = inspectExportDocument(resolver, partialUri)
+            assertNotNull(partialIdentity.fileKey)
+            assertEquals("Choose a different destination. The earlier collage export may be incomplete.",
+                CollageExportDestination(partialIdentity, emptyList(), listOf(partialIdentity)).initialRefusal())
+            assertEquals(retained.sha256, requireNotNull(stageStore.read(afterPartial) {}).sha256)
+
             // Exercise the actual writer check with no comparable read identity for the picked URI.
             val alias = source.buildUpon().appendQueryParameter("displayName", "Collage.png").build()
             assertNotEquals(source, alias)
@@ -126,7 +181,7 @@ class AndroidCollageExportStageProcessTest {
                 ExportDocumentIdentity(alias, alias, null), listOf(sourceIdentity), emptyList()
             )
             assertNull(guarded.initialRefusal())
-            val protected = requireNotNull(store.claim(retry, alias))
+            val protected = requireNotNull(store.claim(afterPartial, alias))
             val refused = runCatching { stageStore.publishToDestination(protected, retained, resolver, guarded, {}) }
                 .exceptionOrNull()
             assertTrue(refused is IOException && refused.message == "Export destination cannot overwrite a source photo.")
@@ -135,7 +190,7 @@ class AndroidCollageExportStageProcessTest {
             val refusedAttempt = requireNotNull(store.failed(protected))
             assertEquals(PendingExportPhase.RETRY, refusedAttempt.phase)
             val safeRetry = store.retry(refusedAttempt)
-            assertEquals(retry.uncertainDestinations, safeRetry.uncertainDestinations)
+            assertEquals(afterPartial.uncertainDestinations, safeRetry.uncertainDestinations)
             val safeStage = requireNotNull(stageStore.read(safeRetry) {})
             assertEquals(retained.sha256, safeStage.sha256)
             assertArrayEquals(expected, safeStage.file.readBytes())
@@ -151,6 +206,7 @@ class AndroidCollageExportStageProcessTest {
             assertArrayEquals(originalBytes, original.readBytes())
             assertNull(store.read(ExportWorkspace.COLLAGE))
             assertFalse(retained.file.exists())
+            assertArrayEquals(expected.copyOf(prefixLength), partialFile.readBytes())
         } finally {
             folder.deleteRecursively()
         }
