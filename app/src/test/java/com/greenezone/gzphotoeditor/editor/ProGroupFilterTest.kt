@@ -52,12 +52,21 @@ class ProGroupFilterTest {
         assertThrows(IllegalArgumentException::class.java) {
             masked.copy(kind = ProPixelEffect.NONE, groupInsetBevel = true)
         }
+        // The inherited method identity stays; v137 now admits linked paint through the model.
+        val linked = mask.copy(placement = ProGroupMaskPlacement(linked = true))
+        assertTrue(linked.isPlacedEffectMask())
+        assertFalse(linked.isFixedEffectMask())
+        assertEquals(linked, masked.copy(groupMask = linked).groupMask)
         assertThrows(IllegalArgumentException::class.java) {
-            masked.copy(groupMask = mask.copy(placement = ProGroupMaskPlacement(linked = true)))
+            masked.copy(groupMask = mask.copy(placement = ProGroupMaskPlacement(
+                canvasExtent = ProGroupMaskCanvasExtent(size, ProPixelSize(128, 128)))))
         }
-        assertThrows(IllegalArgumentException::class.java) {
-            masked.copy(groupMask = mask.copy(selection = ProCompoundSelection()))
-        }
+        // v138 admits a separate editable selection; v136/v137 wire refusal is retained in Android codec tests.
+        val selected = mask.copy(selection = ProCompoundSelection())
+        assertTrue(selected.isEditableEffectMask())
+        assertFalse(selected.isPlacedEffectMask())
+        assertFalse(selected.isFixedEffectMask())
+        assertEquals(selected, masked.copy(groupMask = selected).groupMask)
         assertThrows(IllegalArgumentException::class.java) {
             document(listOf(effect.copy(maskId = composition.id, groupMask = composition)))
         }

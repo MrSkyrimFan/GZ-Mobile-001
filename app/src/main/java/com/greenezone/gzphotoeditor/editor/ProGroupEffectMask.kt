@@ -1,8 +1,16 @@
 package com.greenezone.gzphotoeditor.editor
 
-/** First Group filter-mask form: editable paint in a fixed native artboard frame. */
+/** Group filter coverage with an independently owned editable vector base and paint. */
+internal fun ProGroupMask.isEditableEffectMask(): Boolean =
+    pixelBase == null && placement.canvasExtent == null
+
+/** Native v137 admits placement while retaining its paint-only contract. */
+internal fun ProGroupMask.isPlacedEffectMask(): Boolean =
+    selection == null && isEditableEffectMask()
+
+/** Native v136 retains its fixed-artboard contract. */
 internal fun ProGroupMask.isFixedEffectMask(): Boolean =
-    selection == null && pixelBase == null && placement.isDefault
+    isPlacedEffectMask() && placement.isDefault
 
 /** Changes only the exact effect attachment. The independent Group mask is never a target. */
 internal fun ProDocument.withGroupEffectMask(
@@ -14,7 +22,7 @@ internal fun ProDocument.withGroupEffectMask(
     if (!tree.canEdit(groupId) || group.compositing != ProGroupCompositing.ISOLATED) return null
     val effect = stack.effects.singleOrNull { it.id == effectId } ?: return null
     if (effect.groupMask !== expected || !effect.kind.supportsIsolatedGroupOutput() || effect.isSpatial) return null
-    if (replacement != null && (replacement.groupId != groupId || !replacement.isFixedEffectMask() ||
+    if (replacement != null && (replacement.groupId != groupId || !replacement.isEditableEffectMask() ||
         replacement.artboard != ProMath.intendedCanvasSize(this))) return null
     val changed = stack.replace(effect.copy(maskId = replacement?.id, groupMask = replacement)) ?: return null
     val next = tree.groupEffectStack(groupId, changed) ?: return null
@@ -46,7 +54,7 @@ internal class ProGroupEffectMaskTiles(
         val effect = effects[effectId] ?: return false
         val mask = effect.groupMask ?: return false
         if (effect.maskId != maskId || mask.id != maskId || mask.groupId != owner.id ||
-            !mask.isFixedEffectMask()) return false
+            !mask.isEditableEffectMask()) return false
         if (tile.left.toLong() + originX + tile.width > output.width ||
             tile.top.toLong() + originY + tile.height > output.height) return false
         val sampler = samplers[maskId] ?: (mask.samplerFor(owner.id, output, checkActive) ?: return false)

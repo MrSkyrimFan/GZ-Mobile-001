@@ -51,7 +51,7 @@ import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-private enum class GroupMaskEdit(val step: ProAuthoredSelectionStep? = null) {
+internal enum class GroupMaskEdit(val step: ProAuthoredSelectionStep? = null) {
     POSITION, BASE_POSITION, FEATHER(ProAuthoredSelectionStep.FEATHER),
     GROW(ProAuthoredSelectionStep.GROW), SHRINK(ProAuthoredSelectionStep.SHRINK);
 
@@ -370,16 +370,18 @@ internal fun ProGroupMaskPanel(
 }
 
 @Composable
-private fun GroupMaskRefinementDialog(
-    edit: GroupMaskEdit, originalRadius: Int, onDismiss: () -> Unit, onApply: (Int) -> Unit
+internal fun GroupMaskRefinementDialog(
+    edit: GroupMaskEdit, originalRadius: Int, onDismiss: () -> Unit,
+    title: String? = null, tagPrefix: String = "pro-group-mask-", onApply: (Int) -> Unit
 ) {
+    fun action(name: String) = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag(tagPrefix + name)
     val maximum = ProSelectionRefinement.MAX_RADIUS
     var input by remember { mutableStateOf(originalRadius.toString()) }
     val displayed = input
     val radius = displayed.toIntOrNull()?.takeIf { it in 0..maximum && it != originalRadius }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${edit.label} group mask") },
+        title = { Text(title ?: "${edit.label} group mask") },
         text = {
             OutlinedTextField(
                 value = input,
@@ -388,13 +390,13 @@ private fun GroupMaskRefinementDialog(
                 supportingText = { Text("0–$maximum px · 0 clears the adjustment") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().then(maskAction("${edit.action}-radius"))
+                modifier = Modifier.fillMaxWidth().then(action("${edit.action}-radius"))
             )
         },
         confirmButton = {
             TextButton(enabled = radius != null, onClick = {
                 if (input == displayed && radius != null) onApply(radius)
-            }, modifier = maskAction("${edit.action}-apply")) { Text("Apply ${edit.action}") }
+            }, modifier = action("${edit.action}-apply")) { Text("Apply ${edit.action}") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -405,9 +407,13 @@ private data class GroupMaskPositionInput(val left: String, val top: String, val
 private val groupMaskAnglePattern = Regex("[+-]?(?:[0-9]{1,3}(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})")
 
 @Composable
-private fun GroupMaskPositionDialog(
-    mask: ProGroupMask, baseOnly: Boolean, onDismiss: () -> Unit, onApply: (Double, Double, Int, Int) -> Unit
+internal fun GroupMaskPositionDialog(
+    mask: ProGroupMask, baseOnly: Boolean, onDismiss: () -> Unit,
+    title: String? = null, tagPrefix: String = "pro-group-mask-",
+    onApply: (Double, Double, Int, Int) -> Unit
 ) {
+    fun action(tag: String) =
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag(tagPrefix + tag)
     val base = if (baseOnly) requireNotNull(mask.pixelBase) else null
     val minimumLeft = if (base == null) -mask.artboard.width else 0
     val minimumTop = if (base == null) -mask.artboard.height else 0
@@ -450,25 +456,25 @@ private fun GroupMaskPositionDialog(
     val keyboard = KeyboardOptions(keyboardType = if (baseOnly) KeyboardType.Number else KeyboardType.Text)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (baseOnly) "Position mask base" else "Position group mask") },
+        title = { Text(title ?: if (baseOnly) "Position mask base" else "Position group mask") },
         text = {
             val scroll = if (baseOnly) Modifier else Modifier.verticalScroll(rememberScrollState())
             Column(modifier = scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(displayed.left, { updateInput(left = it) }, label = { Text(if (baseOnly) "Left (px)" else "Horizontal offset (px)") },
                     supportingText = { Text("$minimumLeft–$maximumLeft") }, singleLine = true, keyboardOptions = keyboard,
-                    modifier = Modifier.fillMaxWidth().then(maskAction("${tags}left")))
+                    modifier = Modifier.fillMaxWidth().then(action("${tags}left")))
                 OutlinedTextField(displayed.top, { updateInput(top = it) }, label = { Text(if (baseOnly) "Top (px)" else "Vertical offset (px)") },
                     supportingText = { Text("$minimumTop–$maximumTop") }, singleLine = true, keyboardOptions = keyboard,
-                    modifier = Modifier.fillMaxWidth().then(maskAction("${tags}top")))
+                    modifier = Modifier.fillMaxWidth().then(action("${tags}top")))
                 if (!baseOnly) {
                     OutlinedTextField(displayed.scale, { updateInput(scale = it) }, label = { Text("Scale (%)") },
                         supportingText = { Text("${scaleRange.first}–${scaleRange.last}% · mask artboard center") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth().then(maskAction("position-scale")))
+                        modifier = Modifier.fillMaxWidth().then(action("position-scale")))
                     OutlinedTextField(displayed.rotation, { updateInput(rotation = it) }, label = { Text("Rotation (°)") },
                         supportingText = { Text("−180–180° · positive turns clockwise") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                        modifier = Modifier.fillMaxWidth().then(maskAction("position-rotation")))
+                        modifier = Modifier.fillMaxWidth().then(action("position-rotation")))
                 }
             }
         },
@@ -478,7 +484,7 @@ private fun GroupMaskPositionDialog(
                     if (input === displayed && canApply) {
                         onApply(requireNotNull(x), requireNotNull(y), requireNotNull(scale), requireNotNull(rotation))
                     }
-                }, modifier = maskAction("${tags}apply")) { Text("Apply position") }
+                }, modifier = action("${tags}apply")) { Text("Apply position") }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
