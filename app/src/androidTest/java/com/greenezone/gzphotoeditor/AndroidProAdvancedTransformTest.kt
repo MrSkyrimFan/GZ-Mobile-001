@@ -2924,6 +2924,14 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeEnlargesAnIsolatedPerspectivePhotoAndEditableVector() =
         verifyImageSizeResampling(grouped = true, perspective = true, includeVector = true, enlarge = true)
 
+    @Test fun imageSizeEnlargesAProjectedRectangleAndRetainsItsEditableMask() =
+        verifyImageSizeResampling(grouped = false, perspective = true, enlarge = true,
+            analyticMask = ProSelectionKind.RECTANGLE)
+
+    @Test fun imageSizeEnlargesAGroupedProjectedEllipseAndEditableVector() =
+        verifyImageSizeResampling(grouped = true, perspective = true, includeVector = true, enlarge = true,
+            analyticMask = ProSelectionKind.ELLIPSE)
+
     private fun vectorBadge(size: ProPixelSize, x: Float, y: Float): ProLayer {
         fun id(index: Int) = "183aa000-0000-4000-8000-" + index.toString().padStart(12, '0')
         val corners = listOf(ProGeometryPoint(.125, .125), ProGeometryPoint(.875, .125),
@@ -2982,15 +2990,12 @@ class AndroidProAdvancedTransformTest {
                 ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f,
                     originalIdentity = original.source).withNewLayerId(), sourceSize
             ).let { layer ->
-                when {
-                    perspective -> layer.copy(advancedPrecision = ProPrecisionTransform(
-                        perspectiveX = .25, perspectiveY = -.125
-                    ))
-                    analyticMask != null -> layer.copy(mask = ProToolMath.applySelection(ProSelection(
-                        analyticMask, centerX = .5f, centerY = .5f, width = .5f, height = .5f
-                    ), layer, artboard.aspect))
-                    else -> layer
-                }
+                val masked = if (analyticMask != null) layer.copy(mask = ProToolMath.applySelection(ProSelection(
+                    analyticMask, centerX = .5f, centerY = .5f, width = .5f, height = .5f
+                ), layer, artboard.aspect)) else layer
+                if (perspective) masked.copy(advancedPrecision = ProPrecisionTransform(
+                    perspectiveX = .25, perspectiveY = -.125
+                )) else masked
             }
             val neighbor = ProImageGeometry.recordImport(
                 ProLayer(neighborUri.toString(), name = "Neighbor", x = .8125f, y = .75f,
@@ -3133,10 +3138,15 @@ class AndroidProAdvancedTransformTest {
             height.performTextReplacement("128")
             tapText("Apply image size")
             val expected = initial.copy(canvasSize = targetSize)
-            rule.waitUntil(15_000) { work.document.value == expected }
+            rule.waitUntil(15_000) {
+                work.document.value == expected &&
+                    work.session.value.history.undo.size == before.session.history.undo.size + 1
+            }
             val resized = snapshot(work)
             assertEquals(before.session.history.undo.size + 1, resized.session.history.undo.size)
             assertEquals(initial, resized.session.history.undo.last().document)
+            assertEquals(before.session.history.undo, resized.session.history.undo.dropLast(1))
+            assertTrue(resized.session.history.redo.isEmpty())
             assertEquals(before.session.saveTarget, resized.session.saveTarget)
             assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
             // The projective corner stretch needs 178 samples at 128 × 128 for this pose.
@@ -3161,6 +3171,13 @@ class AndroidProAdvancedTransformTest {
                 assertEquals(RED, pixels[64 * 128 + 40])
                 assertEquals(Color.TRANSPARENT, pixels[24 * 128 + 80])
                 assertEquals(main.mask, resized.document.layers.first().mask)
+                if (perspective) {
+                    assertEquals(main.advancedPrecision, resized.document.layers.first().advancedPrecision)
+                    // At output pixel (36,40), the inverse projective pose gives an authored
+                    // point inside the rectangle but outside the ellipse (squared radius > 1.2).
+                    assertEquals(if (analyticMask == ProSelectionKind.RECTANGLE) RED else Color.TRANSPARENT,
+                        pixels[40 * 128 + 36])
+                }
             } else {
                 assertEquals(RED, pixels[64 * 128 + 12])
             }
