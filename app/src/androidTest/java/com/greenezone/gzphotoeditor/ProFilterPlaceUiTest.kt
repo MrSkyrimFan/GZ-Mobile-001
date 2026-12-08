@@ -178,7 +178,8 @@ class ProFilterPlaceUiTest {
             rule.waitUntil(15_000) {
                 rule.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
             }
-            this.tag(tag)
+            rule.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
         }
         fun groupTransform(x: String, scale: String = "100", angle: String = "0") {
             rule.openProTool("Layers")
