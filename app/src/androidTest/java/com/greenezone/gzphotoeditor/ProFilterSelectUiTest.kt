@@ -163,8 +163,10 @@ class ProFilterSelectUiTest {
             tag("pro-group-effect-mask-open")
             waitForEditableCanvas()
         }
-        fun input(id: String, value: String) {
-            val field = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        fun input(id: String, value: String, scroll: Boolean = true) {
+            val field = rule.onNodeWithTag(id)
+            if (scroll) field.performScrollTo()
+            field.assertIsDisplayed().assertIsEnabled()
             field.performSemanticsAction(SemanticsActions.SetText) { set ->
                 assertTrue(set(androidx.compose.ui.text.AnnotatedString(value)))
             }
@@ -172,8 +174,10 @@ class ProFilterSelectUiTest {
         }
         fun refinement(edit: String, radius: Int, cancel: Boolean = false) {
             tag("pro-effect-mask-" + edit)
-            input("pro-effect-mask-" + edit + "-radius", radius.toString())
-            if (cancel) tapText("Cancel") else tag("pro-effect-mask-" + edit + "-apply")
+            input("pro-effect-mask-" + edit + "-radius", radius.toString(), scroll = false)
+            if (cancel) tapText("Cancel") else
+                rule.onNodeWithTag("pro-effect-mask-" + edit + "-apply").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
         }
         fun verify(step: ProAuthoredSelectionStep?, radius: Int, offset: Int = 0,
             extraHole: Boolean = false, chooseFormat: Boolean = false): IntArray {
@@ -254,7 +258,8 @@ class ProFilterSelectUiTest {
         rule.waitUntil(15_000) { mask().placement.linked }
         tag("pro-effect-mask-position")
         input("pro-effect-mask-position-left", "8")
-        tag("pro-effect-mask-position-apply")
+        rule.onNodeWithTag("pro-effect-mask-position-apply").assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
         rule.waitUntil(15_000) { mask().placement.x == 8.0 / WIDTH }
         val finalDocument = work.document.value
         val finalPixels = verify(ProAuthoredSelectionStep.SHRINK, 2, offset = 8, extraHole = true)
@@ -262,7 +267,7 @@ class ProFilterSelectUiTest {
         // Captured actions lose authority after their dialog is canceled and another effect is selected.
         openMask()
         tag("pro-effect-mask-shrink")
-        input("pro-effect-mask-shrink-radius", "3")
+        input("pro-effect-mask-shrink-radius", "3", scroll = false)
         val staleApply = requireNotNull(rule.onNodeWithTag("pro-effect-mask-shrink-apply")
             .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         tapText("Cancel")
