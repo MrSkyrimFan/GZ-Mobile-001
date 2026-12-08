@@ -83,11 +83,12 @@ internal object ProLayerArrangement {
                 else ((layer.rotationDegrees + turnDegrees + 540f) % 360f) - 180f)
         }
         var nextTree = requireNotNull(document.layerTree)
-        for (mask in groupMasks(target.node)) {
+        for (attachment in groupMaskTargets(target.node)) {
+            val mask = attachment.mask
             if (!mask.placement.linked) continue
             val placement = transform.linkedPlacement(mask.placement)
                 ?: return ProArrangementResult.Declined("The linked group mask cannot reach that scale, angle or position.")
-            nextTree = nextTree.groupMask(mask.groupId, mask.copy(placement = placement))
+            nextTree = attachment.replace(nextTree, mask.copy(placement = placement))
                 ?: return ProArrangementResult.Declined("Unlock the linked group mask before transforming this group.")
         }
         val result = document.copy(layers = nextLayers, layerTree = nextTree)
@@ -178,7 +179,7 @@ internal object ProLayerArrangement {
         val tree = document.layerTree
         val siblings = tree?.owningSiblings(selected)
         if (siblings != null && siblings !== tree?.roots &&
-            siblings.any { it.id in selected && groupMasks(it).isNotEmpty() }) {
+            siblings.any { it.id in selected && groupMaskTargets(it).isNotEmpty() }) {
             return "Arrange masked groups at the top level. Select their children to move them independently."
         }
         if (targets(document, selected) == null) {
@@ -208,7 +209,8 @@ internal object ProLayerArrangement {
                 }
                 is ProLayerNode.Group -> {
                     node.compositing == ProGroupCompositing.ISOLATED &&
-                        (node.mask == null || topLevel || allowNestedGroupMasks) && node.opacity > 0f && node.children.isNotEmpty() && node.children.all { getLeaves(it, leaves) }
+                        (node.mask == null && node.effectStack?.effects?.none { it.groupMask != null } != false ||
+                            topLevel || allowNestedGroupMasks) && node.opacity > 0f && node.children.isNotEmpty() && node.children.all { getLeaves(it, leaves) }
                 }
             }
         }
@@ -282,20 +284,53 @@ internal object ProLayerArrangement {
                 if (x !in 0.0..1.0 || y !in 0.0..1.0) return cannotPlace()
                 nextLayers[index] = layer.copy(x = x.toFloat(), y = y.toFloat())
             }
-            for (mask in groupMasks(target.node)) {
+            for (attachment in groupMaskTargets(target.node)) {
+                val mask = attachment.mask
                 if (!mask.placement.linked) continue
                 val placement = mask.placement.translated(dx, dy)
                     ?: return ProArrangementResult.Declined("A linked group mask would exceed its position limits.")
-                nextTree = nextTree.groupMask(mask.groupId, mask.copy(placement = placement))
+                nextTree = attachment.replace(nextTree, mask.copy(placement = placement))
                     ?: return ProArrangementResult.Declined("Unlock the linked group mask before moving this group.")
             }
         }
         return ProArrangementResult.Applied(document.copy(layers = nextLayers, layerTree = nextTree))
     }
 
-    private fun groupMasks(node: ProLayerNode): List<ProGroupMask> = when (node) {
+    /** Composition and effect coverage share geometry, never attachment ownership. */
+    private sealed interface GroupMaskTarget {
+        val mask: ProGroupMask
+        fun replace(tree: ProLayerTree, replacement: ProGroupMask): ProLayerTree?
+
+        data class Composition(override val mask: ProGroupMask) : GroupMaskTarget {
+            override fun replace(tree: ProLayerTree, replacement: ProGroupMask): ProLayerTree? {
+                val group = tree.node(mask.groupId) as? ProLayerNode.Group ?: return null
+                if (group.mask !== mask) return null
+                return tree.groupMask(mask.groupId, replacement)
+            }
+        }
+
+        data class Effect(val effectId: String, override val mask: ProGroupMask) : GroupMaskTarget {
+            override fun replace(tree: ProLayerTree, replacement: ProGroupMask): ProLayerTree? {
+                val group = tree.node(mask.groupId) as? ProLayerNode.Group ?: return null
+                val stack = group.effectStack ?: return null
+                val effect = stack.effects.singleOrNull { it.id == effectId } ?: return null
+                if (effect.groupMask !== mask) return null
+                val changed = stack.replace(effect.copy(groupMask = replacement)) ?: return null
+                return tree.groupEffectStack(mask.groupId, changed)
+            }
+        }
+    }
+
+    private fun groupMaskTargets(node: ProLayerNode): List<GroupMaskTarget> = when (node) {
         is ProLayerNode.Layer -> emptyList()
-        is ProLayerNode.Group -> listOfNotNull(node.mask) + node.children.flatMap(::groupMasks)
+        is ProLayerNode.Group -> buildList {
+            node.mask?.let { add(GroupMaskTarget.Composition(it)) }
+            // Disabled effects and masks retain their authored relationship when re-enabled.
+            node.effectStack?.effects?.forEach { effect ->
+                effect.groupMask?.let { add(GroupMaskTarget.Effect(effect.id, it)) }
+            }
+            node.children.forEach { addAll(groupMaskTargets(it)) }
+        }
     }
 
     private fun cannotPlace() =

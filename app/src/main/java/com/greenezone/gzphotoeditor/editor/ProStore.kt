@@ -156,6 +156,7 @@ object ProStore {
     private const val GROUP_FROZEN_MASK_VERSION = 134
     private const val MASKED_GROUP_FROZEN_MASK_VERSION = 135
     private const val GROUP_FILTER_MASK_VERSION = 136
+    private const val GROUP_FILTER_PLACEMENT_VERSION = 137
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -498,11 +499,10 @@ object ProStore {
                         if (!effect.has(GROUP_FILTER_MASK)) continue
                         require(version >= GROUP_FILTER_MASK_VERSION)
                         val mask = effect.getJSONObject(GROUP_FILTER_MASK)
-                        // This wire admits fixed artboard paint only. Reserve the shared point
-                        // budget before any Group or effect mask allocates typed strokes.
-                        require(mask.length() == 8 && mask.get("group") == node.get("id") &&
-                            !mask.has("operations") && !mask.has("pixelBase") && !mask.has("placement") &&
-                            !mask.has(ProAuthoredRefinementCodec.FIELD))
+                        // Reserve the shared point budget before typed paint allocation.
+                        // Placement never admits selection or imported alpha attachments.
+                        mask.requireGroupFilterMaskFields(version)
+                        require(mask.get("group") == node.get("id"))
                         countPaint(mask.getJSONArray("strokes"), strict = true,
                             allowPressure = true, allowFlow = true)
                     }
@@ -1109,12 +1109,22 @@ object ProStore {
         return id
     }
 
+    private fun JSONObject.requireGroupFilterMaskFields(version: Int) {
+        val placed = has("placement")
+        require(version >= GROUP_FILTER_MASK_VERSION && length() == 8 + (if (placed) 1 else 0) &&
+            !has("operations") && !has("pixelBase") && !has(ProAuthoredRefinementCodec.FIELD))
+        if (placed) {
+            require(version >= GROUP_FILTER_PLACEMENT_VERSION &&
+                !getJSONObject("placement").has("canvasExtent"))
+        }
+    }
+
     private fun JSONObject.readGroupFilterMask(groupId: String, version: Int): ProGroupMask {
-        require(version >= GROUP_FILTER_MASK_VERSION && length() == 8 &&
-            !has("operations") && !has("pixelBase") && !has("placement") &&
-            !has(ProAuthoredRefinementCodec.FIELD))
-        return ProGroupMaskCodec.decode(this, expectedGroupId = groupId, allowPressure = true, allowFlow = true)
-            .also { require(it.isFixedEffectMask()) }
+        requireGroupFilterMaskFields(version)
+        val allowPlacement = version >= GROUP_FILTER_PLACEMENT_VERSION
+        return ProGroupMaskCodec.decode(this, expectedGroupId = groupId, allowPressure = true, allowFlow = true,
+            allowPlacement = allowPlacement, allowScale = allowPlacement, allowRotation = allowPlacement)
+            .also { require(if (allowPlacement) it.isPlacedEffectMask() else it.isFixedEffectMask()) }
     }
 
     private fun JSONObject.readGroupPointEffects(
@@ -1402,6 +1412,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectMasks?.any { !it.placement.isDefault } == true ->
+                    GROUP_FILTER_PLACEMENT_VERSION
                 document.layerTree?.groupEffectMasks?.isNotEmpty() == true -> GROUP_FILTER_MASK_VERSION
                 ProLayerPrecision.hasFrozenPaintedPerspectiveUnderGroupMask(document) -> MASKED_GROUP_FROZEN_MASK_VERSION
                 ProLayerPrecision.hasFrozenPaintedPerspectiveInGroup(document) -> GROUP_FROZEN_MASK_VERSION
@@ -1761,7 +1773,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_FILTER_MASK_VERSION) return null
+            if (version !in 1..GROUP_FILTER_PLACEMENT_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1807,6 +1819,8 @@ object ProStore {
                     allowGroupPressure = version >= GROUP_STROKE_PRESSURE_VERSION,
                     version = version, effectIds = effectIds)
             }
+            if (version == GROUP_FILTER_PLACEMENT_VERSION &&
+                tree?.groupEffectMasks?.any { !it.placement.isDefault } != true) return null
             if (version == GROUP_FILTER_MASK_VERSION && tree?.groupEffectMasks.isNullOrEmpty()) return null
             if (version == GROUP_EFFECT_VERSION && tree?.groupEffectStacks.isNullOrEmpty()) return null
             if (version == GROUP_POINT_EFFECT_VERSION &&
@@ -2472,7 +2486,7 @@ object ProStore {
             FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION, GROUP_BEVEL_RANGE_VERSION,
             GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION, EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION,
             GROUP_STROKE_RANGE_VERSION, GROUP_SHADOW_RANGE_VERSION, GROUP_FROZEN_MASK_VERSION,
-            MASKED_GROUP_FROZEN_MASK_VERSION, GROUP_FILTER_MASK_VERSION)
+            MASKED_GROUP_FROZEN_MASK_VERSION, GROUP_FILTER_MASK_VERSION, GROUP_FILTER_PLACEMENT_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

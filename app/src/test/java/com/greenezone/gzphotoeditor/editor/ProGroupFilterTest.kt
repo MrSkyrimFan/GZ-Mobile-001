@@ -52,8 +52,14 @@ class ProGroupFilterTest {
         assertThrows(IllegalArgumentException::class.java) {
             masked.copy(kind = ProPixelEffect.NONE, groupInsetBevel = true)
         }
+        // The inherited method identity stays; v137 now admits linked paint through the model.
+        val linked = mask.copy(placement = ProGroupMaskPlacement(linked = true))
+        assertTrue(linked.isPlacedEffectMask())
+        assertFalse(linked.isFixedEffectMask())
+        assertEquals(linked, masked.copy(groupMask = linked).groupMask)
         assertThrows(IllegalArgumentException::class.java) {
-            masked.copy(groupMask = mask.copy(placement = ProGroupMaskPlacement(linked = true)))
+            masked.copy(groupMask = mask.copy(placement = ProGroupMaskPlacement(
+                canvasExtent = ProGroupMaskCanvasExtent(size, ProPixelSize(128, 128)))))
         }
         assertThrows(IllegalArgumentException::class.java) {
             masked.copy(groupMask = mask.copy(selection = ProCompoundSelection()))
