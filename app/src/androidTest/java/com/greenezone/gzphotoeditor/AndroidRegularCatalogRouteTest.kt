@@ -965,6 +965,131 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogFoldersKeepNamedOrganizationSeparateFromCollectionsAndOriginals() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val firstBytes = png(8, 27)
+            val otherBytes = png(8, 54)
+            val firstUri = fixture.createMedia(firstBytes)
+            val otherUri = fixture.createMedia(otherBytes)
+            val firstId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            val collectionId = UUID.randomUUID()
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                val first = accept(initial.importOriginal(asset(firstUri, firstBytes), firstId, UUID.randomUUID(),
+                    "First folder photo", EditDocument(grade = Grade(exposure = .5f))))
+                val both = accept(first.importOriginal(asset(otherUri, otherBytes), otherId,
+                    UUID.randomUUID(), "Outside photo"))
+                val collection = accept(both.createCollection(collectionId, "Portfolio"))
+                collection.setMembership(collectionId, 1, firstId, present = true)
+            }
+            val before = fixture.catalog()
+            val addedBytes = png(8, 81)
+            val addedUri = fixture.createMedia(addedBytes)
+            val folderEntry = "regular-catalog-folders"
+
+            fun enterFolders() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("catalog-folders")
+                panelAction(folderEntry)
+                awaitText("Catalog folders")
+            }
+
+            fun dialogAction(label: String) {
+                val node = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+                if (!node.isDisplayed()) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            fun createFolder(name: String) {
+                dialogAction("New folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement(name)
+                dialogAction("Create folder")
+                awaitText("Folder created.")
+            }
+
+            lateinit var folder: RegularCatalog.Folder
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                enterFolders()
+                dialogAction("New folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement("Canceled")
+                val canceled = requireNotNull(compose.onNodeWithText("Create folder", substring = false)
+                    .fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action)
+                dialogAction("Cancel")
+                dialogAction("New folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement("Library")
+                compose.runOnIdle { canceled() }
+                assertEquals(before.dehydrate(), fixture.catalog().dehydrate())
+                dialogAction("Create folder")
+                awaitText("Folder created.")
+                val root = fixture.catalog().folders().single()
+                assertEquals("Library", root.name)
+
+                enterFolders()
+                dialogAction("Library")
+                createFolder("Trips")
+                folder = fixture.catalog().folders().single { it.parentId == root.id }
+                select(firstId)
+                enterFolders()
+                dialogAction("Library")
+                dialogAction("Trips")
+                dialogAction("Move selected photo here")
+                awaitText("Photo location updated.")
+                assertEquals(folder.id, fixture.catalog().item(firstId)?.folderId)
+                assertEquals(before.collection(collectionId), fixture.catalog().collection(collectionId))
+
+                enterFolders()
+                dialogAction("Library")
+                dialogAction("Trips")
+                compose.onNodeWithText("Remove empty folder…", substring = false).assertDoesNotExist()
+                dialogAction("Rename folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement("Road trips")
+                dialogAction("Save name")
+                awaitText("Folder renamed.")
+                folder = requireNotNull(fixture.catalog().folder(folder.id))
+                assertEquals("Road trips", folder.name)
+            }
+
+            val pickers = PickerResults()
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                openCatalog()
+                enterFolders()
+                dialogAction("Library")
+                dialogAction("Road trips")
+                dialogAction("Show folder photos")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(firstId))
+                compose.onNodeWithTag(Tags.item(firstId)).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(otherId)).assertDoesNotExist()
+                val reopened = fixture.catalog()
+                assertEquals(folder, reopened.folder(folder.id))
+                assertEquals(before.item(firstId)?.head, reopened.item(firstId)?.head)
+                assertEquals(before.item(firstId)?.sourceAssetId, reopened.item(firstId)?.sourceAssetId)
+                assertEquals(before.item(otherId), reopened.item(otherId))
+                assertEquals(before.collection(collectionId), reopened.collection(collectionId))
+                assertArrayEquals(firstBytes, fixture.read(firstUri))
+                assertArrayEquals(otherBytes, fixture.read(otherUri))
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, addedUri)
+                awaitText("Photo added to the catalog.")
+                val added = fixture.catalog()
+                val imported = added.query().single { it.id != firstId && it.id != otherId }
+                assertEquals(addedUri.toString(), added.sourceAsset(imported.sourceAssetId)?.uri)
+                assertEquals(folder.id, imported.folderId)
+                assertEquals(setOf(firstId, imported.id),
+                    added.query(RegularCatalog.Query(folderId = folder.id)).map { it.id }.toSet())
+                assertEquals(setOf(firstId), added.collection(collectionId)?.itemIds)
+                assertArrayEquals(addedBytes, fixture.read(addedUri))
+            }
+        }
+    }
+
     @Test fun manualCollectionMembershipIsEditableFromCatalogAndSurvivesColdReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
@@ -3416,6 +3541,9 @@ class AndroidRegularCatalogRouteTest {
                 val copyId = UUID.randomUUID()
                 val retainedId = UUID.randomUUID()
                 val smartId = UUID.randomUUID()
+                val archiveRoot = UUID.randomUUID()
+                val archiveFolder = UUID.randomUUID()
+                val retainedFolder = UUID.randomUUID()
                 fun accept(value: RegularCatalog.Update) = (value as RegularCatalog.Update.Accepted).catalog
                 original.changeCatalog { initial ->
                     val recipe = EditDocument(grade = Grade(exposure = .2f),
@@ -3423,13 +3551,18 @@ class AndroidRegularCatalogRouteTest {
                     var current = accept(initial.importOriginal(sourceAsset, sourceId, UUID.randomUUID(), "Archived photo", recipe))
                     current = accept(current.updateItem(sourceId, 1, RegularCatalog.Metadata(
                         "Archived photo", rating = 4, flag = RegularCatalog.Flag.PICKED, tags = setOf("night"))))
-                    current = accept(current.virtualCopy(sourceId, 2, copyId, UUID.randomUUID(), "Archived copy",
+                    current = accept(current.createFolder(archiveRoot, "Archived work"))
+                    current = accept(current.createFolder(archiveFolder, "Night shoots", archiveRoot))
+                    current = accept(current.moveItemToFolder(sourceId, 2, archiveFolder))
+                    current = accept(current.virtualCopy(sourceId, 3, copyId, UUID.randomUUID(), "Archived copy",
                         recipe.copy(grade = Grade(exposure = .5f))))
                     current.createSmartCollection(smartId, "Night picks",
                         RegularCatalog.SmartRule(4, RegularCatalog.Flag.PICKED, setOf("night")))
                 }
                 restored.changeCatalog {
-                    it.importOriginal(retainedAsset, retainedId, UUID.randomUUID(), "Existing project")
+                    val seeded = accept(it.importOriginal(retainedAsset, retainedId, UUID.randomUUID(), "Existing project"))
+                    val local = accept(seeded.createFolder(retainedFolder, "Local work"))
+                    local.moveItemToFolder(retainedId, 1, retainedFolder)
                 }
                 val archived = original.catalog().dehydrate()
                 val retained = restored.catalog().dehydrate()
@@ -3524,6 +3657,9 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals(archived.items.single { it.id == sourceId }, merged.item(sourceId))
                     assertEquals(archived.items.single { it.id == copyId }, merged.item(copyId))
                     assertEquals(archived.collections.single(), merged.collection(smartId))
+                    assertEquals(retained.folders + archived.folders, merged.folders())
+                    assertEquals(setOf(sourceId, copyId), merged.query(RegularCatalog.Query(folderId = archiveFolder))
+                        .map { it.id }.toSet())
                     assertEquals(setOf(sourceId, copyId), merged.query(RegularCatalog.Query(smartId)).map { it.id }.toSet())
                     assertEquals(dirty, restored.native())
                 }

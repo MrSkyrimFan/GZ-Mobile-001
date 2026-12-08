@@ -93,6 +93,7 @@ internal data class RegularCatalogPanelActions(
     val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null,
     val onRepairOriginal: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onImportMultiplePhotos: (() -> Unit)? = null,
+    val onFolderMutation: ((RegularCatalogMutation) -> Unit)? = null,
     val originalXmpLabel: String = "Read XMP from original JPEG…",
     val originalIptcLabel: String = "Read IPTC from original JPEG…"
 )
@@ -167,6 +168,7 @@ internal fun RegularCatalogPanel(
     var showStacks by remember { mutableStateOf(false) }
     var collectionChooser by remember { mutableStateOf(false) }
     var filterDialog by remember { mutableStateOf<Any?>(null) }
+    var folderDialog by remember { mutableStateOf<Any?>(null) }
     var sortDialog by remember { mutableStateOf<Any?>(null) }
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var deleteSmart by remember { mutableStateOf<SmartCollectionDraft?>(null) }
@@ -175,7 +177,8 @@ internal fun RegularCatalogPanel(
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
     val hasCatalogForeground = {
-        !showStacks && filterDialog == null && sortDialog == null && smartDraft == null && deleteSmart == null &&
+        !showStacks && filterDialog == null && folderDialog == null && sortDialog == null &&
+            smartDraft == null && deleteSmart == null &&
             syncDraft == null && nameDraft == null && membershipDraft == null &&
             manualCollectionDraft == null
     }
@@ -188,6 +191,7 @@ internal fun RegularCatalogPanel(
             nameDraft = null
             manualCollectionDraft = null
             filterDialog = null
+            folderDialog = null
             sortDialog = null
             syncDraft = null
             smartDraft = null
@@ -211,6 +215,7 @@ internal fun RegularCatalogPanel(
     }) else null
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
+    val activeFolder = filters.folderId?.let(catalog::folder)
     val manualTarget = activeCollection?.takeIf { it.rule == null }?.target()
     val liveManualTarget by rememberUpdatedState(manualTarget)
     val smartTarget = activeCollection?.takeIf { it.rule != null }?.target()
@@ -342,6 +347,14 @@ internal fun RegularCatalogPanel(
                             !busy && catalog.sourceCount > 1, scan)
                     }
                 }
+                if (actions.onFolderMutation != null && actions.onFilterChange != null) {
+                    item(key = "catalog-folders") {
+                        CatalogAction(activeFolder?.let { "Folder · " + it.name } ?: "Folders…",
+                            "regular-catalog-folders", !busy && hasCatalogForeground(), {
+                                if (liveActionsEnabled && hasCatalogForeground()) folderDialog = Any()
+                            })
+                    }
+                }
                 if (collections.isNotEmpty() || selectedCollectionId != null) {
                     item(key = RegularCatalogPanelTags.FILTER) {
                         val filterName = activeCollection?.name ?: if (selectedCollectionId == null) "All photos"
@@ -428,6 +441,7 @@ internal fun RegularCatalogPanel(
                     item(key = "empty") {
                         Text(when {
                             filters.active -> "No photos match these filters."
+                            activeFolder != null -> "No photos in this folder."
                             selectedCollectionId == null -> "No photos in the catalog."
                             else -> "No photos in this collection."
                         },
@@ -454,9 +468,26 @@ internal fun RegularCatalogPanel(
             }
             actions.onFilterChange?.let { apply ->
                 RegularCatalogFilterForm(filters, !busy, { closeFilter() }) {
-                    if (closeFilter()) apply(it)
+                    if (closeFilter()) apply(it.copy(folderId = filters.folderId))
                 }
             }
+        }
+    }
+    folderDialog?.let { dialog ->
+        key(dialog) {
+            fun closeFolders(): Boolean {
+                if (folderDialog !== dialog || !liveActionsEnabled) return false
+                folderDialog = null
+                return true
+            }
+            RegularCatalogFolders(
+                catalog, activeFolder?.id, selectedItemId?.let(catalog::item), !busy,
+                onClose = { closeFolders() },
+                onShowPhotos = { id ->
+                    if (closeFolders()) actions.onFilterChange?.invoke(filters.copy(folderId = id))
+                },
+                onMutation = { mutation -> if (closeFolders()) actions.onFolderMutation?.invoke(mutation) }
+            )
         }
     }
     sortDialog?.let { dialog ->

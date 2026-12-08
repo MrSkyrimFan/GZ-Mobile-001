@@ -2305,8 +2305,13 @@ fun PhotoEditorScreen(
         catalogStatus = null
         fun showSnapshot(snapshot: RegularCatalogStore.Snapshot?, adopted: Boolean) {
             catalogSnapshot = snapshot
+            if (catalogFilters.folderId?.let { snapshot?.catalog?.folder(it) == null } == true)
+                catalogFilters = catalogFilters.copy(folderId = null)
             if (catalogSelectedCollection?.let { snapshot?.catalog?.collection(it) == null } == true)
                 selectRegularCatalogCollection(null)
+            if (catalogFilters.folderId != null &&
+                catalogSelectedItem?.let { snapshot?.catalog?.item(it)?.folderId != catalogFilters.folderId } == true)
+                catalogSelectedItem = null
             val maySelect = adopted && ownsSelection()
             if (maySelect && selectAfter != null) {
                 catalogSelectedItem = selectAfter
@@ -2326,6 +2331,8 @@ fun PhotoEditorScreen(
                             if (selectedCollectionTarget != null) "This collection changed. Reopen the catalog and try again."
                             else "This catalog item changed. Reopen the catalog and try again."
                         RegularCatalog.Rejection.INVALID_METADATA -> "Enter a valid catalog name."
+                        RegularCatalog.Rejection.FOLDER_CONFLICT -> "Choose a different name or parent folder."
+                        RegularCatalog.Rejection.FOLDER_NOT_EMPTY -> "Move its photos and folders before removing this folder."
                         else -> "The catalog could not apply this change."
                     }
                     is RegularCatalog.Update.Accepted -> {
@@ -2391,6 +2398,7 @@ fun PhotoEditorScreen(
             ?.takeIf { it.startsWith(CATALOG_SOURCE_PREFIX) }
             ?.removePrefix(CATALOG_SOURCE_PREFIX)?.let { UUID.fromString(it) } else null
         val itemId = UUID.randomUUID()
+        val folderId = catalogFilters.folderId
         val normalizedUri = uri.normalizeScheme()
         mutateRegularCatalog("Photo added to the catalog.", selectAfter = itemId) { catalog ->
             try {
@@ -2420,7 +2428,7 @@ fun PhotoEditorScreen(
             if (current != null && (photoOwnerId != owner.ownerId || contentRevision != owner.contentRevision)) {
                 throw IOException("The current photo changed before it could be cataloged.")
             }
-            catalog.importOriginal(asset, itemId, UUID.randomUUID(), name, edits)
+            catalog.importOriginal(asset, itemId, UUID.randomUUID(), name, edits, folderId)
         }
     }
 
@@ -2432,6 +2440,7 @@ fun PhotoEditorScreen(
             return
         }
         val ids = uris.map { UUID.randomUUID() }
+        val folderId = catalogFilters.folderId
         val grants = mutableListOf<ProLinkGrantLeases.Lease>()
         val token = WorkspaceOperationToken(photoOwnerId, contentRevision)
         fun checkCatalogOwner() {
@@ -2459,7 +2468,7 @@ fun PhotoEditorScreen(
                 val registration = readNewCatalogAsset(context, uri, CatalogPick.PHOTO)
                 val asset = catalog.matchingOriginal(registration)
                 val name = catalogPhotoName(resolver, uri)
-                when (val added = catalog.importOriginal(asset, ids[index], UUID.randomUUID(), name)) {
+                when (val added = catalog.importOriginal(asset, ids[index], UUID.randomUUID(), name, folderId = folderId)) {
                     is RegularCatalog.Update.Accepted -> catalog = added.catalog
                     is RegularCatalog.Update.Rejected -> return@mutateRegularCatalog added
                 }

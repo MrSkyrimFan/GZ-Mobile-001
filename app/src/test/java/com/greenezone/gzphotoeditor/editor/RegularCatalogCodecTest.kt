@@ -32,6 +32,51 @@ class RegularCatalogCodecTest {
         assertFalse(output.flushed)
     }
 
+    @Test fun foldersRoundTripAndRejectCyclesStaleEditsAndDestructiveRemoval() {
+        val parent = id(400)
+        val child = id(401)
+        val asset = id(402)
+        val item = id(403)
+        var catalog = accept(RegularCatalog.empty().createFolder(parent, "Library"))
+        catalog = accept(catalog.createFolder(child, "Trips", parent))
+        catalog = accept(catalog.importOriginal(RegularCatalog.SourceAsset(
+            asset, "content://fixture/photos/trip", "0".repeat(64), 12
+        ), item, id(404), "Road trip"))
+        catalog = accept(catalog.moveItemToFolder(item, 1, child))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.FOLDER_CONFLICT),
+            catalog.createFolder(id(405), "trips", parent))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.FOLDER_CONFLICT),
+            catalog.updateFolder(parent, 1, "Library", child))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.FOLDER_NOT_EMPTY),
+            catalog.deleteEmptyFolder(child, 1))
+        assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE),
+            catalog.moveItemToFolder(item, 1, null))
+
+        val output = ByteArrayOutputStream()
+        val identity = RegularCatalogCodec.write(catalog, output)
+        assertEquals(21, ByteBuffer.wrap(output.toByteArray()).getShort(4).toInt())
+        val reopened = RegularCatalogCodec.read(output.toByteArray().inputStream(), expected = identity).catalog
+        assertEquals(catalog.dehydrate(), reopened.dehydrate())
+        val restored = RegularCatalogBackup.merge(RegularCatalog.empty(), reopened, emptyMap())
+        assertEquals(reopened.dehydrate(), restored.dehydrate())
+        assertSame(restored, RegularCatalogBackup.merge(restored, reopened, emptyMap()))
+        assertEquals(listOf(item), reopened.query(RegularCatalog.Query(folderId = child)).map { it.id })
+        assertTrue(reopened.query(RegularCatalog.Query(folderId = parent)).isEmpty())
+
+        val invalid = reopened.dehydrate().let { snapshot ->
+            snapshot.copy(folders = snapshot.folders.map {
+                if (it.id == parent) it.copy(parentId = child) else it
+            })
+        }
+        assertThrows(IllegalArgumentException::class.java) { RegularCatalog.adopt(invalid) }
+        val moved = accept(reopened.updateFolder(child, 1, "Road trips", null))
+        val removed = accept(moved.deleteEmptyFolder(parent, 1))
+        assertNull(removed.folder(parent))
+        assertEquals("Road trips", removed.folder(child)?.name)
+        assertEquals(reopened.item(item), removed.item(item))
+        assertEquals(reopened.sourceAsset(asset), removed.sourceAsset(asset))
+    }
+
     @Test fun immutableHundredItemCatalogRoundTripsOwnershipBothHistorySidesAndRetiredIds() {
         var model = RegularCatalog.empty()
         for (i in 99 downTo 0) {
