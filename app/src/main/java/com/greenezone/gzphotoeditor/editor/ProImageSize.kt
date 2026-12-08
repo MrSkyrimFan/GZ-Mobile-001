@@ -131,7 +131,11 @@ internal object ProImageSize {
                     })
         } && photos.none { layer ->
             (layer.advancedPrecision != null && (
-                !layer.hasPhotoPerspective || layer.mask?.kind == ProSelectionKind.LASSO ||
+                !layer.hasPhotoPerspective ||
+                    (layer.mask?.kind == ProSelectionKind.LASSO &&
+                        document.layerTree?.roots?.none {
+                            it is ProLayerNode.Layer && it.id == layer.layerId
+                        } == true) ||
                     !ProLayerPrecision.supportsPerspective(document, layer)
                 )) || layer.precisionPng16 != null ||
                 layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL
