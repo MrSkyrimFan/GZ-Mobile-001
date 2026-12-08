@@ -2999,7 +2999,7 @@ internal fun ProWorkspaceScreenContent(
     fun openGroupFilterMask(group: ProLayerNode.Group, effectId: String) {
         if (section != ProSection.PIXEL || groupEdit(group.id) == null) return
         val effect = group.effectStack?.effects?.singleOrNull { it.id == effectId } ?: return
-        if (effect.isSpatial || !effect.kind.supportsIsolatedGroupOutput()) return
+        if (!effect.acceptsGroupMask) return
         val existing = effect.groupMask
         val mask = existing ?: ProGroupMask(java.util.UUID.randomUUID().toString(),
             group.id, ProMath.intendedCanvasSize(document))

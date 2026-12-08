@@ -356,8 +356,7 @@ internal fun ProOrderedEffectsPanel(
                 if (canChangeStack()) onRemove(effect)
             }
         }
-        if (groupOutput && onGroupMask != null && !current.isSpatial &&
-            current.kind.supportsIsolatedGroupOutput()) {
+        if (groupOutput && onGroupMask != null && current.acceptsGroupMask) {
             TextButton(enabled = stackAvailable,
                 onClick = { if (canChangeStack() && ownsGroupSelection()) onGroupMask(effect) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-effect-mask-open")) {

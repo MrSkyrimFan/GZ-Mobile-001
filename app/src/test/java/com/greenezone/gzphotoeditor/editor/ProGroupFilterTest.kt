@@ -49,8 +49,22 @@ class ProGroupFilterTest {
         assertThrows(IllegalArgumentException::class.java) {
             ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(99)), listOf(masked))
         }
+        // Native v139 admits only alpha-preserving Group bevel coverage; it remains spatial.
+        val bevel = masked.copy(kind = ProPixelEffect.NONE, groupInsetBevel = true)
+        assertTrue(bevel.isSpatial)
+        assertTrue(bevel.acceptsGroupMask)
+        assertSame(mask, bevel.groupMask)
+        assertThrows(IllegalArgumentException::class.java) { bevel.copy(groupMask = null) }
         assertThrows(IllegalArgumentException::class.java) {
-            masked.copy(kind = ProPixelEffect.NONE, groupInsetBevel = true)
+            bevel.copy(groupInsetBevel = false, groupShadow = true,
+                amount = ProGroupShadow.amount(ProGroupShadow.DEFAULT_DISTANCE))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            bevel.copy(groupInsetBevel = false, groupOuterStroke = ProGroupStrokeColor.BLACK,
+                amount = ProGroupStroke.amount(ProGroupStroke.DEFAULT_WIDTH))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProEffectStack(ProEffectOwner(ProEffectScope.LAYER_CONTENT, groupId), listOf(bevel))
         }
         // The inherited method identity stays; v137 now admits linked paint through the model.
         val linked = mask.copy(placement = ProGroupMaskPlacement(linked = true))
@@ -75,6 +89,37 @@ class ProGroupFilterTest {
         }
         assertNull(document(listOf(effect)).withGroupEffectMask(groupId, effect.id, null,
             mask.copy(artboard = ProPixelSize(32, 32))))
+    }
+
+    @Test fun bevelMaskKeepsSpatialIdentityAndExactAttachmentOwnership() {
+        val bevel = effect.copy(kind = ProPixelEffect.NONE, groupInsetBevel = true)
+        val before = document(listOf(bevel, other))
+        val mask = ProGroupMask(id(21), groupId, size,
+            selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(0.0, 0.0, .5, 1.0)))),
+            placement = ProGroupMaskPlacement(x = .125, linked = true))
+        val after = requireNotNull(before.withGroupEffectMask(groupId, bevel.id, null, mask))
+        val group = after.layerTree!!.node(groupId) as ProLayerNode.Group
+        val changed = group.effectStack!!.effects[0]
+        assertEquals(bevel.id, changed.id)
+        assertTrue(changed.isSpatial)
+        assertEquals(mask.id, changed.maskId)
+        assertSame(mask, changed.groupMask)
+        assertSame(other, group.effectStack!!.effects[1])
+        assertSame(composition, group.mask)
+        assertEquals(before.layers, after.layers)
+        assertEquals(before.layerTree!!.node(id(2)), after.layerTree!!.node(id(2)))
+        assertNull(after.withGroupEffectMask(groupId, bevel.id, null, mask))
+        assertNull(after.withGroupEffectMask(groupId, bevel.id, mask.copy(), null))
+        assertNull(after.withGroupEffectMask(groupId, other.id, mask, null))
+        val locked = after.copy(layerTree = requireNotNull(after.layerTree!!.lock(groupId, true)))
+        assertNull(locked.withGroupEffectMask(groupId, bevel.id, mask, null))
+        val history = ProHistory().checkpoint(before, after)
+        assertEquals(1, history.undo.size)
+        val (undone, redoHistory) = requireNotNull(history.undo(after))
+        assertEquals(before, undone)
+        assertEquals(after, redoHistory.redo(undone)?.first)
+        assertEquals(before, after.withGroupEffectMask(groupId, bevel.id, mask, null))
     }
 
     @Test fun sharedPointBudgetCountsCompositionAndEffectMasksSeparately() {

@@ -47,7 +47,8 @@ data class ProEffectInstance(
         require(!groupShadow || groupOuterStroke == null)
         require(groupShadowSoftness in ProGroupShadow.softnesses && (groupShadow || groupShadowSoftness == 0))
         require(groupShadow || groupShadowColor == ProGroupStrokeColor.BLACK)
-        require(!(groupInsetBevel || expandsGroupAlpha) || (spatialSource == null && maskId == null))
+        require(!expandsGroupAlpha || (spatialSource == null && maskId == null))
+        require(!groupInsetBevel || (spatialSource == null && (maskId == null || groupMask != null)))
         require(groupInsetBevel || groupBevelLight == ProGroupBevelLight.UPPER_LEFT)
         require(amount in 0f..1f && strength in 0..255)
         require(!groupShadow || amount.toBits() == ProGroupShadow.amount(ProGroupShadow.distance(amount)).toBits())
@@ -55,8 +56,8 @@ data class ProEffectInstance(
         require(brightnessRange == null || acceptsBrightnessRange)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
-        require(groupMask == null || (paintedMask == null && !isSpatial &&
-            kind.supportsIsolatedGroupOutput() && groupMask.id == maskId && groupMask.isEditableEffectMask()))
+        require(groupMask == null || (paintedMask == null && acceptsGroupMask &&
+            groupMask.id == maskId && groupMask.isEditableEffectMask()))
         paintedMask?.refinedRange?.let { range ->
             require(acceptsRefinedMaskRange && (!isSpatial || range.fixedAttachment == null))
         }
@@ -68,6 +69,8 @@ data class ProEffectInstance(
     internal val spatialSource: ProMaskSourceRef? get() = insetBevel?.source ?: displacement?.source
     internal val expandsGroupAlpha: Boolean get() = groupShadow || groupOuterStroke != null
     internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || expandsGroupAlpha
+    internal val acceptsGroupMask: Boolean
+        get() = groupInsetBevel || (!isSpatial && kind.supportsIsolatedGroupOutput())
     internal val acceptsBrightnessRange: Boolean get() = !isSpatial || groupInsetBevel || expandsGroupAlpha
     internal val acceptsRefinedMaskRange: Boolean get() = !isSpatial || insetBevel != null
 
