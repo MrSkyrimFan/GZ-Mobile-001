@@ -278,8 +278,6 @@ internal class ProPsdDocument(
             val layer = layersById.getValue(id)
             requirePsd(layer.visible && layer.blend == ProBlend.NORMAL,
                 "Layer ${layer.name} needs visible Normal clipping.", layer.id)
-            requirePsd(id !in bases || layer.userMask == null,
-                "Layer ${layer.name} cannot keep a pixel mask on a raster clipping base.", layer.id)
             requirePsd(layer.x >= 0 && layer.y >= 0 &&
                 layer.x + layer.pixels.size.width <= size.width && layer.y + layer.pixels.size.height <= size.height,
                 "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas.", layer.id)
@@ -289,9 +287,11 @@ internal class ProPsdDocument(
 
         val canvasBytes = size.pixelCount * 4L
         // A native clipping run uses one full canvas for its base and one for
-        // the current member. An editable member mask can add a layer surface.
-        // Every enclosing isolated folder adds a canvas. Reserve the same
-        // capacity for disabled masks and hidden or zero-opacity folders.
+        // the current member. A base mask's temporary layer is released before
+        // the member is allocated, so its peak is still two planes. A member
+        // mask can require a third concurrent plane. Every enclosing isolated
+        // folder adds a canvas. Reserve the same capacity for disabled masks
+        // and hidden or zero-opacity folders.
         fun validateScratch(nodes: List<ProPsdNode>, enclosingIsolatedFolders: Int) {
             for (node in nodes) {
                 checkActive()

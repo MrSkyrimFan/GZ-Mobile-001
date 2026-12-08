@@ -371,8 +371,6 @@ internal object ProPsdNativeBridge {
             checkActive()
             val layer = document.layers[document.indexOfLayerId(id)]
             val editable = editableMasks[id]?.sourceLayer
-            requirePsd(id !in bases || layer.paintedMask == null,
-                "Layer ${layer.name} cannot keep a pixel mask on a raster clipping base.")
             val source = editable?.source ?: layer.originalIdentity
                 ?: throw ProPsdRejected("Layer ${layer.name} needs a verified original PNG for editable PSD clipping.")
             val supported = layer.kind == ProLayerKind.IMAGE && layer.sourceSize == source.size &&

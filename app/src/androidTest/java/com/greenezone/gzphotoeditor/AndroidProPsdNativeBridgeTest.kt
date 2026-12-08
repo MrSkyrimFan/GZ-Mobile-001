@@ -136,9 +136,19 @@ class AndroidProPsdNativeBridgeTest {
 
         val maskedBase = AndroidProPsdGroupFixture.bytes(
             listOf(base.copy(folderMask = memberMask.copy(left = 6, right = 22)), member.copy(folderMask = null)))
-        val refused = assertThrows(ProPsdRejected::class.java) { ProPsdCodec.read(ByteArrayInputStream(maskedBase)) }
-        assertEquals(12, refused.layerId)
-        assertTrue(refused.message.orEmpty().contains("Red base cannot keep a pixel mask on a raster clipping base"))
+        val acceptedBase = ProPsdCodec.read(ByteArrayInputStream(maskedBase))
+        assertEquals(acceptedBase.layers.first().id, acceptedBase.layers.last().clippingBase)
+        assertEquals(samples, requireNotNull(acceptedBase.layers.first().userMask).plane.copySamples()
+            .map { it.toInt() and 255 })
+        assertNull(acceptedBase.layers.last().userMask)
+        // The newly admitted mask does not admit an independently blended clipping run.
+        val independentBase = AndroidProPsdGroupFixture.bytes(listOf(
+            base.copy(folderMask = memberMask.copy(left = 6, right = 22), blendClipsAsGroup = 0), member))
+        val refused = assertThrows(ProPsdRejected::class.java) {
+            ProPsdCodec.read(ByteArrayInputStream(independentBase))
+        }
+        assertEquals(13, refused.layerId)
+        assertTrue(refused.message.orEmpty().contains("unsupported independent clipping blend behavior"))
 
         val opened = ProLayeredFormat.PSD.open(context, Uri.EMPTY, ByteArrayInputStream(input)) {}
         try {
