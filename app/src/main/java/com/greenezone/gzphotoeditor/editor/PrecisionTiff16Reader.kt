@@ -31,6 +31,7 @@ internal object PrecisionTiff16Reader {
     private const val ASSOCIATED_ALPHA = 1L
     private const val UNASSOCIATED_ALPHA = 2L
     private const val UNCOMPRESSED = 1L
+    private const val TIFF_LZW = 5L
     private const val ADOBE_DEFLATE = 8L
     private const val LEGACY_DEFLATE = 32_946L
     private const val PREDICTOR_NONE = 1L
@@ -226,9 +227,11 @@ internal object PrecisionTiff16Reader {
         val label: String
     )
 
+    private enum class Compression { UNCOMPRESSED, LZW, DEFLATE }
+
     private data class Layout(
         val orientation: TiffOrientation, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
-        val blocks: ImageBlocks, val deflated: Boolean, val horizontalPredictor: Boolean,
+        val blocks: ImageBlocks, val compression: Compression, val horizontalPredictor: Boolean,
         val associatedAlpha: Boolean, val xmp: Field?, val iptc: Field?
     )
 
@@ -238,7 +241,7 @@ internal object PrecisionTiff16Reader {
         source: ByteArray, order: ByteOrder, layout: Layout, checkActive: () -> Unit
     ): DecodedBlocks {
         val blocks = layout.blocks
-        if (!layout.deflated) {
+        if (layout.compression == Compression.UNCOMPRESSED) {
             return DecodedBlocks(ByteBuffer.wrap(source).order(order),
                 IntArray(blocks.entries.size) { blocks.entries[it].offset })
         }
@@ -248,26 +251,32 @@ internal object PrecisionTiff16Reader {
         val buffer = ByteBuffer.wrap(expanded).order(order)
         val offsets = IntArray(blocks.entries.size)
         val trailer = ByteArray(1)
-        val inflater = Inflater()
+        val inflater = if (layout.compression == Compression.DEFLATE) Inflater() else null
+        val lzw = if (layout.compression == Compression.LZW) TiffLzw() else null
         var offset = 0
         try {
             for ((index, block) in blocks.entries.withIndex()) {
                 val end = offset + block.rows * rowBytes
                 offsets[index] = offset
-                inflater.reset()
-                inflater.setInput(source, block.offset, block.length)
-                var cursor = offset
-                while (cursor < end) {
-                    checkActive()
-                    val count = inflater.inflate(expanded, cursor, minOf(READ_BLOCK_BYTES, end - cursor))
-                    valid(count > 0, "Incomplete TIFF Deflate ${blocks.label}.")
-                    cursor += count
+                if (inflater == null) {
+                    requireNotNull(lzw).decode(source, block.offset, block.length, expanded, offset,
+                        end - offset, checkActive)
+                } else {
+                    inflater.reset()
+                    inflater.setInput(source, block.offset, block.length)
+                    var cursor = offset
+                    while (cursor < end) {
+                        checkActive()
+                        val count = inflater.inflate(expanded, cursor, minOf(READ_BLOCK_BYTES, end - cursor))
+                        valid(count > 0, "Incomplete TIFF Deflate ${blocks.label}.")
+                        cursor += count
+                    }
+                    if (!inflater.finished()) {
+                        valid(inflater.inflate(trailer) == 0 && inflater.finished(),
+                            "TIFF Deflate ${blocks.label} did not end at the declared sample count.")
+                    }
+                    valid(inflater.remaining == 0, "Unexpected bytes after a TIFF Deflate ${blocks.label}.")
                 }
-                if (!inflater.finished()) {
-                    valid(inflater.inflate(trailer) == 0 && inflater.finished(),
-                        "TIFF Deflate ${blocks.label} did not end at the declared sample count.")
-                }
-                valid(inflater.remaining == 0, "Unexpected bytes after a TIFF Deflate ${blocks.label}.")
                 if (layout.horizontalPredictor) {
                     for (start in offset until end step rowBytes) {
                         checkActive()
@@ -282,7 +291,7 @@ internal object PrecisionTiff16Reader {
         } catch (error: DataFormatException) {
             throw Malformed("Invalid TIFF Deflate data.").also { it.initCause(error) }
         } finally {
-            inflater.end()
+            inflater?.end()
         }
         checkActive()
         return DecodedBlocks(buffer, offsets)
@@ -340,14 +349,18 @@ internal object PrecisionTiff16Reader {
                 supported(unsigned(directory, 339, channels.toInt()).all { sample -> sample == 1L },
                     "TIFF sample format must be unsigned integer.")
             }
-            val compression = number(directory, 259, default = UNCOMPRESSED)
-            val deflated = compression == ADOBE_DEFLATE || compression == LEGACY_DEFLATE
-            supported((compression == UNCOMPRESSED || deflated) && number(directory, 262) == 2L,
-                "Choose uncompressed or Deflate-compressed RGB TIFF.")
+            val compression = when (number(directory, 259, default = UNCOMPRESSED)) {
+                UNCOMPRESSED -> Compression.UNCOMPRESSED
+                TIFF_LZW -> Compression.LZW
+                ADOBE_DEFLATE, LEGACY_DEFLATE -> Compression.DEFLATE
+                else -> throw Unsupported("Choose uncompressed, LZW or Deflate RGB TIFF.")
+            }
+            supported(number(directory, 262) == 2L, "Only TIFF RGB and RGBA are supported.")
             val orientation = number(directory, 274, default = 1)
             supported(orientation in 1L..8L, "TIFF orientation is unsupported.")
             val predictor = number(directory, 317, default = PREDICTOR_NONE)
-            supported(predictor == PREDICTOR_NONE || deflated && predictor == PREDICTOR_HORIZONTAL,
+            supported(predictor == PREDICTOR_NONE ||
+                compression != Compression.UNCOMPRESSED && predictor == PREDICTOR_HORIZONTAL,
                 "TIFF predictor is unsupported for this compression.")
             supported(number(directory, 266, default = 1) == 1L && number(directory, 284, default = 1) == 1L,
                 "TIFF fill order or sample layout is unsupported.")
@@ -366,15 +379,15 @@ internal object PrecisionTiff16Reader {
             verifyMetadata(directory)
 
             val blocks = readImageBlocks(directory, width.toInt(), height.toInt(), channels.toInt(),
-                deflated, cancelCheck)
+                compression == Compression.UNCOMPRESSED, cancelCheck)
             return Layout(TiffOrientation(width.toInt(), height.toInt(), orientation.toInt()),
-                hasAlpha, readProfile(directory), blocks, deflated, predictor == PREDICTOR_HORIZONTAL,
+                hasAlpha, readProfile(directory), blocks, compression, predictor == PREDICTOR_HORIZONTAL,
                 associatedAlpha, directory[XMP_PACKET], directory[IPTC_PACKET])
         }
 
         private fun readImageBlocks(
             directory: Map<Int, Field>, width: Int, height: Int, channels: Int,
-            deflated: Boolean, cancelCheck: () -> Unit
+            uncompressed: Boolean, cancelCheck: () -> Unit
         ): ImageBlocks {
             val tiled = tileFields.any { it in directory }
             val blockWidth: Int
@@ -410,7 +423,7 @@ internal object PrecisionTiff16Reader {
                 cancelCheck()
                 val rows = if (tiled) blockHeight else minOf(blockHeight, height - index * blockHeight)
                 val length = lengths[index]
-                if (!deflated) {
+                if (uncompressed) {
                     valid(length == rows.toLong() * blockWidth * channels * 2,
                         "Incorrect uncompressed TIFF $label byte count.")
                 }

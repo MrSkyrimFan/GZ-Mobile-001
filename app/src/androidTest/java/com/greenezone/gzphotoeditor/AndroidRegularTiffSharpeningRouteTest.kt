@@ -139,6 +139,8 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     @Test fun deflatedTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::deflateTiffFixtureStrip)
 
+    @Test fun lzwTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::lzwTiffFixtureStrip)
+
     @Test fun tiledTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::deflateTiffFixtureTile)
 
     @Test fun associatedTiledTiffRestoresStraightRgbaAndKeepsTheNamedOriginal() =
@@ -223,20 +225,43 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
-    private fun deflateTiffFixtureStrip(uncompressed: ByteArray): ByteArray {
+    private fun deflateTiffFixtureStrip(uncompressed: ByteArray): ByteArray =
+        compressTiffFixtureStrip(uncompressed, 8) { samples ->
+            val stored = ByteArrayOutputStream()
+            DeflaterOutputStream(stored).use { it.write(samples) }
+            stored.toByteArray()
+        }
+
+    private fun lzwTiffFixtureStrip(uncompressed: ByteArray): ByteArray =
+        compressTiffFixtureStrip(uncompressed, 5) { samples ->
+            // Clear, 48 literal bytes and EOI all fit in the fixture's initial nine-bit width.
+            check(samples.size == 48)
+            val codes = listOf(256) + samples.map { it.toInt() and 255 } + 257
+            val result = ByteArray((codes.size * 9 + 7) / 8)
+            for ((index, code) in codes.withIndex()) {
+                for (bit in 0 until 9) {
+                    val offset = index * 9 + bit
+                    val byteIndex = offset / 8
+                    val value = (code ushr (8 - bit) and 1) shl (7 - offset % 8)
+                    result[byteIndex] = (result[byteIndex].toInt() or value).toByte()
+                }
+            }
+            result
+        }
+
+    private fun compressTiffFixtureStrip(
+        uncompressed: ByteArray, mode: Int, encode: (ByteArray) -> ByteArray
+    ): ByteArray {
         val header = ByteBuffer.wrap(uncompressed).order(ByteOrder.LITTLE_ENDIAN)
         val compression = tiffFieldOffset(header, 259)
         val offsetField = tiffFieldOffset(header, 273)
         val lengthField = tiffFieldOffset(header, 279)
-        val stored = ByteArrayOutputStream()
-        DeflaterOutputStream(stored).use {
-            it.write(uncompressed, header.getInt(offsetField), header.getInt(lengthField))
-        }
-        val payload = stored.toByteArray()
+        val start = header.getInt(offsetField)
+        val payload = encode(uncompressed.copyOfRange(start, start + header.getInt(lengthField)))
         return uncompressed.copyOf(uncompressed.size + payload.size).also { encoded ->
             payload.copyInto(encoded, uncompressed.size)
             val result = ByteBuffer.wrap(encoded).order(ByteOrder.LITTLE_ENDIAN)
-            result.putShort(compression, 8)
+            result.putShort(compression, mode.toShort())
             result.putInt(offsetField, uncompressed.size)
             result.putInt(lengthField, payload.size)
         }
