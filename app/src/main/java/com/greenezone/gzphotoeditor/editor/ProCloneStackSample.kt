@@ -210,8 +210,13 @@ internal class ProCloneStackSample private constructor(
                             if (layer.visible && layer.opacity > 0f) participating += node
                         }
                         is ProLayerNode.Group -> {
-                            if ((insideGroup && node.id !in ancestors) || node.compositing != ProGroupCompositing.ISOLATED ||
-                                node.effectStack != null) return null
+                            if ((insideGroup && node.id !in ancestors) ||
+                                node.compositing != ProGroupCompositing.ISOLATED) return null
+                            val effects = node.effectStack
+                            // Every stored instance must be pointwise, including disabled and zero-strength effects.
+                            if (effects != null && (node.id in ancestors || effects.effects.any {
+                                    it.isSpatial || !it.kind.supportsIsolatedGroupOutput()
+                                })) return null
                             // A donor's composition mask is rendered into its immutable sampled pixels.
                             // A masked target ancestor remains outside this native-grid contract.
                             if (node.mask != null && node.id in ancestors) return null
