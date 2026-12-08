@@ -22,10 +22,10 @@ import kotlin.math.roundToInt
 internal fun gifColorMetadata(output: Int?, source: Int?): Int? =
     output?.takeIf { it > 0 } ?: source?.takeIf { it > 0 }
 
-private fun requiresAndroidColorConversion(standard: Int?, transfer: Int?): Boolean =
-    standard == MediaFormat.COLOR_STANDARD_BT2020 ||
-        transfer == MediaFormat.COLOR_TRANSFER_HLG ||
-        transfer == MediaFormat.COLOR_TRANSFER_ST2084
+internal fun gifRequiresAndroidColorConversion(
+    standard: Int?, transfer: Int?, retrieverTransfer: Int? = null
+): Boolean = standard == MediaFormat.COLOR_STANDARD_BT2020 ||
+    VideoGifSource.hdrTransfer(transfer, retrieverTransfer) != null
 
 /**
  * Bitmap decoder for edited SDR video. Forward reads decode packets in order; reverse
@@ -286,7 +286,7 @@ internal class EditedVideoPreviewReader private constructor(
         fun colorMetadata(key: String) = gifColorMetadata(format.number(key), trackFormat.number(key))
         val standard = colorMetadata(MediaFormat.KEY_COLOR_STANDARD)
         val transfer = colorMetadata(MediaFormat.KEY_COLOR_TRANSFER)
-        if (requiresAndroidColorConversion(standard, transfer)) {
+        if (gifRequiresAndroidColorConversion(standard, transfer)) {
             throw IOException("Use Android's image conversion for wide-gamut or HDR video")
         }
         val fullRange = colorMetadata(MediaFormat.KEY_COLOR_RANGE) == MediaFormat.COLOR_RANGE_FULL
@@ -801,7 +801,9 @@ internal class EditedVideoPreviewReader private constructor(
                 val format = extractor.getTrackFormat(track)
                 val transfer = format.number(MediaFormat.KEY_COLOR_TRANSFER)
                 val standard = format.number(MediaFormat.KEY_COLOR_STANDARD)
-                if (requiresAndroidColorConversion(standard, transfer)) {
+                if (gifRequiresAndroidColorConversion(standard, transfer) ||
+                    gifRequiresAndroidColorConversion(standard, transfer,
+                        VideoGifSource.retrieverColorTransfer(context, Uri.parse(clip.uri), checkActive))) {
                     throw IOException("Use Android's image conversion for wide-gamut or HDR video")
                 }
                 val rotation = (format.number(MediaFormat.KEY_ROTATION) ?: 0).mod(360)

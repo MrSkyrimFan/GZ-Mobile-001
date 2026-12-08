@@ -36,6 +36,21 @@ class AndroidVideoGifDecodeTest {
         assertNull(VideoGifSource.hdrTransfer(null, null))
     }
 
+    @Test fun directGifDecoderDefersRetrieverHdrToAndroidConversion() {
+        val sdr = MediaFormat.COLOR_TRANSFER_SDR_VIDEO
+        val pq = MediaFormat.COLOR_TRANSFER_ST2084
+        val hlg = MediaFormat.COLOR_TRANSFER_HLG
+        val hd = MediaFormat.COLOR_STANDARD_BT709
+        assertTrue(gifRequiresAndroidColorConversion(hd, sdr, pq))
+        assertTrue(gifRequiresAndroidColorConversion(hd, null, hlg))
+        assertTrue(gifRequiresAndroidColorConversion(hd, pq, sdr))
+        assertTrue(gifRequiresAndroidColorConversion(null, hlg, null))
+        assertTrue(gifRequiresAndroidColorConversion(MediaFormat.COLOR_STANDARD_BT2020, sdr, sdr))
+        assertFalse(gifRequiresAndroidColorConversion(hd, sdr, sdr))
+        assertFalse(gifRequiresAndroidColorConversion(hd, sdr, null))
+        assertFalse(gifRequiresAndroidColorConversion(null, null, null))
+    }
+
     @Test fun hdrGifFrameGuardRequiresEightBitSrgbPixels() {
         val srgb = ColorSpace.get(ColorSpace.Named.SRGB)
         val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
