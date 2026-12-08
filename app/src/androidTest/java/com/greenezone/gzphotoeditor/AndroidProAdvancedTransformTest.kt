@@ -2795,10 +2795,21 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeResamplesASolePhotoWithAFixedPaintedMask() =
         verifyPaintedImageSize(singlePhoto = true, fixedPaint = true)
 
-    private fun verifyPaintedImageSize(singlePhoto: Boolean, fixedPaint: Boolean = false) = withWork(
+    @Test fun imageSizeEnlargesASourceFollowingPaintedPhoto() =
+        verifyPaintedImageSize(singlePhoto = true, enlarge = true)
+
+    @Test fun imageSizeEnlargesAPhotoWithAffineFixedPaint() =
+        verifyPaintedImageSize(singlePhoto = true, fixedPaint = true, enlarge = true)
+
+    @Test fun imageSizeEnlargesAGroupWithFrozenPerspectivePaint() =
+        verifyPaintedImageSize(singlePhoto = true, enlarge = true, frozenPaint = true)
+
+    private fun verifyPaintedImageSize(
+        singlePhoto: Boolean, fixedPaint: Boolean = false, enlarge: Boolean = false, frozenPaint: Boolean = false
+    ) = withWork(
         sourceSize = if (singlePhoto) ProPixelSize(256, 256) else ProPixelSize(EDGE, EDGE)
     ) { work, owned ->
-        val beforeSize = ProPixelSize(256, 256)
+        val beforeSize = if (enlarge) ProPixelSize(64, 64) else ProPixelSize(256, 256)
         val afterSize = ProPixelSize(128, 128)
         val sourceBytes = bytes(work.photo)
         val field = if (singlePhoto) null else media("image-size-full-photo") { output ->
@@ -2812,23 +2823,41 @@ class AndroidProAdvancedTransformTest {
         val background = field?.let {
             ProImageGeometry.recordImport(ProLayer(it.toString(), name = "Full-size lower photo").withNewLayerId(), beforeSize)
         }
-        val sourceSize = if (singlePhoto) beforeSize else ProPixelSize(EDGE, EDGE)
+        val sourceSize = if (singlePhoto) ProPixelSize(256, 256) else ProPixelSize(EDGE, EDGE)
         val original = ProMaskSource.open(work.context, work.photo, sourceSize.edge, sourceSize.pixelCount)
         original.bitmap.recycle()
         val imported = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Painted photo", scale = if (singlePhoto) 1f else .5f)
                 .withNewLayerId(), original.source.size)
-        val stroke = if (singlePhoto) ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0)
+        val stroke = if (singlePhoto && !enlarge) ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0)
             else ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
-        val attachment = if (fixedPaint) {
-            ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(imported).copy(x = .375f))
-        } else null
+        val strokes = if (enlarge) listOf(stroke,
+            ProMaskStroke(listOf(ProMaskPoint(.75f, .5f)), .08f, 0, hardness = .55f, opacityPercent = 60))
+            else listOf(stroke)
+        val perspective = ProPrecisionTransform(perspectiveX = .25)
+        val attachment = when {
+            frozenPaint -> ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(imported),
+                fixedPerspective = perspective)
+            fixedPaint -> ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(imported)
+                .copy(x = if (enlarge) .5f else .375f))
+            else -> null
+        }
         val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000005", requireNotNull(imported.layerId),
-            requireNotNull(imported.nativePlacementId), original.source, ProMaskCoverage(listOf(stroke)),
+            requireNotNull(imported.nativePlacementId), original.source, ProMaskCoverage(strokes),
             attachment = attachment)
-        val painted = imported.copy(paintedMask = mask, advancedPrecision = ProPrecisionTransform(perspectiveX = .25))
+        val painted = imported.copy(paintedMask = mask, advancedPrecision = perspective,
+            y = if (frozenPaint) .625f else imported.y)
+        val tree = if (frozenPaint) {
+            val groupId = "af161f00-0000-4000-8000-000000000006"
+            val groupMask = ProGroupMask("af161f00-0000-4000-8000-000000000007", groupId, beforeSize,
+                selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(.125, .25, .875, .875)))))
+            ProLayerTree(listOf(ProLayerNode.Group(groupId, "Frozen paint group",
+                listOf(ProLayerNode.Layer(requireNotNull(painted.layerId))), mask = groupMask)))
+        } else null
         val base = ProDocument(canvasSize = beforeSize, background = ProBackground.TRANSPARENT)
-        val initial = base.copy(layers = listOfNotNull(background, painted), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val initial = base.copy(layers = listOfNotNull(background, painted), sourceCanvasSetup = ProCanvasSetup.from(base),
+            layerTree = tree)
         val reset = requireNotNull(ProImageGeometry.reset(initial))
         val sourceName = "Image size paint source"
         assertTrue(ProStore.save(work.context, sourceName, initial, reset))
@@ -2849,6 +2878,16 @@ class AndroidProAdvancedTransformTest {
             val (width, height) = ImagePipeline.decodeSize(originalSize.width, originalSize.height, edge, pixels)
             return width.toLong() * height
         }
+        fun sampledPaintedPhoto(size: ProPixelSize): ProPixelSize {
+            var sampled: ProPixelSize? = null
+            ProRaster.renderWithLoader(initial.copy(canvasSize = size), size.width, size.height, preview = false) {
+                    layer, edge, pixels ->
+                ProMaskSource.open(work.context, Uri.parse(layer.uri), edge, pixels, layer.originalIdentity).bitmap.also {
+                    if (layer.layerId == painted.layerId) sampled = ProPixelSize(it.width, it.height)
+                }
+            }.recycle()
+            return requireNotNull(sampled)
+        }
         openNamed(sourceName, initial)
         exportPng(work, owned, chooseFormat = true, expectedSize = beforeSize)
         val prior = snapshot(work)
@@ -2857,15 +2896,46 @@ class AndroidProAdvancedTransformTest {
         rule.onNodeWithTag("pro-image-size-width").performTextReplacement(afterSize.width.toString())
         rule.onNodeWithTag("pro-image-size-height").performTextReplacement(afterSize.height.toString())
         tapText("Apply image size")
-        rule.waitUntil(15_000) { work.document.value.canvasSize == afterSize }
+        val expected = initial.copy(canvasSize = afterSize)
+        rule.waitUntil(15_000) {
+            work.document.value == expected &&
+                work.session.value.history.undo.size == prior.session.history.undo.size + 1
+        }
         val resized = snapshot(work)
-        assertEquals(initial.copy(canvasSize = afterSize), resized.document)
+        assertEquals(expected, resized.document)
         assertEquals(mask, resized.document.layers.last().paintedMask)
-        assertTrue(decodedSamples(afterSize) < decodedSamples(beforeSize))
+        assertEquals(tree, resized.document.layerTree)
+        if (enlarge) {
+            assertEquals(ProPixelSize(100, 100), sampledPaintedPhoto(beforeSize))
+            assertEquals(ProPixelSize(199, 199), sampledPaintedPhoto(afterSize))
+        } else assertTrue(decodedSamples(afterSize) < decodedSamples(beforeSize))
         assertEquals(prior.session.sourceRevision, resized.session.sourceRevision)
+        assertEquals(prior.session.saveTarget, resized.session.saveTarget)
         assertEquals(prior.session.history.undo.size + 1, resized.session.history.undo.size)
+        assertEquals(prior.session.history.undo, resized.session.history.undo.dropLast(1))
+        assertEquals(initial, resized.session.history.undo.last().document)
+        assertTrue(resized.session.history.redo.isEmpty())
         val png = exportPng(work, owned, chooseFormat = false, expectedSize = afterSize)
-        if (fixedPaint) {
+        if (enlarge) {
+            // Inverse projective points at (19.5,64.5) and (25.5,64.5) have distances
+            // .00819 and .03296 from the authored .1875,.5 erase center (radius .03).
+            // The fixed affine mask instead erases the second point, not the first.
+            assertEquals(if (fixedPaint) RED else Color.TRANSPARENT, png[64 * 128 + 19])
+            assertEquals(if (fixedPaint) Color.TRANSPARENT else RED, png[64 * 128 + 25])
+            // (94.5,64.5) lies within the .044 inner radius of the 60%-opacity stroke.
+            assertEquals(Color.argb(102, 0, 0, 255), png[64 * 128 + 94])
+            if (frozenPaint) {
+                // The photo moved down 1/8 canvas; its frozen projected mask did not.
+                assertEquals(RED, png[80 * 128 + 20])
+                assertEquals(BLUE, png[80 * 128 + 94])
+                assertEquals(Color.TRANSPARENT, png[64 * 128 + 116])
+            }
+            val wire = ProStore.encode(resized.document)
+            val version = if (frozenPaint) 135 else if (fixedPaint) 125 else 124
+            assertEquals(version, JSONObject(wire).getInt("version"))
+            assertEquals(resized.document, ProStore.decode(wire))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", version - 1).toString()))
+        } else if (fixedPaint) {
             assertEquals(Color.TRANSPARENT, png[64 * 128 + 48])
             assertEquals(RED, png[64 * 128 + 28])
             assertEquals(BLUE, png[64 * 128 + 88])
@@ -2900,7 +2970,7 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(png, exportPng(work, owned, chooseFormat = true, expectedSize = afterSize))
         if (field != null) assertArrayEquals(fieldBytes, bytes(field))
 
-        if (singlePhoto && !fixedPaint) {
+        if (singlePhoto && !fixedPaint && !frozenPaint) {
             val conceal = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), 1f, 0)
             val hidden = initial.copy(layers = listOf(painted.copy(
                 paintedMask = mask.copy(coverage = ProMaskCoverage(listOf(conceal))))))
