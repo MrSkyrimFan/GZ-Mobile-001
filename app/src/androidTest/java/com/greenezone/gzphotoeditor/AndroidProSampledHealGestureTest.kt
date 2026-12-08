@@ -36,12 +36,19 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCloneSampling
+import com.greenezone.gzphotoeditor.editor.ProCloneStackSample
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -272,6 +279,228 @@ class AndroidProSampledHealGestureTest {
             openNamed(after.document)
             assertEquals(record, snapshot(work).document.layers.first().authoredHeal)
             assertArrayEquals(afterPixels, exportPng(work, owned, chooseFormat = true))
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        }
+
+    @Test fun maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens() =
+        withWork(inputPixels = IntArray(EDGE * EDGE) { gray(TARGET) }) { work, owned ->
+            val donorSize = ProPixelSize(16, 32)
+            val donorPixels = IntArray(donorSize.width * donorSize.height) { index ->
+                gray(if (index / donorSize.width in 14..16) 160 else 60)
+            }
+            val donor = pngPhoto("masked-heal", donorSize.width, donorSize.height, donorPixels).also { owned += it }
+            val originals = listOf(work.photo, donor).associateWith(::bytes)
+            val size = ProPixelSize(EDGE, EDGE)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Heal target").withNewLayerId(), size)
+            val donorLayer = ProImageGeometry.recordImport(
+                ProLayer(donor.toString(), name = "Rotated donor", x = .25f, scale = .5f,
+                    rotationDegrees = 90f).withNewLayerId(), donorSize)
+            fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+            val groupId = UUID.randomUUID().toString()
+            val mask = ProGroupMask(UUID.randomUUID().toString(), groupId, size,
+                selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(0.0, 0.0, .5, 1.0)))))
+            val group = ProLayerNode.Group(groupId, "Masked Heal donor", listOf(node(donorLayer)),
+                opacity = .5f, mask = mask)
+            fun tree(current: ProLayerNode.Group) = ProLayerTree(listOf(node(target), current))
+            val baseline = ProDocument(listOf(target, donorLayer), background = ProBackground.TRANSPARENT,
+                canvasSize = size, layerTree = tree(group))
+            assertTrue(ProMath.valid(baseline))
+            val armed = requireNotNull(ProCloneStackSample.prepare(baseline, target,
+                ProCloneSampling.VISIBLE, healing = true)).verify(work.context) {}
+            assertTrue(armed.ownsGraph(baseline, target))
+
+            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            fun assertGray(expected: Int, actual: Int) {
+                assertEquals(255, Color.alpha(actual))
+                for (channel in listOf(Color.red(actual), Color.green(actual), Color.blue(actual))) {
+                    assertEquals(expected.toDouble(), channel.toDouble(), 1.0)
+                }
+            }
+            fun ownedDocument(document: ProDocument, expectedTree: ProLayerTree, count: Int): Boolean =
+                document.layers.size == 2 && document.layerTree == expectedTree &&
+                    document.layers.last() == donorLayer && document.layers.first().copy(authoredHeal = null) == target &&
+                    document.layers.first().authoredHeal?.recipe?.operations?.size == count
+            fun awaitCommit(before: Snapshot, owns: (ProDocument) -> Boolean): Snapshot {
+                rule.waitUntil(15_000) {
+                    val retained = work.session.value
+                    owns(work.document.value) &&
+                        retained.history.undo.size == before.session.history.undo.size + 1 &&
+                        retained.history.undo.lastOrNull()?.document == before.document &&
+                        retained.history.undo.dropLast(1) == before.session.history.undo &&
+                        retained.history.redo.isEmpty() &&
+                        retained.contentRevision == before.session.contentRevision + 1L &&
+                        retained.sourceRevision == before.session.sourceRevision
+                }
+                return snapshot(work).also { after ->
+                    assertTrue(owns(after.document))
+                    assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
+                    assertEquals(before.document, after.session.history.undo.last().document)
+                    assertEquals(before.session.history.undo, after.session.history.undo.dropLast(1))
+                    assertTrue(after.session.history.redo.isEmpty())
+                    assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
+                    assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+                }
+            }
+            fun openNamed(expected: ProDocument) {
+                val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+                assertEquals(expected, saved.content.document)
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+                }
+                waitForEditableCanvas()
+            }
+            fun armHeal() {
+                waitForEditableCanvas()
+                rule.openProTool("Layers")
+                tag("pro-layer-0")
+                rule.openProTool("Repair")
+                tag("pro-sampled-heal")
+                tag("pro-clone-sample-visible")
+                rule.onNodeWithTag("pro-clone-sample-visible").assertIsSelected()
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    click(center + Offset((16.5f / EDGE - .5f) * edge, (26.5f / EDGE - .5f) * edge))
+                }
+                waitText("Drag on the photo to heal with this texture donor.")
+            }
+            fun undoRedo(before: Snapshot, after: Snapshot, beforePixels: IntArray, afterPixels: IntArray) {
+                assertEquals(after.document, snapshot(work).document)
+                assertEquals(after.session.history, snapshot(work).session.history)
+                history("Undo")
+                rule.waitUntil(15_000) {
+                    work.document.value == before.document &&
+                        work.session.value.history.undo == before.session.history.undo &&
+                        work.session.value.history.redo.size == 1 &&
+                        work.session.value.history.redo.single().document == after.document &&
+                        work.session.value.contentRevision == after.session.contentRevision + 1L
+                }
+                assertEquals(before.session.sourceRevision, snapshot(work).session.sourceRevision)
+                assertArrayEquals(beforePixels, exportPng(work, owned, chooseFormat = false))
+                history("Redo")
+                rule.waitUntil(15_000) {
+                    work.document.value == after.document &&
+                        work.session.value.history == after.session.history &&
+                        work.session.value.contentRevision == after.session.contentRevision + 2L
+                }
+                assertEquals(after.session.sourceRevision, snapshot(work).session.sourceRevision)
+                assertArrayEquals(afterPixels, exportPng(work, owned, chooseFormat = false))
+            }
+
+            assertTrue(work.name.length <= 28)
+            assertTrue(ProStore.save(work.context, work.name, baseline))
+            openNamed(baseline)
+            val initialPixels = exportPng(work, owned, chooseFormat = true)
+            // Rotation maps source rows 14..16 to columns 15..17. The mask exposes this donor;
+            // half Group opacity gives 118/168 over the opaque target's 176.
+            assertGray(118, initialPixels[32 * EDGE + 14])
+            assertGray(168, initialPixels[32 * EDGE + 16])
+            assertGray(118, initialPixels[32 * EDGE + 18])
+            assertEquals(gray(TARGET), initialPixels[32 * EDGE + 48])
+            assertEquals(gray(TARGET), initialPixels[14 * EDGE + 48])
+
+            armHeal()
+            val beforeFirst = snapshot(work)
+            drawStroke(48.5f / EDGE, 26.5f / EDGE, 48.5f / EDGE, 37.5f / EDGE)
+            waitText("1 heal stroke")
+            val captured = awaitCommit(beforeFirst) { ownedDocument(it, tree(group), 1) }
+            val firstRecord = requireNotNull(captured.document.layers.first().authoredHeal)
+            val firstRepair = firstRecord.recipe.operations.single()
+            assertEquals(armed.targetSource, firstRecord.source)
+            assertEquals(ProAuthoredClone.basisFor(target), firstRecord.target)
+            assertEquals(ProCloneSampling.VISIBLE, firstRepair.sampling)
+            assertNull(firstRepair.stroke.alignedDestination)
+            assertEquals(beforeFirst.session.contentRevision, firstRepair.donor.ref.contentRevision)
+            assertTrue(armed.ownsGraph(captured.document, captured.document.layers.first()))
+            // Independent five-pixel means: 176 + (168 - 148) = 196; 176 + (118 - 138) = 156.
+            assertGray(196, firstRepair.donor.pixel(16, 32))
+            assertGray(156, firstRepair.donor.pixel(14, 32))
+            val frozenPixels = firstRepair.donor.copyPixels()
+            val capturedPixels = exportPng(work, owned, chooseFormat = false)
+            assertGray(196, capturedPixels[32 * EDGE + 48])
+            for (index in capturedPixels.indices) {
+                val x = index % EDGE
+                val y = index / EDGE
+                if (x !in 45..51 || y !in 23..40) {
+                    assertEquals("Outside the first Heal at $x,$y", initialPixels[index], capturedPixels[index])
+                }
+            }
+            undoRedo(beforeFirst, captured, initialPixels, capturedPixels)
+
+            // This actual Group-mask edit hides the donor. Earlier Heal pixels are already frozen.
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Mask")
+            val beforeMask = snapshot(work)
+            tag("pro-group-mask-invert")
+            val invertedTree = tree(group.copy(mask = mask.copy(inverted = true)))
+            val inverted = awaitCommit(beforeMask) { it == beforeMask.document.copy(layerTree = invertedTree) }
+            assertFalse(armed.ownsGraph(inverted.document, inverted.document.layers.first()))
+            assertEquals(firstRecord, inverted.document.layers.first().authoredHeal)
+            assertArrayEquals(frozenPixels,
+                requireNotNull(inverted.document.layers.first().authoredHeal).recipe.operations.single().donor.copyPixels())
+            val invertedPixels = exportPng(work, owned, chooseFormat = false)
+            for (y in 0 until EDGE) {
+                for (x in 0 until 30) assertEquals("Hidden donor at $x,$y", gray(TARGET), invertedPixels[y * EDGE + x])
+                for (x in 34 until EDGE) {
+                    assertEquals("Mask edit changed frozen Heal at $x,$y",
+                        capturedPixels[y * EDGE + x], invertedPixels[y * EDGE + x])
+                }
+            }
+            assertGray(196, invertedPixels[32 * EDGE + 48])
+
+            // Re-arm from the changed graph. A disjoint second stroke now reads a flat 176 donor:
+            // its zero texture residual must remain 176, instead of copying the first capture's 196.
+            armHeal()
+            val beforeSecond = snapshot(work)
+            assertEquals(inverted.document, beforeSecond.document)
+            drawStroke(48.5f / EDGE, 8.5f / EDGE, 48.5f / EDGE, 19.5f / EDGE)
+            waitText("2 heal strokes")
+            val recaptured = awaitCommit(beforeSecond) {
+                ownedDocument(it, invertedTree, 2) &&
+                    it.layers.first().authoredHeal?.recipe?.operations?.first() == firstRepair
+            }
+            val finalRecord = requireNotNull(recaptured.document.layers.first().authoredHeal)
+            val secondRepair = finalRecord.recipe.operations.last()
+            assertEquals(firstRecord.source, finalRecord.source)
+            assertEquals(firstRecord.target, finalRecord.target)
+            assertEquals(firstRepair, finalRecord.recipe.operations.first())
+            assertArrayEquals(frozenPixels, finalRecord.recipe.operations.first().donor.copyPixels())
+            assertNotEquals(firstRepair.id, secondRepair.id)
+            assertEquals(ProCloneSampling.VISIBLE, secondRepair.sampling)
+            assertNull(secondRepair.stroke.alignedDestination)
+            assertEquals(beforeSecond.session.contentRevision, secondRepair.donor.ref.contentRevision)
+            assertEquals(firstRepair.donor.ref.target, secondRepair.donor.ref.target)
+            assertNotEquals(firstRepair.donor.ref.sha256, secondRepair.donor.ref.sha256)
+            assertTrue(secondRepair.donor.copyPixels().all { it == gray(TARGET) })
+            assertEquals(gray(TARGET), secondRepair.donor.pixel(16, 32))
+            val finalPixels = exportPng(work, owned, chooseFormat = false)
+            assertGray(196, finalPixels[32 * EDGE + 48])
+            assertEquals(gray(TARGET), finalPixels[14 * EDGE + 48])
+            assertArrayEquals(invertedPixels, finalPixels)
+            undoRedo(beforeSecond, recaptured, invertedPixels, finalPixels)
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            rule.waitUntil(15_000) { ProStore.loadNamed(work.context, work.name)?.content?.document == recaptured.document }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(snapshot(work).session.saveTarget.savedRef, saved.project)
+            val wire = ProStore.encode(saved.content.document)
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            openNamed(recaptured.document)
+            assertEquals(finalRecord, snapshot(work).document.layers.first().authoredHeal)
+            assertEquals(invertedTree, snapshot(work).document.layerTree)
+            assertArrayEquals(finalPixels, exportPng(work, owned, chooseFormat = true))
             originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
         }
 
