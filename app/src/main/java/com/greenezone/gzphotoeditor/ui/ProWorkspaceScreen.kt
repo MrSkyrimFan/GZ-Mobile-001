@@ -72,6 +72,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -7235,6 +7236,7 @@ internal fun ProWorkspaceScreenContent(
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
         ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId,
         sharpenComparison, maskCompositeStamp) {
+        val renderOwner = currentCoroutineContext()
         val draft = ordinaryLayerEdit
         displayedMaskComposite = null
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
@@ -7275,6 +7277,9 @@ internal fun ProWorkspaceScreenContent(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (missing: ProRaster.MissingLayer) {
+            // A canceled source read can finish with an I/O failure after a new
+            // document owns the preview. It must not publish old failure state.
+            renderOwner.ensureActive()
             if (visibleSubjectFrame == null) reportMissingSource(missing)
             else {
                 preview = null
@@ -7282,10 +7287,12 @@ internal fun ProWorkspaceScreenContent(
                 subjectMessage = "A photo needed for this cutout preview is unavailable."
             }
         } catch (_: OutOfMemoryError) {
+            renderOwner.ensureActive()
             notice = "Preview has too many pixels for available memory."
         } catch (failure: Exception) {
+            renderOwner.ensureActive()
             notice = "Preview failed: " + (failure.message ?: "unknown problem")
-        } finally { rendering = false }
+        } finally { if (renderOwner.isActive) rendering = false }
     }
     val maskPreviewLayer = selected.takeIf {
         section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK && active?.paintedMask?.enabled == true
