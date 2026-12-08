@@ -21,7 +21,7 @@ internal fun ProDocument.withGroupEffectMask(
     val stack = group.effectStack ?: return null
     if (!tree.canEdit(groupId) || group.compositing != ProGroupCompositing.ISOLATED) return null
     val effect = stack.effects.singleOrNull { it.id == effectId } ?: return null
-    if (effect.groupMask !== expected || !effect.kind.supportsIsolatedGroupOutput() || effect.isSpatial) return null
+    if (effect.groupMask !== expected || !effect.acceptsGroupMask) return null
     if (replacement != null && (replacement.groupId != groupId || !replacement.isEditableEffectMask() ||
         replacement.artboard != ProMath.intendedCanvasSize(this))) return null
     val changed = stack.replace(effect.copy(maskId = replacement?.id, groupMask = replacement)) ?: return null
