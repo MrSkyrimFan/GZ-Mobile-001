@@ -101,6 +101,69 @@ class ProPsdPassOpacityTest {
         }
     }
 
+    @Test fun fractionalPassAncestorsReserveClippingScratchAtExactBoundary() {
+        val canvas = ProPixelSize(2048, 1024)
+        val leafSize = ProPixelSize(512, 256)
+        val planeBytes = 8L * 1024 * 1024
+        assertEquals(planeBytes, canvas.pixelCount * 4)
+        assertEquals(4 * planeBytes, ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES)
+        val pixels = solid(leafSize, 0xffffffff.toInt())
+        val composite = solid(canvas, 0)
+        // The actual PSD planes total 9 MiB, independently of the full-canvas native
+        // scratch reservation. Both leaves also fit an exact quarter-size native pose.
+        assertEquals(9L * 1024 * 1024, composite.byteCount + 2 * pixels.byteCount)
+
+        fun document(
+            opacities: List<Int>, visible: Boolean = true,
+            memberMask: ProPsdUserMask? = null, isolated: Set<Int> = emptySet()
+        ): ProPsdDocument {
+            val base = ProPsdLayer(1, "Base", 0, 0, pixels)
+            val member = ProPsdLayer(2, "Clipped member", 0, 0, pixels,
+                userMask = memberMask, clippingBase = base.id)
+            var nodes: List<ProPsdNode> = listOf(base, member)
+            // Index zero is the innermost ancestor; four folders remain within the
+            // existing model depth limit, and each keeps independent structural state.
+            opacities.forEachIndexed { index, opacity ->
+                nodes = listOf(ProPsdFolder(10 + index, "Ancestor " + index, nodes,
+                    opacity = opacity, visible = visible, compositing =
+                        if (index in isolated) ProGroupCompositing.ISOLATED
+                        else ProGroupCompositing.PASS_THROUGH))
+            }
+            return ProPsdDocument(canvas, listOf(base, member), composite, roots = nodes)
+        }
+        fun accepts(value: ProPsdDocument) = value.validateClipping {}
+        fun rejectsScratch(value: ProPsdDocument) {
+            val failure = assertThrows(ProPsdRejected::class.java) { value.validateClipping {} }
+            assertEquals(2, failure.layerId)
+            assertTrue(failure.message.orEmpty().contains("native clipping scratch budget"))
+        }
+
+        // Two clipping planes plus two retained ancestors are exactly 32 MiB.
+        accepts(document(listOf(128, 128)))
+        rejectsScratch(document(listOf(128, 128, 128))) // Five planes: 40 MiB.
+        // Full-opacity Pass Through adds no retained plane, even at the depth limit.
+        accepts(document(listOf(255, 255, 255, 255)))
+        accepts(document(listOf(128, 128, 255, 255)))
+        // An isolated ancestor and a fractional Pass Through ancestor both count.
+        accepts(document(listOf(255, 128), isolated = setOf(0)))
+        rejectsScratch(document(listOf(255, 128, 128), isolated = setOf(0)))
+
+        // Admission reserves authored structure even when it is currently invisible.
+        accepts(document(listOf(0, 0)))
+        rejectsScratch(document(listOf(0, 0, 0)))
+        accepts(document(listOf(128, 128), visible = false))
+        rejectsScratch(document(listOf(128, 128, 128), visible = false))
+
+        val maskPlane = ProImportedPixelMask(leafSize, 0,
+            ByteArray(leafSize.pixelCount.toInt()) { 255.toByte() })
+        for (enabled in listOf(false, true)) {
+            val memberMask = ProPsdUserMask(maskPlane, enabled)
+            // A clipped member's mask keeps its third plane when disabled, too.
+            accepts(document(listOf(128), memberMask = memberMask))
+            rejectsScratch(document(listOf(128, 128), memberMask = memberMask))
+        }
+    }
+
     private fun fixture(
         alpha: Int, opacity: Int, mode: ProGroupCompositing = ProGroupCompositing.PASS_THROUGH,
         userMask: ProPsdFolderMask? = null
