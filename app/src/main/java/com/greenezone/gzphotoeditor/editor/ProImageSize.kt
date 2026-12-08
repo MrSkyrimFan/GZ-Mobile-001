@@ -121,15 +121,21 @@ internal object ProImageSize {
     }
 
     private fun supportsEnlargement(document: ProDocument): Boolean {
+        val canvas = document.canvasSize ?: return false
         val photos = document.layers.filter { it.kind == ProLayerKind.IMAGE }
-        return photos.any { it.visible && opacityByte(it.opacity) > 0 } &&
-            photos.none { layer ->
-                (layer.advancedPrecision != null && (
-                    !layer.hasPhotoPerspective || layer.mask?.kind == ProSelectionKind.LASSO ||
-                        layer.paintedMask != null || !ProLayerPrecision.supportsPerspective(document, layer)
-                    )) || layer.precisionPng16 != null ||
-                    layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL
-            }
+        return photos.any { layer ->
+            layer.visible && opacityByte(layer.opacity) > 0 &&
+                (!layer.hasPhotoPerspective || layer.paintedMask == null ||
+                    hasVisibleSample(layer, canvas, exportSampleSize(layer, canvas)) { _, _, alpha ->
+                        scaleAlpha(alpha, opacityByte(layer.opacity)) > 0
+                    })
+        } && photos.none { layer ->
+            (layer.advancedPrecision != null && (
+                !layer.hasPhotoPerspective || layer.mask?.kind == ProSelectionKind.LASSO ||
+                    !ProLayerPrecision.supportsPerspective(document, layer)
+                )) || layer.precisionPng16 != null ||
+                layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL
+        }
     }
 
     private fun opacityByte(opacity: Float): Int = (opacity * 255).roundToInt()
