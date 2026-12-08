@@ -121,7 +121,7 @@ class ProBevelMaskCodecTest {
         })
         val budget = JSONObject(wire)
         group(budget).getJSONObject("mask").put("strokes", ProMaskStrokeCodec.encode(full))
-        filter(budget).put("strokes", ProMaskStrokeCodec.encode(full))
+        effect(budget, 0).put("groupFilterMask", ProGroupMaskCodec.encode(fixed.copy(coverage = full)))
         val atLimit = requireNotNull(ProStore.decode(budget.toString()))
         assertEquals(ProMath.MAX_PAINTED_POINTS, ProMath.paintedPointCount(atLimit))
         effect(budget, 1).put("groupFilterMask", ProGroupMaskCodec.encode(
