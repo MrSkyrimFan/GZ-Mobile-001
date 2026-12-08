@@ -124,7 +124,10 @@ internal object ProImageSize {
         val photos = document.layers.filter { it.kind == ProLayerKind.IMAGE }
         return photos.any { it.visible && opacityByte(it.opacity) > 0 } &&
             photos.none { layer ->
-                layer.advancedPrecision != null || layer.precisionPng16 != null ||
+                (layer.advancedPrecision != null && (
+                    !layer.hasPhotoPerspective || layer.mask != null || layer.paintedMask != null ||
+                        !ProLayerPrecision.supportsPerspective(document, layer)
+                    )) || layer.precisionPng16 != null ||
                     layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL
             }
     }

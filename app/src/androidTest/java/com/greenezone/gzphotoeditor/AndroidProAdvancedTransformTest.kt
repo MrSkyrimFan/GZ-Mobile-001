@@ -2918,6 +2918,12 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeResamplesAnUnmaskedPerspectivePhotoWithoutChangingItsPose() =
         verifyImageSizeResampling(grouped = false, perspective = true)
 
+    @Test fun imageSizeEnlargesAnUnmaskedPerspectivePhotoWithoutChangingItsPose() =
+        verifyImageSizeResampling(grouped = false, perspective = true, enlarge = true)
+
+    @Test fun imageSizeEnlargesAnIsolatedPerspectivePhotoAndEditableVector() =
+        verifyImageSizeResampling(grouped = true, perspective = true, includeVector = true, enlarge = true)
+
     private fun vectorBadge(size: ProPixelSize, x: Float, y: Float): ProLayer {
         fun id(index: Int) = "183aa000-0000-4000-8000-" + index.toString().padStart(12, '0')
         val corners = listOf(ProGeometryPoint(.125, .125), ProGeometryPoint(.875, .125),
