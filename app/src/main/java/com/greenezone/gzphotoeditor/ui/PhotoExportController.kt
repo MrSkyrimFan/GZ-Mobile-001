@@ -174,6 +174,7 @@ internal data class PhotoExportRequest(
 
     init {
         val hdrConversion = hdrWhitePoint != null || hdrPqOutput
+        val sizedDng = sizedPrecision && precisionFormat == RegularPrecisionFormat.DNG
         require(precisionFormat.isHdrLinear() == hdrConversion &&
             (!hdrConversion || precision != null) &&
             !(hdrWhitePoint != null && hdrPqOutput) &&
@@ -191,9 +192,9 @@ internal data class PhotoExportRequest(
             PrecisionPng16.supportsStandardDimensions(precision.width, precision.height))) {
             "Output sharpening requires a verified SDR PNG export within the native sharpening size limit."
         }
-        require(!displayP3Png || (precision != null && precisionFormat.supportsWorkingProfile() &&
+        require(!displayP3Png || (precision != null && (precisionFormat.supportsWorkingProfile() || sizedDng) &&
             tiffColorSpace == null && !hdrConversion)) {
-            "Display P3 PNG export requires a supported managed PNG or TIFF source."
+            "Display P3 PNG export requires a supported managed or sized DNG source."
         }
         require(!protectCatalogOriginal || (precision != null &&
             (precisionFormat.supportsWorkingProfile() || precisionFormat == RegularPrecisionFormat.DNG ||
@@ -252,7 +253,7 @@ internal data class PhotoExportRequest(
         }
         if (sizedPrecision) {
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
-            val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null
+            val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedDng
             require(precision != null && hasSdrRows && !hdrPqOutput &&
                 !sharpenPngOutput && !sharpenTiffOutput && settings.format == format &&
                 settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
