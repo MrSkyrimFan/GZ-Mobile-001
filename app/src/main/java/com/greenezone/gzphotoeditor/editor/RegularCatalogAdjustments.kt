@@ -144,7 +144,7 @@ internal object RegularCatalogAdjustments {
         else -> target.copy(grade = project(source.grade, target.grade, scopes))
     }
 
-    private fun projectRawDevelop(source: EditDocument, target: EditDocument, scopes: Set<Scope>): EditDocument {
+    fun projectRawDevelop(source: EditDocument, target: EditDocument, scopes: Set<Scope>): EditDocument {
         val portable = projectDevelop(source, target, scopes - Scope.LIGHT)
         return portable.copy(
             grade = if (Scope.LIGHT in scopes) portable.grade.copy(exposure = source.grade.exposure)

@@ -42,6 +42,7 @@ internal class RegularDevelopLookAccess(
     val inputProfile: RegularWorkingProfile,
     val document: EditDocument,
     val isCurrent: () -> Boolean,
+    val raw: Boolean = false,
     val apply: (RegularDevelopLook, Set<RegularCatalogAdjustments.Scope>) -> Boolean
 )
 
@@ -64,7 +65,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
     var selected by remember(session) { mutableStateOf<RegularDevelopLook?>(null) }
     var remove by remember(session) { mutableStateOf<RegularDevelopLook?>(null) }
     var draftName by remember(session) { mutableStateOf<String?>(null) }
-    var savedExtraScopes by remember(session) { mutableStateOf(RegularDevelopLook.defaultExtraScopes(session.document)) }
+    var savedExtraScopes by remember(session) { mutableStateOf(RegularDevelopLook.defaultExtraScopes(session.document, session.raw)) }
     var status by remember(session) { mutableStateOf("Loading looks…") }
     var busy by remember(session) { mutableStateOf(true) }
     val choice = selected
@@ -108,7 +109,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
         return
     }
     val name = draftName
-    val matches = choice?.matches(session.inputProfile, session.document) == true
+    val matches = choice?.matches(session.inputProfile, session.document, session.raw) == true
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text("Develop looks") },
@@ -120,7 +121,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                 item {
                     TextButton(onClick = {
                         draftName = ""
-                        savedExtraScopes = RegularDevelopLook.defaultExtraScopes(session.document)
+                        savedExtraScopes = RegularDevelopLook.defaultExtraScopes(session.document, session.raw)
                         status = ""
                     }, enabled = !busy && looks != null && name == null) { Text("Save my look") }
                 }
@@ -132,8 +133,11 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                     }
                     item {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (group in listOf(RegularCatalogAdjustments.Scope.DETAIL,
-                                RegularCatalogAdjustments.Scope.WHITE_BALANCE)) {
+                            val extraGroups = buildList {
+                                add(RegularCatalogAdjustments.Scope.DETAIL)
+                                if (!session.raw) add(RegularCatalogAdjustments.Scope.WHITE_BALANCE)
+                            }
+                            for (group in extraGroups) {
                                 FilterChip(
                                     selected = group in savedExtraScopes,
                                     onClick = {
@@ -155,7 +159,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                                 busy = true
                                 scope.launch {
                                     val result = RegularDevelopLooks.save(context, name, session.inputProfile, session.document,
-                                        included) {
+                                        included, raw = session.raw) {
                                         withContext(Dispatchers.Main.immediate) { session.isCurrent() }
                                     }
                                     when (result) {
@@ -179,14 +183,18 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                 }
                 if (status.isNotEmpty()) item { Text(status, style = MaterialTheme.typography.bodyMedium) }
                 items(looks.orEmpty(), key = { it.name }) { look ->
-                    val compatible = look.matches(session.inputProfile, session.document)
+                    val compatible = look.matches(session.inputProfile, session.document, session.raw)
                     Column(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = choice == look, onClick = { selected = look },
                                 enabled = !busy && name == null, modifier = Modifier.testTag(RegularDevelopLookTags.look(look.name)))
                             TextButton(onClick = { selected = look }, enabled = !busy && name == null,
                                 modifier = Modifier.weight(1f)) {
-                                Text(if (compatible) look.name else "${look.name} · Different profile")
+                                Text(when {
+                                    compatible -> look.name
+                                    look.raw != session.raw -> "${look.name} · Different source type"
+                                    else -> "${look.name} · Different profile"
+                                })
                             }
                         }
                         if (choice == look && compatible && name == null) {
@@ -200,7 +208,10 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                                                 else selectedScopes + scope
                                         },
                                         enabled = !busy,
-                                        label = { Text(scope.label) },
+                                        label = {
+                                            Text(if (session.raw && scope == RegularCatalogAdjustments.Scope.LIGHT)
+                                                "Exposure" else scope.label)
+                                        },
                                         modifier = Modifier.testTag(RegularDevelopLookTags.scope(scope))
                                     )
                                 }
