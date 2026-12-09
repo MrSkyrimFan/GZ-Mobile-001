@@ -20,9 +20,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
+import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NikonD1hNefSensor
@@ -175,6 +179,89 @@ class AndroidRegularNefRouteTest {
             }
             assertArrayEquals(original, fixture.read(source))
             assertArrayEquals(nonAdmitted, fixture.read(rejected))
+        }
+    }
+
+    @Test fun registeredNefResizesToWidePngAndRetriesWithoutChangingItsOriginal() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val original = instrumentation.context.assets.open("raw_samples/nikon_d1h_raw_pixls_5364.nef")
+            .use { it.readBytes() }
+        val digest = sha256(original)
+        assertEquals(RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.sampleSha256, digest)
+        val identity = RegularPrecisionSource.Identity(digest, original.size.toLong(), WIDTH, HEIGHT)
+        val outputHeight = HEIGHT + 2
+        val sentinel = byteArrayOf(27, 46, 61, 82)
+        RegularDngWorkspace(instrumentation.targetContext).use { fixture ->
+            val source = fixture.nef("nef-resize-source", original)
+            val alias = source.buildUpon().fragment("resized-nef-alias").build()
+            val destination = fixture.png("p3-nef-sized", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var edited: NativeRegularState
+            lateinit var frozen: String
+
+            fun pending() = requireNotNull(journal.read(ExportWorkspace.PHOTO)).also { record ->
+                val request = requireNotNull(PhotoExportRequest.decode(record))
+                assertEquals(record.recipe, request.encode())
+                assertEquals(edited.ownerId, record.nativeOwnerId)
+                assertEquals(source, request.source)
+                assertEquals(RegularPrecisionFormat.NIKON_D1H_NEF, request.precisionFormat)
+                assertEquals(identity, request.precision)
+                assertEquals(edited.document, request.edits)
+                assertEquals(ExportPixelSize(WIDTH, outputHeight), request.settings.customSize)
+                assertEquals(ExportPlacement.FIT, request.settings.placement)
+                assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
+                assertTrue(request.sizedPrecision && request.displayP3Png)
+                assertNull(request.tiffColorSpace)
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openNef(source)
+                val entry = editor.awaitRegular { it.uri == source && it.precision == identity }
+                editor.setExposure(.5f, "+0.50")
+                edited = editor.awaitRegular { it.ownerId == entry.ownerId && it.document.grade.exposure == .5f }
+
+                editor.openSizedPrecisionExport()
+                val dialog = hasAnyAncestor(isDialog())
+                compose.onNode(hasText("Display P3") and dialog).assertIsEnabled().performClick()
+                compose.onNodeWithTag("regular-native-size-custom").performScrollTo().performClick()
+                compose.onNodeWithTag("regular-native-custom-width").performScrollTo()
+                    .performTextReplacement(WIDTH.toString())
+                compose.onNodeWithTag("regular-native-custom-height").performScrollTo()
+                    .performTextReplacement(outputHeight.toString())
+                compose.onNodeWithText("Output: $WIDTH × $outputHeight pixels").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("regular-native-size-export").assertIsEnabled().performClick()
+                editor.deliverPngExport(alias) { frozen = pending().recipe }
+                compose.waitUntil(60_000) {
+                    compose.onAllNodesWithText("Export destination cannot overwrite the original.", substring = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                assertEquals(PendingExportPhase.RETRY, pending().phase)
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(sentinel, fixture.read(destination))
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.waitText("Resume export")
+                assertEquals(frozen, pending().recipe)
+                compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
+                editor.deliverPngExport(destination) { assertEquals(frozen, pending().recipe) }
+                compose.waitUntil(60_000) {
+                    compose.onAllNodesWithText("Saved $WIDTH × $outputHeight · 16-bit PNG", substring = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                // Fit places an untouched 1:1 photo between two transparent rows. Visible samples
+                // convert the existing independent sRGB witnesses via D65 XYZ into Display P3.
+                assertPixels(fixture.read(destination), listOf(
+                    Pixel(0, 0, intArrayOf(0, 0, 0, 0)),
+                    Pixel(0, 1, intArrayOf(12060, 12362, 10394, 65535)),
+                    Pixel(999, 654, intArrayOf(56228, 45842, 36451, 65535)),
+                    Pixel(1999, 1312, intArrayOf(57224, 56753, 54544, 65535)),
+                    Pixel(1999, 1313, intArrayOf(0, 0, 0, 0))
+                ), height = outputHeight, displayP3 = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(edited, editor.awaitRegular { it.ownerId == edited.ownerId })
+            }
+            assertArrayEquals(original, fixture.read(source))
         }
     }
 
@@ -376,8 +463,11 @@ class AndroidRegularNefRouteTest {
             Pixel(1999, 1311, intArrayOf(57329, 56733, 54311)),
             Pixel(1500, 500, intArrayOf(65535, 64042, 58767)),
             Pixel(1700, 550, intArrayOf(61916, 59522, 54832))
-        )
+        ),
+        height: Int = HEIGHT,
+        displayP3: Boolean = false
     ) {
+        val channels = if (displayP3) 4 else 3
         val samples = probes.groupBy(Pixel::y)
         val compressed = ByteArrayOutputStream()
         DataInputStream(bytes.inputStream()).use { input ->
@@ -385,6 +475,7 @@ class AndroidRegularNefRouteTest {
             assertArrayEquals(byteArrayOf(0x89.toByte(),80,78,71,13,10,26,10), signature)
             var header = false
             var srgb = false
+            var p3 = false
             while (true) {
                 val length = input.readInt()
                 assertTrue(length in 0..131_072)
@@ -395,12 +486,25 @@ class AndroidRegularNefRouteTest {
                     "IHDR" -> {
                         DataInputStream(payload.inputStream()).use { dimensions ->
                             assertEquals(WIDTH, dimensions.readInt())
-                            assertEquals(HEIGHT, dimensions.readInt())
-                            assertArrayEquals(byteArrayOf(16,2,0,0,0), ByteArray(5).also(dimensions::readFully))
+                            assertEquals(height, dimensions.readInt())
+                            val colorType: Byte = if (displayP3) 6 else 2
+                            assertArrayEquals(byteArrayOf(16, colorType, 0, 0, 0),
+                                ByteArray(5).also(dimensions::readFully))
                         }
                         header = true
                     }
                     "sRGB" -> srgb = true
+                    "iCCP" -> {
+                        val expectedName = "Display P3".toByteArray(Charsets.ISO_8859_1)
+                        assertArrayEquals(expectedName, payload.copyOfRange(0, expectedName.size))
+                        assertEquals(0, payload[expectedName.size].toInt())
+                        assertEquals(0, payload[expectedName.size + 1].toInt())
+                        val profile = InflaterInputStream(payload.inputStream(expectedName.size + 2,
+                            payload.size - expectedName.size - 2)).use { it.readBytes() }
+                        assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436",
+                            sha256(profile))
+                        p3 = true
+                    }
                     "IDAT" -> compressed.write(payload)
                     "IEND" -> {
                         assertEquals(-1, input.read())
@@ -408,20 +512,30 @@ class AndroidRegularNefRouteTest {
                     }
                 }
             }
-            assertTrue(header && srgb)
+            assertTrue(header)
+            assertEquals(displayP3, p3)
+            assertEquals(!displayP3, srgb)
         }
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { input ->
-            val row = ByteArray(WIDTH * 6)
-            for (y in 0 until HEIGHT) {
+            val row = ByteArray(WIDTH * channels * 2)
+            for (y in 0 until height) {
                 assertEquals(0, input.readUnsignedByte())
                 input.readFully(row)
                 for (point in samples[y].orEmpty()) {
-                    val at = point.x * 6
-                    val rgb = IntArray(3) { channel ->
+                    val at = point.x * channels * 2
+                    val rgb = IntArray(channels) { channel ->
                         val offset = at + channel * 2
                         (row[offset].toInt() and 255) * 256 + (row[offset + 1].toInt() and 255)
                     }
-                    assertArrayEquals("sample ${point.x},${point.y}", point.rgb, rgb)
+                    if (displayP3 && point.rgb[3] != 0) {
+                        assertEquals(point.rgb[3], rgb[3])
+                        for (channel in 0..2) {
+                            assertEquals("sample ${point.x},${point.y}, channel $channel",
+                                point.rgb[channel].toDouble(), rgb[channel].toDouble(), 2.0)
+                        }
+                    } else {
+                        assertArrayEquals("sample ${point.x},${point.y}", point.rgb, rgb)
+                    }
                 }
             }
             assertEquals(-1, input.read())

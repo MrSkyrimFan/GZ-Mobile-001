@@ -137,6 +137,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularTiffSource
+import com.greenezone.gzphotoeditor.editor.supportsRawSizedDelivery
 import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
 import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
@@ -538,7 +539,7 @@ private suspend fun prepareCatalogPhoto(
 
 private fun RegularDevelopSource.sizedExportProfile(document: EditDocument): PrecisionTiff16.ColorSpace? =
     inputWorkingProfile()?.let { document.precisionProfile.working(it).space }
-        ?: PrecisionTiff16.ColorSpace.SRGB.takeIf { format == RegularPrecisionFormat.DNG }
+        ?: PrecisionTiff16.ColorSpace.SRGB.takeIf { format.supportsRawSizedDelivery() }
 
 private enum class PhotoDepartureKind {
     CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D, PICK_CANON_20D, PICK_SONY_A7S_III

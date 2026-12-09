@@ -228,3 +228,6 @@ internal inline fun RegularRawCameraCapability.writeDemosaicedCameraRow(
     }
     checkActive()
 }
+
+internal fun RegularPrecisionFormat.supportsRawSizedDelivery(): Boolean =
+    this == RegularPrecisionFormat.DNG || RegularRawCameraCapability.forFormat(this) != null
