@@ -223,7 +223,10 @@ class AndroidRegularNefRouteTest {
                 editor.openSizedPrecisionExport()
                 val dialog = hasAnyAncestor(isDialog())
                 compose.onNode(hasText("Display P3") and dialog).assertIsEnabled().performClick()
-                compose.onNodeWithTag("regular-native-size-custom").performScrollTo().performClick()
+                compose.onNodeWithTag("regular-batch-size-PNG").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithTag("regular-native-size-custom").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
                 compose.onNodeWithTag("regular-native-custom-width").performScrollTo()
                     .performTextReplacement(WIDTH.toString())
                 compose.onNodeWithTag("regular-native-custom-height").performScrollTo()
