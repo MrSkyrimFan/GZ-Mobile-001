@@ -169,7 +169,7 @@ internal class ProPsdFolder(
 
     init {
         require(id > 0 && ProPsdLimits.validName(name) && children.isNotEmpty() && opacity in 0..255)
-        require(compositing != ProGroupCompositing.PASS_THROUGH || (opacity == 255 && userMask == null))
+        require(compositing != ProGroupCompositing.PASS_THROUGH || userMask == null)
         require(nativeId == null || ProMath.validId(nativeId))
     }
 
@@ -290,23 +290,25 @@ internal class ProPsdDocument(
         // the current member. A base mask's temporary layer is released before
         // the member is allocated, so its peak is still two planes. A member
         // mask can require a third concurrent plane. Every enclosing isolated
-        // folder adds a canvas. Reserve the same capacity for disabled masks
-        // and hidden or zero-opacity folders.
-        fun validateScratch(nodes: List<ProPsdNode>, enclosingIsolatedFolders: Int) {
+        // folder, and every Pass Through folder below full opacity, retains a
+        // canvas. Reserve the same capacity for disabled masks and hidden or
+        // zero-opacity folders.
+        fun validateScratch(nodes: List<ProPsdNode>, retainedAncestorPlanes: Int) {
             for (node in nodes) {
                 checkActive()
                 when (node) {
                     is ProPsdLayer -> if (node.clippingBase != null) {
                         val memberPlanes = if (node.userMask == null) 2 else 3
-                        requirePsd((enclosingIsolatedFolders + memberPlanes) * canvasBytes <=
+                        requirePsd((retainedAncestorPlanes + memberPlanes) * canvasBytes <=
                             ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
                             "Layer ${node.name} exceeds the native clipping scratch budget at this canvas size.", node.id)
                     }
                     is ProPsdFolder -> {
-                        val isolated = enclosingIsolatedFolders + if (node.compositing == ProGroupCompositing.ISOLATED) 1 else 0
-                        requirePsd(isolated * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
+                        val retainsCanvas = node.compositing == ProGroupCompositing.ISOLATED || node.opacity != 255
+                        val retained = retainedAncestorPlanes + if (retainsCanvas) 1 else 0
+                        requirePsd(retained * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
                             "PSD folder ${node.name} exceeds the native group scratch budget at this canvas size.", node.id)
-                        validateScratch(node.children, isolated)
+                        validateScratch(node.children, retained)
                     }
                 }
             }
