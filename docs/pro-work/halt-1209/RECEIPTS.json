@@ -1,0 +1,275 @@
+{
+  "description": "Raw verification records captured before the safe halt; preserve original failures. These records do not qualify v140.",
+  "affine_feather": {
+    "app": "e8cd18d3bb9e40f724ac1041f3bf3ca3579941a8",
+    "tree": "a0980c62f1f8b0fa4d8888406c2fa42a862445a3",
+    "check": "43437f88ae176228df6d2b2f796aae2b3009c69b",
+    "inputs": {
+      "id": 16284077763,
+      "sha256": "33efe80b457dd473cab6407fc7106e5703e3a6f8bed9e08f42163b554ff53d71",
+      "bytes": 210805843
+    },
+    "apks": {
+      "app": {
+        "bytes": 69312960,
+        "sha256": "163201b0bf0eedfa4d01ec39c42ab4d2e67743ddf61516d527dc0a7de71f2b2f"
+      },
+      "test": {
+        "bytes": 188891147,
+        "sha256": "8d44002a35b9188bb853915ee931fc6db689a1aab1801a33c841bea2e31034c5"
+      }
+    },
+    "signer": "8d70f221b785629092b75b0687faa934b57d3e96cc5bc6c763eec3ceecc789b8",
+    "apis": [
+      {
+        "api": 29,
+        "artifact": 16286415184,
+        "zipBytes": 648767,
+        "zipSha256": "6d5eaff2504db96224ce12ef253a7ca90dba718101a88a8b09eebf4aa9c36280",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "19",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "383.08"
+        ],
+        "starts": 19,
+        "completed": 19,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedAffineRectangleFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffineFreehandFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedAffineEllipseFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedAffineEllipseFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootEllipseFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedAffineRectangleFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffinePhotoWithIndependentSourceSamples",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedEllipseFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootRectangleFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedAffineFreehandFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedAffineFreehandFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedRectangleFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedAffineEllipseFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedAffineFreehandFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedAffineRectangleFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffineRectangleFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffineEllipseFeatherAuthoredBeforeThePose"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      },
+      {
+        "api": 35,
+        "artifact": 16284809458,
+        "zipBytes": 2848457,
+        "zipSha256": "6a0866502b25aeaa930209429b9ce593220b91c0e462f0f82a8421be998fec54",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "19",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "450.388"
+        ],
+        "starts": 19,
+        "completed": 19,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedAffineRectangleFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffineFreehandFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedAffineEllipseFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedAffineEllipseFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootEllipseFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedAffineRectangleFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffinePhotoWithIndependentSourceSamples",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedEllipseFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootRectangleFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedAffineFreehandFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedAffineFreehandFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedRectangleFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedAffineEllipseFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedAffineFreehandFeatherAuthoredAtThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedAffineRectangleFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffineRectangleFeatherAuthoredBeforeThePose",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAnAffineEllipseFeatherAuthoredBeforeThePose"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      }
+    ]
+  },
+  "gif_lzw_first_scope": {
+    "app": "3c01e691cf87fe158b097e940edd25e4c8a984e0",
+    "tree": "adb6028399fa77f65948c6ed5a6c40db7e7b05d1",
+    "check": "764e7999ba86b4705f00bcf9f0d2b5fcdedfbd70",
+    "inputs": {
+      "id": 16283081588,
+      "sha256": "c929c597957712c4375343fefd30ae3b944dd980af97a6d23885bb52725cafec",
+      "bytes": 210808521
+    },
+    "apks": {
+      "app": {
+        "bytes": 69329344,
+        "sha256": "8f118fadc07bd3e1a80e255bbfe602a9ad070f3619da43bc0e50308671818b90"
+      },
+      "test": {
+        "bytes": 188906759,
+        "sha256": "03e999346d5226a8001c17ead05fe0f72375eb8b92c0d90a36e7db0d1f296424"
+      }
+    },
+    "signer": "8f00cea6ef1eb2d728cfed445868a94a536041ba742a56bf4539fcb3c8ce44f2",
+    "apis": [
+      {
+        "api": 29,
+        "artifact": 16285131371,
+        "zipBytes": 538442,
+        "zipSha256": "6317c3855ebb8212f1c1eaed72adabf399d87f0a69e3fd59cf60b29712752ed7",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "10",
+          "errors": "1",
+          "failures": "1",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "167.031"
+        ],
+        "starts": 10,
+        "completed": 10,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifCodeWidthBoundariesOpenAndReopenExactFrames",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#emptyGifFrameKeepsOwner",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+          "com.greenezone.gzphotoeditor.AndroidGifFidelityTest#existingGifPassesThroughExactlyAndReverseMovesItsColorsAndFrameHolds",
+          "com.greenezone.gzphotoeditor.AndroidGifFidelityTest#androidDecoderSelectsTheExactFrameEvenWithZeroAndOneTickDelays",
+          "com.greenezone.gzphotoeditor.AndroidGifFidelityTest#partialTransparentFramesRestoreBackgroundAndPreviousBeforeReverseExport"
+        ],
+        "failed": [
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput",
+            "status": -2,
+            "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 30000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest.rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput$lambda$0$export(AndroidGifDepartureContractTest.kt:151)\n\tat com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest.rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput$lambda$0(AndroidGifDepartureContractTest.kt:212)\n\tat com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest$$ExternalSyntheticLambda28.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest.isolated(AndroidGifDepartureContractTest.kt:2301)\n\tat com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest.rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput(AndroidGifDepartureContractTest.kt:122)\n"
+          }
+        ],
+        "suiteErrors": [
+          {
+            "tag": "system-err",
+            "attributes": {},
+            "text": "Successful runner summary does not match completed tests: []"
+          }
+        ]
+      },
+      {
+        "api": 35,
+        "artifact": 16284621190,
+        "zipBytes": 1680863,
+        "zipSha256": "cd65de4e2a9fd40d3bcbe876203da3d6009c2e404d57266def8de66fb272d2f6",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "10",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "150.01"
+        ],
+        "starts": 10,
+        "completed": 10,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifCodeWidthBoundariesOpenAndReopenExactFrames",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#emptyGifFrameKeepsOwner",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+          "com.greenezone.gzphotoeditor.AndroidGifFidelityTest#existingGifPassesThroughExactlyAndReverseMovesItsColorsAndFrameHolds",
+          "com.greenezone.gzphotoeditor.AndroidGifFidelityTest#androidDecoderSelectsTheExactFrameEvenWithZeroAndOneTickDelays",
+          "com.greenezone.gzphotoeditor.AndroidGifFidelityTest#partialTransparentFramesRestoreBackgroundAndPreviousBeforeReverseExport"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      }
+    ]
+  },
+  "gif_remember_focused": {
+    "app": "5eefa59b6396bb83a490ddc8025d959de8e56616",
+    "tree": "f53514592529093c5829d3cc264f445c0738c375",
+    "check": "978ae7a504b108b0c4be64b1009501a1a0dd4cd1",
+    "inputs": {
+      "id": 16286206368,
+      "sha256": "ad47f383dd47299a52e86d4ed9c608bc615bb212ba915bec96fce5c8712f81e2",
+      "bytes": 210811895
+    },
+    "apks": {
+      "app": {
+        "bytes": 69329344,
+        "sha256": "dd13eea38d8b4b3274f8ed1ae3ed720129dd4266be4af3cde227cb74c9eb42d3"
+      },
+      "test": {
+        "bytes": 188913831,
+        "sha256": "9e29cc9b8a64834f4d02ce9a29df0529083f7967cdbb72e2ba256d412c860133"
+      }
+    },
+    "signer": "f07c7394e67520f8f6c9cecffe165d78ead54db6477e47f34d55359c5bcb85d6",
+    "apis": [
+      {
+        "api": 29,
+        "artifact": 16285707543,
+        "zipBytes": 396881,
+        "zipSha256": "c76dcf516076cfbfdb43c79cb92fc1f548c2807c76b9f4140f9ce48dcd1136cf",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "1",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "12.312"
+        ],
+        "starts": 1,
+        "completed": 1,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      },
+      {
+        "api": 35,
+        "artifact": 16285527919,
+        "zipBytes": 1112616,
+        "zipSha256": "522d18ecff100a17a9301e2ad927fa11eab3c9415ca9f8b7926fa34247597a2a",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "1",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "27.113"
+        ],
+        "starts": 1,
+        "completed": 1,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      }
+    ]
+  }
+}

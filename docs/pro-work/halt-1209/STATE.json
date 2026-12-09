@@ -1,0 +1,361 @@
+{
+  "schema": 1,
+  "project": "MrSkyrimFan/GZ-Mobile-001",
+  "status": "OWNER_SAFE_HALT",
+  "observed_at_utc": "2026-12-09 13:44:06 UTC",
+  "observed_at_mountain": "2026-12-09 06:44:06 MST",
+  "authority": {
+    "direct_request": "safe halt and checkpoint your work. break time.",
+    "oversight_comment": 7552974857,
+    "codex_halt_comment": 7552996696,
+    "resume": "Only Lance's explicit instruction in oversight, relayed to the lane. A saved prompt or CI completion is not authority to resume."
+  },
+  "checkpoint": {
+    "branch": "gpt/pro-halt-1209",
+    "folder": "docs/pro-work/halt-1209",
+    "parent": "054db56de4faca5194ede3ba088f880453779c85",
+    "parent_tree": "ff4a4448cdd5d5b1e7dcf4590824e70d46b63160",
+    "scope": "Documentation and saved receipt helpers only; no application, test or canonical CI changes."
+  },
+  "main": {
+    "last_root_verified": {
+      "sha": "054db56de4faca5194ede3ba088f880453779c85",
+      "tree": "ff4a4448cdd5d5b1e7dcf4590824e70d46b63160",
+      "leaves": 1054
+    },
+    "observed_ref": "88f6dfbbd80d7a541909b0d93732adf9dbd029ba",
+    "codex_verified": {
+      "sha": "88f6dfbbd80d7a541909b0d93732adf9dbd029ba",
+      "tree": "686fb14d787c18acdf70777a323d4c59f8c3fb53",
+      "pr": 315,
+      "comment": 7552801603,
+      "standard_run": 48312992026,
+      "synthetic": "a719168b843228fbc123b9a73f94a3407a120936"
+    },
+    "note": "Root observed the new ref but did not perform another application-diff verification during halt. Preserve newer authorized work."
+  },
+  "completed": [
+    {
+      "pr": 312,
+      "branch": "gpt/pro-size-soft-affine",
+      "head": "2d18cc4991f336639f63eee16a7114ab2763e3b7",
+      "tree": "dac0b4b8d81e620e9e98b5323507313fa3af8703",
+      "main": "47c63c1179610767e5a1abf8abaef042aa8a78ce",
+      "scoped_run": 48303348449,
+      "standard_run": 48306783068,
+      "synthetic": "0edc808b08b5256120e30980edc0d18da0eecb49",
+      "ready_comment": 7551723222,
+      "status": "Merged; independent source review and raw scoped 19/19 on both APIs verified. Standard exact source verified."
+    },
+    {
+      "pr": 313,
+      "branch": "gpt/gif-lzw-guard",
+      "head": "d0816e108f93f5f5edfc183fe9e3fc30a2f34613",
+      "tree": "8c7175563bc0fc10dfe8bbea981e855d2ddb8ded",
+      "main": "99cdd11e1490c195f62641dc0dc09bcd90a0c7bf",
+      "first_scoped_run": 48300020444,
+      "focused_run": 48305176599,
+      "standard_run": 48308804932,
+      "synthetic": "6ba154fb7445714b68a5fa2827fdca425503f0b1",
+      "ready_comment": 7552023469,
+      "status": "Merged; nine matching methods passed both APIs in first scope, Remember passed focused correction both. Original API29 Remember failure retained and not retrospectively classified fixture-only."
+    }
+  ],
+  "v140": {
+    "status": "Source and CI binding independently CLEAR. Input job success observed; Android running. Raw artifacts not yet downloaded or validated; no runtime or integration verdict.",
+    "private": {
+      "branch": "gpt/pro-freehand-owners",
+      "commit": "f3767cb9ca7ad09f1d7748d88da15380e7efc606",
+      "tree": "a3d2c58aaf9f37a4f7a738933d3548fa169b3858",
+      "parents": [
+        "c7062d7b1b3600ccc1bc091e60b2a63e3d26bfe0",
+        "99cdd11e1490c195f62641dc0dc09bcd90a0c7bf"
+      ],
+      "blobs": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+          "sha": "635c8ad492d2f688c06feb9ca186104f3af3432c",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerPrecision.kt",
+          "sha": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+          "sha": "aef79bda0d8566a634919d184355fccea9bbc40a",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "85fd552e2341033175b795d332ce732b4d6bed03"
+        }
+      ]
+    },
+    "fixture": {
+      "branch": "gpt/pro-freehand-tests",
+      "commit": "7c01f533ce1324dbd61f6ce33d58ff7332a150fc",
+      "tree": "897dc9bd4e266b057f821f8faca48c74442c31ac",
+      "parent": "2d18cc4991f336639f63eee16a7114ab2763e3b7",
+      "blob": "85fd552e2341033175b795d332ce732b4d6bed03"
+    },
+    "production_wip": {
+      "commit": "25886c93e06f5cd022eeb5550483dc680f7be7d4",
+      "tree": "332689017fe1cfc9d025f820e9eb5b9716ff89fa"
+    },
+    "pair": {
+      "commit": "c7062d7b1b3600ccc1bc091e60b2a63e3d26bfe0",
+      "tree": "1dd9bbeaf1197ffe1233f56ebdd17369caf13731",
+      "parents": [
+        "25886c93e06f5cd022eeb5550483dc680f7be7d4",
+        "7c01f533ce1324dbd61f6ce33d58ff7332a150fc"
+      ]
+    },
+    "combined": {
+      "branch": "codex/v140-shared",
+      "commit": "5e8fc2b7cd91a71a31409b65aaa8bafc81d21979",
+      "tree": "8f4acdecaf23037dd590db03979f3aa9ab2a5648",
+      "parent": "054db56de4faca5194ede3ba088f880453779c85",
+      "shared_pins": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+          "sha": "565c9a5eddcc5e7b2783839f483515aa2b978e0f",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularProGroupTest.kt",
+          "sha": "afa8528472b8ebabea108c702255b50daa25beda",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "sha": "a47f3faa8690a452292b2b7536cb7c43c2bdba58",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+          "sha": "224410ba48fc098f9fbddf610336100f9b9bcc60",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularProSwitch.kt",
+          "sha": "f7c472e32e6ec490ffe0feab341d198270e2e8cd",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+          "sha": "57771506da7690df300c86fec0bd4970f0f807e1",
+          "mode": "100644",
+          "type": "blob"
+        }
+      ]
+    },
+    "check": {
+      "branch": "gpt/check-freehand-v140",
+      "commit": "9d0d511f888c87f4f3bb7a43e1e1fd1a25dcddda",
+      "tree": "60f31733bc76e8c8f631223c0fcbca5e872f37d9",
+      "parent": "5e8fc2b7cd91a71a31409b65aaa8bafc81d21979",
+      "wrapper": "d007f384f585d6893e6bf5127149e7db77925b23",
+      "reference_wrapper": "3e6317b0b0d65da143c4a064e4df3f670cd9347a",
+      "changed_lines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "runners": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        }
+      ],
+      "raw_provisioner": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedProjectedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedProjectedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedProjectedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedProjectedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedFreehandWithOpacityOnceAndIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandAndKeepsItsProjectedMask",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedRectangleFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedEllipseFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#nestedPrecisionGroupsRetainMaskOpacityAndEditableChildrenThroughBring",
+        "com.greenezone.gzphotoeditor.RegularProGroupTest#refinedEffectSelectionKeepsEditableProWorkWhenPrecisionBringIsUnavailable"
+      ]
+    },
+    "run": {
+      "id": 48313947089,
+      "jobs": [
+        {
+          "id": 148338194712,
+          "name": "inputs",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 148342935987,
+          "name": "exact-repair-precheck (35)",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 148342936062,
+          "name": "exact-repair-precheck (29)",
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 16291720317,
+          "name": "pilot-signed-inputs-and-shard-plan",
+          "size_in_bytes": 210846433,
+          "digest": "sha256:b38cddd914edafee90093a0915bbd4bd84e58d7b2ba6e2959a523a66a6a1cb95",
+          "expires_at": "2027-03-09T13:35:16Z",
+          "expired": false,
+          "byte_verification": "NOT YET DONE"
+        }
+      ]
+    },
+    "comments": {
+      "reservation": 7551781778,
+      "active": 7551875653,
+      "candidate": 7552455882,
+      "shared_selection": 7552469374,
+      "shared_combination": 7552587393,
+      "review": 7552718810,
+      "dispatch": 7552778105
+    },
+    "raw_validation_spec": {
+      "group": "freehand-v140",
+      "folder": "freehand-run48313947089",
+      "app": "5e8fc2b7cd91a71a31409b65aaa8bafc81d21979",
+      "tree": "8f4acdecaf23037dd590db03979f3aa9ab2a5648",
+      "check": "9d0d511f888c87f4f3bb7a43e1e1fd1a25dcddda",
+      "names": [
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedProjectedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedProjectedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedProjectedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedProjectedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandWithIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedFreehandWithOpacityOnceAndIndependentChildren",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandAndKeepsItsProjectedMask",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedRectangleFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedEllipseFeatherWithIndependentAlpha",
+        "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#nestedPrecisionGroupsRetainMaskOpacityAndEditableChildrenThroughBring",
+        "com.greenezone.gzphotoeditor.RegularProGroupTest#refinedEffectSelectionKeepsEditableProWorkWhenPrecisionBringIsUnavailable"
+      ],
+      "success": true
+    }
+  },
+  "other_outstanding": {
+    "codex_run": 48313787539,
+    "codex_application": "29b23a46bfa17a76942912120850b847770bce37",
+    "codex_tree": "8c17cba263db96491e855c50af8078ce43431286",
+    "codex_wrapper": "efd2be41be7ac6a4b7b4b63288085b48ea1c118d",
+    "status": "Codex halt reports signed inputs success and both Android jobs running. Pro did not monitor this run."
+  },
+  "uncommitted_source": false,
+  "active_helpers": 0,
+  "monitoring_timers": 0,
+  "remote_jobs": "Already submitted checks may finish independently; no cancellation, retry or dispatch performed at halt.",
+  "future_intake": {
+    "gif": "Source-confirmed ordinary-video first-frame admission gap; read-only audit saved in NEXT_AUDIT.md. No fix, branch, test seam or dispatch exists.",
+    "p09": {
+      "base": "054db56de4faca5194ede3ba088f880453779c85",
+      "files": [
+        "ProCloneStackSample.kt",
+        "AndroidProContinuousCloneGestureTest.kt",
+        "AndroidProSampledHealGestureTest.kt"
+      ],
+      "finding": "Masked target ancestors are explicitly refused in sampledGroupTree; donor Group masks supported. No edit performed. Existing masked target ancestor invalid assertion at clone fixture line1461 would be explicitly superseded. Existing ownsGraph checks sourceTree equality and fully opaque sampled donor read guard; new combination would require independent mounted mask/capture/history/named/source evidence and check existing codec without a new stored record.",
+      "status": "read-only future slice; no ACTIVE claim or candidate"
+    }
+  },
+  "preserved_halt": {
+    "branch": "gpt/pro-halt-1208",
+    "commit": "ca44e5de7b8b4e7093eea7a3aa07fc899abc30f0",
+    "status": "Untouched"
+  },
+  "ownership": {
+    "pro": "Pro/GIF private paths",
+    "codex": "Regular, Collage, shared paths, canonical docs/CI, integration and merges",
+    "source_workspace": "GitHub connector only; no local source checkout"
+  },
+  "gates": {
+    "apk": "HOLD",
+    "engineering": "Unfinished",
+    "integrated_qualification": "Open",
+    "physical": "B2/F03, providers/RV5, capacity, usability/accessibility and owner acceptance open",
+    "video": "Four explicit workspace locks first",
+    "onboarding": "All five accepted first",
+    "play": "Working app and website first; publication Lance"
+  }
+}
