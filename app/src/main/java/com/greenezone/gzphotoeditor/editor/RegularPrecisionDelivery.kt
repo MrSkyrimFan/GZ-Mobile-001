@@ -36,23 +36,38 @@ internal fun RegularDevelopSource.writeSizedNativeDelivery(
     xmpPacket: ByteArray?,
     checkActive: () -> Unit
 ): ProPixelSize {
-    require(settings.format == ImageExportFormat.PNG || settings.format == ImageExportFormat.TIFF)
-    val output = requireNotNull(settings.nativeDeliverySize()) { "Choose a supported 16-bit output size." }
     val exposure = document.grade.exposure
     require(exposure.isFinite() && exposure in -2f..2f)
-    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, sourceWidth, sourceHeight ->
-        val bounds = ExportSizing.destinationBounds(sourceWidth, sourceHeight, output.width, output.height, settings.placement)
-        val rows = PrecisionDeliveryRows(source, sourceWidth, sourceHeight, output.width, bounds,
-            colorSpace, settings.background, 2.0.pow(exposure.toDouble()), checkActive)
-        if (settings.format == ImageExportFormat.TIFF) {
-            PrecisionTiff16.writeLinearRgb(output.width, output.height, destination, colorSpace,
-                PrecisionWorkingProfiles.bytes(colorSpace), rows.hasAlpha, 0f, checkActive, format, xmpPacket, rows::read)
-        } else {
-            PrecisionPng16.writeLinearRgb(output.width, output.height, destination, rows.hasAlpha,
-                colorSpace, 0f, checkActive, format, xmpPacket, rows::read)
-        }
-        output
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { rows, width, height ->
+        rows.writeSizedNativeDelivery(destination, settings, colorSpace, width, height, format,
+            2.0.pow(exposure.toDouble()), xmpPacket, checkActive)
     }
+}
+
+internal fun RegularLinearRows.writeSizedNativeDelivery(
+    destination: OutputStream,
+    settings: ExportSettings,
+    colorSpace: PrecisionTiff16.ColorSpace,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    sourceFormat: RegularPrecisionFormat,
+    exposureGain: Double,
+    xmpPacket: ByteArray?,
+    checkActive: () -> Unit
+): ProPixelSize {
+    require(settings.format == ImageExportFormat.PNG || settings.format == ImageExportFormat.TIFF)
+    val output = requireNotNull(settings.nativeDeliverySize()) { "Choose a supported 16-bit output size." }
+    val bounds = ExportSizing.destinationBounds(sourceWidth, sourceHeight, output.width, output.height, settings.placement)
+    val rows = PrecisionDeliveryRows(this, sourceWidth, sourceHeight, output.width, bounds,
+        colorSpace, settings.background, exposureGain, checkActive)
+    if (settings.format == ImageExportFormat.TIFF) {
+        PrecisionTiff16.writeLinearRgb(output.width, output.height, destination, colorSpace,
+            PrecisionWorkingProfiles.bytes(colorSpace), rows.hasAlpha, 0f, checkActive, sourceFormat, xmpPacket, rows::read)
+    } else {
+        PrecisionPng16.writeLinearRgb(output.width, output.height, destination, rows.hasAlpha,
+            colorSpace, 0f, checkActive, sourceFormat, xmpPacket, rows::read)
+    }
+    return output
 }
 
 internal fun RegularDevelopSource.writeDevelopedNativeWithXmp(
