@@ -107,6 +107,7 @@ internal object GifSourceMetadata {
                         yield(10)
                         colorTable(local)
                         stream.readFully(chunk, 0, 1)
+                        require(unsigned(0) in 2..8) { "A GIF frame has an invalid compression header." }
                         yield(1)
                         subBlocks(imageData = true)
                         if (inspect) times.add(duration)
