@@ -1,11 +1,14 @@
 package com.greenezone.gzphotoeditor
 
 import android.net.Uri
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -89,7 +92,16 @@ class AndroidCanon500dTest {
             fixture.withEditor(compose) { editor ->
                 val recovered = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
                 assertEquals(saved, recovered)
-                editor.openProject(project, restoredPhoto = true)
+                val mountedCheckStarted = System.nanoTime()
+                try {
+                    editor.openProject(project, restoredPhoto = true)
+                } catch (timedOut: ComposeTimeoutException) {
+                    // Observe a late real canvas only. The original 15-second failure stays dispositive.
+                    val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+                    val late = runCatching { compose.waitUntil(30_000) { canvas.isDisplayed() } }.isSuccess
+                    android.util.Log.i("GzCanonRestore", "after-deadline canvas=$late elapsedMs=${(System.nanoTime() - mountedCheckStarted) / 1_000_000}")
+                    throw timedOut
+                }
                 val reopened = editor.awaitRegular { it.ownerId != recovered.ownerId &&
                     it.uri == source && it.savedRef == saved.savedRef && it.document == saved.document }
                 assertEquals(RegularPrecisionFormat.CANON_500D_CR2, reopened.precisionFormat)

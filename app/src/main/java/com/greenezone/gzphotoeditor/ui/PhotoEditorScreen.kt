@@ -3466,6 +3466,8 @@ fun PhotoEditorScreen(
 
     LaunchedEffect(nativeStore, needsNativeRestore) {
         if (!needsNativeRestore) return@LaunchedEffect
+        val restoreStarted = System.nanoTime()
+        android.util.Log.i("GzCanonRestore", "restore-start elapsedMs=${(System.nanoTime() - restoreStarted) / 1_000_000}")
         var prepared: PreparedRegularPhoto? = null
         var preserveIndependentPro = false
         try {
@@ -3479,6 +3481,7 @@ fun PhotoEditorScreen(
                     return@LaunchedEffect
                 }
             }
+            android.util.Log.i("GzCanonRestore", "catalog-recovered elapsedMs=${(System.nanoTime() - restoreStarted) / 1_000_000}")
             nativeCatalog = catalog
             val route = catalog.route
             val active = catalog.active
@@ -3511,8 +3514,11 @@ fun PhotoEditorScreen(
                     val state = loaded.value.state
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
+                    android.util.Log.i("GzCanonRestore", "state-loaded elapsedMs=${(System.nanoTime() - restoreStarted) / 1_000_000}")
                     prepared = prepareNativePhoto(state, recoveredOwner = true)
+                    android.util.Log.i("GzCanonRestore", "prepared elapsedMs=${(System.nanoTime() - restoreStarted) / 1_000_000}")
                     applyNativeWork(state, prepared, preserveIndependentPro)
+                    android.util.Log.i("GzCanonRestore", "applied elapsedMs=${(System.nanoTime() - restoreStarted) / 1_000_000}")
                     prepared = null
                     nativeActive = loaded.value
                     val nativeRoute = (route ?: state.mode).workspace()

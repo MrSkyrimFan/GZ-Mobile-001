@@ -123,12 +123,18 @@ internal suspend fun preparePrecisionPhoto(
     expected: RegularPrecisionSource.Identity? = null,
     format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
 ): PreparedRegularPhoto {
+    val rawProbe = format == RegularPrecisionFormat.CANON_500D_CR2
+    val decodeStarted = System.nanoTime()
+    if (rawProbe) android.util.Log.i("GzCanonRestore", "decode-start elapsedMs=${(System.nanoTime() - decodeStarted) / 1_000_000}")
     val source = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         val stream = context.contentResolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
         stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
     }
-    return prepareDecodedPrecisionPhoto(context, source, edits)
+    if (rawProbe) android.util.Log.i("GzCanonRestore", "decoded elapsedMs=${(System.nanoTime() - decodeStarted) / 1_000_000}")
+    val prepared = prepareDecodedPrecisionPhoto(context, source, edits)
+    if (rawProbe) android.util.Log.i("GzCanonRestore", "preview-ready elapsedMs=${(System.nanoTime() - decodeStarted) / 1_000_000}")
+    return prepared
 }
 
 internal suspend fun prepareDecodedPrecisionPhoto(
