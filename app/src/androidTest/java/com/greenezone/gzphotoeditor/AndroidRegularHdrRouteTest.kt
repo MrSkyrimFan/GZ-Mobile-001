@@ -1675,8 +1675,13 @@ class AndroidRegularHdrRouteTest {
     private fun openToneDialog(editor: RegularDngEditor) {
         compose.onNodeWithText("Options").assertIsDisplayed().performClick()
         compose.onNodeWithText("Export image…", substring = false).assertIsNotEnabled()
-        compose.onNodeWithTag("workspace-command-export_alternate").performScrollTo()
-            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        val alternate = compose.onNodeWithTag("workspace-command-export_alternate")
+        alternate.performScrollTo()
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(hasTestTag("workspace-command-export_alternate") and isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        alternate.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         editor.waitText("Export tone-mapped SDR")
     }
 
