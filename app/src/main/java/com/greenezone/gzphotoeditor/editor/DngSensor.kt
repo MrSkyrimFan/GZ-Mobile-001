@@ -45,6 +45,7 @@ internal object DngSensor {
     private const val MIN_COLUMN_INTERLEAVE_BACKWARD = 0x01070100
     private const val OPCODE_LIST_1 = 51_008
     private const val OPCODE_LIST_2 = 51_009
+    private const val OPCODE_LIST_3 = 51_022
     private const val DEFAULT_CROP_ORIGIN = 50_719
     private const val DEFAULT_CROP_SIZE = 50_720
     private const val FORWARD_MATRIX_1 = 50_964
@@ -158,7 +159,8 @@ internal object DngSensor {
         private val samples: SensorSamples,
         private val linearization: ShortArray?,
         private val blackDeltas: BlackDeltas?,
-        private val stageTwoOperations: List<DngStageTwoOperation>,
+        private val stageTwoOperations: List<DngLinearOpcode>,
+        private val stageThreeOperations: List<DngLinearOpcode>,
         private val correctedSamples: Map<Int, Int>?
     ) {
         val width: Int get() = metadata.activeArea.width
@@ -212,10 +214,13 @@ internal object DngSensor {
                 val y = startY + column * stepY
                 val native = bayer?.channelAt(x, y)
                 for (channel in 0..2) {
-                    val sample = when {
+                    var sample = when {
                         bayer == null -> linearAt(x, y, channel)
                         channel == native -> linearAt(x, y, plane = 0)
                         else -> interpolate(x, y, channel, bayer)
+                    }
+                    if (stageThreeOperations.isNotEmpty()) {
+                        for (operation in stageThreeOperations) sample = operation.apply(x, y, channel, sample)
                     }
                     row[column * 3 + channel] = (sample * gains[channel]).toFloat()
                 }
@@ -281,19 +286,21 @@ internal object DngSensor {
                     "DNG black-level deltas belong in the raw IFD.")
                 valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_1), "DNG OpcodeList1 belongs in the raw IFD.")
                 valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_2), "DNG OpcodeList2 belongs in the raw IFD.")
+                valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_3), "DNG OpcodeList3 belongs in the raw IFD.")
                 valid(raw === ifd0 || !ifd0.has(SUB_TILE_BLOCK_SIZE), "DNG SubTileBlockSize belongs in the raw IFD.")
                 valid(raw === ifd0 || (
                     ifd0.integer(ROW_INTERLEAVE_FACTOR, shortOrLong, default = 1) == 1L &&
                     ifd0.integer(COLUMN_INTERLEAVE_FACTOR, shortOrLong, default = 1) == 1L
                 ), "DNG interleaved sensor fields belong in the raw IFD.")
                 val geometry = readGeometry(raw, version, backward)
-                if (geometry.samplesPerPixel == 3 && raw !== ifd0) {
-                    valid(!ifd0.has(51_022), "DNG OpcodeList3 belongs in the raw IFD.")
-                }
                 val stageTwoOperations = if (raw.has(OPCODE_LIST_2)) {
                     val data = raw.undefined(OPCODE_LIST_2, DngGainMap.maxListBytes(geometry.samplesPerPixel))
                     DngGainMap.read(data, version, geometry.active.width, geometry.active.height,
                         geometry.samplesPerPixel, checkActive)
+                } else emptyList()
+                val stageThreeOperations = if (raw.has(OPCODE_LIST_3)) {
+                    val data = raw.undefined(OPCODE_LIST_3, DngGainMap.maxListBytes(3))
+                    DngGainMap.readStageThree(data, version, geometry.active.width, geometry.active.height, checkActive)
                 } else emptyList()
                 val linearization = if (raw.has(LINEARIZATION_TABLE)) {
                     raw.unsignedShortTable(LINEARIZATION_TABLE, MAX_LINEARIZATION_ENTRIES, checkActive)
@@ -350,7 +357,7 @@ internal object DngSensor {
                 checkActive()
                 val corrected = repairs?.estimate({ x, y -> samples.read(x, y, 0) }, checkActive)
                 checkActive()
-                return Frame(metadata, samples, linearization, deltas, stageTwoOperations, corrected)
+                return Frame(metadata, samples, linearization, deltas, stageTwoOperations, stageThreeOperations, corrected)
             }
         }
     }
@@ -458,7 +465,7 @@ internal object DngSensor {
         }
         supported(raw.integer(266, SHORT, default = 1) == 1L && raw.integer(317, SHORT, default = 1) == 1L,
             "The DNG sample order is unsupported.")
-        val deferred = intArrayOf(338, 51_022, 51_125)
+        val deferred = intArrayOf(338, 51_125)
         supported(deferred.none(raw::has), "DNG extra samples and these opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
