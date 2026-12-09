@@ -85,6 +85,7 @@ import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
 import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
+import com.greenezone.gzphotoeditor.editor.writeSizedToneMappedSdr
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import kotlinx.coroutines.CancellationException
@@ -251,10 +252,11 @@ internal data class PhotoExportRequest(
         }
         if (sizedPrecision) {
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
-            require(precision != null && precisionFormat.supportsWorkingProfile() && !hdrConversion &&
+            val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null
+            require(precision != null && hasSdrRows && !hdrPqOutput &&
                 !sharpenPngOutput && !sharpenTiffOutput && settings.format == format &&
                 settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
-                "Choose supported dimensions for managed 16-bit PNG or TIFF delivery."
+                "Choose supported dimensions for 16-bit SDR PNG or TIFF delivery."
             }
         }
         if (precision != null) {
@@ -750,12 +752,15 @@ internal class PhotoExportController(
     fun requestHdrSdr(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
         nativeOwnerId: String, whitePoint: RegularHdrWhitePoint, format: RegularPrecisionFormat,
-        colorSpace: PrecisionTiff16.ColorSpace, outputFormat: ImageExportFormat
+        colorSpace: PrecisionTiff16.ColorSpace, outputFormat: ImageExportFormat,
+        sizedSettings: ExportSettings? = null, nativeRights: RegularJpegRights? = null
     ) = requestExport(source, nativeOwnerId) {
         require(outputFormat == ImageExportFormat.PNG || outputFormat == ImageExportFormat.TIFF)
-        PhotoExportRequest(it, precisionExportSettings, document, identity, format,
+        require(sizedSettings == null || sizedSettings.format == outputFormat)
+        PhotoExportRequest(it, sizedSettings ?: precisionExportSettings, document, identity, format,
             tiffColorSpace = colorSpace.takeIf { outputFormat == ImageExportFormat.TIFF },
-            hdrWhitePoint = whitePoint, hdrSdrColorSpace = colorSpace)
+            hdrWhitePoint = whitePoint, hdrSdrColorSpace = colorSpace,
+            sizedPrecision = sizedSettings != null, nativeRights = nativeRights)
     }
 
     fun requestHdrPqPng(
@@ -918,7 +923,7 @@ internal class PhotoExportController(
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
             val hdrSdrP3 = request.hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
-            val recheckHdr = white != null && (hdrSdrP3 || request.tiffColorSpace != null)
+            val recheckHdr = white != null && (hdrSdrP3 || request.tiffColorSpace != null || request.sizedPrecision)
             val assignedOriginal = identity.assignedSourceProfile != null
             val sonyOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW
             val protectedCameraOriginal = when (request.precisionFormat) {
@@ -1047,11 +1052,18 @@ internal class PhotoExportController(
                 val space = request.tiffColorSpace
                 when {
                     request.sizedPrecision -> {
-                        val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
-                            else PrecisionTiff16.ColorSpace.SRGB
                         val packet = request.nativeRights?.let(RegularCatalogXmp::writeJpegRights)
-                        val size = source.writeSizedNativeDelivery(stream, request.settings, target,
-                            request.edits, context.cacheDir, packet) { ensureActive() }
+                        val size = if (white != null) {
+                            (source as RegularHdrLinearSource).writeSizedToneMappedSdr(
+                                stream, request.settings, request.edits, white, context.cacheDir, request.hdrSdrColorSpace,
+                                packet
+                            ) { ensureActive() }
+                        } else {
+                            val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
+                                else PrecisionTiff16.ColorSpace.SRGB
+                            source.writeSizedNativeDelivery(stream, request.settings, target,
+                                request.edits, context.cacheDir, packet) { ensureActive() }
+                        }
                         outputWidth = size.width
                         outputHeight = size.height
                     }

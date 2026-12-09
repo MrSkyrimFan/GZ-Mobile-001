@@ -27,11 +27,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
@@ -50,6 +52,8 @@ private class HdrSdrSelection(
     val warningRange: RegularProofWarningRange = RegularProofWarningRange.BOTH
 )
 
+private class HdrSdrResize(val selection: HdrSdrSelection, val format: HdrSdrFormat)
+
 private fun RegularProofWarningRange.srgbProjectionLabel(): String = when (this) {
     RegularProofWarningRange.BOTH -> label
     RegularProofWarningRange.ABOVE_WHITE -> "Above sRGB white"
@@ -58,8 +62,8 @@ private fun RegularProofWarningRange.srgbProjectionLabel(): String = when (this)
 
 @Composable
 internal fun RegularHdrSdrExportDialog(
-    source: RegularHdrLinearSource, document: EditDocument, onDismiss: () -> Unit,
-    onExport: (RegularHdrWhitePoint, PrecisionTiff16.ColorSpace, ImageExportFormat) -> Unit
+    source: RegularHdrLinearSource, document: EditDocument, customPixelLimit: Long, onDismiss: () -> Unit,
+    onExport: (RegularHdrWhitePoint, PrecisionTiff16.ColorSpace, ImageExportFormat, ExportSettings?, RegularJpegRights?) -> Unit
 ) {
     val context = LocalContext.current
     var choice by remember(source.identity, document) {
@@ -68,6 +72,7 @@ internal fun RegularHdrSdrExportDialog(
     var format by remember(source.identity, document) { mutableStateOf(HdrSdrFormat(ImageExportFormat.PNG)) }
     val selectedFormat = format
     val selected = choice
+    var resize by remember(source.identity, document) { mutableStateOf<HdrSdrResize?>(null) }
     var proof by remember(source.identity, document, selected) { mutableStateOf<ImageBitmap?>(null) }
     var problem by remember(source.identity, document, selected) { mutableStateOf<String?>(null) }
 
@@ -100,8 +105,28 @@ internal fun RegularHdrSdrExportDialog(
         }
     }
 
+    val resizeRequest = resize
+    if (resizeRequest != null) {
+        key(resizeRequest) {
+            val requested = resizeRequest.selection
+            RegularSizedNativeExportDialog(
+                initialColorSpace = requested.profile.space,
+                customPixelLimit = customPixelLimit,
+                onClose = { if (resize === resizeRequest) resize = null },
+                fixedFormat = resizeRequest.format.value,
+                allowProfileChoice = false
+            ) { settings, colorSpace, rights ->
+                if (resize === resizeRequest && requested === choice && resizeRequest.format === format) {
+                    resize = null
+                    onExport(requested.whitePoint, colorSpace, resizeRequest.format.value, settings, rights)
+                }
+            }
+        }
+        return
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (resize == null) onDismiss() },
         title = { Text("Export tone-mapped SDR") },
         text = {
             Column(Modifier.heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
@@ -179,6 +204,12 @@ internal fun RegularHdrSdrExportDialog(
                     }
                 }
                 val ready = proof
+                TextButton(enabled = ready != null, onClick = {
+                    if (resize == null && choice === selected && format === selectedFormat &&
+                        ready != null && proof === ready) {
+                        resize = HdrSdrResize(selected, selectedFormat)
+                    }
+                }, modifier = Modifier.testTag("regular-hdr-sdr-resize")) { Text("Resize output…") }
                 if (ready != null) {
                     val projection = if (selected.profile == RegularWorkingProfile.DISPLAY_P3) " · sRGB projection of Display P3"
                         else ""
@@ -197,14 +228,15 @@ internal fun RegularHdrSdrExportDialog(
             key(selected, selectedFormat) {
                 val rendered = proof
                 TextButton(enabled = rendered != null, onClick = {
-                    if (choice === selected && format === selectedFormat && rendered != null && proof === rendered) {
-                        onExport(selected.whitePoint, selected.profile.space, selectedFormat.value)
+                    if (resize == null && choice === selected && format === selectedFormat &&
+                        rendered != null && proof === rendered) {
+                        onExport(selected.whitePoint, selected.profile.space, selectedFormat.value, null, null)
                     }
                 }, modifier = Modifier.testTag("regular-hdr-sdr-export")) {
                     Text(if (selectedFormat.value == ImageExportFormat.PNG) "Export 16-bit PNG" else "Export 16-bit TIFF")
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = { if (resize == null) onDismiss() }) { Text("Cancel") } }
     )
 }
