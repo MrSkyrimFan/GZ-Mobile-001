@@ -5512,8 +5512,9 @@ fun PhotoEditorScreen(
                     RegularSizedNativeExportDialog(
                         initialColorSpace = outputSpace,
                         customPixelLimit = photoExport.customExportPixelLimit,
-                        onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null }
-                    ) { settings, colorSpace, nativeRights ->
+                        onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null },
+                        allowSharpening = true
+                    ) { settings, colorSpace, nativeRights, sharpenOutput ->
                         if (sizedPrecisionExportToken == token) {
                             sizedPrecisionExportToken = null
                             if (!busy && !exporting && gestureStart == null && pendingDeparture == null &&
@@ -5523,7 +5524,8 @@ fun PhotoEditorScreen(
                                 photoExport.requestSizedPrecision(uri, precision.identity, document,
                                     photoOwnerId, precision.format, settings, colorSpace,
                                     protectCatalogOriginal = protectCurrentCatalogPrecision(),
-                                    layeredPrecisionParent = currentLayeredExportParent(), nativeRights = nativeRights)
+                                    layeredPrecisionParent = currentLayeredExportParent(), nativeRights = nativeRights,
+                                    sharpenOutput = sharpenOutput)
                             }
                         }
                     }

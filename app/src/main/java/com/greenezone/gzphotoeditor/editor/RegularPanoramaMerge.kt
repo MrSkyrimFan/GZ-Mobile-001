@@ -93,8 +93,9 @@ internal object RegularPanoramaMerge {
         val space: Space,
         val featherPixels: Double,
         contributions: List<MeasuredContribution>,
-        internal val seam: PairSeam? = null
+        seams: List<PairSeam> = emptyList()
     ) {
+        internal val seams: List<PairSeam> = Collections.unmodifiableList(seams.toList())
         val contributions: List<MeasuredContribution> = Collections.unmodifiableList(contributions.toList())
     }
 
@@ -114,7 +115,7 @@ internal object RegularPanoramaMerge {
      * only after this method has successfully returned.
      */
     class Plan private constructor(
-        val lineage: Lineage, private val placements: List<Placement>, private val seam: MeasuredSeam?
+        val lineage: Lineage, private val placements: List<Placement>, private val seams: List<MeasuredSeam>
     ) {
         fun compositeRows(
             checkActive: () -> Unit = {},
@@ -143,14 +144,20 @@ internal object RegularPanoramaMerge {
                     var best = 0.0
                     var selected = -1
                     var sources = 0
-                    val laterWeight = seam?.laterWeight(worldX, worldY)
+                    var laterWeight: Double? = null
+                    var laterIndex = -1
+                    for (seam in seams) {
+                        laterWeight = seam.laterWeight(worldX, worldY) ?: continue
+                        laterIndex = seam.laterIndex
+                        break
+                    }
                     for (i in placements.indices) {
                         val sourcePriority = placements[i].sample(worldX, worldY, lineage.featherPixels, rgba, sample, checkActive)
                         if (sourcePriority <= 0.0) continue
                         maxAlpha = maxOf(maxAlpha, sample.alpha)
                         sources++
                         val priority = if (laterWeight == null) sourcePriority
-                            else if (i == seam?.laterIndex) laterWeight else 1.0 - laterWeight
+                            else if (i == laterIndex) laterWeight else 1.0 - laterWeight
                         if (priority <= 0.0) continue
                         sourceHits[i]++
                         val effective = priority * sample.alpha
@@ -188,7 +195,9 @@ internal object RegularPanoramaMerge {
         }
 
         companion object {
-            internal fun prepare(images: List<Image>, featherPixels: Double, pairSeam: PairSeam? = null): Plan {
+            internal fun prepare(
+                images: List<Image>, featherPixels: Double, seams: List<PairSeam> = emptyList()
+            ): Plan {
                 require(images.size in 2..MAX_SOURCES) { "Use two to eight panorama sources." }
                 require(featherPixels in 0.0..4_096.0) { "The panorama feather distance is out of range." }
                 val space = images.first().space
@@ -207,9 +216,10 @@ internal object RegularPanoramaMerge {
                 require(width in 1..MAX_OUTPUT_SIDE && height in 1..MAX_OUTPUT_SIDE &&
                     width.toLong() * height <= MAX_OUTPUT_PIXELS) { "The measured panorama exceeds its output bounds." }
                 val measured = placements.map { MeasuredContribution(it.image.contribution, it.footprint) }
-                val seam = pairSeam?.let { pair -> measureSeam(placements, pair, featherPixels) }
-                return Plan(Lineage(Bounds(left, top, width, height), space, featherPixels, measured, pairSeam),
-                    placements, seam)
+                require(seams.size < images.size && seams.map { it.earlierSha256 to it.laterSha256 }.distinct().size == seams.size)
+                val measuredSeams = seams.map { pair -> measureSeam(placements, pair, featherPixels) }
+                return Plan(Lineage(Bounds(left, top, width, height), space, featherPixels, measured, seams),
+                    placements, measuredSeams)
             }
 
             private fun measureSeam(placements: List<Placement>, pair: PairSeam, feather: Double): MeasuredSeam {
@@ -250,7 +260,10 @@ internal object RegularPanoramaMerge {
     fun plan(images: List<Image>, featherPixels: Double = 32.0): Plan = Plan.prepare(images, featherPixels)
 
     internal fun planPairWithSeam(images: List<Image>, featherPixels: Double, seam: PairSeam): Plan =
-        Plan.prepare(images, featherPixels, seam)
+        planWithSeams(images, featherPixels, listOf(seam))
+
+    internal fun planWithSeams(images: List<Image>, featherPixels: Double, seams: List<PairSeam>): Plan =
+        Plan.prepare(images, featherPixels, seams)
 
     private class Sample {
         var red = 0.0

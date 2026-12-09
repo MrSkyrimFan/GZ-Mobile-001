@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -140,7 +141,8 @@ internal fun RegularSizedNativeExportDialog(
     onClose: () -> Unit,
     fixedFormat: ImageExportFormat? = null,
     allowProfileChoice: Boolean = true,
-    onExport: (ExportSettings, PrecisionTiff16.ColorSpace, RegularJpegRights?) -> Unit
+    allowSharpening: Boolean = false,
+    onExport: (ExportSettings, PrecisionTiff16.ColorSpace, RegularJpegRights?, Boolean) -> Unit
 ) {
     var format by remember(fixedFormat) { mutableStateOf(fixedFormat ?: ImageExportFormat.PNG) }
     var colorSpace by remember(initialColorSpace) { mutableStateOf(initialColorSpace) }
@@ -154,6 +156,7 @@ internal fun RegularSizedNativeExportDialog(
     )) }
     val choosingPreset = remember { mutableStateOf<ImageExportFormat?>(null) }
     val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
+    var sharpen by remember { mutableStateOf(false) }
     var editRights by remember { mutableStateOf(false) }
     var credit by remember { mutableStateOf("") }
     var copyright by remember { mutableStateOf("") }
@@ -166,8 +169,10 @@ internal fun RegularSizedNativeExportDialog(
         format = format, preset = if (custom.value) SocialPreset.ORIGINAL else size.preset,
         placement = size.placement, background = size.background, customSize = customSize
     )
+    val selectedSharpening = allowSharpening && sharpen
     val liveSettings by rememberUpdatedState(settings)
     val liveSpace by rememberUpdatedState(selectedSpace)
+    val liveSharpening by rememberUpdatedState(selectedSharpening)
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -209,6 +214,11 @@ internal fun RegularSizedNativeExportDialog(
                         Text("Enter 1–${PrecisionPng16.MAX_EDGE} pixels per side within this device's export limit.")
                     }
                 }
+                if (allowSharpening) {
+                    FilterChip(selected = sharpen, onClick = { sharpen = !sharpen },
+                        label = { Text("Sharpen output") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-native-size-sharpen"))
+                }
                 if (editRights) {
                     OutlinedTextField(
                         value = credit,
@@ -237,17 +247,18 @@ internal fun RegularSizedNativeExportDialog(
             }
         },
         confirmButton = {
-            key(displayedFields, settings, selectedSpace) {
+            key(displayedFields, settings, selectedSpace, selectedSharpening) {
                 TextButton(
                     enabled = rightsValid && settings != null,
                     onClick = {
                         if (displayedFields != (credit to copyright) || !rightsValid ||
-                            settings == null || liveSettings != settings || liveSpace != selectedSpace) return@TextButton
+                            settings == null || liveSettings != settings || liveSpace != selectedSpace ||
+                            liveSharpening != selectedSharpening) return@TextButton
                         val selectedCredit = normalizedCredit?.takeIf { it.isNotEmpty() }
                         val selectedCopyright = normalizedCopyright?.takeUnless { it.isBlank() }
                         val rights = if (selectedCredit != null || selectedCopyright != null)
                             RegularJpegRights(creditLine = selectedCredit, copyrightNotice = selectedCopyright) else null
-                        onExport(settings, selectedSpace, rights)
+                        onExport(settings, selectedSpace, rights, selectedSharpening)
                     },
                     modifier = Modifier.testTag("regular-native-size-export")
                 ) { Text("Choose destination…") }

@@ -189,7 +189,7 @@ internal data class PhotoExportRequest(
             "Output sharpening requires a verified 16-bit TIFF export."
         }
         require(!sharpenPngOutput || (precision != null && tiffColorSpace == null && !hdrConversion &&
-            PrecisionPng16.supportsStandardDimensions(precision.width, precision.height))) {
+            (sizedPrecision || PrecisionPng16.supportsStandardDimensions(precision.width, precision.height)))) {
             "Output sharpening requires a verified SDR PNG export within the native sharpening size limit."
         }
         require(!displayP3Png || (precision != null && (precisionFormat.supportsWorkingProfile() || sizedDng) &&
@@ -255,8 +255,7 @@ internal data class PhotoExportRequest(
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
             val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedDng
             require(precision != null && hasSdrRows && !hdrPqOutput &&
-                !sharpenPngOutput && !sharpenTiffOutput && settings.format == format &&
-                settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
+                settings.format == format && settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
                 "Choose supported dimensions for 16-bit SDR PNG or TIFF delivery."
             }
         }
@@ -731,10 +730,12 @@ internal class PhotoExportController(
         nativeOwnerId: String, format: RegularPrecisionFormat, settings: ExportSettings,
         colorSpace: PrecisionTiff16.ColorSpace, protectCatalogOriginal: Boolean,
         layeredPrecisionParent: NativeRevisionRef? = null,
-        nativeRights: RegularJpegRights? = null
+        nativeRights: RegularJpegRights? = null,
+        sharpenOutput: Boolean = false
     ) = requestExport(source, nativeOwnerId) {
         val tiff = settings.format == ImageExportFormat.TIFF
         PhotoExportRequest(it, settings, document, identity, format, colorSpace.takeIf { tiff },
+            sharpenTiffOutput = tiff && sharpenOutput, sharpenPngOutput = !tiff && sharpenOutput,
             displayP3Png = !tiff && colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3,
             protectCatalogOriginal = protectCatalogOriginal, sizedPrecision = true,
             layeredPrecisionParent = layeredPrecisionParent, nativeRights = nativeRights)
@@ -1063,7 +1064,8 @@ internal class PhotoExportController(
                             val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
                                 else PrecisionTiff16.ColorSpace.SRGB
                             source.writeSizedNativeDelivery(stream, request.settings, target,
-                                request.edits, context.cacheDir, packet) { ensureActive() }
+                                request.edits, context.cacheDir, packet,
+                                request.sharpenPngOutput || request.sharpenTiffOutput) { ensureActive() }
                         }
                         outputWidth = size.width
                         outputHeight = size.height
