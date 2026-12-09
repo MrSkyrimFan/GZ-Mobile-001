@@ -83,26 +83,35 @@ internal class DngGainMap private constructor(
             val bytes = ByteBuffer.wrap(encoded).order(ByteOrder.BIG_ENDIAN)
             val count = bytes.int
             if (count !in 0..MAX_OPERATIONS) throw DngSensor.Unsupported("The DNG opcode list has too many operations.")
-            val operations = List(count) {
-                checkActive()
-                if (bytes.remaining() < OP_HEADER_BYTES) throw DngSensor.Malformed("Truncated DNG opcode header.")
-                val operation = bytes.int
-                val version = bytes.int
-                val flags = bytes.int
-                val size = bytes.int
-                if (size < 0 || size > bytes.remaining()) throw DngSensor.Malformed("Invalid DNG opcode parameter length.")
-                if (version != DNG_1_3 || flags !in 0..3)
-                    throw DngSensor.Unsupported("The DNG stage-two opcode or version is unsupported.")
-                val payload = bytes.slice().order(ByteOrder.BIG_ENDIAN)
-                payload.limit(size)
-                bytes.position(bytes.position() + size)
-                when (operation) {
-                    GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
-                    MAP_TABLE_OPCODE -> readTable(payload, width, height, imagePlanes, checkActive)
-                    MAP_POLYNOMIAL_OPCODE -> readPolynomial(payload, width, height, imagePlanes)
-                    DELTA_PER_ROW_OPCODE, DELTA_PER_COLUMN_OPCODE, SCALE_PER_ROW_OPCODE, SCALE_PER_COLUMN_OPCODE ->
-                        readAxisCorrection(payload, width, height, imagePlanes, operation, checkActive)
-                    else -> throw DngSensor.Unsupported("The DNG stage-two opcode or version is unsupported.")
+            val operations = buildList(count) {
+                repeat(count) {
+                    checkActive()
+                    if (bytes.remaining() < OP_HEADER_BYTES) throw DngSensor.Malformed("Truncated DNG opcode header.")
+                    val operation = bytes.int
+                    val version = bytes.int
+                    val flags = bytes.int
+                    val size = bytes.int
+                    if (size < 0 || size > bytes.remaining()) {
+                        throw DngSensor.Malformed("Invalid DNG opcode parameter length.")
+                    }
+                    if (flags !in 0..3) throw DngSensor.Unsupported("The DNG Stage 2 opcode has unsupported flags.")
+                    val payload = bytes.slice().order(ByteOrder.BIG_ENDIAN)
+                    payload.limit(size)
+                    bytes.position(bytes.position() + size)
+                    if (operation !in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE) {
+                        if (flags and 1 != 0) return@repeat
+                        throw DngSensor.Unsupported("The DNG Stage 2 opcode or version is unsupported.")
+                    }
+                    if (version != DNG_1_3) {
+                        throw DngSensor.Unsupported("The DNG Stage 2 opcode or version is unsupported.")
+                    }
+                    val correction = when (operation) {
+                        GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
+                        MAP_TABLE_OPCODE -> readTable(payload, width, height, imagePlanes, checkActive)
+                        MAP_POLYNOMIAL_OPCODE -> readPolynomial(payload, width, height, imagePlanes)
+                        else -> readAxisCorrection(payload, width, height, imagePlanes, operation, checkActive)
+                    }
+                    add(correction)
                 }
             }
             if (bytes.hasRemaining()) throw DngSensor.Malformed("Unexpected bytes after the DNG opcode list.")

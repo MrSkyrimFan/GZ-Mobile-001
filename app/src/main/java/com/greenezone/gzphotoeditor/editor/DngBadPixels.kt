@@ -202,22 +202,29 @@ internal class DngBadPixels private constructor(
             }
             // CFAPattern starts at ActiveArea. Stage 1 operations count from the stored image origin.
             val rawPhase = pattern.ordinal xor ((active.top and 1) shl 1) xor (active.left and 1)
-            val selections = List(count) {
-                checkActive()
-                malformedUnless(bytes.remaining() >= 16)
-                val opcode = bytes.int
-                val minimum = bytes.int
-                val flags = bytes.int
-                val length = bytes.int
-                malformedUnless(length in 0..bytes.remaining())
-                if ((opcode != FIX_BAD_PIXELS_LIST && opcode != FIX_BAD_PIXELS_CONSTANT) ||
-                    minimum != REQUIRED_VERSION || version < minimum || flags !in 0..3) {
-                    throw DngSensor.Unsupported("This DNG Stage 1 opcode or its flags are unsupported.")
-                }
-                val operation = bytes.slice().order(ByteOrder.BIG_ENDIAN)
-                operation.limit(length)
-                bytes.position(bytes.position() + length)
-                readSelection(operation, opcode, rawPhase, width, bitsPerSample, active, checkActive).also {
+            val selections = buildList(count) {
+                repeat(count) {
+                    checkActive()
+                    malformedUnless(bytes.remaining() >= 16)
+                    val opcode = bytes.int
+                    val minimum = bytes.int
+                    val flags = bytes.int
+                    val length = bytes.int
+                    malformedUnless(length in 0..bytes.remaining())
+                    if (flags !in 0..3) {
+                        throw DngSensor.Unsupported("This DNG Stage 1 opcode has unsupported flags.")
+                    }
+                    val operation = bytes.slice().order(ByteOrder.BIG_ENDIAN)
+                    operation.limit(length)
+                    bytes.position(bytes.position() + length)
+                    if (opcode != FIX_BAD_PIXELS_LIST && opcode != FIX_BAD_PIXELS_CONSTANT) {
+                        if (flags and 1 != 0) return@repeat
+                        throw DngSensor.Unsupported("This DNG Stage 1 opcode or version is unsupported.")
+                    }
+                    if (minimum != REQUIRED_VERSION || version < minimum) {
+                        throw DngSensor.Unsupported("This DNG Stage 1 opcode or version is unsupported.")
+                    }
+                    add(readSelection(operation, opcode, rawPhase, width, bitsPerSample, active, checkActive))
                     malformedUnless(!operation.hasRemaining())
                 }
             }

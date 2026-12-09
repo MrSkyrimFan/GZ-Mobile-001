@@ -10,7 +10,12 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.icu.text.BreakIterator
 import android.icu.util.ULocale
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import java.text.Bidi
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -169,7 +174,12 @@ object CreativeRaster {
         c.restore()
     }
 
-    private class TextSpacing(private val paint: Paint, val gap: Float) {
+    private class TextSpacing(private val paint: Paint, val gap: Float, content: String) {
+        val shapedLetterSpacing: Float? = if (gap > .0001f &&
+            Bidi.requiresBidi(content.toCharArray(), 0, content.length)) gap / paint.textSize else null
+        private val shapedPaint = shapedLetterSpacing?.let { spacing ->
+            TextPaint(paint).apply { letterSpacing = spacing }
+        }
         private val characters = BreakIterator.getCharacterInstance(ULocale.ROOT)
 
         fun parts(value: String): List<String> {
@@ -186,6 +196,7 @@ object CreativeRaster {
         }
 
         fun width(value: String): Float {
+            shapedPaint?.let { return Layout.getDesiredWidth(value, it) }
             if (gap <= .0001f) return paint.measureText(value)
             val clusters = parts(value)
             return clusters.sumOf { paint.measureText(it).toDouble() }.toFloat() +
@@ -238,6 +249,31 @@ object CreativeRaster {
     ) {
         if (spacing.gap <= .0001f || value.length <= 1) {
             canvas.drawText(value, x, y, paint)
+            return
+        }
+        spacing.shapedLetterSpacing?.let { letterSpacing ->
+            val shaped = TextPaint(paint).apply {
+                textAlign = Paint.Align.LEFT
+                this.letterSpacing = letterSpacing
+            }
+            val measure = ceil(Layout.getDesiredWidth(value, shaped)).toInt().coerceAtLeast(1) + 1
+            val line = StaticLayout.Builder.obtain(value, 0, value.length, shaped, measure)
+                .setIncludePad(false)
+                .build()
+            val left = line.getLineLeft(0)
+            val lineWidth = line.getLineRight(0) - left
+            val anchor = when (paint.textAlign) {
+                Paint.Align.LEFT -> x
+                Paint.Align.RIGHT -> x - lineWidth
+                else -> x - lineWidth / 2f
+            }
+            val saved = canvas.save()
+            try {
+                canvas.translate(anchor - left, y - line.getLineBaseline(0))
+                line.draw(canvas)
+            } finally {
+                canvas.restoreToCount(saved)
+            }
             return
         }
         val width = spacing.width(value)
@@ -307,7 +343,7 @@ object CreativeRaster {
             return
         }
         val rowHeight = size * 1.21f
-        val spacing = TextSpacing(brush, layer.letterSpacing.coerceIn(0f, .3f) * size)
+        val spacing = TextSpacing(brush, layer.letterSpacing.coerceIn(0f, .3f) * size, layer.content)
         val rows = lines(layer.content, spacing, bw * .94f)
         if (rows.isEmpty()) return
         val contentHeight = rows.size * rowHeight

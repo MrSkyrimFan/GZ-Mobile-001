@@ -30,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
 import java.io.ByteArrayOutputStream
+import kotlin.math.ceil
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -147,6 +148,62 @@ class AndroidRegularTextParagraphPixelsTest {
         return left..right
     }
 
+    @Test fun spacedBasicCaptionKeepsBidirectionalShapingAndPhysicalAlignment() {
+        val bitmapWidth = 1024
+        val bitmapHeight = 400
+        val glyphSize = 27f
+        val tracking = .1f
+        val alignmentStep = 96
+        val content = "مرحبا بالعالم   WIDE42"
+        val nativePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            textSize = glyphSize
+            letterSpacing = tracking
+        }
+        val nativeWidth = ceil(Layout.getDesiredWidth(content, nativePaint)).toInt() + 32
+        val nativeLine = StaticLayout.Builder.obtain(content, 0, content.length, nativePaint, nativeWidth)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .build()
+        assertEquals(1, nativeLine.lineCount)
+        val lineWidth = nativeLine.getLineRight(0) - nativeLine.getLineLeft(0)
+        // Keep the three physical alignments at the same fractional pixel origin.
+        val boxWidth = (lineWidth + 2 * alignmentStep) / bitmapWidth
+        val caption = TextOverlay(
+            content = content,
+            x = .5f,
+            width = boxWidth,
+            height = .82f,
+            font = TextFont.SANS,
+            size = glyphSize / bitmapHeight,
+            align = TextAlignment.CENTER,
+            letterSpacing = tracking
+        )
+        val reference = draw(caption.copy(paragraph = TextParagraph(TextDirection.RTL, 1f)), bitmapWidth, bitmapHeight)
+        val center = draw(caption, bitmapWidth, bitmapHeight)
+        val left = draw(caption.copy(align = TextAlignment.LEFT), bitmapWidth, bitmapHeight)
+        val right = draw(caption.copy(align = TextAlignment.RIGHT), bitmapWidth, bitmapHeight)
+        try {
+            val expected = ink(reference)
+            val centered = ink(center)
+            val leftInk = ink(left)
+            val rightInk = ink(right)
+            assertTrue("Expected a readable mixed-script line", expected.size > 300)
+            val shapedOverlap = maskOverlap(expected, centered)
+            assertTrue("Basic spacing must keep the joined, bidirectional line: $shapedOverlap", shapedOverlap > .8)
+            val leftStep = centered.minOf { it.first } - leftInk.minOf { it.first }
+            val rightStep = rightInk.minOf { it.first } - centered.minOf { it.first }
+            assertEquals("Physical left alignment", alignmentStep.toFloat(), leftStep.toFloat(), 1f)
+            assertEquals("Physical right alignment", alignmentStep.toFloat(), rightStep.toFloat(), 1f)
+            val leftOverlap = maskOverlap(centered, leftInk)
+            val rightOverlap = maskOverlap(centered, rightInk)
+            assertTrue("Left alignment must preserve the shaped ink: $leftOverlap", leftOverlap > .8)
+            assertTrue("Right alignment must preserve the shaped ink: $rightOverlap", rightOverlap > .8)
+        } finally {
+            listOf(reference, center, left, right).forEach(Bitmap::recycle)
+        }
+    }
+
     @Test fun paragraphShapesArabicJoinersAndDormantParagraphLeavesArcPixelsExact() {
         val connected = layer(TextDirection.RTL, 1.4f).copy(content = "لا لا")
         val separated = connected.copy(content = "ل\u200Cا ل\u200Cا")
@@ -222,12 +279,32 @@ class AndroidRegularTextParagraphPixelsTest {
         return bands
     }
 
+    private fun ink(bitmap: Bitmap): Set<Pair<Int, Int>> = buildSet {
+        pixels(bitmap).forEachIndexed { index, color ->
+            if (Color.alpha(color) > 128) add(index % bitmap.width to index / bitmap.width)
+        }
+    }
+
+    private fun maskOverlap(first: Set<Pair<Int, Int>>, second: Set<Pair<Int, Int>>): Double {
+        fun originOf(points: Set<Pair<Int, Int>>) =
+            points.minOf { it.first } to points.minOf { it.second }
+        val (firstX, firstY) = originOf(first)
+        val (secondX, secondY) = originOf(second)
+        val centered = second.mapTo(HashSet()) { (x, y) -> x - secondX to y - secondY }
+        val overlapping = (-1..1).maxOf { dx ->
+            (-1..1).maxOf { dy ->
+                first.count { (x, y) -> (x - firstX + dx to y - firstY + dy) in centered }
+            }
+        }
+        return overlapping.toDouble() / (first.size + second.size - overlapping)
+    }
+
     private fun pixels(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also {
         bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     }
 
-    private fun draw(layer: TextOverlay): Bitmap =
-        Bitmap.createBitmap(640, 400, Bitmap.Config.ARGB_8888).apply {
+    private fun draw(layer: TextOverlay, width: Int = 640, height: Int = 400): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             CreativeRaster.drawInto(this, CreativeDocument(text = listOf(layer)))
         }
 
