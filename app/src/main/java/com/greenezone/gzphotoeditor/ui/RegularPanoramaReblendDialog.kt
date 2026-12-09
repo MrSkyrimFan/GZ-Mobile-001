@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private data class PanoramaReblendRequest(
-    val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seamPercent: Int?, val seamPair: Int?
+    val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seams: Map<Int, Int>
 )
 
 @Composable
@@ -58,9 +58,9 @@ internal fun RegularPanoramaReblendDialog(
     val scope = rememberCoroutineScope()
     val previous = source.recipe
     var text by remember(source.identity) { mutableStateOf(previous.feather.toString()) }
-    var manualSeam by remember(source.identity) { mutableStateOf(previous.seamPercent != null) }
-    var seamPosition by remember(source.identity) { mutableIntStateOf(previous.seamPercent ?: 50) }
-    var selectedSeamPair by remember(source.identity) { mutableIntStateOf(previous.seamPair ?: 0) }
+    val originalSeams = remember(source.identity) { previous.seamPositions() }
+    var seams by remember(source.identity) { mutableStateOf(originalSeams) }
+    var selectedSeamPair by remember(source.identity) { mutableIntStateOf(originalSeams.keys.firstOrNull() ?: 0) }
     var selectedShot by remember(source.identity) { mutableStateOf<Int?>(null) }
     var placements by remember(source.identity) { mutableStateOf<Map<Int, RegularPanoramaSource.Position>>(emptyMap()) }
     var preview by remember(source.identity) { mutableStateOf<PanoramaPreparation?>(null) }
@@ -73,13 +73,8 @@ internal fun RegularPanoramaReblendDialog(
     fun request(): PanoramaReblendRequest? {
         val feather = text.toIntOrNull()?.takeIf { it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS }
             ?: return null
-        val seam = seamPosition.takeIf { manualSeam }
-        val pair = selectedSeamPair.takeIf { seam != null && previous.inputs.size > 2 }
-        return PanoramaReblendRequest(feather, changesIn(placements), seam, pair)
-            .takeIf {
-                feather != previous.feather || it.placements.isNotEmpty() || seam != previous.seamPercent ||
-                    pair != previous.seamPair
-            }
+        return PanoramaReblendRequest(feather, changesIn(placements), seams)
+            .takeIf { feather != previous.feather || it.placements.isNotEmpty() || seams != originalSeams }
     }
 
     fun updatePosition(index: Int, position: RegularPanoramaSource.Position): Map<Int, RegularPanoramaSource.Position>? {
@@ -125,7 +120,7 @@ internal fun RegularPanoramaReblendDialog(
             var staged: PanoramaPreparation? = null
             try {
                 staged = preparePanoramaReblend(
-                    context, source, reblend.feather, reblend.placements, reblend.seamPercent, reblend.seamPair
+                    context, source, reblend.feather, reblend.placements, reblend.seams
                 )
                 currentCoroutineContext().ensureActive()
                 if (request() == reblend) {
@@ -152,12 +147,24 @@ internal fun RegularPanoramaReblendDialog(
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Adjust the seam feather or move shots. Opening the revised copy keeps the current panorama in working drafts.")
-                FilterChip(selected = manualSeam, enabled = !working, onClick = {
-                    if (!working) {
+                if (previous.inputs.size > 2) {
+                    for (index in 0 until previous.inputs.lastIndex) {
+                        FilterChip(selected = selectedSeamPair == index, enabled = !working, onClick = {
+                            if (!working && selectedSeamPair != index) {
+                                selectedSeamPair = index
+                            }
+                        }, label = { Text("Shots " + (index + 1) + " and " + (index + 2)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-pair-$index"))
+                    }
+                }
+                val displayedPair = selectedSeamPair
+                val position = seams[displayedPair]
+                FilterChip(selected = position != null, enabled = !working, onClick = {
+                    if (!working && selectedSeamPair == displayedPair && seams[displayedPair] == position) {
                         focus.clearFocus()
                         clearPreview()
                         status = null
-                        manualSeam = !manualSeam
+                        seams = if (position == null) seams + (displayedPair to 50) else seams - displayedPair
                         val currentFeather = text.toIntOrNull()
                         if (currentFeather == null || currentFeather !in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS) {
                             text = previous.feather.toString()
@@ -165,26 +172,15 @@ internal fun RegularPanoramaReblendDialog(
                     }
                 }, label = { Text("Set seam position") },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-seam"))
-                if (manualSeam) {
-                    if (previous.inputs.size > 2) {
-                        for (index in 0 until previous.inputs.lastIndex) {
-                            FilterChip(selected = selectedSeamPair == index, enabled = !working, onClick = {
-                                if (!working && selectedSeamPair != index) {
-                                    clearPreview()
-                                    status = null
-                                    selectedSeamPair = index
-                                }
-                            }, label = { Text("Shots " + (index + 1) + " and " + (index + 2)) },
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-pair-$index"))
-                        }
-                    }
-                    Text("Position in overlap · $seamPosition%")
-                    Slider(value = seamPosition.toFloat(), onValueChange = {
+                if (position != null) {
+                    Text("Position in overlap · $position%")
+                    Slider(value = position.toFloat(), onValueChange = {
                         val next = it.roundToInt()
-                        if (!working && seamPosition != next) {
+                        if (!working && selectedSeamPair == displayedPair && displayedPair in seams &&
+                            seams[displayedPair] != next) {
                             clearPreview()
                             status = null
-                            seamPosition = next
+                            seams = seams + (displayedPair to next)
                         }
                     }, enabled = !working, valueRange = 0f..100f, steps = 99,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
