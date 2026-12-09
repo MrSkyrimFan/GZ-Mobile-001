@@ -2540,6 +2540,7 @@ class AndroidRegularCatalogRouteTest {
                 val originalUri = document("Sync Bayer original.dng", bytes)
                 val output = document("sync-bayer-output.png", byteArrayOf(17, 26, 39))
                 val toneOutput = document("sync-bayer-tone.png", byteArrayOf(3, 7, 11))
+                val developOutput = document("sync-bayer-develop.png", byteArrayOf(5, 8, 13))
                 val importPickers = PickerResults(expectBayerDng = true)
                 lateinit var original: RegularCatalog.Item
                 ActivityScenario.launch(MainActivity::class.java).use { host ->
@@ -2571,7 +2572,7 @@ class AndroidRegularCatalogRouteTest {
                     RegularCatalogAdjustments.Anchor.of(original), UUID.randomUUID())
                 assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE),
                     RegularCatalogAdjustments.sync(snapshot, sourceAnchor, listOf(target),
-                        setOf(RegularCatalogAdjustments.Scope.LIGHT, RegularCatalogAdjustments.Scope.COLOR)))
+                        setOf(RegularCatalogAdjustments.Scope.LIGHT, RegularCatalogAdjustments.Scope.WHITE_BALANCE)))
                 assertEquals(original, fixture.catalog().item(original.id))
 
                 val exportPickers = PickerResults(expectedPhotoExportTitle = "GZEditorPro_16bit.png")
@@ -2583,7 +2584,6 @@ class AndroidRegularCatalogRouteTest {
                     val exposure = CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.LIGHT)
                     compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(exposure)
                     compose.onNodeWithTag(exposure).assertTextContains("Exposure")
-                    compose.onNodeWithTag(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.COLOR)).assertDoesNotExist()
                     compose.onNodeWithTag(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.WHITE_BALANCE)).assertDoesNotExist()
                     panelAction(exposure)
                     val targetRow = CatalogSyncTags.item(original.id)
@@ -2658,6 +2658,62 @@ class AndroidRegularCatalogRouteTest {
                     intArrayOf(30_315, 32_916, 39_221).forEachIndexed { channel, sample ->
                         assertEquals(sample.toDouble(), tonedPixel[channel + 3].toDouble(), 3.0)
                     }
+                    assertArrayEquals(bytes, fixture.read(originalUri))
+
+                    val targetBeforeDevelop = expectedTone.copy(
+                        precisionCurve = RegularPrecisionCurveEdits(midpoint = .6f),
+                        precisionDetail = RegularDetailEdits(sharpen = .4f))
+                    val saturation = RegularPrecisionSaturationEdits(amount = -1f)
+                    val donorBeforeDevelop = donorBeforeTone.copy(
+                        precisionTone = RegularPrecisionToneEdits(),
+                        precisionSaturation = saturation)
+                    fixture.changeCatalog {
+                        it.edit(original.id, toned.version, UUID.randomUUID(), targetBeforeDevelop)
+                    }
+                    fixture.changeCatalog {
+                        it.edit(sourceId, toneDonor.version, UUID.randomUUID(), donorBeforeDevelop)
+                    }
+                    val developTarget = requireNotNull(fixture.catalog().item(original.id))
+                    val developDonor = requireNotNull(fixture.catalog().item(sourceId))
+                    assertEquals(targetBeforeDevelop, developTarget.head.document())
+                    assertEquals(donorBeforeDevelop, developDonor.head.document())
+
+                    openCatalog()
+                    select(sourceId)
+                    panelAction(Tags.SYNC)
+                    for (scope in listOf(RegularCatalogAdjustments.Scope.COLOR,
+                        RegularCatalogAdjustments.Scope.CURVES, RegularCatalogAdjustments.Scope.DETAIL)) {
+                        val row = CatalogSyncTags.scope(scope)
+                        compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(row)
+                        compose.onNodeWithTag(row).assertTextContains(scope.label, substring = true)
+                        panelAction(row)
+                    }
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(targetRow)
+                    panelAction(targetRow)
+                    panelAction(CatalogSyncTags.APPLY)
+                    awaitText("Adjustments synced.")
+                    val developed = requireNotNull(fixture.catalog().item(original.id))
+                    val expectedDevelop = expectedTone.copy(precisionSaturation = saturation)
+                    assertEquals(expectedDevelop, developed.head.document())
+                    assertEquals(developTarget.undo + developTarget.head, developed.undo)
+                    assertEquals(developDonor, fixture.catalog().item(sourceId))
+                    assertEquals(before, fixture.catalog().sourceAsset(original.sourceAssetId))
+                    assertEquals(expectedTone, fixture.native()?.document)
+
+                    select(original.id)
+                    panelAction(Tags.OPEN_EDITS)
+                    val afterDevelop = awaitNative(fixture) { it.uri == originalUri && it.document == expectedDevelop }
+                    assertEquals(before.precisionIdentity(), afterDevelop.precision)
+                    tap("Options")
+                    panelAction("workspace-command-export")
+                    deliver(exportPickers, ActivityResultContracts.StartActivityForResult::class.java, developOutput)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty() && fixture.pendingExport() == null
+                    }
+                    val developedPixel = independentCatalogPng16Rows(fixture.read(developOutput))[1]
+                    // Decode the independent tone witness to linear sRGB, apply luminance, then encode to 16-bit.
+                    for (channel in 3..5) assertEquals(32_902.0, developedPixel[channel].toDouble(), 3.0)
                     assertArrayEquals(bytes, fixture.read(originalUri))
                 }
             }

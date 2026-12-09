@@ -22,7 +22,7 @@ internal object RegularCatalogAdjustments {
     data class Candidate(val item: RegularCatalog.Item, val compatible: Boolean)
 
     fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> = when {
-        source.isRaw -> listOf(Scope.LIGHT, Scope.RAW_TONE)
+        source.isRaw -> listOf(Scope.LIGHT, Scope.RAW_TONE, Scope.COLOR, Scope.CURVES, Scope.DETAIL)
         source.managedProfile != null -> Scope.entries.filterNot { it == Scope.RAW_TONE }
         else -> lookScopes
     }
@@ -93,13 +93,7 @@ internal object RegularCatalogAdjustments {
             }
             val next = when {
                 sourceAsset.managedProfile != null -> projectDevelop(sourceDocument, target, scopes)
-                sourceAsset.isRaw -> target.copy(
-                    grade = if (Scope.LIGHT in scopes) target.grade.copy(exposure = sourceDocument.grade.exposure)
-                        else target.grade,
-                    precisionTone = if (Scope.RAW_TONE in scopes) {
-                        sourceDocument.precisionTone.copy(colorGrade = target.precisionTone.colorGrade)
-                    } else target.precisionTone
-                )
+                sourceAsset.isRaw -> projectRawDevelop(sourceDocument, target, scopes)
                 else -> target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
             }
             when (val result = updated.edit(item.id, item.version, newRevision, next)) {
@@ -109,6 +103,16 @@ internal object RegularCatalogAdjustments {
         }
         checkActive()
         return RegularCatalog.Update.Accepted(updated)
+    }
+
+    private fun projectRawDevelop(source: EditDocument, target: EditDocument, scopes: Set<Scope>): EditDocument {
+        val portable = projectDevelop(source, target, scopes - Scope.LIGHT)
+        return portable.copy(
+            grade = if (Scope.LIGHT in scopes) portable.grade.copy(exposure = source.grade.exposure)
+                else portable.grade,
+            precisionTone = if (Scope.RAW_TONE in scopes) source.precisionTone.copy(colorGrade = portable.precisionTone.colorGrade)
+                else portable.precisionTone
+        )
     }
 
     fun projectDevelop(
