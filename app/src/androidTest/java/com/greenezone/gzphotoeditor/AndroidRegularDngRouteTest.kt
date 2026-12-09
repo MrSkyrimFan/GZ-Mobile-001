@@ -87,7 +87,12 @@ class AndroidRegularDngRouteTest {
                 editor.waitText("Develop look saved.")
                 selectDevelop("Close")
                 editor.saveProject(donorName)
-                assertEquals(authored.document, ProjectStore.loadNamed(fixture.storage, donorName)?.content?.document)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, donorName))
+                assertEquals(authored.document, saved.content.document)
+                editor.awaitRegular {
+                    it.uri == donor && it.savedRef == saved.project && it.document == it.clean &&
+                        it.document == authored.document
+                }
             }
 
             val mixed = runBlocking { RegularDevelopLooks.load(fixture.storage) } as RegularDevelopLooks.Result.Ready
@@ -100,7 +105,11 @@ class AndroidRegularDngRouteTest {
                 mixed.looks.single { it.name == managedName })
 
             fixture.withEditor(compose) { editor ->
-                editor.openDng(recipient)
+                val reopenedDonor = editor.awaitRegular {
+                    it.uri == donor && it.savedRef?.name == donorName && it.document == it.clean
+                }
+                assertEquals(-1f, reopenedDonor.document.grade.exposure)
+                editor.openMountedDng(recipient)
                 editor.exposureValue("+0.00")
                 val opened = editor.awaitRegular { it.uri == recipient && it.precision == recipientIdentity }
                 assertEquals(EditDocument(), opened.document)
