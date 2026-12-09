@@ -816,7 +816,7 @@ class AndroidRegularBatchRunnerTest {
                 ExportSettings(format = format, customSize = ExportPixelSize(6, 8),
                     placement = ExportPlacement.FIT, background = ExportBackground.WHITE)
             }
-            val plan = runner.start(fixture.catalogStore, input.targets, tree, settings).job
+            val plan = runner.startWithSettings(fixture.catalogStore, input.targets, tree, settings).job
             val result = runner.run(plan.jobId) {}.job
             val (bmp, tiff) = result.items.single().outputs
             assertEquals(settings, listOf(bmp.plan.settings, tiff.plan.settings))
