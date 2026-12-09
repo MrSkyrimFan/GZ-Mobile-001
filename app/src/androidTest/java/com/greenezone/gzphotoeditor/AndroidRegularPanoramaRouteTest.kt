@@ -1727,10 +1727,11 @@ class AndroidRegularPanoramaRouteTest {
                 lateinit var baselineRows: ByteArray
                 workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
                     editor.choosePanoramaShots(uris)
+                    val featherTag = "regular-panorama-seam-feather"
                     compose.waitUntil(15_000) {
-                        compose.onAllNodesWithTag("regular-panorama-seam-feather").fetchSemanticsNodes().isNotEmpty()
+                        compose.onAllNodes(hasTestTag(featherTag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
                     }
-                    compose.onNodeWithTag("regular-panorama-seam-feather").performScrollTo().performTextReplacement("0")
+                    compose.onNodeWithTag(featherTag).performScrollTo().assertIsEnabled().performTextReplacement("0")
                     touch("regular-panorama-stitch-submit")
                     val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
                     editor.saveProject(baselineName, scrollToCommand = true)
