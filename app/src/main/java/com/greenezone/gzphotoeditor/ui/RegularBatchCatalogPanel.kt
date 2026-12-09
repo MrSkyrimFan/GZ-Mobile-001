@@ -91,7 +91,10 @@ private enum class BatchFormatChoice(
     PAIRED16_P3_TIFF("16-bit sRGB PNG + Display P3 TIFF", listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF),
         nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3),
     WEBP("WebP", listOf(ImageExportFormat.WEBP)),
-    WEBP_LOSSLESS("Lossless WebP", listOf(ImageExportFormat.WEBP_LOSSLESS))
+    WEBP_LOSSLESS("Lossless WebP", listOf(ImageExportFormat.WEBP_LOSSLESS)),
+    BMP("BMP", listOf(ImageExportFormat.BMP)),
+    TIFF("8-bit TIFF", listOf(ImageExportFormat.TIFF)),
+    PDF("PDF", listOf(ImageExportFormat.PDF))
 }
 
 private class BatchSizeDialog(val format: BatchFormatChoice)
@@ -497,7 +500,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
                 val outputSettings = displayedFormat.formats.map { outputFormat ->
-                    val size = displayedSizes[outputFormat]
+                    val size = displayedSizes[outputFormat]?.withCompatibleBackground(outputFormat, nativePrecision)
                     val defaults = ExportSettings(
                         format = outputFormat,
                         preset = size?.preset ?: SocialPreset.ORIGINAL,
@@ -513,7 +516,7 @@ internal fun RegularBatchCatalogPanel(
                         (!nativePrecision || settings.nativeDeliverySize() != null))
                 }
                 val sizes = if (outputSettings.all { it.preset == SocialPreset.ORIGINAL && it.customSize == null }) {
-                    "Original size"
+                    if (outputSettings.singleOrNull()?.format == ImageExportFormat.PDF) "Original page" else "Original size"
                 } else outputSettings.joinToString(" · ") { settings ->
                     val name = batchDeliveryFormatName(settings.format)
                     val explicit = settings.customSize

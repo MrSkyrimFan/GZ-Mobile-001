@@ -987,6 +987,62 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun catalogSelectsEightBitTiffAndDeliversItsChosenSize() = runBlocking {
+        Fixture().use { fixture ->
+            val input = fixture.catalog(1)
+            val documents = MediaDocuments(fixture)
+            val target = Uri.parse("content://media/tree/batch")
+            val makeRunner: (Context) -> RegularBatchRunner = { RegularBatchRunner(it, documents) }
+            val chosen = ExportPixelSize(17, 13)
+
+            val output = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                val tiff = await("8-bit TIFF")
+                tiff.performScrollTo()
+                tiff.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                tap("Select all shown")
+
+                touchTag("regular-batch-output-sizes")
+                touchTag("regular-batch-size-TIFF")
+                setBatchCustomSize("TIFF", chosen)
+                touchTag("regular-batch-background-TIFF")
+                compose.onNodeWithTag("regular-batch-background-TIFF-TRANSPARENT").assertDoesNotExist()
+                touchTag("regular-batch-background-TIFF-WHITE")
+                tap("Apply sizes")
+                await("TIFF 17 × 13 · 1 selected").assertIsDisplayed()
+                tap("Choose output folder…")
+                deliver(picker, target)
+                await("1 of 1 verified", 60_000).assertIsDisplayed()
+                await("Saved 17 × 13").assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job.items.single().outputs.single()
+            }
+
+            assertEquals(ImageExportFormat.TIFF, output.plan.settings.format)
+            assertEquals(chosen, output.plan.settings.customSize)
+            assertEquals(ExportPlacement.FIT, output.plan.settings.placement)
+            assertEquals(ExportBackground.WHITE, output.plan.settings.background)
+            assertEquals(target.toString(), output.plan.scopeUri)
+            assertFalse(output.plan.nativePrecision)
+            assertEquals(Phase.VERIFIED, output.phase)
+            assertEquals(RegularBatchExport.StagePixelSize(chosen.width, chosen.height), output.stage?.pixelSize)
+            val receipt = requireNotNull(output.publication)
+            val destination = Uri.parse(receipt.destination.uri)
+            assertEquals(requireNotNull(documents.created[output.plan.id]), destination)
+            val bytes = fixture.read(destination)
+            assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), receipt.independentlyRead)
+            val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(0x002a4949, header.getInt(0))
+            val directory = header.getInt(4)
+            assertEquals(chosen.width, header.getInt(directory + 2 + 8))
+            assertEquals(chosen.height, header.getInt(directory + 2 + 12 + 8))
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+            assertArrayEquals(input.sourceBytes.single(), fixture.read(input.uris.single()))
+        }
+    }
+
     @Test fun catalogWebPVariantsPreserveAlphaAndReopenFrozenDelivery() = runBlocking {
         Fixture().use { fixture ->
             val width = 120

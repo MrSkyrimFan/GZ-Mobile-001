@@ -49,8 +49,22 @@ private enum class SizeOption(val tag: String) { PLACEMENT("placement"), BACKGRO
 
 private class SizeOptionMenu(val format: ImageExportFormat, val option: SizeOption)
 
+internal fun RegularBatchDeliverySize.withCompatibleBackground(
+    format: ImageExportFormat, nativePrecision: Boolean
+): RegularBatchDeliverySize = if (background == ExportBackground.TRANSPARENT &&
+    !batchDeliveryKeepsTransparency(format, nativePrecision)) copy(background = ExportBackground.WHITE) else this
+
+private fun batchDeliveryKeepsTransparency(format: ImageExportFormat, nativePrecision: Boolean): Boolean =
+    when (format) {
+        ImageExportFormat.JPEG, ImageExportFormat.BMP, ImageExportFormat.PDF -> false
+        ImageExportFormat.TIFF -> nativePrecision
+        else -> true
+    }
+
 internal fun batchDeliveryFormatName(format: ImageExportFormat): String = when (format) {
     ImageExportFormat.JPEG -> "JPEG"
+    ImageExportFormat.BMP -> "BMP"
+    ImageExportFormat.PDF -> "PDF"
     ImageExportFormat.TIFF -> "TIFF"
     ImageExportFormat.WEBP -> "WebP"
     ImageExportFormat.WEBP_LOSSLESS -> "Lossless WebP"
@@ -66,7 +80,11 @@ internal fun RegularBatchDeliverySizesDialog(
     onClose: () -> Unit,
     onApply: (Map<ImageExportFormat, RegularBatchDeliverySize>) -> Unit
 ) {
-    var draft by remember(formats, existing) { mutableStateOf(existing) }
+    var draft by remember(formats, existing, nativePrecision) {
+        mutableStateOf(existing.mapValues { (format, size) ->
+            if (format in formats) size.withCompatibleBackground(format, nativePrecision) else size
+        })
+    }
     val customModes = remember(formats, existing) {
         formats.associateWith { mutableStateOf(existing[it]?.customSize != null) }
     }
@@ -94,7 +112,8 @@ internal fun RegularBatchDeliverySizesDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (format in formats) {
                     val custom = customModes.getValue(format)
-                    DeliverySizeFields(format, draft[format], choosingPreset, choosingOption, custom = custom) { size ->
+                    DeliverySizeFields(format, draft[format], choosingPreset, choosingOption, custom = custom,
+                        keepTransparency = batchDeliveryKeepsTransparency(format, nativePrecision)) { size ->
                         draft = if (size == null) draft - format else draft + (format to size)
                     }
                     if (custom.value) {
@@ -277,6 +296,7 @@ private fun DeliverySizeFields(
     allowOriginal: Boolean = true,
     custom: MutableState<Boolean>? = null,
     customTag: String? = null,
+    keepTransparency: Boolean = true,
     onChange: (RegularBatchDeliverySize?) -> Unit
 ) {
     val label = batchDeliveryFormatName(format)
@@ -322,7 +342,7 @@ private fun DeliverySizeFields(
         ) { onChange(size.copy(placement = it)) }
 
         val backgrounds = ExportBackground.entries.filter {
-            format != ImageExportFormat.JPEG || it != ExportBackground.TRANSPARENT
+            keepTransparency || it != ExportBackground.TRANSPARENT
         }
         BatchSizeChoice(
             format, SizeOption.BACKGROUND, "$label background · ${size.background.label}",
