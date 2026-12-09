@@ -117,7 +117,8 @@ internal fun RegularCatalogOverlay(
     val selectedItem = selectedItemId?.let { snapshot?.catalog?.item(it) }
     val selectedSource = selectedItem?.sourceAssetId?.let { snapshot?.catalog?.sourceAsset(it) }
     val canReadOriginalJpeg = selectedSource != null && selectedSource.precisionFormat == null
-    val canReadOriginalExif = canReadOriginalJpeg || selectedSource?.rawCamera != null
+    val exifKind = selectedSource?.originalExifKind()
+    val canReadOriginalExif = exifKind != null
     val originalMetadataFormat = selectedSource?.precisionFormat
     val canReadOriginalIptc = canReadOriginalJpeg || originalMetadataFormat == RegularPrecisionFormat.TIFF16
     val canReadOriginalXmp = canReadOriginalIptc || originalMetadataFormat == RegularPrecisionFormat.PNG16
@@ -256,8 +257,7 @@ internal fun RegularCatalogOverlay(
                 onReadOriginalXmp = if (canReadOriginalXmp) {
                     { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_XMP) }
                 } else null,
-                originalExifLabel = if (selectedSource?.rawCamera != null) "View original RAW EXIF…"
-                    else "View original JPEG EXIF…",
+                originalExifLabel = "View original ${exifKind ?: "JPEG"} EXIF…",
                 originalXmpLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_XMP.titleFor(originalMetadataFormat)}…",
                 originalIptcLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_IPTC.titleFor(originalMetadataFormat)}…",
                 onReadOriginalExif = if (canReadOriginalExif) {
@@ -324,8 +324,8 @@ internal fun RegularCatalogOverlay(
                 onSortChange = onSortChange
             )
         )
-        if (shownExif != null && selectedSource != null) key(shownExif, selectedSource) {
-            RegularCatalogOriginalExifDialog(selectedSource) {
+        if (shownExif != null && selectedSource != null && exifKind != null) key(shownExif, selectedSource) {
+            RegularCatalogOriginalExifDialog(selectedSource, exifKind) {
                 if (originalExif == shownExif) originalExif = null
             }
         }
@@ -369,18 +369,23 @@ internal fun RegularCatalogOverlay(
 }
 
 
+private fun RegularCatalog.SourceAsset.originalExifKind(): String? = when {
+    isRaw -> "RAW"
+    precisionFormat == RegularPrecisionFormat.TIFF16 -> "TIFF"
+    precisionFormat == null -> "JPEG"
+    else -> null
+}
+
 @Composable
-private fun RegularCatalogOriginalExifDialog(source: RegularCatalog.SourceAsset, onClose: () -> Unit) {
+private fun RegularCatalogOriginalExifDialog(source: RegularCatalog.SourceAsset, kind: String, onClose: () -> Unit) {
     val context = LocalContext.current
     var metadata by remember(source) { mutableStateOf<RegularJpegMetadata.Inspection?>(null) }
     var failed by remember(source) { mutableStateOf(false) }
-    val raw = source.rawCamera != null
-    val kind = if (raw) "RAW" else "JPEG"
     LaunchedEffect(context, source) {
         try {
             val uri = Uri.parse(source.uri)
             val expected = RegularJpegMetadata.Source(source.sha256, source.byteLength)
-            metadata = if (raw) {
+            metadata = if (source.precisionFormat != null) {
                 readVerifiedCatalogBytes(context, uri, CatalogMediaIdentity(expected.sha256, expected.bytes)) {
                     file, _, checkActive -> RegularJpegMetadata.inspectVerifiedExif(file, expected, checkActive)
                 }
