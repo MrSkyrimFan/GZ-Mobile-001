@@ -96,6 +96,14 @@ internal class CanonCr2Sensor private constructor(
         }
     }
 
+    fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
+        require(layout == CanonCr2Layout.EOS_500D)
+        RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
+            y, 0, columns.size, target, 1.0 / asShotNeutral[0], 1.0 / asShotNeutral[2],
+            ::calibratedSample, { it }, checkActive, columns
+        )
+    }
+
     private fun calibratedSample(x: Int, y: Int): Double {
         val black = blackLevels[(y and 1) * 2 + (x and 1)]
         return (rawSample(x, y) - black).toDouble() / (whiteLevel - black)

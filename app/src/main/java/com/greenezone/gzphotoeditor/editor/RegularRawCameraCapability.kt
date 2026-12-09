@@ -208,14 +208,16 @@ internal inline fun RegularRawCameraCapability.writeCameraRow(
 
 internal inline fun RegularRawCameraCapability.writeDemosaicedCameraRow(
     y: Int, left: Int, count: Int, target: FloatArray, redGain: Double, blueGain: Double,
-    sample: (Int, Int) -> Double, normalize: (Double) -> Double, checkActive: () -> Unit
+    sample: (Int, Int) -> Double, normalize: (Double) -> Double, checkActive: () -> Unit,
+    columns: IntArray? = null
 ) {
     require(y in 0 until height && count in 1..width && left in 0..width - count && target.size == count * 3)
+    require(columns == null || columns.size == count)
     val sensorY = y + cropTop
     checkActive()
     for (column in 0 until count) {
         if ((column and 63) == 0) checkActive()
-        val x = column + left + cropLeft
+        val x = (columns?.get(column) ?: (column + left)) + cropLeft
         val center = sample(x, sensorY)
         val across = (sample(x - 1, sensorY) + sample(x + 1, sensorY)) / 2.0
         val along = (sample(x, sensorY - 1) + sample(x, sensorY + 1)) / 2.0
