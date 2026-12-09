@@ -39,20 +39,33 @@ import org.junit.runner.RunWith
 class AndroidCanon500dTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun canon500dDevelopsAndReopensWithVerifiedSizedNativeOutputs() {
+    @Test fun canon500dDevelopsAndReopensWithVerifiedSizedNativeOutputs() =
+        verifyCamera("canon_500d_raw_pixls_911.cr2", 19_156_997,
+            RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.sampleSha256,
+            "canon500d_anchors.json", verifyWrongCamera = true)
+
+    @Test fun rebelT1iDevelopsAndReopensWithVerifiedSizedNativeOutputs() =
+        verifyCamera("canon_t1i_pixls_1222.cr2", 23_440_801,
+            "19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3",
+            "canon_t1i_anchors.json")
+
+    @Test fun kissX3DevelopsAndReopensWithVerifiedSizedNativeOutputs() =
+        verifyCamera("canon_kiss_pixls_1258.cr2", 22_438_430,
+            "bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e",
+            "canon_kiss_anchors.json")
+
+    private fun verifyCamera(
+        rawAsset: String, rawBytes: Int, expectedSha: String, anchorAsset: String,
+        verifyWrongCamera: Boolean = false
+    ) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val assets = instrumentation.context.assets
-        val original = assets.open("raw_samples/canon_500d_raw_pixls_911.cr2").use { it.readBytes() }
-        val wrongCamera = assets.open("raw_samples/canon_350d_raw_pixls_758.cr2").use { it.readBytes() }
-        val variant = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
-        val originalHash = sha256(original)
-        assertEquals(19_156_997, original.size)
-        assertEquals(variant.sampleSha256, originalHash)
-        val identity = RegularPrecisionSource.Identity(originalHash, original.size.toLong(), 4752, 3168)
+        val wrongCamera = "raw_samples/canon_350d_raw_pixls_758.cr2".takeIf { verifyWrongCamera }
+        val identity = RegularPrecisionSource.Identity(expectedSha, rawBytes.toLong(), 4752, 3168)
         val size = ExportPixelSize(528, 352)
         assertTrue(PrecisionPng16.supportsStandardDimensions(size.width, size.height))
-        val points = readCanonCr2Anchors(assets, "raw_samples/canon500d_anchors.json")
+        val points = readCanonCr2Anchors(assets, "raw_samples/$anchorAsset")
         val witness = CanonCr2Rgb16Witness(size.width, size.height)
         val project = "EOS 500D fixture"
         val sentinel = byteArrayOf(16, 52, 73, 96)
@@ -63,8 +76,15 @@ class AndroidCanon500dTest {
         }
 
         RegularDngWorkspace(context).use { fixture ->
-            val source = fixture.cr2("canon-500d", original)
-            val rejected = fixture.cr2("canon-other-model", wrongCamera)
+            val source = assets.open("raw_samples/$rawAsset").use { fixture.cr2("canon-500d", it) }
+            val rejected = wrongCamera?.let { name ->
+                assets.open(name).use { fixture.cr2("canon-other-model", it) }
+            }
+            fun verifyOriginal() {
+                val observed = requireNotNull(context.contentResolver.openInputStream(source)).use(::fingerprint)
+                assertEquals(rawBytes.toLong() to expectedSha, observed)
+            }
+            verifyOriginal()
             val png = fixture.png("canon-500d-rgb16", sentinel)
             val tiff = fixture.tiff("canon-500d-p3", sentinel)
             val journal = PendingExportJournal(fixture.storage.filesDir)
@@ -73,9 +93,11 @@ class AndroidCanon500dTest {
                 editor.openCanon500dCr2(source)
                 val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
                 assertEquals(RegularPrecisionFormat.CANON_500D_CR2, opened.precisionFormat)
-                editor.openCanon500dCr2(rejected)
-                editor.waitText("This Canon EOS 500D CR2 is unsupported or unreadable. Your current work is unchanged.")
-                assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                if (rejected != null) {
+                    editor.openCanon500dCr2(rejected)
+                    editor.waitText("This Canon 500D family CR2 is unsupported or unreadable. Your current work is unchanged.")
+                    assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                }
                 editor.setExposure(.5f, "+0.50")
                 val edited = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == .5f }
                 assertEquals(opened.document, edited.history.undo.last())
@@ -146,11 +168,26 @@ class AndroidCanon500dTest {
                 witness.assertTiff(context.contentResolver, tiff, points)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             }
-            assertEquals(originalHash, sha256(fixture.read(source)))
-            assertEquals(sha256(wrongCamera), sha256(fixture.read(rejected)))
+            verifyOriginal()
+            if (rejected != null) {
+                val expectedWrong = assets.open(requireNotNull(wrongCamera)).use(::fingerprint)
+                val actualWrong = requireNotNull(context.contentResolver.openInputStream(rejected)).use(::fingerprint)
+                assertEquals(expectedWrong, actualWrong)
+            }
         }
     }
 
-    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
-        .joinToString("") { "%02x".format(it.toInt() and 255) }
+    private fun fingerprint(input: java.io.InputStream): Pair<Long, String> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var bytes = 0L
+        while (true) {
+            val size = input.read(buffer)
+            if (size < 0) break
+            check(size > 0) { "Fixture provider stream made no progress." }
+            bytes += size
+            digest.update(buffer, 0, size)
+        }
+        return bytes to digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
 }

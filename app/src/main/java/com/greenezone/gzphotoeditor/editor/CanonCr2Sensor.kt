@@ -41,6 +41,9 @@ internal enum class CanonCr2Layout(
     EOS_500D("Canon EOS 500D", 24 * 1024 * 1024, 4832, 3204, 72, 31, 4752, 3168,
         14, 2, 1616, 1600, 1251, 0x3f, components = 4);
 
+    fun acceptsModel(value: String?): Boolean = value == model ||
+        (this == EOS_500D && (value == "Canon EOS REBEL T1i" || value == "Canon EOS Kiss X3"))
+
     val exactScan = DngLosslessJpeg.ScanLayout(
         sensorWidth / components, sensorHeight, components = components, precision = bitsPerSample,
         predictor = 1, pointTransform = 0
@@ -96,12 +99,36 @@ internal class CanonCr2Sensor private constructor(
         }
     }
 
+    private val previewSamples by lazy { PreviewSamples(layout, blackLevels, whiteLevel, samples) }
+
     fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
         require(layout == CanonCr2Layout.EOS_500D)
         RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
             y, 0, columns.size, target, 1.0 / asShotNeutral[0], 1.0 / asShotNeutral[2],
-            ::calibratedSample, { it }, checkActive, columns
+            previewSamples::at, { it }, checkActive, columns
         )
+    }
+
+    private class PreviewSamples(
+        layout: CanonCr2Layout, blackLevels: List<Int>, whiteLevel: Int, private val samples: ShortArray
+    ) {
+        // The lossless scan is slice-major. Precompute each column's slice offset and row stride.
+        private val offsets = IntArray(layout.sensorWidth) { x ->
+            val sliceStart = minOf(x / layout.sliceWidth, layout.fullSlices) * layout.sliceWidth
+            sliceStart * layout.sensorHeight + x - sliceStart
+        }
+        private val strides = IntArray(layout.sensorWidth) { x ->
+            if (x < layout.fullSlices * layout.sliceWidth) layout.sliceWidth else layout.lastSliceWidth
+        }
+        private val normalized = Array(4) { site ->
+            val black = blackLevels[site]
+            DoubleArray(1 shl layout.bitsPerSample) { code -> (code - black).toDouble() / (whiteLevel - black) }
+        }
+
+        fun at(x: Int, y: Int): Double {
+            val code = samples[offsets[x] + y * strides[x]].toInt() and 0xffff
+            return normalized[(y and 1) * 2 + (x and 1)][code]
+        }
     }
 
     private fun calibratedSample(x: Int, y: Int): Double {
@@ -152,7 +179,7 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Unsupported("Choose a little-endian Canon CR2 v2 original.")
             val rawOffset = tiff.offset(tiff.u32(12), 2, length)
             val root = tiff.directory(tiff.u32(4), rawOffset)
-            if (tiff.text(root, 271, rawOffset) != "Canon" || tiff.text(root, 272, rawOffset) != layout.model)
+            if (tiff.text(root, 271, rawOffset) != "Canon" || !layout.acceptsModel(tiff.text(root, 272, rawOffset)))
                 throw CanonCr2Unsupported("This CR2 model does not match the selected camera.")
             if (root.containsKey(274) && tiff.scalar(root, 274, 3) != 1L)
                 throw CanonCr2Unsupported("The CR2 orientation is outside the registered sensor scope.")
