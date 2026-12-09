@@ -158,12 +158,19 @@ internal object RegularJpegMetadata {
         }
     }
 
-    /** Encode and verify the rendered file locally before any destination can be truncated. */
     fun writeStaged(
         directory: File, bitmap: Bitmap, settings: ExportSettings, selection: Selection,
         openDestination: () -> OutputStream?, checkActive: () -> Unit = {}
+    ) = writeStaged(directory, bitmap, settings, selection, openDestination, null, checkActive)
+
+    /** Encode and verify the rendered file locally before any destination can be truncated. */
+    fun writeStaged(
+        directory: File, bitmap: Bitmap, settings: ExportSettings, selection: Selection?,
+        openDestination: () -> OutputStream?, catalogText: RegularCatalogXmp.TitleCaption?,
+        checkActive: () -> Unit = {}
     ) {
-        require(settings.format == ImageExportFormat.JPEG)
+        require(settings.format == ImageExportFormat.JPEG && (selection != null || catalogText != null))
+        val selectedExif = selection?.values.orEmpty()
         val file = File.createTempFile("regular-metadata-output-", ".jpg", directory)
         var augmented: File? = null
         try {
@@ -171,15 +178,15 @@ internal object RegularJpegMetadata {
             val complete = file.outputStream().buffered().use { ImageExportWriter.write(bitmap, settings, it) }
             if (!complete) throw IOException("JPEG encoder returned no complete image.")
             checkActive()
-            if (selection.values.isNotEmpty()) {
+            if (selectedExif.isNotEmpty()) {
                 val exif = ExifInterface(file.path)
                 exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-                for ((field, value) in selection.values) exif.setAttribute(field.tag, value)
+                for ((field, value) in selectedExif) exif.setAttribute(field.tag, value)
                 exif.saveAttributes()
             }
-            val selectedRights = selection.rights
-            val staged = if (selectedRights == null) file else {
-                val packet = RegularCatalogXmp.writeJpegRights(selectedRights)
+            val selectedRights = selection?.rights
+            val staged = if (selectedRights == null && catalogText == null) file else {
+                val packet = RegularCatalogXmp.writeJpegExportMetadata(selectedRights, catalogText)
                 val result = File.createTempFile("regular-xmp-output-", ".jpg", directory)
                 augmented = result
                 file.inputStream().buffered().use { input ->
@@ -190,17 +197,23 @@ internal object RegularJpegMetadata {
                 val readback = result.inputStream().buffered().use { RegularJpegXmp.read(it, checkActive) }
                 if (readback == null || !readback.contentEquals(packet) ||
                     RegularCatalogXmp.readJpegRights(readback.inputStream(),
-                        includeCopyright = selectedRights.copyrightNotice != null, checkActive = checkActive) != selectedRights) {
-                    throw IOException("The staged JPEG credit and rights could not be verified.")
+                        includeCopyright = selectedRights?.copyrightNotice != null, checkActive = checkActive) != selectedRights) {
+                    throw IOException("The staged JPEG XMP could not be verified.")
+                }
+                if (catalogText != null) {
+                    val text = RegularCatalogXmp.read(readback.inputStream(), checkActive)
+                    if (text.name != catalogText.title || text.description.orEmpty() != catalogText.caption) {
+                        throw IOException("The staged JPEG title or caption could not be verified.")
+                    }
                 }
                 result
             }
             val verified = ExifInterface(staged.path)
             val orientation = verified.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
-            val orientationMatches = if (selection.values.isEmpty()) {
+            val orientationMatches = if (selectedExif.isEmpty()) {
                 orientation == ExifInterface.ORIENTATION_UNDEFINED || orientation == ExifInterface.ORIENTATION_NORMAL
             } else orientation == ExifInterface.ORIENTATION_NORMAL
-            if (!orientationMatches || Field.entries.any { verified.getAttribute(it.tag) != selection.values[it] }) {
+            if (!orientationMatches || Field.entries.any { verified.getAttribute(it.tag) != selectedExif[it] }) {
                 throw IOException("The staged JPEG metadata could not be verified.")
             }
             checkActive()

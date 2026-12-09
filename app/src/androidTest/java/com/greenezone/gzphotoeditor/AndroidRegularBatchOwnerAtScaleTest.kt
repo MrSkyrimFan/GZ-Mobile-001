@@ -72,6 +72,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
+import com.greenezone.gzphotoeditor.editor.RegularJpegXmp
 import com.greenezone.gzphotoeditor.ui.LocalRegularBatchRunnerFactory
 import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -984,6 +985,91 @@ class AndroidRegularBatchOwnerAtScaleTest {
             }
             assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
             assertEquals(catalog.identity, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
+    @Test fun jpegBatchKeepsOptedInCatalogTitleAndCaptionAcrossColdRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(1, copyright = "© GZ Studio")
+            val itemId = inputs.targets.single().itemId
+            val title = "Café & river"
+            val caption = "Water <at dusk>\nCafé reunion."
+            val start = snapshot(fixture.catalogStore)
+            val initial = requireNotNull(start.catalog.item(itemId))
+            val prepared = (start.catalog.updateItem(itemId, initial.version,
+                initial.metadata.copy(name = title, description = caption)) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(start.identity, prepared) is RegularCatalogStore.Result.Ok)
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path ->
+                    if (lowSpace.get() && documents.writeCalls >= 1) 0L else path.usableSpace
+                }
+            }
+            val target = Uri.parse("content://media/tree/batch")
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                val titleChoice = compose.onNodeWithTag("regular-batch-embed-jpeg-title")
+                titleChoice.performScrollTo().assertIsNotSelected()
+                touchTag("regular-batch-embed-jpeg-title")
+                titleChoice.assertIsSelected()
+                touchTag("regular-batch-embed-jpeg-copyright")
+                tap("Choose output folder…")
+                deliver(picker, target)
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed().assertIsEnabled()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            val (png, jpeg) = paused.items.single().outputs
+            assertEquals(Phase.VERIFIED, png.phase)
+            assertEquals(Phase.FAILED, jpeg.phase)
+            assertEquals(Failure.LOW_STORAGE, jpeg.failure)
+            assertNull(jpeg.stage)
+            assertTrue(jpeg.attempts.isEmpty())
+            assertEquals(RegularCatalogXmp.TitleCaption(title, caption), jpeg.plan.jpegTitleCaption)
+            assertEquals("© GZ Studio", jpeg.plan.jpegCopyrightNotice)
+            assertNull(png.plan.jpegTitleCaption)
+            assertEquals(1, documents.createCalls)
+
+            val beforeEdit = snapshot(fixture.catalogStore)
+            val item = requireNotNull(beforeEdit.catalog.item(itemId))
+            val changed = (beforeEdit.catalog.updateItem(itemId, item.version, item.metadata.copy(
+                name = "New title", description = "New caption", copyrightNotice = "© New"
+            )) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(beforeEdit.identity, changed) is RegularCatalogStore.Result.Ok)
+            val completed = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("Retry storage and resume").assertIsDisplayed().assertIsEnabled()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+
+            assertEquals(png, completed.output(png.plan.id))
+            val savedJpeg = requireNotNull(completed.output(jpeg.plan.id))
+            assertEquals(jpeg.plan, savedJpeg.plan)
+            val receipt = requireNotNull(savedJpeg.publication)
+            val bytes = fixture.read(Uri.parse(receipt.destination.uri))
+            val packet = requireNotNull(RegularJpegXmp.read(bytes.inputStream()))
+            val metadata = RegularCatalogXmp.read(packet.inputStream())
+            assertEquals(title, metadata.name)
+            assertEquals(caption, metadata.description)
+            assertEquals("© GZ Studio", metadata.copyrightNotice)
+            assertNull(metadata.creditLine)
+            assertNull(metadata.tags)
+            assertNull(metadata.rating)
+            assertEquals(receipt.independentlyRead, RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()))
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertEquals("New caption", snapshot(fixture.catalogStore).catalog.item(itemId)?.metadata?.description)
+            assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
         }
     }
 
