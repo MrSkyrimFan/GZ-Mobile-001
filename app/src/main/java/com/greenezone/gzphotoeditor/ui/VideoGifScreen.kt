@@ -558,7 +558,10 @@ internal fun VideoGifScreenContent(
                 } catch (_: SecurityException) {
                     // Some providers grant access only for this session.
                 }
-                val fresh = withContext(Dispatchers.IO) { VideoGifSource.document(context, uri) }
+                val fresh = withContext(Dispatchers.IO) {
+                    val loading = coroutineContext
+                    VideoGifSource.document(context, uri) { loading.ensureActive() }
+                }
                 val openedClip = requireNotNull(fresh.video)
                 GifPreviewDiagnostics.record(openingOperation,
                     stage = GifDiagnosticStage.G1_SOURCE_OPEN,
@@ -609,7 +612,7 @@ internal fun VideoGifScreenContent(
                     GifVerifiedVideo.retainReadGrant(context, uri)
                     GifVerifiedVideo.snapshot(context, uri, source.isGif, fingerprint) { loading.ensureActive() }.use {
                         if (!relink) {
-                            val inspected = VideoGifSource.inspect(context, it.uri)
+                            val inspected = VideoGifSource.inspect(context, it.uri) { loading.ensureActive() }
                             // Legacy projects have no owned display pair until framing is explicitly adopted.
                             val displayMatches = !source.hasCorrectedGeometry ||
                                 (inspected.displayWidth == source.displayWidth &&
