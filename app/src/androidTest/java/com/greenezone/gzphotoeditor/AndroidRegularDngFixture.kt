@@ -362,7 +362,8 @@ internal object RegularDngTestBytes {
     fun assertNativePngAtMinusOneEv(
         bytes: ByteArray, expected: IntArray = standardMinusOneEv, tolerance: Int = 0,
         oddRowExpected: IntArray? = null,
-        width: Int = 3, height: Int = 4, oddColumnExpected: IntArray? = null
+        width: Int = 3, height: Int = 4, oddColumnExpected: IntArray? = null,
+        expectedAt: ((Int, Int) -> IntArray)? = null
     ) {
         val compressed = ByteArrayOutputStream()
         val chunkNames = mutableListOf<String>()
@@ -404,7 +405,8 @@ internal object RegularDngTestBytes {
                 val rowExpected = if (row % 2 != 0) oddRowExpected ?: expected else expected
                 assertEquals(0, rows.readUnsignedByte())
                 repeat(width) { column ->
-                    val expectedChannels = if (column % 2 != 0) oddColumnExpected ?: rowExpected else rowExpected
+                    val expectedChannels = expectedAt?.invoke(column, row)
+                        ?: if (column % 2 != 0) oddColumnExpected ?: rowExpected else rowExpected
                     val actual = IntArray(3) { rows.readUnsignedShort() }
                     if (tolerance == 0) assertArrayEquals(expectedChannels, actual)
                     else for (channel in actual.indices) {
