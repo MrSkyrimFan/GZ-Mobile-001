@@ -113,6 +113,9 @@ internal enum class RegularRawCameraCapability(
 
     fun colorAt(x: Int, y: Int): Int = colors[(y and 1) * 2 + (x and 1)].toInt()
 
+    fun matchesCameraTags(make: String?, model: String?): Boolean =
+        make == makeTag && (canonLayout?.acceptsModel(model) ?: (model == modelTag))
+
     fun matchesDimensions(width: Int, height: Int): Boolean = width == this.width && height == this.height
 
     fun acceptsIdentity(source: RegularPrecisionSource.Identity): Boolean {
