@@ -298,6 +298,14 @@ internal fun RegularCatalogOverlay(
                         }
                     }
                 },
+                onPasteAdjustments = { copied, target, scopes ->
+                    val anchor = RegularCatalogAdjustments.Anchor(target.itemId, target.itemVersion,
+                        target.sourceAssetId, target.revisionId)
+                    val destination = RegularCatalogAdjustments.Destination(anchor, UUID.randomUUID())
+                    mutateRegularCatalog("Adjustments pasted.", selectedTarget = target) { current ->
+                        RegularCatalogAdjustments.paste(current, copied, destination, scopes)
+                    }
+                },
                 onSaveStack = { change ->
                     val id = change.target?.id ?: UUID.randomUUID()
                     mutateRegularCatalog("Photo stack saved.") { current ->

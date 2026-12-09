@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,62 +30,94 @@ internal fun RegularFrameDeck(
     enabled: Boolean,
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    onControlTargetChange: (() -> Boolean)?,
+    frameOwnerRevision: Pair<String, Long>?
 ) {
     val frame = document.creative.frame
     fun withFrame(next: RegularFrame?) = document.copy(creative = document.creative.copy(frame = next))
     var control by remember { mutableStateOf(RegularFrameControl.WIDTH) }
+    var controlRevision by remember { mutableIntStateOf(0) }
+    val displayedControl = control
+    val displayedRevision = controlRevision
+    val mounted = remember(frameOwnerRevision) { mutableStateOf(true) }
+    DisposableEffect(mounted) {
+        onDispose { mounted.value = false }
+    }
+    fun ownsControl() = mounted.value && displayedRevision == controlRevision
+
     LazyRow(
         Modifier.fillMaxWidth().height(46.dp).testTag("regular-frame-controls"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         if (frame == null) {
-            item { DockChip("+ Add frame", false, enabled) { onCommit(withFrame(RegularFrame())) } }
+            item {
+                key(frameOwnerRevision) {
+                    DockChip("+ Add frame", false, enabled) {
+                        if (ownsControl()) onCommit(withFrame(RegularFrame()))
+                    }
+                }
+            }
         } else {
             items(RegularFrameControl.entries, key = { it.name }) { item ->
-                DockChip(item.label, control == item, enabled) { control = item }
+                key(frameOwnerRevision) {
+                    DockChip(item.label, displayedControl == item, enabled) {
+                        if (item != displayedControl && ownsControl() && onControlTargetChange?.invoke() != false) {
+                            controlRevision += 1
+                            control = item
+                        }
+                    }
+                }
             }
-            item { DockChip("Remove frame", false, enabled) { onCommit(withFrame(null)) } }
+            item {
+                key(frameOwnerRevision) {
+                    DockChip("Remove frame", false, enabled) {
+                        if (ownsControl()) onCommit(withFrame(null))
+                    }
+                }
+            }
         }
     }
     if (frame == null) return
-    if (control == RegularFrameControl.COLOR) {
+    if (displayedControl == RegularFrameControl.COLOR) {
         LazyRow(
             Modifier.fillMaxWidth().height(46.dp).testTag("regular-frame-colors"),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             items(EditingColors, key = { it.second }) { (name, color) ->
-                DockChip(name, frame.color == color, enabled) {
-                    if (frame.color != color) onCommit(withFrame(frame.copy(color = color)))
+                key(frameOwnerRevision) {
+                    DockChip(name, frame.color == color, enabled) {
+                        if (ownsControl() && frame.color != color) onCommit(withFrame(frame.copy(color = color)))
+                    }
                 }
             }
         }
         return
     }
     val defaults = RegularFrame()
-    val (value, low, high, initial) = when (control) {
+    val (value, low, high, initial) = when (displayedControl) {
         RegularFrameControl.WIDTH -> listOf(frame.width, RegularFrame.MIN_WIDTH, RegularFrame.MAX_WIDTH, defaults.width)
         RegularFrameControl.INSET -> listOf(frame.inset, 0f, RegularFrame.MAX_INSET, defaults.inset)
         RegularFrameControl.CORNERS -> listOf(frame.cornerRadius, 0f, RegularFrame.MAX_CORNER_RADIUS, defaults.cornerRadius)
         RegularFrameControl.OPACITY -> listOf(frame.opacity, 0f, 1f, defaults.opacity)
         RegularFrameControl.COLOR -> error("The frame color uses the palette")
     }
-    fun update(amount: Float): EditDocument = withFrame(when (control) {
+    fun update(amount: Float): EditDocument = withFrame(when (displayedControl) {
         RegularFrameControl.WIDTH -> frame.copy(width = amount)
         RegularFrameControl.INSET -> frame.copy(inset = amount)
         RegularFrameControl.CORNERS -> frame.copy(cornerRadius = amount)
         RegularFrameControl.OPACITY -> frame.copy(opacity = amount)
         RegularFrameControl.COLOR -> error("The frame color uses the palette")
     })
-    key(control) {
+    key(displayedRevision, frameOwnerRevision) {
         SingleAdjustment(
-            title = "Frame ${control.label.lowercase()}", value = value * 100f,
+            title = "Frame ${displayedControl.label.lowercase()}", value = value * 100f,
             low = low * 100f, high = high * 100f, enabled = enabled,
-            onReset = { if (value != initial) onCommit(update(initial)) },
-            onChange = { onSlide(update((it / 100f).coerceIn(low, high))) },
-            onFinished = onFinished, valueSuffix = "%"
+            onReset = { if (ownsControl() && value != initial) onCommit(update(initial)) },
+            onChange = { if (ownsControl()) onSlide(update((it / 100f).coerceIn(low, high))) },
+            onFinished = { if (ownsControl()) onFinished() }, valueSuffix = "%"
         )
     }
 }

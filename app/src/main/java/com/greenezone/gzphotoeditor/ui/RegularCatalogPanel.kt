@@ -77,6 +77,8 @@ internal data class RegularCatalogPanelActions(
     val onDeleteSmartCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
     val onSyncAdjustments: ((RegularCatalogAdjustments.Anchor, List<RegularCatalogAdjustments.Anchor>,
         Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null,
+    val onPasteAdjustments: ((RegularCatalogAdjustments.CopiedAdjustments, RegularCatalogItemTarget,
+        Set<RegularCatalogAdjustments.Scope>) -> Unit)? = null,
     val onBackup: (() -> Unit)? = null,
     val onSidecar: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onSaveStack: ((RegularCatalogStackEdit) -> Unit)? = null,
@@ -133,6 +135,8 @@ internal object RegularCatalogPanelTags {
     const val CREATE_SMART = "regular-catalog-smart-create"
     const val EDIT_SMART = "regular-catalog-smart-edit"
     const val SYNC = "regular-catalog-sync"
+    const val COPY_ADJUSTMENTS = "regular-catalog-copy-adjustments"
+    const val PASTE_ADJUSTMENTS = "regular-catalog-paste-adjustments"
     const val BACKUP = "regular-catalog-backup"
     const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
     const val IPTC_ORIGINAL = "regular-catalog-iptc-original"
@@ -173,20 +177,28 @@ internal fun RegularCatalogPanel(
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var deleteSmart by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var syncDraft by remember { mutableStateOf<CatalogSyncDraft?>(null) }
+    var copiedAdjustments by remember { mutableStateOf<RegularCatalogAdjustments.CopiedAdjustments?>(null) }
+    var pasteDraft by remember { mutableStateOf<CatalogPasteDraft?>(null) }
+    val mounted = remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
     val hasCatalogForeground = {
         !showStacks && filterDialog == null && folderDialog == null && sortDialog == null &&
             smartDraft == null && deleteSmart == null &&
-            syncDraft == null && nameDraft == null && membershipDraft == null &&
+            syncDraft == null && pasteDraft == null && nameDraft == null && membershipDraft == null &&
             manualCollectionDraft == null
     }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     val liveSelectedTarget by rememberUpdatedState(selectedTarget)
+    val liveCatalog by rememberUpdatedState(catalog)
     val liveActionsEnabled by rememberUpdatedState(!busy)
     DisposableEffect(Unit) {
+        mounted.value = true
         onDispose {
+            mounted.value = false
+            pasteDraft = null
+            copiedAdjustments = null
             membershipDraft = null
             nameDraft = null
             manualCollectionDraft = null
@@ -202,6 +214,7 @@ internal fun RegularCatalogPanel(
         if (nameDraft?.target != selectedTarget) nameDraft = null
         if (membershipDraft?.target != selectedTarget) membershipDraft = null
         if (syncDraft?.target != selectedTarget) syncDraft = null
+        if (pasteDraft?.target != selectedTarget) pasteDraft = null
     }
     val startMembership: ((RegularCatalogItemTarget) -> Unit)? =
         if (actions.onAddToCollection != null && actions.onCreateCollection != null) ({ target ->
@@ -213,6 +226,23 @@ internal fun RegularCatalogPanel(
             syncDraft = CatalogSyncDraft(item, catalog)
         }
     }) else null
+    fun ownsAdjustmentAction(target: RegularCatalogItemTarget) =
+        mounted.value && liveActionsEnabled && liveSelectedTarget == target && hasCatalogForeground()
+    val copyAdjustments: ((RegularCatalog.Item) -> Unit)? = if (actions.onPasteAdjustments != null) ({ item: RegularCatalog.Item ->
+        if (ownsAdjustmentAction(item.target())) {
+            copiedAdjustments = RegularCatalogAdjustments.copy(liveCatalog, RegularCatalogAdjustments.Anchor.of(item))
+        }
+    }) else null
+    val pasteAdjustments: ((RegularCatalog.Item) -> Unit)? = copiedAdjustments?.let { copied ->
+        { item: RegularCatalog.Item ->
+            val target = item.target()
+            if (copiedAdjustments === copied && ownsAdjustmentAction(target)) {
+                val anchor = RegularCatalogAdjustments.Anchor.of(item)
+                pasteDraft = CatalogPasteDraft(target, item.metadata.name, copied,
+                    RegularCatalogAdjustments.compatiblePaste(liveCatalog, copied, anchor))
+            }
+        }
+    }
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
     val activeFolder = filters.folderId?.let(catalog::folder)
@@ -270,6 +300,11 @@ internal fun RegularCatalogPanel(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
                         .testTag(RegularCatalogPanelTags.STATUS).semantics { liveRegion = LiveRegionMode.Polite })
             }
+            copiedAdjustments?.let { copied ->
+                Text("Copied adjustments from “${copied.name}”.", style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite })
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).testTag(RegularCatalogPanelTags.LIST),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -303,7 +338,8 @@ internal fun RegularCatalogPanel(
                         items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
                             catalog.item(itemId)?.let { item ->
                                 CatalogItem(item, item.id == selectedItemId, null, null, busy, actions,
-                                    startSync, hasCatalogForeground = hasCatalogForeground) {
+                                    startSync, copyAdjustments, pasteAdjustments,
+                                    hasCatalogForeground = hasCatalogForeground) {
                                     nameDraft = it
                                 }
                             }
@@ -452,7 +488,7 @@ internal fun RegularCatalogPanel(
                     val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
                         ?.sourceItemId?.let(catalog::item)?.metadata?.name
                     CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions,
-                        startSync, startMembership, hasCatalogForeground) {
+                        startSync, copyAdjustments, pasteAdjustments, startMembership, hasCatalogForeground) {
                         nameDraft = it
                     }
                 }
@@ -593,6 +629,20 @@ internal fun RegularCatalogPanel(
             }
         }
     }
+    pasteDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
+        key(draft) {
+            fun ownsDraft() = mounted.value && pasteDraft === draft && copiedAdjustments === draft.copied &&
+                liveSelectedTarget == draft.target && liveActionsEnabled
+            RegularCatalogPasteDialog(draft.copied, draft.targetName, draft.compatible, !busy, onCancel = {
+                if (ownsDraft()) pasteDraft = null
+            }) { scopes ->
+                if (ownsDraft() && draft.compatible && scopes.isNotEmpty()) {
+                    pasteDraft = null
+                    actions.onPasteAdjustments?.invoke(draft.copied, draft.target, scopes)
+                }
+            }
+        }
+    }
     smartDraft?.takeIf { it.target == null || it.target == smartTarget }?.let { draft ->
         fun consumeDraft(): Boolean {
             if (smartDraft !== draft || !liveActionsEnabled ||
@@ -633,6 +683,13 @@ internal fun RegularCatalogPanel(
 private data class CatalogSyncDraft(val source: RegularCatalog.Item, val catalog: RegularCatalog) {
     val target = source.target()
 }
+
+private class CatalogPasteDraft(
+    val target: RegularCatalogItemTarget,
+    val targetName: String,
+    val copied: RegularCatalogAdjustments.CopiedAdjustments,
+    val compatible: Boolean
+)
 
 private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null) {
     val target = initial?.target()
@@ -823,6 +880,8 @@ private fun CatalogItem(
     busy: Boolean,
     actions: RegularCatalogPanelActions,
     startSync: ((RegularCatalog.Item) -> Unit)?,
+    copyAdjustments: ((RegularCatalog.Item) -> Unit)?,
+    pasteAdjustments: ((RegularCatalog.Item) -> Unit)?,
     startMembership: ((RegularCatalogItemTarget) -> Unit)? = null,
     hasCatalogForeground: () -> Boolean,
     onNameRequested: (NameDraft) -> Unit
@@ -863,8 +922,20 @@ private fun CatalogItem(
                     onNameRequested(NameDraft(target, NameAction.COPY, copyName))
                 }, Modifier.weight(1f))
             }
-            startSync?.let { sync ->
-                CatalogAction("Sync adjustments…", RegularCatalogPanelTags.SYNC, !busy, { sync(item) })
+            if (startSync != null || copyAdjustments != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    startSync?.let { sync ->
+                        CatalogAction("Sync adjustments…", RegularCatalogPanelTags.SYNC, !busy,
+                            { sync(item) }, Modifier.weight(1f))
+                    }
+                    copyAdjustments?.let { copy ->
+                        CatalogAction("Copy adjustments", RegularCatalogPanelTags.COPY_ADJUSTMENTS, !busy,
+                            { copy(item) }, Modifier.weight(1f))
+                    }
+                }
+            }
+            pasteAdjustments?.let { paste ->
+                CatalogAction("Paste adjustments…", RegularCatalogPanelTags.PASTE_ADJUSTMENTS, !busy, { paste(item) })
             }
             actions.offerCurrentEditsCopy(target)?.let { offer ->
                 CatalogAction("Copy current edits", RegularCatalogPanelTags.COPY_CURRENT_EDITS, !busy, {
