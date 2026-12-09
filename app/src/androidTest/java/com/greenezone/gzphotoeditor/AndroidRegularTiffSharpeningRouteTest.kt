@@ -63,7 +63,9 @@ import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProPrecisionBridge
 import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorMixerEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
@@ -378,6 +380,20 @@ class AndroidRegularTiffSharpeningRouteTest {
         val width = custom?.width ?: preset.width
         val height = custom?.height ?: preset.height
         val dimensions = "$width × $height"
+        val pngRights = RegularJpegRights(creditLine = "Zoë & team").takeIf { custom != null }
+        val tiffRights = RegularJpegRights(copyrightNotice = "© Formación <2026>").takeIf { custom != null }
+        fun enterRights(rights: RegularJpegRights?) {
+            if (rights == null) return
+            compose.onNodeWithText("Add credit and copyright", substring = false)
+                .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rights.creditLine?.let {
+                compose.onNodeWithTag("regular-native-size-credit").performScrollTo().performTextReplacement(it)
+            }
+            rights.copyrightNotice?.let {
+                compose.onNodeWithTag("regular-native-size-copyright").performScrollTo().performTextReplacement(it)
+            }
+        }
+
         fun clickTag(tag: String) {
             compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         }
@@ -429,6 +445,7 @@ class AndroidRegularTiffSharpeningRouteTest {
 
                 editor.openSizedPrecisionExport()
                 setCustomSize("PNG", checkLimit = true)
+                enterRights(pngRights)
                 clickTag("regular-native-size-export")
                 editor.deliverPngExport(pngDestination) {
                     val pending = read(journal)
@@ -436,12 +453,19 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertFrozenSize(request, pending)
                     assertEquals(ExportPlacement.FIT, request.settings.placement)
                     assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
+                    assertEquals(pngRights, request.nativeRights)
                     assertEquals(master.precision, request.precision)
                     assertEquals(pending.recipe, request.encode())
                     assertArrayEquals(SENTINEL, fixture.read(pngDestination))
                 }
                 editor.waitText("Saved $dimensions · 16-bit PNG", substring = true)
-                val png = PrecisionPng16.read(fixture.read(pngDestination).inputStream())
+                val pngBytes = fixture.read(pngDestination)
+                val pngPacket = PrecisionPng16.readEmbeddedXmp(pngBytes.inputStream())
+                assertEquals(pngRights, pngPacket?.let {
+                    RegularCatalogXmp.readJpegRights(it.inputStream(), includeCopyright = true)
+                })
+                if (pngRights == null) assertNull(pngPacket)
+                val png = PrecisionPng16.read(pngBytes.inputStream())
                 assertEquals(width to height, png.info.width to png.info.height)
                 assertTrue(png.info.hasAlpha)
                 val x = width / 2
@@ -462,6 +486,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 clickTag("regular-batch-background-TIFF")
                 clickTag("regular-batch-background-TIFF-WHITE")
                 setCustomSize("TIFF")
+                enterRights(tiffRights)
                 editor.expectTiffDestination()
                 clickTag("regular-native-size-export")
                 editor.deliverPngExport(alias) {
@@ -470,6 +495,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertFrozenSize(request, pending)
                     assertEquals(ExportPlacement.FILL, request.settings.placement)
                     assertEquals(ExportBackground.WHITE, request.settings.background)
+                    assertEquals(tiffRights, request.nativeRights)
                     assertEquals(PrecisionTiff16.ColorSpace.SRGB, request.tiffColorSpace)
                     assertEquals(master.document, request.edits)
                     assertEquals(master.ownerId, pending.nativeOwnerId)
@@ -489,11 +515,25 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val retry = read(journal)
                     assertNotEquals(refused.id, retry.id)
                     assertEquals(refused.recipe, retry.recipe)
-                    assertEquals(master.precision, requireNotNull(PhotoExportRequest.decode(retry)).precision)
+                    val frozen = requireNotNull(PhotoExportRequest.decode(retry))
+                    assertEquals(master.precision, frozen.precision)
+                    assertEquals(tiffRights, frozen.nativeRights)
                     assertArrayEquals(SENTINEL, fixture.read(tiffDestination))
                 }
                 editor.waitText("Saved $dimensions · 16-bit TIFF · sRGB", substring = true)
-                val tiff = PrecisionTiff16Reader.read(fixture.read(tiffDestination).inputStream())
+                val tiffBytes = fixture.read(tiffDestination)
+                val proof = File(fixture.storage.cacheDir, "native-rights-proof.tif")
+                val tiffPacket = try {
+                    proof.writeBytes(tiffBytes)
+                    PrecisionTiff16Reader.readEmbeddedXmp(proof)
+                } finally {
+                    proof.delete()
+                }
+                assertEquals(tiffRights, tiffPacket?.let {
+                    RegularCatalogXmp.readJpegRights(it.inputStream(), includeCopyright = true)
+                })
+                if (tiffRights == null) assertNull(tiffPacket)
+                val tiff = PrecisionTiff16Reader.read(tiffBytes.inputStream())
                 assertEquals(width to height, tiff.info.width to tiff.info.height)
                 assertFalse(tiff.info.hasAlpha)
                 val x = width / 2
