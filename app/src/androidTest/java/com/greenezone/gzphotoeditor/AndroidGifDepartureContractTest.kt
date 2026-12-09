@@ -434,6 +434,225 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(emptyFrame, bytes(malformed))
     }
 
+    @Test fun invalidGifCompressedFramesKeepDirtyOwnerAndRedo() = isolated { context ->
+        val picker = DelayedPicker()
+        val owner = dirtyCompressionHeaderOwner(context, picker)
+        val saved = requireNotNull(GifStore.loadNamed(context, "GIF header owner"))
+        val fixture = compressionHeaderGif(2)
+        val originalBytes = fixture.bytes.copyOf()
+        val payloads = listOf("3c417005", "7401", "44e802", "4454", "443450", "4434", "44")
+        val providers = mutableListOf<Pair<Uri, ByteArray>>()
+        var ordinal = 0
+        for (frame in 0..1) for ((case, payload) in payloads.withIndex()) {
+            val malformed = replaceCompressionCodes(fixture, frame, payload).bytes
+            if (frame == 1 && case == 0) {
+                // Exact recorded undefined-code witness: second frame byte 0x1c -> 0x3c.
+                assertEquals(listOf(89), malformed.indices.filter { malformed[it] != originalBytes[it] })
+                assertEquals(0x1c, originalBytes[89].toInt() and 255)
+                assertEquals(0x3c, malformed[89].toInt() and 255)
+            }
+            val name = "codes-bad-" + frame + "-" + case + ".gif"
+            assertTrue(name.length <= 28)
+            val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, name, "image/gif") {
+                it.write(malformed)
+            }
+            providers += source to malformed.copyOf()
+            compressionHeaderOption("Open GIF…")
+            rule.onNodeWithText("Discard", substring = false).assertIsDisplayed().performClick()
+            ordinal++
+            rule.waitUntil(15_000) { picker.sourceCodes.size == ordinal }
+            assertEquals(ordinal, picker.sourceCodes.toSet().size)
+            assertCompressionHeaderOwner(owner)
+            rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.last(), source)) }
+            rule.waitForIdle()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Could not open this source. A GIF frame has invalid compressed image data.",
+                    substring = false).fetchSemanticsNodes().isNotEmpty() &&
+                    rule.onAllNodes(hasText("Options", substring = false) and isEnabled())
+                        .fetchSemanticsNodes().size == 1
+            }
+            rule.waitForIdle()
+            assertCompressionHeaderOwner(owner)
+            assertEquals(saved, GifStore.loadNamed(context, "GIF header owner"))
+            assertArrayEquals(malformed, bytes(source))
+            owner.photos.forEachIndexed { index, uri -> assertArrayEquals(owner.originalBytes[index], bytes(uri)) }
+        }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == owner.original }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == owner.edited }
+        val after = compressionHeaderHistory(owner.original, owner.edited)
+        assertCompressionHeaderCheckpoint(owner.emptyCheckpoint, after, owner.emptyCheckpoint.contentRevision + 6)
+        assertCompressionHeaderOwner(owner, owner.checkpoint.contentRevision + 6)
+        assertEquals(saved, GifStore.loadNamed(context, "GIF header owner"))
+        assertEquals(0, departures)
+        assertArrayEquals(originalBytes, fixture.bytes)
+        providers.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        owner.photos.forEachIndexed { index, uri -> assertArrayEquals(owner.originalBytes[index], bytes(uri)) }
+    }
+
+    @Test fun gifCodeWidthBoundariesOpenAndReopenExactFrames() = isolated { context ->
+        val picker = DelayedPicker()
+        val owner = dirtyCompressionHeaderOwner(context, picker)
+        val savedOwner = requireNotNull(GifStore.loadNamed(context, "GIF header owner"))
+        // Independent fixed vectors both decode indices [0,1,2,3]. The first grows
+        // from 3 to 4 bits; the second is legal without an initial Clear.
+        val fixture = replaceCompressionCodes(
+            replaceCompressionCodes(compressionHeaderGif(2), 0, "443405"), 1, "88a600")
+        val originalBytes = fixture.bytes.copyOf()
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "code-widths.gif", "image/gif") {
+            it.write(originalBytes)
+        }
+        val clip = GifVideoClip(source.toString(), 120, width = 2, height = 2,
+            sourceTimesMs = listOf(0L, 30L), isGif = true, loopCount = 2)
+        val expected = GifDocument(video = clip, forever = false, repeatCount = 2)
+        compressionHeaderOption("Open GIF…")
+        rule.onNodeWithText("Discard", substring = false).assertIsDisplayed().performClick()
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
+        assertCompressionHeaderOwner(owner)
+        rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.single(), source)) }
+        rule.waitUntil(15_000) {
+            current == expected && retained.identity?.ownerId != owner.checkpoint.identity?.ownerId &&
+                retained.identity?.entryDocument == expected
+        }
+        compressionHeaderReady("GIF preview, frame 1")
+        assertNull(retained.savedName)
+        assertNull(retained.identity?.project)
+        assertEquals(savedOwner, GifStore.loadNamed(context, "GIF header owner"))
+        assertEquals(expected, GifStore.decode(GifStore.encode(current)))
+        assertCodeWidthFrames(context, requireNotNull(current.video))
+        assertArrayEquals(originalBytes, bytes(source))
+
+        val name = "GIF code widths"
+        assertTrue(name.length <= 28)
+        compressionHeaderOption("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, name)?.content == expected && retained.identity?.project?.name == name
+        }
+        val saved = requireNotNull(GifStore.loadNamed(context, name))
+        assertEquals(name, saved.project.name)
+        val savedId = requireNotNull(retained.identity).ownerId
+        back()
+        rule.waitUntil(15_000) { departures == 1 }
+        val reopenedPicker = DelayedPicker()
+        current = GifDocument()
+        retained = GifWorkspaceSession()
+        rule.activityRule.scenario.recreate()
+        rule.activityRule.scenario.onActivity { activity ->
+            activity.setContent { Workspace(context.filesDir, GifDocument(), reopenedPicker) }
+        }
+        rule.waitForIdle()
+        compressionHeaderOption("Open project…")
+        rule.onNodeWithText(name, substring = false).performScrollTo().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            current == expected && retained.identity?.project == saved.project && retained.identity?.ownerId != savedId
+        }
+        compressionHeaderReady("GIF preview, frame 1")
+        assertEquals(name, retained.savedName)
+        assertCodeWidthFrames(context, requireNotNull(current.video))
+        val videoCheckpoint = rule.runOnIdle { retained }
+        assertEquals(listOf(GifDocument()), videoCheckpoint.history.undo.map { it.document })
+        assertTrue(videoCheckpoint.history.redo.isEmpty())
+
+        // Exercise admission from the mounted source-GIF route as well as Photos.
+        // As in the passing dirty-video fixture, Reverse is an enabled top-level control.
+        rule.onNodeWithText("Reverse", substring = false).assertIsEnabled().performClick()
+        val edited = expected.copy(video = clip.copy(reverse = true))
+        rule.waitUntil(15_000) { current == edited }
+        rule.onNodeWithText("Reverse", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == expected }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+
+        val malformed = replaceCompressionCodes(fixture, 1, "3c417005").bytes
+        val badSource = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "codes-video-bad.gif", "image/gif") {
+            it.write(malformed)
+        }
+        compressionHeaderOption("Open GIF…")
+        rule.onNodeWithText("Discard", substring = false).assertIsDisplayed().performClick()
+        rule.waitUntil(15_000) { reopenedPicker.sourceCodes.size == 1 }
+        assertEquals(edited, current)
+        rule.runOnIdle { assertTrue(reopenedPicker.deliver(reopenedPicker.sourceCodes.single(), badSource)) }
+        rule.waitForIdle()
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("A GIF frame has invalid compressed image data.",
+                substring = false).fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodes(hasText("Options", substring = false) and isEnabled())
+                    .fetchSemanticsNodes().size == 1
+        }
+        rule.runOnIdle {
+            assertEquals(edited, current)
+            assertCompressionHeaderCheckpoint(videoCheckpoint, retained)
+        }
+        // Video edits also keep a private live history. Prove every state through
+        // public Undo/Redo rather than treating the published checkpoint as live.
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == expected }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+        for (document in listOf(edited, expected, GifDocument())) {
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == document }
+        }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+        for (document in listOf(expected, edited, expected)) {
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == document }
+        }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        assertCompressionHeaderCheckpoint(videoCheckpoint, retained)
+        assertEquals(saved, GifStore.loadNamed(context, name))
+        assertEquals(savedOwner, GifStore.loadNamed(context, "GIF header owner"))
+        assertEquals(1, departures)
+        assertArrayEquals(malformed, bytes(badSource))
+        assertArrayEquals(originalBytes, bytes(source))
+        assertArrayEquals(originalBytes, fixture.bytes)
+        owner.photos.forEachIndexed { index, uri -> assertArrayEquals(owner.originalBytes[index], bytes(uri)) }
+    }
+
+    private fun replaceCompressionCodes(
+        fixture: CompressionHeaderGif, frame: Int, encoded: String
+    ): CompressionHeaderGif {
+        val payload = encoded.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        require(payload.size in 1..255)
+        val offset = fixture.codeOffsets[frame]
+        val oldSize = fixture.bytes[offset + 1].toInt() and 255
+        assertEquals(2, fixture.bytes[offset].toInt() and 255)
+        assertEquals(0, fixture.bytes[offset + 2 + oldSize].toInt())
+        val output = ByteArrayOutputStream()
+        output.write(fixture.bytes, 0, offset + 1)
+        output.write(payload.size); output.write(payload)
+        output.write(fixture.bytes, offset + 2 + oldSize, fixture.bytes.size - offset - 2 - oldSize)
+        val delta = payload.size - oldSize
+        return CompressionHeaderGif(output.toByteArray(),
+            fixture.codeOffsets.map { if (it > offset) it + delta else it })
+    }
+
+    private fun assertCodeWidthFrames(context: Context, clip: GifVideoClip) {
+        assertEquals(120L, clip.durationMs)
+        assertEquals(listOf(0L, 30L), clip.sourceTimesMs)
+        assertEquals(listOf(30, 90), GifVideoMath.frameDelaysMs(clip))
+        assertEquals(2, clip.loopCount)
+        val expected = intArrayOf(Color.RED, Color.BLACK, Color.BLACK, Color.BLUE)
+        VideoGifSource.open(context, clip).use { reader ->
+            for (time in listOf(0L, 30L)) {
+                val image = reader.frame(time, 2)
+                try {
+                    assertEquals(2, image.width)
+                    assertEquals(2, image.height)
+                    val pixels = IntArray(4)
+                    image.getPixels(pixels, 0, 2, 0, 0, 2, 2)
+                    assertArrayEquals(expected, pixels)
+                } finally { image.recycle() }
+            }
+        }
+    }
+
     @Test fun invalidGifCompressionHeadersKeepDirtyOwnerAndRedo() = isolated { context ->
         val picker = DelayedPicker()
         val owner = dirtyCompressionHeaderOwner(context, picker)
