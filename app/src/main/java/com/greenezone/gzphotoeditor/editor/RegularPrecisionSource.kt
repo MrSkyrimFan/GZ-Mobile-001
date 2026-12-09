@@ -92,9 +92,13 @@ internal class RegularPrecisionSource private constructor(
     ) {
         init {
             require(sha256.matches(sha256Pattern)) { "A canonical SHA-256 is required." }
-            val limit = if (RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14.matchesDimensions(width, height)) {
-                SonyTaggedArwSensor.MAX_BYTES
-            } else PrecisionPng16.MAX_SOURCE_BYTES
+            val limit = when {
+                RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14.matchesDimensions(width, height) ->
+                    SonyTaggedArwSensor.MAX_BYTES
+                RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.matchesDimensions(width, height) ->
+                    CanonCr2Layout.EOS_500D.sourceLimit
+                else -> PrecisionPng16.MAX_SOURCE_BYTES
+            }
             require(byteLength in 1L..limit.toLong()) {
                 "Precision source length exceeds the supported limit."
             }

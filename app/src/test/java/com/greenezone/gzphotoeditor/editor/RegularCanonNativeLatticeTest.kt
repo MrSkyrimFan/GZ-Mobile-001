@@ -8,6 +8,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RegularCanonNativeLatticeTest {
+    @Test fun sameCanonHardwareAcceptsOnlyItsVerifiedRegionalModelLabels() {
+        val camera = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+        assertTrue(camera.matchesCameraTags("Canon", "Canon EOS 500D"))
+        assertTrue(camera.matchesCameraTags("Canon", "Canon EOS REBEL T1i"))
+        assertTrue(camera.matchesCameraTags("Canon", "Canon EOS Kiss X3"))
+        assertFalse(camera.matchesCameraTags("Canon", "Canon EOS REBEL T2i"))
+        assertFalse(camera.matchesCameraTags("Other", "Canon EOS 500D"))
+        assertFalse(camera.matchesCameraTags("Canon", null))
+    }
+
+    @Test fun canon500dFamilyRetainsItsLargerOriginalsWithoutWideningManagedImages() {
+        val format = RegularPrecisionFormat.CANON_500D_CR2
+        val camera = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+        val examples = listOf(
+            "19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3" to 23_440_801L,
+            "bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e" to 22_438_430L
+        )
+        for ((sha, size) in examples) {
+            val identity = RegularPrecisionSource.Identity(sha, size, camera.width, camera.height)
+            assertTrue(identity.matchesFormat(format))
+            for (other in RegularPrecisionFormat.entries.filter { it != format }) {
+                assertFalse(identity.matchesFormat(other))
+            }
+        }
+        val sha = examples.first().first
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPrecisionSource.Identity(sha, CanonCr2Layout.EOS_500D.sourceLimit.toLong() + 1, camera.width, camera.height)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPrecisionSource.Identity(sha, PrecisionPng16.MAX_SOURCE_BYTES.toLong() + 1, 900, 900)
+        }
+    }
+
     @Test fun canon500dSampledPreviewMatchesTheSameColumnsOfAFullDevelopedRow() {
         val camera = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
         val columns = intArrayOf(0, 9, 1543, 1544, 3159, 3160, camera.width - 1)
