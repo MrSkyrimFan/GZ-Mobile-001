@@ -349,7 +349,11 @@ class AndroidRegularDngRouteTest {
         val redDelta = opcode(11, originalIdentity.width, 0, 1) { -.125f }
         val greenDelta = opcode(11, originalIdentity.width, 1, 1) { -.0625f }
         val blueDelta = opcode(11, originalIdentity.width, 2, 1) { -.03125f }
-        val source = linearRawWithStageTwoOps(scale, redDelta, greenDelta, blueDelta)
+        val optional = ByteBuffer.allocate(19).apply {
+            putInt(99).putInt(0x01030000).putInt(1).putInt(3)
+            put(byteArrayOf(1, 2, 3))
+        }.array()
+        val source = linearRawWithStageTwoOps(scale, redDelta, optional, greenDelta, blueDelta)
         val digest = MessageDigest.getInstance("SHA-256").digest(source)
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         val identity = originalIdentity.copy(sha256 = digest, byteLength = source.size.toLong())
@@ -359,7 +363,7 @@ class AndroidRegularDngRouteTest {
             // Gain maps leave .125. Row scales and column deltas yield .125/.0625 before -1 EV.
             minusOneEv = intArrayOf(18_173, 18_173, 18_173),
             oddRowMinusOneEv = intArrayOf(12_710, 12_710, 12_710),
-            malformedReplacement = linearRawWithStageTwoOps(scale, redDelta, invalid, blueDelta),
+            malformedReplacement = linearRawWithStageTwoOps(scale, redDelta, optional, invalid, blueDelta),
             reexportNamed = true
         )
     }
