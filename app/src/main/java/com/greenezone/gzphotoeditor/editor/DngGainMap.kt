@@ -6,9 +6,13 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-internal fun interface DngLinearOpcode {
+internal sealed interface DngImageOpcode
+
+internal fun interface DngLinearOpcode : DngImageOpcode {
     fun apply(x: Int, y: Int, plane: Int, linear: Double): Double
 }
+
+private data class DngWarpOpcode(val warp: DngWarpRectilinear, val optional: Boolean) : DngImageOpcode
 
 private data class DngOpcodeArea(
     val bounds: DngSensor.ActiveArea, val rowPitch: Int, val columnPitch: Int,
@@ -53,6 +57,7 @@ internal class DngGainMap private constructor(
     }
 
     companion object {
+        private const val WARP_RECTILINEAR_OPCODE = 1
         private const val VIGNETTE_RADIAL_OPCODE = 3
         private const val MAP_TABLE_OPCODE = 7
         private const val MAP_POLYNOMIAL_OPCODE = 8
@@ -80,15 +85,29 @@ internal class DngGainMap private constructor(
             encoded: ByteArray, dngVersion: Int, width: Int, height: Int, imagePlanes: Int,
             checkActive: () -> Unit
         ): List<DngLinearOpcode> = readList(encoded, dngVersion, width, height, imagePlanes, 2, checkActive)
+            .map { it as DngLinearOpcode }
 
         fun readStageThree(
             encoded: ByteArray, dngVersion: Int, width: Int, height: Int, checkActive: () -> Unit
-        ): List<DngLinearOpcode> = readList(encoded, dngVersion, width, height, 3, 3, checkActive)
+        ): DngStageThreePlan {
+            val operations = readList(encoded, dngVersion, width, height, 3, 3, checkActive)
+            val warps = operations.filterIsInstance<DngWarpOpcode>().filterNot { it.warp.identity }
+            val required = warps.filterNot { it.optional }
+            if (required.size > 1) throw DngSensor.Unsupported("Multiple required DNG Stage 3 warps are unsupported.")
+            val selected = required.firstOrNull() ?: warps.firstOrNull()
+            if (selected == null) return DngStageThreePlan(operations.filterIsInstance<DngLinearOpcode>())
+            val position = operations.indexOf(selected)
+            return DngStageThreePlan(
+                operations.take(position).filterIsInstance<DngLinearOpcode>(),
+                selected.warp,
+                operations.drop(position + 1).filterIsInstance<DngLinearOpcode>()
+            )
+        }
 
         private fun readList(
             encoded: ByteArray, dngVersion: Int, width: Int, height: Int, imagePlanes: Int, stage: Int,
             checkActive: () -> Unit
-        ): List<DngLinearOpcode> {
+        ): List<DngImageOpcode> {
             if (dngVersion < DNG_1_3) throw DngSensor.Malformed("OpcodeList$stage requires DNG version 1.3 or later.")
             if (encoded.size !in 4..maxListBytes(imagePlanes)) throw DngSensor.Malformed("Invalid DNG opcode list length.")
             // TIFF's byte order does not apply inside opcode lists.
@@ -111,15 +130,23 @@ internal class DngGainMap private constructor(
                     payload.limit(size)
                     bytes.position(bytes.position() + size)
                     val supported = operation in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE ||
-                        (stage == 3 && operation == VIGNETTE_RADIAL_OPCODE)
+                        (stage == 3 && (operation == VIGNETTE_RADIAL_OPCODE || operation == WARP_RECTILINEAR_OPCODE))
                     if (!supported) {
                         if (flags and 1 != 0) return@repeat
                         throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
+                    val optional = flags and 1 != 0
                     if (version != DNG_1_3) {
+                        if (operation == WARP_RECTILINEAR_OPCODE && optional) return@repeat
                         throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
                     val correction = when (operation) {
+                        WARP_RECTILINEAR_OPCODE -> try {
+                            DngWarpOpcode(DngWarpRectilinear.read(payload, width, height), optional)
+                        } catch (unsupported: DngSensor.Unsupported) {
+                            if (optional) return@repeat
+                            throw unsupported
+                        }
                         VIGNETTE_RADIAL_OPCODE -> readVignette(payload, width, height)
                         GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
                         MAP_TABLE_OPCODE -> readTable(payload, width, height, imagePlanes, checkActive)

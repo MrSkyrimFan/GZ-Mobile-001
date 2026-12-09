@@ -790,6 +790,60 @@ class AndroidRegularDngRouteTest {
             expectedAtMinusOneEv = { column, row -> expected[minOf(row, 3 - row)][column] })
     }
 
+    @Test fun actualDngStageThreeWarpSamplesActiveRgbBeforeTheDefaultCrop() {
+        fun axis(firstPlane: Int, planes: Int, values: FloatArray): ByteArray =
+            ByteBuffer.allocate(36 + values.size * Float.SIZE_BYTES).order(ByteOrder.BIG_ENDIAN).apply {
+                putInt(0).putInt(0).putInt(4).putInt(3)
+                putInt(firstPlane).putInt(planes).putInt(1).putInt(1)
+                putInt(values.size)
+                for (value in values) putFloat(value)
+            }.array()
+
+        val original = RegularDngTestBytes.linearRaw().apply {
+            val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(320, tiff.getInt(90))
+            assertEquals(386, tiff.getInt(246))
+            assertEquals(394, tiff.getInt(258))
+            tiff.putInt(386, 1).putInt(394, 2)
+            for (y in 0..3) for (x in 0..2) {
+                val storedY = y + 1
+                val start = tiff.getInt(320 + 4 * (storedY / 2))
+                val pixel = start + (storedY % 2) * 30 + (x + 1) * 6
+                val level = 100 + 40 * x + 20 * y
+                tiff.putShort(pixel, (1_000 + 40 * level).toShort())
+                tiff.putShort(pixel + 2, (2_000 + 25 * level).toShort())
+                tiff.putShort(pixel + 4, (3_000 + 15 * level).toShort())
+            }
+        }
+
+        fun warped(radial: Double): ByteArray {
+            val warp = ByteBuffer.allocate(68).order(ByteOrder.BIG_ENDIAN).putInt(1)
+                .putDouble(radial).putDouble(.12).putDouble(-.03).putDouble(.02)
+                .putDouble(.04).putDouble(-.06).putDouble(.25).putDouble(.5).array()
+            return dngWithActiveOpcodes(51_022, listOf(
+                11 to axis(1, 1, floatArrayOf(-.005f, .015f, -.01f)),
+                1 to warp,
+                12 to axis(0, 3, floatArrayOf(.95f, .85f, .75f, .65f))
+            ), original)
+        }
+
+        val source = warped(.9)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(digest, source.size.toLong(), 2, 4)
+        // Independent Adobe SDK coordinates and cubic phases, with the green delta before warp
+        // and row scale after. The first output column reads active pixels outside the default crop.
+        val expected = listOf(
+            listOf(intArrayOf(0, 22_032, 11_882), intArrayOf(16_915, 12_674, 15_005)),
+            listOf(intArrayOf(0, 21_605, 12_311), intArrayOf(17_293, 12_090, 14_997)),
+            listOf(intArrayOf(0, 20_771, 12_309), intArrayOf(17_279, 11_331, 14_703)),
+            listOf(intArrayOf(0, 19_723, 12_056), intArrayOf(17_056, 10_659, 14_321))
+        )
+        verifyCalibratedDngRoute(source, identity, malformedReplacement = warped(-1.0),
+            channelTolerance = 1, reexportNamed = true,
+            expectedAtMinusOneEv = { column, row -> expected[row][column] })
+    }
+
     private fun dngWithActiveGain(gain: Float): ByteArray =
         dngWithActiveGain(51_009, listOf(floatArrayOf(gain)))
 
@@ -804,8 +858,9 @@ class AndroidRegularDngRouteTest {
             9 to data.array()
         })
 
-    private fun dngWithActiveOpcodes(tag: Int, operations: List<Pair<Int, ByteArray>>): ByteArray {
-        val original = RegularDngTestBytes.supported()
+    private fun dngWithActiveOpcodes(
+        tag: Int, operations: List<Pair<Int, ByteArray>>, original: ByteArray = RegularDngTestBytes.supported()
+    ): ByteArray {
         val tiff = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
         val originalDirectory = tiff.getInt(4)
         val fields = tiff.getShort(originalDirectory).toInt()
