@@ -4969,6 +4969,10 @@ fun PhotoEditorScreen(
                 fun ownsVisibleProofHost(): Boolean =
                     ownsDevelopInput() && chromeVisible && original != null && !optionsExpanded && switchRequest == null &&
                         !photoExport.dialogVisible && !photoExport.recoveryVisible
+                val rawLookInput = developSource?.format?.let {
+                    it == RegularPrecisionFormat.DNG || RegularRawCameraCapability.forFormat(it) != null
+                } == true
+                val lookProfile = developSource?.inputWorkingProfile() ?: RegularWorkingProfile.SRGB.takeIf { rawLookInput }
                 key(developOwner) {
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
@@ -4976,12 +4980,13 @@ fun PhotoEditorScreen(
                         proofReady = original?.let {
                             previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
                         } == true,
-                        lookAccess = developSource?.inputWorkingProfile()?.let { profile ->
+                        lookAccess = lookProfile?.let { profile ->
                             val ownsLookInput = {
                                 ownsDevelopInput() && gestureStart == null && switchRequest == null
                             }
-                            RegularDevelopLookAccess(profile, document, ownsLookInput) { look, scopes ->
-                                ownsLookInput() && look.matches(profile, document) && commit(look.applyTo(document, scopes))
+                            RegularDevelopLookAccess(profile, document, ownsLookInput, raw = rawLookInput) { look, scopes ->
+                                ownsLookInput() && look.matches(profile, document, rawLookInput) &&
+                                    commit(look.applyTo(document, scopes))
                             }
                         },
                         onProofChange = { if (ownsVisibleProofHost()) outputProof = it },

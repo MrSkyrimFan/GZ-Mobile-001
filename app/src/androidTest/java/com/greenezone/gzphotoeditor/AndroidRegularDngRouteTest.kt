@@ -1,8 +1,8 @@
 package com.greenezone.gzphotoeditor
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.DngColorTransform
@@ -13,8 +13,12 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments.Scope
+import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.ui.RegularDevelopLookTags
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -27,6 +31,113 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularDngRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun rawDevelopLookSurvivesReopenAndAppliesOnlySelectedCompatibleAdjustments() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val donorBytes = RegularDngTestBytes.supported()
+        val recipientBytes = RegularDngTestBytes.linearRaw()
+        val recipientIdentity = RegularDngTestBytes.linearRawIdentity
+        val reduced = EditDocument(grade = Grade(exposure = -1f))
+        val donorName = "Bayer Develop donor"
+        val lookName = "RAW Exposure and Tone"
+        val managedName = "Managed SDR look"
+        RegularDngWorkspace(context).use { fixture ->
+            val donor = fixture.sensor("look-donor", donorBytes)
+            val recipient = fixture.sensor("look-recipient", recipientBytes)
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val output = fixture.png("raw-look-output", sentinel)
+            val managed = runBlocking {
+                RegularDevelopLooks.save(fixture.storage, managedName, RegularWorkingProfile.SRGB,
+                    EditDocument(grade = Grade(exposure = .25f))) { true }
+            }
+            assertTrue(managed is RegularDevelopLooks.Result.Ready)
+
+            fun selectDevelop(label: String) {
+                val control = compose.onNodeWithText(label, substring = false)
+                if (!control.isDisplayed()) control.performScrollTo()
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(hasText(label, substring = false) and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                control.assertIsDisplayed().assertIsEnabled().performClick()
+            }
+
+            fun setDevelop(label: String, value: Float) {
+                selectDevelop(label)
+                compose.onNodeWithContentDescription("Adjust $label", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(donor)
+                editor.setExposure(-1f, "-1.00")
+                setDevelop("Warmth", .25f)
+                setDevelop("Contrast", .5f)
+                val authored = editor.awaitRegular {
+                    it.uri == donor && it.document.precisionWhiteBalance.warmth == .25f &&
+                        it.document.precisionTone.contrast == .5f && it.document.grade.exposure == -1f
+                }
+                selectDevelop("Looks")
+                editor.waitText("Save my look")
+                selectDevelop("Save my look")
+                compose.onNodeWithTag(RegularDevelopLookTags.NAME).performTextInput(lookName)
+                compose.onNodeWithTag(RegularDevelopLookTags.include(Scope.WHITE_BALANCE)).assertDoesNotExist()
+                compose.onNodeWithTag(RegularDevelopLookTags.SAVE).assertIsEnabled().performClick()
+                editor.waitText("Develop look saved.")
+                selectDevelop("Close")
+                editor.saveProject(donorName)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, donorName))
+                assertEquals(authored.document, saved.content.document)
+                editor.awaitRegular {
+                    it.uri == donor && it.savedRef == saved.project && it.document == it.clean &&
+                        it.document == authored.document
+                }
+            }
+
+            val mixed = runBlocking { RegularDevelopLooks.load(fixture.storage) } as RegularDevelopLooks.Result.Ready
+            val raw = mixed.looks.single { it.name == lookName }
+            assertTrue(raw.raw)
+            assertEquals(listOf(Scope.LIGHT, Scope.RAW_TONE, Scope.COLOR, Scope.CURVES), raw.scopes)
+            assertEquals(.5f, raw.applyTo(EditDocument()).precisionTone.contrast)
+            assertTrue(raw.applyTo(EditDocument()).precisionWhiteBalance.isNeutral)
+            assertEquals((managed as RegularDevelopLooks.Result.Ready).looks.single(),
+                mixed.looks.single { it.name == managedName })
+
+            fixture.withEditor(compose) { editor ->
+                val reopenedDonor = editor.awaitRegular {
+                    it.uri == donor && it.savedRef?.name == donorName && it.document == it.clean
+                }
+                assertEquals(-1f, reopenedDonor.document.grade.exposure)
+                editor.openMountedDng(recipient)
+                editor.exposureValue("+0.00")
+                val opened = editor.awaitRegular { it.uri == recipient && it.precision == recipientIdentity }
+                assertEquals(EditDocument(), opened.document)
+                selectDevelop("Looks")
+                editor.waitText("$managedName · Different source type")
+                compose.onNodeWithTag(RegularDevelopLookTags.LIST).performScrollToKey(managedName)
+                compose.onNodeWithTag(RegularDevelopLookTags.look(managedName)).assertIsEnabled().performClick()
+                compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsNotEnabled()
+
+                compose.onNodeWithTag(RegularDevelopLookTags.LIST).performScrollToKey(lookName)
+                compose.onNodeWithTag(RegularDevelopLookTags.look(lookName)).assertIsEnabled().performClick()
+                for (group in listOf(Scope.RAW_TONE, Scope.COLOR, Scope.CURVES)) {
+                    val choice = compose.onNodeWithTag(RegularDevelopLookTags.scope(group))
+                    if (!choice.isDisplayed()) choice.performScrollTo()
+                    choice.assertIsSelected().performClick()
+                }
+                compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsEnabled().performClick()
+                val applied = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == reduced }
+                assertEquals(listOf(opened.document), applied.history.undo)
+                editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(fixture.read(output),
+                    intArrayOf(25_465, 25_465, 25_465))
+                assertArrayEquals(donorBytes, fixture.read(donor))
+                assertArrayEquals(recipientBytes, fixture.read(recipient))
+            }
+        }
+    }
 
     @Test fun actualDngOpenExposureHistoryAndPng16ExportSurviveNamedReopen() =
         verifyCalibratedDngRoute(RegularDngTestBytes.supported(), RegularDngTestBytes.identity)
