@@ -57,7 +57,7 @@ internal class RegularDockActions(
     val onSavedLooksChanged: () -> Unit = {},
     val onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     val ownsDevelopReset: (() -> Boolean)? = null,
-    val onCurveControlTargetChange: (() -> Boolean)? = null
+    val onDevelopControlTargetChange: (() -> Boolean)? = null
 )
 
 @Composable
@@ -109,6 +109,6 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onParagraphAlignment = actions.onParagraphAlignment,
         onSavedLookFiles = { showLookFiles = true },
         ownsDevelopReset = actions.ownsDevelopReset,
-        onCurveControlTargetChange = actions.onCurveControlTargetChange
+        onDevelopControlTargetChange = actions.onDevelopControlTargetChange
     )
 }

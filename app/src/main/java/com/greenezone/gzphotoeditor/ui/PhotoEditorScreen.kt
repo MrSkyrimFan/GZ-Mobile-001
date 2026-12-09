@@ -5071,6 +5071,7 @@ fun PhotoEditorScreen(
                 val dockRevision = contentRevision
                 val dockDocument = document
                 val dockTab = selectedTab
+                val anchorsDevelopControl = dockTab == EditTab.CURVES || dockTab == EditTab.FRAMES
                 val shapeSelection = creativeTools.shapeIndex
                 val dockStickerId = creativeTools.selectedSticker(dockDocument)?.id
                 val dockStickerSelection = stickerSelectionGeneration
@@ -5147,20 +5148,20 @@ fun PhotoEditorScreen(
                         onClearPrivacy = { if (ownsPrivacyTarget()) privacyStrokeEdit(true) },
                         onCommit = commitDock@{ next ->
                             if (dockTab == EditTab.PRIVACY && !ownsPrivacyTarget()) return@commitDock
-                            if (dockTab == EditTab.CURVES && !ownsDockTarget()) return@commitDock
+                            if (anchorsDevelopControl && !ownsDockTarget()) return@commitDock
                             if (dockTab == EditTab.DRAW &&
                                 (!ownsDockTarget() || gestureStart != null || liveGesture || painting ||
                                     drawToolGeneration != drawTool)) return@commitDock
                             if (commit(next)) activeLook = "custom"
                         },
                         onSlide = { next ->
-                            if (dockTab != EditTab.CURVES || ownsDockWorkspace()) slide(next)
+                            if (!anchorsDevelopControl || ownsDockWorkspace()) slide(next)
                         },
                         onSlideFinished = {
-                            if (dockTab != EditTab.CURVES || ownsDockWorkspace()) finishSlide()
+                            if (!anchorsDevelopControl || ownsDockWorkspace()) finishSlide()
                         },
-                        onCurveControlTargetChange = {
-                            val current = dockTab == EditTab.CURVES && ownsDockWorkspace()
+                        onDevelopControlTargetChange = {
+                            val current = anchorsDevelopControl && ownsDockWorkspace()
                             if (current) cancelDraft()
                             current
                         },

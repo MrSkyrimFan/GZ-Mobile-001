@@ -147,7 +147,7 @@ fun EditorDock(
     onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     onSavedLookFiles: (() -> Unit)? = null,
     ownsDevelopReset: (() -> Boolean)? = null,
-    onCurveControlTargetChange: (() -> Boolean)? = null
+    onDevelopControlTargetChange: (() -> Boolean)? = null
 ) {
     Column(
         modifier = Modifier
@@ -170,7 +170,7 @@ fun EditorDock(
                 document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset
             )
             EditTab.CURVES -> CurveDeck(
-                document, !busy, onCommit, onSlide, onSlideFinished, onCurveControlTargetChange
+                document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange
             )
             EditTab.PRIVACY -> PrivacyDeck(
                 document, selectedPrivacyIndex, !busy, onSelectPrivacy, onAddPrivacy,
@@ -191,7 +191,9 @@ fun EditorDock(
                 document, creativeTool, onCreativeTool, !busy,
                 onCommit, onSlide, onSlideFinished, onCommitAndSelect
             )
-            EditTab.FRAMES -> RegularFrameDeck(document, !busy, onCommit, onSlide, onSlideFinished)
+            EditTab.FRAMES -> RegularFrameDeck(
+                document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange
+            )
             EditTab.CROP -> CropDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished,
                 cropImageWidth, cropImageHeight
