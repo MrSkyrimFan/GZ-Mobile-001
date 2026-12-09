@@ -81,7 +81,7 @@ internal fun RegularCatalogSyncDialog(
                             "Choose PNG16 or TIFF16 photos with matching source and working profiles. " +
                                 "Edit Lens, Crop and Privacy on each photo."
                         } else {
-                            "Choose RAW photos to copy Exposure or Tone. " +
+                            "Choose RAW photos to copy selected Develop adjustments. " +
                                 "Edit White balance, Lens, Crop and Privacy on each photo."
                         }, style = MaterialTheme.typography.bodyMedium)
                     }
@@ -89,15 +89,14 @@ internal fun RegularCatalogSyncDialog(
                 items(availableScopes, key = { CatalogSyncTags.scope(it) }) { scope ->
                     val label = when {
                         sourceAsset.isRaw && scope == RegularCatalogAdjustments.Scope.LIGHT -> "Exposure"
-                        sourceAsset.isRaw -> "Tone · Contrast and range"
-                        sourceAsset.managedProfile == null -> scope.label
+                        sourceAsset.precisionFormat == null -> scope.label
                         else -> when (scope) {
                             RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
                             RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
                             RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
                             RegularCatalogAdjustments.Scope.DETAIL -> "Detail · Sharpen and noise reduction"
                             RegularCatalogAdjustments.Scope.WHITE_BALANCE -> "White balance · Warmth and tint"
-                            RegularCatalogAdjustments.Scope.RAW_TONE -> scope.label
+                            RegularCatalogAdjustments.Scope.RAW_TONE -> "Tone · Contrast and range"
                         }
                     }
                     SyncChoice(label, scope in scopes, enabled && hasCompatible, CatalogSyncTags.scope(scope)) { checked ->
