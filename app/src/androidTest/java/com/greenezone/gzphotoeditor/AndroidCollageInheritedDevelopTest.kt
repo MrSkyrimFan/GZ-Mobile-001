@@ -47,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
@@ -776,6 +777,49 @@ class AndroidCollageInheritedDevelopTest {
                 choose("photo-tools", "Light")
                 displayedExposure("+0.75")
             }
+
+            editLight()
+            rule.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+            val beforeLooks = seededEdit.copy(grade = seededEdit.grade.copy(exposure = 1f))
+            val lookChild = requireNotNull(childCheckpoint(storage, beforeLooks).draft).child
+            choose("photo-tools", "Looks")
+            val natural = rule.onNode(hasText("Natural", substring = false) and hasClickAction())
+                .assertIsDisplayed().assertIsEnabled()
+            val retiredLook = requireNotNull(natural.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            choose("photo-tools", "Light")
+            choose("photo-tools", "Looks")
+            rule.runOnIdle { assertTrue(retiredLook()) }
+            choose("photo-tools", "Light")
+            displayedExposure("+1.00")
+            val afterRemount = requireNotNull(childCheckpoint(storage, beforeLooks).draft).child
+            assertEquals(lookChild.revision, afterRemount.revision)
+            assertEquals(lookChild.history, afterRemount.history)
+
+            tap("Contrast")
+            rule.onNodeWithContentDescription("Adjust Contrast", substring = false)
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+            val nextGrade = beforeLooks.copy(grade = beforeLooks.grade.copy(contrast = .25f))
+            val beforeFreshLook = requireNotNull(childCheckpoint(storage, nextGrade).draft).child
+            choose("photo-tools", "Looks")
+            rule.runOnIdle { assertTrue(retiredLook()) }
+            choose("photo-tools", "Light")
+            displayedExposure("+1.00")
+            val afterNewRevision = requireNotNull(childCheckpoint(storage, nextGrade).draft).child
+            assertEquals(beforeFreshLook.revision, afterNewRevision.revision)
+            assertEquals(beforeFreshLook.history, afterNewRevision.history)
+
+            choose("photo-tools", "Looks")
+            natural.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            val expectedLook = nextGrade.copy(grade = Looks.all.single { it.name == "Natural" }.grade)
+            assertNotEquals(nextGrade, expectedLook)
+            val appliedLook = requireNotNull(childCheckpoint(storage, expectedLook).draft)
+            assertEquals(beforeFreshLook.revision + 1, appliedLook.child.revision)
+            assertNotEquals(beforeFreshLook.history, appliedLook.child.history)
+            assertEquals(selected.id, appliedLook.anchor.tileId)
+            cancelMountedTile("Cancel mounted Looks")
+            rule.runOnIdle { assertEquals(originalParent, document.value) }
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
 
             editLight()
             resetButton().performTouchInput { click(center) }
