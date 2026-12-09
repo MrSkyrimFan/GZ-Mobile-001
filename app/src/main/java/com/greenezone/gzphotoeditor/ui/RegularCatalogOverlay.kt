@@ -117,13 +117,14 @@ internal fun RegularCatalogOverlay(
     val selectedItem = selectedItemId?.let { snapshot?.catalog?.item(it) }
     val selectedSource = selectedItem?.sourceAssetId?.let { snapshot?.catalog?.sourceAsset(it) }
     val canReadOriginalJpeg = selectedSource != null && selectedSource.precisionFormat == null
+    val canReadOriginalExif = canReadOriginalJpeg || selectedSource?.rawCamera != null
     val originalMetadataFormat = selectedSource?.precisionFormat
     val canReadOriginalIptc = canReadOriginalJpeg || originalMetadataFormat == RegularPrecisionFormat.TIFF16
     val canReadOriginalXmp = canReadOriginalIptc || originalMetadataFormat == RegularPrecisionFormat.PNG16
-    val mayOpenExif by rememberUpdatedState(canReadOriginalJpeg && !operationInProgress &&
+    val mayOpenExif by rememberUpdatedState(canReadOriginalExif && !operationInProgress &&
         backupRequest == null && xmpSelection == null && duplicateReport == null && !showBatch)
     val shownExif = originalExif?.takeIf {
-        it.matches(selectedItem) && canReadOriginalJpeg && backupRequest == null &&
+        it.matches(selectedItem) && canReadOriginalExif && backupRequest == null &&
             xmpSelection == null && duplicateReport == null && !showBatch
     }
     LaunchedEffect(originalExif, shownExif) {
@@ -255,9 +256,11 @@ internal fun RegularCatalogOverlay(
                 onReadOriginalXmp = if (canReadOriginalXmp) {
                     { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_XMP) }
                 } else null,
+                originalExifLabel = if (selectedSource?.rawCamera != null) "View original RAW EXIF…"
+                    else "View original JPEG EXIF…",
                 originalXmpLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_XMP.titleFor(originalMetadataFormat)}…",
                 originalIptcLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_IPTC.titleFor(originalMetadataFormat)}…",
-                onReadOriginalExif = if (canReadOriginalJpeg) {
+                onReadOriginalExif = if (canReadOriginalExif) {
                     { target ->
                         if (mayOpenExif && originalExif == null && target.matches(selectedItem)) originalExif = target
                     }
@@ -371,12 +374,19 @@ private fun RegularCatalogOriginalExifDialog(source: RegularCatalog.SourceAsset,
     val context = LocalContext.current
     var metadata by remember(source) { mutableStateOf<RegularJpegMetadata.Inspection?>(null) }
     var failed by remember(source) { mutableStateOf(false) }
+    val raw = source.rawCamera != null
+    val kind = if (raw) "RAW" else "JPEG"
     LaunchedEffect(context, source) {
         try {
-            metadata = withContext(Dispatchers.IO) {
+            val uri = Uri.parse(source.uri)
+            val expected = RegularJpegMetadata.Source(source.sha256, source.byteLength)
+            metadata = if (raw) {
+                readVerifiedCatalogBytes(context, uri, CatalogMediaIdentity(expected.sha256, expected.bytes)) {
+                    file, _, checkActive -> RegularJpegMetadata.inspectVerifiedExif(file, expected, checkActive)
+                }
+            } else withContext(Dispatchers.IO) {
                 val operation = currentCoroutineContext()
-                RegularJpegMetadata.inspect(context, Uri.parse(source.uri),
-                    RegularJpegMetadata.Source(source.sha256, source.byteLength)) { operation.ensureActive() }
+                RegularJpegMetadata.inspect(context, uri, expected) { operation.ensureActive() }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -386,12 +396,12 @@ private fun RegularCatalogOriginalExifDialog(source: RegularCatalog.SourceAsset,
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Original JPEG EXIF") },
+        title = { Text("Original $kind EXIF") },
         text = {
             val info = metadata
             when {
-                failed -> Text("The catalog original changed or its JPEG EXIF could not be read.")
-                info == null -> Text("Reading the original JPEG…")
+                failed -> Text("The catalog original changed or its $kind EXIF could not be read.")
+                info == null -> Text("Reading the original $kind…")
                 else -> Column(
                     Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
