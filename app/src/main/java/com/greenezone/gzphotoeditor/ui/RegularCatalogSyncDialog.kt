@@ -87,18 +87,7 @@ internal fun RegularCatalogSyncDialog(
                     }
                 }
                 items(availableScopes, key = { CatalogSyncTags.scope(it) }) { scope ->
-                    val label = when {
-                        sourceAsset.isRaw && scope == RegularCatalogAdjustments.Scope.LIGHT -> "Exposure"
-                        sourceAsset.precisionFormat == null -> scope.label
-                        else -> when (scope) {
-                            RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
-                            RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
-                            RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
-                            RegularCatalogAdjustments.Scope.DETAIL -> "Detail · Sharpen and noise reduction"
-                            RegularCatalogAdjustments.Scope.WHITE_BALANCE -> "White balance · Warmth and tint"
-                            RegularCatalogAdjustments.Scope.RAW_TONE -> "Tone · Contrast and range"
-                        }
-                    }
+                    val label = adjustmentScopeLabel(sourceAsset, scope)
                     SyncChoice(label, scope in scopes, enabled && hasCompatible, CatalogSyncTags.scope(scope)) { checked ->
                         scopes = if (checked) scopes + scope else scopes - scope
                     }
@@ -136,6 +125,74 @@ internal fun RegularCatalogSyncDialog(
         dismissButton = { TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") } }
     )
 }
+
+internal object CatalogPasteTags {
+    const val LIST = "regular-catalog-paste-list"
+    const val APPLY = "regular-catalog-paste-apply"
+
+    fun scope(scope: RegularCatalogAdjustments.Scope) = "regular-catalog-paste-" + scope.name.lowercase()
+}
+
+@Composable
+internal fun RegularCatalogPasteDialog(
+    copied: RegularCatalogAdjustments.CopiedAdjustments,
+    targetName: String,
+    compatible: Boolean,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onApply: (Set<RegularCatalogAdjustments.Scope>) -> Unit
+) {
+    var scopes by remember { mutableStateOf<Set<RegularCatalogAdjustments.Scope>>(emptySet()) }
+    val available = RegularCatalogAdjustments.availableScopes(copied.asset)
+    AlertDialog(
+        onDismissRequest = { if (enabled) onCancel() },
+        title = { Text("Paste adjustments") },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp).testTag(CatalogPasteTags.LIST)) {
+                item {
+                    Text("From “${copied.name}” to “$targetName”.", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (compatible) {
+                    items(available, key = { CatalogPasteTags.scope(it) }) { scope ->
+                        SyncChoice(adjustmentScopeLabel(copied.asset, scope), scope in scopes,
+                            enabled, CatalogPasteTags.scope(scope)) { checked ->
+                            scopes = if (checked) scopes + scope else scopes - scope
+                        }
+                    }
+                } else {
+                    item {
+                        Text("This photo has an incompatible source type or working profile.",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onApply(scopes) },
+                enabled = enabled && compatible && scopes.isNotEmpty(),
+                modifier = Modifier.testTag(CatalogPasteTags.APPLY)
+            ) { Text("Paste") }
+        },
+        dismissButton = { TextButton(onClick = onCancel, enabled = enabled) { Text("Cancel") } }
+    )
+}
+
+private fun adjustmentScopeLabel(
+    sourceAsset: RegularCatalog.SourceAsset, scope: RegularCatalogAdjustments.Scope
+): String =
+    when {
+        sourceAsset.isRaw && scope == RegularCatalogAdjustments.Scope.LIGHT -> "Exposure"
+        sourceAsset.precisionFormat == null -> scope.label
+        else -> when (scope) {
+            RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
+            RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
+            RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
+            RegularCatalogAdjustments.Scope.DETAIL -> "Detail · Sharpen and noise reduction"
+            RegularCatalogAdjustments.Scope.WHITE_BALANCE -> "White balance · Warmth and tint"
+            RegularCatalogAdjustments.Scope.RAW_TONE -> "Tone · Contrast and range"
+        }
+    }
 
 @Composable
 private fun SyncChoice(
