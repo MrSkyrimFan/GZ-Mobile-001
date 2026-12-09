@@ -160,7 +160,7 @@ internal object DngSensor {
         private val linearization: ShortArray?,
         private val blackDeltas: BlackDeltas?,
         private val stageTwoOperations: List<DngLinearOpcode>,
-        private val stageThreeOperations: List<DngLinearOpcode>,
+        private val stageThree: DngStageThreePlan,
         private val correctedSamples: Map<Int, Int>?
     ) {
         val width: Int get() = metadata.activeArea.width
@@ -172,6 +172,7 @@ internal object DngSensor {
         }
         private val neutral = metadata.asShotNeutral
         private val gains = DoubleArray(3) { neutral[1] / neutral[it] }
+        private var cachedWarpInput: FloatArray? = null
 
         /** Read a value in its storage plane. CFA has one plane. */
         fun rawSample(x: Int, y: Int, plane: Int = 0): Int {
@@ -208,25 +209,59 @@ internal object DngSensor {
             checkActive()
             val row = FloatArray(count * 3)
             val bayer = metadata.bayer
+            val warp = stageThree.warp?.sampler(warpInput(checkActive))
+            val localOperations = if (warp == null) stageThree.beforeWarp else stageThree.afterWarp
             for (column in 0 until count) {
                 if (column % 64 == 0) checkActive()
                 val x = startX + column * stepX
                 val y = startY + column * stepY
                 val native = bayer?.channelAt(x, y)
+                warp?.position(x, y)
                 for (channel in 0..2) {
-                    var sample = when {
-                        bayer == null -> linearAt(x, y, channel)
-                        channel == native -> linearAt(x, y, plane = 0)
-                        else -> interpolate(x, y, channel, bayer)
-                    }
-                    if (stageThreeOperations.isNotEmpty()) {
-                        for (operation in stageThreeOperations) sample = operation.apply(x, y, channel, sample)
-                    }
-                    row[column * 3 + channel] = (sample * gains[channel]).toFloat()
+                    val sample = warp?.sample(channel) ?: nativeRgbAt(x, y, channel, bayer, native)
+                    val corrected = applyOperations(localOperations, x, y, channel, sample)
+                    row[column * 3 + channel] = (corrected * gains[channel]).toFloat()
                 }
             }
             checkActive()
             row.copyInto(destination)
+        }
+
+        private fun nativeRgbAt(x: Int, y: Int, channel: Int, bayer: BayerPattern?, native: Int?): Double = when {
+            bayer == null -> linearAt(x, y, channel)
+            channel == native -> linearAt(x, y, plane = 0)
+            else -> interpolate(x, y, channel, bayer)
+        }
+
+        private fun applyOperations(
+            operations: List<DngLinearOpcode>, x: Int, y: Int, channel: Int, input: Double
+        ): Double {
+            var result = input
+            for (operation in operations) result = operation.apply(x, y, channel, result)
+            return result
+        }
+
+        // A warp can sample outside the default crop. Reuse one bounded active RGB raster.
+        @Synchronized
+        private fun warpInput(checkActive: () -> Unit): FloatArray {
+            cachedWarpInput?.let { return it }
+            val pixels = FloatArray(width * height * 3)
+            val bayer = metadata.bayer
+            var offset = 0
+            for (y in 0 until height) {
+                checkActive()
+                for (x in 0 until width) {
+                    if (x and 63 == 0) checkActive()
+                    val native = bayer?.channelAt(x, y)
+                    for (channel in 0..2) {
+                        val value = nativeRgbAt(x, y, channel, bayer, native)
+                        pixels[offset++] = applyOperations(stageThree.beforeWarp, x, y, channel, value).toFloat()
+                    }
+                }
+            }
+            checkActive()
+            cachedWarpInput = pixels
+            return pixels
         }
 
         private fun readSample(x: Int, y: Int, plane: Int): Int = samples.read(x + active.left, y + active.top, plane)
@@ -298,10 +333,10 @@ internal object DngSensor {
                     DngGainMap.read(data, version, geometry.active.width, geometry.active.height,
                         geometry.samplesPerPixel, checkActive)
                 } else emptyList()
-                val stageThreeOperations = if (raw.has(OPCODE_LIST_3)) {
+                val stageThree = if (raw.has(OPCODE_LIST_3)) {
                     val data = raw.undefined(OPCODE_LIST_3, DngGainMap.maxListBytes(3))
                     DngGainMap.readStageThree(data, version, geometry.active.width, geometry.active.height, checkActive)
-                } else emptyList()
+                } else DngStageThreePlan(emptyList())
                 val linearization = if (raw.has(LINEARIZATION_TABLE)) {
                     raw.unsignedShortTable(LINEARIZATION_TABLE, MAX_LINEARIZATION_ENTRIES, checkActive)
                 } else null
@@ -357,7 +392,7 @@ internal object DngSensor {
                 checkActive()
                 val corrected = repairs?.estimate({ x, y -> samples.read(x, y, 0) }, checkActive)
                 checkActive()
-                return Frame(metadata, samples, linearization, deltas, stageTwoOperations, stageThreeOperations, corrected)
+                return Frame(metadata, samples, linearization, deltas, stageTwoOperations, stageThree, corrected)
             }
         }
     }
