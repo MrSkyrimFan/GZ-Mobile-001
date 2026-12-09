@@ -79,6 +79,7 @@ import com.greenezone.gzphotoeditor.editor.ProCubicPath
 import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
 import com.greenezone.gzphotoeditor.editor.ProVectorStyle
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
+import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPixelBase
@@ -3010,6 +3011,14 @@ class AndroidProAdvancedTransformTest {
         verifyImageSizeResampling(grouped = true, perspective = true, includeVector = true, enlarge = true,
             analyticMask = ProSelectionKind.ELLIPSE)
 
+    @Test fun imageSizeEnlargesAGroupedFreehandWithOpacityOnceAndIndependentChildren() =
+        verifyImageSizeResampling(grouped = true, perspective = true, includeVector = true, enlarge = true,
+            analyticMask = ProSelectionKind.LASSO)
+
+    @Test fun imageSizeEnlargesAConcealedGroupedFreehandAndKeepsItsProjectedMask() =
+        verifyImageSizeResampling(grouped = true, perspective = true, includeVector = true, enlarge = true,
+            analyticMask = ProSelectionKind.LASSO, invertedMask = true)
+
     private fun vectorBadge(size: ProPixelSize, x: Float, y: Float): ProLayer {
         fun id(index: Int) = "183aa000-0000-4000-8000-" + index.toString().padStart(12, '0')
         val corners = listOf(ProGeometryPoint(.125, .125), ProGeometryPoint(.875, .125),
@@ -3049,6 +3058,8 @@ class AndroidProAdvancedTransformTest {
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
             val sourceSize = ProPixelSize(256, 256)
+            val groupedFreehand = grouped && analyticMask == ProSelectionKind.LASSO
+            val fadedFreehand = groupedFreehand && !invertedMask
             val artboard = if (enlarge) ProPixelSize(64, 64) else sourceSize
             val targetSize = ProPixelSize(128, 128)
             val neighborSize = ProPixelSize(16, 16)
@@ -3063,6 +3074,18 @@ class AndroidProAdvancedTransformTest {
                 } finally { image.recycle() }
             }.also { owned += it }
             val neighborBytes = bytes(neighborUri)
+            val overlapUri = if (fadedFreehand) media("freehand-overlap") { output ->
+                val image = Bitmap.createBitmap(neighborSize.width, neighborSize.height, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(Color.GREEN)
+                    check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+                } finally { image.recycle() }
+            }.also { owned += it } else null
+            val overlapBytes = overlapUri?.let(::bytes)
+            val overlap = overlapUri?.let { uri ->
+                ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Independent green",
+                    x = .5f, y = .53125f, scale = .125f).withNewLayerId(), neighborSize)
+            }
             val original = ProMaskSource.open(work.context, work.photo, sourceSize.edge, sourceSize.pixelCount)
             original.bitmap.recycle()
             val main = ProImageGeometry.recordImport(
@@ -3090,7 +3113,9 @@ class AndroidProAdvancedTransformTest {
             val roots = if (grouped) {
                 val mainNode = ProLayerNode.Layer(requireNotNull(main.layerId))
                 val neighborNode = ProLayerNode.Layer(requireNotNull(neighbor.layerId))
-                val group = ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f7f", "Photo group", listOf(mainNode))
+                val group = ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f7f", "Photo group",
+                    listOfNotNull(mainNode, overlap?.let { ProLayerNode.Layer(requireNotNull(it.layerId)) }),
+                    opacity = if (fadedFreehand) .5f else 1f)
                 val photoRoot = if (groupMasks) {
                     val outerId = "d08a1200-6a2f-47a4-9864-b0378cbe5f80"
                     val aperture = ProGroupMask("d08a1200-6a2f-47a4-9864-b0378cbe5f81", outerId, artboard,
@@ -3108,7 +3133,7 @@ class AndroidProAdvancedTransformTest {
                     ProLayerNode.Layer(requireNotNull(neighbor.layerId))))
             } else null
             val initial = base.copy(
-                layers = listOfNotNull(main, neighbor, vector),
+                layers = listOfNotNull(main, overlap, neighbor, vector),
                 sourceCanvasSetup = ProCanvasSetup.from(base),
                 layerTree = roots
             )
@@ -3121,47 +3146,100 @@ class AndroidProAdvancedTransformTest {
             }
             val testExportBudget = 1_000_000L
             if (analyticMask == ProSelectionKind.LASSO) {
-                assertTrue(enlarge && perspective && !grouped)
+                assertTrue(enlarge && perspective)
                 assertTrue(ProMath.valid(initial))
                 assertTrue(ProLayerPrecision.supportsPerspective(initial, main))
-                val rootChange = ProImageSize.resize(initial, targetSize, testExportBudget)
-                assertTrue(rootChange is ProCanvasExtentChange.Changed)
+                val initialChange = ProImageSize.resize(initial, targetSize, testExportBudget)
+                assertTrue(initialChange is ProCanvasExtentChange.Changed)
                 assertEquals(initial.copy(canvasSize = targetSize),
-                    (rootChange as ProCanvasExtentChange.Changed).document)
-                val flat = initial.copy(layerTree = null)
+                    (initialChange as ProCanvasExtentChange.Changed).document)
+                val flat = initial.copy(layers = listOf(main, neighbor), layerTree = null)
                 val flatChange = ProImageSize.resize(flat, targetSize, testExportBudget)
                 assertTrue(flatChange is ProCanvasExtentChange.Changed)
                 assertEquals(flat.copy(canvasSize = targetSize),
                     (flatChange as ProCanvasExtentChange.Changed).document)
+                val root = flat.copy(layerTree = ProLayerTree(listOf(
+                    ProLayerNode.Layer(requireNotNull(main.layerId)),
+                    ProLayerNode.Layer(requireNotNull(neighbor.layerId)))))
+                assertTrue(ProImageSize.resize(root, targetSize, testExportBudget) is ProCanvasExtentChange.Changed)
 
                 val group = ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f83", "Freehand group",
                     listOf(ProLayerNode.Layer(requireNotNull(main.layerId))))
-                val groupedFreehand = initial.copy(layerTree = ProLayerTree(listOf(group,
+                fun groupedWith(owner: ProLayerNode.Group) = flat.copy(layerTree = ProLayerTree(listOf(owner,
                     ProLayerNode.Layer(requireNotNull(neighbor.layerId)))))
-                assertTrue(ProMath.valid(groupedFreehand))
-                assertTrue(ProLayerPrecision.supportsPerspective(groupedFreehand, main))
-                assertTrue(ProImageSize.resize(groupedFreehand, targetSize, testExportBudget)
+                val direct = groupedWith(group)
+                assertTrue(ProMath.valid(direct))
+                assertTrue(ProLayerPrecision.supportsPerspective(direct, main))
+                val directChange = ProImageSize.resize(direct, targetSize, testExportBudget)
+                assertTrue(directChange is ProCanvasExtentChange.Changed)
+                assertEquals(direct.copy(canvasSize = targetSize),
+                    (directChange as ProCanvasExtentChange.Changed).document)
+                // The old direct-Group refusal is now an admission; valid deeper/Pass Through
+                // hierarchies retain their separate boundary instead of widening with it.
+                val nested = groupedWith(ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f84",
+                    "Outer Freehand group", listOf(group)))
+                val pass = groupedWith(group.copy(compositing = ProGroupCompositing.PASS_THROUGH))
+                for (unsupported in listOf(nested, pass)) {
+                    assertTrue(ProMath.valid(unsupported))
+                    assertTrue(ProLayerPrecision.supportsPerspective(unsupported, main))
+                    assertTrue(ProImageSize.resize(unsupported, targetSize, testExportBudget)
+                        is ProCanvasExtentChange.Declined)
+                }
+                val composition = ProGroupMask("d08a1200-6a2f-47a4-9864-b0378cbe5f85", group.id, artboard,
+                    ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                        ProSelectionShape.Rectangle(0.0, 0.0, .75, 1.0)))))
+                val groupMasked = groupedWith(group.copy(mask = composition))
+                assertFalse(ProLayerPrecision.supportsPerspective(groupMasked, main))
+                assertTrue(ProImageSize.resize(groupMasked, targetSize, testExportBudget)
                     is ProCanvasExtentChange.Declined)
+                val clipped = flat.copy(layerTree = ProLayerTree(listOf(
+                    ProLayerNode.Layer(requireNotNull(main.layerId)),
+                    ProLayerNode.Layer(requireNotNull(neighbor.layerId), clippingBase = main.layerId))))
+                assertTrue(ProMath.valid(clipped))
+                assertTrue(ProLayerPrecision.supportsPerspective(clipped, main))
+                assertTrue(ProImageSize.resize(clipped, targetSize, testExportBudget) is ProCanvasExtentChange.Declined)
                 val mask = requireNotNull(main.mask)
                 val rectangle = mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList(),
                     centerX = .5f, centerY = .5f, width = .5f, height = .5f)
                 for (contour in listOf(mask, rectangle)) {
                     val hardPhoto = main.copy(mask = contour)
-                    val hard = initial.copy(layers = listOf(hardPhoto, neighbor))
+                    val hard = root.copy(layers = listOf(hardPhoto, neighbor))
                     assertTrue(ProMath.valid(hard))
                     assertTrue(ProLayerPrecision.supportsPerspective(hard, hardPhoto))
                     assertTrue(ProImageSize.resize(hard, targetSize, testExportBudget) is ProCanvasExtentChange.Changed)
                     // This identical valid contour is refused only after adding Feather.
                     val softPhoto = hardPhoto.copy(mask = contour.copy(feather = .05f))
-                    val soft = initial.copy(layers = listOf(softPhoto, neighbor))
+                    val soft = root.copy(layers = listOf(softPhoto, neighbor))
                     assertTrue(ProMath.valid(soft))
                     assertTrue(ProLayerPrecision.supportsPerspective(soft, softPhoto))
                     assertTrue(ProImageSize.resize(soft, targetSize, testExportBudget) is ProCanvasExtentChange.Declined)
                 }
-                val larger = initial.copy(canvasSize = sourceSize)
+                val larger = root.copy(canvasSize = sourceSize)
                 assertTrue(ProImageSize.downsample(larger, targetSize, testExportBudget) is ProCanvasExtentChange.Declined)
                 val unmasked = larger.copy(layers = listOf(main.copy(mask = null), neighbor))
                 assertTrue(ProImageSize.downsample(unmasked, targetSize, testExportBudget) is ProCanvasExtentChange.Changed)
+                if (groupedFreehand) {
+                    // A projected leaf requires one full-artboard isolated scratch. Check
+                    // both sides of the actual 32MiB cap without decoding or allocating them.
+                    val fits = ProPixelSize(2896, 2896)
+                    val exceeds = ProPixelSize(2897, 2897)
+                    val cap = 32L * 1024 * 1024
+                    assertTrue(fits.pixelCount * 4 <= cap && exceeds.pixelCount * 4 > cap)
+                    assertTrue(ProMath.valid(direct.copy(canvasSize = fits)))
+                    assertTrue(ProMath.valid(direct.copy(canvasSize = exceeds)))
+                    assertTrue(ProRaster.supportsGroupComposition(direct, fits))
+                    assertFalse(ProRaster.supportsGroupComposition(direct, exceeds))
+                    val admitted = ProImageSize.resize(direct, fits, 24_000_000L)
+                    assertTrue(admitted is ProCanvasExtentChange.Changed)
+                    assertEquals(direct.copy(canvasSize = fits),
+                        (admitted as ProCanvasExtentChange.Changed).document)
+                    assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
+                        ProImageSize.resize(direct, exceeds, 24_000_000L))
+                    assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the full-size export limit on this device."),
+                        ProImageSize.resize(direct, targetSize, targetSize.pixelCount - 1))
+                    assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the full-size export limit on this device."),
+                        ProImageSize.resize(direct, ProPixelSize(4097, 4097), 24_000_000L))
+                }
             }
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(64, 64)), testExportBudget))
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(257, 256)), testExportBudget))
@@ -3234,10 +3312,39 @@ class AndroidProAdvancedTransformTest {
             val neutral = requireNotNull(ProImageGeometry.reset(initial))
             val seedName = "${work.name} seed"
             assertTrue(ProStore.save(work.context, seedName, initial, neutral))
+            val originalNamed = requireNotNull(ProStore.loadNamed(work.context, seedName))
+            if (groupedFreehand) assertTrue(work.name.length <= 28 && seedName.length <= 28)
             option("Open project…")
             tapText(seedName, scroll = true)
             rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
             waitForEditableCanvas()
+
+            if (groupedFreehand) {
+                // Two actual Group visibility edits create a nonempty prefix and restore
+                // the exact source before reviewing the Image Size operation.
+                val groupId = (requireNotNull(roots).roots.first() as ProLayerNode.Group).id
+                val setup = snapshot(work)
+                for (visible in listOf(false, true)) {
+                    rule.openProTool("Layers")
+                    tag("pro-group-" + groupId)
+                    val prior = snapshot(work)
+                    tag("pro-group-visibility")
+                    rule.waitUntil(15_000) {
+                        val current = work.document.value.layerTree!!.node(groupId) as ProLayerNode.Group
+                        val history = work.session.value.history
+                        current.visible == visible &&
+                            history.undo.size == prior.session.history.undo.size + 1 &&
+                            history.undo.lastOrNull()?.document == prior.document &&
+                            history.undo.dropLast(1) == prior.session.history.undo && history.redo.isEmpty()
+                    }
+                }
+                val prepared = snapshot(work)
+                assertEquals(initial, prepared.document)
+                assertEquals(setup.session.history.undo.size + 2, prepared.session.history.undo.size)
+                assertEquals(setup.session.history.undo, prepared.session.history.undo.dropLast(2))
+                assertEquals(setup.session.saveTarget, prepared.session.saveTarget)
+                assertEquals(setup.session.sourceRevision, prepared.session.sourceRevision)
+            }
 
             fun sourceSamples(document: ProDocument): Map<String, ProPixelSize> {
                 val size = requireNotNull(document.canvasSize)
@@ -3252,6 +3359,7 @@ class AndroidProAdvancedTransformTest {
 
             rule.openProTool("Canvas")
             val before = snapshot(work)
+            if (groupedFreehand) assertTrue(before.session.history.undo.isNotEmpty())
             tag("pro-image-size")
             val width = rule.onNodeWithTag("pro-image-size-width")
             val height = rule.onNodeWithTag("pro-image-size-height")
@@ -3262,6 +3370,11 @@ class AndroidProAdvancedTransformTest {
             tapText("Cancel")
             assertEquals(before.document, snapshot(work).document)
             assertEquals(before.session.history, snapshot(work).session.history)
+            if (groupedFreehand) {
+                assertEquals(before.session.contentRevision, snapshot(work).session.contentRevision)
+                assertEquals(before.session.sourceRevision, snapshot(work).session.sourceRevision)
+                assertEquals(before.session.saveTarget, snapshot(work).session.saveTarget)
+            }
 
             if (analyticMask == ProSelectionKind.LASSO) {
                 // Cancel a valid enlargement draft as well as the rejected ratio above.
@@ -3283,8 +3396,11 @@ class AndroidProAdvancedTransformTest {
             tapText("Apply image size")
             val expected = initial.copy(canvasSize = targetSize)
             rule.waitUntil(15_000) {
+                val history = work.session.value.history
                 work.document.value == expected &&
-                    work.session.value.history.undo.size == before.session.history.undo.size + 1
+                    history.undo.size == before.session.history.undo.size + 1 &&
+                    history.undo.lastOrNull()?.document == initial &&
+                    history.undo.dropLast(1) == before.session.history.undo && history.redo.isEmpty()
             }
             val resized = snapshot(work)
             assertEquals(before.session.history.undo.size + 1, resized.session.history.undo.size)
@@ -3298,6 +3414,29 @@ class AndroidProAdvancedTransformTest {
                 assertEquals(initial.layers, resized.document.layers)
                 assertEquals(before.session.contentRevision + 1, resized.session.contentRevision)
             }
+            if (groupedFreehand) {
+                assertSame(before.document.layers, resized.document.layers)
+                assertSame(before.document.layerTree, resized.document.layerTree)
+                val previousGroup = before.document.layerTree!!.roots.first() as ProLayerNode.Group
+                val currentGroup = resized.document.layerTree!!.roots.first() as ProLayerNode.Group
+                assertEquals(previousGroup, currentGroup)
+                assertEquals(previousGroup.children, currentGroup.children)
+                assertEquals(previousGroup.opacity, currentGroup.opacity, 0f)
+                assertNull(currentGroup.mask)
+                assertEquals(before.document.layerTree!!.paintOrder, resized.document.layerTree!!.paintOrder)
+                val currentPhoto = resized.document.layers.first()
+                assertEquals(main.layerId, currentPhoto.layerId)
+                assertEquals(main.sourcePlacement, currentPhoto.sourcePlacement)
+                assertEquals(main.originalIdentity, currentPhoto.originalIdentity)
+                assertEquals(main.sourceSize, currentPhoto.sourceSize)
+                assertEquals(main.advancedPrecision, currentPhoto.advancedPrecision)
+                assertEquals(main.mask, currentPhoto.mask)
+                assertEquals(main.mask!!.anchor, currentPhoto.mask!!.anchor)
+                assertEquals(main.mask!!.points, currentPhoto.mask!!.points)
+                assertEquals(before.document.sourceCanvasSetup, resized.document.sourceCanvasSetup)
+                assertEquals(JSONObject(ProStore.encode(initial)).getInt("version"),
+                    JSONObject(ProStore.encode(resized.document)).getInt("version"))
+            }
             // The projective corner stretch needs 178 samples at 128 × 128 for this pose.
             val targetSamples = if (perspective) ProPixelSize(178, 178) else ProPixelSize(125, 125)
             val beforeSamples = sourceSamples(initial)
@@ -3308,9 +3447,16 @@ class AndroidProAdvancedTransformTest {
                 val fullSamples = if (perspective) ProPixelSize(256, 256) else ProPixelSize(250, 250)
                 assertEquals(mapOf(main.uri to fullSamples, neighbor.uri to neighborSize), beforeSamples)
             }
-            assertEquals(mapOf(main.uri to targetSamples, neighbor.uri to neighborSize), sourceSamples(expected))
+            val expectedSamples = mutableMapOf(main.uri to targetSamples, neighbor.uri to neighborSize)
+            overlap?.let {
+                assertEquals(neighborSize, beforeSamples[it.uri])
+                expectedSamples[it.uri] = neighborSize
+            }
+            assertEquals(expectedSamples, sourceSamples(expected))
 
             val pixels = exportPng(work, owned, chooseFormat = true, expectedSize = targetSize)
+            val expectedRed = if (fadedFreehand) Color.argb(128, 255, 0, 0) else RED
+            val expectedBlue = if (fadedFreehand) Color.argb(128, 0, 0, 255) else BLUE
             if (groupMasks) {
                 assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 12])
                 assertEquals(RED, pixels[64 * 128 + 32])
@@ -3321,17 +3467,17 @@ class AndroidProAdvancedTransformTest {
                 // The authored point is (48 + dx/d, 64 + dy/d), in 128-pixel coordinates.
                 // Photo bounds before projection are x=0..96, y=16..112; x=48
                 // separates red from blue. These witnesses are away from contour edges.
-                assertEquals(if (invertedMask) Color.TRANSPARENT else RED, pixels[64 * 128 + 40])
-                assertEquals(if (invertedMask) Color.TRANSPARENT else BLUE, pixels[48 * 128 + 64])
+                assertEquals(if (invertedMask) Color.TRANSPARENT else expectedRed, pixels[64 * 128 + 40])
+                assertEquals(if (invertedMask) Color.TRANSPARENT else expectedBlue, pixels[48 * 128 + 64])
                 // (64,84) maps to (64.773,84.839): deep in the concave notch,
                 // with photo coordinates (.675,.717). Conceal reveals the blue source.
-                assertEquals(if (invertedMask) BLUE else Color.TRANSPARENT, pixels[84 * 128 + 64])
+                assertEquals(if (invertedMask) expectedBlue else Color.TRANSPARENT, pixels[84 * 128 + 64])
                 // (85,34) maps to (91.406,29.854), above the authored y=32 edge.
                 // Photo coordinates (.952,.144) remain in the blue source. An unprojected
                 // contour would cover that pixel, giving the opposite Conceal result.
-                assertEquals(if (invertedMask) BLUE else Color.TRANSPARENT, pixels[34 * 128 + 85])
+                assertEquals(if (invertedMask) expectedBlue else Color.TRANSPARENT, pixels[34 * 128 + 85])
                 // (12,64) maps to (15.524,64.457), outside the contour in the red source.
-                assertEquals(if (invertedMask) RED else Color.TRANSPARENT, pixels[64 * 128 + 12])
+                assertEquals(if (invertedMask) expectedRed else Color.TRANSPARENT, pixels[64 * 128 + 12])
                 assertEquals(main.mask, resized.document.layers.first().mask)
                 assertEquals(main.advancedPrecision, resized.document.layers.first().advancedPrecision)
             } else if (analyticMask != null) {
@@ -3350,7 +3496,17 @@ class AndroidProAdvancedTransformTest {
                 assertEquals(RED, pixels[64 * 128 + 12])
             }
             // The projected Freehand contains (80,64), so Conceal removes this blue sample.
-            assertEquals(if (invertedMask) Color.TRANSPARENT else BLUE, pixels[64 * 128 + 80])
+            assertEquals(if (invertedMask) Color.TRANSPARENT else expectedBlue, pixels[64 * 128 + 80])
+            if (fadedFreehand) {
+                // The independent 16px green child occupies x=56..72, y=60..76.
+                // (64,64) also belongs to the projected photo's Reveal contour:
+                // composing both opaque children before half Group opacity gives alpha128;
+                // half-opacity children composed separately would instead give alpha192.
+                assertEquals(Color.argb(128, 0, 255, 0), pixels[64 * 128 + 64])
+                // (64,74) maps near (64.998,74.817), outside the photo's concave contour.
+                // Its green remains present because that mask belongs only to the photo.
+                assertEquals(Color.argb(128, 0, 255, 0), pixels[74 * 128 + 64])
+            }
             assertEquals(Color.GREEN, pixels[96 * 128 + 99])
             assertEquals(Color.YELLOW, pixels[96 * 128 + 108])
             assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 100])
@@ -3385,6 +3541,10 @@ class AndroidProAdvancedTransformTest {
             assertEquals(expected, saved.content.document)
             assertEquals(roots, saved.content.document.layerTree)
             assertEquals(neutral, saved.content.resetDocument)
+            if (groupedFreehand) {
+                assertEquals(work.name, saved.project.name)
+                assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
+            }
             rule.runOnIdle {
                 work.document.value = ProDocument()
                 work.session.value = ProWorkspaceSession()
@@ -3394,16 +3554,24 @@ class AndroidProAdvancedTransformTest {
             tapText(work.name, scroll = true)
             rule.waitUntil(15_000) { work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project }
             assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = targetSize))
+            if (groupedFreehand) {
+                assertEquals(roots, snapshot(work).document.layerTree)
+                assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
+            }
 
             rule.openProTool("Layers")
             tapText("+ Add layer", scroll = true)
             tapText("Shape layer", scroll = true)
-            rule.waitUntil(15_000) { work.document.value.layers.any { it.kind == ProLayerKind.SHAPE } }
+            rule.waitUntil(15_000) {
+                work.document.value.layers.size == expected.layers.size + 1 &&
+                    work.document.value.layers.any { it.kind == ProLayerKind.SHAPE }
+            }
             rule.openProTool("Canvas")
             rule.onNodeWithTag("pro-image-size").assertDoesNotExist()
             assertEquals(targetSize, snapshot(work).document.canvasSize)
             assertArrayEquals(mainBytes, bytes(work.photo))
             assertArrayEquals(neighborBytes, bytes(neighborUri))
+            overlapUri?.let { assertArrayEquals(requireNotNull(overlapBytes), bytes(it)) }
             if (grouped && !includeVector && !groupMasks) {
                 verifyFadedGroupImageSize(work, owned, initial, ::sourceSamples)
             }

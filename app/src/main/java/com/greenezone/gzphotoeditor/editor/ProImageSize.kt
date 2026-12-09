@@ -133,12 +133,23 @@ internal object ProImageSize {
             (layer.advancedPrecision != null && (
                 !layer.hasPhotoPerspective ||
                     (layer.mask?.kind == ProSelectionKind.LASSO &&
-                        document.layerTree?.roots?.none {
-                            it is ProLayerNode.Layer && it.id == layer.layerId
-                        } == true) ||
+                        !supportsFreehandEnlargementOwner(document, layer)) ||
                     !ProLayerPrecision.supportsPerspective(document, layer)
                 )) || layer.precisionPng16 != null ||
                 layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL
+        }
+    }
+
+    private fun supportsFreehandEnlargementOwner(document: ProDocument, layer: ProLayer): Boolean {
+        val roots = document.layerTree?.roots ?: return true
+        return roots.any { node ->
+            when (node) {
+                is ProLayerNode.Layer -> node.id == layer.layerId
+                is ProLayerNode.Group -> node.compositing == ProGroupCompositing.ISOLATED &&
+                    node.mask == null && node.children.any { child ->
+                        child is ProLayerNode.Layer && child.id == layer.layerId
+                    }
+            }
         }
     }
 
