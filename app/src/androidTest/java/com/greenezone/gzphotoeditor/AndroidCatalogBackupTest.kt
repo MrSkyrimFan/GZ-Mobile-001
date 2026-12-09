@@ -95,23 +95,7 @@ class AndroidCatalogBackupTest {
                 })
 
                 val pickers = OpenDocuments()
-                ActivityScenario.launch(MainActivity::class.java).use { host ->
-                    host.onActivity { activity ->
-                        val storage = object : ContextWrapper(activity) {
-                            override fun getFilesDir() = fixture.storage.filesDir
-                            override fun getCacheDir() = fixture.storage.cacheDir
-                            override fun getSharedPreferences(name: String, mode: Int) =
-                                fixture.storage.getSharedPreferences(name, mode)
-                        }
-                        activity.setContent {
-                            CompositionLocalProvider(LocalContext provides storage,
-                                LocalActivityResultRegistryOwner provides pickers) {
-                                MaterialTheme(colorScheme = darkColorScheme()) {
-                                    PhotoEditorScreen(recoverStandaloneRegular = true)
-                                }
-                            }
-                        }
-                    }
+                withCatalogHost(fixture, pickers) {
                     openCatalog()
                     compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
                     click(Tags.BACKUP)
@@ -196,6 +180,125 @@ class AndroidCatalogBackupTest {
         }
     }
 
+    @Test fun restoresCatalogEditsWithAMissingOriginalAndRepairsItLater() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            withArchive(context) { archive ->
+                val missingBytes = RegularDngTestBytes.regularPng()
+                val availableBytes = greenPng()
+                val unrelatedBytes = greenPng(Color.BLUE)
+                val old = fixture.png("offline-original", missingBytes)
+                val replacement = fixture.png("moved-original", missingBytes)
+                val available = fixture.png("readable-original", availableBytes)
+                val unrelated = fixture.png("current-original", unrelatedBytes)
+                val missing = source(old, missingBytes)
+                val readable = source(available, availableBytes)
+                val kept = source(unrelated, unrelatedBytes)
+                val originalId = UUID.randomUUID()
+                val availableId = UUID.randomUUID()
+                val unrelatedId = UUID.randomUUID()
+                val copyId = UUID.randomUUID()
+                val collectionId = UUID.randomUUID()
+                val copyEdits = EditDocument(grade = Grade(exposure = .5f))
+                val first = accept(RegularCatalog.empty().importOriginal(missing, originalId,
+                    UUID.randomUUID(), "Offline original"))
+                val second = accept(first.importOriginal(readable, availableId, UUID.randomUUID(), "Readable original"))
+                val copy = accept(second.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), "Offline copy"))
+                val edited = accept(copy.edit(copyId, 1, UUID.randomUUID(), copyEdits))
+                val later = accept(edited.edit(copyId, 2, UUID.randomUUID(), EditDocument(grade = Grade(exposure = -1f))))
+                val undo = accept(later.undo(copyId, 3))
+                val collection = accept(undo.createCollection(collectionId, "Retained collection"))
+                val archived = accept(collection.setMembership(collectionId, 1, copyId, present = true))
+                val live = accept(RegularCatalog.empty().importOriginal(kept, unrelatedId, UUID.randomUUID(), "Current original"))
+                val store = RegularCatalogStore(fixture.storage)
+                runBlocking {
+                    RegularCatalogBackupIo(fixture.storage, 56L * 1024 * 1024).publish(archived, archive, null)
+                    assertTrue(store.commit(null, live) is RegularCatalogStore.Result.Ok)
+                }
+                val archiveBytes = fixture.read(archive)
+                requireNotNull(context.contentResolver.openOutputStream(old, "wt")).use { it.write(unrelatedBytes) }
+                fun current() = runBlocking { (store.load() as RegularCatalogStore.Result.Ok).value.catalog }
+
+                val pickers = OpenDocuments()
+                withCatalogHost(fixture, pickers) {
+                    openCatalog()
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                    click(Tags.BACKUP)
+                    click(CatalogBackupTags.READ)
+                    deliver(pickers, archive, listOf(RegularCatalogBackupIo.MIME, "application/octet-stream"))
+                    waitText("One original photo needs relinking.")
+                    compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                    assertEquals(live.dehydrate(), current().dehydrate())
+                    compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(CatalogBackupTags.KEEP_MISSING)
+                    click(CatalogBackupTags.KEEP_MISSING)
+                    waitText("Catalog restored. Use Repair photo links to reconnect missing originals.")
+
+                    val restored = current()
+                    assertEquals(missing, restored.sourceAsset(missing.id))
+                    assertEquals(readable, restored.sourceAsset(readable.id))
+                    assertEquals(live.item(unrelatedId), restored.item(unrelatedId))
+                    assertEquals(archived.item(originalId), restored.item(originalId))
+                    assertEquals(archived.item(copyId), restored.item(copyId))
+                    assertEquals(archived.collection(collectionId), restored.collection(collectionId))
+
+                    compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(CatalogBackupTags.REPAIR)
+                    click(CatalogBackupTags.REPAIR)
+                    waitText("One original photo needs relinking.")
+                    val link = CatalogBackupTags.link(missing.id)
+                    compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                    click(link)
+                    deliver(pickers, old, listOf("image/jpeg", "image/png", "image/tiff"))
+                    waitText("The selected photo does not match the catalog original.")
+                    assertEquals(restored.dehydrate(), current().dehydrate())
+                    click(link)
+                    deliver(pickers, replacement, listOf("image/jpeg", "image/png", "image/tiff"))
+                    waitText("Original photo verified.")
+                    click(CatalogBackupTags.APPLY_REPAIR)
+                    waitText("Photo link repaired.")
+                    val expected = restored.dehydrate()
+                    assertEquals(expected.copy(sources = expected.sources.map {
+                        if (it.id == missing.id) it.copy(uri = replacement.toString()) else it
+                    }), current().dehydrate())
+                }
+                fixture.withEditor(compose) { editor ->
+                    openCatalog()
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(copyId))
+                    click(Tags.item(copyId))
+                    click(Tags.OPEN_EDITS)
+                    val opened = editor.awaitRegular { it.uri == replacement && it.document == copyEdits }
+                    assertEquals("regular-catalog:${missing.id}", opened.sourceId)
+                }
+                assertArrayEquals(archiveBytes, fixture.read(archive))
+                assertArrayEquals(missingBytes, fixture.read(replacement))
+                assertArrayEquals(availableBytes, fixture.read(available))
+                assertArrayEquals(unrelatedBytes, fixture.read(old))
+                assertArrayEquals(unrelatedBytes, fixture.read(unrelated))
+            }
+        }
+    }
+
+    private fun withCatalogHost(fixture: RegularDngWorkspace, pickers: OpenDocuments, block: () -> Unit) {
+        ActivityScenario.launch(MainActivity::class.java).use { host ->
+            host.onActivity { activity ->
+                val storage = object : ContextWrapper(activity) {
+                    override fun getFilesDir() = fixture.storage.filesDir
+                    override fun getCacheDir() = fixture.storage.cacheDir
+                    override fun getSharedPreferences(name: String, mode: Int) =
+                        fixture.storage.getSharedPreferences(name, mode)
+                }
+                activity.setContent {
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides pickers) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(recoverStandaloneRegular = true)
+                        }
+                    }
+                }
+            }
+            block()
+        }
+    }
+
     private fun openCatalog() {
         val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
         compose.waitUntil(15_000) { options.isDisplayed() }
@@ -258,10 +361,10 @@ class AndroidCatalogBackupTest {
         }
     }
 
-    private fun greenPng(): ByteArray {
+    private fun greenPng(color: Int = Color.GREEN): ByteArray {
         val bitmap = Bitmap.createBitmap(3, 4, Bitmap.Config.ARGB_8888)
         return try {
-            bitmap.eraseColor(Color.GREEN)
+            bitmap.eraseColor(color)
             ByteArrayOutputStream().also { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
         } finally {
             bitmap.recycle()
