@@ -1186,7 +1186,10 @@ private fun GifMakerRouteContent(
             try {
                 try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 catch (_: SecurityException) { /* Some providers grant only session access. */ }
-                val fresh = withContext(Dispatchers.IO) { VideoGifSource.document(context, uri) }
+                val fresh = withContext(Dispatchers.IO) {
+                    val loading = currentCoroutineContext()
+                    VideoGifSource.document(context, uri) { loading.ensureActive() }
+                }
                 departure.complete({ discardWorking() }) {
                     commit(fresh, null, custody.fresh(fresh))
                     persistPhotoSession(GifWorkspaceRoute.VIDEO)
