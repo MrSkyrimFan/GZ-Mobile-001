@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +17,8 @@ import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import kotlinx.coroutines.CancellationException
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
+import com.greenezone.gzphotoeditor.editor.developedHdrPreview
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.developedP3Bitmap
 import com.greenezone.gzphotoeditor.editor.developedProxy
@@ -31,7 +34,7 @@ import kotlin.math.roundToInt
 
 internal data class PreviewStamp(
     val source: Bitmap, val edits: EditDocument, val proof: RegularOutputProof? = null,
-    val wideGamut: Boolean = false
+    val wideGamut: Boolean = false, val hdr: Boolean = false
 )
 
 internal data class CropPreview(val source: Bitmap, val edits: EditDocument, val bitmap: Bitmap)
@@ -180,28 +183,34 @@ internal fun RenderRegularPrecisionPreview(
     document: EditDocument,
     proof: RegularOutputProof?,
     wideGamut: Boolean = false,
+    hdr: Boolean = false,
     before: Boolean = false,
     onWidePreviewFailure: () -> Unit = {},
+    onHdrPreviewFailure: () -> Unit = {},
     onError: (String) -> Unit
 ) {
     val scratch = LocalContext.current.cacheDir
     val report by rememberUpdatedState(onError)
     val fallback by rememberUpdatedState(onWidePreviewFailure)
-    LaunchedEffect(original, source, document, proof, wideGamut, before, scratch) {
-        val stamp = PreviewStamp(original, document, proof, wideGamut)
+    val hdrFallback by rememberUpdatedState(onHdrPreviewFailure)
+    LaunchedEffect(original, source, document, proof, wideGamut, hdr, before, scratch) {
+        val stamp = PreviewStamp(original, document, proof, wideGamut, hdr)
         val currentStamp = if (before) state.precisionBefore?.first else state.processedStamp
         if (currentStamp == stamp) return@LaunchedEffect
         var unowned: Bitmap? = null
         try {
-            val result = if (document == EditDocument() && proof == null && !wideGamut) original
+            val result = if (document == EditDocument() && proof == null && !wideGamut && !hdr) original
             else withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
                 val check = { job.ensureActive() }
-                val bitmap = if (wideGamut) source.developedP3Bitmap(
-                    ImagePipeline.PREVIEW_MAX_EDGE, document, proof, scratch, check
-                ) else {
-                    val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, check, proof, scratch)
-                    Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+                val bitmap = when {
+                    hdr && Build.VERSION.SDK_INT >= 34 && source is RegularHdrLinearSource ->
+                        source.developedHdrPreview(ImagePipeline.PREVIEW_MAX_EDGE, document, scratch, check)
+                    wideGamut -> source.developedP3Bitmap(ImagePipeline.PREVIEW_MAX_EDGE, document, proof, scratch, check)
+                    else -> {
+                        val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, check, proof, scratch)
+                        Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+                    }
                 }
                 bitmap.also { unowned = it }
             }
@@ -217,13 +226,19 @@ internal fun RenderRegularPrecisionPreview(
             throw cancelled
         } catch (_: OutOfMemoryError) {
             currentCoroutineContext().ensureActive()
-            if (wideGamut) {
+            if (hdr) {
+                hdrFallback()
+                report("There is not enough memory for the HDR preview. Showing SDR.")
+            } else if (wideGamut) {
                 fallback()
                 report("There is not enough memory for a Display P3 preview. Showing sRGB.")
             } else report("There is not enough memory to show the precision preview.")
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
-            if (wideGamut) {
+            if (hdr) {
+                hdrFallback()
+                report("Could not show the HDR preview. Showing SDR.")
+            } else if (wideGamut) {
                 fallback()
                 report("Could not show the Display P3 preview. Showing sRGB.")
             } else report(error.message ?: "The precision preview could not be updated.")

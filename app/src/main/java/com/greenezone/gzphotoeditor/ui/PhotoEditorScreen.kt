@@ -688,6 +688,7 @@ fun PhotoEditorScreen(
     var precisionSource by remember { mutableStateOf<RegularDevelopSource?>(null) }
     var outputProof by remember(sourceUri, precisionSource) { mutableStateOf<RegularOutputProof?>(null) }
     var widePreviewRequested by remember(sourceUri, precisionSource) { mutableStateOf(false) }
+    var hdrPreviewRequested by remember(sourceUri, precisionSource) { mutableStateOf(false) }
     var catalogIdentity by remember { mutableStateOf<CatalogMediaIdentity?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val previewState = remember { RegularPhotoPreviewState() }
@@ -3827,8 +3828,13 @@ fun PhotoEditorScreen(
     } else document
     val loadedPrecision = precisionSource
     val previewOriginal = original
+    val hdrPreviewSupported = regularHdrPreviewAvailable()
+    val previewHostActive = previewOriginal != null && nativeReady &&
+        workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog
+    val hdrPreviewActive = useRegularHdrPreviewWindow(hdrPreviewSupported && hdrPreviewRequested &&
+        loadedPrecision is RegularHdrLinearSource && previewHostActive)
     val widePreviewActive = useRegularWidePreviewWindow(widePreviewRequested && loadedPrecision != null &&
-        previewOriginal != null && nativeReady && workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog)
+        loadedPrecision !is RegularHdrLinearSource && previewHostActive)
     val wideBefore = widePreviewActive && compare
     val precisionPreviewDocument = if (compare) {
         EditDocument(
@@ -3838,16 +3844,20 @@ fun PhotoEditorScreen(
     } else document
     val precisionPreviewProof = if (compare) null else outputProof
     val expectedPrecisionPreview = previewOriginal?.let {
-        PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = widePreviewActive)
+        PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = widePreviewActive,
+            hdr = hdrPreviewActive)
     }
     val precisionBeforeImage = previewState.precisionBefore
         ?.takeIf { it.first == expectedPrecisionPreview }?.second
     val widePreviewReady = widePreviewActive && if (wideBefore) precisionBeforeImage != null
         else previewState.processedStamp == expectedPrecisionPreview
+    val hdrPreviewReady = hdrPreviewActive && if (compare) precisionBeforeImage != null
+        else previewState.processedStamp == expectedPrecisionPreview
     if (loadedPrecision != null && previewOriginal != null) {
         RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, precisionPreviewDocument,
-            precisionPreviewProof, wideGamut = widePreviewActive, before = compare,
-            onWidePreviewFailure = { widePreviewRequested = false }) { message ->
+            precisionPreviewProof, wideGamut = widePreviewActive, hdr = hdrPreviewActive, before = compare,
+            onWidePreviewFailure = { widePreviewRequested = false },
+            onHdrPreviewFailure = { hdrPreviewRequested = false }) { message ->
             if (compare && !widePreviewActive) compare = false
             notice = message
         }
@@ -4481,20 +4491,21 @@ fun PhotoEditorScreen(
     val readyCrop = previewState.cropPreview?.takeIf { cropTab && it.source === original && it.edits == previewEdits }
     val selectedImage = when {
         compare && loadedPrecision != null -> precisionBeforeImage ?: if (precisionPreviewDocument == EditDocument() &&
-            !widePreviewActive) {
+            !widePreviewActive && !hdrPreviewActive) {
             original
         } else {
             // Keep the matching edited geometry visible until the neutral render arrives.
             previewState.processed.takeIf {
                 val stamp = previewState.processedStamp
                 stamp != null && stamp.source === previewOriginal && stamp.edits == document &&
-                    stamp.wideGamut == widePreviewActive
+                    stamp.wideGamut == widePreviewActive && stamp.hdr == hdrPreviewActive
             } ?: original
         }
+        hdrPreviewActive -> previewState.processed.takeIf { hdrPreviewReady } ?: original
         widePreviewActive -> previewState.processed.takeIf { widePreviewReady } ?: original
         compare -> previewState.beforeImage ?: original
         precisionSource != null && (previewState.processedStamp?.proof != outputProof ||
-            previewState.processedStamp?.wideGamut == true) -> original
+            previewState.processedStamp?.wideGamut == true || previewState.processedStamp?.hdr == true) -> original
         else -> readyCrop?.bitmap ?: previewState.processed ?: original
     }
     val cropEditing = readyCrop != null && !compare && !busy && !exporting && zoom <= 1.001f
@@ -4942,11 +4953,24 @@ fun PhotoEditorScreen(
                     workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
                 workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
             )
-            if (isHdrSource) Text(
-                if (isHdrMerge) "Scene-linear HDR · SDR preview" else "HDR PQ source · SDR preview",
-                color = EditorWhite, fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-            )
+            if (isHdrSource) {
+                val sourceLabel = if (isHdrMerge) "Scene-linear HDR" else "HDR PQ source"
+                val previewLabel = if (hdrPreviewReady) "HDR preview" else "SDR preview"
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$sourceLabel · $previewLabel", color = EditorWhite, fontSize = 12.sp,
+                        modifier = Modifier.weight(1f))
+                    if (hdrPreviewSupported) {
+                        TextButton(onClick = {
+                            if (precisionSource === loadedPrecision && previewHostActive) {
+                                hdrPreviewRequested = !hdrPreviewRequested
+                            }
+                        }, enabled = !busy && !exporting && gestureStart == null && previewHostActive,
+                            modifier = Modifier.testTag("regular-live-hdr-preview")) {
+                            Text(if (hdrPreviewRequested) "Show SDR" else "Show HDR")
+                        }
+                    }
+                }
+            }
             if (isFocusStack) Text("Focus stack · Source map retained", color = EditorWhite,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
