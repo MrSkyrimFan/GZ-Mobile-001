@@ -115,7 +115,9 @@ internal class RegularBatchRunner(
         displayP3Png: Boolean = false,
         nativePng16: Boolean = false,
         nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null,
-        embedCatalogCopyright: Boolean = false
+        embedCatalogCopyright: Boolean = false,
+        nativeCreditFormats: Set<ImageExportFormat>? = null,
+        nativeCopyrightFormats: Set<ImageExportFormat>? = null
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
@@ -134,6 +136,12 @@ internal class RegularBatchRunner(
             }
         }
         val nativePrecision = nativePng16 || nativeTiff16Profile != null
+        val creditFormats = nativeCreditFormats?.toSet()
+        val copyrightFormats = nativeCopyrightFormats?.toSet()
+        require((creditFormats == null || nativePrecision && selectedFormats.containsAll(creditFormats)) &&
+            (copyrightFormats == null || nativePrecision && selectedFormats.containsAll(copyrightFormats))) {
+            "Catalog metadata choices must match the selected native outputs."
+        }
         require(!embedCatalogCopyright || nativePrecision || ImageExportFormat.JPEG in selectedFormats) {
             "Catalog copyright can be embedded in JPEG and 16-bit outputs."
         }
@@ -169,14 +177,16 @@ internal class RegularBatchRunner(
                     }
                     val stem = fileStem(item.metadata.name)
                     val requests = selectedSettings.map { options ->
+                        val allowsRights = nativePrecision || options.format == ImageExportFormat.JPEG
                         RegularBatchExport.Request(
                             UUID.randomUUID(), stem, tree.toString(), options,
-                            embedCatalogCredit = embedCatalogCredit && (nativePrecision || options.format == ImageExportFormat.JPEG),
+                            embedCatalogCredit = creditFormats?.contains(options.format)
+                                ?: (embedCatalogCredit && allowsRights),
                             displayP3Png = displayP3Png && options.format == ImageExportFormat.PNG,
                             nativePng16 = nativePng16 && options.format == ImageExportFormat.PNG,
                             nativeTiff16Profile = nativeTiff16Profile.takeIf { options.format == ImageExportFormat.TIFF },
-                            embedCatalogCopyright = embedCatalogCopyright &&
-                                (nativePrecision || options.format == ImageExportFormat.JPEG)
+                            embedCatalogCopyright = copyrightFormats?.contains(options.format)
+                                ?: (embedCatalogCopyright && allowsRights)
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
