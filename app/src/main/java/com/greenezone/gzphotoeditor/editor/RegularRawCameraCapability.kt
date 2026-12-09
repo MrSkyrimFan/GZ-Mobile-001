@@ -75,6 +75,13 @@ internal enum class RegularRawCameraCapability(
         CanonCr2Layout.EOS_20D.outputWidth, CanonCr2Layout.EOS_20D.outputHeight, 4095, "RGGB",
         "db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033"
     ),
+    CANON_EOS_500D_LOSSLESS_14(
+        "Canon EOS 500D", "Canon", "Canon EOS 500D", RegularPrecisionFormat.CANON_500D_CR2,
+        CanonCr2Layout.EOS_500D.sensorWidth, CanonCr2Layout.EOS_500D.sensorHeight,
+        CanonCr2Layout.EOS_500D.cropLeft, CanonCr2Layout.EOS_500D.cropTop,
+        CanonCr2Layout.EOS_500D.outputWidth, CanonCr2Layout.EOS_500D.outputHeight, 14_000, "RGGB",
+        "0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e"
+    ),
     SONY_A7S_III_UNCOMPRESSED_14(
         "Sony A7S III", "SONY", "ILCE-7SM3", RegularPrecisionFormat.SONY_A7S_III_ARW,
         4288, 2848, 12, 8, 4240, 2832, 16383, "RGGB",
@@ -97,6 +104,7 @@ internal enum class RegularRawCameraCapability(
         CANON_EOS_30D_LOSSLESS_12 -> CanonCr2Layout.EOS_30D
         CANON_EOS_1000D_LOSSLESS_12 -> CanonCr2Layout.EOS_1000D
         CANON_EOS_20D_LOSSLESS_12 -> CanonCr2Layout.EOS_20D
+        CANON_EOS_500D_LOSSLESS_14 -> CanonCr2Layout.EOS_500D
         else -> null
     }
     private val colors = LongArray(4) { "RGB".indexOf(mosaic[it]).toLong() }
@@ -168,6 +176,11 @@ internal enum class RegularRawCameraCapability(
             .6599, -.0537, -.0891,
             -.8071, 1.5783, .2424,
             -.1983, .2234, .7462
+        )
+        CANON_EOS_500D_LOSSLESS_14 -> listOf(
+            .4763, .0712, -.0646,
+            -.6821, 1.4399, .2640,
+            -.1921, .3276, .6561
         )
         SONY_A7S_III_UNCOMPRESSED_14 -> listOf(
             .6912, -.2127, -.0469,
