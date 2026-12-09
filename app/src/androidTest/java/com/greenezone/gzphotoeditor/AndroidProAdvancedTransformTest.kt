@@ -4258,14 +4258,33 @@ class AndroidProAdvancedTransformTest {
         assertNative(resized.document)
 
         val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
+        // Exact colors require whole pixels clear of the ellipse edge, not only
+        // center-point membership. These ellipse-only substitutions leave at least
+        // 1.977 px (at-pose) or 2.059 authored px (before-pose) footprint clearance.
         val witnesses = listOf(40 to 64, 88 to 64, 30 to 52, 73 to 75, 8 to 64,
             43 to 49, 85 to 44, 93 to 49, 72 to 82, 80 to 60, 52 to 60, 64 to 68, 64 to 84,
-            64 to 99, 64 to 105, 64 to 110, 42 to 64, 42 to 87, 70 to 42, 0 to 0)
+            64 to 99, 64 to 105, 64 to 110, 42 to 64, 42 to 87, 70 to 42, 0 to 0).map { point ->
+            if (kind != ProSelectionKind.ELLIPSE) point
+            else if (anchorAtPose) when (point) {
+                40 to 64 -> 44 to 64
+                88 to 64 -> 90 to 64
+                43 to 49 -> 44 to 44
+                70 to 42 -> 70 to 44
+                else -> point
+            } else when (point) {
+                43 to 49 -> 37 to 82
+                93 to 49 -> 93 to 76
+                72 to 82 -> 74 to 83
+                else -> point
+            }
+        }
         for ((x, y) in witnesses) assertEquals("Independent affine pixel " + x + "," + y,
             expectedPixel(x, y), pixels[y * 128 + x])
         if (kind != null) {
             val point = if (kind == ProSelectionKind.LASSO) {
                 if (anchorAtPose) 72 to 82 else 73 to 75
+            } else if (kind == ProSelectionKind.ELLIPSE) {
+                if (anchorAtPose) 44 to 44 else 37 to 82
             } else 43 to 49
             val (u, v) = sourceAt(point.first, point.second)
             assertTrue(u > 0 && u < 1 && v > 0 && v < 1)
@@ -4274,11 +4293,11 @@ class AndroidProAdvancedTransformTest {
             assertTrue(insideContour(ProSelectionKind.RECTANGLE, authoredX, authoredY))
             if (kind != ProSelectionKind.RECTANGLE) {
                 assertFalse(insideContour(kind, authoredX, authoredY))
-                // A Group can exclude (43,49), so also use an independently covered
-                // right corner to distinguish its at-pose Ellipse from Rectangle.
+                // A Group can exclude the root witness, so use a separately covered
+                // right corner with a full pixel inside Rectangle and outside Ellipse.
                 val shapePoint = when {
                     owner == AffineImageSizeOwner.DIRECT_MASKED && kind == ProSelectionKind.ELLIPSE -> 85 to 44
-                    nested && kind == ProSelectionKind.ELLIPSE -> 93 to 49
+                    nested && kind == ProSelectionKind.ELLIPSE -> 93 to 76
                     else -> point
                 }
                 val (su, sv) = sourceAt(shapePoint.first, shapePoint.second)
