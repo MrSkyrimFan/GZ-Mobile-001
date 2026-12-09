@@ -48,7 +48,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class HdrBracketOffsetText(val x: String, val y: String) {
+internal data class HdrBracketOffsetText(val x: String, val y: String) {
     fun offset(): RegularHdrAlignment.Offset? {
         val dx = parseHdrOffset(x) ?: return null
         val dy = parseHdrOffset(y) ?: return null
@@ -56,7 +56,7 @@ private data class HdrBracketOffsetText(val x: String, val y: String) {
     }
 }
 
-private fun parseHdrOffset(text: String): Int? = text.toIntOrNull()?.takeIf {
+internal fun parseHdrOffset(text: String): Int? = text.toIntOrNull()?.takeIf {
     it in -RegularHdrAlignment.MAX_SHIFT..RegularHdrAlignment.MAX_SHIFT
 }
 

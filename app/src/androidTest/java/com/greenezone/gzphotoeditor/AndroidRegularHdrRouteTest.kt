@@ -184,6 +184,90 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
+    @Test fun manualBracketOffsetsCropTheMergeAndSurviveNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var nativeUri: Uri? = null
+        try {
+            RegularDngWorkspace(context).use { workspace ->
+                val referenceBytes = bracket(0.0, 0, 0)
+                val shortBytes = bracket(-1.0, 3, -2)
+                val reference = workspace.png("manual-hdr-reference", referenceBytes)
+                val short = workspace.png("manual-hdr-short", shortBytes)
+                val destination = workspace.png("manual-hdr-sdr", byteArrayOf(7, 31))
+                val project = "Manually aligned HDR"
+                workspace.withEditor(compose) { editor ->
+                    editor.chooseHdrBracket(listOf(reference, short))
+                    editor.waitText("Exposure stops for photo 2")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 1"))
+                        .performScrollTo().performTextReplacement("0")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 2"))
+                        .performScrollTo().performTextReplacement("-1")
+                    compose.onNodeWithText("Manual", substring = false).performScrollTo().performClick()
+                    compose.onNodeWithTag("regular-hdr-manual-x-0").assertDoesNotExist()
+                    val horizontal = compose.onNodeWithTag("regular-hdr-manual-x-1")
+                    val vertical = compose.onNodeWithTag("regular-hdr-manual-y-1")
+                    val merge = compose.onNodeWithTag("regular-hdr-merge-submit")
+                    horizontal.performScrollTo().performTextReplacement("13")
+                    merge.assertIsNotEnabled()
+                    horizontal.performScrollTo().performTextReplacement("12")
+                    vertical.performScrollTo().performTextReplacement("-12")
+                    merge.performScrollTo().assertIsEnabled().performClick()
+                    editor.waitText("The aligned bracket has too little common coverage.")
+
+                    // The known automatic alignment is (3,-2). This deliberate extra pixel must
+                    // move the sampling and narrow the crop, proving the app uses the entered shift.
+                    horizontal.performScrollTo().performTextReplacement("4")
+                    vertical.performScrollTo().performTextReplacement("-2")
+                    merge.performScrollTo().assertIsEnabled().performClick()
+                    editor.waitText("Scene-linear HDR · SDR preview")
+                    val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    nativeUri = opened.uri
+                    val native = RegularHdrSource.open(workspace.read(opened.uri).inputStream(), opened.precision)
+                    assertEquals(RegularHdrAlignment.Crop(0, 2, 60, 62), native.recipe.crop)
+                    assertEquals(listOf(sha(shortBytes), sha(referenceBytes)),
+                        native.recipe.inputs.map { it.identity.sha256 })
+                    assertEquals(sha(referenceBytes), native.recipe.referenceSha256)
+                    assertEquals(listOf(RegularHdrAlignment.Offset(4, -2), RegularHdrAlignment.Offset(0, 0)),
+                        native.recipe.inputs.map { it.offset })
+                    val row = FloatArray(60 * 3)
+                    native.readLinearRow(26, row)
+                    assertEquals(1.25f, row[31 * 3], .00015f)
+                    editor.setExposure(-1f, "-1.00")
+                    editor.saveProject(project)
+                    editor.awaitRegular { it.savedRef?.name == project }
+                }
+                workspace.withEditor(compose) { editor ->
+                    editor.waitText("Options")
+                    editor.openProject(project)
+                    val reopened = editor.awaitRegular { it.savedRef?.name == project &&
+                        it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    assertEquals(nativeUri, reopened.uri)
+                    assertEquals(EditDocument(grade = Grade(exposure = -1f)), reopened.document)
+                    openToneDialog(editor)
+                    selectWhiteProof(editor, 2, intArrayOf(181, 168, 154), width = 60)
+                    editor.expectHdrSdrPngDestination()
+                    compose.onNodeWithTag("regular-hdr-sdr-export").assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    editor.deliverPngExport(destination) {
+                        assertArrayEquals(byteArrayOf(7, 31), workspace.read(destination))
+                    }
+                    editor.waitText("Saved 60 × 62 · Tone-mapped SDR · 16-bit PNG", substring = true)
+                    val srgb16 = readOpaqueSrgbPixel(workspace.read(destination), 31, 26, width = 60)
+                    val expected = intArrayOf(46_412, 43_137, 39_505)
+                    expected.indices.forEach { i ->
+                        assertEquals(expected[i].toDouble(), srgb16[i].toDouble(), 4.0)
+                    }
+                    assertArrayEquals(referenceBytes, workspace.read(reference))
+                    assertArrayEquals(shortBytes, workspace.read(short))
+                }
+            }
+        } finally {
+            nativeUri?.lastPathSegment?.takeIf {
+                it.matches(Regex("[0-9a-f-]{36}\\.gzhdr"))
+            }?.let { name -> File(File(context.applicationContext.filesDir, "regular-hdr-v1"), name).delete() }
+        }
+    }
+
     @Test fun mixedProfileBracketKeepsSignedHighlightAndArchivesBothOriginals() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val originals = listOf(bracket(-1.0, 3, -2, displayP3Tiff = true), bracket(0.0, 0, 0))
@@ -1591,8 +1675,13 @@ class AndroidRegularHdrRouteTest {
     private fun openToneDialog(editor: RegularDngEditor) {
         compose.onNodeWithText("Options").assertIsDisplayed().performClick()
         compose.onNodeWithText("Export image…", substring = false).assertIsNotEnabled()
-        compose.onNodeWithTag("workspace-command-export_alternate").performScrollTo()
-            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        val alternate = compose.onNodeWithTag("workspace-command-export_alternate")
+        alternate.performScrollTo()
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(hasTestTag("workspace-command-export_alternate") and isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        alternate.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         editor.waitText("Export tone-mapped SDR")
     }
 
@@ -1607,14 +1696,14 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
-    private fun selectWhiteProof(editor: RegularDngEditor, point: Int, rgb8: IntArray) {
+    private fun selectWhiteProof(editor: RegularDngEditor, point: Int, rgb8: IntArray, width: Int = 61) {
         compose.onNodeWithTag("regular-hdr-sdr-white-" + point).performScrollTo()
             .assertIsDisplayed().performTouchInput { click(center) }
         editor.waitText("SDR proof · " + point + "× white")
         val proof = compose.onNodeWithTag("regular-hdr-sdr-proof").performScrollTo().assertIsDisplayed()
             .captureToImage().toPixelMap()
-        val fit = min(proof.width / 61f, proof.height / 62f)
-        val x = (proof.width / 2f + (31.5f - 61f / 2) * fit).toInt()
+        val fit = min(proof.width / width.toFloat(), proof.height / 62f)
+        val x = (proof.width / 2f + (31.5f - width / 2f) * fit).toInt()
         val y = (proof.height / 2f + (26.5f - 62f / 2) * fit).toInt()
         val pixel = proof[x, y]
         assertEquals(rgb8[0].toDouble(), pixel.red * 255.0, 2.0)
@@ -1653,7 +1742,7 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
-    private fun readOpaqueSrgbPixel(bytes: ByteArray, x: Int, y: Int): IntArray {
+    private fun readOpaqueSrgbPixel(bytes: ByteArray, x: Int, y: Int, width: Int = 61): IntArray {
         val idat = ByteArrayOutputStream()
         DataInputStream(bytes.inputStream()).use { png ->
             assertEquals(0x89504e470d0a1a0aUL.toLong(), png.readLong())
@@ -1667,7 +1756,7 @@ class AndroidRegularHdrRouteTest {
                 when (chunk) {
                     0x49484452 -> {
                         val header = ByteBuffer.wrap(payload)
-                        assertEquals(61, header.int)
+                        assertEquals(width, header.int)
                         assertEquals(62, header.int)
                         assertEquals(16, header.get().toInt())
                         assertEquals(2, header.get().toInt())
@@ -1681,7 +1770,7 @@ class AndroidRegularHdrRouteTest {
             assertTrue(sawHeader && srgb)
             assertEquals(-1, png.read())
         }
-        val length = 1 + 61 * 6
+        val length = 1 + width * 6
         val rows = ByteArray(length * 62)
         DataInputStream(InflaterInputStream(idat.toByteArray().inputStream())).use { file ->
             file.readFully(rows)
