@@ -12,23 +12,23 @@ internal object ProCanvasExtent {
         supportsLayers(document) && document.layers.all { it.kind == ProLayerKind.IMAGE }
 
     fun supportsLayers(
-        document: ProDocument, allowRootProjectedRectangleFeather: Boolean = false
+        document: ProDocument, allowProjectedFeatherEnlargement: Boolean = false
     ): Boolean =
         document.canvasSize != null && document.sourceCanvasSetup != null && document.layers.isNotEmpty() &&
             document.layerTree?.groupEffectStacks.isNullOrEmpty() &&
             document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
-            document.layers.all { supportsLayer(document, it, allowRootProjectedRectangleFeather) }
+            document.layers.all { supportsLayer(document, it, allowProjectedFeatherEnlargement) }
 
     private fun supportsLayer(
-        document: ProDocument, layer: ProLayer, allowRootProjectedRectangleFeather: Boolean
+        document: ProDocument, layer: ProLayer, allowProjectedFeatherEnlargement: Boolean
     ): Boolean = layer.layerId != null && when (layer.kind) {
         ProLayerKind.IMAGE -> layer.sourceSize != null && layer.sourcePlacement != null &&
             layer.mask?.let { it.anchor != null } != false &&
             (layer.advancedPrecision == null || (layer.compoundMask == null &&
                 (layer.paintedMask == null ||
                     (layer.hasPhotoPerspective && ProLayerPrecision.supportsPerspectivePaintedMask(document, layer))) &&
-                ((layer.mask?.feather ?: 0f) == 0f || allowRootProjectedRectangleFeather &&
-                    supportsRootProjectedRectangleFeather(document, layer)))) &&
+                ((layer.mask?.feather ?: 0f) == 0f || allowProjectedFeatherEnlargement &&
+                    supportsProjectedFeatherEnlargement(document, layer)))) &&
             (layer.paintedMask?.attachment == null ||
                 ProLayerPrecision.supportsPerspectivePaintedMask(document, layer)) && !layer.hasFixedEffectMaskBase
         ProLayerKind.SHAPE -> layer.cubicPath != null && layer.mask == null && layer.compoundMask == null &&
@@ -36,13 +36,25 @@ internal object ProCanvasExtent {
         else -> false
     }
 
-    // Image Size can resample this existing projection; Canvas extent keeps its default guard.
-    private fun supportsRootProjectedRectangleFeather(document: ProDocument, layer: ProLayer): Boolean {
+    // Image Size can resample these existing projections; Canvas extent keeps its default guard.
+    private fun supportsProjectedFeatherEnlargement(document: ProDocument, layer: ProLayer): Boolean {
         val mask = layer.mask ?: return false
-        return layer.hasPhotoPerspective && mask.kind == ProSelectionKind.RECTANGLE && mask.feather > 0f &&
-            layer.paintedMask == null && layer.compoundMask == null &&
-            document.layerTree?.roots?.any { it is ProLayerNode.Layer && it.id == layer.layerId } != false &&
-            ProLayerPrecision.supportsPerspective(document, layer)
+        if (!layer.hasPhotoPerspective || !(mask.feather > 0f) || layer.paintedMask != null ||
+            layer.compoundMask != null || !ProLayerPrecision.supportsPerspective(document, layer)) return false
+        val rootOnly = when (mask.kind) {
+            ProSelectionKind.RECTANGLE, ProSelectionKind.ELLIPSE -> false
+            ProSelectionKind.LASSO -> true
+        }
+        val roots = document.layerTree?.roots ?: return true
+        return roots.any { node ->
+            when (node) {
+                is ProLayerNode.Layer -> node.id == layer.layerId
+                is ProLayerNode.Group -> !rootOnly && node.compositing == ProGroupCompositing.ISOLATED &&
+                    node.mask == null && node.children.any { child ->
+                        child is ProLayerNode.Layer && child.id == layer.layerId
+                    }
+            }
+        }
     }
 
     fun resize(

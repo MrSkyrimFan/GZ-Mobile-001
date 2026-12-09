@@ -1606,12 +1606,20 @@ class AndroidProAdvancedTransformTest {
 
     private fun perspectiveFeatherReference(
         coordinates: List<Pair<Int, Int>>, bounds: RectF = RectF(40f, 40f, 88f, 88f), ellipse: Boolean = false,
-        radius: Float = 6.4f
+        radius: Float = 6.4f, freehand: Boolean = false
     ): List<Double> {
         val flat = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         return try {
             val outline = Path().apply {
-                if (ellipse) addOval(bounds, Path.Direction.CW) else addRect(bounds, Path.Direction.CW)
+                if (freehand) {
+                    // Literal authored pixels, independent of the layer model and production path.
+                    moveTo(40f, 40f)
+                    lineTo(88f, 40f)
+                    lineTo(88f, 88f)
+                    lineTo(64f, 72f)
+                    lineTo(40f, 88f)
+                    close()
+                } else if (ellipse) addOval(bounds, Path.Direction.CW) else addRect(bounds, Path.Direction.CW)
             }
             Canvas(flat).drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
@@ -3022,12 +3030,38 @@ class AndroidProAdvancedTransformTest {
             analyticMask = ProSelectionKind.LASSO, invertedMask = true)
 
     @Test fun imageSizeEnlargesARootProjectedRectangleFeatherWithIndependentAlpha() =
-        verifyRootRectangleFeatherImageSize(inverted = false)
+        verifyProjectedFeatherImageSize(inverted = false)
 
     @Test fun imageSizeEnlargesAConcealedRootRectangleFeatherWithIndependentAlpha() =
-        verifyRootRectangleFeatherImageSize(inverted = true)
+        verifyProjectedFeatherImageSize(inverted = true)
 
-    private fun verifyRootRectangleFeatherImageSize(inverted: Boolean) =
+    @Test fun imageSizeEnlargesARootProjectedEllipseFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.ELLIPSE)
+
+    @Test fun imageSizeEnlargesAConcealedRootEllipseFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.ELLIPSE)
+
+    @Test fun imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO)
+
+    @Test fun imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO)
+
+    @Test fun imageSizeEnlargesAGroupedProjectedRectangleFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, grouped = true)
+
+    @Test fun imageSizeEnlargesAConcealedGroupedRectangleFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, grouped = true)
+
+    @Test fun imageSizeEnlargesAGroupedProjectedEllipseFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.ELLIPSE, grouped = true)
+
+    @Test fun imageSizeEnlargesAConcealedGroupedEllipseFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.ELLIPSE, grouped = true)
+
+    private fun verifyProjectedFeatherImageSize(
+        inverted: Boolean, kind: ProSelectionKind = ProSelectionKind.RECTANGLE, grouped: Boolean = false
+    ) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val sourceSize = ProPixelSize(256, 256)
             val artboard = ProPixelSize(64, 64)
@@ -3038,15 +3072,39 @@ class AndroidProAdvancedTransformTest {
             original.bitmap.recycle()
             val imported = ProImageGeometry.recordImport(ProLayer(work.photo.toString(), name = "Feather photo",
                 x = .5f, y = .5f, scale = .5f, originalIdentity = original.source).withNewLayerId(), sourceSize)
-            val mask = ProToolMath.applySelection(ProSelection(ProSelectionKind.RECTANGLE,
-                width = .375f, height = .375f, feather = .05f, inverted = inverted), imported, artboard.aspect)
+            val freehandPoints = listOf(BrushPoint(.3125f, .3125f), BrushPoint(.6875f, .3125f),
+                BrushPoint(.6875f, .6875f), BrushPoint(.5f, .5625f), BrushPoint(.3125f, .6875f))
+            val mask = ProToolMath.applySelection(ProSelection(kind, width = .375f, height = .375f,
+                points = if (kind == ProSelectionKind.LASSO) freehandPoints else emptyList(),
+                feather = .05f, inverted = inverted), imported, artboard.aspect)
             val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
             val photo = imported.copy(mask = mask, advancedPrecision = pose)
             val leaf = ProLayerNode.Layer(requireNotNull(photo.layerId))
-            val roots = ProLayerTree(listOf(leaf))
+            val greenSize = ProPixelSize(16, 48)
+            val greenUri = if (grouped) media("feather-green") { output ->
+                val image = Bitmap.createBitmap(greenSize.width, greenSize.height, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(Color.GREEN)
+                    check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+                } finally { image.recycle() }
+            }.also { owned += it } else null
+            val greenBytes = greenUri?.let(::bytes)
+            val green = greenUri?.let { uri ->
+                val source = ProMaskSource.open(work.context, uri, greenSize.edge, greenSize.pixelCount)
+                source.bitmap.recycle()
+                ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Independent green",
+                    x = .5f, y = .6875f, scale = .375f, originalIdentity = source.source).withNewLayerId(), greenSize)
+            }
+            val group = green?.let {
+                ProLayerNode.Group("f48a1200-6a2f-47a4-9864-b0378cbe5f7f", "Feather group",
+                    listOf(leaf, ProLayerNode.Layer(requireNotNull(it.layerId))), opacity = .75f)
+            }
+            val opacity = if (grouped) 191 else 255
+            val roots = ProLayerTree(listOf(group ?: leaf))
             val base = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = artboard)
-            val initial = base.copy(layers = listOf(photo), layerTree = roots,
+            val initial = base.copy(layers = listOfNotNull(photo, green), layerTree = roots,
                 sourceCanvasSetup = ProCanvasSetup.from(base))
+            val root = initial.copy(layers = listOf(photo), layerTree = ProLayerTree(listOf(leaf)))
             val expected = initial.copy(canvasSize = targetSize)
             assertNull(requireNotNull(mask.anchor).precision)
             assertEquals(.5f, mask.anchor!!.scale, 0f)
@@ -3055,7 +3113,8 @@ class AndroidProAdvancedTransformTest {
             fun assertEnlargement(document: ProDocument) {
                 assertTrue(ProMath.valid(document))
                 assertTrue(ProMath.valid(document.copy(canvasSize = targetSize)))
-                assertTrue(ProLayerPrecision.supportsPerspective(document, document.layers.single()))
+                assertTrue(ProLayerPrecision.supportsPerspective(document,
+                    document.layers.single { it.layerId == photo.layerId }))
                 val change = ProImageSize.resize(document, targetSize, exportBudget)
                 assertTrue(change.toString(), change is ProCanvasExtentChange.Changed)
                 assertEquals(document.copy(canvasSize = targetSize),
@@ -3065,48 +3124,105 @@ class AndroidProAdvancedTransformTest {
             assertEnlargement(initial.copy(layerTree = null))
             assertTrue(ProImageSize.canResize(initial, exportBudget))
             assertFalse(ProImageSize.canDownsample(initial, exportBudget))
-            assertTrue(ProCanvasExtent.supportsLayers(initial, allowRootProjectedRectangleFeather = true))
+            assertTrue(ProCanvasExtent.supportsLayers(initial, allowProjectedFeatherEnlargement = true))
             assertFalse(ProCanvasExtent.supportsLayers(initial))
             assertFalse(ProCanvasExtent.supportsPhotos(initial))
             assertTrue(ProCanvasExtent.resize(initial, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
 
-            // Valid projected contours retain their own Feather boundary. Their hard forms
-            // are separately admitted, so an invalid aperture cannot explain these refusals.
-            val freehand = mask.copy(kind = ProSelectionKind.LASSO, points = listOf(
-                BrushPoint(.3125f, .3125f), BrushPoint(.6875f, .3125f), BrushPoint(.6875f, .6875f),
-                BrushPoint(.5f, .5625f), BrushPoint(.3125f, .6875f)))
-            for (otherMask in listOf(mask.copy(kind = ProSelectionKind.ELLIPSE), freehand)) {
-                val softPhoto = photo.copy(mask = otherMask)
-                val soft = initial.copy(layers = listOf(softPhoto))
-                assertTrue(ProMath.valid(soft))
-                assertTrue(ProMath.valid(soft.copy(canvasSize = targetSize)))
+            // The root contour forms now share admission, while Canvas extent keeps
+            // refusing the same valid soft projections. Keep each hard counterpart too.
+            val rectangle = mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList())
+            val ellipse = rectangle.copy(kind = ProSelectionKind.ELLIPSE)
+            val freehand = rectangle.copy(kind = ProSelectionKind.LASSO, points = freehandPoints)
+            for (contour in listOf(rectangle, ellipse, freehand)) {
+                val softPhoto = photo.copy(mask = contour)
+                val soft = root.copy(layers = listOf(softPhoto))
                 assertTrue(ProLayerPrecision.supportsPerspective(soft, softPhoto))
-                assertFalse(ProCanvasExtent.supportsLayers(soft, allowRootProjectedRectangleFeather = true))
-                assertTrue(ProImageSize.resize(soft, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
-                assertEnlargement(soft.copy(layers = listOf(softPhoto.copy(mask = otherMask.copy(feather = 0f)))))
+                assertTrue(ProCanvasExtent.supportsLayers(soft, allowProjectedFeatherEnlargement = true))
+                assertEnlargement(soft)
+                assertFalse(ProCanvasExtent.supportsLayers(soft))
+                assertTrue(ProCanvasExtent.resize(soft, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+                assertEnlargement(soft.copy(layers = listOf(softPhoto.copy(mask = contour.copy(feather = 0f)))))
             }
-            val group = ProLayerNode.Group("f48a1200-6a2f-47a4-9864-b0378cbe5f7f", "Feather group", listOf(leaf))
-            val nested = ProLayerNode.Group("f48a1200-6a2f-47a4-9864-b0378cbe5f80", "Outer feather", listOf(group))
-            for (owner in listOf(group, nested)) {
-                val grouped = initial.copy(layerTree = ProLayerTree(listOf(owner)))
-                assertTrue(ProMath.valid(grouped))
-                assertTrue(ProMath.valid(grouped.copy(canvasSize = targetSize)))
-                assertTrue(ProLayerPrecision.supportsPerspective(grouped, photo))
-                assertFalse(ProCanvasExtent.supportsLayers(grouped, allowRootProjectedRectangleFeather = true))
-                assertTrue(ProImageSize.resize(grouped, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
-                assertEnlargement(grouped.copy(layers = listOf(photo.copy(mask = mask.copy(feather = 0f)))))
+            val directGroup = ProLayerNode.Group("f48a1200-6a2f-47a4-9864-b0378cbe5f80",
+                "Guard group", listOf(leaf))
+            val outer = ProLayerNode.Group("f48a1200-6a2f-47a4-9864-b0378cbe5f81",
+                "Outer feather", listOf(directGroup))
+            val groupMask = ProGroupMask("f48a1200-6a2f-47a4-9864-b0378cbe5f82", directGroup.id, artboard,
+                ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(0.0, 0.0, .75, 1.0)))))
+            for (contour in listOf(rectangle, ellipse)) {
+                val softPhoto = photo.copy(mask = contour)
+                val direct = root.copy(layers = listOf(softPhoto), layerTree = ProLayerTree(listOf(directGroup)))
+                assertTrue(ProCanvasExtent.supportsLayers(direct, allowProjectedFeatherEnlargement = true))
+                assertEnlargement(direct)
+                assertFalse(ProCanvasExtent.supportsLayers(direct))
+                assertTrue(ProCanvasExtent.resize(direct, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+                assertEnlargement(direct.copy(layers = listOf(softPhoto.copy(mask = contour.copy(feather = 0f)))))
+                // These are valid owner graphs, separately excluded from this enlargement slice.
+                for (owner in listOf(outer, directGroup.copy(mask = groupMask))) {
+                    val unsupported = direct.copy(layerTree = ProLayerTree(listOf(owner)))
+                    assertTrue(ProMath.valid(unsupported))
+                    assertTrue(ProMath.valid(unsupported.copy(canvasSize = targetSize)))
+                    assertTrue(ProLayerPrecision.supportsPerspective(unsupported, softPhoto))
+                    assertFalse(ProCanvasExtent.supportsLayers(unsupported, allowProjectedFeatherEnlargement = true))
+                    assertTrue(ProImageSize.resize(unsupported, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+                    assertEnlargement(unsupported.copy(layers =
+                        listOf(softPhoto.copy(mask = contour.copy(feather = 0f)))))
+                }
             }
-            val clip = ProImageGeometry.recordImport(imported.copy(name = "Clip guard").withNewLayerId(), sourceSize)
-            val clipped = initial.copy(layers = listOf(photo, clip), layerTree = ProLayerTree(listOf(leaf,
-                ProLayerNode.Layer(requireNotNull(clip.layerId), clippingBase = photo.layerId))))
+            val groupedFreehand = root.copy(layers = listOf(photo.copy(mask = freehand)),
+                layerTree = ProLayerTree(listOf(directGroup)))
+            val passThrough = root.copy(layers = listOf(photo.copy(mask = rectangle)),
+                layerTree = ProLayerTree(listOf(directGroup.copy(compositing = ProGroupCompositing.PASS_THROUGH))))
+            val third = ProLayerNode.Group("f48a1200-6a2f-47a4-9864-b0378cbe5f83",
+                "Third feather group", listOf(outer))
+            val tooDeep = root.copy(layers = listOf(photo.copy(mask = rectangle)),
+                layerTree = ProLayerTree(listOf(third)))
+            // Unlike the valid nested/masked exclusions above, these positive-Feather
+            // combinations are outside the current native perspective model itself.
+            for (invalid in listOf(groupedFreehand, passThrough, tooDeep)) {
+                assertFalse(ProLayerPrecision.supportsPerspective(invalid, invalid.layers.single()))
+                assertFalse(ProMath.valid(invalid))
+                assertTrue(ProImageSize.resize(invalid, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+            }
+            assertEnlargement(groupedFreehand.copy(layers =
+                listOf(photo.copy(mask = freehand.copy(feather = 0f)))))
+            val other = ProImageGeometry.recordImport(imported.copy(name = "Other guard").withNewLayerId(), sourceSize)
+            val otherLeaf = ProLayerNode.Layer(requireNotNull(other.layerId))
+            val mixed = root.copy(layers = listOf(photo, other), layerTree = ProLayerTree(listOf(leaf, otherLeaf)))
+            val clipped = mixed.copy(layerTree = ProLayerTree(listOf(leaf, otherLeaf.copy(clippingBase = photo.layerId))))
             assertTrue(ProMath.valid(clipped))
             assertTrue(ProMath.valid(clipped.copy(canvasSize = targetSize)))
             assertTrue(ProLayerPrecision.supportsPerspective(clipped, photo))
-            assertTrue(ProCanvasExtent.supportsLayers(clipped, allowRootProjectedRectangleFeather = true))
+            assertTrue(ProCanvasExtent.supportsLayers(clipped, allowProjectedFeatherEnlargement = true))
             assertTrue(ProImageSize.resize(clipped, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
-            val affine = initial.copy(layers = listOf(photo.copy(advancedPrecision = ProPrecisionTransform(skewX = .125))))
+
+            // Separate mask owners keep the existing mixed-composition boundaries.
+            // Analytic + painted/compound masks on the same photo would instead be invalid.
+            val linkedPaint = ProPaintedMask("f48a1200-6a2f-47a4-9864-b0378cbe5f84", requireNotNull(other.layerId),
+                requireNotNull(other.nativePlacementId), original.source,
+                ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.25f, .5f)), .04f, 0))),
+                attachment = ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(other).copy(x = .625f),
+                    linkedPhoto = ProMaskArtboardPose.photo(other)))
+            val painted = mixed.copy(layers = listOf(photo, other.copy(paintedMask = linkedPaint)))
+            assertTrue(ProMath.valid(painted))
+            assertTrue(ProMath.valid(painted.copy(canvasSize = targetSize)))
+            assertFalse(ProCanvasExtent.supportsLayers(painted, allowProjectedFeatherEnlargement = true))
+            assertTrue(ProImageSize.resize(painted, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+            assertEnlargement(painted.copy(layers = listOf(photo,
+                other.copy(paintedMask = linkedPaint.copy(attachment = null)))))
+            val compound = requireNotNull(ProCompoundMask.attach(ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(.25, .25, .75, .75)))), other, artboard.width, artboard.height))
+            val combined = mixed.copy(layers = listOf(photo, other.copy(compoundMask = compound)))
+            assertTrue(ProMath.valid(combined))
+            assertTrue(ProMath.valid(combined.copy(canvasSize = targetSize)))
+            assertTrue(ProCanvasExtent.supportsLayers(combined, allowProjectedFeatherEnlargement = true))
+            assertTrue(ProImageSize.resize(combined, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+            val affine = root.copy(layers = listOf(photo.copy(advancedPrecision = ProPrecisionTransform(skewX = .125))))
             assertTrue(ProMath.valid(affine))
-            assertFalse(ProCanvasExtent.supportsLayers(affine, allowRootProjectedRectangleFeather = true))
+            assertFalse(ProCanvasExtent.supportsLayers(affine, allowProjectedFeatherEnlargement = true))
             assertTrue(ProImageSize.resize(affine, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
             assertTrue(ProMath.valid(expected))
             assertTrue(ProImageSize.downsample(expected, artboard, exportBudget) is ProCanvasExtentChange.Declined)
@@ -3118,13 +3234,41 @@ class AndroidProAdvancedTransformTest {
             assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the full-size export limit on this device."),
                 ProImageSize.resize(initial, ProPixelSize(4097, 4097), 24_000_000L))
 
+            if (grouped) {
+                // A full Group surface, projected layer isolation and padded Feather tile
+                // coexist. T(N)=ceil(67N/80)-floor(13N/80)+4; bytes=8N²+4T(N)².
+                fun scratchBytes(edge: Int): Long {
+                    val tile = kotlin.math.ceil(67.0 * edge / 80).toLong() -
+                        kotlin.math.floor(13.0 * edge / 80).toLong() + 4
+                    return 8L * edge * edge + 4L * tile * tile
+                }
+                val fits = ProPixelSize(1847, 1847)
+                val exceeds = ProPixelSize(1848, 1848)
+                assertEquals(33_551_276L, scratchBytes(fits.width))
+                assertEquals(33_590_848L, scratchBytes(exceeds.width))
+                val cap = 32L * 1024 * 1024
+                assertTrue(scratchBytes(fits.width) <= cap && scratchBytes(exceeds.width) > cap)
+                assertTrue(ProMath.valid(initial.copy(canvasSize = fits)))
+                assertTrue(ProMath.valid(initial.copy(canvasSize = exceeds)))
+                assertTrue(ProRaster.supportsGroupComposition(initial, fits))
+                assertFalse(ProRaster.supportsGroupComposition(initial, exceeds))
+                val admitted = ProImageSize.resize(initial, fits, 24_000_000L)
+                assertTrue(admitted is ProCanvasExtentChange.Changed)
+                assertEquals(initial.copy(canvasSize = fits),
+                    (admitted as ProCanvasExtentChange.Changed).document)
+                assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
+                    ProImageSize.resize(initial, exceeds, 24_000_000L))
+            }
+
             fun assertNative(document: ProDocument) {
                 val encoded = ProStore.encode(document)
-                assertEquals(109, JSONObject(encoded).getInt("version"))
+                val version = if (!grouped) 109 else if (kind == ProSelectionKind.ELLIPSE) 121 else 115
+                assertEquals(version, JSONObject(encoded).getInt("version"))
                 val decoded = requireNotNull(ProStore.decode(encoded))
                 assertEquals(document, decoded)
                 assertEquals(encoded, ProStore.encode(decoded))
-                assertNull(ProStore.decode(JSONObject(encoded).put("version", 108).toString()))
+                val refusedVersion = if (!grouped) 108 else if (kind == ProSelectionKind.ELLIPSE) 115 else 114
+                assertNull(ProStore.decode(JSONObject(encoded).put("version", refusedVersion).toString()))
             }
             assertNative(initial)
             val neutral = requireNotNull(ProImageGeometry.reset(initial))
@@ -3143,10 +3287,11 @@ class AndroidProAdvancedTransformTest {
             val setup = snapshot(work)
             for (visible in listOf(false, true)) {
                 rule.openProTool("Layers")
-                tag("pro-layer-0")
+                tag(if (group == null) "pro-layer-0" else "pro-group-" + group.id)
                 val prior = snapshot(work)
-                tag("pro-layer-visibility-0")
-                val edited = initial.copy(layers = listOf(photo.copy(visible = visible)))
+                tag(if (group == null) "pro-layer-visibility-0" else "pro-group-visibility")
+                val edited = if (group == null) initial.copy(layers = listOf(photo.copy(visible = visible)))
+                    else initial.copy(layerTree = ProLayerTree(listOf(group.copy(visible = visible))))
                 rule.waitUntil(15_000) {
                     val history = work.session.value.history
                     work.document.value == edited &&
@@ -3163,22 +3308,28 @@ class AndroidProAdvancedTransformTest {
             assertEquals(setup.session.sourceRevision, prepared.session.sourceRevision)
             assertEquals(setup.session.saveTarget, prepared.session.saveTarget)
 
-            fun decodedSample(document: ProDocument): ProPixelSize {
+            fun decodedSamples(document: ProDocument): Map<String, ProPixelSize> {
                 val size = requireNotNull(document.canvasSize)
-                val observed = mutableListOf<ProPixelSize>()
+                val sources = initial.layers.associateBy { requireNotNull(it.layerId) }
+                val observed = mutableMapOf<String, ProPixelSize>()
                 ProRaster.renderWithLoader(document, size.width, size.height, preview = false) { layer, edge, pixels ->
-                    assertEquals(photo.uri, layer.uri)
-                    assertEquals(photo.originalIdentity, layer.originalIdentity)
+                    val sourceLayer = sources.getValue(requireNotNull(layer.layerId))
+                    assertEquals(sourceLayer.uri, layer.uri)
+                    assertEquals(sourceLayer.originalIdentity, layer.originalIdentity)
                     val source = ProMaskSource.open(work.context, Uri.parse(layer.uri), edge, pixels, layer.originalIdentity)
-                    assertEquals(photo.originalIdentity, source.source)
-                    source.bitmap.also { observed += ProPixelSize(it.width, it.height) }
+                    assertEquals(sourceLayer.originalIdentity, source.source)
+                    source.bitmap.also {
+                        assertNull(observed.put(requireNotNull(layer.layerId), ProPixelSize(it.width, it.height)))
+                    }
                 }.recycle()
-                return observed.single()
+                return observed
             }
             // Independently bound the target homography [80,-8,28;16,56,28;.25,-.125,.9375].
             // Its minimum divisor is .8125. Derivative numerator maxima are 68,4,8,72,
             // giving ceil(sqrt(80*76)/.8125²)=119; the initial bound is below the 96 minimum.
-            assertEquals(ProPixelSize(96, 96), decodedSample(initial))
+            val initialSamples = mutableMapOf(requireNotNull(photo.layerId) to ProPixelSize(96, 96))
+            green?.let { initialSamples[requireNotNull(it.layerId)] = greenSize }
+            assertEquals(initialSamples, decodedSamples(initial))
             val initialPixels = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
             rule.openProTool("Canvas")
             rule.onNodeWithTag("pro-layered-canvas-size").assertDoesNotExist()
@@ -3229,37 +3380,80 @@ class AndroidProAdvancedTransformTest {
             assertEquals(before.session.saveTarget, resized.session.saveTarget)
             assertEquals(initial.sourceCanvasSetup, resized.document.sourceCanvasSetup)
             assertEquals(roots.paintOrder, resized.document.layerTree!!.paintOrder)
-            assertEquals(photo.layerId, resized.layer.layerId)
-            assertEquals(photo.sourcePlacement, resized.layer.sourcePlacement)
-            assertEquals(photo.sourceSize, resized.layer.sourceSize)
-            assertEquals(photo.uri, resized.layer.uri)
-            assertEquals(photo.originalIdentity, resized.layer.originalIdentity)
-            assertEquals(pose, resized.layer.advancedPrecision)
-            assertEquals(mask, resized.layer.mask)
-            assertEquals(mask.anchor, resized.layer.mask!!.anchor)
-            assertEquals(.05f, resized.layer.mask!!.feather, 0f)
-            assertEquals(ProPixelSize(119, 119), decodedSample(resized.document))
+            val resizedPhoto = resized.document.layers.single { it.layerId == photo.layerId }
+            assertEquals(photo.layerId, resizedPhoto.layerId)
+            assertEquals(photo.sourcePlacement, resizedPhoto.sourcePlacement)
+            assertEquals(photo.sourceSize, resizedPhoto.sourceSize)
+            assertEquals(photo.uri, resizedPhoto.uri)
+            assertEquals(photo.originalIdentity, resizedPhoto.originalIdentity)
+            assertEquals(pose, resizedPhoto.advancedPrecision)
+            assertEquals(mask, resizedPhoto.mask)
+            assertEquals(mask.anchor, resizedPhoto.mask!!.anchor)
+            assertEquals(.05f, resizedPhoto.mask!!.feather, 0f)
+            assertEquals(initial.layers, resized.document.layers)
+            assertEquals(initial.layers.map { it.layerId }, resized.document.layers.map { it.layerId })
+            assertEquals(initial.layers.map { it.sourcePlacement }, resized.document.layers.map { it.sourcePlacement })
+            green?.let {
+                assertEquals(it, resized.document.layers.single { current -> current.layerId == it.layerId })
+                assertEquals(group, resized.document.layerTree!!.roots.single())
+            }
+            val targetSamples = initialSamples + (requireNotNull(photo.layerId) to ProPixelSize(119, 119))
+            assertEquals(targetSamples, decodedSamples(resized.document))
             assertNative(resized.document)
 
             val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
+            fun reference(points: List<Pair<Int, Int>>, radius: Float = 6.4f) =
+                perspectiveFeatherReference(points, ellipse = kind == ProSelectionKind.ELLIPSE,
+                    radius = radius, freehand = kind == ProSelectionKind.LASSO)
+            fun outputAlpha(coverage: Double) =
+                (if (inverted) 255.0 - coverage else coverage) * opacity / 255.0
             val witnesses = listOf(34 to 64, 88 to 64)
-            val coverage = perspectiveFeatherReference(witnesses)
-            val unchangedRadius = perspectiveFeatherReference(witnesses, radius = 3.2f)
+            val coverage = reference(witnesses)
+            val unchangedRadius = reference(witnesses, radius = 3.2f)
             for ((index, point) in witnesses.withIndex()) {
-                // Independent inverse points are (37.571,64.448) and (91.064,64.552)
-                // in the full authored 128² mask. Both remain inside the photo's 32..96 aperture.
-                assertTrue("Witness must distinguish doubled Feather from an unchanged 3.2px radius",
-                    kotlin.math.abs(coverage[index] - unchangedRadius[index]) > 14.0)
-                val alpha = if (inverted) 255.0 - coverage[index] else coverage[index]
+                // Independent authored points are (37.571,64.448) and (91.064,64.552),
+                // inside the photo's 32..96 aperture and outside the green sibling.
+                assertTrue("Output alpha must distinguish doubled Feather from an unchanged 3.2px radius",
+                    kotlin.math.abs(outputAlpha(coverage[index]) - outputAlpha(unchangedRadius[index])) > 14.0)
                 val pixel = pixels[point.second * targetSize.width + point.first]
                 assertTrue(Color.alpha(pixel) in 12..230)
-                assertEquals(alpha, Color.alpha(pixel).toDouble(), 7.0)
+                assertEquals(outputAlpha(coverage[index]), Color.alpha(pixel).toDouble(), 7.0)
                 if (index == 0) assertTrue(Color.red(pixel) >= 247)
                 else assertTrue(Color.blue(pixel) >= 247)
             }
-            // (62,64) maps deep inside the red mask; (93,55) maps to x=97.98,
-            // outside the photo, where Conceal must not create coverage.
-            assertEquals(if (inverted) Color.TRANSPARENT else RED, pixels[64 * 128 + 62])
+            if (kind != ProSelectionKind.RECTANGLE) {
+                val point = if (kind == ProSelectionKind.ELLIPSE) 44 to 44 else 68 to 80
+                // (44,44) maps to (45.2154,45.2154), outside the circle (r²=1.2252).
+                // (68,80) maps to (68.4350,80.2618), 5.3051px below the polygon's V.
+                val shaped = reference(listOf(point)).single()
+                val rectangleAlpha = perspectiveFeatherReference(listOf(point)).single()
+                assertTrue("Contour witness must differ from its Rectangle bounds after Group opacity",
+                    kotlin.math.abs(outputAlpha(shaped) - outputAlpha(rectangleAlpha)) > 14.0)
+                assertEquals(outputAlpha(shaped),
+                    Color.alpha(pixels[point.second * targetSize.width + point.first]).toDouble(), 7.0)
+            }
+            // Green starts at y=64, and the Freehand V approaches the center.
+            // (62,58) stays deep inside those masks; retain the old root Rectangle
+            // (62,64) witness, also deep inside the root Ellipse.
+            val redY = if (grouped || kind == ProSelectionKind.LASSO) 58 else 64
+            assertEquals(if (inverted) Color.TRANSPARENT else Color.argb(opacity, 255, 0, 0),
+                pixels[redY * 128 + 62])
+            if (grouped) {
+                // Compose children first, then opacity .75: 191, not the 239 produced
+                // by giving two overlapping opaque children separate .75 opacity.
+                assertEquals(Color.argb(191, 0, 255, 0), pixels[64 * 128 + 64])
+                if (inverted) {
+                    // (64,94) maps to (64.4728,92.8384): the photo still contributes
+                    // inverse coverage under green, so this overlap also checks opacity once.
+                    val inversePhoto = 255.0 - reference(listOf(64 to 94)).single()
+                    assertTrue(inversePhoto in 128.0..254.0)
+                    assertEquals(Color.argb(191, 0, 255, 0), pixels[94 * 128 + 64])
+                }
+                // (64,105) maps to photo y=102.458, beyond its aperture. Green owns
+                // x=56..72,y=64..112 and must survive the sibling photo's mask.
+                assertEquals(Color.argb(191, 0, 255, 0), pixels[105 * 128 + 64])
+            }
+            // (93,55) maps to x=97.98, outside the photo and the green sibling.
             assertEquals(Color.TRANSPARENT, pixels[55 * 128 + 93])
             assertEquals(Color.TRANSPARENT, pixels[0])
 
@@ -3305,10 +3499,11 @@ class AndroidProAdvancedTransformTest {
             }
             assertEquals(work.name, snapshot(work).session.saveTarget.savedRef!!.name)
             assertEquals(roots, snapshot(work).document.layerTree)
-            assertEquals(listOf(photo), snapshot(work).document.layers)
+            assertEquals(initial.layers, snapshot(work).document.layers)
             assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = targetSize))
             assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
             assertArrayEquals(originalBytes, bytes(work.photo))
+            greenUri?.let { assertArrayEquals(requireNotNull(greenBytes), bytes(it)) }
         }
 
     private fun vectorBadge(size: ProPixelSize, x: Float, y: Float): ProLayer {
@@ -3499,19 +3694,17 @@ class AndroidProAdvancedTransformTest {
                     assertTrue(ProMath.valid(hard))
                     assertTrue(ProLayerPrecision.supportsPerspective(hard, hardPhoto))
                     assertTrue(ProImageSize.resize(hard, targetSize, testExportBudget) is ProCanvasExtentChange.Changed)
-                    // Root Rectangle Feather now resamples; Freehand Feather and Canvas
-                    // extent keep their distinct guards on the same valid projected inputs.
+                    // Both root contours now resample with Feather; Canvas extent still
+                    // refuses the same valid projections without changing physical sampling.
                     val softPhoto = hardPhoto.copy(mask = contour.copy(feather = .05f))
                     val soft = root.copy(layers = listOf(softPhoto, neighbor))
                     assertTrue(ProMath.valid(soft))
                     assertTrue(ProMath.valid(soft.copy(canvasSize = targetSize)))
                     assertTrue(ProLayerPrecision.supportsPerspective(soft, softPhoto))
                     val softChange = ProImageSize.resize(soft, targetSize, testExportBudget)
-                    if (contour.kind == ProSelectionKind.RECTANGLE) {
-                        assertTrue(softChange is ProCanvasExtentChange.Changed)
-                        assertEquals(soft.copy(canvasSize = targetSize),
-                            (softChange as ProCanvasExtentChange.Changed).document)
-                    } else assertTrue(softChange is ProCanvasExtentChange.Declined)
+                    assertTrue(softChange is ProCanvasExtentChange.Changed)
+                    assertEquals(soft.copy(canvasSize = targetSize),
+                        (softChange as ProCanvasExtentChange.Changed).document)
                     assertFalse(ProCanvasExtent.supportsLayers(soft))
                     assertTrue(ProCanvasExtent.resize(soft, targetSize, testExportBudget) is ProCanvasExtentChange.Declined)
                 }
