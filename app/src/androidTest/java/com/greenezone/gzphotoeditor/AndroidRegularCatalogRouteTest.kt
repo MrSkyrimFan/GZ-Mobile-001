@@ -91,6 +91,7 @@ import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.ui.CatalogBackupTags
 import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
+import com.greenezone.gzphotoeditor.ui.CatalogPasteTags
 import com.greenezone.gzphotoeditor.ui.CatalogSyncTags
 import com.greenezone.gzphotoeditor.ui.CatalogXmpTags
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -2276,6 +2277,102 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(expected.getValue(1), adopted.clean)
                 assertEquals("regular-catalog:" + assets[1].id, adopted.sourceId)
                 for ((index, uri) in uris.withIndex()) assertArrayEquals(media[index], fixture.read(uri))
+            }
+        }
+    }
+
+    @Test fun catalogCopyPasteUsesFrozenAdjustmentsAndPreservesTheSelectedRecipient() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originals = listOf(png(8, 21), png(8, 47), catalogSrgbPng16(31_000))
+            val uris = originals.map(fixture::createMedia)
+            val assets = originals.zip(uris).mapIndexed { index, (bytes, uri) ->
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong(),
+                    png16Srgb = RegularCatalog.Png16Srgb(3, 2).takeIf { index == 2 })
+            }
+            val ids = List(3) { UUID.randomUUID() }
+            val names = listOf("Copy donor", "Paste recipient", "Native recipient")
+            val donor = EditDocument(grade = Grade(exposure = -.55f, saturation = .36f),
+                crop = CropRatio.FREE, cropFrame = CropFrame(.125f, .125f, .875f, .875f), mirrored = true)
+            val recipient = EditDocument(grade = Grade(exposure = .4f, saturation = -.22f),
+                masks = listOf(LocalMask(centerX = .4f, exposure = -.15f)),
+                creative = CreativeDocument(text = listOf(TextOverlay(content = "Keep recipient text"))))
+            val recipes = listOf(donor, recipient, EditDocument())
+            fixture.changeCatalog { initial ->
+                var result: RegularCatalog.Update.Accepted = RegularCatalog.Update.Accepted(initial)
+                for (index in ids.indices) {
+                    result = result.catalog.importOriginal(assets[index], ids[index], UUID.randomUUID(),
+                        names[index], recipes[index]) as RegularCatalog.Update.Accepted
+                }
+                result
+            }
+            val initial = fixture.catalog().query().associateBy { it.id }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(ids[0])
+                panelAction(Tags.COPY_ADJUSTMENTS)
+                awaitText("Copied adjustments from “Copy donor”.")
+                assertEquals(initial, fixture.catalog().query().associateBy { it.id })
+
+                panelAction(Tags.RENAME)
+                compose.onNodeWithTag(Tags.NAME).performTextReplacement("Renamed donor")
+                panelAction(Tags.SUBMIT_NAME)
+                awaitText("Renamed donor")
+                val renamedDonor = requireNotNull(fixture.catalog().item(ids[0]))
+                assertNotEquals(initial.getValue(ids[0]).version, renamedDonor.version)
+                assertEquals(donor, renamedDonor.head.document())
+
+                fun cancelPaste() {
+                    compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                }
+                fun chooseColor() {
+                    panelAction(Tags.PASTE_ADJUSTMENTS)
+                    compose.onNodeWithTag(CatalogPasteTags.APPLY).assertIsNotEnabled()
+                    val color = CatalogPasteTags.scope(RegularCatalogAdjustments.Scope.COLOR)
+                    compose.onNodeWithTag(CatalogPasteTags.LIST).performScrollToKey(color)
+                    panelAction(color)
+                }
+
+                select(ids[2])
+                panelAction(Tags.PASTE_ADJUSTMENTS)
+                awaitText("This photo has an incompatible source type or working profile.")
+                compose.onNodeWithTag(CatalogPasteTags.APPLY).assertIsNotEnabled()
+                cancelPaste()
+                assertEquals(initial[ids[2]], fixture.catalog().item(ids[2]))
+
+                select(ids[1])
+                chooseColor()
+                val retiredApply = requireNotNull(compose.onNodeWithTag(CatalogPasteTags.APPLY).assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                cancelPaste()
+                select(ids[0])
+                compose.runOnIdle { retiredApply() }
+                assertEquals(renamedDonor, fixture.catalog().item(ids[0]))
+                assertEquals(initial[ids[1]], fixture.catalog().item(ids[1]))
+
+                select(ids[1])
+                chooseColor()
+                compose.onNodeWithText("From “Copy donor” to “Paste recipient”.").assertIsDisplayed()
+                panelAction(CatalogPasteTags.APPLY)
+                awaitText("Adjustments pasted.")
+                val expected = recipient.copy(grade = recipient.grade.copy(saturation = donor.grade.saturation))
+                val updated = requireNotNull(fixture.catalog().item(ids[1]))
+                assertEquals(expected, updated.head.document())
+                assertEquals(listOf(initial.getValue(ids[1]).head), updated.undo)
+                assertEquals(initial.getValue(ids[1]).metadata, updated.metadata)
+                assertEquals(renamedDonor, fixture.catalog().item(ids[0]))
+                assertEquals(initial[ids[2]], fixture.catalog().item(ids[2]))
+                val finalCatalog = fixture.catalog()
+                for (asset in assets) assertEquals(asset, finalCatalog.sourceAsset(asset.id))
+                for (index in uris.indices) assertArrayEquals(originals[index], fixture.read(uris[index]))
+
+                select(ids[1])
+                panelAction(Tags.OPEN_EDITS)
+                val reopened = awaitNative(fixture) { it.uri == uris[1] && it.document == expected }
+                assertEquals(expected, reopened.clean)
             }
         }
     }
