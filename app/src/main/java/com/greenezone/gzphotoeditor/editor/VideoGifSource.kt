@@ -360,17 +360,18 @@ object VideoGifSource {
             String(header, Charsets.US_ASCII) in setOf("GIF87a", "GIF89a")
         } ?: throw IOException("Cannot open source")
 
-    fun document(context: Context, uri: Uri): GifDocument {
-        val clip = inspect(context, uri)
+    fun document(context: Context, uri: Uri, checkActive: () -> Unit = {}): GifDocument {
+        val clip = inspect(context, uri, checkActive)
         return GifDocument(video = clip, forever = clip.loopCount == 0,
             repeatCount = clip.loopCount.takeIf { it > 0 })
     }
 
-    fun inspect(context: Context, uri: Uri): GifVideoClip {
+    fun inspect(context: Context, uri: Uri, checkActive: () -> Unit = {}): GifVideoClip {
+        checkActive()
         require(uri.scheme == "content")
         if (isGif(context, uri)) {
             return context.contentResolver.openInputStream(uri)!!.buffered().use {
-                GifSourceMetadata.read(it, uri.toString())
+                GifSourceMetadata.read(it, uri.toString(), checkActive)
             }
         }
         val reader = MediaMetadataRetriever()

@@ -10,8 +10,93 @@ internal object GifSourceMetadata {
     private const val DECODE_HOLD_MS = 100
     fun decoderTime(index: Int) = index * DECODE_HOLD_MS + DECODE_HOLD_MS / 2
 
-    private class Blocks(input: InputStream, private val inspect: Boolean) {
+    /** Count LZW expansion lengths without allocating or traversing decoded pixels. */
+    private class ImageCodes {
+        private val lengths = IntArray(4096)
+        private var clear = 0
+        private var next = 0
+        private var initialWidth = 0
+        private var width = 0
+        private var bits = 0
+        private var used = 0
+        private var previousLength = 0
+        private var pixels = 0
+        private var expectedPixels = 0
+        private var colors = 0
+        private var ended = false
+
+        fun begin(minimum: Int, count: Int, paletteSize: Int) {
+            clear = 1 shl minimum
+            initialWidth = minimum + 1
+            resetTable()
+            bits = 0
+            used = 0
+            pixels = 0
+            expectedPixels = count
+            colors = paletteSize
+            ended = false
+        }
+
+        private fun resetTable() {
+            next = clear + 2
+            width = initialWidth
+            previousLength = 0
+            // Entries beyond next are inaccessible, so Clear needs no array fill.
+        }
+
+        private fun requireData(valid: Boolean) {
+            require(valid) { "A GIF frame has invalid compressed image data." }
+        }
+
+        fun accept(data: ByteArray, offset: Int, count: Int) {
+            for (index in offset until offset + count) {
+                if (ended) return // The remaining packed bits/bytes belong to padding.
+                bits = bits or ((data[index].toInt() and 255) shl used)
+                used += 8
+                while (used >= width) {
+                    val code = bits and ((1 shl width) - 1)
+                    bits = bits ushr width
+                    used -= width
+                    when (code) {
+                        clear -> resetTable()
+                        clear + 1 -> {
+                            requireData(pixels == expectedPixels)
+                            ended = true
+                            return
+                        }
+                        else -> {
+                            val length = when {
+                                code < clear -> {
+                                    // Without a color table the GIF specification permits an
+                                    // external/default palette. Do not invent a refusal for it.
+                                    requireData(colors == 0 || code < colors)
+                                    1
+                                }
+                                code < next -> lengths[code]
+                                code == next && next < lengths.size && previousLength > 0 -> previousLength + 1
+                                else -> { requireData(false); 0 }
+                            }
+                            requireData(length > 0 && length <= expectedPixels - pixels)
+                            pixels += length
+                            if (previousLength > 0 && next < lengths.size) {
+                                lengths[next++] = previousLength + 1
+                                // A decoder inserts each entry one code after the encoder.
+                                if (next == (1 shl width) && width < 12) width++
+                            }
+                            // A full table stays frozen until an actual Clear code.
+                            previousLength = length
+                        }
+                    }
+                }
+            }
+        }
+
+        fun finish() = requireData(ended && pixels == expectedPixels)
+    }
+
+    private class Blocks(input: InputStream, private val inspect: Boolean, private val checkActive: () -> Unit) {
         private val stream = DataInputStream(input)
+        private val imageCodes = ImageCodes()
         val chunk = ByteArray(1024)
         val times = mutableListOf<Long>()
         var width = 0
@@ -36,17 +121,21 @@ internal object GifSourceMetadata {
             var length = stream.readUnsignedByte()
             require(!imageData || length > 0) { "A GIF frame has no image data." }
             while (length > 0) {
+                checkActive()
                 chunk[0] = length.toByte()
                 stream.readFully(chunk, 1, length)
                 if (loop && length == 3 && unsigned(1) == 1) repeat = word(2)
+                if (imageData) imageCodes.accept(chunk, 1, length)
                 yield(length + 1)
                 length = stream.readUnsignedByte()
             }
+            if (imageData) imageCodes.finish()
             chunk[0] = 0
             yield(1)
         }
 
         val parts = sequence {
+            checkActive()
             stream.readFully(chunk, 0, 13)
             require(String(chunk, 0, 6, Charsets.US_ASCII) in setOf("GIF87a", "GIF89a"))
             width = word(6); height = word(8)
@@ -54,12 +143,14 @@ internal object GifSourceMetadata {
                 "This GIF exceeds the decoder's 16-megapixel canvas"
             }
             val flags = unsigned(10)
+            val globalColors = if (flags and 128 != 0) 2 shl (flags and 7) else 0
             pixelAspect = unsigned(12)
             // The private decoder sees coded pixels. The editor applies the display geometry once.
             if (!inspect) chunk[12] = 0
             yield(13)
             colorTable(flags)
             while (true) {
+                checkActive()
                 when (stream.readUnsignedByte()) {
                     0x21 -> {
                         val label = stream.readUnsignedByte()
@@ -107,7 +198,10 @@ internal object GifSourceMetadata {
                         yield(10)
                         colorTable(local)
                         stream.readFully(chunk, 0, 1)
-                        require(unsigned(0) in 2..8) { "A GIF frame has an invalid compression header." }
+                        val minimum = unsigned(0)
+                        require(minimum in 2..8) { "A GIF frame has an invalid compression header." }
+                        val colors = if (local and 128 != 0) 2 shl (local and 7) else globalColors
+                        imageCodes.begin(minimum, frameWidth * frameHeight, colors)
                         yield(1)
                         subBlocks(imageData = true)
                         if (inspect) times.add(duration)
@@ -130,9 +224,9 @@ internal object GifSourceMetadata {
         }
     }
 
-    fun read(input: InputStream, uri: String): GifVideoClip {
-        val blocks = Blocks(input, inspect = true)
-        for (part in blocks.parts) { /* Walk block headers without decompressing image pixels. */ }
+    fun read(input: InputStream, uri: String, checkActive: () -> Unit = {}): GifVideoClip {
+        val blocks = Blocks(input, inspect = true, checkActive = checkActive)
+        for (part in blocks.parts) { /* Validate compressed frames without allocating pixel buffers. */ }
         val aspect = blocks.pixelAspect.takeIf { it != 0 }?.let { (it + 15).toDouble() to 64.0 }
         val display = GifVideoMath.resolveDisplaySize(blocks.width, blocks.height, aspect, sideways = false)
             .takeUnless { it == (blocks.width to blocks.height) }
@@ -141,9 +235,9 @@ internal object GifSourceMetadata {
             displayWidth = display?.first, displayHeight = display?.second)
     }
 
-    /** Reads directly from the document provider, with one small reusable block buffer. */
-    fun indexedStream(input: InputStream): InputStream = object : InputStream() {
-        private val blocks = Blocks(input, inspect = false)
+    /** Streams provider bytes with a reusable block buffer and bounded code-length table. */
+    fun indexedStream(input: InputStream, checkActive: () -> Unit = {}): InputStream = object : InputStream() {
+        private val blocks = Blocks(input, inspect = false, checkActive = checkActive)
         private val parts = blocks.parts.iterator()
         private var position = 0
         private var length = 0
