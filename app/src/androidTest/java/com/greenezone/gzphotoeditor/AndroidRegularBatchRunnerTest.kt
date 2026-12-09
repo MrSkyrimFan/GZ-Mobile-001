@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -50,6 +51,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
@@ -498,7 +500,7 @@ class AndroidRegularBatchRunnerTest {
             val runner = RegularBatchRunner(fixture.storage, delayed)
             val formats = listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)
             for (invalid in listOf(emptyList(), listOf(ImageExportFormat.PNG, ImageExportFormat.PNG),
-                listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF))) {
+                listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF, ImageExportFormat.PDF))) {
                 val failure = runCatching { runner.start(fixture.catalogStore, input.targets, tree, invalid) }.exceptionOrNull()
                 assertTrue(failure is IllegalArgumentException)
             }
@@ -804,9 +806,84 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
-    @Test fun restoredSizeReceiptIsCheckedBeforeProviderCreateAndReadbackAcknowledgement() = runBlocking {
+    @Test fun ordinaryBmpAndTiffPublishTheChosenOpaqueCanvasAndKeepTheOriginal() = runBlocking {
         Fixture().use { fixture ->
-            val sources = fixture.catalog(1)
+            val input = fixture.catalog(1)
+            val docs = MediaDocuments(fixture)
+            val runner = RegularBatchRunner(fixture.storage, docs)
+            val formats = listOf(ImageExportFormat.BMP, ImageExportFormat.TIFF)
+            val settings = formats.map { format ->
+                ExportSettings(format = format, customSize = ExportPixelSize(6, 8),
+                    placement = ExportPlacement.FIT, background = ExportBackground.WHITE)
+            }
+            val plan = runner.startWithSettings(fixture.catalogStore, input.targets, tree, settings).job
+            val result = runner.run(plan.jobId) {}.job
+            val (bmp, tiff) = result.items.single().outputs
+            assertEquals(settings, listOf(bmp.plan.settings, tiff.plan.settings))
+            for (output in listOf(bmp, tiff)) {
+                assertEquals(Phase.VERIFIED, output.phase)
+                assertEquals(RegularBatchExport.StagePixelSize(6, 8), output.stage?.pixelSize)
+                assertEquals(output.stage?.bytes, output.publication?.independentlyRead)
+            }
+            val bmpBytes = fixture.read(requireNotNull(docs.created[bmp.plan.id]))
+            val bm = ByteBuffer.wrap(bmpBytes).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(0x4d42, bm.getShort(0).toInt())
+            assertEquals(24, bm.getShort(28).toInt())
+            assertEquals(6, bm.getInt(18))
+            assertEquals(8, bm.getInt(22))
+            val pixels = bm.getInt(10)
+            val pitch = 20
+            assertEquals(0xff, bmpBytes[pixels].toInt() and 255)
+            assertEquals(expectedPixels(20)[0] and 255, bmpBytes[pixels + 5 * pitch].toInt() and 255)
+
+            val tiffBytes = fixture.read(requireNotNull(docs.created[tiff.plan.id]))
+            val tf = ByteBuffer.wrap(tiffBytes).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(0x002a4949, tf.getInt(0))
+            val directory = tf.getInt(4)
+            val tags = (0 until tf.getShort(directory).toInt()).associate { index ->
+                val position = directory + 2 + index * 12
+                (tf.getShort(position).toInt() and 65_535) to tf.getInt(position + 8)
+            }
+            assertEquals(6, tags.getValue(256))
+            assertEquals(8, tags.getValue(257))
+            assertEquals(3, tags.getValue(277))
+            assertEquals(8, tf.getShort(tags.getValue(258)).toInt())
+            val strip = tags.getValue(273)
+            assertArrayEquals(byteArrayOf(-1, -1, -1), tiffBytes.copyOfRange(strip, strip + 3))
+            val start = strip + 2 * 6 * 3
+            assertArrayEquals(byteArrayOf(20, 44, 73), tiffBytes.copyOfRange(start, start + 3))
+            assertEquals(result.snapshot, RegularBatchRunner(fixture.storage, docs).run(plan.jobId) {}.job.snapshot)
+            assertEquals(2, docs.createCalls)
+            assertEquals(2, docs.writeCalls)
+            assertArrayEquals(input.sourceBytes.single(), fixture.read(input.uris.single()))
+        }
+    }
+
+    @Test fun restoredSizeReceiptIsCheckedBeforeProviderCreateAndReadbackAcknowledgement() = runBlocking {
+        verifyRestoredSizeReceipt(ImageExportFormat.PNG)
+    }
+
+    @Test fun originalPdfUsesThePrintablePageAndReconcilesWithoutRewritingIt() = runBlocking {
+        verifyRestoredSizeReceipt(ImageExportFormat.PDF)
+    }
+
+    private suspend fun verifyRestoredSizeReceipt(format: ImageExportFormat) {
+        Fixture().use { fixture ->
+            val pdf = format == ImageExportFormat.PDF
+            val sources = if (pdf) fixture.catalog(1) {
+                val bitmap = Bitmap.createBitmap(1600, 1000, Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.eraseColor(Color.rgb(31, 73, 129))
+                    ByteArrayOutputStream().use { output ->
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                        output.toByteArray()
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            } else fixture.catalog(1)
+            val expected = if (pdf) RegularBatchExport.StagePixelSize(1440, 900)
+                else RegularBatchExport.StagePixelSize(3, 2)
             val documents = MediaDocuments(fixture, obstructReadAfterWrite = true)
             var canCreate = false
             val held = object : RegularBatchDocuments by documents {
@@ -818,19 +895,19 @@ class AndroidRegularBatchRunnerTest {
                 }
             }
             val starting = RegularBatchRunner(fixture.storage, held)
-            val plan = starting.start(fixture.catalogStore, sources.targets, tree, ImageExportFormat.PNG).job
+            val plan = starting.start(fixture.catalogStore, sources.targets, tree, format).job
             val journalPath = File(fixture.storage.filesDir,
                 "${RegularBatchExportStore.DIRECTORY_NAME}/${plan.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
             val paused = starting.run(plan.jobId) {}.job
             val outputId = paused.items.single().outputs.single().plan.id
             val priorStage = requireNotNull(paused.output(outputId)?.stage)
-            assertEquals(RegularBatchExport.StagePixelSize(3, 2), priorStage.pixelSize)
+            assertEquals(expected, priorStage.pixelSize)
             val legitimateStage = journalPath.readBytes()
 
             fun installIncorrectReceipt(job: RegularBatchExport) {
                 val item = job.items.single()
                 val output = item.outputs.single()
-                val incorrect = priorStage.copy(pixelSize = RegularBatchExport.StagePixelSize(4, 2))
+                val incorrect = priorStage.copy(pixelSize = expected.copy(width = expected.width + 1))
                 val changed = item.copy(outputs = listOf(output.copy(stage = incorrect)))
                 val resealed = RegularBatchExport.adopt(job.snapshot.copy(items = listOf(changed)))
                 journalPath.outputStream().use { RegularBatchExportCodec.write(resealed, it) }
@@ -865,7 +942,18 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(priorStage, recovered.job.output(outputId)?.stage)
             assertEquals(1, documents.createCalls)
             assertEquals(1, documents.writeCalls)
-            assertArrayEquals(expectedPixels(20), decode(publishedBytes))
+            if (pdf) {
+                val descriptor = requireNotNull(fixture.resolver.openFileDescriptor(destination, "r"))
+                PdfRenderer(descriptor).use { renderer ->
+                    assertEquals(1, renderer.pageCount)
+                    renderer.openPage(0).use { page ->
+                        assertEquals(expected.width, page.width)
+                        assertEquals(expected.height, page.height)
+                    }
+                }
+            } else {
+                assertArrayEquals(expectedPixels(20), decode(publishedBytes))
+            }
             assertArrayEquals(sources.sourceBytes.single(), fixture.read(sources.uris.single()))
         }
     }
@@ -1006,13 +1094,15 @@ class AndroidRegularBatchRunnerTest {
         }
         val catalogStore = RegularCatalogStore(storage)
 
-        suspend fun catalog(count: Int, copyright: String? = null, credit: String? = null): CatalogInputs {
+        suspend fun catalog(
+            count: Int, copyright: String? = null, credit: String? = null, encode: (Int) -> ByteArray = { png(it) }
+        ): CatalogInputs {
             var catalog = RegularCatalog.empty()
             val bytes = ArrayList<ByteArray>()
             val uris = ArrayList<Uri>()
             val targets = ArrayList<RegularCatalogItemTarget>()
             repeat(count) { i ->
-                val image = png(20 + i)
+                val image = encode(20 + i)
                 val uri = media("source-" + UUID.randomUUID() + ".png", image)
                 val source = RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), digest(image), image.size.toLong())
                 val itemId = UUID.randomUUID()
@@ -1034,8 +1124,9 @@ class AndroidRegularBatchRunnerTest {
         }
 
         fun media(name: String, bytes: ByteArray, mime: String = "image/png"): Uri {
-            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                ContentValues().apply {
+            val collection = if (mime == "application/pdf") MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val uri = requireNotNull(resolver.insert(collection, ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, name)
                     put(MediaStore.Images.Media.MIME_TYPE, mime)
                     put(MediaStore.Images.Media.IS_PENDING, 1)

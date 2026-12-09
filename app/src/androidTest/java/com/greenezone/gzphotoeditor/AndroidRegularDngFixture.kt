@@ -742,6 +742,9 @@ internal class RegularDngWorkspace private constructor(
     fun cr2(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "cr2", "image/x-canon-cr2", bytes)
 
+    fun cr2(role: String, original: java.io.InputStream): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "cr2", "image/x-canon-cr2") { original.copyTo(it) }
+
     fun png(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, role, "png", "image/png", bytes)
 
@@ -751,7 +754,12 @@ internal class RegularDngWorkspace private constructor(
     fun tiff(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "tif", "image/tiff", bytes)
 
-    private fun create(collection: Uri, role: String, ext: String, mime: String, bytes: ByteArray): Uri {
+    private fun create(collection: Uri, role: String, ext: String, mime: String, bytes: ByteArray): Uri =
+        create(collection, role, ext, mime) { it.write(bytes) }
+
+    private fun create(
+        collection: Uri, role: String, ext: String, mime: String, write: (java.io.OutputStream) -> Unit
+    ): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-r05-$role-${UUID.randomUUID()}.$ext")
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
@@ -759,7 +767,7 @@ internal class RegularDngWorkspace private constructor(
         }
         val uri = requireNotNull(resolver.insert(collection, values))
         owned += uri
-        requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
         return uri
     }
 
@@ -844,6 +852,8 @@ internal class RegularDngEditor(
     fun openCanon1000dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 1000D CR2…", uri)
 
     fun openCanon20dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 20D CR2…", uri)
+
+    fun openCanon500dCr2(uri: Uri?) = openCanonCr2Input("Open Canon 500D, T1i or Kiss X3 CR2…", uri)
 
     private fun openCanonCr2Input(command: String, uri: Uri?) {
         tap("Options")

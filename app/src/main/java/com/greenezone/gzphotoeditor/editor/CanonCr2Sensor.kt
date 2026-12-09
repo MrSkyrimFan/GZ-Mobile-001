@@ -21,7 +21,8 @@ internal enum class CanonCr2Layout(
     val lastSliceWidth: Int,
     val colorWordCount: Long,
     val asShotWord: Int,
-    val makerNoteLimit: Long = 65_536L
+    val makerNoteLimit: Long = 65_536L,
+    val components: Int = 2
 ) {
     EOS_350D("Canon EOS 350D DIGITAL", 16 * 1024 * 1024, 3516, 2328, 52, 19, 3456, 2304,
         12, 1, 1758, 1758, 582, 25),
@@ -36,10 +37,15 @@ internal enum class CanonCr2Layout(
     EOS_1000D("Canon EOS 1000D", 16 * 1024 * 1024, 3948, 2622, 52, 23, 3888, 2592,
         12, 1, 1964, 1984, 1227, 0x3f),
     EOS_20D("Canon EOS 20D", 16 * 1024 * 1024, 3596, 2360, 84, 19, 3504, 2336,
-        12, 0, 3596, 3596, 582, 25);
+        12, 0, 3596, 3596, 582, 25),
+    EOS_500D("Canon EOS 500D", 24 * 1024 * 1024, 4832, 3204, 72, 31, 4752, 3168,
+        14, 2, 1616, 1600, 1251, 0x3f, components = 4);
+
+    fun acceptsModel(value: String?): Boolean = value == model ||
+        (this == EOS_500D && (value == "Canon EOS REBEL T1i" || value == "Canon EOS Kiss X3"))
 
     val exactScan = DngLosslessJpeg.ScanLayout(
-        sensorWidth / 2, sensorHeight, components = 2, precision = bitsPerSample,
+        sensorWidth / components, sensorHeight, components = components, precision = bitsPerSample,
         predictor = 1, pointTransform = 0
     )
 }
@@ -87,6 +93,41 @@ internal class CanonCr2Sensor private constructor(
             CanonCr2Layout.EOS_1000D -> RegularRawCameraCapability.CANON_EOS_1000D_LOSSLESS_12.writeDemosaicedCameraRow(
                 y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
             )
+            CanonCr2Layout.EOS_500D -> RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
+                y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
+            )
+        }
+    }
+
+    private val previewSamples by lazy { PreviewSamples(layout, blackLevels, whiteLevel, samples) }
+
+    fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
+        require(layout == CanonCr2Layout.EOS_500D)
+        RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
+            y, 0, columns.size, target, 1.0 / asShotNeutral[0], 1.0 / asShotNeutral[2],
+            previewSamples::at, { it }, checkActive, columns
+        )
+    }
+
+    private class PreviewSamples(
+        layout: CanonCr2Layout, blackLevels: List<Int>, whiteLevel: Int, private val samples: ShortArray
+    ) {
+        // The lossless scan is slice-major. Precompute each column's slice offset and row stride.
+        private val offsets = IntArray(layout.sensorWidth) { x ->
+            val sliceStart = minOf(x / layout.sliceWidth, layout.fullSlices) * layout.sliceWidth
+            sliceStart * layout.sensorHeight + x - sliceStart
+        }
+        private val strides = IntArray(layout.sensorWidth) { x ->
+            if (x < layout.fullSlices * layout.sliceWidth) layout.sliceWidth else layout.lastSliceWidth
+        }
+        private val normalized = Array(4) { site ->
+            val black = blackLevels[site]
+            DoubleArray(1 shl layout.bitsPerSample) { code -> (code - black).toDouble() / (whiteLevel - black) }
+        }
+
+        fun at(x: Int, y: Int): Double {
+            val code = samples[offsets[x] + y * strides[x]].toInt() and 0xffff
+            return normalized[(y and 1) * 2 + (x and 1)][code]
         }
     }
 
@@ -138,7 +179,7 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Unsupported("Choose a little-endian Canon CR2 v2 original.")
             val rawOffset = tiff.offset(tiff.u32(12), 2, length)
             val root = tiff.directory(tiff.u32(4), rawOffset)
-            if (tiff.text(root, 271, rawOffset) != "Canon" || tiff.text(root, 272, rawOffset) != layout.model)
+            if (tiff.text(root, 271, rawOffset) != "Canon" || !layout.acceptsModel(tiff.text(root, 272, rawOffset)))
                 throw CanonCr2Unsupported("This CR2 model does not match the selected camera.")
             if (root.containsKey(274) && tiff.scalar(root, 274, 3) != 1L)
                 throw CanonCr2Unsupported("The CR2 orientation is outside the registered sensor scope.")
@@ -195,6 +236,12 @@ internal class CanonCr2Sensor private constructor(
                     if (color(layout.asShotWord + 2) != green)
                         throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
                     (0x2b4..0x2b7).map(::color) to color(0x2b8)
+                }
+                CanonCr2Layout.EOS_500D -> {
+                    if (color(0) != 7) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
+                    if (color(layout.asShotWord + 2) != green)
+                        throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
+                    (0x2cb..0x2ce).map(::color) to color(0x2cf)
                 }
                 CanonCr2Layout.EOS_1000D -> {
                     if (color(0) != 5) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")

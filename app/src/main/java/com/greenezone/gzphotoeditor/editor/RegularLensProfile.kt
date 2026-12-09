@@ -67,7 +67,8 @@ internal fun RegularPrecisionFormat.supportsLensCalibration(): Boolean = when (t
     RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_400D_CR2,
     RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
     RegularPrecisionFormat.CANON_30D_CR2, RegularPrecisionFormat.CANON_1000D_CR2,
-    RegularPrecisionFormat.CANON_20D_CR2, RegularPrecisionFormat.SONY_A7S_III_ARW -> true
+    RegularPrecisionFormat.CANON_20D_CR2, RegularPrecisionFormat.SONY_A7S_III_ARW,
+    RegularPrecisionFormat.CANON_500D_CR2 -> true
     RegularPrecisionFormat.HDR_FLOAT, RegularPrecisionFormat.FOCUS_FLOAT, RegularPrecisionFormat.PANORAMA_FLOAT,
     RegularPrecisionFormat.REC2020_PQ_PNG16 -> false
 }

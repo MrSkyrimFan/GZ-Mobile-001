@@ -97,7 +97,8 @@ internal data class RegularCatalogPanelActions(
     val onImportMultiplePhotos: (() -> Unit)? = null,
     val onFolderMutation: ((RegularCatalogMutation) -> Unit)? = null,
     val originalXmpLabel: String = "Read XMP from original JPEG…",
-    val originalIptcLabel: String = "Read IPTC from original JPEG…"
+    val originalIptcLabel: String = "Read IPTC from original JPEG…",
+    val originalExifLabel: String = "View original JPEG EXIF…"
 )
 
 internal object RegularCatalogPanelTags {
@@ -975,7 +976,7 @@ private fun CatalogItem(
                 fun ownsOriginalAction() = mounted && liveMetadataTarget == target &&
                     metadataDraft == null && hasCatalogForeground()
                 actions.onReadOriginalExif?.let { read ->
-                    CatalogAction("View original JPEG EXIF…", RegularCatalogPanelTags.EXIF_ORIGINAL, !busy, {
+                    CatalogAction(actions.originalExifLabel, RegularCatalogPanelTags.EXIF_ORIGINAL, !busy, {
                         if (ownsOriginalAction()) read(target)
                     })
                 }

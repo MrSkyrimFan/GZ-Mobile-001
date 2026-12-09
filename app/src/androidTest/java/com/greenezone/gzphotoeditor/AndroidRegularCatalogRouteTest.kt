@@ -2873,6 +2873,23 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals(camera, asset.rawCamera)
                     assertEquals(identity, asset.precisionIdentity())
                     select(item.id)
+                    panelAction(Tags.EXIF_ORIGINAL)
+                    awaitText("Original RAW EXIF")
+                    awaitText("Camera maker · NIKON CORPORATION")
+                    awaitText("Camera model · NIKON D1H")
+                    tap("Close details")
+                    assertEquals(item, original.catalog().item(item.id))
+                    assertArrayEquals(bytes, original.read(source))
+                    try {
+                        original.replace(source, original.read(changed))
+                        panelAction(Tags.EXIF_ORIGINAL)
+                        awaitText("The catalog original changed or its RAW EXIF could not be read.")
+                        compose.onNodeWithText("Camera model · NIKON D1H").assertDoesNotExist()
+                        tap("Close details")
+                    } finally {
+                        original.replace(source, bytes)
+                    }
+                    assertEquals(item, original.catalog().item(item.id))
                     tap("Batch export…")
                     awaitText("Choose 16-bit PNG or TIFF for RAW photos.")
                     tap("16-bit sRGB PNG")
@@ -3670,6 +3687,84 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(damaged, retainedEarlier.readBytes())
                 assertTrue(retainedFiles().all { it.readBytes().contentEquals(damaged) })
                 assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(backupBytes, fixture.read(backup))
+            }
+        }
+    }
+
+    @Test fun unreadableCatalogRecoversEditsWithMissingOriginalAndChecksTheReviewedBackup() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val original = png(8, 89)
+            val mismatch = png(8, 91)
+            val source = fixture.createMedia(original)
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(), sha256(original), original.size.toLong())
+            val itemId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val copyRevision = UUID.randomUUID()
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                val imported = accept(initial.importOriginal(asset, itemId, UUID.randomUUID(), "Offline original"))
+                val copied = accept(imported.virtualCopy(itemId, 1, copyId, UUID.randomUUID(), "Offline copy"))
+                copied.edit(copyId, 1, copyRevision, EditDocument(grade = Grade(exposure = .35f)))
+            }
+            val archived = fixture.catalog()
+            val root = fixture.contextFor(context).filesDir.resolve(RegularCatalogStore.DIRECTORY_NAME)
+            val published = root.resolve(RegularCatalogStore.PUBLISHED_FILE_NAME)
+            val backupBytes = published.readBytes()
+            val backup = fixture.createMedia(backupBytes)
+            val altered = accept(archived.edit(copyId, 2, UUID.randomUUID(), EditDocument(grade = Grade(exposure = -.35f))))
+            val alteredBytes = ByteArrayOutputStream().also { RegularCatalogCodec.write(altered, it) }.toByteArray()
+            assertNotEquals(sha256(backupBytes), sha256(alteredBytes))
+
+            val damaged = byteArrayOf(0, 23, 91, 4, -7, 0)
+            published.writeBytes(damaged)
+            fixture.replace(source, mismatch)
+
+            fun retainedFiles(): List<File> = root.listFiles().orEmpty()
+                .filter { it.name.startsWith(RegularCatalogStore.UNREADABLE_DIR_PREFIX) }
+                .map { it.resolve(RegularCatalogStore.PUBLISHED_FILE_NAME) }
+                .filter { it.isFile }
+
+            val pickers = PickerResults(allowCatalogBackup = true)
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                fun reviewOfflineRecovery() {
+                    tap("Options")
+                    compose.onNodeWithTag("workspace-command-open_catalog").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performClick()
+                    awaitText("Recover catalog from backup…")
+                    tap("Recover catalog from backup…")
+                    awaitText("Recover unreadable catalog")
+                    compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(CatalogBackupTags.READ)
+                    panelAction(CatalogBackupTags.READ)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, backup)
+                    awaitText("One original photo needs relinking.")
+                    compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                    compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(CatalogBackupTags.KEEP_MISSING)
+                    awaitText("Recover with missing originals")
+                }
+
+                reviewOfflineRecovery()
+                fixture.replace(backup, alteredBytes)
+                panelAction(CatalogBackupTags.KEEP_MISSING)
+                awaitText("The backup or unreadable catalog changed. Reopen Catalog and review the backup again.")
+                assertArrayEquals(damaged, published.readBytes())
+                panelAction(CatalogBackupTags.CLOSE)
+                tap("Close catalog")
+
+                fixture.replace(backup, backupBytes)
+                reviewOfflineRecovery()
+                panelAction(CatalogBackupTags.KEEP_MISSING)
+                awaitText("Catalog recovered. The unreadable file was kept on this device.")
+                val restored = fixture.catalog()
+                assertEquals(archived.dehydrate(), restored.dehydrate())
+                assertEquals(copyRevision, restored.item(copyId)?.head?.id)
+                assertEquals(asset, restored.sourceAsset(asset.id))
+                val retained = retainedFiles()
+                assertTrue(retained.isNotEmpty())
+                assertTrue(retained.all { it.readBytes().contentEquals(damaged) })
+                assertArrayEquals(mismatch, fixture.read(source))
                 assertArrayEquals(backupBytes, fixture.read(backup))
             }
         }

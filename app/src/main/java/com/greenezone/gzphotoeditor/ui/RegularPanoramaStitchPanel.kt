@@ -99,17 +99,17 @@ private data class PanoramaBlendRequest(
     val direction: RegularPanoramaSource.Direction,
     val overlap: Int,
     val feather: Int,
-    val secondPosition: RegularPanoramaSource.Position?
+    val manualPositions: List<RegularPanoramaSource.Position>
 )
 
-private class PanoramaSecondPositionDraft(horizontal: Boolean) {
+private class PanoramaPositionDraft(horizontal: Boolean) {
     var x by mutableStateOf(if (horizontal) "" else "0")
     var y by mutableStateOf(if (horizontal) "0" else "")
 
     fun position(): RegularPanoramaSource.Position? {
         val dx = x.toIntOrNull() ?: return null
         val dy = y.toIntOrNull() ?: return null
-        val edge = RegularPanoramaSource.MAX_INPUT_EDGE
+        val edge = RegularPanoramaSource.MAX_EDGE
         if (dx !in -edge..edge || dy !in -edge..edge) return null
         return RegularPanoramaSource.Position(dx, dy)
     }
@@ -138,9 +138,8 @@ private suspend fun preparePanorama(
     showPreview: Boolean,
     retained: RegularPanoramaSource? = null,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
-    secondPosition: RegularPanoramaSource.Position? = null,
-    seamPercent: Int? = retained?.recipe?.seamPercent,
-    seamPair: Int? = retained?.recipe?.seamPair?.takeIf { seamPercent != null }
+    manualPositions: List<RegularPanoramaSource.Position> = emptyList(),
+    seamPositions: Map<Int, Int> = retained?.recipe?.seamPositions().orEmpty()
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -188,8 +187,8 @@ private suspend fun preparePanorama(
                     RegularPanoramaDevelop.Shot(uri.toString(), source)
                 }
                 val prepared = if (retained == null) {
-                    RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, secondPosition, ::ensureActive)
-                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, seamPercent, seamPair, ::ensureActive)
+                    RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, manualPositions, ::ensureActive)
+                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, seamPositions, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
                 var ownsFinal = false
@@ -234,12 +233,11 @@ private suspend fun preparePanorama(
 internal suspend fun preparePanoramaReblend(
     context: Context, retained: RegularPanoramaSource, feather: Int,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
-    seamPercent: Int? = retained.recipe.seamPercent,
-    seamPair: Int? = retained.recipe.seamPair?.takeIf { seamPercent != null }
+    seamPositions: Map<Int, Int> = retained.recipe.seamPositions()
 ): PanoramaPreparation = preparePanorama(
     context, retained.recipe.inputs.map { Uri.parse(it.uri) },
     retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
-    placements = placements, seamPercent = seamPercent, seamPair = seamPair
+    placements = placements, seamPositions = seamPositions
 )
 
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
@@ -302,7 +300,7 @@ internal fun RegularPanoramaStitchPanel(
     var direction by remember { mutableStateOf(RegularPanoramaSource.Direction.HORIZONTAL) }
     var overlapText by remember { mutableStateOf("35") }
     var featherText by remember { mutableStateOf(RegularPanoramaDevelop.DEFAULT_FEATHER_PIXELS.toString()) }
-    var manualPosition by remember { mutableStateOf<PanoramaSecondPositionDraft?>(null) }
+    var positionDrafts by remember { mutableStateOf(emptyList<PanoramaPositionDraft>()) }
     var preview by remember { mutableStateOf<PanoramaPreview?>(null) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
@@ -317,7 +315,7 @@ internal fun RegularPanoramaStitchPanel(
 
     DisposableEffect(Unit) {
         onDispose {
-            manualPosition = null
+            positionDrafts = emptyList()
             preview?.preparation?.stage?.discard()
         }
     }
@@ -330,7 +328,7 @@ internal fun RegularPanoramaStitchPanel(
                     status = "Select two to five distinct panorama shots."
                 } else {
                     clearPreview()
-                    manualPosition = null
+                    positionDrafts = emptyList()
                     val choice = UUID.randomUUID()
                     selection = choice
                     working = true
@@ -378,11 +376,8 @@ internal fun RegularPanoramaStitchPanel(
         val feather = featherText.toIntOrNull() ?: return null
         if (overlap !in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP ||
             feather !in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS) return null
-        val secondPosition = manualPosition?.let { draft ->
-            if (selectedPhotos.size != 2) return null
-            draft.position() ?: return null
-        }
-        return PanoramaBlendRequest(owner, selectedPhotos.map { it.uri }, direction, overlap, feather, secondPosition)
+        val positions = positionDrafts.map { it.position() ?: return null }
+        return PanoramaBlendRequest(owner, selectedPhotos.map { it.uri }, direction, overlap, feather, positions)
     }
 
     fun stitch(request: PanoramaBlendRequest, displayedPreview: PanoramaPreview?, previewOnly: Boolean) {
@@ -394,7 +389,7 @@ internal fun RegularPanoramaStitchPanel(
         working = true
         status = when {
             existing != null -> "Verifying the previewed shots…"
-            request.secondPosition != null -> "Verifying and stitching the positioned shots…"
+            request.manualPositions.isNotEmpty() -> "Verifying and stitching the positioned shots…"
             else -> "Aligning and stitching…"
         }
         work = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -405,7 +400,7 @@ internal fun RegularPanoramaStitchPanel(
                     existing
                 } else {
                     preparePanorama(context, request.sources, request.direction, request.overlap, request.feather,
-                        previewOnly, secondPosition = request.secondPosition)
+                        previewOnly, manualPositions = request.manualPositions)
                 }
                 staged = candidate.stage
                 currentCoroutineContext().ensureActive()
@@ -464,7 +459,7 @@ internal fun RegularPanoramaStitchPanel(
                         onClick = {
                             if (!working && direction != choice) {
                                 clearPreview()
-                                manualPosition = null
+                                positionDrafts = emptyList()
                                 direction = choice
                             }
                         }
@@ -501,7 +496,7 @@ internal fun RegularPanoramaStitchPanel(
                 fun moveShot(from: Int, to: Int) {
                     if (!working && to in selectedPhotos.indices) {
                         clearPreview()
-                        manualPosition = null
+                        positionDrafts = emptyList()
                         selectedPhotos = selectedPhotos.toMutableList().also { entries -> entries.add(to, entries.removeAt(from)) }
                     }
                 }
@@ -523,54 +518,72 @@ internal fun RegularPanoramaStitchPanel(
                     }
                 }
 
-                if (selectedPhotos.size == 2) {
-                    val draft = manualPosition
+                if (selectedPhotos.size >= 2) {
+                    val displayedDrafts = positionDrafts
                     val displayedSelection = selection
                     val displayedShots = selectedPhotos
-                    key(displayedSelection, displayedShots, draft) {
+                    val displayedDirection = direction
+                    val isPair = displayedShots.size == 2
+                    key(displayedSelection, displayedShots, displayedDirection, displayedDrafts) {
                         val modeScope = rememberCoroutineScope()
                         TextButton(
                             onClick = {
                                 if (modeScope.isActive && !working && !pickPending && selection == displayedSelection &&
-                                    selectedPhotos === displayedShots && manualPosition === draft) {
+                                    selectedPhotos === displayedShots && direction == displayedDirection &&
+                                    positionDrafts === displayedDrafts) {
                                     clearPreview()
                                     status = null
-                                    manualPosition = if (draft == null) {
-                                        PanoramaSecondPositionDraft(direction == RegularPanoramaSource.Direction.HORIZONTAL)
-                                    } else null
+                                    positionDrafts = if (displayedDrafts.isEmpty()) {
+                                        val horizontal = displayedDirection == RegularPanoramaSource.Direction.HORIZONTAL
+                                        List(displayedShots.lastIndex) { PanoramaPositionDraft(horizontal) }
+                                    } else emptyList()
                                 }
                             },
                             enabled = !working && !pickPending,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-placement")
-                        ) { Text(if (draft == null) "Set second shot position…" else "Use automatic alignment") }
+                        ) {
+                            Text(when {
+                                displayedDrafts.isNotEmpty() -> "Use automatic alignment"
+                                isPair -> "Set second shot position…"
+                                else -> "Set shot positions…"
+                            })
+                        }
                     }
 
-                    if (draft != null) {
-                        key(draft) {
-                            fun editPosition(value: String, horizontal: Boolean) {
-                                if (working || pickPending || manualPosition !== draft || value.length > 5) return
-                                val before = if (horizontal) draft.x else draft.y
-                                if (before == value) return
-                                clearPreview()
-                                status = null
-                                if (horizontal) draft.x = value else draft.y = value
-                            }
-                            Text("Place the second shot relative to the first. Positive X moves right and positive Y moves down.")
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = draft.x, onValueChange = { editPosition(it, horizontal = true) },
-                                    enabled = !working && !pickPending, singleLine = true,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    label = { Text("Second shot X (px)") },
-                                    modifier = Modifier.weight(1f).testTag("regular-panorama-manual-x")
-                                )
-                                OutlinedTextField(
-                                    value = draft.y, onValueChange = { editPosition(it, horizontal = false) },
-                                    enabled = !working && !pickPending, singleLine = true,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    label = { Text("Second shot Y (px)") },
-                                    modifier = Modifier.weight(1f).testTag("regular-panorama-manual-y")
-                                )
+                    if (displayedDrafts.isNotEmpty()) {
+                        Text(if (isPair) {
+                            "Place the second shot relative to the first. Positive X moves right and positive Y moves down."
+                        } else {
+                            "Place each shot relative to the first. Positive X moves right and positive Y moves down."
+                        })
+                        displayedDrafts.forEachIndexed { index, draft ->
+                            key(draft) {
+                                fun editPosition(value: String, horizontal: Boolean) {
+                                    if (working || pickPending || positionDrafts !== displayedDrafts || value.length > 5) return
+                                    val before = if (horizontal) draft.x else draft.y
+                                    if (before == value) return
+                                    clearPreview()
+                                    status = null
+                                    if (horizontal) draft.x = value else draft.y = value
+                                }
+                                val name = if (isPair) "Second shot" else "Shot ${index + 2}"
+                                val tag = if (index == 0) "regular-panorama-manual" else "regular-panorama-manual-${index + 2}"
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = draft.x, onValueChange = { editPosition(it, horizontal = true) },
+                                        enabled = !working && !pickPending, singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        label = { Text("$name X (px)") },
+                                        modifier = Modifier.weight(1f).testTag("$tag-x")
+                                    )
+                                    OutlinedTextField(
+                                        value = draft.y, onValueChange = { editPosition(it, horizontal = false) },
+                                        enabled = !working && !pickPending, singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        label = { Text("$name Y (px)") },
+                                        modifier = Modifier.weight(1f).testTag("$tag-y")
+                                    )
+                                }
                             }
                         }
                     }

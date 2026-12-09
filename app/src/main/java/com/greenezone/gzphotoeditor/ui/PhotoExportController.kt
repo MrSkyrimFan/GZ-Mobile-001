@@ -60,6 +60,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPerspectiveEdits
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.editor.supportsRawSizedDelivery
 import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
@@ -84,6 +85,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
+import com.greenezone.gzphotoeditor.editor.writeSizedHdrPqPng
 import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
 import com.greenezone.gzphotoeditor.editor.writeSizedToneMappedSdr
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
@@ -120,6 +122,7 @@ private const val CANON_400D_CR2_SCHEMA = "canon-400d-cr2-to-srgb-png16-v1"
 private const val CANON_40D_CR2_SCHEMA = "canon-40d-cr2-to-srgb-png16-v1"
 private const val CANON_30D_CR2_SCHEMA = "canon-30d-cr2-to-srgb-png16-v1"
 private const val CANON_1000D_CR2_SCHEMA = "canon-1000d-cr2-to-srgb-png16-v1"
+private const val CANON_500D_CR2_SCHEMA = "canon-500d-cr2-to-srgb-png16-v1"
 private const val CANON_20D_CR2_SCHEMA = "canon-20d-cr2-to-srgb-png16-v1"
 private const val SONY_A7S_III_ARW_SCHEMA = "sony-a7s-iii-arw-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
@@ -174,7 +177,7 @@ internal data class PhotoExportRequest(
 
     init {
         val hdrConversion = hdrWhitePoint != null || hdrPqOutput
-        val sizedDng = sizedPrecision && precisionFormat == RegularPrecisionFormat.DNG
+        val sizedRaw = sizedPrecision && precisionFormat.supportsRawSizedDelivery()
         require(precisionFormat.isHdrLinear() == hdrConversion &&
             (!hdrConversion || precision != null) &&
             !(hdrWhitePoint != null && hdrPqOutput) &&
@@ -189,12 +192,12 @@ internal data class PhotoExportRequest(
             "Output sharpening requires a verified 16-bit TIFF export."
         }
         require(!sharpenPngOutput || (precision != null && tiffColorSpace == null && !hdrConversion &&
-            PrecisionPng16.supportsStandardDimensions(precision.width, precision.height))) {
+            (sizedPrecision || PrecisionPng16.supportsStandardDimensions(precision.width, precision.height)))) {
             "Output sharpening requires a verified SDR PNG export within the native sharpening size limit."
         }
-        require(!displayP3Png || (precision != null && (precisionFormat.supportsWorkingProfile() || sizedDng) &&
+        require(!displayP3Png || (precision != null && (precisionFormat.supportsWorkingProfile() || sizedRaw) &&
             tiffColorSpace == null && !hdrConversion)) {
-            "Display P3 PNG export requires a supported managed or sized DNG source."
+            "Display P3 PNG export requires a supported managed or sized RAW source."
         }
         require(!protectCatalogOriginal || (precision != null &&
             (precisionFormat.supportsWorkingProfile() || precisionFormat == RegularPrecisionFormat.DNG ||
@@ -253,11 +256,12 @@ internal data class PhotoExportRequest(
         }
         if (sizedPrecision) {
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
-            val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedDng
-            require(precision != null && hasSdrRows && !hdrPqOutput &&
-                !sharpenPngOutput && !sharpenTiffOutput && settings.format == format &&
-                settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
-                "Choose supported dimensions for 16-bit SDR PNG or TIFF delivery."
+            val outputSize = settings.nativeDeliverySize()
+            val hasNativeRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedRaw || hdrPqOutput
+            require(precision != null && hasNativeRows && outputSize != null &&
+                settings.format == format && settings.quality == precisionExportSettings.quality &&
+                (!hdrPqOutput || PrecisionPng16.supportsStandardDimensions(outputSize.width, outputSize.height))) {
+                "Choose supported dimensions for 16-bit PNG or TIFF delivery."
             }
         }
         if (precision != null) {
@@ -309,6 +313,7 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 -> CANON_40D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_30D_CR2 -> CANON_30D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_1000D_CR2 -> CANON_1000D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.CANON_500D_CR2 -> CANON_500D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_20D_CR2 -> CANON_20D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW -> SONY_A7S_III_ARW_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
@@ -544,6 +549,7 @@ internal data class PhotoExportRequest(
                 CANON_40D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_40D_CR2
                 CANON_30D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_30D_CR2
                 CANON_1000D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_1000D_CR2
+                CANON_500D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_500D_CR2
                 CANON_20D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_20D_CR2
                 SONY_A7S_III_ARW_SCHEMA -> RegularPrecisionFormat.SONY_A7S_III_ARW
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
@@ -731,10 +737,12 @@ internal class PhotoExportController(
         nativeOwnerId: String, format: RegularPrecisionFormat, settings: ExportSettings,
         colorSpace: PrecisionTiff16.ColorSpace, protectCatalogOriginal: Boolean,
         layeredPrecisionParent: NativeRevisionRef? = null,
-        nativeRights: RegularJpegRights? = null
+        nativeRights: RegularJpegRights? = null,
+        sharpenOutput: Boolean = false
     ) = requestExport(source, nativeOwnerId) {
         val tiff = settings.format == ImageExportFormat.TIFF
         PhotoExportRequest(it, settings, document, identity, format, colorSpace.takeIf { tiff },
+            sharpenTiffOutput = tiff && sharpenOutput, sharpenPngOutput = !tiff && sharpenOutput,
             displayP3Png = !tiff && colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3,
             protectCatalogOriginal = protectCatalogOriginal, sizedPrecision = true,
             layeredPrecisionParent = layeredPrecisionParent, nativeRights = nativeRights)
@@ -766,9 +774,11 @@ internal class PhotoExportController(
 
     fun requestHdrPqPng(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument, nativeOwnerId: String,
-        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT
+        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT,
+        sizedSettings: ExportSettings? = null, nativeRights: RegularJpegRights? = null
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity, format, hdrPqOutput = true)
+        PhotoExportRequest(it, sizedSettings ?: precisionExportSettings, document, identity, format,
+            hdrPqOutput = true, sizedPrecision = sizedSettings != null, nativeRights = nativeRights)
     }
 
     private fun requestExport(
@@ -926,10 +936,12 @@ internal class PhotoExportController(
             val hdrSdrP3 = request.hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
             val recheckHdr = white != null && (hdrSdrP3 || request.tiffColorSpace != null || request.sizedPrecision)
             val assignedOriginal = identity.assignedSourceProfile != null
-            val sonyOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW
+            val recheckCameraOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW ||
+                request.precisionFormat == RegularPrecisionFormat.CANON_500D_CR2
             val protectedCameraOriginal = when (request.precisionFormat) {
                 RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D CR2"
                 RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D CR2"
+                RegularPrecisionFormat.CANON_500D_CR2 -> "Canon EOS 500D CR2"
                 RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D CR2"
                 RegularPrecisionFormat.SONY_A7S_III_ARW -> "Sony A7S III ARW"
                 else -> null
@@ -1025,18 +1037,18 @@ internal class PhotoExportController(
                             layeredOriginals.isNotEmpty() ->
                                 "The layered 16-bit image changed while preparing export. Bring it from Pro again."
                             recheckHdr -> "The HDR original changed while preparing export. Open the photo again."
-                            catalogCameraRaw || sonyOriginal -> "The camera RAW original changed while preparing export. Open the photo again."
+                            catalogCameraRaw || recheckCameraOriginal -> "The camera RAW original changed while preparing export. Open the photo again."
                             else -> "The assigned original changed while preparing export. Open the photo again."
                         }
                         openProtectedPhotoDestination(
                             output, requireNotNull(sourceStat), aliasMessage, record,
                             sourceToRecheck = request.source.takeIf {
                                 assignedOriginal || recheckHdr || request.sizedPrecision || catalogCameraRaw ||
-                                    sonyOriginal || layeredOriginals.isNotEmpty()
+                                    recheckCameraOriginal || layeredOriginals.isNotEmpty()
                             },
                             sourceChangedMessage = sourceChanged,
                             exactSource = identity.takeIf {
-                                recheckHdr || request.sizedPrecision || catalogCameraRaw || sonyOriginal ||
+                                recheckHdr || request.sizedPrecision || catalogCameraRaw || recheckCameraOriginal ||
                                     layeredOriginals.isNotEmpty() ||
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },
@@ -1054,16 +1066,21 @@ internal class PhotoExportController(
                 when {
                     request.sizedPrecision -> {
                         val packet = request.nativeRights?.let(RegularCatalogXmp::writeJpegRights)
-                        val size = if (white != null) {
-                            (source as RegularHdrLinearSource).writeSizedToneMappedSdr(
+                        val size = when {
+                            request.hdrPqOutput -> (source as RegularHdrLinearSource).writeSizedHdrPqPng(
+                                stream, request.settings, request.edits, context.cacheDir, packet
+                            ) { ensureActive() }
+                            white != null -> (source as RegularHdrLinearSource).writeSizedToneMappedSdr(
                                 stream, request.settings, request.edits, white, context.cacheDir, request.hdrSdrColorSpace,
                                 packet
                             ) { ensureActive() }
-                        } else {
-                            val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
-                                else PrecisionTiff16.ColorSpace.SRGB
-                            source.writeSizedNativeDelivery(stream, request.settings, target,
-                                request.edits, context.cacheDir, packet) { ensureActive() }
+                            else -> {
+                                val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
+                                    else PrecisionTiff16.ColorSpace.SRGB
+                                source.writeSizedNativeDelivery(stream, request.settings, target,
+                                    request.edits, context.cacheDir, packet,
+                                    request.sharpenPngOutput || request.sharpenTiffOutput) { ensureActive() }
+                            }
                         }
                         outputWidth = size.width
                         outputHeight = size.height

@@ -60,6 +60,14 @@ internal object RegularCatalogXmp {
                 headline = headline ?: metadata.headline)
     }
 
+    data class TitleCaption(val title: String, val caption: String) {
+        init {
+            require(title.length in 1..RegularCatalog.MAX_NAME_CHARS && title.trim() == title &&
+                title.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(title) &&
+                caption == RegularCatalog.normalizeDescription(caption)) { "Invalid Catalog title or caption." }
+        }
+    }
+
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
 
     fun read(source: InputStream, checkActive: () -> Unit = {}): Patch =
@@ -209,20 +217,30 @@ internal object RegularCatalogXmp {
         return if (line == null && terms == null && notice == null) null else RegularJpegRights(line, terms, notice)
     }
 
-    fun writeJpegRights(rights: RegularJpegRights): ByteArray = buildString {
+    fun writeJpegRights(rights: RegularJpegRights): ByteArray = writeJpegExportMetadata(rights, null)
+
+    fun writeJpegExportMetadata(rights: RegularJpegRights?, text: TitleCaption?): ByteArray = buildString {
+        require(rights != null || text != null)
         appendLine("<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>")
         appendLine("<x:xmpmeta xmlns:x=\"$META\">")
         appendLine("  <rdf:RDF xmlns:rdf=\"$RDF\">")
-        val copyrightNamespace = if (rights.copyrightNotice == null) "" else " xmlns:dc=\"$DC\""
-        appendLine("    <rdf:Description rdf:about=\"\" xmlns:photoshop=\"$PHOTOSHOP\" xmlns:xmpRights=\"$XMP_RIGHTS\"$copyrightNamespace>")
-        rights.creditLine?.let {
+        val dcNamespace = if (rights?.copyrightNotice != null || text != null) " xmlns:dc=\"$DC\"" else ""
+        appendLine("    <rdf:Description rdf:about=\"\" xmlns:photoshop=\"$PHOTOSHOP\" xmlns:xmpRights=\"$XMP_RIGHTS\"$dcNamespace>")
+        text?.let {
+            appendLine("      <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">${xmlText(it.title)}</rdf:li></rdf:Alt></dc:title>")
+            if (it.caption.isNotEmpty()) {
+                val escaped = xmlText(it.caption, allowNewline = true, allowTab = true)
+                appendLine("      <dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">$escaped</rdf:li></rdf:Alt></dc:description>")
+            }
+        }
+        rights?.creditLine?.let {
             appendLine("      <photoshop:Credit>${xmlText(it)}</photoshop:Credit>")
         }
-        rights.copyrightNotice?.let {
+        rights?.copyrightNotice?.let {
             val notice = xmlText(it, allowNewline = true, allowTab = true)
             appendLine("      <dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">$notice</rdf:li></rdf:Alt></dc:rights>")
         }
-        rights.usageTerms?.let {
+        rights?.usageTerms?.let {
             appendLine("      <xmpRights:UsageTerms><rdf:Alt><rdf:li xml:lang=\"x-default\">" +
                 xmlText(it, allowNewline = true) + "</rdf:li></rdf:Alt></xmpRights:UsageTerms>")
         }

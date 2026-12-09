@@ -55,6 +55,7 @@ internal object RegularBatchExportCodec {
     private const val CUSTOM_SIZE_VERSION = 19
     private const val NATIVE_RIGHTS_VERSION = 20
     private const val RAW_NATIVE_OUTPUT_VERSION = 21
+    private const val JPEG_TITLE_CAPTION_VERSION = 22
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -127,8 +128,11 @@ internal object RegularBatchExportCodec {
         }
         val customSizes = hasCustomSizes(snapshot.items)
         val hasNativeRights = snapshot.items.any { item -> item.outputs.any { it.plan.nativeRights != null } }
+        val hasTitleCaption = snapshot.items.any { item -> item.outputs.any { it.plan.jpegTitleCaption != null } }
         val sizeLayout = if (customSizes) CUSTOM_SIZE_VERSION else layout
-        out.writeShort(if (hasNativeRights) NATIVE_RIGHTS_VERSION else sizeLayout)
+        val rightsLayout = if (hasNativeRights) NATIVE_RIGHTS_VERSION else sizeLayout
+        out.writeShort(if (hasTitleCaption) JPEG_TITLE_CAPTION_VERSION else rightsLayout)
+        if (hasTitleCaption) out.writeByte(rightsLayout)
         if (hasNativeRights) out.writeByte(sizeLayout)
         if (customSizes) out.writeByte(layout)
         if (extendedRaw || cameraRaw || linearDng) out.writeByte(if (sizedNative) 1 else 0)
@@ -186,7 +190,7 @@ internal object RegularBatchExportCodec {
                 checkActive()
                 out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, wireHasPngOutputProfile,
                     nativeTiff16 || (pairedNative && output.plan.nativeTiff16Profile != null), hasCopyright, customSizes,
-                    hasNativeRights)
+                    hasNativeRights, hasTitleCaption)
             }
         }
         checkActive()
@@ -211,8 +215,10 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val schema = input.readUnsignedShort()
-        val hasNativeRights = schema == NATIVE_RIGHTS_VERSION
-        val sizeLayout = if (hasNativeRights) input.readUnsignedByte() else schema
+        val hasTitleCaption = schema == JPEG_TITLE_CAPTION_VERSION
+        val rightsLayout = if (hasTitleCaption) input.readUnsignedByte() else schema
+        val hasNativeRights = rightsLayout == NATIVE_RIGHTS_VERSION
+        val sizeLayout = if (hasNativeRights) input.readUnsignedByte() else rightsLayout
         val customSizes = sizeLayout == CUSTOM_SIZE_VERSION
         val headerVersion = if (customSizes) input.readUnsignedByte() else sizeLayout
         val extendedRaw = headerVersion == RAW_NATIVE_OUTPUT_VERSION
@@ -320,7 +326,7 @@ internal object RegularBatchExportCodec {
             val outputs = List(outputCount) {
                 checkActive()
                 input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3,
-                    nativeTiff16, pairedNative, hasCopyright, customSizes, hasNativeRights)
+                    nativeTiff16, pairedNative, hasCopyright, customSizes, hasNativeRights, hasTitleCaption)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -341,6 +347,9 @@ internal object RegularBatchExportCodec {
         }
         require(!hasNativeRights || items.any { item -> item.outputs.any { it.plan.nativeRights != null } }) {
             "The batch journal has no frozen 16-bit output rights."
+        }
+        require(!hasTitleCaption || items.any { item -> item.outputs.any { it.plan.jpegTitleCaption != null } }) {
+            "The batch journal has no frozen JPEG title or caption."
         }
         require(version != DISPLAY_P3_PNG_VERSION || items.any { item -> item.outputs.any { it.plan.displayP3Png } }) {
             "The batch journal has no frozen Display P3 PNG output."
@@ -384,7 +393,8 @@ internal object RegularBatchExportCodec {
 
     private fun DataOutputStream.output(
         output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
-        nativeTiff16: Boolean, hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean
+        nativeTiff16: Boolean, hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean,
+        hasTitleCaption: Boolean
     ) {
         val plan = output.plan
         uuid(plan.id)
@@ -421,6 +431,15 @@ internal object RegularBatchExportCodec {
             if (credit != null) text(credit)
             writeByte(if (copyright == null) 0 else 1)
             if (copyright != null) text(copyright)
+        }
+        if (hasTitleCaption) {
+            val selected = plan.jpegTitleCaption
+            writeByte(if (selected == null) 0 else 1)
+            selected?.let {
+                text(it.title)
+                writeByte(if (it.caption.isEmpty()) 0 else 1)
+                if (it.caption.isNotEmpty()) text(it.caption)
+            }
         }
         if (hasDisplayP3) writeByte(if (plan.displayP3Png) 1 else 0)
         if (nativeTiff16) text(requireNotNull(plan.nativeTiff16Profile).name)
@@ -463,7 +482,7 @@ internal object RegularBatchExportCodec {
     private fun DataInputStream.output(
         numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
         nativePng16: Boolean, nativeDisplayP3: Boolean, nativeTiff16: Boolean, pairedNative: Boolean,
-        hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean
+        hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean, hasTitleCaption: Boolean
     ): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
@@ -482,6 +501,11 @@ internal object RegularBatchExportCodec {
         val nativeCopyright = if (hasNativeRights && readFlag("16-bit copyright")) text(MAX_JPEG_COPYRIGHT_BYTES) else null
         val nativeRights = if (nativeCredit != null || nativeCopyright != null)
             RegularJpegRights(creditLine = nativeCredit, copyrightNotice = nativeCopyright) else null
+        val titleCaption = if (hasTitleCaption && readFlag("JPEG title and caption")) {
+            val title = text(RegularCatalog.MAX_NAME_CHARS * 4)
+            val caption = if (readFlag("JPEG caption")) text(RegularCatalog.MAX_DESCRIPTION_CHARS * 4) else ""
+            RegularCatalogXmp.TitleCaption(title, caption)
+        } else null
         val displayP3Png = nativeDisplayP3 || (hasDisplayP3 && readFlag("Display P3 PNG"))
         val tiffProfile = if (nativeTiff16 || (pairedNative && settings.format == ImageExportFormat.TIFF)) {
             enumeration<PrecisionTiff16.ColorSpace>()
@@ -509,7 +533,7 @@ internal object RegularBatchExportCodec {
         } else null
         val failure = if (phase == Phase.FAILED) enumeration<Failure>() else null
         return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile, copyright,
-            nativeRights), phase, stage, attempts, receipt, failure)
+            nativeRights, titleCaption), phase, stage, attempts, receipt, failure)
     }
 
     private fun hasCustomSizes(items: List<FrozenItem>): Boolean =

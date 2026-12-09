@@ -5,8 +5,11 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.ContextWrapper
 import android.database.Cursor
+import android.graphics.Color as AndroidColor
+import android.graphics.ColorSpace
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -26,6 +29,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.HDR_PQ_PEAK
+import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
@@ -39,12 +44,15 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
+import com.greenezone.gzphotoeditor.editor.RegularLinearRows
 import com.greenezone.gzphotoeditor.editor.RegularHdrPqSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
+import com.greenezone.gzphotoeditor.editor.hdrGainmapPreview
+import com.greenezone.gzphotoeditor.editor.supportsRegularHdrPreview
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
@@ -61,8 +69,10 @@ import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
+import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -71,6 +81,46 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularHdrRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun hdrPreviewGainmapKeepsDevelopedHighlightHeadroom() {
+        assertFalse(supportsRegularHdrPreview(33, hardwareAccelerated = true, hasHdrDisplay = true))
+        assertFalse(supportsRegularHdrPreview(35, hardwareAccelerated = false, hasHdrDisplay = true))
+        assertFalse(supportsRegularHdrPreview(35, hardwareAccelerated = true, hasHdrDisplay = false))
+        if (Build.VERSION.SDK_INT < 34) {
+            assertFalse(supportsRegularHdrPreview(Build.VERSION.SDK_INT, hardwareAccelerated = true, hasHdrDisplay = true))
+            return
+        }
+
+        assertTrue(supportsRegularHdrPreview(Build.VERSION.SDK_INT, hardwareAccelerated = true, hasHdrDisplay = true))
+        val rows = RegularLinearRows(hasAlpha = true) { _, row ->
+            floatArrayOf(.125f, .25f, .5f, .5f, 1f, 3f, .5f, 1f).copyInto(row)
+        }
+        val bitmap = rows.hdrGainmapPreview(2, 1, 2, exposureEv = 1f) {}
+        try {
+            assertEquals(2, bitmap.width)
+            assertEquals(1, bitmap.height)
+            assertEquals(ColorSpace.get(ColorSpace.Named.DISPLAY_P3), bitmap.colorSpace)
+            val first = bitmap.getColor(0, 0)
+            assertEquals(128f / 255f, first.alpha(), .005f)
+            assertEquals(137f / 255f, first.red(), .005f)
+            assertEquals(188f / 255f, first.green(), .005f)
+            assertEquals(1f, first.blue(), .005f)
+            assertEquals(AndroidColor.WHITE, bitmap.getPixel(1, 0))
+            val gainmap = requireNotNull(bitmap.gainmap)
+            val headroom = HDR_PQ_PEAK.toDouble() / HDR_PQ_REFERENCE_WHITE
+            assertEquals(1f, gainmap.minDisplayRatioForHdrTransition, 0f)
+            assertEquals(headroom.toFloat(), gainmap.displayRatioForFullHdr, 0f)
+            assertArrayEquals(floatArrayOf(headroom.toFloat(), headroom.toFloat(), headroom.toFloat()), gainmap.ratioMax, 0f)
+            val enhancement = gainmap.gainmapContents
+            assertEquals(AndroidColor.BLACK, enhancement.getPixel(0, 0))
+            val highlighted = enhancement.getPixel(1, 0)
+            assertEquals((255 * ln(2.0) / ln(headroom)).roundToInt(), AndroidColor.red(highlighted))
+            assertEquals(255, AndroidColor.green(highlighted))
+            assertEquals(0, AndroidColor.blue(highlighted))
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     @Test fun bracketPickerBuildsSceneLinearFloatAndReopensTheExactNamedWork() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
@@ -721,7 +771,7 @@ class AndroidRegularHdrRouteTest {
                             editor.waitText("Saved 61 × 62 · HDR PQ · 16-bit PNG", substring = true)
                             assertNull(journal.read(ExportWorkspace.PHOTO))
                             val exported = workspace.read(destination)
-                            val actual = readOpaqueHdrPqPixel(exported, 31, 26)
+                            val actual = readHdrPqPixel(exported, 31, 26)
                             // Derived from D65 primaries and the PQ inverse EOTF at +1 EV.
                             val expected = intArrayOf(43_990, 43_370, 42_113)
                             for (channel in actual.indices) {
@@ -743,6 +793,87 @@ class AndroidRegularHdrRouteTest {
                 } finally {
                     ownedNative?.delete()
                 }
+            }
+        }
+    }
+
+    @Test fun sizedHdrPqPngResamplesLinearLightAndKeepsStraightAlpha() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // 4 × 2 RGBA16 with opaque black, a 1000-nit red, hidden cyan and opaque reference white.
+        val originalBytes = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACEAYAAAAvOKEgAAAABGNJQ1AJEAABTSMj/gAAAB9JREFUeJxjYACD//8PlENoBoYD5SD2lOUgCOITUAAACCEaocB3+AMAAAAASUVORK5CYII="
+        )
+        val sentinel = byteArrayOf(17, 33, 65, 97)
+        val credit = "HDR resize credit"
+        RegularDngWorkspace(context).use { workspace ->
+            val original = workspace.pngInDownloads("hdr-pq-resize-source", originalBytes)
+            val output = workspace.pngInDownloads("hdr-pq-resize-proof", sentinel)
+            val journal = PendingExportJournal(workspace.storage.filesDir)
+            workspace.withEditor(compose) { editor ->
+                editor.openHdrPq(original)
+                val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 }
+                assertEquals(original, opened.uri)
+                assertEquals(RegularPrecisionSource.Identity(sha(originalBytes), originalBytes.size.toLong(), 4, 2),
+                    opened.precision)
+                editor.waitText("HDR PQ source · SDR preview", substring = true)
+                fun touch(tag: String, scroll: Boolean = false) {
+                    val node = compose.onNodeWithTag(tag)
+                    if (scroll) node.performScrollTo()
+                    node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                }
+                touch("workspace-options")
+                touch("workspace-command-export_hdr_pq_png", scroll = true)
+                touch("regular-hdr-pq-resize")
+                touch("regular-batch-size-PNG", scroll = true)
+                touch("regular-native-size-custom")
+                compose.onNodeWithTag("regular-native-custom-width").performScrollTo().performTextReplacement("8")
+                compose.onNodeWithTag("regular-native-custom-height").performScrollTo().performTextReplacement("6")
+                compose.onNodeWithText("Output: 8 × 6 pixels").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Add credit and copyright").performScrollTo().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithTag("regular-native-size-credit").performScrollTo().performTextReplacement(credit)
+                touch("regular-native-size-export")
+
+                editor.deliverPngExport(output) {
+                    val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(record))
+                    assertEquals(record.recipe, request.encode())
+                    assertEquals(opened.ownerId, record.nativeOwnerId)
+                    assertEquals(opened.precision, request.precision)
+                    assertEquals(RegularPrecisionFormat.REC2020_PQ_PNG16, request.precisionFormat)
+                    assertTrue(request.sizedPrecision)
+                    assertTrue(request.hdrPqOutput)
+                    assertEquals(opened.document, request.edits)
+                    assertEquals(ExportPixelSize(8, 6), request.settings.customSize)
+                    assertEquals(ExportPlacement.FIT, request.settings.placement)
+                    assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
+                    assertEquals(credit, request.nativeRights?.creditLine)
+                    assertArrayEquals(sentinel, workspace.read(output))
+                }
+                editor.waitText("Saved 8 × 6 · HDR PQ · 16-bit PNG", substring = true)
+                val bytes = workspace.read(output)
+                fun pixel(x: Int, y: Int) = readHdrPqPixel(bytes, x, y, 8, 6, hasAlpha = true, credit = credit)
+                fun match(x: Int, expected: IntArray) {
+                    val actual = pixel(x, 2)
+                    for (i in 0..2) assertTrue("RGB channel $i at column $x was ${actual[i]}",
+                        actual[i] in (expected[i] - 1)..(expected[i] + 1))
+                    assertEquals(expected[3], actual[3])
+                }
+                for (x in 0..7) {
+                    assertArrayEquals(IntArray(4), pixel(x, 0))
+                    assertArrayEquals(IntArray(4), pixel(x, 5))
+                }
+                // Independent ST 2084 reference with Float BT.2020 ↔ BT.709 round-trip rounding.
+                // PQ encodes the very small matrix residual in the nominally black channels.
+                match(1, intArrayOf(39_489, 9, 4, 65_535))
+                match(2, intArrayOf(47_218, 17, 3, 65_535))
+                match(3, intArrayOf(49_271, 20, 8, 49_151))
+                match(4, intArrayOf(49_271, 20, 8, 16_384))
+                match(5, intArrayOf(38_055, 38_055, 38_055, 16_384))
+                match(6, intArrayOf(38_055, 38_055, 38_055, 49_151))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
+                assertArrayEquals(originalBytes, workspace.read(original))
             }
         }
     }
@@ -841,7 +972,7 @@ class AndroidRegularHdrRouteTest {
                     val expectedPixels = arrayOf(intArrayOf(37_403, 37_403, 37_403), intArrayOf(42_871, 0, 0),
                         intArrayOf(49_271, 49_271, 49_271))
                     expectedPixels.forEachIndexed { x, expected ->
-                        val actual = readOpaqueHdrPqPixel(exported, x + 1, 1, width = 4, height = 2)
+                        val actual = readHdrPqPixel(exported, x + 1, 1, width = 4, height = 2)
                         for (channel in actual.indices) {
                             assertEquals(expected[channel].toDouble(), actual[channel].toDouble(), 1.0)
                         }
@@ -1404,9 +1535,11 @@ class AndroidRegularHdrRouteTest {
             throw UnsupportedOperationException()
     }
 
-    private fun readOpaqueHdrPqPixel(
-        bytes: ByteArray, x: Int, y: Int, width: Int = 61, height: Int = 62
+    private fun readHdrPqPixel(
+        bytes: ByteArray, x: Int, y: Int, width: Int = 61, height: Int = 62,
+        hasAlpha: Boolean = false, credit: String? = null
     ): IntArray {
+        val channels = if (hasAlpha) 4 else 3
         val image = ByteArrayOutputStream()
         val names = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -1424,9 +1557,11 @@ class AndroidRegularHdrRouteTest {
                     "IHDR" -> DataInputStream(payload.inputStream()).use {
                         assertEquals(width, it.readInt())
                         assertEquals(height, it.readInt())
-                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
+                        val colorType: Byte = if (hasAlpha) 6 else 2
+                        assertArrayEquals(byteArrayOf(16, colorType, 0, 0, 0), it.readBytes())
                     }
                     "cICP" -> assertArrayEquals(byteArrayOf(9, 16, 0, 1), payload)
+                    "iTXt" -> assertTrue(payload.decodeToString().contains(requireNotNull(credit)))
                     "IDAT" -> image.write(payload)
                     "IEND" -> {
                         assertEquals(0, size)
@@ -1438,8 +1573,9 @@ class AndroidRegularHdrRouteTest {
             }
         }
         assertEquals(1, names.count { it == "cICP" })
-        assertEquals(listOf("IHDR", "cICP", "IDAT", "IEND"), names.distinct())
-        val stride = 1 + width * 6
+        val chunks = listOf("IHDR", "cICP") + listOfNotNull("iTXt".takeIf { credit != null }) + listOf("IDAT", "IEND")
+        assertEquals(chunks, names.distinct())
+        val stride = 1 + width * channels * 2
         val rows = ByteArray(stride * height)
         DataInputStream(InflaterInputStream(image.toByteArray().inputStream())).use {
             it.readFully(rows)
@@ -1447,7 +1583,9 @@ class AndroidRegularHdrRouteTest {
         }
         repeat(height) { assertEquals(0, rows[it * stride].toInt()) }
         val samples = ByteBuffer.wrap(rows)
-        return IntArray(3) { samples.getShort(y * stride + 1 + x * 6 + it * 2).toInt() and 65_535 }
+        return IntArray(channels) {
+            samples.getShort(y * stride + 1 + (x * channels + it) * 2).toInt() and 65_535
+        }
     }
 
     private fun openToneDialog(editor: RegularDngEditor) {
