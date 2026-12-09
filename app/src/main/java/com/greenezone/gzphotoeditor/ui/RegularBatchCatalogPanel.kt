@@ -101,7 +101,9 @@ private sealed interface BatchFolderRequest {
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
         val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean, val displayP3Png: Boolean,
         val nativePng16: Boolean, val nativeTiff16Profile: PrecisionTiff16.ColorSpace?,
-        val embedCatalogCopyright: Boolean
+        val embedCatalogCopyright: Boolean,
+        val nativeCreditFormats: Set<ImageExportFormat>?,
+        val nativeCopyrightFormats: Set<ImageExportFormat>?
     ) : BatchFolderRequest
     class Fresh(val displayed: RegularBatchRunner.State, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -135,8 +137,8 @@ internal fun RegularBatchCatalogPanel(
     var qualityMenu by remember { mutableStateOf<Any?>(null) }
     var embedCatalogCredit by remember { mutableStateOf(false) }
     var embedCatalogCopyright by remember { mutableStateOf(false) }
-    var nativeCreditFormat by remember { mutableStateOf<BatchFormatChoice?>(null) }
-    var nativeCopyrightFormat by remember { mutableStateOf<BatchFormatChoice?>(null) }
+    var nativeCredit by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
+    var nativeCopyright by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
     var displayP3Png by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
     var showNames by remember { mutableStateOf(false) }
@@ -249,13 +251,15 @@ internal fun RegularBatchCatalogPanel(
                                 catalogStore, request.items, uri, request.settings, request.numberedNames,
                                 embedCatalogCredit = request.embedCatalogCredit, displayP3Png = request.displayP3Png,
                                 nativePng16 = request.nativePng16, nativeTiff16Profile = request.nativeTiff16Profile,
-                                embedCatalogCopyright = request.embedCatalogCopyright
+                                embedCatalogCopyright = request.embedCatalogCopyright,
+                                nativeCreditFormats = request.nativeCreditFormats,
+                                nativeCopyrightFormats = request.nativeCopyrightFormats
                             )
                             report(started)
                             embedCatalogCredit = false
                             embedCatalogCopyright = false
-                            nativeCreditFormat = null
-                            nativeCopyrightFormat = null
+                            nativeCredit = null
+                            nativeCopyright = null
                             displayP3Png = false
                             newPlan = false
                             runner.run(started.job.jobId, ::reportProgress)
@@ -342,12 +346,21 @@ internal fun RegularBatchCatalogPanel(
                 }
                 val displayedSizes = deliverySizes
                 val displayedNames = numberedNames
-                fun creditSelected() = if (nativePrecision) nativeCreditFormat == format else embedCatalogCredit
-                fun copyrightSelected() = if (nativePrecision) nativeCopyrightFormat == format else embedCatalogCopyright
-                val displayedCredit = creditSelected()
-                val displayedCopyright = copyrightSelected()
+                fun creditFormats() = nativeCredit?.takeIf { it.first == format }?.second.orEmpty()
+                fun copyrightFormats() = nativeCopyright?.takeIf { it.first == format }?.second.orEmpty()
+                val displayedCreditFormats = creditFormats()
+                val displayedCopyrightFormats = copyrightFormats()
+                val displayedCredit = embedCatalogCredit
+                val displayedCopyright = embedCatalogCopyright
                 val canEmbedRights = nativePrecision || ImageExportFormat.JPEG in displayedFormat.formats
+                val pairedNative = nativePrecision && displayedFormat.formats.size == 2
                 val displayedP3 = displayP3Png
+
+                fun canChangeRights() = mountedView.value && !isBusy() && current === displayed &&
+                    (displayed == null || newPlan) && format == displayedFormat && !showNames && sizeDialog == null
+
+                fun toggleRights(formats: Set<ImageExportFormat>, output: ImageExportFormat) =
+                    displayedFormat to if (output in formats) formats - output else formats + output
 
                 fun canChooseQuality() =
                     mountedView.value && !isBusy() && !showNames && sizeDialog == null &&
@@ -370,12 +383,15 @@ internal fun RegularBatchCatalogPanel(
                             enabled = !busy
                         )
                     }
-                    if (canEmbedRights) {
+                    if (canEmbedRights && !pairedNative) {
+                        val single = displayedFormat.formats.singleOrNull().takeIf { nativePrecision }
                         FilterChip(
-                            selected = displayedCredit,
+                            selected = if (single != null) single in displayedCreditFormats else displayedCredit,
                             onClick = {
-                                if (nativePrecision) nativeCreditFormat = if (displayedCredit) null else displayedFormat
-                                else embedCatalogCredit = !embedCatalogCredit
+                                if (canChangeRights()) {
+                                    if (single != null) nativeCredit = toggleRights(creditFormats(), single)
+                                    else embedCatalogCredit = !embedCatalogCredit
+                                }
                             },
                             label = { Text("Embed catalog credit") },
                             modifier = Modifier.testTag(if (nativePrecision) "regular-batch-embed-native-credit"
@@ -383,11 +399,12 @@ internal fun RegularBatchCatalogPanel(
                             enabled = !busy
                         )
                         FilterChip(
-                            selected = displayedCopyright,
+                            selected = if (single != null) single in displayedCopyrightFormats else displayedCopyright,
                             onClick = {
-                                if (nativePrecision)
-                                    nativeCopyrightFormat = if (displayedCopyright) null else displayedFormat
-                                else embedCatalogCopyright = !embedCatalogCopyright
+                                if (canChangeRights()) {
+                                    if (single != null) nativeCopyright = toggleRights(copyrightFormats(), single)
+                                    else embedCatalogCopyright = !embedCatalogCopyright
+                                }
                             },
                             label = { Text("Embed catalog copyright") },
                             modifier = Modifier.testTag(if (nativePrecision) "regular-batch-embed-native-copyright"
@@ -447,6 +464,34 @@ internal fun RegularBatchCatalogPanel(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                if (pairedNative) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (output in displayedFormat.formats) {
+                            val label = batchDeliveryFormatName(output)
+                            FilterChip(
+                                selected = output in displayedCreditFormats,
+                                onClick = {
+                                    if (canChangeRights()) nativeCredit = toggleRights(creditFormats(), output)
+                                },
+                                label = { Text("$label catalog credit") },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .testTag("regular-batch-embed-native-credit-${output.name}"),
+                                enabled = !busy
+                            )
+                            FilterChip(
+                                selected = output in displayedCopyrightFormats,
+                                onClick = {
+                                    if (canChangeRights()) nativeCopyright = toggleRights(copyrightFormats(), output)
+                                },
+                                label = { Text("$label catalog copyright") },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .testTag("regular-batch-embed-native-copyright-${output.name}"),
+                                enabled = !busy
+                            )
                         }
                     }
                 }
@@ -535,7 +580,8 @@ internal fun RegularBatchCatalogPanel(
                                 selected != displayedSelection || format != displayedFormat ||
                                 qualityChoices != displayedQualities || deliverySizes != displayedSizes ||
                                 numberedNames != displayedNames ||
-                                creditSelected() != displayedCredit || copyrightSelected() != displayedCopyright ||
+                                embedCatalogCredit != displayedCredit || embedCatalogCopyright != displayedCopyright ||
+                                creditFormats() != displayedCreditFormats || copyrightFormats() != displayedCopyrightFormats ||
                                 displayP3Png != displayedP3 ||
                                 selectedItems.isEmpty() || !compatible || !validDimensions) return@chooseOutputFolder
                             val targets = selectedItems.map {
@@ -543,11 +589,13 @@ internal fun RegularBatchCatalogPanel(
                             }
                             folder = BatchFolderRequest.New(
                                 targets, outputSettings, displayedNames,
-                                displayedCredit && canEmbedRights,
+                                displayedCredit && !nativePrecision && canEmbedRights,
                                 displayedFormat.nativeP3Png16 ||
                                     (displayedP3 && !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats),
                                 displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile,
-                                embedCatalogCopyright = displayedCopyright && canEmbedRights
+                                embedCatalogCopyright = displayedCopyright && !nativePrecision && canEmbedRights,
+                                nativeCreditFormats = displayedCreditFormats.takeIf { nativePrecision },
+                                nativeCopyrightFormats = displayedCopyrightFormats.takeIf { nativePrecision }
                             )
                         },
                         modifier = Modifier.heightIn(min = 48.dp)

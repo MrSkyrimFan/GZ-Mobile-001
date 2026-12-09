@@ -70,6 +70,8 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.ui.LocalRegularBatchRunnerFactory
 import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -1819,8 +1821,12 @@ class AndroidRegularBatchOwnerAtScaleTest {
         nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.SRGB, custom = true)
     }
 
+    @Test fun pairedCatalogOutputRightsStaySeparateAcrossColdRetry() = runBlocking {
+        nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.DISPLAY_P3, separateRights = true)
+    }
+
     private suspend fun nativeCatalogBatchPairedProfilesColdRetry(
-        tiffProfile: PrecisionTiff16.ColorSpace, custom: Boolean = false
+        tiffProfile: PrecisionTiff16.ColorSpace, custom: Boolean = false, separateRights: Boolean = false
     ) {
         val customPng = ExportPixelSize(34, 30).takeIf { custom }
         val customTiff = ExportPixelSize(24, 18).takeIf { custom }
@@ -1829,7 +1835,14 @@ class AndroidRegularBatchOwnerAtScaleTest {
         } else {
             "16-bit Display P3 PNG + sRGB TIFF"
         }
-        val journalVersion = if (custom) 19 else if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 12 else 13
+        val journalVersion = when {
+            separateRights -> 20
+            custom -> 19
+            tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3 -> 12
+            else -> 13
+        }
+        val pngRights = RegularJpegRights(creditLine = "Photo credit · Zoë").takeIf { separateRights }
+        val tiffRights = RegularJpegRights(copyrightNotice = "© Fotografía").takeIf { separateRights }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -1893,7 +1906,13 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val recipe = EditDocument(grade = Grade(exposure = -1f))
                 val imported = RegularCatalog.empty().importOriginal(source, itemId, UUID.randomUUID(),
                     "Paired native original", recipe) as RegularCatalog.Update.Accepted
-                assertTrue(fixture.catalogStore.commit(null, imported.catalog) is RegularCatalogStore.Result.Ok)
+                val catalog = if (separateRights) {
+                    val item = requireNotNull(imported.catalog.item(itemId))
+                    (imported.catalog.updateItem(item.id, item.version, item.metadata.copy(
+                        creditLine = pngRights?.creditLine, copyrightNotice = tiffRights?.copyrightNotice
+                    )) as RegularCatalog.Update.Accepted).catalog
+                } else imported.catalog
+                assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
                 val runner: (Context) -> RegularBatchRunner = { storage -> RegularBatchRunner(storage, documents) }
                 val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
                     val picker = FolderPicker()
@@ -1906,6 +1925,20 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     paired.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     compose.onNodeWithText("Output sizes…").assertIsEnabled()
                     await("Original size · 1 selected · 2 files").assertIsDisplayed()
+                    if (separateRights) {
+                        val oldChoose = requireNotNull(await("Choose output folder…").assertIsEnabled()
+                            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                        touchTag("regular-batch-embed-native-credit-PNG")
+                        touchTag("regular-batch-embed-native-copyright-TIFF")
+                        compose.onNodeWithTag("regular-batch-embed-native-credit-PNG").assertIsSelected()
+                        compose.onNodeWithTag("regular-batch-embed-native-copyright-TIFF").assertIsSelected()
+                        compose.onNodeWithTag("regular-batch-embed-native-copyright-PNG").assertIsNotSelected()
+                        compose.onNodeWithTag("regular-batch-embed-native-credit-TIFF").assertIsNotSelected()
+                        compose.runOnIdle {
+                            assertTrue(oldChoose())
+                            assertNull(picker.pending)
+                        }
+                    }
                     if (tiffProfile == PrecisionTiff16.ColorSpace.SRGB) {
                         val retainedChoose = requireNotNull(await("Choose output folder…").assertIsEnabled()
                             .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
@@ -1951,8 +1984,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val pngBytes = fixture.read(pngUri)
                 assertEquals(customPng, png.plan.settings.customSize)
                 assertEquals(customTiff, uncertainTiff.plan.settings.customSize)
-                if (customPng == null) assertNativeBatchPng16Delivery(pngBytes, displayP3 = true, bayerDng = false)
-                else {
+                if (customPng == null) {
+                    assertNativeBatchPng16Delivery(pngBytes, displayP3 = true, bayerDng = false, hasXmp = separateRights)
+                } else {
                     assertEquals(RegularBatchExport.StagePixelSize(customPng.width, customPng.height), png.stage?.pixelSize)
                     val nativePng = PrecisionPng16.readManaged(pngBytes.inputStream()) {}
                     assertEquals(customPng.width to customPng.height, nativePng.info.width to nativePng.info.height)
@@ -1966,6 +2000,12 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 }
                 assertEquals(RegularBatchExport.Bytes(sha256(pngBytes), pngBytes.size.toLong()),
                     requireNotNull(png.publication).independentlyRead)
+                assertEquals(pngRights, png.plan.nativeRights)
+                assertEquals(tiffRights, uncertainTiff.plan.nativeRights)
+                if (separateRights) {
+                    val packet = requireNotNull(PrecisionPng16.readEmbeddedXmp(pngBytes.inputStream()))
+                    assertEquals(pngRights, RegularCatalogXmp.readJpegRights(packet.inputStream(), includeCopyright = true))
+                }
                 assertEquals(0, fixture.read(tiffUri).size)
 
                 val stored = File(fixture.storage.filesDir,
@@ -1976,8 +2016,14 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 }
                 assertEquals(paused.snapshot, stored.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
                 val latest = snapshot(fixture.catalogStore)
-                val changed = (latest.catalog.edit(itemId, requireNotNull(latest.catalog.item(itemId)).version,
+                val edited = (latest.catalog.edit(itemId, requireNotNull(latest.catalog.item(itemId)).version,
                     UUID.randomUUID(), EditDocument()) as RegularCatalog.Update.Accepted).catalog
+                val changed = if (separateRights) {
+                    val item = requireNotNull(edited.item(itemId))
+                    (edited.updateItem(item.id, item.version, item.metadata.copy(
+                        creditLine = "Later credit", copyrightNotice = "Later copyright"
+                    )) as RegularCatalog.Update.Accepted).catalog
+                } else edited
                 assertTrue(fixture.catalogStore.commit(latest.identity, changed) is RegularCatalogStore.Result.Ok)
 
                 ActivityScenario.launch(MainActivity::class.java).use { host ->
@@ -2003,6 +2049,10 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 assertArrayEquals(pngBytes, fixture.read(pngUri))
                 val tiffBytes = fixture.read(tiffUri)
                 assertEquals(Phase.VERIFIED, tiff.phase)
+                if (separateRights) {
+                    val packet = requireNotNull(PrecisionTiff16Reader.readEmbeddedXmp(File(folder, "tiff-output.tif")))
+                    assertEquals(tiffRights, RegularCatalogXmp.readJpegRights(packet.inputStream(), includeCopyright = true))
+                }
                 if (customTiff == null) assertNativeBatchTiff16Delivery(tiffBytes, colorSpace = tiffProfile)
                 else {
                     assertEquals(RegularBatchExport.StagePixelSize(customTiff.width, customTiff.height), tiff.stage?.pixelSize)
@@ -2361,7 +2411,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
     private fun assertNativeBatchPng16Delivery(
         bytes: ByteArray, displayP3: Boolean, bayerDng: Boolean, firstAlpha: Int = 0x8123,
-        expectedSrgbIntent: Int = 0
+        expectedSrgbIntent: Int = 0, hasXmp: Boolean = false
     ) {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
@@ -2389,6 +2439,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                         assertEquals(588, icc.size)
                         assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(icc))
                     }
+                    "iTXt" -> assertTrue(hasXmp)
                     "IDAT" -> compressed.write(data)
                     "IEND" -> {
                         assertEquals(0, size)
@@ -2401,7 +2452,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
         val expectedChunks = if (displayP3) listOf("IHDR", "iCCP", "IDAT", "IEND")
             else listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND")
-        assertEquals(expectedChunks, chunks)
+        assertEquals(if (hasXmp) 1 else 0, chunks.count { it == "iTXt" })
+        assertEquals(expectedChunks, chunks.filterNot { it == "iTXt" })
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
             if (bayerDng) {
                 val rgb = List(2) {
