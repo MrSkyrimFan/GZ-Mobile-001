@@ -767,6 +767,29 @@ class AndroidRegularDngRouteTest {
             channelTolerance = 1, reexportNamed = true)
     }
 
+    @Test fun actualDngStageThreeVignetteFollowsTheOpticalCenterThroughNamedReopen() {
+        fun vignette(centerX: Double): ByteArray {
+            val parameters = ByteBuffer.allocate(7 * Double.SIZE_BYTES).order(ByteOrder.BIG_ENDIAN)
+                .putDouble(.5).putDouble(.25).putDouble(0.0).putDouble(0.0).putDouble(0.0)
+                .putDouble(centerX).putDouble(.5).array()
+            return dngWithActiveOpcodes(51_022, listOf(3 to parameters))
+        }
+        val source = vignette(.25)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(digest, source.size.toLong(), 3, 4)
+        // Independent pixel-center radius, radial gain, clipping, camera matrix and -1 EV.
+        val expected = listOf(
+            listOf(intArrayOf(27_641, 38_106, 52_862), intArrayOf(28_040, 38_639, 53_583),
+                intArrayOf(31_019, 41_438, 56_525)),
+            listOf(intArrayOf(26_154, 36_121, 50_174), intArrayOf(26_508, 36_594, 50_814),
+                intArrayOf(28_449, 39_185, 54_322))
+        )
+        verifyCalibratedDngRoute(source, identity, malformedReplacement = vignette(Double.NaN),
+            channelTolerance = 1, reexportNamed = true,
+            expectedAtMinusOneEv = { column, row -> expected[minOf(row, 3 - row)][column] })
+    }
+
     private fun dngWithActiveGain(gain: Float): ByteArray =
         dngWithActiveGain(51_009, listOf(floatArrayOf(gain)))
 
@@ -963,7 +986,8 @@ class AndroidRegularDngRouteTest {
         channelTolerance: Int = 0,
         reexportNamed: Boolean = false,
         oddRowMinusOneEv: IntArray? = null,
-        oddColumnMinusOneEv: IntArray? = null
+        oddColumnMinusOneEv: IntArray? = null,
+        expectedAtMinusOneEv: ((Int, Int) -> IntArray)? = null
     ) {
         val dimensions = "${identity.width} × ${identity.height}"
         assertEquals(identity.byteLength, sourceBytes.size.toLong())
@@ -1002,7 +1026,7 @@ class AndroidRegularDngRouteTest {
                 editor.waitText("Saved $dimensions · 16-bit PNG", substring = true)
                 val nativePng = fixture.read(output)
                 RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv, channelTolerance, oddRowMinusOneEv,
-                    identity.width, identity.height, oddColumnMinusOneEv)
+                    identity.width, identity.height, oddColumnMinusOneEv, expectedAtMinusOneEv)
                 assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                 assertArrayEquals(sourceBytes, fixture.read(source))
 
