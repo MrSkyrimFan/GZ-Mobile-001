@@ -1431,6 +1431,297 @@ class AndroidProEffectActionRouteTest {
     }
 
     @Test
+    fun appendedActionPreservesPlacedGroupBevelMaskAndIndependentOwnership() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-bevel-append-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val library = ProActionLibrary(folder)
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val photoUri = source(owned, Color.rgb(66, 66, 66))
+            val siblingUri = source(owned, Color.BLUE)
+            val originals = listOf(photoUri, siblingUri).associateWith(::bytes)
+            val artboard = ProPixelSize(64, 64)
+            val photo = image(970, "Bevel photo", photoUri, .5f, .5f)
+            val sibling = image(971, "Unselected photo", siblingUri, .875f, .125f).copy(y = .875f)
+            val groupId = id(972)
+            fun rectangle(left: Double, top: Double, right: Double, bottom: Double) =
+                ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(left, top, right, bottom))))
+            val composition = ProGroupMask(id(973), groupId, artboard, rectangle(0.0, 0.0, 1.0, .625))
+            val effectMask = ProGroupMask(id(974), groupId, artboard, rectangle(0.0, 0.0, .5, 1.0),
+                coverage = ProMaskCoverage(listOf(
+                    ProMaskStroke(listOf(ProMaskPoint(.375f, .25f)), .05f, 128, hardness = 1f))),
+                placement = ProGroupMaskPlacement(x = .0625, linked = true))
+            val invert = ProEffectInstance(id(975), ProPixelEffect.INVERT)
+            val bevel = ProEffectInstance(id(976), ProPixelEffect.NONE, amount = 1f,
+                groupInsetBevel = true, maskId = effectMask.id, groupMask = effectMask)
+            val group = ProLayerNode.Group(groupId, "Masked bevel",
+                listOf(ProLayerNode.Layer(requireNotNull(photo.layerId))), mask = composition,
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), listOf(invert, bevel)))
+            val initial = ProDocument(listOf(photo, sibling), background = ProBackground.TRANSPARENT,
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(group,
+                    ProLayerNode.Layer(requireNotNull(sibling.layerId)))))
+            assertEquals(139, JSONObject(ProStore.encode(initial)).getInt("version"))
+            val sourceName = "Bevel append source"
+            assertTrue(ProStore.save(storage, sourceName, initial))
+            val originalNamed = requireNotNull(ProStore.loadNamed(storage, sourceName))
+            val pattern = ProEffectActionPattern(ProEffectScope.GROUP_OUTPUT,
+                listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true)))
+            val action = library.save("Invert after bevel", pattern)
+            val actionFile = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val actionBytes = actionFile.readBytes()
+            assertEquals(3, JSONObject(String(actionBytes, Charsets.UTF_8)).getInt("version"))
+            val work = Work(initial).also { route = it }
+            mount(work, storage)
+            option("Open project…")
+            touch(sourceName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == initial && work.session.value.saveTarget.savedRef == originalNamed.project
+            }
+
+            // Use real edits to retain a nonempty history prefix while restoring the
+            // exact saved source before the action under review.
+            rule.openProTool("Layers")
+            tag("pro-group-" + groupId)
+            rule.openProTool("Effects")
+            tag("pro-effect-instance-" + invert.id)
+            val setup = rule.runOnIdle { work.session.value }
+            rule.onNodeWithTag("pro-group-effect-toggle").performScrollTo().assertTextContains("Disable Invert")
+            tag("pro-group-effect-toggle")
+            rule.waitUntil(15_000) {
+                val current = work.document.value.layerTree!!.node(groupId) as ProLayerNode.Group
+                val history = work.session.value.history
+                !current.effectStack!!.effects[0].enabled &&
+                    history.undo.size == setup.history.undo.size + 1 &&
+                    history.undo.lastOrNull()?.document == initial &&
+                    history.undo.dropLast(1) == setup.history.undo && history.redo.isEmpty()
+            }
+            val (disabled, disabledSession) = rule.runOnIdle { work.document.value to work.session.value }
+            rule.onNodeWithTag("pro-group-effect-toggle").performScrollTo().assertTextContains("Enable Invert")
+            tag("pro-group-effect-toggle")
+            rule.waitUntil(15_000) {
+                val history = work.session.value.history
+                work.document.value == initial &&
+                    history.undo.size == disabledSession.history.undo.size + 1 &&
+                    history.undo.lastOrNull()?.document == disabled &&
+                    history.undo.dropLast(1) == disabledSession.history.undo && history.redo.isEmpty()
+            }
+
+            fun openActions() {
+                rule.openProTool("Layers")
+                tag("pro-group-" + groupId)
+                rule.openProTool("Effects")
+                tag("pro-effect-actions-open")
+                waitText("Saved actions")
+            }
+            openActions()
+            val (beforeDocument, before) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(initial, beforeDocument)
+            assertEquals(setup.history.undo.size + 2, before.history.undo.size)
+            assertEquals(setup.history.undo, before.history.undo.dropLast(2))
+            val beforeGroup = beforeDocument.layerTree!!.node(groupId) as ProLayerNode.Group
+            val priorBevel = beforeGroup.effectStack!!.effects[1]
+            val priorMask = requireNotNull(priorBevel.groupMask)
+            assertEquals(effectMask, priorMask)
+            val plan = ProEffectActions.preflight(beforeDocument, setOf(groupId), action,
+                ProEffectActionMode.APPEND) as ProActionPreflight.Ready
+            var idRequests = 0
+            val collision = ProEffectActions.apply(plan.plan, beforeDocument) {
+                idRequests++
+                priorMask.id
+            }
+            assertEquals(1, idRequests)
+            assertEquals(ProActionApplication.Declined("Could not assign unique effect instances for this action."), collision)
+            assertSame(priorMask, beforeGroup.effectStack!!.effects[1].groupMask)
+
+            // Capture is refused at the actual native139 owner; the saved point action stays intact.
+            rule.onNodeWithTag("pro-effect-action-save-open").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            val refusal = "Masked bevel has a spatial or masked effect that cannot be replaced by a saved action."
+            waitText(refusal)
+            rule.onNodeWithText("Masked bevel · Step 2 · Inset bevel").performScrollTo().assertIsDisplayed()
+            assertEquals(beforeDocument, rule.runOnIdle { work.document.value })
+            assertEquals(before.history, rule.runOnIdle { work.session.value.history })
+            tag("pro-effect-action-" + action.id)
+            rule.onNodeWithTag("pro-effect-action-mode-replace").performScrollTo().assertIsSelected()
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            waitText(refusal)
+            tag("pro-effect-action-mode-append")
+            rule.onNodeWithTag("pro-effect-action-mode-append").assertIsSelected()
+            waitText("Append ordered effects to the selected group.")
+            waitText("Masked bevel · 2 → 3 effects")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+            touch("Close")
+            rule.onNodeWithTag("pro-effect-action-apply").assertDoesNotExist()
+            val cancelled = rule.runOnIdle { work.session.value }
+            assertEquals(beforeDocument, rule.runOnIdle { work.document.value })
+            assertEquals(before.history, cancelled.history)
+            assertEquals(before.contentRevision, cancelled.contentRevision)
+            assertEquals(before.sourceRevision, cancelled.sourceRevision)
+            assertEquals(before.saveTarget, cancelled.saveTarget)
+            assertEquals(originalNamed, ProStore.loadNamed(storage, sourceName))
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+
+            tag("pro-effect-actions-open")
+            tag("pro-effect-action-" + action.id)
+            rule.onNodeWithTag("pro-effect-action-mode-replace").performScrollTo().assertIsSelected()
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            tag("pro-effect-action-mode-append")
+            waitText("Masked bevel · 2 → 3 effects")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to Masked bevel.")
+            // onDocument precedes the SideEffect that publishes the complete history checkpoint.
+            rule.waitUntil(15_000) {
+                val history = work.session.value.history
+                history.undo.size == before.history.undo.size + 1 &&
+                    history.undo.lastOrNull()?.document == beforeDocument &&
+                    history.undo.dropLast(1) == before.history.undo && history.redo.isEmpty()
+            }
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            val appliedGroup = applied.layerTree!!.node(groupId) as ProLayerNode.Group
+            val effects = appliedGroup.effectStack!!.effects
+            assertEquals(3, effects.size)
+            assertEquals(listOf(invert.id, bevel.id), effects.take(2).map { it.id })
+            assertSame(beforeGroup.effectStack!!.effects[0], effects[0])
+            assertSame(priorBevel, effects[1])
+            assertSame(priorMask, effects[1].groupMask)
+            assertEquals(priorMask.id, effects[1].maskId)
+            assertEquals(priorMask.placement, effects[1].groupMask!!.placement)
+            assertEquals(priorMask.selection, effects[1].groupMask!!.selection)
+            assertEquals(priorMask.coverage, effects[1].groupMask!!.coverage)
+            assertEquals(pattern.effects.single(), ProPortableEffect.from(effects.last()))
+            assertNull(effects.last().maskId)
+            assertNull(effects.last().groupMask)
+            assertFalse(effects.last().id in setOf(invert.id, bevel.id, priorMask.id, composition.id, groupId,
+                requireNotNull(photo.layerId), requireNotNull(sibling.layerId)))
+            assertEquals(beforeGroup, appliedGroup.copy(effectStack = beforeGroup.effectStack))
+            assertSame(beforeGroup.mask, appliedGroup.mask)
+            assertEquals(beforeDocument.layerTree!!.roots.last(), applied.layerTree!!.roots.last())
+            assertEquals(beforeDocument, applied.copy(layerTree = beforeDocument.layerTree))
+            assertEquals(before.contentRevision + 1L, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.saveTarget, after.saveTarget)
+            assertEquals(139, JSONObject(ProStore.encode(applied)).getInt("version"))
+            assertEquals(originalNamed, ProStore.loadNamed(storage, sourceName))
+
+            fun exportPixels(): Pair<ByteArray, IntArray> {
+                val output = source(owned, Color.BLACK)
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val monitor = object : Instrumentation.ActivityMonitor() {
+                    override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                        if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                            intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                            Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                        } else null
+                }
+                instrumentation.addMonitor(monitor)
+                try {
+                    option("Export image…")
+                    touch("JPEG · JPG  ▾")
+                    touch("PNG · Lossless")
+                    touch("Save PNG")
+                    waitText("Exported 64 × 64. Original media unchanged.")
+                    assertEquals(1, monitor.hits)
+                } finally {
+                    instrumentation.removeMonitor(monitor)
+                }
+                val png = bytes(output)
+                val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+                try {
+                    assertEquals(64, decoded.width)
+                    assertEquals(64, decoded.height)
+                    val pixels = IntArray(64 * 64)
+                    decoded.getPixels(pixels, 0, 64, 0, 0, 64, 64)
+                    for (y in 0 until 64) for (x in 0 until 64) {
+                        val inGroup = x in 16 until 48 && y in 16 until 40
+                        val inSibling = x in 52 until 60 && y in 52 until 60
+                        val pixel = pixels[y * 64 + x]
+                        assertEquals("Independent composition alpha at $x,$y",
+                            if (inGroup || inSibling) 255 else 0, Color.alpha(pixel))
+                        if (!inGroup && !inSibling) assertEquals(Color.TRANSPARENT, pixel)
+                        if (inSibling) assertEquals(Color.BLUE, pixel)
+                    }
+                    fun gray(x: Int, y: Int, value: Int) =
+                        assertEquals("Bevel then appended Invert at $x,$y", Color.rgb(value, value, value), pixels[y * 64 + x])
+                    // Invert gives 255 - 66 = 189. At a full lit edge, the radius1 bevel
+                    // gives round(189 + (255 - 189) * .35) = 212. Coverage128 gives
+                    // round((189 * 127 + 212 * 128) / 255) = 201. The appended Invert
+                    // therefore gives 43/54; zero coverage and the interior give66.
+                    // The linked +4px placement moves the paint center to (28,16) and
+                    // the selection's right edge to x36, independently of composition.
+                    gray(16, 24, 43)
+                    gray(24, 16, 43)
+                    gray(28, 16, 54)
+                    gray(35, 16, 43)
+                    gray(36, 16, 66)
+                    gray(47, 32, 66)
+                    gray(32, 32, 66)
+                    return png to pixels
+                } finally {
+                    decoded.recycle()
+                }
+            }
+            val exported = exportPixels()
+            history("Undo")
+            rule.waitUntil(15_000) {
+                work.document.value == beforeDocument &&
+                    work.session.value.history.undo == before.history.undo &&
+                    work.session.value.history.redo.singleOrNull()?.document == applied
+            }
+            assertEquals(priorMask, (work.document.value.layerTree!!.node(groupId) as ProLayerNode.Group)
+                .effectStack!!.effects[1].groupMask)
+            history("Redo")
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.history.undo == after.history.undo &&
+                    work.session.value.history.redo.isEmpty()
+            }
+            assertEquals(before.sourceRevision, rule.runOnIdle { work.session.value.sourceRevision })
+
+            val savedName = "Appended bevel action"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == savedName }
+            val saved = requireNotNull(ProStore.loadNamed(storage, savedName))
+            assertEquals(savedName, saved.project.name)
+            assertEquals(applied, saved.content.document)
+            assertEquals(originalNamed.content.resetDocument, saved.content.resetDocument)
+            assertEquals(139, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(savedName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+            val reopened = work.document.value.layerTree!!.node(groupId) as ProLayerNode.Group
+            assertEquals(priorMask, reopened.effectStack!!.effects[1].groupMask)
+            assertEquals(composition, reopened.mask)
+            assertEquals(group.children, reopened.children)
+            val reopenedExport = exportPixels()
+            assertArrayEquals(exported.first, reopenedExport.first)
+            assertArrayEquals(exported.second, reopenedExport.second)
+            assertEquals(originalNamed, ProStore.loadNamed(storage, sourceName))
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { rule.runOnIdle { it.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test
     fun savedRangedOuterStrokeReplaysWithExactPixelsAndKeepsTheNamedSource() {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-stroke-action-").toFile()
         val storage = object : ContextWrapper(context) {
