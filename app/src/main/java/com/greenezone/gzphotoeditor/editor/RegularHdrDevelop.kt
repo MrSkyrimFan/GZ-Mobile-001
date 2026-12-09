@@ -39,8 +39,17 @@ internal object RegularHdrDevelop {
     fun prepare(
         brackets: List<Bracket>, reference: Int, motionProtection: RegularHdrMerge.MotionProtection,
         checkActive: () -> Unit = {}
+    ): Prepared = prepare(brackets, reference, motionProtection, null, checkActive)
+
+    fun prepare(
+        brackets: List<Bracket>, reference: Int, motionProtection: RegularHdrMerge.MotionProtection,
+        manualOffsets: List<RegularHdrAlignment.Offset>?, checkActive: () -> Unit
     ): Prepared {
         require(brackets.size in 2..RegularHdrSource.MAX_INPUTS && reference in brackets.indices)
+        val referenceOffset = RegularHdrAlignment.Offset(0, 0)
+        require(manualOffsets == null ||
+            (manualOffsets.size == brackets.size && manualOffsets[reference] == referenceOffset)
+        ) { "The reference photo must stay at zero offset." }
         val first = brackets.first().source.identity
         requireBracketDimensions(first.width, first.height)
         require(brackets.all { it.source.identity.width == first.width && it.source.identity.height == first.height }) {
@@ -62,11 +71,13 @@ internal object RegularHdrDevelop {
             return RegularHdrAlignment.prepare(first.width, first.height, entry.stops, checkActive,
                 colorSpace = requireNotNull(entry.source.focusSourceColorSpace()), readRow = { y, row -> rows.read(y, row) })
         }
-        val anchor = alignmentPlane(brackets[reference])
-        val offsets = brackets.mapIndexed { index, entry ->
-            checkActive()
-            if (index == reference) RegularHdrAlignment.Offset(0, 0)
-            else RegularHdrAlignment.align(anchor, alignmentPlane(entry), checkActive)
+        val offsets = manualOffsets ?: run {
+            val anchor = alignmentPlane(brackets[reference])
+            brackets.mapIndexed { index, entry ->
+                checkActive()
+                if (index == reference) referenceOffset
+                else RegularHdrAlignment.align(anchor, alignmentPlane(entry), checkActive)
+            }
         }
         val crop = RegularHdrAlignment.commonCrop(first.width, first.height, offsets)
         val inputs = brackets.zip(offsets).map { (bracket, offset) ->
