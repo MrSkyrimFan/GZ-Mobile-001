@@ -499,12 +499,13 @@ internal object PrecisionPng16 {
 
     internal fun writeRec2020Pq(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
-        cancelCheck: () -> Unit, fillRow: (Int, ShortArray) -> Unit
+        cancelCheck: () -> Unit, xmpPacket: ByteArray? = null, fillRow: (Int, ShortArray) -> Unit
     ) {
         require(supportsStandardDimensions(width, height))
         val channels = if (hasAlpha) 4 else 3
         val samples = ShortArray(width * channels)
-        encode(Info(width, height, hasAlpha, renderingIntent = 0), destination, cancelCheck, rec2020Pq = true) { y, row ->
+        encode(Info(width, height, hasAlpha, renderingIntent = 0), destination, cancelCheck,
+            rec2020Pq = true, xmpPacket = xmpPacket) { y, row ->
             fillRow(y, samples)
             for (index in samples.indices) {
                 val sample = samples[index].toInt() and MAX_SAMPLE

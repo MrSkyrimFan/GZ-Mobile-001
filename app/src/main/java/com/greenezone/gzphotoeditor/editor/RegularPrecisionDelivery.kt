@@ -25,7 +25,9 @@ internal fun RegularDevelopSource.writeSizedNativeDelivery(
     document: EditDocument,
     scratchDirectory: File,
     checkActive: () -> Unit
-): ProPixelSize = writeSizedNativeDelivery(destination, settings, colorSpace, document, scratchDirectory, null, checkActive)
+): ProPixelSize = writeSizedNativeDelivery(
+    destination, settings, colorSpace, document, scratchDirectory, null, checkActive = checkActive
+)
 
 internal fun RegularDevelopSource.writeSizedNativeDelivery(
     destination: OutputStream,
@@ -34,13 +36,14 @@ internal fun RegularDevelopSource.writeSizedNativeDelivery(
     document: EditDocument,
     scratchDirectory: File,
     xmpPacket: ByteArray?,
+    sharpenOutput: Boolean = false,
     checkActive: () -> Unit
 ): ProPixelSize {
     val exposure = document.grade.exposure
     require(exposure.isFinite() && exposure in -2f..2f)
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { rows, width, height ->
         rows.writeSizedNativeDelivery(destination, settings, colorSpace, width, height, format,
-            2.0.pow(exposure.toDouble()), xmpPacket, checkActive)
+            2.0.pow(exposure.toDouble()), xmpPacket, sharpenOutput, checkActive)
     }
 }
 
@@ -53,6 +56,7 @@ internal fun RegularLinearRows.writeSizedNativeDelivery(
     sourceFormat: RegularPrecisionFormat,
     exposureGain: Double,
     xmpPacket: ByteArray?,
+    sharpenOutput: Boolean = false,
     checkActive: () -> Unit
 ): ProPixelSize {
     require(settings.format == ImageExportFormat.PNG || settings.format == ImageExportFormat.TIFF)
@@ -60,12 +64,46 @@ internal fun RegularLinearRows.writeSizedNativeDelivery(
     val bounds = ExportSizing.destinationBounds(sourceWidth, sourceHeight, output.width, output.height, settings.placement)
     val rows = PrecisionDeliveryRows(this, sourceWidth, sourceHeight, output.width, bounds,
         colorSpace, settings.background, exposureGain, checkActive)
+    val sharpened = if (sharpenOutput) {
+        RegularDeliverySharpening(output.width, output.height, rows.hasAlpha, colorSpace, rows::read)
+    } else null
+    val read: (Int, FloatArray) -> Unit = if (sharpened == null) rows::read
+        else { y, samples -> sharpened.writeRow(y, samples, checkActive) }
     if (settings.format == ImageExportFormat.TIFF) {
         PrecisionTiff16.writeLinearRgb(output.width, output.height, destination, colorSpace,
-            PrecisionWorkingProfiles.bytes(colorSpace), rows.hasAlpha, 0f, checkActive, sourceFormat, xmpPacket, rows::read)
+            PrecisionWorkingProfiles.bytes(colorSpace), rows.hasAlpha, 0f, checkActive, sourceFormat, xmpPacket, read)
     } else {
         PrecisionPng16.writeLinearRgb(output.width, output.height, destination, rows.hasAlpha,
-            colorSpace, 0f, checkActive, sourceFormat, xmpPacket, rows::read)
+            colorSpace, 0f, checkActive, sourceFormat, xmpPacket, read)
+    }
+    return output
+}
+
+/** Resamples scene-linear RGB and coverage before the existing Rec.2020 PQ conversion. */
+internal fun RegularHdrLinearSource.writeSizedHdrPqPng(
+    destination: OutputStream,
+    settings: ExportSettings,
+    document: EditDocument,
+    scratchDirectory: File,
+    xmpPacket: ByteArray?,
+    checkActive: () -> Unit
+): ProPixelSize {
+    require(settings.format == ImageExportFormat.PNG)
+    val output = requireNotNull(settings.nativeDeliverySize())
+    require(PrecisionPng16.supportsStandardDimensions(output.width, output.height))
+    val colorSpace = PrecisionTiff16.ColorSpace.SRGB
+    val pq = RegularHdrPqOutput(document.grade.exposure)
+    withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, width, height ->
+        val bounds = ExportSizing.destinationBounds(width, height, output.width, output.height, settings.placement)
+        val rows = PrecisionDeliveryRows(source, width, height, output.width, bounds,
+            colorSpace, settings.background, 1.0, checkActive)
+        val samples = FloatArray(output.width * (if (rows.hasAlpha) 4 else 3))
+        PrecisionPng16.writeRec2020Pq(
+            output.width, output.height, destination, rows.hasAlpha, checkActive, xmpPacket
+        ) { y, encoded ->
+            rows.read(y, samples)
+            pq.encodeRow(samples, rows.hasAlpha, encoded, checkActive)
+        }
     }
     return output
 }

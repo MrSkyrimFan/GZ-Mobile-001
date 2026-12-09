@@ -14,6 +14,8 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
@@ -362,6 +364,122 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     @Test fun customNativePngAndTiffDimensionsSurviveColdRetryAtActualBitDepth() =
         verifySizedNativeExport(ExportPixelSize(32, 24))
+
+    @Test fun customNativeSharpeningRunsAfterResizeAndSurvivesColdRetry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = ByteArrayOutputStream().also { output ->
+            PrecisionPng16.writeLinearSrgb(4, 2, output, hasAlpha = true) { _, row ->
+                for (x in 0 until 4) {
+                    val gray = if (x < 2) .25f else .75f
+                    row[x * 4] = gray
+                    row[x * 4 + 1] = gray
+                    row[x * 4 + 2] = gray
+                    row[x * 4 + 3] = .5f
+                }
+            }
+        }.toByteArray()
+        // The resized row is .25,.25,.25,.375,.625,.75,.75,.75 before the [1 2 1] luma filter.
+        val expected = doubleArrayOf(.25, .25, .234375, .359375, .640625, .765625, .75, .75)
+        fun assertSharpenedRow(row: FloatArray) {
+            for ((x, gray) in expected.withIndex()) {
+                for (channel in 0..2) assertEquals(gray, row[x * 4 + channel].toDouble(), .00004)
+                assertEquals(32_768.0 / 65_535.0, row[x * 4 + 3].toDouble(), .00002)
+            }
+        }
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("sized-sharp-source", original)
+            val alias = sameProviderFileAlias(context, source)
+            val png = fixture.png("sized-sharp-png", SENTINEL)
+            val tiff = fixture.tiff("sized-sharp-tiff", SENTINEL)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var master: NativeRegularState
+            lateinit var refused: PendingExport
+
+            fun tap(tag: String, scroll: Boolean = false) {
+                val node = compose.onNodeWithTag(tag)
+                if (scroll) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            fun chooseSizeAndSharpen(format: String) {
+                tap("regular-batch-size-$format")
+                tap("regular-native-size-custom")
+                compose.onNodeWithTag("regular-native-custom-width").performScrollTo().performTextReplacement("8")
+                compose.onNodeWithTag("regular-native-custom-height").performScrollTo().performTextReplacement("4")
+                val control = compose.onNodeWithTag("regular-native-size-sharpen").performScrollTo()
+                control.assertIsNotSelected().assertIsEnabled().performTouchInput { click(center) }
+                control.assertIsSelected()
+            }
+
+            fun assertRecipe(pending: PendingExport, tiffOutput: Boolean) {
+                val request = requireNotNull(PhotoExportRequest.decode(pending))
+                assertEquals(pending.recipe, request.encode())
+                assertEquals(master.ownerId, pending.nativeOwnerId)
+                assertEquals(master.document, request.edits)
+                assertEquals(master.precision, request.precision)
+                assertEquals(ExportPixelSize(8, 4), request.settings.customSize)
+                assertTrue(request.sizedPrecision)
+                assertEquals(tiffOutput, request.sharpenTiffOutput)
+                assertEquals(!tiffOutput, request.sharpenPngOutput)
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(source)
+                val opened = editor.awaitRegular { it.uri == source && it.precision != null }
+                editor.saveProject(PROJECT, scrollToCommand = true)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
+                master = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == saved.project }
+                editor.openSizedPrecisionExport()
+                chooseSizeAndSharpen("PNG")
+                tap("regular-native-size-export")
+                editor.deliverPngExport(png) { assertRecipe(read(journal), tiffOutput = false) }
+                editor.waitText("Saved 8 × 4 · 16-bit PNG", substring = true)
+                val written = PrecisionPng16.read(fixture.read(png).inputStream())
+                assertEquals(8 to 4, written.info.width to written.info.height)
+                assertTrue(written.info.hasAlpha)
+                val row = FloatArray(32)
+                for (y in 0 until 4) {
+                    written.writeLinearSrgbRow(y, row)
+                    assertSharpenedRow(row)
+                }
+
+                editor.openSizedPrecisionExport()
+                tap("regular-native-size-format-TIFF")
+                chooseSizeAndSharpen("TIFF")
+                editor.expectTiffDestination()
+                tap("regular-native-size-export")
+                editor.deliverPngExport(alias) { assertRecipe(read(journal), tiffOutput = true) }
+                editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                refused = read(journal)
+                assertEquals(PendingExportPhase.RETRY, refused.phase)
+                assertArrayEquals(original, fixture.read(source))
+            }
+
+            fixture.withEditor(compose) { editor ->
+                val draft = editor.awaitRegular { it.ownerId == master.ownerId && it.savedRef == master.savedRef }
+                assertEquals(master.document, draft.document)
+                editor.waitText("Resume export")
+                editor.retryTiff(tiff) {
+                    val retry = read(journal)
+                    assertEquals(refused.recipe, retry.recipe)
+                    assertRecipe(retry, tiffOutput = true)
+                }
+                editor.waitText("Saved 8 × 4 · 16-bit TIFF · sRGB", substring = true)
+                val written = PrecisionTiff16Reader.read(fixture.read(tiff).inputStream())
+                assertEquals(8 to 4, written.info.width to written.info.height)
+                assertTrue(written.info.hasAlpha)
+                val row = FloatArray(32)
+                for (y in 0 until 4) {
+                    written.writeLinearRgbRow(y, row)
+                    assertSharpenedRow(row)
+                }
+                assertArrayEquals(original, fixture.read(source))
+                assertEquals(master.document, requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT)).content.document)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+            }
+        }
+    }
 
     private fun verifySizedNativeExport(custom: ExportPixelSize?) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

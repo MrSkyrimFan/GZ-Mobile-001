@@ -79,6 +79,9 @@ import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.BrushStroke
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.CollageDocument
@@ -137,6 +140,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularTiffSource
+import com.greenezone.gzphotoeditor.editor.supportsRawSizedDelivery
 import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
 import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
@@ -436,7 +440,7 @@ private suspend fun readNewCatalogAsset(
         val exif = ExifInterface(stage.absolutePath)
         val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()
         val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()
-        val camera = RegularRawCameraCapability.entries.singleOrNull { it.makeTag == make && it.modelTag == model }
+        val camera = RegularRawCameraCapability.entries.singleOrNull { it.matchesCameraTags(make, model) }
             ?: throw IOException("This camera RAW is outside the supported Nikon NEF and Canon CR2 variants.")
         val expected = RegularPrecisionSource.Identity(identity.sha256, identity.byteLength, camera.width, camera.height)
         stage.inputStream().use { RegularRawCameraSource.open(it, camera, expected, check) }
@@ -538,10 +542,10 @@ private suspend fun prepareCatalogPhoto(
 
 private fun RegularDevelopSource.sizedExportProfile(document: EditDocument): PrecisionTiff16.ColorSpace? =
     inputWorkingProfile()?.let { document.precisionProfile.working(it).space }
-        ?: PrecisionTiff16.ColorSpace.SRGB.takeIf { format == RegularPrecisionFormat.DNG }
+        ?: PrecisionTiff16.ColorSpace.SRGB.takeIf { format.supportsRawSizedDelivery() }
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D, PICK_CANON_20D, PICK_SONY_A7S_III
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D, PICK_CANON_20D, PICK_SONY_A7S_III, PICK_CANON_500D
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -688,6 +692,7 @@ fun PhotoEditorScreen(
     var precisionSource by remember { mutableStateOf<RegularDevelopSource?>(null) }
     var outputProof by remember(sourceUri, precisionSource) { mutableStateOf<RegularOutputProof?>(null) }
     var widePreviewRequested by remember(sourceUri, precisionSource) { mutableStateOf(false) }
+    var hdrPreviewRequested by remember(sourceUri, precisionSource) { mutableStateOf(false) }
     var catalogIdentity by remember { mutableStateOf<CatalogMediaIdentity?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val previewState = remember { RegularPhotoPreviewState() }
@@ -1054,6 +1059,7 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.CANON_40D_CR2 -> "Canon EOS 40D CR2"
                         RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D CR2"
                         RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D CR2"
+                        RegularPrecisionFormat.CANON_500D_CR2 -> "Canon 500D family CR2"
                         RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D CR2"
                         RegularPrecisionFormat.SONY_A7S_III_ARW -> "Sony A7S III ARW"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
@@ -1074,7 +1080,7 @@ fun PhotoEditorScreen(
                             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
                             PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
                             PhotoDepartureKind.PICK_CANON_40D, PhotoDepartureKind.PICK_CANON_30D,
-                            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D,
+                            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D, PhotoDepartureKind.PICK_CANON_500D,
                             PhotoDepartureKind.PICK_SONY_A7S_III,
                             PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
@@ -2678,6 +2684,19 @@ fun PhotoEditorScreen(
         }
         val expected = regular.precision
         if (expected != null) {
+            val currentCamera = precisionSource?.takeIf {
+                regular.precisionFormat == RegularPrecisionFormat.CANON_500D_CR2 &&
+                    it.format == regular.precisionFormat && it.identity == expected && sourceUri == regular.uri
+            }
+            if (currentCamera != null) {
+                // Revalidate provider bytes before using the immutable decoded sensor already mounted.
+                withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    val input = resolver.openInputStream(regular.uri) ?: throw IOException("The RAW original is unavailable.")
+                    input.use { RegularPrecisionSource.verifyOriginal(it, expected) { job.ensureActive() } }
+                }
+                return prepareDecodedPrecisionPhoto(context, currentCamera, regular.document)
+            }
             return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat)
         }
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
@@ -3344,7 +3363,7 @@ fun PhotoEditorScreen(
             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
             PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
             PhotoDepartureKind.PICK_CANON_40D, PhotoDepartureKind.PICK_CANON_30D,
-            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D,
+            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D, PhotoDepartureKind.PICK_CANON_500D,
             PhotoDepartureKind.PICK_SONY_A7S_III -> photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
@@ -3720,6 +3739,7 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_CANON_40D -> RegularPrecisionFormat.CANON_40D_CR2
                     PhotoDepartureKind.PICK_CANON_30D -> RegularPrecisionFormat.CANON_30D_CR2
                     PhotoDepartureKind.PICK_CANON_1000D -> RegularPrecisionFormat.CANON_1000D_CR2
+                    PhotoDepartureKind.PICK_CANON_500D -> RegularPrecisionFormat.CANON_500D_CR2
                     PhotoDepartureKind.PICK_CANON_20D -> RegularPrecisionFormat.CANON_20D_CR2
                     PhotoDepartureKind.PICK_SONY_A7S_III -> RegularPrecisionFormat.SONY_A7S_III_ARW
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
@@ -3735,7 +3755,8 @@ fun PhotoEditorScreen(
                 kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_400D ||
                 kind == PhotoDepartureKind.PICK_CANON_450D || kind == PhotoDepartureKind.PICK_CANON_40D ||
                 kind == PhotoDepartureKind.PICK_CANON_30D || kind == PhotoDepartureKind.PICK_CANON_1000D ||
-                kind == PhotoDepartureKind.PICK_CANON_20D || kind == PhotoDepartureKind.PICK_SONY_A7S_III) {
+                kind == PhotoDepartureKind.PICK_CANON_20D || kind == PhotoDepartureKind.PICK_CANON_500D ||
+                kind == PhotoDepartureKind.PICK_SONY_A7S_III) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
                     val mimeTypes = when (kind) {
@@ -3746,7 +3767,7 @@ fun PhotoEditorScreen(
                         PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D,
                         PhotoDepartureKind.PICK_CANON_450D, PhotoDepartureKind.PICK_CANON_40D,
                         PhotoDepartureKind.PICK_CANON_30D, PhotoDepartureKind.PICK_CANON_1000D,
-                        PhotoDepartureKind.PICK_CANON_20D ->
+                        PhotoDepartureKind.PICK_CANON_20D, PhotoDepartureKind.PICK_CANON_500D ->
                             arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
                         PhotoDepartureKind.PICK_SONY_A7S_III ->
                             arrayOf("image/x-sony-arw", "image/arw", "application/octet-stream")
@@ -3827,8 +3848,16 @@ fun PhotoEditorScreen(
     } else document
     val loadedPrecision = precisionSource
     val previewOriginal = original
-    val widePreviewActive = useRegularWidePreviewWindow(widePreviewRequested && loadedPrecision != null &&
-        previewOriginal != null && nativeReady && workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog)
+    val hdrPreviewSupported = regularHdrPreviewAvailable()
+    val previewHostActive = previewOriginal != null && nativeReady &&
+        workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog
+    val previewColor = useRegularPreviewColorWindow(
+        wideRequested = widePreviewRequested && loadedPrecision != null && previewHostActive,
+        hdrRequested = hdrPreviewSupported && hdrPreviewRequested &&
+            loadedPrecision is RegularHdrLinearSource && outputProof == null && previewHostActive
+    )
+    val hdrPreviewActive = previewColor == RegularPreviewColor.HDR
+    val widePreviewActive = previewColor == RegularPreviewColor.DISPLAY_P3
     val wideBefore = widePreviewActive && compare
     val precisionPreviewDocument = if (compare) {
         EditDocument(
@@ -3838,16 +3867,20 @@ fun PhotoEditorScreen(
     } else document
     val precisionPreviewProof = if (compare) null else outputProof
     val expectedPrecisionPreview = previewOriginal?.let {
-        PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = widePreviewActive)
+        PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = widePreviewActive,
+            hdr = hdrPreviewActive)
     }
     val precisionBeforeImage = previewState.precisionBefore
         ?.takeIf { it.first == expectedPrecisionPreview }?.second
     val widePreviewReady = widePreviewActive && if (wideBefore) precisionBeforeImage != null
         else previewState.processedStamp == expectedPrecisionPreview
+    val hdrPreviewReady = hdrPreviewActive && if (compare) precisionBeforeImage != null
+        else previewState.processedStamp == expectedPrecisionPreview
     if (loadedPrecision != null && previewOriginal != null) {
         RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, precisionPreviewDocument,
-            precisionPreviewProof, wideGamut = widePreviewActive, before = compare,
-            onWidePreviewFailure = { widePreviewRequested = false }) { message ->
+            precisionPreviewProof, wideGamut = widePreviewActive, hdr = hdrPreviewActive, before = compare,
+            onWidePreviewFailure = { widePreviewRequested = false },
+            onHdrPreviewFailure = { hdrPreviewRequested = false }) { message ->
             if (compare && !widePreviewActive) compare = false
             notice = message
         }
@@ -4481,20 +4514,21 @@ fun PhotoEditorScreen(
     val readyCrop = previewState.cropPreview?.takeIf { cropTab && it.source === original && it.edits == previewEdits }
     val selectedImage = when {
         compare && loadedPrecision != null -> precisionBeforeImage ?: if (precisionPreviewDocument == EditDocument() &&
-            !widePreviewActive) {
+            !widePreviewActive && !hdrPreviewActive) {
             original
         } else {
             // Keep the matching edited geometry visible until the neutral render arrives.
             previewState.processed.takeIf {
                 val stamp = previewState.processedStamp
                 stamp != null && stamp.source === previewOriginal && stamp.edits == document &&
-                    stamp.wideGamut == widePreviewActive
+                    stamp.wideGamut == widePreviewActive && stamp.hdr == hdrPreviewActive
             } ?: original
         }
+        hdrPreviewActive -> previewState.processed.takeIf { hdrPreviewReady } ?: original
         widePreviewActive -> previewState.processed.takeIf { widePreviewReady } ?: original
         compare -> previewState.beforeImage ?: original
         precisionSource != null && (previewState.processedStamp?.proof != outputProof ||
-            previewState.processedStamp?.wideGamut == true) -> original
+            previewState.processedStamp?.wideGamut == true || previewState.processedStamp?.hdr == true) -> original
         else -> readyCrop?.bitmap ?: previewState.processed ?: original
     }
     val cropEditing = readyCrop != null && !compare && !busy && !exporting && zoom <= 1.001f
@@ -4766,6 +4800,9 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_30D_RAW, "Open Canon EOS 30D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_30D, null, null)
                         })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_500D_RAW, "Open Canon 500D, T1i or Kiss X3 CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_500D, null, null)
+                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_1000D_RAW, "Open Canon EOS 1000D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_1000D, null, null)
                         })
@@ -4942,11 +4979,25 @@ fun PhotoEditorScreen(
                     workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
                 workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
             )
-            if (isHdrSource) Text(
-                if (isHdrMerge) "Scene-linear HDR · SDR preview" else "HDR PQ source · SDR preview",
-                color = EditorWhite, fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-            )
+            if (isHdrSource) {
+                val sourceLabel = if (isHdrMerge) "Scene-linear HDR" else "HDR PQ source"
+                val previewLabel = if (hdrPreviewReady) "HDR preview" else "SDR preview"
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$sourceLabel · $previewLabel", color = EditorWhite, fontSize = 12.sp,
+                        modifier = Modifier.weight(1f))
+                    if (hdrPreviewSupported && outputProof == null) {
+                        TextButton(onClick = {
+                            if (precisionSource === loadedPrecision && previewHostActive) {
+                                hdrPreviewRequested = !hdrPreviewRequested
+                                if (hdrPreviewRequested) widePreviewRequested = false
+                            }
+                        }, enabled = !busy && !exporting && gestureStart == null && previewHostActive,
+                            modifier = Modifier.testTag("regular-live-hdr-preview")) {
+                            Text(if (hdrPreviewRequested) "Show SDR" else "Show HDR")
+                        }
+                    }
+                }
+            }
             if (isFocusStack) Text("Focus stack · Source map retained", color = EditorWhite,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
@@ -5011,7 +5062,12 @@ fun PhotoEditorScreen(
                         widePreviewActive = widePreviewActive,
                         widePreviewReady = widePreviewReady,
                         widePreviewBefore = wideBefore,
-                        onWidePreviewChange = { if (ownsVisibleProofHost()) widePreviewRequested = it },
+                        onWidePreviewChange = { requested ->
+                            if (ownsVisibleProofHost()) {
+                                widePreviewRequested = requested
+                                if (requested) hdrPreviewRequested = false
+                            }
+                        },
                         onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
                             {
                                 if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
@@ -5080,7 +5136,8 @@ fun PhotoEditorScreen(
                 val dockRevision = contentRevision
                 val dockDocument = document
                 val dockTab = selectedTab
-                val anchorsDevelopControl = dockTab == EditTab.CURVES || dockTab == EditTab.FRAMES
+                val anchorsDevelopControl =
+                    dockTab == EditTab.CURVES || dockTab == EditTab.FRAMES || dockTab == EditTab.MIXER
                 val shapeSelection = creativeTools.shapeIndex
                 val dockStickerId = creativeTools.selectedSticker(dockDocument)?.id
                 val dockStickerSelection = stickerSelectionGeneration
@@ -5478,30 +5535,61 @@ fun PhotoEditorScreen(
                 it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
             }?.let { token ->
                 (precisionSource as? RegularHdrLinearSource)?.let { source ->
-                    val captured = document
-                    val dismiss: () -> Unit = { if (hdrPqExportToken == token) hdrPqExportToken = null }
-                    AlertDialog(
-                        onDismissRequest = dismiss,
-                        title = { Text("Export HDR PQ PNG") },
-                        text = {
-                            val units = if (source is RegularHdrSource) "scene-linear 1" else "linear-light 1"
-                            Text("16-bit Rec.2020 PQ for HDR viewers. Reference white: $HDR_PQ_REFERENCE_WHITE nits " +
-                                "at $units after exposure. Peak: $HDR_PQ_PEAK nits. Brighter components " +
-                                "are clipped. The editor preview remains SDR.")
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                if (hdrPqExportToken == token && token.ownerId == photoOwnerId &&
-                                    token.contentRevision == contentRevision && document == captured &&
-                                    precisionSource === source && !busy && !exporting && pendingDeparture == null &&
-                                    switchRequest == null && gestureStart == null) {
-                                    hdrPqExportToken = null
-                                    photoExport.requestHdrPqPng(sourceUri, source.identity, captured, token.ownerId, source.format)
+                    key(token.operationId) {
+                        val captured = document
+                        var resizeRequest by remember { mutableStateOf<Any?>(null) }
+                        val activeResize = resizeRequest
+                        val dismiss: () -> Unit = { if (hdrPqExportToken == token) hdrPqExportToken = null }
+                        fun submit(settings: ExportSettings? = null, rights: RegularJpegRights? = null) {
+                            if (hdrPqExportToken == token && token.ownerId == photoOwnerId &&
+                                token.contentRevision == contentRevision && document == captured &&
+                                precisionSource === source && !busy && !exporting && pendingDeparture == null &&
+                                switchRequest == null && gestureStart == null) {
+                                hdrPqExportToken = null
+                                photoExport.requestHdrPqPng(
+                                    sourceUri, source.identity, captured, token.ownerId, source.format, settings, rights
+                                )
+                            }
+                        }
+
+                        if (activeResize != null) {
+                            key(activeResize) {
+                                RegularSizedNativeExportDialog(
+                                    initialColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+                                    customPixelLimit = photoExport.customExportPixelLimit,
+                                    onClose = { if (resizeRequest === activeResize) resizeRequest = null },
+                                    fixedFormat = ImageExportFormat.PNG,
+                                    allowProfileChoice = false,
+                                    limitToStandardDimensions = true
+                                ) { settings, _, rights, _ ->
+                                    if (resizeRequest === activeResize) submit(settings, rights)
                                 }
-                            }, modifier = Modifier.testTag("regular-hdr-pq-export")) { Text("Export HDR PNG") }
-                        },
-                        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
-                    )
+                            }
+                        } else {
+                            AlertDialog(
+                                onDismissRequest = dismiss,
+                                title = { Text("Export HDR PQ PNG") },
+                                text = {
+                                    val units = if (source is RegularHdrSource) "scene-linear 1" else "linear-light 1"
+                                    val preview = if (hdrPreviewRequested) "" else " The editor preview remains SDR."
+                                    Text("16-bit Rec.2020 PQ for HDR viewers. Reference white: $HDR_PQ_REFERENCE_WHITE nits " +
+                                        "at $units after exposure. Peak: $HDR_PQ_PEAK nits. Brighter components are clipped.$preview")
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { if (resizeRequest == null) submit() },
+                                        modifier = Modifier.testTag("regular-hdr-pq-export")) { Text("Export HDR PNG") }
+                                },
+                                dismissButton = {
+                                    Row {
+                                        TextButton(onClick = dismiss) { Text("Cancel") }
+                                        TextButton(onClick = {
+                                            if (hdrPqExportToken == token && resizeRequest == null) resizeRequest = Any()
+                                        }, modifier = Modifier.testTag("regular-hdr-pq-resize")) { Text("Resize output…") }
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
             sizedPrecisionExportToken?.let { token ->
@@ -5512,8 +5600,9 @@ fun PhotoEditorScreen(
                     RegularSizedNativeExportDialog(
                         initialColorSpace = outputSpace,
                         customPixelLimit = photoExport.customExportPixelLimit,
-                        onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null }
-                    ) { settings, colorSpace, nativeRights ->
+                        onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null },
+                        allowSharpening = true
+                    ) { settings, colorSpace, nativeRights, sharpenOutput ->
                         if (sizedPrecisionExportToken == token) {
                             sizedPrecisionExportToken = null
                             if (!busy && !exporting && gestureStart == null && pendingDeparture == null &&
@@ -5523,7 +5612,8 @@ fun PhotoEditorScreen(
                                 photoExport.requestSizedPrecision(uri, precision.identity, document,
                                     photoOwnerId, precision.format, settings, colorSpace,
                                     protectCatalogOriginal = protectCurrentCatalogPrecision(),
-                                    layeredPrecisionParent = currentLayeredExportParent(), nativeRights = nativeRights)
+                                    layeredPrecisionParent = currentLayeredExportParent(), nativeRights = nativeRights,
+                                    sharpenOutput = sharpenOutput)
                             }
                         }
                     }

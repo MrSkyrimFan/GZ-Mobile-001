@@ -54,11 +54,11 @@ internal object RegularPanoramaDevelop {
     fun prepare(
         shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
         featherPixels: Int, checkActive: () -> Unit = {}
-    ): Prepared = prepare(shots, direction, overlapPercent, featherPixels, null, checkActive)
+    ): Prepared = prepare(shots, direction, overlapPercent, featherPixels, emptyList(), checkActive)
 
     fun prepare(
         shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
-        featherPixels: Int, secondPosition: RegularPanoramaSource.Position?, checkActive: () -> Unit = {}
+        featherPixels: Int, manualPositions: List<RegularPanoramaSource.Position>, checkActive: () -> Unit = {}
     ): Prepared {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
         require(shots.size in 2..RegularPanoramaSource.MAX_INPUTS && overlapPercent in MIN_OVERLAP..MAX_OVERLAP)
@@ -78,23 +78,34 @@ internal object RegularPanoramaDevelop {
         require(shots.sumOf { it.source.identity.byteLength } <= RegularPanoramaSource.MAX_INPUT_BYTES) {
             "These shots exceed the panorama source-byte budget."
         }
-        if (secondPosition != null) {
-            require(shots.size == 2) { "Manual panorama placement uses exactly two shots." }
-            require(isGuidedStep(secondPosition, first.width, first.height, direction, overlapPercent)) {
-                "Keep the second shot within the guided overlap and translation bounds."
+        val origin = RegularPanoramaSource.Position(0, 0)
+        val manuallyPlaced = manualPositions.isNotEmpty()
+        if (manuallyPlaced) {
+            require(manualPositions.size == shots.lastIndex) { "Set a position for every shot after the first." }
+            val edge = RegularPanoramaSource.MAX_EDGE
+            var previous = origin
+            for ((index, position) in manualPositions.withIndex()) {
+                require(position.x in -edge..edge && position.y in -edge..edge) {
+                    "A shot position exceeds the panorama edge limit."
+                }
+                val shift = RegularPanoramaSource.Position(position.x - previous.x, position.y - previous.y)
+                require(isGuidedStep(shift, first.width, first.height, direction, overlapPercent)) {
+                    if (shots.size == 2) "Keep the second shot within the guided overlap and translation bounds."
+                    else "Keep shot ${index + 2} within the guided overlap and translation bounds of the previous shot."
+                }
+                previous = position
             }
         }
-        val rasters = shots.map { shot -> unpack(shot.source, checkActive, estimateAlignment = secondPosition == null) }
-        val positions = ArrayList<RegularPanoramaSource.Position>(shots.size)
-        positions += RegularPanoramaSource.Position(0, 0)
-        if (secondPosition != null) {
-            positions += secondPosition
-        } else {
+        val rasters = shots.map { shot -> unpack(shot.source, checkActive, estimateAlignment = !manuallyPlaced) }
+        val positions = if (manuallyPlaced) {
+            listOf(origin) + manualPositions
+        } else buildList(shots.size) {
+            add(origin)
             for (index in 1 until rasters.size) {
                 checkActive()
                 val shift = align(rasters[index - 1], rasters[index], direction, overlapPercent, checkActive)
-                val previous = positions.last()
-                positions += RegularPanoramaSource.Position(previous.x + shift.x, previous.y + shift.y)
+                val previous = last()
+                add(RegularPanoramaSource.Position(previous.x + shift.x, previous.y + shift.y))
             }
         }
         val inputs = shots.zip(positions).map { (shot, position) ->
@@ -114,7 +125,7 @@ internal object RegularPanoramaDevelop {
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
         checkActive: () -> Unit = {}
-    ): Prepared = reblend(retained, shots, featherPixels, placements, retained.recipe.seamPercent, checkActive)
+    ): Prepared = reblend(retained, shots, featherPixels, placements, retained.recipe.seamPositions(), checkActive)
 
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
@@ -126,10 +137,22 @@ internal object RegularPanoramaDevelop {
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
         seamPercent: Int?, seamPair: Int?, checkActive: () -> Unit
     ): Prepared {
+        val recipe = revisedRecipe(retained.recipe, featherPixels, placements, seamPercent, seamPair)
+        return renderRetained(retained, shots, recipe, checkActive)
+    }
+
+    fun reblend(
+        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
+        seamPositions: Map<Int, Int>, checkActive: () -> Unit
+    ): Prepared = renderRetained(retained, shots, revisedRecipe(retained.recipe, featherPixels, placements, seamPositions),
+        checkActive)
+
+    private fun renderRetained(
+        retained: RegularPanoramaSource, shots: List<Shot>, recipe: RegularPanoramaSource.Recipe, checkActive: () -> Unit
+    ): Prepared {
         val previous = retained.recipe
-        val recipe = revisedRecipe(previous, featherPixels, placements, seamPercent, seamPair)
         require(recipe.feather != previous.feather || recipe.inputs != previous.inputs ||
-            recipe.seamPercent != previous.seamPercent || recipe.seamPair != previous.seamPair) {
+            recipe.seamPositions() != previous.seamPositions()) {
             "Change a shot position or seam setting before previewing."
         }
         require(shots.size == previous.inputs.size && shots.zip(previous.inputs).all { (shot, recorded) ->
@@ -142,13 +165,21 @@ internal object RegularPanoramaDevelop {
 
     fun revisedRecipe(
         previous: RegularPanoramaSource.Recipe, featherPixels: Int, placements: List<Placement>,
-        seamPercent: Int? = previous.seamPercent,
-        seamPair: Int? = previous.seamPair?.takeIf { seamPercent != null }
+        seamPercent: Int?, seamPair: Int? = previous.seamPair?.takeIf { seamPercent != null }
+    ): RegularPanoramaSource.Recipe {
+        val selected = RegularPanoramaSource.Recipe(previous.direction, previous.overlapGuide, previous.bounds,
+            featherPixels, previous.inputs, seamPercent, seamPair)
+        return revisedRecipe(previous, featherPixels, placements, selected.seamPositions())
+    }
+
+    fun revisedRecipe(
+        previous: RegularPanoramaSource.Recipe, featherPixels: Int, placements: List<Placement>,
+        seamPositions: Map<Int, Int> = previous.seamPositions()
     ): RegularPanoramaSource.Recipe {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
         if (placements.isEmpty()) return RegularPanoramaSource.Recipe(
-            previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs, seamPercent, seamPair
-        ).also { it.seam() }
+            previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs, seamPositions
+        ).also { it.seamPositions() }
         require(placements.size < previous.inputs.size && placements.map { it.shotIndex }.distinct().size == placements.size) {
             "Use one position per panorama shot."
         }
@@ -168,8 +199,8 @@ internal object RegularPanoramaDevelop {
         }) { "Keep enough overlap between neighboring panorama shots." }
         return RegularPanoramaSource.Recipe(
             previous.direction, previous.overlapGuide, RegularPanoramaSource.measure(inputs), featherPixels, inputs,
-            seamPercent, seamPair
-        ).also { it.seam() }
+            seamPositions
+        ).also { it.seamPositions() }
     }
 
     private fun render(recipe: RegularPanoramaSource.Recipe, rasters: List<Raster>): Prepared {
@@ -184,9 +215,7 @@ internal object RegularPanoramaDevelop {
             }
         }
         val feather = recipe.feather.toDouble()
-        val seam = recipe.seam()
-        val plan = if (seam == null) RegularPanoramaMerge.plan(images, feather)
-            else RegularPanoramaMerge.planPairWithSeam(images, feather, seam)
+        val plan = RegularPanoramaMerge.planWithSeams(images, feather, recipe.seams())
         return Prepared(recipe, plan)
     }
 

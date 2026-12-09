@@ -97,6 +97,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -267,7 +268,13 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
-    @Test fun ambiguousPanoramaPairAcceptsManualOverlapAndReopensItsExactNamedResult() {
+    @Test fun ambiguousPanoramaPairAcceptsManualOverlapAndReopensItsExactNamedResult() =
+        verifyManualPanoramaPlacement(threeShots = false)
+
+    @Test fun ambiguousThreeShotPanoramaAcceptsManualPositionsAndReopensItsExactNamedResult() =
+        verifyManualPanoramaPlacement(threeShots = true)
+
+    private fun verifyManualPanoramaPlacement(threeShots: Boolean) {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(target.filesDir, "regular-panorama-v1")
         fun stages() = directory.listFiles().orEmpty().filter { it.extension == "gzpano" }.toSet()
@@ -305,17 +312,26 @@ class AndroidRegularPanoramaRouteTest {
 
         val firstBytes = solid(.20f, .25f, .40f)
         val secondBytes = solid(.60f, .35f, .20f)
+        val thirdBytes = solid(.30f, .55f, .40f)
         val sentinel = byteArrayOf(11, 27, 81)
-        val projectName = "Panorama manual pair"
+        val projectName = if (threeShots) "Panorama manual positions" else "Panorama manual pair"
+        val width = if (threeShots) 146 else 104
+        val height = if (threeShots) 68 else 66
         try {
             RegularDngWorkspace(target).use { fixture ->
                 val first = fixture.png("panorama-flat-first", firstBytes)
                 val second = fixture.png("panorama-flat-second", secondBytes)
+                val third = if (threeShots) fixture.png("panorama-flat-third", thirdBytes) else null
+                val shots = listOfNotNull(first, second, third)
+                val shotBytes = listOf(firstBytes, secondBytes, thirdBytes).take(shots.size)
+                fun verifyOriginals() {
+                    shots.zip(shotBytes).forEach { (uri, bytes) -> assertArrayEquals(bytes, fixture.read(uri)) }
+                }
                 val output = fixture.pngInDownloads("panorama-manual-proof", sentinel)
                 lateinit var saved: NativeRegularState
                 lateinit var savedBytes: ByteArray
                 fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
-                    editor.choosePanoramaShots(listOf(first, second))
+                    editor.choosePanoramaShots(shots)
                     preview()
                     waitText("The guided overlap has too little usable detail.")
                     assertEquals(inherited, stages())
@@ -329,26 +345,39 @@ class AndroidRegularPanoramaRouteTest {
                     touch("regular-panorama-move-up-1", scroll = true)
 
                     touch(manual, scroll = true)
-                    val x = compose.onNodeWithTag("regular-panorama-manual-x")
-                    val y = compose.onNodeWithTag("regular-panorama-manual-y")
+                    val secondX = compose.onNodeWithTag("regular-panorama-manual-x")
+                    val secondY = compose.onNodeWithTag("regular-panorama-manual-y")
+                    val lastX = if (threeShots) compose.onNodeWithTag("regular-panorama-manual-3-x") else secondX
+                    val lastPosition = if (threeShots) 82 else 40
                     compose.onNodeWithTag("regular-panorama-seam-feather").performScrollTo().performTextReplacement("0")
-                    x.performScrollTo().assertIsDisplayed().performTextReplacement("63")
-                    x.performImeAction()
+                    secondY.performScrollTo().assertIsDisplayed().performTextReplacement("2")
+                    secondY.performImeAction()
+                    if (threeShots) {
+                        secondX.performScrollTo().assertIsDisplayed().performTextReplacement("40")
+                        secondX.performImeAction()
+                        compose.onNodeWithTag("regular-panorama-seam-preview-action").assertIsNotEnabled()
+                        val thirdY = compose.onNodeWithTag("regular-panorama-manual-3-y")
+                        thirdY.performScrollTo().assertIsDisplayed().performTextReplacement("4")
+                        thirdY.performImeAction()
+                    }
+                    lastX.performScrollTo().assertIsDisplayed().performTextReplacement((lastPosition + 23).toString())
+                    lastX.performImeAction()
                     preview()
-                    waitText("Keep the second shot within the guided overlap and translation bounds.")
+                    waitText(if (threeShots) {
+                        "Keep shot 3 within the guided overlap and translation bounds of the previous shot."
+                    } else "Keep the second shot within the guided overlap and translation bounds.")
                     assertEquals(inherited, stages())
 
-                    x.performScrollTo().assertIsDisplayed().performTextReplacement("40")
-                    y.performScrollTo().assertIsDisplayed().performTextReplacement("2")
-                    y.performImeAction()
+                    lastX.performScrollTo().assertIsDisplayed().performTextReplacement(lastPosition.toString())
+                    lastX.performImeAction()
                     preview()
                     val reviewed = compose.onNodeWithTag("regular-panorama-seam-preview")
                     compose.waitUntil(15_000) { compose.onAllNodesWithTag("regular-panorama-seam-preview")
                         .fetchSemanticsNodes().isNotEmpty() }
                     reviewed.performScrollTo().assertIsDisplayed()
                     val obsoleteOpen = retainedClick("regular-panorama-stitch-submit")
-                    x.performScrollTo().performTextReplacement("41")
-                    x.performImeAction()
+                    lastX.performScrollTo().performTextReplacement((lastPosition + 1).toString())
+                    lastX.performImeAction()
                     compose.waitUntil(15_000) { stages() == inherited }
                     compose.runOnIdle { obsoleteOpen() }
                     compose.onNodeWithTag("regular-panorama-stitch-submit").assertIsDisplayed().assertIsEnabled()
@@ -356,11 +385,10 @@ class AndroidRegularPanoramaRouteTest {
                     compose.onNodeWithTag("regular-panorama-seam-preview").assertDoesNotExist()
                     assertEquals(inherited, stages())
                     assertNull((runBlocking { fixture.store.recover() } as NativeWorkResult.Ok).value.active)
-                    assertArrayEquals(firstBytes, fixture.read(first))
-                    assertArrayEquals(secondBytes, fixture.read(second))
+                    verifyOriginals()
 
-                    x.performScrollTo().performTextReplacement("40")
-                    x.performImeAction()
+                    lastX.performScrollTo().performTextReplacement(lastPosition.toString())
+                    lastX.performImeAction()
                     preview()
                     compose.waitUntil(15_000) { compose.onAllNodesWithTag("regular-panorama-seam-preview")
                         .fetchSemanticsNodes().isNotEmpty() }
@@ -374,17 +402,18 @@ class AndroidRegularPanoramaRouteTest {
                     assertEquals(RegularPanoramaSource.Direction.HORIZONTAL, native.recipe.direction)
                     assertEquals(35, native.recipe.overlapGuide)
                     assertEquals(0, native.recipe.feather)
-                    assertEquals(RegularPanoramaMerge.Bounds(0, 0, 104, 66), native.recipe.bounds)
-                    assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(40, 2)),
-                        native.recipe.inputs.map { it.position })
-                    assertEquals(listOf(first.toString(), second.toString()), native.recipe.inputs.map { it.uri })
-                    assertEquals(listOf(sha(firstBytes), sha(secondBytes)), native.recipe.inputs.map { it.identity.sha256 })
+                    assertEquals(RegularPanoramaMerge.Bounds(0, 0, width, height), native.recipe.bounds)
+                    val positions = listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(40, 2),
+                        RegularPanoramaSource.Position(82, 4))
+                    assertEquals(positions.take(shots.size), native.recipe.inputs.map { it.position })
+                    assertEquals(shots.map { it.toString() }, native.recipe.inputs.map { it.uri })
+                    assertEquals(shotBytes.map { sha(it) }, native.recipe.inputs.map { it.identity.sha256 })
 
                     editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
-                    editor.waitText("Saved 104 × 66 · 16-bit PNG", substring = true)
-                    val rows = ByteBuffer.wrap(independentRgba16(fixture.read(output), 104, 66))
+                    editor.waitText("Saved $width × $height · 16-bit PNG", substring = true)
+                    val rows = ByteBuffer.wrap(independentRgba16(fixture.read(output), width, height))
                     fun pixel(x: Int, y: Int, color: List<Double>) {
-                        val offset = y * (1 + 104 * 8) + 1 + x * 8
+                        val offset = y * (1 + width * 8) + 1 + x * 8
                         for ((channel, linear) in color.withIndex()) {
                             val expected = ((1.055 * linear.pow(1.0 / 2.4) - .055) * 65_535).roundToInt()
                             val actual = rows.getShort(offset + channel * 2).toInt() and 0xffff
@@ -394,9 +423,13 @@ class AndroidRegularPanoramaRouteTest {
                     }
                     pixel(8, 10, listOf(.20, .25, .40))
                     pixel(50, 20, listOf(.40, .30, .30))
-                    pixel(90, 20, listOf(.60, .35, .20))
-                    for ((xPixel, yPixel) in listOf(80 to 0, 3 to 65)) {
-                        val offset = yPixel * (1 + 104 * 8) + 1 + xPixel * 8
+                    pixel(if (threeShots) 75 else 90, 20, listOf(.60, .35, .20))
+                    if (threeShots) {
+                        pixel(90, 20, listOf(.45, .45, .30))
+                        pixel(120, 20, listOf(.30, .55, .40))
+                    }
+                    for ((xPixel, yPixel) in listOf((width - 24) to 0, 3 to (height - 1))) {
+                        val offset = yPixel * (1 + width * 8) + 1 + xPixel * 8
                         assertEquals(0L, rows.getLong(offset))
                     }
                     editor.saveProject(projectName, scrollToCommand = true)
@@ -411,8 +444,7 @@ class AndroidRegularPanoramaRouteTest {
                     }
                     assertEquals(saved.precision, reopened.precision)
                     assertArrayEquals(savedBytes, fixture.read(reopened.uri))
-                    assertArrayEquals(firstBytes, fixture.read(first))
-                    assertArrayEquals(secondBytes, fixture.read(second))
+                    verifyOriginals()
                 })
             }
         } finally {
@@ -1678,7 +1710,13 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
-    @Test fun threeShotPanoramaReblendsOnlyTheChosenSeamAndReopensItExactly() {
+    @Test fun threeShotPanoramaReblendsOnlyTheChosenSeamAndReopensItExactly() =
+        verifyThreeShotPanoramaSeams(multiple = false)
+
+    @Test fun threeShotPanoramaKeepsBothSeamSettingsAndReopensTheirPixels() =
+        verifyThreeShotPanoramaSeams(multiple = true)
+
+    private fun verifyThreeShotPanoramaSeams(multiple: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val nativeRoot = File(context.filesDir, "regular-panorama-v1")
         fun artifacts() = nativeRoot.listFiles()?.filter { it.extension == "gzpano" }?.toSet().orEmpty()
@@ -1695,7 +1733,8 @@ class AndroidRegularPanoramaRouteTest {
         val width = 156
         val height = 63
         val markerBytes = byteArrayOf(21, 62, 79)
-        val redOffset = .045f
+        val firstRedOffset = if (multiple) -.025f else 0f
+        val lastRedOffset = .045f
         fun sample(rows: ByteArray, x: Int, y: Int, band: Int): Int {
             val offset = y * (1 + width * 8) + 1 + x * 8 + band * 2
             return ((rows[offset].toInt() and 255) shl 8) or (rows[offset + 1].toInt() and 255)
@@ -1706,7 +1745,7 @@ class AndroidRegularPanoramaRouteTest {
         }
         try {
             RegularDngWorkspace(context).use { workspace ->
-                val originals = listOf(source(0, 0), source(42, -3), source(84, 0, redOffset))
+                val originals = listOf(source(0, 0, firstRedOffset), source(42, -3), source(84, 0, lastRedOffset))
                 val uris = originals.mapIndexed { index, bytes -> workspace.png("seam-pair-$index", bytes) }
                 val firstOutput = workspace.pngInDownloads("baseline-panorama-seam", markerBytes)
                 val revisedOutput = workspace.pngInDownloads("revised-panorama-seam", markerBytes)
@@ -1719,10 +1758,11 @@ class AndroidRegularPanoramaRouteTest {
                 lateinit var baselineRows: ByteArray
                 workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
                     editor.choosePanoramaShots(uris)
+                    val featherTag = "regular-panorama-seam-feather"
                     compose.waitUntil(15_000) {
-                        compose.onAllNodesWithTag("regular-panorama-seam-feather").fetchSemanticsNodes().isNotEmpty()
+                        compose.onAllNodes(hasTestTag(featherTag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
                     }
-                    compose.onNodeWithTag("regular-panorama-seam-feather").performScrollTo().performTextReplacement("0")
+                    compose.onNodeWithTag(featherTag).performScrollTo().assertIsEnabled().performTextReplacement("0")
                     touch("regular-panorama-stitch-submit")
                     val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
                     editor.saveProject(baselineName, scrollToCommand = true)
@@ -1742,9 +1782,20 @@ class AndroidRegularPanoramaRouteTest {
 
                     editor.openMountedPhotoOption("Panorama placement")
                     touch("regular-panorama-reblend-open", scroll = true)
-                    touch("regular-panorama-manual-seam", scroll = true)
+                    if (multiple) {
+                        touch("regular-panorama-seam-pair-0", scroll = true)
+                        touch("regular-panorama-manual-seam", scroll = true)
+                        slider("regular-panorama-seam-position", 35f)
+                    }
                     touch("regular-panorama-seam-pair-1", scroll = true)
+                    touch("regular-panorama-manual-seam", scroll = true)
                     slider("regular-panorama-seam-position", 60f)
+                    if (multiple) {
+                        touch("regular-panorama-seam-pair-0", scroll = true)
+                        compose.onNodeWithText("Position in overlap · 35%").performScrollTo().assertIsDisplayed()
+                        touch("regular-panorama-seam-pair-1", scroll = true)
+                        compose.onNodeWithText("Position in overlap · 60%").performScrollTo().assertIsDisplayed()
+                    }
                     touch("regular-panorama-reblend-render")
                     compose.waitUntil(15_000) {
                         compose.onAllNodesWithTag("regular-panorama-reblend-preview").fetchSemanticsNodes().isNotEmpty()
@@ -1756,12 +1807,21 @@ class AndroidRegularPanoramaRouteTest {
                     revisedBytes = workspace.read(adopted.uri)
                     val input = DataInputStream(revisedBytes.inputStream())
                     input.readInt()
-                    assertEquals(3, input.readUnsignedShort())
+                    assertEquals(if (multiple) 6 else 3, input.readUnsignedShort())
                     val updated = RegularPanoramaSource.open(revisedBytes.inputStream(), adopted.precision)
                     assertEquals(original.recipe.inputs, updated.recipe.inputs)
                     assertEquals(original.recipe.bounds, updated.recipe.bounds)
-                    assertEquals(1, updated.recipe.seamPair)
-                    assertEquals(60, updated.recipe.seamPercent)
+                    assertEquals(if (multiple) mapOf(0 to 35, 1 to 60) else mapOf(1 to 60), updated.recipe.seamPositions())
+                    if (multiple) {
+                        val duplicatePair = revisedBytes.copyOf()
+                        duplicatePair[13] = duplicatePair[11]
+                        assertThrows(IllegalArgumentException::class.java) {
+                            RegularPanoramaSource.open(duplicatePair.inputStream())
+                        }
+                    } else {
+                        assertEquals(1, updated.recipe.seamPair)
+                        assertEquals(60, updated.recipe.seamPercent)
+                    }
                     assertEquals(original.recipe.feather, updated.recipe.feather)
                     assertArrayEquals(originalBytes, workspace.read(baseline.uri))
                     editor.saveProject(revisedName, scrollToCommand = true)
@@ -1781,10 +1841,16 @@ class AndroidRegularPanoramaRouteTest {
                     editor.waitText("Saved 156 × 63 · 16-bit PNG", substring = true)
                     val rows = independentRgba16(workspace.read(revisedOutput), width, height)
                     assertEquals(encodedRed(96, 20, 0f), sample(rows, 96, 20, 0).toDouble(), 2.0)
-                    assertEquals(encodedRed(106, 20, redOffset), sample(rows, 106, 20, 0).toDouble(), 2.0)
+                    assertEquals(encodedRed(106, 20, lastRedOffset), sample(rows, 106, 20, 0).toDouble(), 2.0)
                     assertNotEquals(sample(baselineRows, 96, 20, 0), sample(rows, 96, 20, 0))
+                    if (multiple) {
+                        assertEquals(encodedRed(47, 20, firstRedOffset), sample(rows, 47, 20, 0).toDouble(), 2.0)
+                        assertEquals(encodedRed(60, 20, 0f), sample(rows, 60, 20, 0).toDouble(), 2.0)
+                        assertNotEquals(sample(baselineRows, 47, 20, 0), sample(rows, 47, 20, 0))
+                    }
                     for (y in 0 until height) for (x in 0 until width) {
-                        if (x in 84 until 114 && y in 3 until 60) continue
+                        val editedOverlap = x in 84 until 114 || (multiple && x in 42 until 72)
+                        if (editedOverlap && y in 3 until 60) continue
                         for (band in 0..3) assertEquals(sample(baselineRows, x, y, band), sample(rows, x, y, band))
                     }
                 })

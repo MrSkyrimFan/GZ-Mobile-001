@@ -44,3 +44,9 @@ download_fixture 'https://raw.pixls.us/getfile.php/1018/nice/Canon%20-%20EOS%202
     'db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033' 'canon_20d_raw_pixls_1018.cr2' 7489116
 download_fixture 'https://raw.pixls.us/getfile.php/5417/nice/Sony%20-%20ILCE-7SM3%20-%2014bit%2014bit%20uncompressed%20%283%3A2%29.ARW' \
     '876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1' 'sony_a7s_iii_raw_pixls_5417.arw' 26533888
+download_fixture 'https://raw.pixls.us/getfile.php/911/nice/Canon%20-%20EOS%20500D%20-%20RAW%20%283%3A2%29.CR2' \
+    '0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e' 'canon_500d_raw_pixls_911.cr2' 19156997
+download_fixture 'https://raw.pixls.us/getfile.php/1222/nice/Canon%20-%20EOS%20Rebel%20T1i%20-%20RAW%20%283%3A2%29.CR2' \
+    '19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3' 'canon_t1i_pixls_1222.cr2' 23440801
+download_fixture 'https://raw.pixls.us/getfile.php/1258/nice/Canon%20-%20EOS%20Kiss%20X3%20-%20RAW%20%283%3A2%29.CR2' \
+    'bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e' 'canon_kiss_pixls_1258.cr2' 22438430

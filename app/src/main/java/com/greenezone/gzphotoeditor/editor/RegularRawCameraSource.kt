@@ -11,6 +11,7 @@ internal class RegularRawCameraSource private constructor(
     override val identity: RegularPrecisionSource.Identity,
     override val format: RegularPrecisionFormat,
     private val writeCameraRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit,
+    private val writePreviewCameraRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)?,
     private val srgb: DngColorTransform,
     private val displayP3: DngColorTransform
 ) : RegularDevelopSource {
@@ -75,10 +76,21 @@ internal class RegularRawCameraSource private constructor(
         val longer = maxOf(nativeWidth, nativeHeight)
         val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
         val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
-        val row = FloatArray(nativeWidth * 3)
+        val sampleColumns = IntArray(width) { (2 * it + 1) * nativeWidth / (2 * width) }
+        val previewWriter = writePreviewCameraRow
+        val row = FloatArray((if (previewWriter == null) nativeWidth else width) * 3)
         val outputs = List(exposures.size) { IntArray(width * height) }
         val gains = DoubleArray(exposures.size) { 2.0.pow(exposures[it].toDouble()) }
-        val rows = linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive)
+        val rows = if (previewWriter == null) {
+            linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive)
+        } else {
+            // The preview already samples these native columns. Develop those exact sites and their neighbors.
+            val camera = FloatArray(width * 3)
+            RegularLinearRows(false) { y, target ->
+                previewWriter(y, sampleColumns, camera, checkActive)
+                srgb.writeLinearRgbRow(camera, target, checkActive)
+            }
+        }
         for (y in 0 until height) {
             checkActive()
             rows.read((2 * y + 1) * nativeHeight / (2 * height), row)
@@ -87,7 +99,7 @@ internal class RegularRawCameraSource private constructor(
                 val scale = gains[outputIndex]
                 for (x in 0 until width) {
                     if (x and 127 == 0) checkActive()
-                    val i = (2 * x + 1) * nativeWidth / (2 * width) * 3
+                    val i = (if (previewWriter == null) sampleColumns[x] else x) * 3
                     val r = display(row[i], scale)
                     val g = display(row[i + 1], scale)
                     val b = display(row[i + 2], scale)
@@ -113,12 +125,14 @@ internal class RegularRawCameraSource private constructor(
             val identity: RegularPrecisionSource.Identity
             val neutral: List<Double>
             val writeRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit
+            var writePreviewRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)? = null
             val canon = variant.canonLayout
             if (canon != null) {
                 val sensor = CanonCr2Sensor.open(source, canon, expected, checkActive)
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
                 neutral = sensor.asShotNeutral
                 writeRow = sensor::writeCameraRow
+                if (canon == CanonCr2Layout.EOS_500D) writePreviewRow = sensor::writePreviewCameraRow
             } else if (variant == RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14) {
                 val sensor = SonyTaggedArwSensor.open(source, variant, expected, checkActive)
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
@@ -142,7 +156,7 @@ internal class RegularRawCameraSource private constructor(
             } catch (failure: IllegalArgumentException) {
                 throw IOException("The ${variant.camera} white balance is outside the supported calibration.", failure)
             }
-            return RegularRawCameraSource(identity, variant.format, writeRow, srgb, displayP3)
+            return RegularRawCameraSource(identity, variant.format, writeRow, writePreviewRow, srgb, displayP3)
         }
     }
 }

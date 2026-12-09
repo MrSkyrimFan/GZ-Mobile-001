@@ -117,7 +117,8 @@ internal class RegularBatchRunner(
         nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null,
         embedCatalogCopyright: Boolean = false,
         nativeCreditFormats: Set<ImageExportFormat>? = null,
-        nativeCopyrightFormats: Set<ImageExportFormat>? = null
+        nativeCopyrightFormats: Set<ImageExportFormat>? = null,
+        embedCatalogTitleCaption: Boolean = false
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
@@ -132,7 +133,7 @@ internal class RegularBatchRunner(
         } else {
             require(selectedFormats.distinct().size == selectedFormats.size &&
                 selectedFormats.all { it.isOrdinaryRegularBatchOutput }) {
-                "Choose a supported PNG, JPEG, or WebP batch format."
+                "Choose one or two distinct supported batch formats."
             }
         }
         val nativePrecision = nativePng16 || nativeTiff16Profile != null
@@ -144,6 +145,9 @@ internal class RegularBatchRunner(
         }
         require(!embedCatalogCopyright || nativePrecision || ImageExportFormat.JPEG in selectedFormats) {
             "Catalog copyright can be embedded in JPEG and 16-bit outputs."
+        }
+        require(!embedCatalogTitleCaption || !nativePrecision && ImageExportFormat.JPEG in selectedFormats) {
+            "Catalog title and caption require an ordinary JPEG output."
         }
         require(!displayP3Png || ImageExportFormat.PNG in selectedFormats) { "Display P3 batch output requires PNG." }
         require(selectedSettings.all { settings ->
@@ -186,7 +190,8 @@ internal class RegularBatchRunner(
                             nativePng16 = nativePng16 && options.format == ImageExportFormat.PNG,
                             nativeTiff16Profile = nativeTiff16Profile.takeIf { options.format == ImageExportFormat.TIFF },
                             embedCatalogCopyright = copyrightFormats?.contains(options.format)
-                                ?: (embedCatalogCopyright && allowsRights)
+                                ?: (embedCatalogCopyright && allowsRights),
+                            embedCatalogTitleCaption = embedCatalogTitleCaption && options.format == ImageExportFormat.JPEG
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
@@ -288,6 +293,21 @@ internal class RegularBatchRunner(
         val job = currentCoroutineContext()
         fun measure(input: InputStream): Bytes {
             if (stage.pixelSize == null) return digest(input, stage.bytes.length) { job.ensureActive() }
+            if (output.plan.settings.format == ImageExportFormat.PDF) {
+                // PdfRenderer needs a seekable descriptor. Open only byte-identical provider output.
+                val scratch = File.createTempFile("batch-pdf-readback-", ".pdf", context.cacheDir)
+                try {
+                    val observed = scratch.outputStream().use { copy ->
+                        digest(input, stage.bytes.length, copyTo = copy) { job.ensureActive() }
+                    }
+                    if (observed == stage.bytes) {
+                        scratch.inputStream().use { stage.verifyDimensions(it, output.plan) }
+                    }
+                    return observed
+                } finally {
+                    scratch.delete()
+                }
+            }
             val checked = input.buffered(RegularBatchImageHeader.MAX_HEADER_BYTES)
             checked.mark(RegularBatchImageHeader.MAX_HEADER_BYTES)
             stage.verifyDimensions(checked, output.plan)
@@ -379,26 +399,28 @@ internal class RegularBatchRunner(
             rendered = image
             val laidOut = ExportSizing.layout(image, output.plan.settings)
             sized = laidOut
-            val expectedSize = StagePixelSize(laidOut.width, laidOut.height)
+            val (width, height) = ImageExportWriter.outputDimensions(laidOut, output.plan.settings)
+            val expectedSize = StagePixelSize(width, height)
             files.createStage(output.plan, { expectedSize }, { coroutine.ensureActive() }) { stream ->
                 val credit = output.plan.jpegCreditLine
                 val copyright = output.plan.jpegCopyrightNotice
+                val catalogText = output.plan.jpegTitleCaption
                 if (output.plan.displayP3Png) {
                     PrecisionPng16.writeDisplayP3Sdr8(laidOut.width, laidOut.height, stream, laidOut.hasAlpha(),
                         { coroutine.ensureActive() }) { y, row ->
                         laidOut.getPixels(row, 0, laidOut.width, 0, y, laidOut.width, 1)
                     }
                     true
-                } else if (credit == null && copyright == null) {
+                } else if (credit == null && copyright == null && catalogText == null) {
                     ImageExportWriter.write(laidOut, output.plan.settings, stream)
                 } else {
-                    val selection = RegularJpegMetadata.Selection(
+                    val selection = if (credit == null && copyright == null) null else RegularJpegMetadata.Selection(
                         RegularJpegMetadata.Source(expected.sha256, expected.byteLength),
                         emptyMap(), RegularJpegRights(creditLine = credit, copyrightNotice = copyright)
                     )
                     RegularJpegMetadata.writeStaged(
                         context.cacheDir, laidOut, output.plan.settings, selection,
-                        openDestination = { stream }
+                        openDestination = { stream }, catalogText = catalogText
                     ) { coroutine.ensureActive() }
                     true
                 }
@@ -575,7 +597,7 @@ internal class RegularBatchRunner(
                 throw IOException("The Catalog original must be a readable regular document for protected batch export.")
             }
             it.createInputStream().use { source ->
-                if (digest(source, original.byteLength, checkActive) != Bytes(original.sha256, original.byteLength)) {
+                if (digest(source, original.byteLength, check = checkActive) != Bytes(original.sha256, original.byteLength)) {
                     throw IOException("The Catalog original changed after this batch was frozen.")
                 }
                 action(nativeBatchFileIdentity(originalStat))
@@ -847,7 +869,7 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
                 exceeded?.let { throw it }
                 if (!complete) throw IOException("The batch encoder did not finish.")
                 output.fd.sync()
-                part.inputStream().use { digest(it, minOf(available, RegularBatchExport.MAX_STAGE_BYTES), check) }
+                part.inputStream().use { digest(it, minOf(available, RegularBatchExport.MAX_STAGE_BYTES), check = check) }
             }
             check()
             val format = plan.settings.format
@@ -879,7 +901,7 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
             throw BatchStageUnavailable(error)
         }
         try {
-            if (digest(input, stage.bytes.length, check) != stage.bytes) throw IOException("Batch stage digest mismatch.")
+            if (digest(input, stage.bytes.length, check = check) != stage.bytes) throw IOException("Batch stage digest mismatch.")
             input.channel.position(0)
             if (stage.pixelSize != null) {
                 check()
@@ -907,7 +929,9 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
     }
 }
 
-private fun digest(input: InputStream, limit: Long, check: () -> Unit): Bytes {
+private fun digest(
+    input: InputStream, limit: Long, copyTo: OutputStream? = null, check: () -> Unit
+): Bytes {
     val hash = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(64 * 1024)
     var length = 0L
@@ -917,6 +941,7 @@ private fun digest(input: InputStream, limit: Long, check: () -> Unit): Bytes {
         if (read < 0) break
         if (read == 0 || length > limit - read) throw IOException("The batch bytes exceed their verified length.")
         hash.update(buffer, 0, read)
+        copyTo?.write(buffer, 0, read)
         length += read
     }
     if (length == 0L) throw IOException("The batch stream is empty.")

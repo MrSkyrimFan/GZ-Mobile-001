@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -48,8 +49,22 @@ private enum class SizeOption(val tag: String) { PLACEMENT("placement"), BACKGRO
 
 private class SizeOptionMenu(val format: ImageExportFormat, val option: SizeOption)
 
+internal fun RegularBatchDeliverySize.withCompatibleBackground(
+    format: ImageExportFormat, nativePrecision: Boolean
+): RegularBatchDeliverySize = if (background == ExportBackground.TRANSPARENT &&
+    !batchDeliveryKeepsTransparency(format, nativePrecision)) copy(background = ExportBackground.WHITE) else this
+
+private fun batchDeliveryKeepsTransparency(format: ImageExportFormat, nativePrecision: Boolean): Boolean =
+    when (format) {
+        ImageExportFormat.JPEG, ImageExportFormat.BMP, ImageExportFormat.PDF -> false
+        ImageExportFormat.TIFF -> nativePrecision
+        else -> true
+    }
+
 internal fun batchDeliveryFormatName(format: ImageExportFormat): String = when (format) {
     ImageExportFormat.JPEG -> "JPEG"
+    ImageExportFormat.BMP -> "BMP"
+    ImageExportFormat.PDF -> "PDF"
     ImageExportFormat.TIFF -> "TIFF"
     ImageExportFormat.WEBP -> "WebP"
     ImageExportFormat.WEBP_LOSSLESS -> "Lossless WebP"
@@ -65,7 +80,11 @@ internal fun RegularBatchDeliverySizesDialog(
     onClose: () -> Unit,
     onApply: (Map<ImageExportFormat, RegularBatchDeliverySize>) -> Unit
 ) {
-    var draft by remember(formats, existing) { mutableStateOf(existing) }
+    var draft by remember(formats, existing, nativePrecision) {
+        mutableStateOf(existing.mapValues { (format, size) ->
+            if (format in formats) size.withCompatibleBackground(format, nativePrecision) else size
+        })
+    }
     val customModes = remember(formats, existing) {
         formats.associateWith { mutableStateOf(existing[it]?.customSize != null) }
     }
@@ -93,7 +112,8 @@ internal fun RegularBatchDeliverySizesDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (format in formats) {
                     val custom = customModes.getValue(format)
-                    DeliverySizeFields(format, draft[format], choosingPreset, choosingOption, custom = custom) { size ->
+                    DeliverySizeFields(format, draft[format], choosingPreset, choosingOption, custom = custom,
+                        keepTransparency = batchDeliveryKeepsTransparency(format, nativePrecision)) { size ->
                         draft = if (size == null) draft - format else draft + (format to size)
                     }
                     if (custom.value) {
@@ -140,7 +160,9 @@ internal fun RegularSizedNativeExportDialog(
     onClose: () -> Unit,
     fixedFormat: ImageExportFormat? = null,
     allowProfileChoice: Boolean = true,
-    onExport: (ExportSettings, PrecisionTiff16.ColorSpace, RegularJpegRights?) -> Unit
+    allowSharpening: Boolean = false,
+    limitToStandardDimensions: Boolean = false,
+    onExport: (ExportSettings, PrecisionTiff16.ColorSpace, RegularJpegRights?, Boolean) -> Unit
 ) {
     var format by remember(fixedFormat) { mutableStateOf(fixedFormat ?: ImageExportFormat.PNG) }
     var colorSpace by remember(initialColorSpace) { mutableStateOf(initialColorSpace) }
@@ -154,6 +176,7 @@ internal fun RegularSizedNativeExportDialog(
     )) }
     val choosingPreset = remember { mutableStateOf<ImageExportFormat?>(null) }
     val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
+    var sharpen by remember { mutableStateOf(false) }
     var editRights by remember { mutableStateOf(false) }
     var credit by remember { mutableStateOf("") }
     var copyright by remember { mutableStateOf("") }
@@ -166,8 +189,10 @@ internal fun RegularSizedNativeExportDialog(
         format = format, preset = if (custom.value) SocialPreset.ORIGINAL else size.preset,
         placement = size.placement, background = size.background, customSize = customSize
     )
+    val selectedSharpening = allowSharpening && sharpen
     val liveSettings by rememberUpdatedState(settings)
     val liveSpace by rememberUpdatedState(selectedSpace)
+    val liveSharpening by rememberUpdatedState(selectedSharpening)
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -198,7 +223,9 @@ internal fun RegularSizedNativeExportDialog(
                     }
                 }
                 DeliverySizeFields(format, size, choosingPreset, choosingOption, allowOriginal = false,
-                    custom = custom, customTag = "regular-native-size-custom") {
+                    custom = custom, customTag = "regular-native-size-custom",
+                    acceptsPreset = { !limitToStandardDimensions ||
+                        PrecisionPng16.supportsStandardDimensions(it.width, it.height) }) {
                     size = requireNotNull(it)
                 }
                 if (custom.value) {
@@ -208,6 +235,11 @@ internal fun RegularSizedNativeExportDialog(
                     } else if (width.isNotEmpty() && height.isNotEmpty()) {
                         Text("Enter 1–${PrecisionPng16.MAX_EDGE} pixels per side within this device's export limit.")
                     }
+                }
+                if (allowSharpening) {
+                    FilterChip(selected = sharpen, onClick = { sharpen = !sharpen },
+                        label = { Text("Sharpen output") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-native-size-sharpen"))
                 }
                 if (editRights) {
                     OutlinedTextField(
@@ -237,17 +269,18 @@ internal fun RegularSizedNativeExportDialog(
             }
         },
         confirmButton = {
-            key(displayedFields, settings, selectedSpace) {
+            key(displayedFields, settings, selectedSpace, selectedSharpening) {
                 TextButton(
                     enabled = rightsValid && settings != null,
                     onClick = {
                         if (displayedFields != (credit to copyright) || !rightsValid ||
-                            settings == null || liveSettings != settings || liveSpace != selectedSpace) return@TextButton
+                            settings == null || liveSettings != settings || liveSpace != selectedSpace ||
+                            liveSharpening != selectedSharpening) return@TextButton
                         val selectedCredit = normalizedCredit?.takeIf { it.isNotEmpty() }
                         val selectedCopyright = normalizedCopyright?.takeUnless { it.isBlank() }
                         val rights = if (selectedCredit != null || selectedCopyright != null)
                             RegularJpegRights(creditLine = selectedCredit, copyrightNotice = selectedCopyright) else null
-                        onExport(settings, selectedSpace, rights)
+                        onExport(settings, selectedSpace, rights, selectedSharpening)
                     },
                     modifier = Modifier.testTag("regular-native-size-export")
                 ) { Text("Choose destination…") }
@@ -266,6 +299,8 @@ private fun DeliverySizeFields(
     allowOriginal: Boolean = true,
     custom: MutableState<Boolean>? = null,
     customTag: String? = null,
+    keepTransparency: Boolean = true,
+    acceptsPreset: (SocialPreset) -> Boolean = { true },
     onChange: (RegularBatchDeliverySize?) -> Unit
 ) {
     val label = batchDeliveryFormatName(format)
@@ -289,7 +324,7 @@ private fun DeliverySizeFields(
                 }, modifier = Modifier.testTag(customTag ?: "regular-batch-custom-size-$label"))
             }
             for (preset in SocialPreset.entries) {
-                if (!allowOriginal && preset == SocialPreset.ORIGINAL) continue
+                if ((!allowOriginal && preset == SocialPreset.ORIGINAL) || !acceptsPreset(preset)) continue
                 val description = if (preset == SocialPreset.ORIGINAL) preset.label
                     else "${preset.label} · ${preset.width} × ${preset.height}"
                 DropdownMenuItem(text = { Text(description) }, onClick = choosePreset@{
@@ -311,7 +346,7 @@ private fun DeliverySizeFields(
         ) { onChange(size.copy(placement = it)) }
 
         val backgrounds = ExportBackground.entries.filter {
-            format != ImageExportFormat.JPEG || it != ExportBackground.TRANSPARENT
+            keepTransparency || it != ExportBackground.TRANSPARENT
         }
         BatchSizeChoice(
             format, SizeOption.BACKGROUND, "$label background · ${size.background.label}",

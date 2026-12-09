@@ -1,8 +1,11 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.StagePixelSize
 import java.io.DataInputStream
+import java.io.FileInputStream
 import java.io.InputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -22,16 +25,27 @@ internal object RegularBatchImageHeader {
             ImageExportFormat.JPEG -> jpeg(DataInputStream(source), minOf(byteCount, MAX_HEADER_BYTES.toLong()).toInt())
             ImageExportFormat.WEBP, ImageExportFormat.WEBP_LOSSLESS ->
                 webp(DataInputStream(source), byteCount, lossless = format == ImageExportFormat.WEBP_LOSSLESS)
-            ImageExportFormat.TIFF -> {
-                checked(nativePrecision)
-                tiff16(DataInputStream(source), byteCount)
-            }
-            else -> throw IOException("The batch format has no encoded dimension reader.")
+            ImageExportFormat.BMP -> bmp(DataInputStream(source), byteCount)
+            ImageExportFormat.TIFF -> tiff(DataInputStream(source), byteCount, nativePrecision)
+            ImageExportFormat.PDF -> pdf(source)
         }
     }
 
-    private fun tiff16(input: DataInputStream, byteCount: Long): StagePixelSize {
-        // The native writer emits classic little-endian TIFF with width, height and sample depth first.
+    private fun bmp(input: DataInputStream, byteCount: Long): StagePixelSize {
+        checked(byteCount >= 54)
+        val header = ByteBuffer.wrap(ByteArray(54).also(input::readFully)).order(ByteOrder.LITTLE_ENDIAN)
+        checked(header.short.toInt() == 0x4d42 && header.int.toLong() == byteCount)
+        checked(header.int == 0 && header.int == 54 && header.int == 40)
+        val size = StagePixelSize(header.int, header.int)
+        checked(header.short.toInt() == 1 && header.short.toInt() == 24 && header.int == 0)
+        val rowBytes = (size.width * 3L + 3) / 4 * 4
+        val imageBytes = rowBytes * size.height
+        checked(header.int.toLong() == imageBytes && 54 + imageBytes == byteCount)
+        return size
+    }
+
+    private fun tiff(input: DataInputStream, byteCount: Long, nativePrecision: Boolean): StagePixelSize {
+        // Both writers emit classic little-endian TIFF with width, height and sample depth first.
         val prefixLength = 8 + 2 + 3 * 12
         checked(byteCount >= prefixLength)
         val header = ByteBuffer.wrap(ByteArray(prefixLength).also(input::readFully)).order(ByteOrder.LITTLE_ENDIAN)
@@ -45,16 +59,32 @@ internal object RegularBatchImageHeader {
         val size = StagePixelSize(dimension(256), dimension(257))
         checked(header.short.toInt() == 258 && header.short.toInt() == 3)
         val channels = header.int
-        checked(channels == 3 || channels == 4)
+        checked(channels == 3 || nativePrecision && channels == 4)
+        val bytesPerSample = if (nativePrecision) 2 else 1
         val depthOffset = header.int
         val directoryEnd = 8 + 2 + entryCount * 12 + 4
         val depthEnd = depthOffset.toLong() + channels * 2
         checked(depthOffset >= directoryEnd && depthEnd <= MAX_HEADER_BYTES &&
-            depthEnd + size.width.toLong() * size.height * channels * 2 <= byteCount)
+            depthEnd + size.width.toLong() * size.height * channels * bytesPerSample <= byteCount)
         val remaining = depthOffset - prefixLength
         checked(input.skipBytes(remaining) == remaining)
-        repeat(channels) { checked(input.readUnsignedShort() == 0x1000) }
+        repeat(channels) { checked(input.readUnsignedByte() == bytesPerSample * 8 && input.readUnsignedByte() == 0) }
         return size
+    }
+
+    private fun pdf(source: InputStream): StagePixelSize {
+        val file = source as? FileInputStream ?: throw IOException("A seekable staged PDF is required.")
+        val descriptor = ParcelFileDescriptor.dup(file.fd)
+        val renderer = try {
+            PdfRenderer(descriptor)
+        } catch (failure: Exception) {
+            try { descriptor.close() } catch (close: IOException) { failure.addSuppressed(close) }
+            throw failure
+        }
+        return renderer.use {
+            checked(it.pageCount == 1)
+            it.openPage(0).use { page -> StagePixelSize(page.width, page.height) }
+        }
     }
 
     private fun png(input: DataInputStream, byteCount: Long, nativePng16: Boolean): StagePixelSize {

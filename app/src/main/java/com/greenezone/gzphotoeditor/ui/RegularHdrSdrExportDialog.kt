@@ -115,7 +115,7 @@ internal fun RegularHdrSdrExportDialog(
                 onClose = { if (resize === resizeRequest) resize = null },
                 fixedFormat = resizeRequest.format.value,
                 allowProfileChoice = false
-            ) { settings, colorSpace, rights ->
+            ) { settings, colorSpace, rights, _ ->
                 if (resize === resizeRequest && requested === choice && resizeRequest.format === format) {
                     resize = null
                     onExport(requested.whitePoint, colorSpace, resizeRequest.format.value, settings, rights)
