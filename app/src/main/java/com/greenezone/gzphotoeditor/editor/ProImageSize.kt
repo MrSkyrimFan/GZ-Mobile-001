@@ -142,7 +142,7 @@ internal object ProImageSize {
 
     private fun supportsAffineEnlargement(layer: ProLayer): Boolean =
         layer.kind == ProLayerKind.IMAGE && !layer.hasPhotoPerspective && ProLayerPrecision.supports(layer) &&
-            layer.paintedMask == null && layer.compoundMask == null && (layer.mask?.feather ?: 0f) == 0f
+            layer.paintedMask == null && layer.compoundMask == null
 
     private fun supportsFreehandEnlargementOwner(document: ProDocument, layer: ProLayer): Boolean {
         val roots = document.layerTree?.roots ?: return true

@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 internal fun interface DngLinearOpcode {
@@ -51,6 +53,7 @@ internal class DngGainMap private constructor(
     }
 
     companion object {
+        private const val VIGNETTE_RADIAL_OPCODE = 3
         private const val MAP_TABLE_OPCODE = 7
         private const val MAP_POLYNOMIAL_OPCODE = 8
         private const val GAIN_MAP_OPCODE = 9
@@ -107,7 +110,9 @@ internal class DngGainMap private constructor(
                     val payload = bytes.slice().order(ByteOrder.BIG_ENDIAN)
                     payload.limit(size)
                     bytes.position(bytes.position() + size)
-                    if (operation !in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE) {
+                    val supported = operation in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE ||
+                        (stage == 3 && operation == VIGNETTE_RADIAL_OPCODE)
+                    if (!supported) {
                         if (flags and 1 != 0) return@repeat
                         throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
@@ -115,6 +120,7 @@ internal class DngGainMap private constructor(
                         throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
                     val correction = when (operation) {
+                        VIGNETTE_RADIAL_OPCODE -> readVignette(payload, width, height)
                         GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
                         MAP_TABLE_OPCODE -> readTable(payload, width, height, imagePlanes, checkActive)
                         MAP_POLYNOMIAL_OPCODE -> readPolynomial(payload, width, height, imagePlanes)
@@ -125,6 +131,38 @@ internal class DngGainMap private constructor(
             }
             if (bytes.hasRemaining()) throw DngSensor.Malformed("Unexpected bytes after the DNG opcode list.")
             return operations
+        }
+
+        private fun readVignette(data: ByteBuffer, width: Int, height: Int): DngLinearOpcode {
+            if (data.remaining() != 7 * Double.SIZE_BYTES) {
+                throw DngSensor.Malformed("Invalid DNG radial vignette parameter length.")
+            }
+            val coefficients = DoubleArray(5) { data.double }
+            val centerX = data.double * width
+            val centerY = data.double * height
+            val radius = hypot(maxOf(abs(centerX), abs(width - centerX)),
+                maxOf(abs(centerY), abs(height - centerY)))
+            if (!radius.isFinite() || radius <= 0.0 || coefficients.any { !it.isFinite() }) {
+                throw DngSensor.Malformed("Invalid DNG radial vignette parameters.")
+            }
+
+            // Adobe uses pixel centers and the farthest corner of the active image extent.
+            fun offsets(length: Int, center: Double) = DoubleArray(length) { index ->
+                val distance = (index + .5 - center) / radius
+                distance * distance
+            }
+            val columns = offsets(width, centerX)
+            val rows = offsets(height, centerY)
+            return DngLinearOpcode { x, y, _, linear ->
+                val radiusSquared = (columns[x] + rows[y]).coerceAtMost(1.0)
+                var correction = coefficients.last()
+                for (index in coefficients.lastIndex - 1 downTo 0) {
+                    correction = coefficients[index] + radiusSquared * correction
+                }
+                val gain = 1.0 + radiusSquared * correction
+                if (!gain.isFinite()) throw DngSensor.Malformed("DNG radial vignette gain is outside the finite range.")
+                (linear * gain).coerceIn(0.0, 1.0)
+            }
         }
 
         private fun readMap(

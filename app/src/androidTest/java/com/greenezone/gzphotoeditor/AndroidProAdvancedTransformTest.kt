@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -3356,8 +3357,12 @@ class AndroidProAdvancedTransformTest {
             assertTrue(ProImageSize.resize(combined, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
             val affine = root.copy(layers = listOf(photo.copy(advancedPrecision = ProPrecisionTransform(skewX = .125))))
             assertTrue(ProMath.valid(affine))
-            assertFalse(ProCanvasExtent.supportsLayers(affine, allowProjectedFeatherEnlargement = true))
-            assertTrue(ProImageSize.resize(affine, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+            // This formerly refused affine Feather case now uses the existing native
+            // renderer through Image Size, while Canvas extent remains outside its scope.
+            assertTrue(ProCanvasExtent.supportsLayers(affine, allowProjectedFeatherEnlargement = true))
+            assertFalse(ProCanvasExtent.supportsLayers(affine))
+            assertEquals(ProCanvasExtentChange.Changed(affine.copy(canvasSize = targetSize)),
+                ProImageSize.resize(affine, targetSize, exportBudget))
             assertTrue(ProMath.valid(expected))
             assertTrue(ProImageSize.downsample(expected, artboard, exportBudget) is ProCanvasExtentChange.Declined)
             assertTrue(ProImageSize.resize(expected, artboard, exportBudget) is ProCanvasExtentChange.Declined)
@@ -3763,13 +3768,57 @@ class AndroidProAdvancedTransformTest {
         verifyAffineImageSize(kind = ProSelectionKind.LASSO, inverted = true,
             owner = AffineImageSizeOwner.NESTED_MASKED)
 
+    @Test fun imageSizeEnlargesAnAffineRectangleFeatherAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE, feather = .05f)
+
+    @Test fun imageSizeEnlargesAConcealedAffineRectangleFeatherAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE, inverted = true, anchorAtPose = true, feather = .05f)
+
+    @Test fun imageSizeEnlargesAParentMaskedAffineRectangleFeatherAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE, anchorAtPose = true,
+            owner = AffineImageSizeOwner.DIRECT_MASKED, feather = .05f)
+
+    @Test fun imageSizeEnlargesAConcealedNestedAffineRectangleFeatherAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE, inverted = true,
+            owner = AffineImageSizeOwner.NESTED_MASKED, feather = .05f)
+
+    @Test fun imageSizeEnlargesAnAffineEllipseFeatherAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE, feather = .05f)
+
+    @Test fun imageSizeEnlargesAConcealedAffineEllipseFeatherAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE, inverted = true, anchorAtPose = true, feather = .05f)
+
+    @Test fun imageSizeEnlargesAParentMaskedAffineEllipseFeatherAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE, anchorAtPose = true,
+            owner = AffineImageSizeOwner.DIRECT_MASKED, feather = .05f)
+
+    @Test fun imageSizeEnlargesAConcealedNestedAffineEllipseFeatherAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE, inverted = true,
+            owner = AffineImageSizeOwner.NESTED_MASKED, feather = .05f)
+
+    @Test fun imageSizeEnlargesAnAffineFreehandFeatherAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO, feather = .05f)
+
+    @Test fun imageSizeEnlargesAConcealedAffineFreehandFeatherAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO, inverted = true, anchorAtPose = true, feather = .05f)
+
+    @Test fun imageSizeEnlargesAParentMaskedAffineFreehandFeatherAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO, anchorAtPose = true,
+            owner = AffineImageSizeOwner.DIRECT_MASKED, feather = .05f)
+
+    @Test fun imageSizeEnlargesAConcealedNestedAffineFreehandFeatherAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO, inverted = true,
+            owner = AffineImageSizeOwner.NESTED_MASKED, feather = .05f)
+
     private enum class AffineImageSizeOwner { ROOT, DIRECT_MASKED, NESTED_MASKED, FOUR_LEVELS }
 
     private fun verifyAffineImageSize(
         kind: ProSelectionKind? = null, inverted: Boolean = false, anchorAtPose: Boolean = false,
-        owner: AffineImageSizeOwner = AffineImageSizeOwner.ROOT
+        owner: AffineImageSizeOwner = AffineImageSizeOwner.ROOT, feather: Float = 0f
     ) = withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
         fun id(index: Int) = "a44f1000-0000-4000-8000-" + index.toString().padStart(12, '0')
+        val soft = feather > 0f
+        require(!soft || kind != null && feather == .05f)
         val hasGroup = owner != AffineImageSizeOwner.ROOT
         val nested = owner == AffineImageSizeOwner.NESTED_MASKED
         val maskedOwner = owner == AffineImageSizeOwner.DIRECT_MASKED || nested
@@ -3793,7 +3842,7 @@ class AndroidProAdvancedTransformTest {
             BrushPoint(.6875f, .6875f), BrushPoint(.5f, .5625f), BrushPoint(.3125f, .6875f))
         val authoredPhoto = if (anchorAtPose) imported.copy(advancedPrecision = pose) else imported
         val mask = kind?.let {
-            ProToolMath.applySelection(ProSelection(it, width = .375f, height = .375f, inverted = inverted,
+            ProToolMath.applySelection(ProSelection(it, width = .375f, height = .375f, feather = feather, inverted = inverted,
                 points = if (it == ProSelectionKind.LASSO) freehand else emptyList()), authoredPhoto, artboard.aspect)
         }
         val photo = imported.copy(mask = mask, advancedPrecision = pose)
@@ -3849,7 +3898,7 @@ class AndroidProAdvancedTransformTest {
         mask?.let {
             assertEquals(if (anchorAtPose) pose else null, requireNotNull(it.anchor).precision)
             assertEquals(.5f, it.anchor!!.scale, 0f)
-            assertEquals(0f, it.feather, 0f)
+            assertEquals(feather, it.feather, 0f)
         }
 
         // Literal oracle, independent of Pro projection/path and current model data:
@@ -3878,10 +3927,53 @@ class AndroidProAdvancedTransformTest {
                 inside
             }
         }
+        val softReferences = mutableMapOf<Triple<Boolean, Boolean, ProSelectionKind>, IntArray>()
+        fun softReference(
+            affine: Boolean = true, fixedRadius: Boolean = false,
+            contour: ProSelectionKind = requireNotNull(kind)
+        ): IntArray = softReferences.getOrPut(Triple(affine, fixedRadius, contour)) {
+            // Literal authored pixels and A, independent of model/projection helpers:
+            // A maps (x,y) to (1.5x+.1875y-44, -.1875x+.75y+28).
+            val mapping = Matrix()
+            if (affine != anchorAtPose) {
+                val a = Matrix().apply {
+                    setValues(floatArrayOf(1.5f, .1875f, -44f, -.1875f, .75f, 28f, 0f, 0f, 1f))
+                }
+                if (affine) mapping.set(a) else assertTrue(a.invert(mapping))
+            }
+            val outline = Path().apply {
+                when (contour) {
+                    ProSelectionKind.RECTANGLE -> addRect(RectF(40f, 40f, 88f, 88f), Path.Direction.CW)
+                    ProSelectionKind.ELLIPSE -> addOval(RectF(40f, 40f, 88f, 88f), Path.Direction.CW)
+                    ProSelectionKind.LASSO -> {
+                        moveTo(40f, 40f); lineTo(88f, 40f); lineTo(88f, 88f)
+                        lineTo(64f, 72f); lineTo(40f, 88f); close()
+                    }
+                }
+                transform(mapping)
+            }
+            val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            try {
+                Canvas(bitmap).drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    maskFilter = BlurMaskFilter(mapping.mapRadius(if (fixedRadius) 3.2f else 6.4f),
+                        BlurMaskFilter.Blur.NORMAL)
+                })
+                IntArray(128 * 128).also { result ->
+                    bitmap.getPixels(result, 0, 128, 0, 0, 128, 128)
+                    for (index in result.indices) {
+                        val coverage = Color.alpha(result[index])
+                        result[index] = if (inverted) 255 - coverage else coverage
+                    }
+                }
+            } finally { bitmap.recycle() }
+        }
+
         fun childVisible(x: Int, y: Int, affine: Boolean = true): Boolean {
             val (u, v) = sourceAt(x, y, affine)
             if (u <= 0 || u >= 1 || v <= 0 || v >= 1) return false
             if (kind == null) return true
+            if (soft) return softReference(affine)[y * 128 + x] > 0
             val authoredX = if (anchorAtPose) 96 * u + 12 * v + 10 else 32 + 64 * u
             val authoredY = if (anchorAtPose) -12 * u + 48 * v + 46 else 32 + 64 * v
             return insideContour(kind, authoredX, authoredY) != inverted
@@ -3908,8 +4000,62 @@ class AndroidProAdvancedTransformTest {
                 return Color.TRANSPARENT
             }
             val red = sourceAt(x, y, affine).first < .5
-            return Color.argb(throughOwners(255), if (red) 255 else 0, 0, if (red) 0 else 255)
+            val alpha = throughOwners(if (soft) softReference(affine)[y * 128 + x] else 255)
+            return if (alpha == 0) Color.TRANSPARENT
+                else Color.argb(alpha, if (red) 255 else 0, 0, if (red) 0 else 255)
         }
+        fun softWitnesses(affine: Boolean = true): List<Pair<Int, Int>> = buildList {
+            // Stay several source pixels away from the photo and color split, and
+            // two output pixels away from independently authored hard Group/sibling edges.
+            for (y in 8..119) for (x in 8..119) {
+                val (u, v) = sourceAt(x, y, affine)
+                if (u !in .08.. .92 || v !in .12.. .88 || kotlin.math.abs(u - .5) < .06) continue
+                if (maskedOwner && (x < 50 || x > 93 || y > 97)) continue
+                if (nested && (y < 50 || y > 105)) continue
+                if (hasGroup && x in 54..74 && y in 62..114) continue
+                add(x to y)
+            }
+        }
+        fun assertSoftPixels(pixels: IntArray, affine: Boolean = true) {
+            val points = softWitnesses(affine)
+            assertTrue(points.isNotEmpty())
+            val reference = softReference(affine)
+            val fixed = softReference(affine, fixedRadius = true)
+            val partial = points.filter { (x, y) -> reference[y * 128 + x] in 24..231 }
+            assertTrue("Independent soft-edge samples must exist", partial.size >= 12)
+            assertTrue(partial.any { (x, y) -> sourceAt(x, y, affine).first < .5 })
+            assertTrue(partial.any { (x, y) -> sourceAt(x, y, affine).first > .5 })
+            val radiusWitness = partial.maxBy { (x, y) ->
+                kotlin.math.abs(throughOwners(reference[y * 128 + x]) - throughOwners(fixed[y * 128 + x]))
+            }
+            val radiusIndex = radiusWitness.second * 128 + radiusWitness.first
+            assertTrue("Scaled Feather must distinguish the unchanged pre-enlargement radius",
+                kotlin.math.abs(throughOwners(reference[radiusIndex]) - throughOwners(fixed[radiusIndex])) > 14)
+            if (kind != ProSelectionKind.RECTANGLE) {
+                val rectangle = softReference(affine, contour = ProSelectionKind.RECTANGLE)
+                val shapeWitness = points.maxBy { (x, y) ->
+                    kotlin.math.abs(throughOwners(reference[y * 128 + x]) - throughOwners(rectangle[y * 128 + x]))
+                }
+                val index = shapeWitness.second * 128 + shapeWitness.first
+                assertTrue("Independent contour must differ from its rectangular bounds",
+                    kotlin.math.abs(throughOwners(reference[index]) - throughOwners(rectangle[index])) > 14)
+            }
+            for ((x, y) in points) {
+                val wanted = expectedPixel(x, y, affine)
+                val actual = pixels[y * 128 + x]
+                assertEquals("Independent affine Feather alpha " + x + "," + y,
+                    Color.alpha(wanted).toDouble(), Color.alpha(actual).toDouble(), 3.0)
+                if (Color.alpha(wanted) >= 12) {
+                    val red = sourceAt(x, y, affine).first < .5
+                    assertTrue(if (red) Color.red(actual) >= 247 else Color.blue(actual) >= 247)
+                    assertEquals(0, Color.green(actual))
+                    assertEquals(0, if (red) Color.blue(actual) else Color.red(actual))
+                }
+            }
+            assertEquals(Color.TRANSPARENT, pixels[0])
+            assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 8])
+        }
+
         fun render(document: ProDocument, sample: (ProLayer, Bitmap) -> Unit = { _, _ -> }): Bitmap {
             val size = requireNotNull(document.canvasSize)
             return ProRaster.renderWithLoader(document, size.width, size.height, preview = false) { layer, edge, pixels ->
@@ -3970,8 +4116,10 @@ class AndroidProAdvancedTransformTest {
         assertEnlargement(initial)
         assertEnlargement(root.copy(layerTree = null))
         assertTrue(ProImageSize.canResize(initial, exportBudget))
-        assertTrue(ProCanvasExtent.supportsLayers(initial))
-        assertTrue(ProCanvasExtent.supportsPhotos(initial))
+        assertEquals(!soft, ProCanvasExtent.supportsLayers(initial))
+        assertEquals(!soft, ProCanvasExtent.supportsPhotos(initial))
+        assertTrue(ProCanvasExtent.supportsLayers(initial, allowProjectedFeatherEnlargement = true))
+        if (soft) assertTrue(ProCanvasExtent.resize(initial, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
         assertNative(initial)
 
         val compositionRefusal = ProCanvasExtentChange.Declined(
@@ -4004,8 +4152,12 @@ class AndroidProAdvancedTransformTest {
                     points = if (shape == ProSelectionKind.LASSO) freehand else emptyList())
                 assertEnlargement(root.copy(layers = listOf(photo.copy(mask = hardMask))))
                 val soft = root.copy(layers = listOf(photo.copy(mask = hardMask.copy(feather = .05f))))
-                assertFalse(ProCanvasExtent.supportsLayers(soft, allowProjectedFeatherEnlargement = true))
-                assertRefused(soft, compositionRefusal)
+                // Positive affine Feather is now admitted only by Image Size enlargement.
+                assertTrue(ProCanvasExtent.supportsLayers(soft, allowProjectedFeatherEnlargement = true))
+                assertFalse(ProCanvasExtent.supportsLayers(soft))
+                assertEnlargement(soft)
+                assertEquals(compositionRefusal, ProImageSize.downsample(
+                    soft.copy(canvasSize = targetSize), artboard, exportBudget))
             }
             // This valid affine contour encloses more than the photo. Requiring the
             // perspective-only enclosure predicate would incorrectly refuse enlargement.
@@ -4129,6 +4281,46 @@ class AndroidProAdvancedTransformTest {
             }
         }
 
+        if (soft && owner == AffineImageSizeOwner.ROOT && kind == ProSelectionKind.RECTANGLE && !inverted) {
+            // Every flat Feather photo adds two full ARGB surfaces, even after pose
+            // Reset. Each live Isolated ancestor adds one: 4*(depth+2)*N² bytes.
+            val resetAnchor = ProToolMath.applySelection(ProSelection(ProSelectionKind.RECTANGLE,
+                width = .375f, height = .375f, feather = .05f), photo, artboard.aspect)
+            assertEquals(pose, requireNotNull(resetAnchor.anchor).precision)
+            val budgetPhotos = listOf(photo, photo.copy(advancedPrecision = null),
+                photo.copy(advancedPrecision = null, mask = resetAnchor))
+            for (budgetPhoto in budgetPhotos) {
+                for ((levels, fitsEdge) in listOf(1 to 1672, 2 to 1448, 3 to 1295, 4 to 1182)) {
+                    var node: ProLayerNode = leaf
+                    for (level in levels downTo 1) node = ProLayerNode.Group(id(50 + level),
+                        "Soft affine depth " + level, listOf(node))
+                    val document = root.copy(layers = listOf(budgetPhoto), layerTree = ProLayerTree(listOf(node)))
+                    val fits = ProPixelSize(fitsEdge, fitsEdge)
+                    val exceeds = ProPixelSize(fitsEdge + 1, fitsEdge + 1)
+                    val cap = 32L * 1024 * 1024
+                    assertTrue(4L * (levels + 2) * fits.pixelCount <= cap)
+                    assertTrue(4L * (levels + 2) * exceeds.pixelCount > cap)
+                    assertTrue(ProMath.valid(document.copy(canvasSize = fits)))
+                    assertTrue(ProMath.valid(document.copy(canvasSize = exceeds)))
+                    assertTrue(ProRaster.supportsGroupComposition(document, fits))
+                    assertFalse(ProRaster.supportsGroupComposition(document, exceeds))
+                    assertEquals(ProCanvasExtentChange.Changed(document.copy(canvasSize = fits)),
+                        ProImageSize.resize(document, fits, 24_000_000L))
+                    assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
+                        ProImageSize.resize(document, exceeds, 24_000_000L))
+                }
+                val pass = root.copy(layers = listOf(budgetPhoto),
+                    layerTree = ProLayerTree(listOf(ProLayerNode.Group(id(60),
+                        "Soft affine pass", listOf(leaf), compositing = ProGroupCompositing.PASS_THROUGH))))
+                assertEnlargement(pass)
+                if (budgetPhoto == photo) assertSoftPixels(decodedPixels(pass.copy(canvasSize = targetSize)))
+                assertTrue(ProRaster.supportsGroupComposition(pass, ProPixelSize(2048, 2048)))
+                assertFalse(ProRaster.supportsGroupComposition(pass, ProPixelSize(2049, 2049)))
+                assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
+                    ProImageSize.resize(pass, ProPixelSize(2049, 2049), 24_000_000L))
+            }
+        }
+
         val neutral = requireNotNull(ProImageGeometry.reset(initial))
         assertTrue(neutral.layers.all { it.mask == null && it.advancedPrecision == null })
         val seedName = work.name + " seed"
@@ -4174,7 +4366,8 @@ class AndroidProAdvancedTransformTest {
         assertEquals(initialSamples, decodedSamples(initial))
         val initialPixels = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
         rule.openProTool("Canvas")
-        rule.onNodeWithTag("pro-layered-canvas-size").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        if (soft) rule.onNodeWithTag("pro-layered-canvas-size").assertDoesNotExist()
+        else rule.onNodeWithTag("pro-layered-canvas-size").performScrollTo().assertIsDisplayed().assertIsEnabled()
         rule.onNodeWithTag("pro-image-size").performScrollTo().assertIsDisplayed().assertIsEnabled()
         val before = snapshot(work)
         assertTrue(before.session.history.undo.isNotEmpty())
@@ -4237,7 +4430,7 @@ class AndroidProAdvancedTransformTest {
         val resizedPhoto = resized.document.layers.single { it.layerId == photo.layerId }
         assertEquals(pose, resizedPhoto.advancedPrecision)
         assertEquals(mask, resizedPhoto.mask)
-        assertEquals(0f, resizedPhoto.mask?.feather ?: 0f, 0f)
+        assertEquals(feather, resizedPhoto.mask?.feather ?: 0f, 0f)
         assertEquals(listOfNotNull(outerMask, innerMask), resized.document.layerTree!!.groupMasks)
         for (prior in before.document.layerTree!!.groupMasks) {
             val current = resized.document.layerTree!!.groupMasks.single { it.id == prior.id }
@@ -4278,9 +4471,10 @@ class AndroidProAdvancedTransformTest {
                 else -> point
             }
         }
-        for ((x, y) in witnesses) assertEquals("Independent affine pixel " + x + "," + y,
+        if (soft) assertSoftPixels(pixels)
+        else for ((x, y) in witnesses) assertEquals("Independent affine pixel " + x + "," + y,
             expectedPixel(x, y), pixels[y * 128 + x])
-        if (kind != null) {
+        if (kind != null && !soft) {
             val point = if (kind == ProSelectionKind.LASSO) {
                 if (anchorAtPose) 72 to 82 else 73 to 75
             } else if (kind == ProSelectionKind.ELLIPSE) {
@@ -4315,13 +4509,19 @@ class AndroidProAdvancedTransformTest {
             }
         }
         if (group != null) {
-            val overlap = 64 to if (inverted) 84 else 68
+            val overlap = if (!soft) 64 to if (inverted) 84 else 68
+                else (66..97).flatMap { y -> (58..69).map { x -> x to y } }.filter { (x, y) ->
+                    val (u, v) = sourceAt(x, y)
+                    u in .08.. .92 && v in .12.. .88 && (!maskedOwner || innerAdmits(x, y)) &&
+                        (!nested || outerAdmits(y))
+                }.maxBy { (x, y) -> softReference()[y * 128 + x] }
             assertTrue(childVisible(overlap.first, overlap.second))
             val greenAlpha = if (owner == AffineImageSizeOwner.DIRECT_MASKED) 191 else 223
             assertEquals(Color.argb(greenAlpha, 0, 255, 0), pixels[overlap.second * 128 + overlap.first])
-            val wrongPerChild = greenAlpha + (throughOwners(255) * (255 - greenAlpha) + 127) / 255
+            val childAlpha = if (soft) softReference()[overlap.second * 128 + overlap.first] else 255
+            val wrongPerChild = greenAlpha + (throughOwners(childAlpha) * (255 - greenAlpha) + 127) / 255
             assertTrue(wrongPerChild > greenAlpha)
-            assertEquals(if (owner == AffineImageSizeOwner.DIRECT_MASKED) 239 else if (nested) 247 else 251,
+            if (!soft) assertEquals(if (owner == AffineImageSizeOwner.DIRECT_MASKED) 239 else if (nested) 247 else 251,
                 wrongPerChild)
             // The sibling at y=105 is outside the affine photo. The inner mask must
             // not clip that outer sibling; the direct parent's aperture still clips it.
@@ -4433,9 +4633,17 @@ class AndroidProAdvancedTransformTest {
             val resetWitnesses = listOf(8 to 64, 40 to 64, 52 to 60, 82 to 60, 88 to 64,
                 43 to 49, 73 to 75, 72 to 82, 64 to 68, 64 to 84, 42 to 64,
                 42 to 87, 70 to 42, 64 to 105, 0 to 0)
-            assertTrue(childVisible(82, 60) != childVisible(82, 60, affine = false))
-            for ((x, y) in resetWitnesses) assertEquals("Retained affine anchor after pose Reset " + x + "," + y,
-                expectedPixel(x, y, affine = false), resetPixels[y * 128 + x])
+            if (soft) {
+                assertSoftPixels(resetPixels, affine = false)
+                assertTrue((0 until 128 * 128).any { index ->
+                    kotlin.math.abs(Color.alpha(expectedPixel(index % 128, index / 128)) -
+                        Color.alpha(expectedPixel(index % 128, index / 128, affine = false))) > 14
+                })
+            } else {
+                assertTrue(childVisible(82, 60) != childVisible(82, 60, affine = false))
+                for ((x, y) in resetWitnesses) assertEquals("Retained affine anchor after pose Reset " + x + "," + y,
+                    expectedPixel(x, y, affine = false), resetPixels[y * 128 + x])
+            }
             assertTrue(resetWitnesses.any { (x, y) -> expectedPixel(x, y) != expectedPixel(x, y, affine = false) })
             history("Undo")
             rule.waitUntil(15_000) {
