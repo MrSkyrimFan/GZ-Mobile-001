@@ -202,13 +202,13 @@ The signed proof checks normal import, unsupported compressed encoding refusal, 
 
 Lens calibration accepts exact active crops for the registered Sony A7S III ARW and six additional Canon CR2 variants. Both Android tiers exercise the actual Sony original, uncropped-grid refusal, editable calibration, named reopen and independently decoded PNG16. The new Canon admission paths retain their exact crop–size checks and require their own mounted coverage. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47726081952/artifacts/16019624407) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47726081952/artifacts/16019908401).
 
-## Canon EOS 500D full RAW
+## Canon EOS 500D, Rebel T1i and Kiss X3 full RAW
 
-Regular exposes **Open Canon EOS 500D CR2…** for full originals with the registered Canon EOS 500D model identity. It develops the sensor samples through the existing high-precision controls and preserves the verified original and named edits. [Canon EOS 500D specifications](https://asia.canon/en/support/6200041100)
+Regular exposes **Open Canon 500D, T1i or Kiss X3 CR2…** for the registered full-RAW camera identities. It develops the sensor samples through the existing high-precision controls and preserves the verified original and named edits. [Canon EOS 500D specifications](https://asia.canon/en/support/6200041100)
 
 | Scope | Admitted format |
 | --- | --- |
-| Camera and container | `Canon` and `Canon EOS 500D`, little-endian CR2 v2, normal orientation, RAW strip ending at file end |
+| Camera and container | `Canon` and one of `Canon EOS 500D`, `Canon EOS REBEL T1i` or `Canon EOS Kiss X3`, little-endian CR2 v2, normal orientation, RAW strip ending at file end |
 | Sensor lattice | 4832 × 3204 stored RGGB sites, active crop origin (72, 31), 4752 × 3168 developed pixels |
 | RAW scan | 14-bit lossless JPEG SOF3, 1208 × 3204 with four unit-sampled components, predictor 1, point transform 0, slice widths 1616, 1616 and 1600 |
 | Color | Registered ColorData4 version 7, per-site black and normal white levels, captured white balance and D65-adapted camera matrix |
@@ -217,3 +217,12 @@ Regular exposes **Open Canon EOS 500D CR2…** for full originals with the regis
 Raw PIXLS sample 911 is a CC0 1.0 camera original. Its 19,156,997 bytes hash to `0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e`. The original contains as-shot gains 2351/1024/1024/1382, black levels 1023/1024/1024/1024 and normal white 14000. The build fixture verifies both length and digest. Independent lossless decoding checked every sensor code through the exact scan end. Seven color anchors on the 528 × 352 output span both slice boundaries using the shipped geometric and color policy. [Raw PIXLS sample 911](https://raw.pixls.us/getfile.php/911/nice/Canon%20-%20EOS%20500D%20-%20RAW%20%283%3A2%29.CR2) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [ExifTool ColorData4](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Canon.pm#L8599-L8617) · [dcraw 9.28 reference matrix](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/)
 
 The final mounted result on both Android tiers covers the actual file picker, wrong-model refusal, exposure, exact named reopen, and independent RGB16 values from the sized sRGB PNG and Display P3 TIFF. The 40D control also passed. Representative handset memory and sustained performance require physical evidence. [Affected Android result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48270398889)
+
+Regional originals use the same verified crop, CFA layout, scan geometry and v39 format. Each fixture retains the captured calibration and independent resized sRGB/Display P3 anchors.
+
+| CC0 original | Exact bytes | SHA-256 | As-shot RGGB |
+| --- | ---: | --- | --- |
+| [Rebel T1i 1222](https://raw.pixls.us/getfile.php/1222/nice/Canon%20-%20EOS%20Rebel%20T1i%20-%20RAW%20%283%3A2%29.CR2) | 23,440,801 | `19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3` | 2180 / 1024 / 1024 / 1389 |
+| [Kiss X3 1258](https://raw.pixls.us/getfile.php/1258/nice/Canon%20-%20EOS%20Kiss%20X3%20-%20RAW%20%283%3A2%29.CR2) | 22,438,430 | `bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e` | 2260 / 1024 / 1024 / 1383 |
+
+Both files use per-site black 1023 / 1023 / 1024 / 1024 and normal white 14000. Independent decoding checked 15,481,728 CFA codes and exact scan end per source. Six resized color anchors per source cover both slice boundaries. The mounted results use the actual Android picker, authored Exposure, exact original and named reopen, verified custom dimensions and independently decoded sRGB PNG16 and Display P3 TIFF16. Provider-byte verification permits reuse of a same-source mounted sensor on named reopen without a second decoded allocation. [Android 10](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48280662608/artifacts/16273401620) · [Android 15](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48280662608/artifacts/16272668100). Physical handset memory and sustained performance remain unmeasured by these receipts.

@@ -168,7 +168,7 @@ fun EditorDock(
                 GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset)
             }
             EditTab.MIXER -> MixerDeck(
-                document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset
+                document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset, onDevelopControlTargetChange
             )
             EditTab.CURVES -> CurveDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange
@@ -494,17 +494,27 @@ private fun MixerDeck(
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
-    ownsReset: (() -> Boolean)? = null
+    ownsReset: (() -> Boolean)? = null,
+    onControlTargetChange: (() -> Boolean)? = null
 ) {
     var band by remember { mutableStateOf(ColorBand.RED) }
     var index by remember { mutableIntStateOf(0) }
-    var resetGeneration by remember { mutableIntStateOf(0) }
-    val resetTarget = resetGeneration
-    val resetMount = if (ownsReset != null) {
+    var controlGeneration by remember { mutableIntStateOf(0) }
+    val displayedGeneration = controlGeneration
+    val controlMount = if (onControlTargetChange != null || ownsReset != null) {
         val mounted = remember { mutableStateOf(true) }
         DisposableEffect(mounted) { onDispose { mounted.value = false } }
         mounted
     } else null
+    fun ownsControl(): Boolean =
+        controlMount == null || (controlMount.value && displayedGeneration == controlGeneration)
+
+    fun selectControl(change: () -> Unit) {
+        if (!ownsControl() || onControlTargetChange?.invoke() == false) return
+        if (controlMount != null) controlGeneration += 1
+        change()
+    }
+
     val controls = ControlCatalog.mixer.getValue(band)
     val control = controls[index.coerceIn(0, 2)]
     Row(
@@ -513,8 +523,7 @@ private fun MixerDeck(
     ) {
         ColorBand.entries.forEach { item ->
             DockChip(item.label, band == item, enabled) {
-                if (item != band && resetMount != null) resetGeneration += 1
-                band = item
+                if (item != band) selectControl { band = item }
             }
         }
     }
@@ -524,22 +533,23 @@ private fun MixerDeck(
     ) {
         listOf("Hue", "Saturation", "Luminance").forEachIndexed { i, name ->
             DockChip(name, index == i, enabled) {
-                if (i != index && resetMount != null) resetGeneration += 1
-                index = i
+                if (i != index) selectControl { index = i }
             }
         }
     }
-    SingleAdjustment(
-        control.name, control.read(document.grade), control.min, control.max, enabled,
-        resetControlKey = resetMount?.let { Triple(it, resetTarget, document) },
-        onReset = {
-            if (ownsReset == null || (resetMount?.value == true && resetTarget == resetGeneration && ownsReset())) {
-                onCommit(document.copy(grade = control.write(document.grade, 0f)))
-            }
-        },
-        onChange = { onSlide(document.copy(grade = control.write(document.grade, it))) },
-        onFinished = onFinished
-    )
+    key(controlMount?.let { displayedGeneration }) {
+        SingleAdjustment(
+            control.name, control.read(document.grade), control.min, control.max, enabled,
+            resetControlKey = controlMount?.let { Triple(it, displayedGeneration, document) },
+            onReset = {
+                if (ownsControl() && ownsReset?.invoke() != false) {
+                    onCommit(document.copy(grade = control.write(document.grade, 0f)))
+                }
+            },
+            onChange = { if (ownsControl()) onSlide(document.copy(grade = control.write(document.grade, it))) },
+            onFinished = { if (ownsControl()) onFinished() }
+        )
+    }
 }
 
 @Composable

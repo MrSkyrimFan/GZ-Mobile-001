@@ -437,7 +437,7 @@ private suspend fun readNewCatalogAsset(
         val exif = ExifInterface(stage.absolutePath)
         val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()
         val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()
-        val camera = RegularRawCameraCapability.entries.singleOrNull { it.makeTag == make && it.modelTag == model }
+        val camera = RegularRawCameraCapability.entries.singleOrNull { it.matchesCameraTags(make, model) }
             ?: throw IOException("This camera RAW is outside the supported Nikon NEF and Canon CR2 variants.")
         val expected = RegularPrecisionSource.Identity(identity.sha256, identity.byteLength, camera.width, camera.height)
         stage.inputStream().use { RegularRawCameraSource.open(it, camera, expected, check) }
@@ -1056,7 +1056,7 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.CANON_40D_CR2 -> "Canon EOS 40D CR2"
                         RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D CR2"
                         RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D CR2"
-                        RegularPrecisionFormat.CANON_500D_CR2 -> "Canon EOS 500D CR2"
+                        RegularPrecisionFormat.CANON_500D_CR2 -> "Canon 500D family CR2"
                         RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D CR2"
                         RegularPrecisionFormat.SONY_A7S_III_ARW -> "Sony A7S III ARW"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
@@ -2681,6 +2681,19 @@ fun PhotoEditorScreen(
         }
         val expected = regular.precision
         if (expected != null) {
+            val currentCamera = precisionSource?.takeIf {
+                regular.precisionFormat == RegularPrecisionFormat.CANON_500D_CR2 &&
+                    it.format == regular.precisionFormat && it.identity == expected && sourceUri == regular.uri
+            }
+            if (currentCamera != null) {
+                // Revalidate provider bytes before using the immutable decoded sensor already mounted.
+                withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    val input = resolver.openInputStream(regular.uri) ?: throw IOException("The RAW original is unavailable.")
+                    input.use { RegularPrecisionSource.verifyOriginal(it, expected) { job.ensureActive() } }
+                }
+                return prepareDecodedPrecisionPhoto(context, currentCamera, regular.document)
+            }
             return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat)
         }
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
@@ -4784,7 +4797,7 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_30D_RAW, "Open Canon EOS 30D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_30D, null, null)
                         })
-                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_500D_RAW, "Open Canon EOS 500D CR2…") {
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_500D_RAW, "Open Canon 500D, T1i or Kiss X3 CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_500D, null, null)
                         })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_1000D_RAW, "Open Canon EOS 1000D CR2…") {
@@ -5120,7 +5133,8 @@ fun PhotoEditorScreen(
                 val dockRevision = contentRevision
                 val dockDocument = document
                 val dockTab = selectedTab
-                val anchorsDevelopControl = dockTab == EditTab.CURVES || dockTab == EditTab.FRAMES
+                val anchorsDevelopControl =
+                    dockTab == EditTab.CURVES || dockTab == EditTab.FRAMES || dockTab == EditTab.MIXER
                 val shapeSelection = creativeTools.shapeIndex
                 val dockStickerId = creativeTools.selectedSticker(dockDocument)?.id
                 val dockStickerSelection = stickerSelectionGeneration

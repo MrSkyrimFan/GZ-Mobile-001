@@ -92,9 +92,13 @@ internal class RegularPrecisionSource private constructor(
     ) {
         init {
             require(sha256.matches(sha256Pattern)) { "A canonical SHA-256 is required." }
-            val limit = if (RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14.matchesDimensions(width, height)) {
-                SonyTaggedArwSensor.MAX_BYTES
-            } else PrecisionPng16.MAX_SOURCE_BYTES
+            val limit = when {
+                RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14.matchesDimensions(width, height) ->
+                    SonyTaggedArwSensor.MAX_BYTES
+                RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.matchesDimensions(width, height) ->
+                    CanonCr2Layout.EOS_500D.sourceLimit
+                else -> PrecisionPng16.MAX_SOURCE_BYTES
+            }
             require(byteLength in 1L..limit.toLong()) {
                 "Precision source length exceeds the supported limit."
             }
@@ -124,6 +128,19 @@ internal class RegularPrecisionSource private constructor(
 
     companion object {
         private val sha256Pattern = Regex("[a-f0-9]{64}")
+
+        internal fun verifyOriginal(source: InputStream, expected: Identity, checkActive: () -> Unit) {
+            val verified = HashedSource(source, expected.byteLength.toInt())
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                checkActive()
+                if (verified.read(buffer) < 0) break
+            }
+            checkActive()
+            if (verified.identity(expected.width, expected.height, expected.assignedSourceProfile) != expected) {
+                throw SourceChanged()
+            }
+        }
 
         /**
          * Decodes and fingerprints a single stream through its validated EOF. If an expected
@@ -179,7 +196,9 @@ internal class RegularPrecisionSource private constructor(
         }
     }
 
-    internal class HashedSource(private val source: InputStream) : InputStream() {
+    internal class HashedSource(
+        private val source: InputStream, private val maximumBytes: Int = PrecisionPng16.MAX_SOURCE_BYTES
+    ) : InputStream() {
         private val digest = MessageDigest.getInstance("SHA-256")
         private var length = 0
         private var atEnd = false
@@ -197,7 +216,7 @@ internal class RegularPrecisionSource private constructor(
 
         override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
             // Permit a single byte beyond the limit only to distinguish a true EOF.
-            val available = minOf(count, PrecisionPng16.MAX_SOURCE_BYTES - length + 1)
+            val available = minOf(count, maximumBytes - length + 1)
             val actual = source.read(buffer, offset, available)
             if (actual == 0 && count > 0) {
                 val single = read()
@@ -215,7 +234,7 @@ internal class RegularPrecisionSource private constructor(
         }
 
         private fun recordBytes(bytes: Int) {
-            if (bytes > PrecisionPng16.MAX_SOURCE_BYTES - length) {
+            if (bytes > maximumBytes - length) {
                 throw IOException("Precision source exceeds the supported byte limit.")
             }
             length += bytes
