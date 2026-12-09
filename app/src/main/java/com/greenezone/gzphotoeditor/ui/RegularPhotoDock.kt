@@ -27,7 +27,8 @@ internal class RegularDockState(
     val showHistogram: Boolean,
     val creativeTool: CreativeToolState,
     val cropSize: Pair<Int, Int>?,
-    val lookSource: Uri? = null
+    val lookSource: Uri? = null,
+    val frameOwnerRevision: Pair<String, Long>? = null
 )
 
 internal class RegularDockActions(
@@ -57,7 +58,7 @@ internal class RegularDockActions(
     val onSavedLooksChanged: () -> Unit = {},
     val onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     val ownsDevelopReset: (() -> Boolean)? = null,
-    val onCurveControlTargetChange: (() -> Boolean)? = null
+    val onDevelopControlTargetChange: (() -> Boolean)? = null
 )
 
 @Composable
@@ -109,6 +110,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onParagraphAlignment = actions.onParagraphAlignment,
         onSavedLookFiles = { showLookFiles = true },
         ownsDevelopReset = actions.ownsDevelopReset,
-        onCurveControlTargetChange = actions.onCurveControlTargetChange
+        onDevelopControlTargetChange = actions.onDevelopControlTargetChange,
+        frameOwnerRevision = state.frameOwnerRevision
     )
 }
