@@ -89,7 +89,7 @@ class AndroidCanon500dTest {
             fixture.withEditor(compose) { editor ->
                 val recovered = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
                 assertEquals(saved, recovered)
-                editor.openProject(project)
+                editor.openProject(project, restoredPhoto = true)
                 val reopened = editor.awaitRegular { it.ownerId != recovered.ownerId &&
                     it.uri == source && it.savedRef == saved.savedRef && it.document == saved.document }
                 assertEquals(RegularPrecisionFormat.CANON_500D_CR2, reopened.precisionFormat)
@@ -98,7 +98,7 @@ class AndroidCanon500dTest {
                 fun deliver(format: ImageExportFormat, destination: Uri) {
                     val wide = format == ImageExportFormat.TIFF
                     val outputSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3.takeIf { wide }
-                    editor.openSizedPrecisionExport()
+                    editor.openMountedPhotoOption("Export resized 16-bit…")
                     if (wide) {
                         touchTag("regular-native-size-format-TIFF")
                         compose.onNodeWithText("Display P3", substring = false).assertIsEnabled()
