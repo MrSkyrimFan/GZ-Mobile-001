@@ -11,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +32,8 @@ import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 
 internal data class RegularBatchDeliverySize(
@@ -134,7 +137,7 @@ internal fun RegularSizedNativeExportDialog(
     initialColorSpace: PrecisionTiff16.ColorSpace,
     customPixelLimit: Long,
     onClose: () -> Unit,
-    onExport: (ExportSettings, PrecisionTiff16.ColorSpace) -> Unit
+    onExport: (ExportSettings, PrecisionTiff16.ColorSpace, RegularJpegRights?) -> Unit
 ) {
     var format by remember { mutableStateOf(ImageExportFormat.PNG) }
     var colorSpace by remember(initialColorSpace) { mutableStateOf(initialColorSpace) }
@@ -148,6 +151,13 @@ internal fun RegularSizedNativeExportDialog(
     )) }
     val choosingPreset = remember { mutableStateOf<ImageExportFormat?>(null) }
     val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
+    var editRights by remember { mutableStateOf(false) }
+    var credit by remember { mutableStateOf("") }
+    var copyright by remember { mutableStateOf("") }
+    val displayedFields = credit to copyright
+    val normalizedCredit = RegularCatalog.normalizeCreditLine(credit)
+    val normalizedCopyright = RegularCatalog.normalizeCopyrightNotice(copyright)
+    val rightsValid = normalizedCredit != null && normalizedCopyright != null
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -189,17 +199,50 @@ internal fun RegularSizedNativeExportDialog(
                         Text("Enter 1–${PrecisionPng16.MAX_EDGE} pixels per side within this device's export limit.")
                     }
                 }
+                if (editRights) {
+                    OutlinedTextField(
+                        value = credit,
+                        onValueChange = { if (it.length <= RegularJpegRights.MAX_CREDIT) credit = it },
+                        label = { Text("Credit") },
+                        isError = normalizedCredit == null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("regular-native-size-credit")
+                    )
+                    OutlinedTextField(
+                        value = copyright,
+                        onValueChange = { if (it.length <= RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS) copyright = it },
+                        label = { Text("Copyright notice") },
+                        isError = normalizedCopyright == null,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("regular-native-size-copyright")
+                    )
+                    TextButton(onClick = {
+                        editRights = false
+                        credit = ""
+                        copyright = ""
+                    }) { Text("Remove export metadata") }
+                } else {
+                    TextButton(onClick = { editRights = true }) { Text("Add credit and copyright") }
+                }
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = !custom.value || customSize != null,
-                onClick = {
-                    onExport(ExportSettings(format = format, preset = if (custom.value) SocialPreset.ORIGINAL else size.preset,
-                        placement = size.placement, background = size.background, customSize = customSize), colorSpace)
-                },
-                modifier = Modifier.testTag("regular-native-size-export")
-            ) { Text("Choose destination…") }
+            key(displayedFields) {
+                TextButton(
+                    enabled = rightsValid && (!custom.value || customSize != null),
+                    onClick = {
+                        if (displayedFields != (credit to copyright) || !rightsValid ||
+                            (custom.value && customSize == null)) return@TextButton
+                        val selectedCredit = normalizedCredit?.takeIf { it.isNotEmpty() }
+                        val selectedCopyright = normalizedCopyright?.takeUnless { it.isBlank() }
+                        val rights = if (selectedCredit != null || selectedCopyright != null)
+                            RegularJpegRights(creditLine = selectedCredit, copyrightNotice = selectedCopyright) else null
+                        onExport(ExportSettings(format = format, preset = if (custom.value) SocialPreset.ORIGINAL else size.preset,
+                            placement = size.placement, background = size.background, customSize = customSize), colorSpace, rights)
+                    },
+                    modifier = Modifier.testTag("regular-native-size-export")
+                ) { Text("Choose destination…") }
+            }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
     )

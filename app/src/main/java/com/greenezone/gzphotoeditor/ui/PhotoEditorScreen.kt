@@ -5509,7 +5509,7 @@ fun PhotoEditorScreen(
                         initialColorSpace = document.precisionProfile.working(profile).space,
                         customPixelLimit = photoExport.customExportPixelLimit,
                         onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null }
-                    ) { settings, colorSpace ->
+                    ) { settings, colorSpace, nativeRights ->
                         if (sizedPrecisionExportToken == token) {
                             sizedPrecisionExportToken = null
                             if (!busy && !exporting && gestureStart == null && pendingDeparture == null &&
@@ -5519,7 +5519,7 @@ fun PhotoEditorScreen(
                                 photoExport.requestSizedPrecision(uri, precision.identity, document,
                                     photoOwnerId, precision.format, settings, colorSpace,
                                     protectCatalogOriginal = protectCurrentCatalogPrecision(),
-                                    layeredPrecisionParent = currentLayeredExportParent())
+                                    layeredPrecisionParent = currentLayeredExportParent(), nativeRights = nativeRights)
                             }
                         }
                     }

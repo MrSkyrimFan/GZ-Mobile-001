@@ -61,7 +61,9 @@ import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
+import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.supportsPrecisionRecipe
 import com.greenezone.gzphotoeditor.editor.writeDevelopedDisplayP3Png
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
@@ -135,6 +137,8 @@ private const val PQ_IMPORT_SDR_PNG_SCHEMA = "pq-png16-to-reinhard-sdr-srgb-png1
 private const val PQ_IMPORT_SDR_P3_PNG_SCHEMA = "pq-png16-to-reinhard-sdr-display-p3-png16-v1"
 private const val PQ_IMPORT_PQ_PNG_SCHEMA = "pq-png16-to-rec2020-pq-png16-v1"
 private const val SIZED_PRECISION_FIELD = "sizedPrecisionVersion"
+private const val NATIVE_RIGHTS_FIELD = "nativeRights"
+private const val NATIVE_RIGHTS_VERSION = 1
 private val precisionExportSettings = ExportSettings(
     format = ImageExportFormat.PNG,
     background = ExportBackground.TRANSPARENT
@@ -161,7 +165,8 @@ internal data class PhotoExportRequest(
     val hdrSdrColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
     val sharpenSdrPng: Boolean = false,
     val sizedPrecision: Boolean = false,
-    val layeredPrecisionParent: NativeRevisionRef? = null
+    val layeredPrecisionParent: NativeRevisionRef? = null,
+    val nativeRights: RegularJpegRights? = null
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
@@ -241,6 +246,9 @@ internal data class PhotoExportRequest(
                 }
             }
         }
+        require(nativeRights == null || (sizedPrecision && nativeRights.usageTerms == null)) {
+            "Native output credit and copyright require a sized 16-bit export."
+        }
         if (sizedPrecision) {
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
             require(precision != null && precisionFormat.supportsWorkingProfile() && !hdrConversion &&
@@ -312,6 +320,13 @@ internal data class PhotoExportRequest(
                 put(LAYERED_PRECISION_PARENT_FIELD, JSONObject().put("sha", it.sha).put("bytes", it.bytes))
             }
             if (sizedPrecision) put(SIZED_PRECISION_FIELD, if (settings.customSize == null) 1 else 2)
+            nativeRights?.let { rights ->
+                put(NATIVE_RIGHTS_FIELD, JSONObject().apply {
+                    put("version", NATIVE_RIGHTS_VERSION)
+                    rights.creditLine?.let { put("credit", it) }
+                    rights.copyrightNotice?.let { put("copyright", it) }
+                })
+            }
             if (tiffColorSpace != null || displayP3Png) put("sourceFormat", precisionFormat.name)
             tiffColorSpace?.let { put("workingSpace", it.name) }
             put("precisionSource", JSONObject().apply {
@@ -446,6 +461,15 @@ internal data class PhotoExportRequest(
                 val sizeVersion = if (settings.customSize == null) 1 else 2
                 if (photo.get(SIZED_PRECISION_FIELD) != sizeVersion) return null
             }
+            val nativeRights = if (photo.has(NATIVE_RIGHTS_FIELD)) {
+                val fields = photo.getJSONObject(NATIVE_RIGHTS_FIELD)
+                if (fields.get("version") != NATIVE_RIGHTS_VERSION) return null
+                val credit = if (fields.has("credit")) fields.get("credit") as String else null
+                val copyright = if (fields.has("copyright")) fields.get("copyright") as String else null
+                val expected = 1 + (if (credit == null) 0 else 1) + (if (copyright == null) 0 else 1)
+                if (fields.length() != expected) return null
+                RegularJpegRights(creditLine = credit, copyrightNotice = copyright)
+            } else null
             if (protectCatalogOriginal && photo.get(PROTECTED_CATALOG_PRECISION_FIELD) != true) return null
             if (sharpenedDisplayP3Png && !sharpenPngOutput) return null
             if (sharpenPngOutput && (isTiff || hdrWhitePoint != null || hdrPqOutput ||
@@ -503,7 +527,8 @@ internal data class PhotoExportRequest(
                 (if (mixer.isNeutral) 0 else 1) + (if (sharpenPngOutput) 1 else 0) +
                 (if (protectCatalogOriginal) 1 else 0) + (if (calibratedVignette) 1 else 0) +
                 (if (calibratedFringe) 1 else 0) + (if (calibratedDistortion) 1 else 0) +
-                (if (sizedPrecision) 1 else 0) + (if (layeredParent == null) 0 else 1)
+                (if (sizedPrecision) 1 else 0) + (if (layeredParent == null) 0 else 1) +
+                (if (nativeRights == null) 0 else 1)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -578,7 +603,8 @@ internal data class PhotoExportRequest(
                     else -> PrecisionTiff16.ColorSpace.SRGB
                 },
                 sizedPrecision = sizedPrecision,
-                layeredPrecisionParent = layeredParent
+                layeredPrecisionParent = layeredParent,
+                nativeRights = nativeRights
             )
         }
     }
@@ -701,13 +727,14 @@ internal class PhotoExportController(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
         nativeOwnerId: String, format: RegularPrecisionFormat, settings: ExportSettings,
         colorSpace: PrecisionTiff16.ColorSpace, protectCatalogOriginal: Boolean,
-        layeredPrecisionParent: NativeRevisionRef? = null
+        layeredPrecisionParent: NativeRevisionRef? = null,
+        nativeRights: RegularJpegRights? = null
     ) = requestExport(source, nativeOwnerId) {
         val tiff = settings.format == ImageExportFormat.TIFF
         PhotoExportRequest(it, settings, document, identity, format, colorSpace.takeIf { tiff },
             displayP3Png = !tiff && colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3,
             protectCatalogOriginal = protectCatalogOriginal, sizedPrecision = true,
-            layeredPrecisionParent = layeredPrecisionParent)
+            layeredPrecisionParent = layeredPrecisionParent, nativeRights = nativeRights)
     }
 
     fun requestDisplayP3Png(
@@ -1022,8 +1049,9 @@ internal class PhotoExportController(
                     request.sizedPrecision -> {
                         val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
                             else PrecisionTiff16.ColorSpace.SRGB
+                        val packet = request.nativeRights?.let(RegularCatalogXmp::writeJpegRights)
                         val size = source.writeSizedNativeDelivery(stream, request.settings, target,
-                            request.edits, context.cacheDir) { ensureActive() }
+                            request.edits, context.cacheDir, packet) { ensureActive() }
                         outputWidth = size.width
                         outputHeight = size.height
                     }
