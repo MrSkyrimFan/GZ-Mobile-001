@@ -1938,6 +1938,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
                             assertTrue(oldChoose())
                             assertNull(picker.pending)
                         }
+                        compose.waitForIdle()
+                        assertNull(picker.pending)
+                        await("Choose output folder…").assertIsEnabled()
                     }
                     if (tiffProfile == PrecisionTiff16.ColorSpace.SRGB) {
                         val retainedChoose = requireNotNull(await("Choose output folder…").assertIsEnabled()

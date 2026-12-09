@@ -570,8 +570,8 @@ internal fun RegularBatchCatalogPanel(
                     })
                 }
                 if (!validDimensions) Text("Adjust the custom output dimensions for this format in Output sizes.")
-                // Keep retained button actions bound to the output settings they displayed.
-                key(outputSettings) {
+                // Recreate the chooser action when its output settings or consent change.
+                key(outputSettings, displayedCredit, displayedCopyright, displayedCreditFormats, displayedCopyrightFormats) {
                     Button(
                         enabled = !busy && selectedShown > 0 && compatible && validDimensions,
                         onClick = chooseOutputFolder@{
