@@ -161,6 +161,7 @@ internal fun RegularSizedNativeExportDialog(
     fixedFormat: ImageExportFormat? = null,
     allowProfileChoice: Boolean = true,
     allowSharpening: Boolean = false,
+    limitToStandardDimensions: Boolean = false,
     onExport: (ExportSettings, PrecisionTiff16.ColorSpace, RegularJpegRights?, Boolean) -> Unit
 ) {
     var format by remember(fixedFormat) { mutableStateOf(fixedFormat ?: ImageExportFormat.PNG) }
@@ -222,7 +223,9 @@ internal fun RegularSizedNativeExportDialog(
                     }
                 }
                 DeliverySizeFields(format, size, choosingPreset, choosingOption, allowOriginal = false,
-                    custom = custom, customTag = "regular-native-size-custom") {
+                    custom = custom, customTag = "regular-native-size-custom",
+                    acceptsPreset = { !limitToStandardDimensions ||
+                        PrecisionPng16.supportsStandardDimensions(it.width, it.height) }) {
                     size = requireNotNull(it)
                 }
                 if (custom.value) {
@@ -297,6 +300,7 @@ private fun DeliverySizeFields(
     custom: MutableState<Boolean>? = null,
     customTag: String? = null,
     keepTransparency: Boolean = true,
+    acceptsPreset: (SocialPreset) -> Boolean = { true },
     onChange: (RegularBatchDeliverySize?) -> Unit
 ) {
     val label = batchDeliveryFormatName(format)
@@ -320,7 +324,7 @@ private fun DeliverySizeFields(
                 }, modifier = Modifier.testTag(customTag ?: "regular-batch-custom-size-$label"))
             }
             for (preset in SocialPreset.entries) {
-                if (!allowOriginal && preset == SocialPreset.ORIGINAL) continue
+                if ((!allowOriginal && preset == SocialPreset.ORIGINAL) || !acceptsPreset(preset)) continue
                 val description = if (preset == SocialPreset.ORIGINAL) preset.label
                     else "${preset.label} · ${preset.width} × ${preset.height}"
                 DropdownMenuItem(text = { Text(description) }, onClick = choosePreset@{

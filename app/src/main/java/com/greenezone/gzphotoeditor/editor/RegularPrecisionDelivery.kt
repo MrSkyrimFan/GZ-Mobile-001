@@ -79,6 +79,35 @@ internal fun RegularLinearRows.writeSizedNativeDelivery(
     return output
 }
 
+/** Resamples scene-linear RGB and coverage before the existing Rec.2020 PQ conversion. */
+internal fun RegularHdrLinearSource.writeSizedHdrPqPng(
+    destination: OutputStream,
+    settings: ExportSettings,
+    document: EditDocument,
+    scratchDirectory: File,
+    xmpPacket: ByteArray?,
+    checkActive: () -> Unit
+): ProPixelSize {
+    require(settings.format == ImageExportFormat.PNG)
+    val output = requireNotNull(settings.nativeDeliverySize())
+    require(PrecisionPng16.supportsStandardDimensions(output.width, output.height))
+    val colorSpace = PrecisionTiff16.ColorSpace.SRGB
+    val pq = RegularHdrPqOutput(document.grade.exposure)
+    withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, width, height ->
+        val bounds = ExportSizing.destinationBounds(width, height, output.width, output.height, settings.placement)
+        val rows = PrecisionDeliveryRows(source, width, height, output.width, bounds,
+            colorSpace, settings.background, 1.0, checkActive)
+        val samples = FloatArray(output.width * (if (rows.hasAlpha) 4 else 3))
+        PrecisionPng16.writeRec2020Pq(
+            output.width, output.height, destination, rows.hasAlpha, checkActive, xmpPacket
+        ) { y, encoded ->
+            rows.read(y, samples)
+            pq.encodeRow(samples, rows.hasAlpha, encoded, checkActive)
+        }
+    }
+    return output
+}
+
 internal fun RegularDevelopSource.writeDevelopedNativeWithXmp(
     destination: OutputStream, outputFormat: ImageExportFormat, colorSpace: PrecisionTiff16.ColorSpace,
     document: EditDocument, scratchDirectory: File, packet: ByteArray, checkActive: () -> Unit
