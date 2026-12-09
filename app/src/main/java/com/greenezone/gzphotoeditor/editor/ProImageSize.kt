@@ -131,15 +131,18 @@ internal object ProImageSize {
                         scaleAlpha(alpha, opacityByte(layer.opacity)) > 0
                     })
         } && photos.none { layer ->
-            (layer.advancedPrecision != null && (
-                !layer.hasPhotoPerspective ||
-                    (layer.mask?.kind == ProSelectionKind.LASSO &&
-                        !supportsFreehandEnlargementOwner(document, layer)) ||
+            (layer.advancedPrecision != null && if (layer.hasPhotoPerspective) {
+                (layer.mask?.kind == ProSelectionKind.LASSO &&
+                    !supportsFreehandEnlargementOwner(document, layer)) ||
                     !ProLayerPrecision.supportsPerspective(document, layer)
-                )) || layer.precisionPng16 != null ||
+            } else !supportsAffineEnlargement(layer)) || layer.precisionPng16 != null ||
                 layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL
         }
     }
+
+    private fun supportsAffineEnlargement(layer: ProLayer): Boolean =
+        layer.kind == ProLayerKind.IMAGE && !layer.hasPhotoPerspective && ProLayerPrecision.supports(layer) &&
+            layer.paintedMask == null && layer.compoundMask == null && (layer.mask?.feather ?: 0f) == 0f
 
     private fun supportsFreehandEnlargementOwner(document: ProDocument, layer: ProLayer): Boolean {
         val roots = document.layerTree?.roots ?: return true

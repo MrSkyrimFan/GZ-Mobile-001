@@ -117,6 +117,10 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProToolMath
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.ProBlend
+import com.greenezone.gzphotoeditor.editor.ProPrecisionPngRef
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.withLayerTree
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
 import kotlin.math.roundToInt
@@ -3710,6 +3714,723 @@ class AndroidProAdvancedTransformTest {
             assertArrayEquals(originalBytes, bytes(work.photo))
             greenUri?.let { assertArrayEquals(requireNotNull(greenBytes), bytes(it)) }
         }
+
+    @Test fun imageSizeEnlargesAnAffinePhotoWithIndependentSourceSamples() =
+        verifyAffineImageSize()
+
+    @Test fun imageSizeEnlargesAnAffinePhotoThroughFourIsolatedOwners() =
+        verifyAffineImageSize(owner = AffineImageSizeOwner.FOUR_LEVELS)
+
+    @Test fun imageSizeEnlargesAnAffineRectangleAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE)
+
+    @Test fun imageSizeEnlargesAConcealedAffineRectangleAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE, inverted = true, anchorAtPose = true)
+
+    @Test fun imageSizeEnlargesAnAffineEllipseAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE)
+
+    @Test fun imageSizeEnlargesAConcealedAffineEllipseAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE, inverted = true, anchorAtPose = true)
+
+    @Test fun imageSizeEnlargesAnAffineFreehandAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO)
+
+    @Test fun imageSizeEnlargesAConcealedAffineFreehandAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO, inverted = true, anchorAtPose = true)
+
+    @Test fun imageSizeEnlargesAParentMaskedAffineRectangleAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE, anchorAtPose = true,
+            owner = AffineImageSizeOwner.DIRECT_MASKED)
+
+    @Test fun imageSizeEnlargesAConcealedNestedAffineRectangleAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.RECTANGLE, inverted = true,
+            owner = AffineImageSizeOwner.NESTED_MASKED)
+
+    @Test fun imageSizeEnlargesAParentMaskedAffineEllipseAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE, anchorAtPose = true,
+            owner = AffineImageSizeOwner.DIRECT_MASKED)
+
+    @Test fun imageSizeEnlargesAConcealedNestedAffineEllipseAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.ELLIPSE, inverted = true,
+            owner = AffineImageSizeOwner.NESTED_MASKED)
+
+    @Test fun imageSizeEnlargesAParentMaskedAffineFreehandAuthoredAtThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO, anchorAtPose = true,
+            owner = AffineImageSizeOwner.DIRECT_MASKED)
+
+    @Test fun imageSizeEnlargesAConcealedNestedAffineFreehandAuthoredBeforeThePose() =
+        verifyAffineImageSize(kind = ProSelectionKind.LASSO, inverted = true,
+            owner = AffineImageSizeOwner.NESTED_MASKED)
+
+    private enum class AffineImageSizeOwner { ROOT, DIRECT_MASKED, NESTED_MASKED, FOUR_LEVELS }
+
+    private fun verifyAffineImageSize(
+        kind: ProSelectionKind? = null, inverted: Boolean = false, anchorAtPose: Boolean = false,
+        owner: AffineImageSizeOwner = AffineImageSizeOwner.ROOT
+    ) = withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
+        fun id(index: Int) = "a44f1000-0000-4000-8000-" + index.toString().padStart(12, '0')
+        val hasGroup = owner != AffineImageSizeOwner.ROOT
+        val nested = owner == AffineImageSizeOwner.NESTED_MASKED
+        val maskedOwner = owner == AffineImageSizeOwner.DIRECT_MASKED || nested
+        val depth = when (owner) {
+            AffineImageSizeOwner.ROOT -> 0
+            AffineImageSizeOwner.DIRECT_MASKED -> 1
+            AffineImageSizeOwner.NESTED_MASKED -> 2
+            AffineImageSizeOwner.FOUR_LEVELS -> 4
+        }
+        val artboard = ProPixelSize(64, 64)
+        val targetSize = ProPixelSize(128, 128)
+        val sourceSize = ProPixelSize(256, 256)
+        val exportBudget = 1_000_000L
+        val originalBytes = bytes(work.photo)
+        val original = ProMaskSource.open(work.context, work.photo, sourceSize.edge, sourceSize.pixelCount)
+        original.bitmap.recycle()
+        val imported = ProImageGeometry.recordImport(ProLayer(work.photo.toString(), name = "Affine photo",
+            x = .5f, y = .5f, scale = .5f, originalIdentity = original.source).withNewLayerId(), sourceSize)
+        val pose = ProPrecisionTransform(scaleX = 1.5, scaleY = .75, skewX = .25, skewY = -.125)
+        val freehand = listOf(BrushPoint(.3125f, .3125f), BrushPoint(.6875f, .3125f),
+            BrushPoint(.6875f, .6875f), BrushPoint(.5f, .5625f), BrushPoint(.3125f, .6875f))
+        val authoredPhoto = if (anchorAtPose) imported.copy(advancedPrecision = pose) else imported
+        val mask = kind?.let {
+            ProToolMath.applySelection(ProSelection(it, width = .375f, height = .375f, inverted = inverted,
+                points = if (it == ProSelectionKind.LASSO) freehand else emptyList()), authoredPhoto, artboard.aspect)
+        }
+        val photo = imported.copy(mask = mask, advancedPrecision = pose)
+        val leaf = ProLayerNode.Layer(requireNotNull(photo.layerId))
+        val greenSize = ProPixelSize(16, 48)
+        val greenUri = if (hasGroup) media("affine-green") { output ->
+            val image = Bitmap.createBitmap(greenSize.width, greenSize.height, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(Color.GREEN)
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally { image.recycle() }
+        }.also { owned += it } else null
+        val greenBytes = greenUri?.let(::bytes)
+        val green = greenUri?.let { uri ->
+            val source = ProMaskSource.open(work.context, uri, greenSize.edge, greenSize.pixelCount)
+            source.bitmap.recycle()
+            ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Independent green",
+                x = .5f, y = .6875f, scale = .375f, originalIdentity = source.source).withNewLayerId(), greenSize)
+        }
+        // Default-placement parent apertures at 128²: inner x=48..96,y=0..100;
+        // outer y=48..108. They are authored independently from the photo's contour.
+        val innerMask = if (maskedOwner) ProGroupMask(id(10), if (nested) id(2) else id(1), artboard,
+            ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(.375, 0.0, .75, .78125))))) else null
+        val outerMask = if (nested) ProGroupMask(id(11), id(1), artboard,
+            ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(0.0, .375, 1.0, .84375))))) else null
+        val innerGroup = if (nested) ProLayerNode.Group(id(2), "Inner affine", listOf(leaf),
+            opacity = .875f, mask = innerMask) else null
+        val group = if (!hasGroup) null else {
+            val greenLeaf = ProLayerNode.Layer(requireNotNull(green?.layerId))
+            when (owner) {
+                AffineImageSizeOwner.DIRECT_MASKED -> ProLayerNode.Group(id(1), "Affine group",
+                    listOf(leaf, greenLeaf), opacity = .75f, mask = innerMask)
+                AffineImageSizeOwner.NESTED_MASKED -> ProLayerNode.Group(id(1), "Affine group",
+                    listOf(requireNotNull(innerGroup), greenLeaf), opacity = .875f, mask = outerMask)
+                AffineImageSizeOwner.FOUR_LEVELS -> {
+                    var child: ProLayerNode = leaf
+                    for (level in 4 downTo 2) child = ProLayerNode.Group(id(level), "Affine depth " + level,
+                        listOf(child), opacity = 1f)
+                    ProLayerNode.Group(id(1), "Affine group", listOf(child, greenLeaf), opacity = .875f)
+                }
+                AffineImageSizeOwner.ROOT -> error("Root has no Group")
+            }
+        }
+        val tree = ProLayerTree(listOf(group ?: leaf))
+        val base = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = artboard)
+        val initial = base.copy(layers = listOfNotNull(photo, green), layerTree = tree,
+            sourceCanvasSetup = ProCanvasSetup.from(base))
+        val expected = initial.copy(canvasSize = targetSize)
+        val root = initial.copy(layers = listOf(photo), layerTree = ProLayerTree(listOf(leaf)))
+        assertEquals(EditDocument(), photo.edits)
+        mask?.let {
+            assertEquals(if (anchorAtPose) pose else null, requireNotNull(it.anchor).precision)
+            assertEquals(.5f, it.anchor!!.scale, 0f)
+            assertEquals(0f, it.feather, 0f)
+        }
+
+        // Literal oracle, independent of Pro projection/path and current model data:
+        // x=96u+12v+10, y=-12u+48v+46. The inverse determinant is 4752.
+        fun sourceAt(x: Int, y: Int, affine: Boolean = true): Pair<Double, Double> {
+            val px = x + .5
+            val py = y + .5
+            return if (affine) ((48 * (px - 10) - 12 * (py - 46)) / 4752) to
+                ((12 * (px - 10) + 96 * (py - 46)) / 4752)
+            else ((px - 32) / 64) to ((py - 32) / 64)
+        }
+        fun insideContour(contour: ProSelectionKind, x: Double, y: Double): Boolean = when (contour) {
+            ProSelectionKind.RECTANGLE -> x > 40 && x < 88 && y > 40 && y < 88
+            ProSelectionKind.ELLIPSE -> (x - 64) * (x - 64) + (y - 64) * (y - 64) < 24 * 24
+            ProSelectionKind.LASSO -> {
+                val points = listOf(40.0 to 40.0, 88.0 to 40.0, 88.0 to 88.0,
+                    64.0 to 72.0, 40.0 to 88.0)
+                var inside = false
+                var previous = points.last()
+                for (next in points) {
+                    if ((next.second > y) != (previous.second > y) &&
+                        x < (previous.first - next.first) * (y - next.second) /
+                            (previous.second - next.second) + next.first) inside = !inside
+                    previous = next
+                }
+                inside
+            }
+        }
+        fun childVisible(x: Int, y: Int, affine: Boolean = true): Boolean {
+            val (u, v) = sourceAt(x, y, affine)
+            if (u <= 0 || u >= 1 || v <= 0 || v >= 1) return false
+            if (kind == null) return true
+            val authoredX = if (anchorAtPose) 96 * u + 12 * v + 10 else 32 + 64 * u
+            val authoredY = if (anchorAtPose) -12 * u + 48 * v + 46 else 32 + 64 * v
+            return insideContour(kind, authoredX, authoredY) != inverted
+        }
+        fun innerAdmits(x: Int, y: Int) = x + .5 > 48 && x + .5 < 96 && y + .5 > 0 && y + .5 < 100
+        fun outerAdmits(y: Int) = y + .5 > 48 && y + .5 < 108
+        fun throughOwners(alpha: Int): Int {
+            var result = alpha
+            // The depth-four case keeps three inner Groups opaque; only the outer is .875.
+            repeat(if (owner == AffineImageSizeOwner.FOUR_LEVELS) 1 else depth) {
+                val opacity = if (owner == AffineImageSizeOwner.DIRECT_MASKED) 191 else 223
+                result = (result * opacity + 127) / 255
+            }
+            return result
+        }
+        fun expectedPixel(x: Int, y: Int, affine: Boolean = true): Int {
+            // Green occupies x=56..72,y=64..112 and is an outer sibling for nested owners.
+            val greenVisible = hasGroup && x + .5 > 56 && x + .5 < 72 && y + .5 > 64 && y + .5 < 112 &&
+                (owner != AffineImageSizeOwner.DIRECT_MASKED || innerAdmits(x, y)) &&
+                (!nested || outerAdmits(y))
+            if (greenVisible) return Color.argb(if (owner == AffineImageSizeOwner.DIRECT_MASKED) 191 else 223,
+                0, 255, 0)
+            if (!childVisible(x, y, affine) || maskedOwner && !innerAdmits(x, y) || nested && !outerAdmits(y)) {
+                return Color.TRANSPARENT
+            }
+            val red = sourceAt(x, y, affine).first < .5
+            return Color.argb(throughOwners(255), if (red) 255 else 0, 0, if (red) 0 else 255)
+        }
+        fun render(document: ProDocument, sample: (ProLayer, Bitmap) -> Unit = { _, _ -> }): Bitmap {
+            val size = requireNotNull(document.canvasSize)
+            return ProRaster.renderWithLoader(document, size.width, size.height, preview = false) { layer, edge, pixels ->
+                val sourceLayer = initial.layers.single { it.layerId == layer.layerId }
+                assertEquals(sourceLayer.uri, layer.uri)
+                assertEquals(sourceLayer.originalIdentity, layer.originalIdentity)
+                val opened = ProMaskSource.open(work.context, Uri.parse(layer.uri), edge, pixels, layer.originalIdentity)
+                assertEquals(sourceLayer.originalIdentity, opened.source)
+                opened.bitmap.also { sample(layer, it) }
+            }
+        }
+        fun decodedPixels(document: ProDocument): IntArray {
+            val size = requireNotNull(document.canvasSize)
+            val rendered = render(document)
+            val encoded = ByteArrayOutputStream()
+            try { assertTrue(rendered.compress(Bitmap.CompressFormat.PNG, 100, encoded)) }
+            finally { rendered.recycle() }
+            val data = encoded.toByteArray()
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size))
+            try {
+                assertEquals(size.width, decoded.width)
+                assertEquals(size.height, decoded.height)
+                return IntArray(size.pixelCount.toInt()).also {
+                    decoded.getPixels(it, 0, size.width, 0, 0, size.width, size.height)
+                }
+            } finally { decoded.recycle() }
+        }
+        fun decodedSamples(document: ProDocument): Map<String, ProPixelSize> {
+            val samples = mutableMapOf<String, ProPixelSize>()
+            render(document) { layer, bitmap ->
+                assertNull(samples.put(requireNotNull(layer.layerId), ProPixelSize(bitmap.width, bitmap.height)))
+            }.recycle()
+            return samples
+        }
+        fun assertEnlargement(document: ProDocument) {
+            assertTrue(ProMath.valid(document))
+            assertTrue(ProMath.valid(document.copy(canvasSize = targetSize)))
+            assertTrue(ProLayerPrecision.supports(document.layers.first()))
+            val changed = ProImageSize.resize(document, targetSize, exportBudget)
+            assertTrue(changed.toString(), changed is ProCanvasExtentChange.Changed)
+            assertEquals(document.copy(canvasSize = targetSize), (changed as ProCanvasExtentChange.Changed).document)
+        }
+        fun assertNative(document: ProDocument) {
+            fun roundTrip(candidate: ProDocument, version: Int, older: Int) {
+                assertTrue(ProMath.valid(candidate))
+                val encoded = ProStore.encode(candidate)
+                assertEquals(version, JSONObject(encoded).getInt("version"))
+                val decoded = requireNotNull(ProStore.decode(encoded))
+                assertEquals(candidate, decoded)
+                assertEquals(encoded, ProStore.encode(decoded))
+                assertNull(ProStore.decode(JSONObject(encoded).put("version", older).toString()))
+            }
+            roundTrip(document, 49, 48)
+            // Original custody selects v49. The same affine/anchor model without those
+            // optional identities still belongs to v20, including default Group masks.
+            roundTrip(document.copy(layers = document.layers.map { it.copy(originalIdentity = null) }), 20, 19)
+        }
+        assertEnlargement(initial)
+        assertEnlargement(root.copy(layerTree = null))
+        assertTrue(ProImageSize.canResize(initial, exportBudget))
+        assertTrue(ProCanvasExtent.supportsLayers(initial))
+        assertTrue(ProCanvasExtent.supportsPhotos(initial))
+        assertNative(initial)
+
+        val compositionRefusal = ProCanvasExtentChange.Declined(
+            "Image size needs an eligible native photo composition. Group masks need an isolated group " +
+                "with no separate canvas extent. Pass-through groups need full opacity.")
+        val enlargementRefusal = ProCanvasExtentChange.Declined(
+            "Enlarging needs a visible native photo layer and supported Normal photo rendering.")
+        fun assertRefused(document: ProDocument, reason: ProCanvasExtentChange.Declined,
+            targetValid: Boolean = true) {
+            assertTrue(ProMath.valid(document))
+            assertEquals(targetValid, ProMath.valid(document.copy(canvasSize = targetSize)))
+            assertEquals(reason, ProImageSize.resize(document, targetSize, exportBudget))
+        }
+        if (kind != null) {
+            // Existing reduction excludes an advanced analytic mask. This is an enlargement-only admission.
+            assertEquals(compositionRefusal, ProImageSize.downsample(expected, artboard, exportBudget))
+            assertEquals(compositionRefusal, ProImageSize.resize(expected, artboard, exportBudget))
+        } else {
+            val reduced = ProImageSize.downsample(expected, artboard, exportBudget)
+            assertTrue(reduced is ProCanvasExtentChange.Changed)
+            assertEquals(initial, (reduced as ProCanvasExtentChange.Changed).document)
+        }
+        if (owner == AffineImageSizeOwner.ROOT && kind == null) {
+            // Exercise the shared refusal contract once. Every negative below starts from
+            // a valid model; malformed anchors and excess depth are identified separately.
+            val rectangle = ProToolMath.applySelection(ProSelection(ProSelectionKind.RECTANGLE,
+                width = .375f, height = .375f), imported, artboard.aspect)
+            for (shape in ProSelectionKind.entries) {
+                val hardMask = rectangle.copy(kind = shape,
+                    points = if (shape == ProSelectionKind.LASSO) freehand else emptyList())
+                assertEnlargement(root.copy(layers = listOf(photo.copy(mask = hardMask))))
+                val soft = root.copy(layers = listOf(photo.copy(mask = hardMask.copy(feather = .05f))))
+                assertFalse(ProCanvasExtent.supportsLayers(soft, allowProjectedFeatherEnlargement = true))
+                assertRefused(soft, compositionRefusal)
+            }
+            // This valid affine contour encloses more than the photo. Requiring the
+            // perspective-only enclosure predicate would incorrectly refuse enlargement.
+            val outsideMask = ProToolMath.applySelection(ProSelection(ProSelectionKind.RECTANGLE,
+                width = .9f, height = .9f), imported, artboard.aspect)
+            val outside = root.copy(layers = listOf(photo.copy(mask = outsideMask)))
+            assertFalse(ProLayerPrecision.supportsPerspective(outside, outside.layers.single()))
+            assertEnlargement(outside)
+            val outsidePixels = decodedPixels(outside.copy(canvasSize = targetSize))
+            assertEquals(RED, outsidePixels[52 * 128 + 30])
+            assertEquals(BLUE, outsidePixels[64 * 128 + 88])
+            assertEquals(Color.TRANSPARENT, outsidePixels[64 * 128 + 8])
+
+            val guardGroup = ProLayerNode.Group(id(20), "Guard affine", listOf(leaf))
+            val passThrough = guardGroup.copy(compositing = ProGroupCompositing.PASS_THROUGH)
+            val passDocument = root.copy(layerTree = ProLayerTree(listOf(passThrough)))
+            assertEnlargement(passDocument)
+            val passPixels = decodedPixels(passDocument.copy(canvasSize = targetSize))
+            for ((x, y) in listOf(40 to 64, 88 to 64, 30 to 52, 73 to 75, 8 to 64)) {
+                assertEquals(expectedPixel(x, y), passPixels[y * 128 + x])
+            }
+            val guardMask = ProGroupMask(id(21), guardGroup.id, artboard,
+                ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(.375, 0.0, .75, .78125)))))
+            for (unsupported in listOf(passThrough.copy(opacity = .5f),
+                passThrough.copy(mask = guardMask), guardGroup.copy(visible = false), guardGroup.copy(opacity = 0f))) {
+                assertRefused(root.copy(layerTree = ProLayerTree(listOf(unsupported))), compositionRefusal)
+            }
+            val fixed = guardMask.copy(placement = ProGroupMaskPlacement(
+                canvasExtent = ProGroupMaskCanvasExtent(ProPixelSize(32, 32), artboard)))
+            val fixedDocument = root.copy(layerTree = ProLayerTree(listOf(guardGroup.copy(mask = fixed))))
+            assertTrue(ProCanvasExtent.supportsLayers(fixedDocument))
+            // The target model would be invalid because the mask still records canvas=64².
+            // Demand the earlier composition refusal, not merely any later Declined result.
+            assertRefused(fixedDocument, compositionRefusal, targetValid = false)
+
+            val effect = ProEffectInstance(id(22), ProPixelEffect.INVERT)
+            val groupEffects = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, guardGroup.id), listOf(effect))
+            assertRefused(root.copy(layerTree = ProLayerTree(listOf(guardGroup.copy(effectStack = groupEffects)))),
+                compositionRefusal)
+            val photoEffects = ProEffectStack(ProEffectOwner(ProEffectScope.LAYER_CONTENT, leaf.id), listOf(effect))
+            assertRefused(root.copy(layers = listOf(photo.copy(effectStack = photoEffects))), compositionRefusal)
+            assertRefused(root.copy(layers = listOf(photo.copy(blend = ProBlend.MULTIPLY))), enlargementRefusal)
+            assertRefused(root.copy(layers = listOf(photo.copy(visible = false))), enlargementRefusal)
+            assertRefused(root.copy(layers = listOf(photo.copy(opacity = 0f))), enlargementRefusal)
+            assertRefused(root.copy(layers = listOf(photo.copy(edits =
+                EditDocument(cropFrame = CropFrame(.125f, .125f, .875f, .875f))))), compositionRefusal)
+            assertRefused(root.copy(layers = listOf(photo.copy(aspect = .75f))), compositionRefusal)
+
+            val paint = ProPaintedMask(id(23), leaf.id, requireNotNull(photo.nativePlacementId), original.source,
+                ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.25f, .5f)), .04f, 0))))
+            assertRefused(root.copy(layers = listOf(photo.copy(paintedMask = paint))), compositionRefusal)
+            val other = ProImageGeometry.recordImport(imported.copy(name = "Other affine guard").withNewLayerId(), sourceSize)
+            val otherLeaf = ProLayerNode.Layer(requireNotNull(other.layerId))
+            val mixed = root.copy(layers = listOf(photo, other),
+                layerTree = ProLayerTree(listOf(leaf, otherLeaf)))
+            assertRefused(mixed.copy(layerTree =
+                ProLayerTree(listOf(leaf, otherLeaf.copy(clippingBase = leaf.id)))), compositionRefusal)
+            val compound = requireNotNull(ProCompoundMask.attach(ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(.25, .25, .75, .75)))), other, artboard.width, artboard.height))
+            assertRefused(mixed.copy(layers = listOf(photo, other.copy(compoundMask = compound))), compositionRefusal)
+
+            // Use a real 16-bit source, not an 8-bit PNG relabeled with a precision reference.
+            val precisionUri = media("affine-p16") { output ->
+                PrecisionPng16.writeLinearSrgb(16, 16, output) { _, row -> row.fill(.25f) }
+            }.also { owned += it }
+            val precisionBytes = bytes(precisionUri)
+            val precisionFrame = PrecisionPng16.read(precisionBytes.inputStream())
+            assertEquals(16, precisionFrame.info.width)
+            assertEquals(16, precisionFrame.info.height)
+            val precisionSource = ProMaskSource.open(work.context, precisionUri, 16, 256)
+            precisionSource.bitmap.recycle()
+            val precisionPhoto = ProImageGeometry.recordImport(ProLayer(precisionUri.toString(),
+                name = "Precision guard", originalIdentity = precisionSource.source,
+                precisionPng16 = ProPrecisionPngRef(precisionSource.source, RegularWorkingProfile.SRGB))
+                .withNewLayerId(), ProPixelSize(16, 16)).copy(advancedPrecision = pose)
+            assertRefused(root.copy(layers = listOf(precisionPhoto),
+                layerTree = ProLayerTree(listOf(ProLayerNode.Layer(requireNotNull(precisionPhoto.layerId))))),
+                enlargementRefusal)
+            assertArrayEquals(precisionBytes, bytes(precisionUri))
+
+            val invalidAnchor = rectangle.copy(anchor = requireNotNull(rectangle.anchor).copy(
+                precision = pose.copy(perspectiveX = .125)))
+            val malformed = listOf(root.copy(layers = listOf(photo.copy(mask = invalidAnchor))),
+                root.copy(layers = listOf(photo.copy(mask = rectangle, paintedMask = paint))))
+            for (invalid in malformed) {
+                assertFalse(ProMath.valid(invalid))
+                assertEquals(compositionRefusal, ProImageSize.resize(invalid, targetSize, exportBudget))
+            }
+
+            // Hard affine photos add no feather tile or isolated photo surface. With
+            // full-sized Group surfaces, depth d costs exactly 4*d*N². Allocate neither limit.
+            for ((levels, fitsEdge) in listOf(1 to 2896, 2 to 2048, 3 to 1672, 4 to 1448)) {
+                var node: ProLayerNode = leaf
+                for (level in levels downTo 1) node = ProLayerNode.Group(id(30 + level),
+                    "Budget depth " + level, listOf(node))
+                val document = root.copy(layerTree = ProLayerTree(listOf(node)))
+                val fits = ProPixelSize(fitsEdge, fitsEdge)
+                val exceeds = ProPixelSize(fitsEdge + 1, fitsEdge + 1)
+                val cap = 32L * 1024 * 1024
+                assertTrue(4L * levels * fits.pixelCount <= cap)
+                assertTrue(4L * levels * exceeds.pixelCount > cap)
+                assertTrue(ProMath.valid(document.copy(canvasSize = fits)))
+                assertTrue(ProMath.valid(document.copy(canvasSize = exceeds)))
+                assertTrue(ProRaster.supportsGroupComposition(document, fits))
+                assertFalse(ProRaster.supportsGroupComposition(document, exceeds))
+                assertEquals(ProCanvasExtentChange.Changed(document.copy(canvasSize = fits)),
+                    ProImageSize.resize(document, fits, 24_000_000L))
+                assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
+                    ProImageSize.resize(document, exceeds, 24_000_000L))
+            }
+            var tooDeep: ProLayerNode = leaf
+            for (level in 5 downTo 1) tooDeep = ProLayerNode.Group(id(40 + level), "Invalid depth", listOf(tooDeep))
+            assertTrue(runCatching { ProLayerTree(listOf(tooDeep)) }.isFailure)
+            for ((size, budget) in listOf(targetSize to (targetSize.pixelCount - 1),
+                targetSize to 0L, ProPixelSize(4097, 4097) to 24_000_000L)) {
+                assertEquals(ProCanvasExtentChange.Declined(
+                    "These dimensions exceed the full-size export limit on this device."),
+                    ProImageSize.resize(root, size, budget))
+            }
+        }
+
+        val neutral = requireNotNull(ProImageGeometry.reset(initial))
+        assertTrue(neutral.layers.all { it.mask == null && it.advancedPrecision == null })
+        val seedName = work.name + " seed"
+        assertTrue(work.name.length <= 28 && seedName.length <= 28)
+        assertTrue(ProStore.save(work.context, seedName, initial, neutral))
+        val seed = requireNotNull(ProStore.loadNamed(work.context, seedName))
+        option("Open project…")
+        tapText(seedName, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == initial && work.session.value.saveTarget.savedRef == seed.project
+        }
+        waitForEditableCanvas()
+
+        // A real Hide/Show pair creates a nonempty history prefix and restores exact content.
+        val setup = snapshot(work)
+        for (visible in listOf(false, true)) {
+            rule.openProTool("Layers")
+            tag(if (group == null) "pro-layer-0" else "pro-group-" + group.id)
+            val prior = snapshot(work)
+            tag(if (group == null) "pro-layer-visibility-0" else "pro-group-visibility")
+            val edited = if (group == null) initial.copy(layers = listOf(photo.copy(visible = visible)))
+                else initial.copy(layerTree = ProLayerTree(listOf(group.copy(visible = visible))))
+            rule.waitUntil(15_000) {
+                val history = work.session.value.history
+                work.document.value == edited &&
+                    history.undo.size == prior.session.history.undo.size + 1 &&
+                    history.undo.lastOrNull()?.document == prior.document &&
+                    history.undo.dropLast(1) == prior.session.history.undo && history.redo.isEmpty()
+            }
+        }
+        val prepared = snapshot(work)
+        assertEquals(initial, prepared.document)
+        assertEquals(setup.session.history.undo.size + 2, prepared.session.history.undo.size)
+        assertEquals(setup.session.history.undo, prepared.session.history.undo.dropLast(2))
+        assertEquals(setup.session.contentRevision + 2, prepared.session.contentRevision)
+        assertEquals(setup.session.sourceRevision, prepared.session.sourceRevision)
+        assertEquals(setup.session.saveTarget, prepared.session.saveTarget)
+
+        // max(1,1.5*(1+.125),.75*(1+.25)) = 1.6875. With the 1.3 sampling
+        // multiplier the edges are 70.2 (clamped to 96) and 140.4 (rounded to 140).
+        val initialSamples = mutableMapOf(requireNotNull(photo.layerId) to ProPixelSize(96, 96))
+        green?.let { initialSamples[requireNotNull(it.layerId)] = greenSize }
+        assertEquals(initialSamples, decodedSamples(initial))
+        val initialPixels = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
+        rule.openProTool("Canvas")
+        rule.onNodeWithTag("pro-layered-canvas-size").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.onNodeWithTag("pro-image-size").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        val before = snapshot(work)
+        assertTrue(before.session.history.undo.isNotEmpty())
+        fun assertDraftKeptWork() {
+            val current = snapshot(work)
+            assertEquals(before.document, current.document)
+            assertEquals(before.session.history, current.session.history)
+            assertEquals(before.session.contentRevision, current.session.contentRevision)
+            assertEquals(before.session.sourceRevision, current.session.sourceRevision)
+            assertEquals(before.session.saveTarget, current.session.saveTarget)
+        }
+        tag("pro-image-size")
+        val width = rule.onNodeWithTag("pro-image-size-width")
+        val height = rule.onNodeWithTag("pro-image-size-height")
+        width.performTextReplacement("128")
+        height.performTextReplacement("96")
+        tapText("Apply image size")
+        waitText("Keep the current width-to-height ratio.")
+        assertDraftKeptWork()
+        tapText("Cancel")
+        assertDraftKeptWork()
+        tag("pro-image-size")
+        width.performTextReplacement("128")
+        height.performTextReplacement("128")
+        tapText("Cancel")
+        assertDraftKeptWork()
+        tag("pro-image-size")
+        width.performTextReplacement("128")
+        height.performTextReplacement("128")
+        tapText("Apply image size")
+        rule.waitUntil(15_000) {
+            val history = work.session.value.history
+            work.document.value == expected &&
+                history.undo.size == before.session.history.undo.size + 1 &&
+                history.undo.lastOrNull()?.document == initial &&
+                history.undo.dropLast(1) == before.session.history.undo && history.redo.isEmpty()
+        }
+        val resized = snapshot(work)
+        assertEquals(expected, resized.document)
+        assertSame(before.document.layers, resized.document.layers)
+        assertSame(before.document.layerTree, resized.document.layerTree)
+        assertEquals(before.session.contentRevision + 1, resized.session.contentRevision)
+        assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
+        assertEquals(before.session.saveTarget, resized.session.saveTarget)
+        assertEquals(initial.sourceCanvasSetup, resized.document.sourceCanvasSetup)
+        assertEquals(initial.layers, resized.document.layers)
+        assertEquals(tree, resized.document.layerTree)
+        assertEquals(tree.paintOrder, resized.document.layerTree!!.paintOrder)
+        for (prior in before.document.layers) {
+            val current = resized.document.layers.single { it.layerId == prior.layerId }
+            assertSame(prior, current)
+            assertEquals(prior.layerId, current.layerId)
+            assertEquals(prior.uri, current.uri)
+            assertEquals(prior.sourceSize, current.sourceSize)
+            assertEquals(prior.sourcePlacement, current.sourcePlacement)
+            assertEquals(prior.originalIdentity, current.originalIdentity)
+            assertSame(prior.mask, current.mask)
+            assertSame(prior.mask?.anchor, current.mask?.anchor)
+        }
+        val resizedPhoto = resized.document.layers.single { it.layerId == photo.layerId }
+        assertEquals(pose, resizedPhoto.advancedPrecision)
+        assertEquals(mask, resizedPhoto.mask)
+        assertEquals(0f, resizedPhoto.mask?.feather ?: 0f, 0f)
+        assertEquals(listOfNotNull(outerMask, innerMask), resized.document.layerTree!!.groupMasks)
+        for (prior in before.document.layerTree!!.groupMasks) {
+            val current = resized.document.layerTree!!.groupMasks.single { it.id == prior.id }
+            assertSame(prior, current)
+            assertSame(prior.placement, current.placement)
+            assertEquals(prior.groupId, current.groupId)
+            assertEquals(artboard, current.artboard)
+            assertTrue(current.placement.isDefault)
+            assertNull(current.placement.canvasExtent)
+        }
+        innerGroup?.let {
+            assertEquals(it, resized.document.layerTree!!.node(it.id))
+            assertEquals(listOf(leaf), it.children)
+            assertEquals(listOf(it.id, requireNotNull(green?.layerId)), requireNotNull(group).children.map { child -> child.id })
+        }
+        val targetSamples = initialSamples + (requireNotNull(photo.layerId) to ProPixelSize(140, 140))
+        assertEquals(targetSamples, decodedSamples(resized.document))
+        assertNative(resized.document)
+
+        val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
+        val witnesses = listOf(40 to 64, 88 to 64, 30 to 52, 73 to 75, 8 to 64,
+            43 to 49, 85 to 44, 93 to 49, 72 to 82, 80 to 60, 52 to 60, 64 to 68, 64 to 84,
+            64 to 99, 64 to 105, 64 to 110, 42 to 64, 42 to 87, 70 to 42, 0 to 0)
+        for ((x, y) in witnesses) assertEquals("Independent affine pixel " + x + "," + y,
+            expectedPixel(x, y), pixels[y * 128 + x])
+        if (kind != null) {
+            val point = if (kind == ProSelectionKind.LASSO) {
+                if (anchorAtPose) 72 to 82 else 73 to 75
+            } else 43 to 49
+            val (u, v) = sourceAt(point.first, point.second)
+            assertTrue(u > 0 && u < 1 && v > 0 && v < 1)
+            val authoredX = if (anchorAtPose) point.first + .5 else 32 + 64 * u
+            val authoredY = if (anchorAtPose) point.second + .5 else 32 + 64 * v
+            assertTrue(insideContour(ProSelectionKind.RECTANGLE, authoredX, authoredY))
+            if (kind != ProSelectionKind.RECTANGLE) {
+                assertFalse(insideContour(kind, authoredX, authoredY))
+                // A Group can exclude (43,49), so also use an independently covered
+                // right corner to distinguish its at-pose Ellipse from Rectangle.
+                val shapePoint = when {
+                    owner == AffineImageSizeOwner.DIRECT_MASKED && kind == ProSelectionKind.ELLIPSE -> 85 to 44
+                    nested && kind == ProSelectionKind.ELLIPSE -> 93 to 49
+                    else -> point
+                }
+                val (su, sv) = sourceAt(shapePoint.first, shapePoint.second)
+                val sx = if (anchorAtPose) shapePoint.first + .5 else 32 + 64 * su
+                val sy = if (anchorAtPose) shapePoint.second + .5 else 32 + 64 * sv
+                assertTrue(su > 0 && su < 1 && sv > 0 && sv < 1)
+                assertTrue(insideContour(ProSelectionKind.RECTANGLE, sx, sy))
+                assertFalse(insideContour(kind, sx, sy))
+                if (maskedOwner) assertTrue(innerAdmits(shapePoint.first, shapePoint.second))
+                if (nested) assertTrue(outerAdmits(shapePoint.second))
+                assertEquals(expectedPixel(shapePoint.first, shapePoint.second),
+                    pixels[shapePoint.second * 128 + shapePoint.first])
+                assertEquals(if (inverted) throughOwners(255) else 0,
+                    Color.alpha(pixels[shapePoint.second * 128 + shapePoint.first]))
+            }
+        }
+        if (group != null) {
+            val overlap = 64 to if (inverted) 84 else 68
+            assertTrue(childVisible(overlap.first, overlap.second))
+            val greenAlpha = if (owner == AffineImageSizeOwner.DIRECT_MASKED) 191 else 223
+            assertEquals(Color.argb(greenAlpha, 0, 255, 0), pixels[overlap.second * 128 + overlap.first])
+            val wrongPerChild = greenAlpha + (throughOwners(255) * (255 - greenAlpha) + 127) / 255
+            assertTrue(wrongPerChild > greenAlpha)
+            assertEquals(if (owner == AffineImageSizeOwner.DIRECT_MASKED) 239 else if (nested) 247 else 251,
+                wrongPerChild)
+            // The sibling at y=105 is outside the affine photo. The inner mask must
+            // not clip that outer sibling; the direct parent's aperture still clips it.
+            val beyondPhoto = sourceAt(64, 105)
+            assertTrue(beyondPhoto.second > 1)
+            assertEquals(if (owner == AffineImageSizeOwner.DIRECT_MASKED) Color.TRANSPARENT
+                else Color.argb(223, 0, 255, 0), pixels[105 * 128 + 64])
+            if (maskedOwner) {
+                val excluded = if (nested) listOf(42 to 87, 70 to 42) else listOf(42 to 64)
+                if (nested) {
+                    assertFalse(innerAdmits(42, 87))
+                    assertTrue(outerAdmits(87))
+                    assertTrue(innerAdmits(70, 42))
+                    assertFalse(outerAdmits(42))
+                } else assertFalse(innerAdmits(42, 64))
+                for ((x, y) in excluded) {
+                    assertTrue("Parent cut requires an independently visible child", childVisible(x, y))
+                    assertTrue(x + .5 < 56 || x + .5 > 72 || y + .5 < 64)
+                    assertEquals(Color.TRANSPARENT, pixels[y * 128 + x])
+                }
+                assertEquals(if (nested) Color.argb(223, 0, 255, 0) else Color.argb(191, 0, 255, 0),
+                    pixels[99 * 128 + 64])
+                assertEquals(Color.TRANSPARENT, pixels[110 * 128 + 64])
+            }
+        }
+
+        history("Undo")
+        rule.waitUntil(15_000) {
+            work.document.value == initial && work.session.value.history.undo == before.session.history.undo &&
+                work.session.value.history.redo.singleOrNull()?.document == expected &&
+                work.session.value.contentRevision == resized.session.contentRevision + 1
+        }
+        assertEquals(before.session.sourceRevision, snapshot(work).session.sourceRevision)
+        assertArrayEquals(initialPixels, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+        history("Redo")
+        rule.waitUntil(15_000) {
+            work.document.value == expected && work.session.value.history.undo == resized.session.history.undo &&
+                work.session.value.history.redo.isEmpty() &&
+                work.session.value.contentRevision == resized.session.contentRevision + 2
+        }
+        assertEquals(before.session.sourceRevision, snapshot(work).session.sourceRevision)
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = targetSize))
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(work.name, saved.project.name)
+        assertEquals(expected, saved.content.document)
+        assertEquals(neutral, saved.content.resetDocument)
+        assertEquals(seed, ProStore.loadNamed(work.context, seedName))
+        assertNative(saved.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertEquals(work.name, snapshot(work).session.saveTarget.savedRef!!.name)
+        assertEquals(tree, snapshot(work).document.layerTree)
+        assertEquals(initial.layers, snapshot(work).document.layers)
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = targetSize))
+
+        if (anchorAtPose && mask != null) {
+            // Reset only the Advanced Transform, not Options / Reset all edits.
+            // The authored affine anchor stays, so its mask uses A after the photo returns to I.
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+            rule.openProTool("Transform")
+            val beforeReset = snapshot(work)
+            tag("pro-advanced-transform-open")
+            tag("pro-advanced-transform-reset")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-advanced-transform-apply") and isEnabled())
+                    .fetchSemanticsNodes().size == 1
+            }
+            assertEquals(beforeReset.document, snapshot(work).document)
+            assertEquals(beforeReset.session.history, snapshot(work).session.history)
+            tag("pro-advanced-transform-apply")
+            val reset = expected.copy(layers = expected.layers.map {
+                if (it.layerId == photo.layerId) it.copy(advancedPrecision = null) else it
+            })
+            rule.waitUntil(15_000) {
+                val history = work.session.value.history
+                work.document.value == reset && history.undo.size == beforeReset.session.history.undo.size + 1 &&
+                    history.undo.dropLast(1) == beforeReset.session.history.undo &&
+                    history.undo.lastOrNull()?.document == expected && history.redo.isEmpty()
+            }
+            val resetSnapshot = snapshot(work)
+            val resetPhoto = resetSnapshot.document.layers.single { it.layerId == photo.layerId }
+            assertNull(resetPhoto.advancedPrecision)
+            assertEquals(mask, resetPhoto.mask)
+            assertEquals(pose, requireNotNull(resetPhoto.mask?.anchor).precision)
+            assertEquals(expected.layerTree, resetSnapshot.document.layerTree)
+            assertEquals(beforeReset.session.contentRevision + 1, resetSnapshot.session.contentRevision)
+            assertEquals(beforeReset.session.sourceRevision, resetSnapshot.session.sourceRevision)
+            assertEquals(beforeReset.session.saveTarget, resetSnapshot.session.saveTarget)
+            assertNative(resetSnapshot.document)
+            assertEquals(initialSamples, decodedSamples(resetSnapshot.document))
+            val resetPixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
+            // At (82,60), I maps to source (.7890625,.4453125); the retained A anchor
+            // reads authored (91.09375,57.90625), safely beyond every contour's right edge.
+            val resetWitnesses = listOf(8 to 64, 40 to 64, 52 to 60, 82 to 60, 88 to 64,
+                43 to 49, 73 to 75, 72 to 82, 64 to 68, 64 to 84, 42 to 64,
+                42 to 87, 70 to 42, 64 to 105, 0 to 0)
+            assertTrue(childVisible(82, 60) != childVisible(82, 60, affine = false))
+            for ((x, y) in resetWitnesses) assertEquals("Retained affine anchor after pose Reset " + x + "," + y,
+                expectedPixel(x, y, affine = false), resetPixels[y * 128 + x])
+            assertTrue(resetWitnesses.any { (x, y) -> expectedPixel(x, y) != expectedPixel(x, y, affine = false) })
+            history("Undo")
+            rule.waitUntil(15_000) {
+                work.document.value == expected &&
+                    work.session.value.history.undo == beforeReset.session.history.undo &&
+                    work.session.value.history.redo.singleOrNull()?.document == reset
+            }
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = targetSize))
+        }
+        assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+        assertEquals(seed, ProStore.loadNamed(work.context, seedName))
+        assertArrayEquals(originalBytes, bytes(work.photo))
+        greenUri?.let { assertArrayEquals(requireNotNull(greenBytes), bytes(it)) }
+    }
 
     private fun vectorBadge(size: ProPixelSize, x: Float, y: Float): ProLayer {
         fun id(index: Int) = "183aa000-0000-4000-8000-" + index.toString().padStart(12, '0')
