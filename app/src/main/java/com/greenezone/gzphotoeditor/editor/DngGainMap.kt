@@ -107,9 +107,7 @@ internal class DngGainMap private constructor(
                     val payload = bytes.slice().order(ByteOrder.BIG_ENDIAN)
                     payload.limit(size)
                     bytes.position(bytes.position() + size)
-                    val supported = if (stage == 3) operation == GAIN_MAP_OPCODE
-                        else operation in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE
-                    if (!supported) {
+                    if (operation !in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE) {
                         if (flags and 1 != 0) return@repeat
                         throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
