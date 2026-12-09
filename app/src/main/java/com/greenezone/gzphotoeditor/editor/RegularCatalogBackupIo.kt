@@ -97,21 +97,30 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         link.copy(uri = normalized, picked = true)
     }
 
-    suspend fun prepareRestore(current: RegularCatalog, restore: Restore): RegularCatalog = io { check ->
+    suspend fun prepareRestore(
+        current: RegularCatalog, restore: Restore, keepMissing: Boolean = false
+    ): RegularCatalog = io { check ->
         val archive = restore.archive.catalog
         val sourceIds = restore.links.mapTo(HashSet()) { it.source.id }
         if (sourceIds.size != archive.sourceCount || sourceIds.size != restore.links.size) {
             throw RegularCatalogBackup.Conflict()
         }
         val priorLocations = mutableMapOf<UUID, String>()
+        val missingLocations = mutableMapOf<UUID, String>()
         val bookmarks = persistedReadBookmarks()
         val buffer = ByteArray(BUFFER_BYTES)
-        val resolved = restore.links.map { link ->
+        val resolved = restore.links.mapNotNull { link ->
             check()
             if (archive.sourceAsset(link.source.id) != link.source) throw RegularCatalogBackup.Conflict()
-            val selected = link.uri ?: throw MissingSource(link.source.id)
             val live = matchingCurrentSource(current, link.source)
             if (live != null && live.uri != link.source.uri) priorLocations[live.id] = live.uri
+            val selected = link.uri
+            if (selected == null) {
+                if (!keepMissing) throw MissingSource(link.source.id)
+                // Keep an existing catalog's last known location for the later verified relink.
+                priorLocations[link.source.id]?.let { missingLocations[link.source.id] = it }
+                return@mapNotNull null
+            }
 
             // The current link may have become readable again while the review was open.
             val retained = live?.uri?.takeIf { it != selected.toString() }
@@ -120,7 +129,7 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         }
         val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
             .associate { (link, uri) -> link.source.id to uri.toString() }
-        val merged = RegularCatalogBackup.merge(current, archive, relinks, priorLocations, check)
+        val merged = RegularCatalogBackup.merge(current, archive, relinks + missingLocations, priorLocations, check)
         verifyResolvedLinks(resolved, check)
         merged
     }
