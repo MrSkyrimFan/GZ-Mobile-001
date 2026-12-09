@@ -1116,11 +1116,10 @@ object ProRaster {
             } else null
             if (!contributesToGroup(node, layer) && !inspect) continue
             if (node is ProLayerNode.Layer && position == firstClip) {
-                val affineFeather = layer?.takeIf {
-                    groupDepth > 0 && it.kind == ProLayerKind.IMAGE &&
-                        it.advancedPrecision != null && !it.hasPhotoPerspective
+                val flatFeather = layer?.takeIf {
+                    groupDepth > 0 && it.kind == ProLayerKind.IMAGE && !it.hasPhotoPerspective
                 }?.mask?.takeIf { it.feather > 0f }
-                if (affineFeather != null) {
+                if (flatFeather != null) {
                     // The full-size ARGB Feather bitmap and isolated photo surface
                     // coexist with every live ancestor Group surface.
                     peak = maxOf(peak, 2 * fullScratch)
