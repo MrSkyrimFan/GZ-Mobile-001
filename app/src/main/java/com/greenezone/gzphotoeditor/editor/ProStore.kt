@@ -159,6 +159,7 @@ object ProStore {
     private const val GROUP_FILTER_PLACEMENT_VERSION = 137
     private const val GROUP_FILTER_SELECTION_VERSION = 138
     private const val GROUP_BEVEL_MASK_VERSION = 139
+    private const val GROUP_FREEHAND_MASK_VERSION = 140
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -1431,6 +1432,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                ProLayerPrecision.hasGroupedFreehandPhotoPerspective(document) -> GROUP_FREEHAND_MASK_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupBevelMask } == true -> GROUP_BEVEL_MASK_VERSION
                 document.layerTree?.groupEffectMasks?.any { it.selection != null } == true ->
                     GROUP_FILTER_SELECTION_VERSION
@@ -1795,7 +1797,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_BEVEL_MASK_VERSION) return null
+            if (version !in 1..GROUP_FREEHAND_MASK_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -2083,6 +2085,10 @@ object ProStore {
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
                 }.orEmpty(), tree, savedSelections, savedColorRanges)
                 .takeIf { ProMath.valid(it) &&
+                    (version >= GROUP_FREEHAND_MASK_VERSION ||
+                        !ProLayerPrecision.hasGroupedFreehandPhotoPerspective(it)) &&
+                    (version != GROUP_FREEHAND_MASK_VERSION ||
+                        ProLayerPrecision.hasGroupedFreehandPhotoPerspective(it)) &&
                     (version != GROW_SHRINK_SELECTION_COVERAGE_VERSION || it.hasGrowShrinkSelectionCoverage()) &&
                     (version != FEATHER_SELECTION_COVERAGE_VERSION || it.hasRefinedSelectionCoverage()) &&
                     (version != EXTENDED_SELECTION_COVERAGE_VERSION || it.hasExtendedSelectionCoverage()) &&
