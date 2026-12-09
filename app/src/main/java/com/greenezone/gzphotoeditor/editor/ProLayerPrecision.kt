@@ -182,6 +182,24 @@ internal object ProLayerPrecision {
     fun hasFeatheredPhotoPerspectiveInGroup(document: ProDocument): Boolean =
         hasDirectProjectedGroupPhoto(document) { _, layer -> (layer.mask?.feather ?: 0f) > 0f }
 
+    // Root and unmasked hard Group forms retain their existing wire versions.
+    // Only newly valid owned/ancestor coverage needs the grouped Freehand fence.
+    fun hasGroupedFreehandPhotoPerspective(document: ProDocument): Boolean {
+        val roots = document.layerTree?.roots ?: return false
+        fun contains(nodes: List<ProLayerNode>, depth: Int, masked: Boolean): Boolean = nodes.any { node ->
+            when (node) {
+                is ProLayerNode.Group -> contains(node.children, depth + 1, masked || node.mask != null)
+                is ProLayerNode.Layer -> depth > 0 &&
+                    document.layers.getOrNull(document.indexOfLayerId(node.id))?.let { layer ->
+                        layer.hasPhotoPerspective && layer.mask?.let { mask ->
+                            mask.kind == ProSelectionKind.LASSO && (masked || mask.feather > 0f)
+                        } == true
+                    } == true
+            }
+        }
+        return contains(roots, 0, false)
+    }
+
     fun hasGroupedEllipsePhotoPerspective(document: ProDocument): Boolean =
         hasDirectProjectedGroupPhoto(document) { group, layer ->
             layer.mask?.let { it.kind == ProSelectionKind.ELLIPSE && (group.mask != null || it.feather > 0f) } == true
@@ -209,7 +227,8 @@ internal object ProLayerPrecision {
 
     private fun supportsOwnedMaskUnderGroup(layer: ProLayer): Boolean =
         layer.mask?.let {
-            it.anchor != null && (it.kind == ProSelectionKind.RECTANGLE || it.kind == ProSelectionKind.ELLIPSE)
+            it.anchor != null && (it.kind == ProSelectionKind.RECTANGLE ||
+                it.kind == ProSelectionKind.ELLIPSE || it.kind == ProSelectionKind.LASSO)
         } != false
 
     fun canFeatherMask(document: ProDocument, layer: ProLayer): Boolean =

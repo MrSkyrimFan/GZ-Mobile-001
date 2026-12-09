@@ -3118,15 +3118,74 @@ class AndroidProAdvancedTransformTest {
         verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.ELLIPSE,
             owner = FeatherImageSizeOwner.NESTED_MASKED)
 
+    @Test fun imageSizeEnlargesAGroupedProjectedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO,
+            grouped = true)
+
+    @Test fun imageSizeEnlargesAConcealedGroupedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO,
+            grouped = true)
+
+    @Test fun imageSizeEnlargesAParentMaskedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.DIRECT_MASKED)
+
+    @Test fun imageSizeEnlargesAConcealedParentMaskedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.DIRECT_MASKED)
+
+    @Test fun imageSizeEnlargesANestedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED)
+
+    @Test fun imageSizeEnlargesAConcealedNestedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED)
+
+    @Test fun imageSizeEnlargesAMaskedNestedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED_MASKED)
+
+    @Test fun imageSizeEnlargesAConcealedMaskedNestedFreehandFeatherWithIndependentAlpha() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED_MASKED)
+
+    @Test fun imageSizeEnlargesAParentMaskedProjectedFreehandWithIndependentChildren() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.DIRECT_MASKED, feather = 0f)
+
+    @Test fun imageSizeEnlargesAConcealedParentMaskedFreehandWithIndependentChildren() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.DIRECT_MASKED, feather = 0f)
+
+    @Test fun imageSizeEnlargesANestedProjectedFreehandWithIndependentChildren() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED, feather = 0f)
+
+    @Test fun imageSizeEnlargesAConcealedNestedFreehandWithIndependentChildren() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED, feather = 0f)
+
+    @Test fun imageSizeEnlargesAMaskedNestedProjectedFreehandWithIndependentChildren() =
+        verifyProjectedFeatherImageSize(inverted = false, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED_MASKED, feather = 0f)
+
+    @Test fun imageSizeEnlargesAConcealedMaskedNestedFreehandWithIndependentChildren() =
+        verifyProjectedFeatherImageSize(inverted = true, kind = ProSelectionKind.LASSO,
+            owner = FeatherImageSizeOwner.NESTED_MASKED, feather = 0f)
+
     private enum class FeatherImageSizeOwner { DIRECT_MASKED, NESTED, NESTED_MASKED }
 
     private fun verifyProjectedFeatherImageSize(
         inverted: Boolean, kind: ProSelectionKind = ProSelectionKind.RECTANGLE, grouped: Boolean = false,
-        owner: FeatherImageSizeOwner? = null
+        owner: FeatherImageSizeOwner? = null, feather: Float = .05f
     ) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
-            require(owner == null || (!grouped && kind != ProSelectionKind.LASSO))
+            require(owner == null || !grouped)
+            val soft = feather > 0f
+            require(feather == .05f || feather == 0f && kind == ProSelectionKind.LASSO && owner != null)
             val hasGroup = grouped || owner != null
+            val groupedFreehandCase = hasGroup && kind == ProSelectionKind.LASSO
             val nested = owner == FeatherImageSizeOwner.NESTED || owner == FeatherImageSizeOwner.NESTED_MASKED
             val parentMasked = owner == FeatherImageSizeOwner.DIRECT_MASKED ||
                 owner == FeatherImageSizeOwner.NESTED_MASKED
@@ -3143,7 +3202,7 @@ class AndroidProAdvancedTransformTest {
                 BrushPoint(.6875f, .6875f), BrushPoint(.5f, .5625f), BrushPoint(.3125f, .6875f))
             val mask = ProToolMath.applySelection(ProSelection(kind, width = .375f, height = .375f,
                 points = if (kind == ProSelectionKind.LASSO) freehandPoints else emptyList(),
-                feather = .05f, inverted = inverted), imported, artboard.aspect)
+                feather = feather, inverted = inverted), imported, artboard.aspect)
             val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
             val photo = imported.copy(mask = mask, advancedPrecision = pose)
             val leaf = ProLayerNode.Layer(requireNotNull(photo.layerId))
@@ -3165,16 +3224,18 @@ class AndroidProAdvancedTransformTest {
             val groupId = "f48a1200-6a2f-47a4-9864-b0378cbe5f7f"
             val innerId = "f48a1200-6a2f-47a4-9864-b0378cbe5f86"
             // Independent artboard apertures, not projections of the photo's owned mask.
-            // At 128² the inner/direct mask admits x=40..96,y=0..100; the outer admits y=40..108.
+            // Soft fixtures retain x=40..96,y=0..100 and outer y=40..108.
+            // New hard fixtures use inner x=48..96 and outer y=48..108 so each parent
+            // excludes a photo interior, independently of the Freehand's antialiased edge.
             val innerMask = if (parentMasked) ProGroupMask(
                 "f48a1200-6a2f-47a4-9864-b0378cbe5f87", if (nested) innerId else groupId, artboard,
                 selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
-                    ProSelectionShape.Rectangle(.25, 0.0, .6875, .78125)))),
+                    ProSelectionShape.Rectangle(if (soft) .25 else .3125, 0.0, .6875, .78125)))),
                 placement = ProGroupMaskPlacement(x = .0625)) else null
             val outerMask = if (nested && parentMasked) ProGroupMask(
                 "f48a1200-6a2f-47a4-9864-b0378cbe5f88", groupId, artboard,
                 selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
-                    ProSelectionShape.Rectangle(0.0, .25, 1.0, .78125)))),
+                    ProSelectionShape.Rectangle(0.0, if (soft) .25 else .3125, 1.0, .78125)))),
                 placement = ProGroupMaskPlacement(y = .0625)) else null
             val innerGroup = if (nested) ProLayerNode.Group(innerId, "Inner feather", listOf(leaf),
                 opacity = .875f, mask = innerMask) else null
@@ -3212,16 +3273,26 @@ class AndroidProAdvancedTransformTest {
             }
             assertEnlargement(initial)
             assertEnlargement(initial.copy(layerTree = null))
+            if (groupedFreehandCase) {
+                for (document in listOf(initial, expected)) {
+                    assertTrue(ProLayerPrecision.canFeatherMask(document, photo))
+                    for (ownerGroup in listOfNotNull(group, innerGroup)) {
+                        assertTrue(ProLayerPrecision.canEditGroupMask(document, ownerGroup))
+                    }
+                }
+            }
             assertTrue(ProImageSize.canResize(initial, exportBudget))
             assertFalse(ProImageSize.canDownsample(initial, exportBudget))
             assertTrue(ProCanvasExtent.supportsLayers(initial, allowProjectedFeatherEnlargement = true))
-            assertFalse(ProCanvasExtent.supportsLayers(initial))
-            assertFalse(ProCanvasExtent.supportsPhotos(initial))
-            assertTrue(ProCanvasExtent.resize(initial, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+            if (soft) {
+                assertFalse(ProCanvasExtent.supportsLayers(initial))
+                assertFalse(ProCanvasExtent.supportsPhotos(initial))
+                assertTrue(ProCanvasExtent.resize(initial, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+            }
 
             // The root contour forms now share admission, while Canvas extent keeps
             // refusing the same valid soft projections. Keep each hard counterpart too.
-            val rectangle = mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList())
+            val rectangle = mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList(), feather = .05f)
             val ellipse = rectangle.copy(kind = ProSelectionKind.ELLIPSE)
             val freehand = rectangle.copy(kind = ProSelectionKind.LASSO, points = freehandPoints)
             for (contour in listOf(rectangle, ellipse, freehand)) {
@@ -3241,7 +3312,7 @@ class AndroidProAdvancedTransformTest {
             val groupMask = ProGroupMask("f48a1200-6a2f-47a4-9864-b0378cbe5f82", directGroup.id, artboard,
                 ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
                     ProSelectionShape.Rectangle(0.0, 0.0, .75, 1.0)))))
-            for (contour in listOf(rectangle, ellipse)) {
+            for (contour in listOf(rectangle, ellipse, freehand)) {
                 val softPhoto = photo.copy(mask = contour)
                 val direct = root.copy(layers = listOf(softPhoto), layerTree = ProLayerTree(listOf(directGroup)))
                 assertTrue(ProCanvasExtent.supportsLayers(direct, allowProjectedFeatherEnlargement = true))
@@ -3277,9 +3348,10 @@ class AndroidProAdvancedTransformTest {
                 "Third feather group", listOf(outer))
             val tooDeep = root.copy(layers = listOf(photo.copy(mask = rectangle)),
                 layerTree = ProLayerTree(listOf(third)))
-            // These positive-Feather combinations remain outside the current native
-            // perspective model, unlike the admitted Rectangle/Ellipse owner graphs above.
-            for (invalid in listOf(groupedFreehand, passThrough, tooDeep)) {
+            // Grouped Freehand Feather is now admitted by the v140 contract above.
+            // Pass Through and third-level positive Feather remain outside the native model.
+            assertEnlargement(groupedFreehand)
+            for (invalid in listOf(passThrough, tooDeep)) {
                 assertFalse(ProLayerPrecision.supportsPerspective(invalid, invalid.layers.single()))
                 assertFalse(ProMath.valid(invalid))
                 assertTrue(ProImageSize.resize(invalid, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
@@ -3355,7 +3427,8 @@ class AndroidProAdvancedTransformTest {
             assertTrue(ProMath.valid(combined.copy(canvasSize = targetSize)))
             assertTrue(ProCanvasExtent.supportsLayers(combined, allowProjectedFeatherEnlargement = true))
             assertTrue(ProImageSize.resize(combined, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
-            val affine = root.copy(layers = listOf(photo.copy(advancedPrecision = ProPrecisionTransform(skewX = .125))))
+            val affine = root.copy(layers = listOf(photo.copy(mask = mask.copy(feather = .05f),
+                advancedPrecision = ProPrecisionTransform(skewX = .125))))
             assertTrue(ProMath.valid(affine))
             // This formerly refused affine Feather case now uses the existing native
             // renderer through Image Size, while Canvas extent remains outside its scope.
@@ -3378,13 +3451,19 @@ class AndroidProAdvancedTransformTest {
                 // and the padded Feather tile. T(N)=ceil(67N/80)-floor(13N/80)+4.
                 // Direct bytes=8N²+4T(N)²; nested bytes=12N²+4T(N)². Allocate neither limit.
                 fun scratchBytes(edge: Int): Long {
+                    if (!soft) return (if (nested) 8L else 4L) * edge * edge
                     val tile = kotlin.math.ceil(67.0 * edge / 80).toLong() -
                         kotlin.math.floor(13.0 * edge / 80).toLong() + 4
                     return (if (nested) 12L else 8L) * edge * edge + 4L * tile * tile
                 }
-                val fits = if (nested) ProPixelSize(1557, 1557) else ProPixelSize(1847, 1847)
-                val exceeds = if (nested) ProPixelSize(1558, 1558) else ProPixelSize(1848, 1848)
-                if (nested) {
+                val fits = if (!soft) {
+                    if (nested) ProPixelSize(2048, 2048) else ProPixelSize(2896, 2896)
+                } else if (nested) ProPixelSize(1557, 1557) else ProPixelSize(1847, 1847)
+                val exceeds = ProPixelSize(fits.width + 1, fits.height + 1)
+                if (!soft) {
+                    assertEquals(if (nested) 33_554_432L else 33_547_264L, scratchBytes(fits.width))
+                    assertEquals(if (nested) 33_587_208L else 33_570_436L, scratchBytes(exceeds.width))
+                } else if (nested) {
                     assertEquals(33_543_088L, scratchBytes(fits.width))
                     assertEquals(33_588_912L, scratchBytes(exceeds.width))
                 } else {
@@ -3405,19 +3484,90 @@ class AndroidProAdvancedTransformTest {
                     ProImageSize.resize(initial, exceeds, 24_000_000L))
             }
 
-            fun assertNative(document: ProDocument) {
+            fun assertCanonical(document: ProDocument, version: Int): String {
                 val encoded = ProStore.encode(document)
-                val version = if (nested) 123 else if (!hasGroup) 109
-                    else if (kind == ProSelectionKind.ELLIPSE) 121 else 115
                 assertEquals(version, JSONObject(encoded).getInt("version"))
                 val decoded = requireNotNull(ProStore.decode(encoded))
                 assertEquals(document, decoded)
                 assertEquals(encoded, ProStore.encode(decoded))
-                val refusedVersion = if (nested) 122 else if (!hasGroup) 108
-                    else if (kind == ProSelectionKind.ELLIPSE) 115 else 114
-                assertNull(ProStore.decode(JSONObject(encoded).put("version", refusedVersion).toString()))
+                return encoded
+            }
+            fun assertNative(document: ProDocument) {
+                val extendedFreehand = groupedFreehandCase && (soft || parentMasked)
+                val version = if (extendedFreehand) 140 else if (!soft) 107
+                    else if (nested) 123 else if (!hasGroup) 109
+                    else if (kind == ProSelectionKind.ELLIPSE) 121 else 115
+                val encoded = assertCanonical(document, version)
+                if (extendedFreehand) {
+                    for (oldVersion in 1..139) {
+                        assertNull("Grouped Freehand must not enter old Pro wire " + oldVersion,
+                            ProStore.decode(JSONObject(encoded).put("version", oldVersion).toString()))
+                    }
+                } else {
+                    val refusedVersion = if (!soft) 106 else if (nested) 122 else if (!hasGroup) 108
+                        else if (kind == ProSelectionKind.ELLIPSE) 115 else 114
+                    assertNull(ProStore.decode(JSONObject(encoded).put("version", refusedVersion).toString()))
+                }
             }
             assertNative(initial)
+            if (groupedFreehandCase) {
+                fun withoutParentMasks(nodes: List<ProLayerNode>): List<ProLayerNode> = nodes.map { node ->
+                    when (node) {
+                        is ProLayerNode.Layer -> node
+                        is ProLayerNode.Group -> node.copy(mask = null, children = withoutParentMasks(node.children))
+                    }
+                }
+                val hardPhoto = photo.copy(mask = mask.copy(feather = 0f))
+                val legacyRoot = root.copy(layers = listOf(hardPhoto))
+                val legacyDirect = legacyRoot.copy(layerTree = ProLayerTree(listOf(directGroup)))
+                val legacyNested = legacyRoot.copy(layerTree = ProLayerTree(listOf(outer)))
+                for (legacy in listOf(legacyRoot, legacyDirect, legacyNested)) {
+                    val encoded = assertCanonical(legacy, 107)
+                    assertNull(ProStore.decode(JSONObject(encoded).put("version", 140).toString()))
+                    val resizedLegacy = assertCanonical(legacy.copy(canvasSize = targetSize), 107)
+                    assertEquals(JSONObject(encoded).put("canvasSize",
+                        JSONObject().put("width", 128).put("height", 128)).toString(), resizedLegacy)
+                }
+                val rootSoft = root.copy(layers = listOf(photo.copy(mask = mask.copy(feather = .05f))))
+                val rootSoftWire = assertCanonical(rootSoft, 109)
+                assertNull(ProStore.decode(JSONObject(rootSoftWire).put("version", 140).toString()))
+                val unmaskedHard = initial.copy(layers = listOfNotNull(hardPhoto, green),
+                    layerTree = ProLayerTree(withoutParentMasks(roots.roots)))
+                val noFeature = listOf(root, unmaskedHard,
+                    initial.copy(layers = listOfNotNull(photo.copy(mask = rectangle), green)),
+                    initial.copy(layers = listOfNotNull(photo.copy(advancedPrecision = null), green)))
+                for (document in noFeature) {
+                    assertTrue(ProMath.valid(document))
+                    val wire = ProStore.encode(document)
+                    assertNotEquals(140, JSONObject(wire).getInt("version"))
+                    assertEquals(document, ProStore.decode(wire))
+                    assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+                    assertNull("Version 140 requires its grouped perspective Freehand discriminator",
+                        ProStore.decode(JSONObject(wire).put("version", 140).toString()))
+                }
+            }
+            if (groupedFreehandCase) {
+                // Hard Freehand keeps its existing valid native forms, while Image Size
+                // still refuses a third Isolated owner or any Pass Through ancestor.
+                for (graph in listOf(directGroup.copy(compositing = ProGroupCompositing.PASS_THROUGH), third)) {
+                    val unsupported = root.copy(layerTree = ProLayerTree(listOf(graph)))
+                    assertEquals(!soft, ProMath.valid(unsupported))
+                    assertEquals(!soft, ProLayerPrecision.supportsPerspective(unsupported, photo))
+                    assertFalse(ProLayerPrecision.canFeatherMask(unsupported, photo))
+                    assertFalse(ProLayerPrecision.canEditGroupMask(unsupported, graph))
+                    assertTrue(ProImageSize.resize(unsupported, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+                }
+                // Native eligibility still requires the original affine anchor and an
+                // authored contour contained by the photo; grouping cannot make these valid.
+                for (invalidMask in listOf(mask.copy(anchor = null),
+                    mask.copy(points = freehandPoints.dropLast(1) + BrushPoint(.9f, .5f)))) {
+                    val invalidPhoto = photo.copy(mask = invalidMask)
+                    val invalid = initial.copy(layers = listOfNotNull(invalidPhoto, green))
+                    assertFalse(ProLayerPrecision.supportsPerspective(invalid, invalidPhoto))
+                    assertFalse(ProMath.valid(invalid))
+                    assertTrue(ProImageSize.resize(invalid, targetSize, exportBudget) is ProCanvasExtentChange.Declined)
+                }
+            }
             val neutral = requireNotNull(ProImageGeometry.reset(initial))
             val seedName = "${work.name} seed"
             assertTrue(work.name.length <= 28 && seedName.length <= 28)
@@ -3479,7 +3629,7 @@ class AndroidProAdvancedTransformTest {
             assertEquals(initialSamples, decodedSamples(initial))
             val initialPixels = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
             rule.openProTool("Canvas")
-            rule.onNodeWithTag("pro-layered-canvas-size").assertDoesNotExist()
+            if (soft) rule.onNodeWithTag("pro-layered-canvas-size").assertDoesNotExist()
             rule.onNodeWithTag("pro-image-size").performScrollTo().assertIsDisplayed().assertIsEnabled()
             val before = snapshot(work)
             assertTrue(before.session.history.undo.isNotEmpty())
@@ -3536,7 +3686,7 @@ class AndroidProAdvancedTransformTest {
             assertEquals(pose, resizedPhoto.advancedPrecision)
             assertEquals(mask, resizedPhoto.mask)
             assertEquals(mask.anchor, resizedPhoto.mask!!.anchor)
-            assertEquals(.05f, resizedPhoto.mask!!.feather, 0f)
+            assertEquals(feather, resizedPhoto.mask!!.feather, 0f)
             assertEquals(initial.layers, resized.document.layers)
             assertEquals(initial.layers.map { it.layerId }, resized.document.layers.map { it.layerId })
             assertEquals(initial.layers.map { it.sourcePlacement }, resized.document.layers.map { it.sourcePlacement })
@@ -3564,9 +3714,25 @@ class AndroidProAdvancedTransformTest {
             assertNative(resized.document)
 
             val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
-            fun reference(points: List<Pair<Int, Int>>, radius: Float = 6.4f) =
-                perspectiveFeatherReference(points, ellipse = kind == ProSelectionKind.ELLIPSE,
+            fun reference(points: List<Pair<Int, Int>>, radius: Float = 6.4f, projected: Boolean = true): List<Double> {
+                if (projected) return perspectiveFeatherReference(points, ellipse = kind == ProSelectionKind.ELLIPSE,
                     radius = radius, freehand = kind == ProSelectionKind.LASSO)
+                require(groupedFreehandCase)
+                // Identity after Advanced Transform Reset: authored pixels are unchanged.
+                // This literal path is independent of Pro's contour and anchor transforms.
+                val flat = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                return try {
+                    val path = Path().apply {
+                        moveTo(40f, 40f); lineTo(88f, 40f); lineTo(88f, 88f)
+                        lineTo(64f, 72f); lineTo(40f, 88f); close()
+                    }
+                    Canvas(flat).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+                    })
+                    points.map { (x, y) -> Color.alpha(flat.getPixel(x, y)).toDouble() }
+                } finally { flat.recycle() }
+            }
             fun outputAlpha(coverage: Double): Double {
                 val alpha = if (inverted) 255.0 - coverage else coverage
                 return if (nested) {
@@ -3574,102 +3740,219 @@ class AndroidProAdvancedTransformTest {
                     ((innerAlpha * 223 + 127) / 255).toDouble()
                 } else alpha * opacity / 255.0
             }
-            // Keep the original (34,64) oracle for every old variant. A parent mask
-            // excludes that point, so new masked owners use covered (40,64) instead.
-            val witnesses = listOf((if (parentMasked) 40 else 34) to 64, 88 to 64)
-            val coverage = reference(witnesses)
-            val unchangedRadius = reference(witnesses, radius = 3.2f)
-            for ((index, point) in witnesses.withIndex()) {
-                // The left authored point is (37.571,64.448), or (42.495,64.458)
-                // for a masked owner; the right is (91.064,64.552). Both stay inside
-                // the photo's 32..96 aperture, admitted by ancestors and outside green.
-                assertTrue("Output alpha must distinguish doubled Feather from an unchanged 3.2px radius",
-                    kotlin.math.abs(outputAlpha(coverage[index]) - outputAlpha(unchangedRadius[index])) > 14.0)
-                val pixel = pixels[point.second * targetSize.width + point.first]
-                assertTrue(Color.alpha(pixel) in 12..230)
-                assertEquals(outputAlpha(coverage[index]), Color.alpha(pixel).toDouble(), 7.0)
-                if (index == 0) assertTrue(Color.red(pixel) >= 247)
-                else assertTrue(Color.blue(pixel) >= 247)
+            fun authoredPoint(x: Int, y: Int, projected: Boolean = true): Pair<Double, Double> {
+                val dx = x + .5 - 64.0
+                val dy = y + .5 - 64.0
+                val divisor = if (projected) 1.0 - (.25 * dx - .125 * dy) / 64.0 else 1.0
+                assertTrue(divisor >= .25)
+                return (64.0 + dx / divisor) to (64.0 + dy / divisor)
             }
-            if (kind != ProSelectionKind.RECTANGLE) {
-                val point = if (kind == ProSelectionKind.ELLIPSE) 44 to 44 else 68 to 80
-                // (44,44) maps to (45.2154,45.2154), outside the circle (r²=1.2252).
-                // (68,80) maps to (68.4350,80.2618), 5.3051px below the polygon's V.
-                val shaped = reference(listOf(point)).single()
-                val rectangleAlpha = perspectiveFeatherReference(listOf(point)).single()
-                assertTrue("Contour witness must differ from its Rectangle bounds after Group opacity",
-                    kotlin.math.abs(outputAlpha(shaped) - outputAlpha(rectangleAlpha)) > 14.0)
-                assertEquals(outputAlpha(shaped),
-                    Color.alpha(pixels[point.second * targetSize.width + point.first]).toDouble(), 7.0)
+            fun insideFreehand(x: Double, y: Double): Boolean =
+                x > 40.0 && x < 88.0 && y > 40.0 && y < 72.0 + kotlin.math.abs(x - 64.0) * 2.0 / 3.0
+            fun literalPhotoPixel(x: Int, y: Int, projected: Boolean = true): Int {
+                val (sx, sy) = authoredPoint(x, y, projected)
+                if (sx <= 32.0 || sx >= 96.0 || sy <= 32.0 || sy >= 96.0 ||
+                    insideFreehand(sx, sy) == inverted) return Color.TRANSPARENT
+                return if (sx < 64.0) Color.RED else Color.BLUE
             }
-            // Green starts at y=64, and the Freehand V approaches the center.
-            // (62,58) stays deep inside those masks; retain the old root Rectangle
-            // (62,64) witness, also deep inside the root Ellipse.
-            val redY = if (hasGroup || kind == ProSelectionKind.LASSO) 58 else 64
-            assertEquals(if (inverted) Color.TRANSPARENT else Color.argb(opacity, 255, 0, 0),
-                pixels[redY * 128 + 62])
-            if (grouped) {
-                // Compose children first, then opacity .75: 191, not the 239 produced
-                // by giving two overlapping opaque children separate .75 opacity.
-                assertEquals(Color.argb(191, 0, 255, 0), pixels[64 * 128 + 64])
-                if (inverted) {
-                    // (64,94) maps to (64.4728,92.8384): the photo still contributes
-                    // inverse coverage under green, so this overlap also checks opacity once.
-                    val inversePhoto = 255.0 - reference(listOf(64 to 94)).single()
-                    assertTrue(inversePhoto in 128.0..254.0)
-                    assertEquals(Color.argb(191, 0, 255, 0), pixels[94 * 128 + 64])
+            fun hardExpectedPixel(x: Int, y: Int, projected: Boolean = true, parents: Boolean = true): Int {
+                require(!soft && groupedFreehandCase)
+                var photoPixel = literalPhotoPixel(x, y, projected)
+                val innerCovered = x + .5 >= 48 && x + .5 < 96 && y + .5 < 100
+                if (nested && parentMasked && parents && !innerCovered) photoPixel = Color.TRANSPARENT
+                val greenCovered = x + .5 >= 56 && x + .5 < 72 && y + .5 >= 64 && y + .5 < 112
+                val color = if (greenCovered) Color.GREEN else photoPixel
+                if (color == Color.TRANSPARENT) return color
+                if (parentMasked && parents && (if (nested) y + .5 < 48 || y + .5 >= 108 else !innerCovered)) {
+                    return Color.TRANSPARENT
                 }
-                // (64,105) maps to photo y=102.458, beyond its aperture. Green owns
-                // x=56..72,y=64..112 and must survive the sibling photo's mask.
-                assertEquals(Color.argb(191, 0, 255, 0), pixels[105 * 128 + 64])
+                val alpha = if (nested) {
+                    if (greenCovered) 223 else 195
+                } else 191
+                return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
             }
-            if (owner != null) {
+            fun hardContourDistance(x: Double, y: Double): Double {
+                val vertices = listOf(40.0 to 40.0, 88.0 to 40.0, 88.0 to 88.0,
+                    64.0 to 72.0, 40.0 to 88.0)
+                return vertices.indices.minOf { index ->
+                    val (ax, ay) = vertices[index]
+                    val (bx, by) = vertices[(index + 1) % vertices.size]
+                    val dx = bx - ax
+                    val dy = by - ay
+                    val t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
+                    kotlin.math.hypot(x - ax - t * dx, y - ay - t * dy)
+                }
+            }
+            fun assertHardPixels(actual: IntArray, projected: Boolean = true) {
+                // Literal H inverse, V boundary and parent apertures: no Pro projection helper.
+                // These color/contour probes avoid both the green sibling and clipping edges.
+                val red = if (inverted) 50 to 90 else 50 to 58
+                val blue = if (inverted) (if (projected) 88 else 90) to 64 else 78 to 54
+                val witnesses = listOf(red, blue, 74 to 84, 86 to 50, 62 to 58,
+                    64 to 64, 64 to 80, 64 to 99, 64 to 105, 64 to 110, 93 to 55, 0 to 0)
+                for (point in listOf(red, blue, 74 to 84, 86 to 50)) {
+                    val (sx, sy) = authoredPoint(point.first, point.second, projected)
+                    assertTrue(sx in 34.0..94.0 && sy in 34.0..94.0)
+                    assertTrue("Hard coverage witness must avoid contour-edge antialiasing",
+                        hardContourDistance(sx, sy) > 1.0)
+                }
+                assertEquals(Color.RED, literalPhotoPixel(red.first, red.second, projected))
+                assertEquals(Color.BLUE, literalPhotoPixel(blue.first, blue.second, projected))
+                assertEquals(Color.argb(opacity, 255, 0, 0), hardExpectedPixel(red.first, red.second, projected))
+                assertEquals(Color.argb(opacity, 0, 0, 255), hardExpectedPixel(blue.first, blue.second, projected))
+                val (concaveX, concaveY) = authoredPoint(74, 84, projected)
+                assertTrue(concaveX in 40.0..88.0 && concaveY in 40.0..88.0)
+                assertFalse(insideFreehand(concaveX, concaveY))
+                assertEquals(if (inverted) Color.argb(opacity, 0, 0, 255) else Color.TRANSPARENT,
+                    hardExpectedPixel(74, 84, projected))
+                for ((x, y) in witnesses) assertEquals("Hard Freehand pixel " + x + "," + y,
+                    hardExpectedPixel(x, y, projected), actual[y * 128 + x])
+                val overlapY = if (inverted) 80 else 64
+                assertNotEquals(Color.TRANSPARENT, literalPhotoPixel(64, overlapY, projected))
                 val greenOpacity = if (nested) 223 else 191
-                assertEquals(Color.argb(greenOpacity, 0, 255, 0), pixels[64 * 128 + 64])
-                if (inverted) {
-                    val inversePhoto = 255.0 - reference(listOf(64 to 94)).single()
-                    assertTrue(inversePhoto in 128.0..254.0)
-                    assertEquals(Color.argb(greenOpacity, 0, 255, 0), pixels[94 * 128 + 64])
-                }
+                // Compose overlapping children before their shared parent opacity.
+                assertEquals(Color.argb(greenOpacity, 0, 255, 0), actual[overlapY * 128 + 64])
                 if (nested) {
-                    assertEquals(223, (.875f * 255).roundToInt())
                     assertEquals(195, (223 * 223 + 127) / 255)
-                    // Giving the photo and green their own outer opacity would yield
-                    // 223 + round(195*32/255)=247 in the Reveal overlap, not 223.
                     assertEquals(247, 223 + (195 * (255 - 223) + 127) / 255)
-                    // Green is outside the inner Group: (64,105) is beyond both the
-                    // photo aperture and inner y=100 edge, but inside outer y=108.
-                    assertEquals(Color.argb(223, 0, 255, 0), pixels[105 * 128 + 64])
+                    assertEquals(Color.argb(223, 0, 255, 0), actual[105 * 128 + 64])
                     assertEquals(if (parentMasked) Color.TRANSPARENT else Color.argb(223, 0, 255, 0),
-                        pixels[110 * 128 + 64])
+                        actual[110 * 128 + 64])
                 } else {
-                    // (64,99) maps to photo y=97.259, beyond its 96px edge, while
-                    // green still lies inside the direct parent mask's y=100 aperture.
-                    assertEquals(Color.argb(191, 0, 255, 0), pixels[99 * 128 + 64])
-                    assertEquals(Color.TRANSPARENT, pixels[105 * 128 + 64])
+                    assertEquals(Color.argb(191, 0, 255, 0), actual[99 * 128 + 64])
+                    assertEquals(Color.TRANSPARENT, actual[105 * 128 + 64])
                 }
                 if (parentMasked) {
-                    val excluded = if (nested) listOf(34 to 64, 64 to 36) else listOf(34 to 64)
-                    val withoutParents = reference(excluded)
+                    val excluded = if (inverted) listOf(44 to 90, (if (projected) 88 else 90) to 44)
+                        else listOf(44 to 58, 58 to 44)
                     for ((index, point) in excluded.withIndex()) {
-                        // Independently invert the literal photo homography. Both points
-                        // belong to the photo: (37.571,64.448) and (64.529,34.879).
-                        val dx = point.first + .5 - 64
-                        val dy = point.second + .5 - 64
-                        val divisor = 1.0 - (.25 * dx - .125 * dy) / 64
-                        assertTrue(64 + dx / divisor in 32.0..96.0)
-                        assertTrue(64 + dy / divisor in 32.0..96.0)
-                        assertTrue("An ancestor aperture must remove a visible photo contribution",
-                            outputAlpha(withoutParents[index]) > 7.0)
-                        // (34,64) is outside inner x=40 but inside the outer aperture.
-                        // (64,36) is inside the inner aperture but outside outer y=40.
-                        assertEquals(Color.TRANSPARENT, pixels[point.second * 128 + point.first])
+                        if (index == 1 && !nested) continue
+                        assertNotEquals(Color.TRANSPARENT, literalPhotoPixel(point.first, point.second, projected))
+                        assertTrue(Color.alpha(hardExpectedPixel(point.first, point.second, projected, parents = false)) > 0)
+                        assertEquals(Color.TRANSPARENT, hardExpectedPixel(point.first, point.second, projected))
+                        assertEquals(Color.TRANSPARENT, actual[point.second * 128 + point.first])
                     }
                 }
             }
-            // (93,55) maps to x=97.98, outside the photo and the green sibling.
-            assertEquals(Color.TRANSPARENT, pixels[55 * 128 + 93])
-            assertEquals(Color.TRANSPARENT, pixels[0])
+            if (soft) {
+                if (groupedFreehandCase && inverted) {
+                    // The partial Conceal witness stays inside the photo and both parent
+                    // apertures, under the green sibling, and below the literal Freehand V.
+                    val (sx, sy) = authoredPoint(64, 80)
+                    assertEquals(64.48530805687204, sx, 0.000001)
+                    assertEquals(80.01516587677725, sy, 0.000001)
+                    assertTrue(sx in 32.0..96.0 && sy in 32.0..96.0)
+                    assertFalse(insideFreehand(sx, sy))
+                    assertTrue(64.5 in 56.0..72.0 && 80.5 in 64.0..112.0)
+                    assertTrue(64.5 in 40.0..96.0 && 80.5 in 40.0..100.0)
+                    val inverse = 255.0 - reference(listOf(64 to 80)).single()
+                    assertTrue(inverse in 128.0..254.0)
+                }
+                // Keep the original (34,64) oracle for every old variant. A parent mask
+                // excludes that point, so new masked owners use covered (40,64) instead.
+                val witnesses = listOf((if (parentMasked) 40 else 34) to 64, 88 to 64)
+                val coverage = reference(witnesses)
+                val unchangedRadius = reference(witnesses, radius = 3.2f)
+                for ((index, point) in witnesses.withIndex()) {
+                    // The left authored point is (37.571,64.448), or (42.495,64.458)
+                    // for a masked owner; the right is (91.064,64.552). Both stay inside
+                    // the photo's 32..96 aperture, admitted by ancestors and outside green.
+                    assertTrue("Output alpha must distinguish doubled Feather from an unchanged 3.2px radius",
+                        kotlin.math.abs(outputAlpha(coverage[index]) - outputAlpha(unchangedRadius[index])) > 14.0)
+                    val pixel = pixels[point.second * targetSize.width + point.first]
+                    assertTrue(Color.alpha(pixel) in 12..230)
+                    assertEquals(outputAlpha(coverage[index]), Color.alpha(pixel).toDouble(), 7.0)
+                    if (index == 0) assertTrue(Color.red(pixel) >= 247)
+                    else assertTrue(Color.blue(pixel) >= 247)
+                }
+                if (kind != ProSelectionKind.RECTANGLE) {
+                    val point = if (kind == ProSelectionKind.ELLIPSE) 44 to 44
+                        else if (groupedFreehandCase) 74 to 84 else 68 to 80
+                    // (44,44) maps to (45.2154,45.2154), outside the circle (r²=1.2252).
+                    // (68,80) maps to (68.4350,80.2618), 5.3051px below the polygon's V.
+                    // New Group Freehand uses (74,84), outside green x=56..72. It maps to
+                    // (74.5103,84.5200), 5.5132px below the V and inside both parent apertures.
+                    val shaped = reference(listOf(point)).single()
+                    val rectangleAlpha = perspectiveFeatherReference(listOf(point)).single()
+                    assertTrue("Contour witness must differ from its Rectangle bounds after Group opacity",
+                        kotlin.math.abs(outputAlpha(shaped) - outputAlpha(rectangleAlpha)) > 14.0)
+                    assertEquals(outputAlpha(shaped),
+                        Color.alpha(pixels[point.second * targetSize.width + point.first]).toDouble(), 7.0)
+                }
+                // Green starts at y=64, and the Freehand V approaches the center.
+                // (62,58) stays deep inside those masks; retain the old root Rectangle
+                // (62,64) witness, also deep inside the root Ellipse.
+                val redY = if (hasGroup || kind == ProSelectionKind.LASSO) 58 else 64
+                assertEquals(if (inverted) Color.TRANSPARENT else Color.argb(opacity, 255, 0, 0),
+                    pixels[redY * 128 + 62])
+                if (grouped) {
+                    // Compose children first, then opacity .75: 191, not the 239 produced
+                    // by giving two overlapping opaque children separate .75 opacity.
+                    assertEquals(Color.argb(191, 0, 255, 0), pixels[64 * 128 + 64])
+                    if (inverted) {
+                        // (64,94) maps to (64.4728,92.8384): the photo still contributes
+                        // inverse coverage under green, so this overlap also checks opacity once.
+                        val overlapY = if (groupedFreehandCase) 80 else 94
+                        val inversePhoto = 255.0 - reference(listOf(64 to overlapY)).single()
+                        assertTrue(inversePhoto in 128.0..254.0)
+                        assertEquals(Color.argb(191, 0, 255, 0), pixels[overlapY * 128 + 64])
+                    }
+                    // (64,105) maps to photo y=102.458, beyond its aperture. Green owns
+                    // x=56..72,y=64..112 and must survive the sibling photo's mask.
+                    assertEquals(Color.argb(191, 0, 255, 0), pixels[105 * 128 + 64])
+                }
+                if (owner != null) {
+                    val greenOpacity = if (nested) 223 else 191
+                    assertEquals(Color.argb(greenOpacity, 0, 255, 0), pixels[64 * 128 + 64])
+                    if (inverted) {
+                        val overlapY = if (groupedFreehandCase) 80 else 94
+                        val inversePhoto = 255.0 - reference(listOf(64 to overlapY)).single()
+                        assertTrue(inversePhoto in 128.0..254.0)
+                        assertEquals(Color.argb(greenOpacity, 0, 255, 0), pixels[overlapY * 128 + 64])
+                    }
+                    if (nested) {
+                        assertEquals(223, (.875f * 255).roundToInt())
+                        assertEquals(195, (223 * 223 + 127) / 255)
+                        // Giving the photo and green their own outer opacity would yield
+                        // 223 + round(195*32/255)=247 in the Reveal overlap, not 223.
+                        assertEquals(247, 223 + (195 * (255 - 223) + 127) / 255)
+                        // Green is outside the inner Group: (64,105) is beyond both the
+                        // photo aperture and inner y=100 edge, but inside outer y=108.
+                        assertEquals(Color.argb(223, 0, 255, 0), pixels[105 * 128 + 64])
+                        assertEquals(if (parentMasked) Color.TRANSPARENT else Color.argb(223, 0, 255, 0),
+                            pixels[110 * 128 + 64])
+                    } else {
+                        // (64,99) maps to photo y=97.259, beyond its 96px edge, while
+                        // green still lies inside the direct parent mask's y=100 aperture.
+                        assertEquals(Color.argb(191, 0, 255, 0), pixels[99 * 128 + 64])
+                        assertEquals(Color.TRANSPARENT, pixels[105 * 128 + 64])
+                    }
+                    if (parentMasked) {
+                        val excluded = if (nested) listOf(34 to 64, 64 to 36) else listOf(34 to 64)
+                        val withoutParents = reference(excluded)
+                        for ((index, point) in excluded.withIndex()) {
+                            // Independently invert the literal photo homography. Both points
+                            // belong to the photo: (37.571,64.448) and (64.529,34.879).
+                            val dx = point.first + .5 - 64
+                            val dy = point.second + .5 - 64
+                            val divisor = 1.0 - (.25 * dx - .125 * dy) / 64
+                            assertTrue(64 + dx / divisor in 32.0..96.0)
+                            assertTrue(64 + dy / divisor in 32.0..96.0)
+                            assertTrue("An ancestor aperture must remove a visible photo contribution",
+                                outputAlpha(withoutParents[index]) > 7.0)
+                            // (34,64) is outside inner x=40 but inside the outer aperture.
+                            // (64,36) is inside the inner aperture but outside outer y=40.
+                            assertEquals(Color.TRANSPARENT, pixels[point.second * 128 + point.first])
+                        }
+                    }
+                }
+                // (93,55) maps to x=97.98, outside the photo and the green sibling.
+                assertEquals(Color.TRANSPARENT, pixels[55 * 128 + 93])
+                assertEquals(Color.TRANSPARENT, pixels[0])
+    
+            } else {
+                assertHardPixels(pixels)
+            }
 
             history("Undo")
             rule.waitUntil(15_000) {
@@ -3715,6 +3998,164 @@ class AndroidProAdvancedTransformTest {
             assertEquals(roots, snapshot(work).document.layerTree)
             assertEquals(initial.layers, snapshot(work).document.layers)
             assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = targetSize))
+
+            if (grouped && groupedFreehandCase && soft && !inverted) {
+                // Exercise the newly admitted authoring route only in direct Freehand Reveal.
+                // Move away from .05 before returning so both slider actions must change history.
+                waitForEditableCanvas()
+                rule.openProTool("Layers")
+                tag("pro-layer-0")
+                rule.openProTool("Mask")
+                val beforeFeather = snapshot(work)
+                val hardPhoto = photo.copy(mask = mask.copy(feather = 0f))
+                val hard = expected.copy(layers = listOfNotNull(hardPhoto, green))
+                rule.onNodeWithContentDescription("Adjust Feather").performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+                rule.waitUntil(15_000) {
+                    val history = work.session.value.history
+                    work.document.value == hard && history.undo.size == beforeFeather.session.history.undo.size + 1 &&
+                        history.undo.dropLast(1) == beforeFeather.session.history.undo &&
+                        history.undo.lastOrNull()?.document == expected && history.redo.isEmpty()
+                }
+                val hardSnapshot = snapshot(work)
+                assertEquals(beforeFeather.session.contentRevision + 1, hardSnapshot.session.contentRevision)
+                assertEquals(beforeFeather.session.sourceRevision, hardSnapshot.session.sourceRevision)
+                assertEquals(beforeFeather.session.saveTarget, hardSnapshot.session.saveTarget)
+                assertEquals(roots, hardSnapshot.document.layerTree)
+                assertEquals(mask.anchor, hardSnapshot.document.layers.first().mask!!.anchor)
+                assertEquals(photo.sourcePlacement, hardSnapshot.document.layers.first().sourcePlacement)
+                assertEquals(photo.originalIdentity, hardSnapshot.document.layers.first().originalIdentity)
+                assertEquals(green, hardSnapshot.document.layers.last())
+                val hardWire = assertCanonical(hard, 107)
+                assertNull(ProStore.decode(JSONObject(hardWire).put("version", 140).toString()))
+                val hardPixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
+                assertEquals(Color.argb(191, 255, 0, 0), hardPixels[58 * 128 + 50])
+                assertEquals(Color.argb(191, 0, 0, 255), hardPixels[54 * 128 + 78])
+                assertEquals(Color.TRANSPARENT, hardPixels[84 * 128 + 74])
+                assertEquals(Color.argb(191, 0, 255, 0), hardPixels[64 * 128 + 64])
+                rule.openProTool("Mask")
+                rule.onNodeWithContentDescription("Adjust Feather").performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.05f)) }
+                rule.waitUntil(15_000) {
+                    val history = work.session.value.history
+                    work.document.value == expected && history.undo.size == hardSnapshot.session.history.undo.size + 1 &&
+                        history.undo.dropLast(1) == hardSnapshot.session.history.undo &&
+                        history.undo.lastOrNull()?.document == hard && history.redo.isEmpty()
+                }
+                val restored = snapshot(work)
+                assertEquals(beforeFeather.session.contentRevision + 2, restored.session.contentRevision)
+                assertEquals(beforeFeather.session.sourceRevision, restored.session.sourceRevision)
+                assertEquals(beforeFeather.session.saveTarget, restored.session.saveTarget)
+                assertEquals(initial.layers, restored.document.layers)
+                assertEquals(roots, restored.document.layerTree)
+                assertNative(restored.document)
+                assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = targetSize))
+                history("Undo")
+                rule.waitUntil(15_000) {
+                    work.document.value == hard && work.session.value.history.undo == hardSnapshot.session.history.undo &&
+                        work.session.value.history.redo.singleOrNull()?.document == expected
+                }
+                assertArrayEquals(hardPixels, exportPng(work, owned, chooseFormat = false, expectedSize = targetSize))
+                history("Redo")
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.history.undo == restored.session.history.undo &&
+                        work.session.value.history.redo.isEmpty()
+                }
+                assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = targetSize))
+                assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+            }
+
+            if (groupedFreehandCase) {
+                waitForEditableCanvas()
+                rule.openProTool("Layers")
+                tag("pro-layer-0")
+                rule.openProTool("Transform")
+                val beforeReset = snapshot(work)
+                tag("pro-advanced-transform-open")
+                tag("pro-advanced-transform-reset")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("pro-advanced-transform-apply") and isEnabled())
+                        .fetchSemanticsNodes().size == 1
+                }
+                assertEquals(beforeReset.document, snapshot(work).document)
+                assertEquals(beforeReset.session.history, snapshot(work).session.history)
+                assertEquals(beforeReset.session.contentRevision, snapshot(work).session.contentRevision)
+                assertEquals(beforeReset.session.sourceRevision, snapshot(work).session.sourceRevision)
+                tag("pro-advanced-transform-apply")
+                val reset = expected.copy(layers = expected.layers.map {
+                    if (it.layerId == photo.layerId) it.copy(advancedPrecision = null) else it
+                })
+                rule.waitUntil(15_000) {
+                    val history = work.session.value.history
+                    work.document.value == reset && history.undo.size == beforeReset.session.history.undo.size + 1 &&
+                        history.undo.dropLast(1) == beforeReset.session.history.undo &&
+                        history.undo.lastOrNull()?.document == expected && history.redo.isEmpty()
+                }
+                val resetSnapshot = snapshot(work)
+                val resetPhoto = resetSnapshot.document.layers.single { it.layerId == photo.layerId }
+                assertNull(resetPhoto.advancedPrecision)
+                assertEquals(mask, resetPhoto.mask)
+                assertEquals(mask.anchor, resetPhoto.mask!!.anchor)
+                assertNull(requireNotNull(resetPhoto.mask!!.anchor).precision)
+                assertEquals(expected.layerTree, resetSnapshot.document.layerTree)
+                assertEquals(photo.sourcePlacement, resetPhoto.sourcePlacement)
+                assertEquals(photo.originalIdentity, resetPhoto.originalIdentity)
+                assertEquals(beforeReset.session.contentRevision + 1, resetSnapshot.session.contentRevision)
+                assertEquals(beforeReset.session.sourceRevision, resetSnapshot.session.sourceRevision)
+                assertEquals(beforeReset.session.saveTarget, resetSnapshot.session.saveTarget)
+                val resetWire = assertCanonical(reset, if (parentMasked) 104 else 49)
+                assertNull(ProStore.decode(JSONObject(resetWire).put("version", 140).toString()))
+                assertEquals(initialSamples, decodedSamples(reset))
+                val resetPixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
+                if (soft) {
+                    val resetWitnesses = listOf((if (parentMasked) 40 else 34) to 64, 88 to 64, 74 to 84)
+                    val neutralCoverage = reference(resetWitnesses, projected = false)
+                    val projectedCoverage = reference(resetWitnesses)
+                    assertTrue("Reset must change a visible independently sampled mask contribution",
+                        resetWitnesses.indices.any {
+                            kotlin.math.abs(outputAlpha(neutralCoverage[it]) - outputAlpha(projectedCoverage[it])) > 14.0
+                        })
+                    for ((index, point) in resetWitnesses.withIndex()) {
+                        val pixel = resetPixels[point.second * 128 + point.first]
+                        assertTrue(Color.alpha(pixel) in 12..230)
+                        assertEquals(outputAlpha(neutralCoverage[index]), Color.alpha(pixel).toDouble(), 7.0)
+                        if (index == 0) assertTrue(Color.red(pixel) >= 247) else assertTrue(Color.blue(pixel) >= 247)
+                    }
+                    assertEquals(if (inverted) Color.TRANSPARENT else Color.argb(opacity, 255, 0, 0),
+                        resetPixels[58 * 128 + 62])
+                    val greenOpacity = if (nested) 223 else 191
+                    assertEquals(Color.argb(greenOpacity, 0, 255, 0), resetPixels[64 * 128 + 64])
+                    assertEquals(if (parentMasked && !nested) Color.TRANSPARENT else Color.argb(greenOpacity, 0, 255, 0),
+                        resetPixels[105 * 128 + 64])
+                    if (nested) assertEquals(if (parentMasked) Color.TRANSPARENT else Color.argb(223, 0, 255, 0),
+                        resetPixels[110 * 128 + 64])
+                    if (parentMasked) {
+                        val excluded = if (nested) listOf(34 to 64, 64 to 36) else listOf(34 to 64)
+                        val withoutParents = reference(excluded, projected = false)
+                        for ((index, point) in excluded.withIndex()) {
+                            assertTrue(outputAlpha(withoutParents[index]) > 7.0)
+                            assertEquals(Color.TRANSPARENT, resetPixels[point.second * 128 + point.first])
+                        }
+                    }
+                } else {
+                    assertHardPixels(resetPixels, projected = false)
+                    // H maps (86,50) to authored x=89.4024 outside the contour.
+                    // Reset maps it to (86.5,50.5), at least 1.5px inside. Both are in the photo.
+                    assertNotEquals(hardExpectedPixel(86, 50), hardExpectedPixel(86, 50, projected = false))
+                }
+                history("Undo")
+                rule.waitUntil(15_000) {
+                    work.document.value == expected &&
+                        work.session.value.history.undo == beforeReset.session.history.undo &&
+                        work.session.value.history.redo.singleOrNull()?.document == reset &&
+                        work.session.value.contentRevision == resetSnapshot.session.contentRevision + 1
+                }
+                assertEquals(beforeReset.session.sourceRevision, snapshot(work).session.sourceRevision)
+                assertEquals(beforeReset.session.saveTarget, snapshot(work).session.saveTarget)
+                assertNative(snapshot(work).document)
+                assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = targetSize))
+                assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+            }
             assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
             assertArrayEquals(originalBytes, bytes(work.photo))
             greenUri?.let { assertArrayEquals(requireNotNull(greenBytes), bytes(it)) }
@@ -4814,24 +5255,38 @@ class AndroidProAdvancedTransformTest {
                 assertTrue(directChange is ProCanvasExtentChange.Changed)
                 assertEquals(direct.copy(canvasSize = targetSize),
                     (directChange as ProCanvasExtentChange.Changed).document)
-                // The old direct-Group refusal is now an admission; valid deeper/Pass Through
-                // hierarchies retain their separate boundary instead of widening with it.
+                // The former nested refusal is now a bounded two-level admission.
+                // Its existing native hard form stays canonical 107; Pass Through still refuses enlargement.
                 val nested = groupedWith(ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f84",
                     "Outer Freehand group", listOf(group)))
+                assertTrue(ProMath.valid(nested))
+                assertTrue(ProLayerPrecision.supportsPerspective(nested, main))
+                assertEquals(ProCanvasExtentChange.Changed(nested.copy(canvasSize = targetSize)),
+                    ProImageSize.resize(nested, targetSize, testExportBudget))
+                val nestedWire = ProStore.encode(nested)
+                assertEquals(107, JSONObject(nestedWire).getInt("version"))
+                assertEquals(nested, ProStore.decode(nestedWire))
+                assertEquals(nestedWire, ProStore.encode(requireNotNull(ProStore.decode(nestedWire))))
                 val pass = groupedWith(group.copy(compositing = ProGroupCompositing.PASS_THROUGH))
-                for (unsupported in listOf(nested, pass)) {
-                    assertTrue(ProMath.valid(unsupported))
-                    assertTrue(ProLayerPrecision.supportsPerspective(unsupported, main))
-                    assertTrue(ProImageSize.resize(unsupported, targetSize, testExportBudget)
-                        is ProCanvasExtentChange.Declined)
-                }
+                assertTrue(ProMath.valid(pass))
+                assertTrue(ProLayerPrecision.supportsPerspective(pass, main))
+                assertTrue(ProImageSize.resize(pass, targetSize, testExportBudget)
+                    is ProCanvasExtentChange.Declined)
                 val composition = ProGroupMask("d08a1200-6a2f-47a4-9864-b0378cbe5f85", group.id, artboard,
                     ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
                         ProSelectionShape.Rectangle(0.0, 0.0, .75, 1.0)))))
                 val groupMasked = groupedWith(group.copy(mask = composition))
-                assertFalse(ProLayerPrecision.supportsPerspective(groupMasked, main))
-                assertTrue(ProImageSize.resize(groupMasked, targetSize, testExportBudget)
-                    is ProCanvasExtentChange.Declined)
+                // An independent parent mask now uses v140 rather than an invalid native form.
+                assertTrue(ProMath.valid(groupMasked))
+                assertTrue(ProLayerPrecision.supportsPerspective(groupMasked, main))
+                assertEquals(ProCanvasExtentChange.Changed(groupMasked.copy(canvasSize = targetSize)),
+                    ProImageSize.resize(groupMasked, targetSize, testExportBudget))
+                val maskedWire = ProStore.encode(groupMasked)
+                assertEquals(140, JSONObject(maskedWire).getInt("version"))
+                assertEquals(groupMasked, ProStore.decode(maskedWire))
+                assertEquals(maskedWire, ProStore.encode(requireNotNull(ProStore.decode(maskedWire))))
+                for (version in 1..139) assertNull(
+                    ProStore.decode(JSONObject(maskedWire).put("version", version).toString()))
                 val clipped = flat.copy(layerTree = ProLayerTree(listOf(
                     ProLayerNode.Layer(requireNotNull(main.layerId)),
                     ProLayerNode.Layer(requireNotNull(neighbor.layerId), clippingBase = main.layerId))))
