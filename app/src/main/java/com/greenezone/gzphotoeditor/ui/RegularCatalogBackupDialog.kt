@@ -45,6 +45,7 @@ internal object CatalogBackupTags {
     const val REPAIR = "regular-catalog-repair-links"
     const val APPLY_REPAIR = "regular-catalog-apply-link-repair"
     const val RESTORE = "regular-catalog-backup-restore"
+    const val KEEP_MISSING = "regular-catalog-backup-keep-missing"
     const val CANCEL = "regular-catalog-backup-cancel"
     const val CLOSE = "regular-catalog-backup-close"
 
@@ -233,10 +234,16 @@ internal fun RegularCatalogBackupDialog(
         }
     }
 
-    fun completeReview(request: CatalogLinkReview, latest: RegularCatalogStore.Snapshot, changed: Boolean) {
+    fun completeReview(
+        request: CatalogLinkReview, latest: RegularCatalogStore.Snapshot, changed: Boolean, keptMissing: Boolean
+    ) {
         if (!request.repair) {
             review = null
-            status = if (changed) "Catalog backup restored." else "All backup entries are already in the catalog."
+            status = when {
+                keptMissing -> "Catalog restored. Use Repair photo links to reconnect missing originals."
+                changed -> "Catalog backup restored."
+                else -> "All backup entries are already in the catalog."
+            }
             return
         }
         val remaining = request.links.filter { it.uri == null }
@@ -279,8 +286,10 @@ internal fun RegularCatalogBackupDialog(
         }
     }
 
-    fun adopt(request: CatalogLinkReview) {
-        if (!mounted || operationPending() || review !== request || !request.canApply || !targetIsCurrent()) return
+    fun adopt(request: CatalogLinkReview, keepMissing: Boolean = false) {
+        val canKeepMissing = keepMissing && unreadable == null && !request.repair && request.links.any { it.uri == null }
+        if (!mounted || operationPending() || review !== request ||
+            (!request.canApply && !canKeepMissing) || !targetIsCurrent()) return
         preparing = true
         status = null
         scope.launch {
@@ -305,14 +314,15 @@ internal fun RegularCatalogBackupDialog(
                 val next = if (archive == null) {
                     io.prepareLiveRepair(current.catalog, request.links.filter { it.uri != null })
                 } else {
-                    io.prepareRestore(request.expected.catalog, RegularCatalogBackupIo.Restore(archive, request.links))
+                    io.prepareRestore(request.expected.catalog, RegularCatalogBackupIo.Restore(archive, request.links),
+                        keepMissing = canKeepMissing)
                 }
                 if (!targetIsCurrent()) return@launch
                 val unmodified = if (request.repair) next === current.catalog else next === request.expected.catalog
                 if (unmodified) {
                     val latest = (store.load() as? RegularCatalogStore.Result.Ok)?.value
                     if (latest != null && latest.identity == request.expected.identity) {
-                        completeReview(request, latest, changed = false)
+                        completeReview(request, latest, changed = false, keptMissing = canKeepMissing)
                     } else {
                         latest?.let(onSnapshot)
                         review = null
@@ -327,13 +337,13 @@ internal fun RegularCatalogBackupDialog(
                 })) {
                     is RegularCatalogStore.Result.Ok -> {
                         onSnapshot(result.value)
-                        completeReview(request, result.value, changed = true)
+                        completeReview(request, result.value, changed = true, keptMissing = canKeepMissing)
                     }
                     is RegularCatalogStore.Result.Failed -> {
                         val latest = (store.load() as? RegularCatalogStore.Result.Ok)?.value
                         latest?.let(onSnapshot)
                         if (latest != null && latest.identity != null && latest.identity == result.attemptedIdentity) {
-                            completeReview(request, latest, changed = true)
+                            completeReview(request, latest, changed = true, keptMissing = canKeepMissing)
                         } else {
                             status = when (result.reason) {
                                 RegularCatalogStore.Failure.STALE -> changedMessage
@@ -445,6 +455,15 @@ internal fun RegularCatalogBackupDialog(
                             val label = if (missing.size == 1) "One original photo needs relinking."
                                 else "${missing.size} original photos need relinking."
                             Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (archive != null && unreadable == null && missing.isNotEmpty()) {
+                        item(key = CatalogBackupTags.KEEP_MISSING) {
+                            TextButton(onClick = { adopt(candidate, keepMissing = true) },
+                                enabled = !busy && targetIsCurrent(),
+                                modifier = Modifier.testTag(CatalogBackupTags.KEEP_MISSING).heightIn(min = 48.dp)) {
+                                Text("Restore with missing originals")
+                            }
                         }
                     }
                     items(missing, key = { CatalogBackupTags.link(it.source.id) }) { link ->
