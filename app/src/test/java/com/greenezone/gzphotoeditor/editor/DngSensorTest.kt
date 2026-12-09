@@ -183,6 +183,33 @@ class DngSensorTest {
         }
     }
 
+    @Test fun dngLensWarpKeepsExactIntegerSamplesForIdentityAndRadialPlanes() {
+        fun lens(width: Int, height: Int, vararg radialScales: Double): DngLensWarp {
+            val payload = ByteBuffer.allocate(20 + radialScales.size * 6 * Double.SIZE_BYTES)
+                .order(ByteOrder.BIG_ENDIAN).putInt(radialScales.size)
+            for (scale in radialScales) {
+                payload.putDouble(scale)
+                repeat(5) { payload.putDouble(0.0) }
+            }
+            payload.putDouble(.5).putDouble(.5).flip()
+            return DngLensWarp.read(payload, width, height, DngLensWarp.Model.RECTILINEAR)
+        }
+
+        val threePlanes = FloatArray(15 * 20 * 3)
+        threePlanes[(10 * 15 + 4) * 3 + 1] = 1f
+        val separate = lens(15, 20, .8, 1.0, 1.1).sampler(threePlanes)
+        separate.position(4, 10)
+        // An identity green plane must read x=4 even though the other two planes are warped.
+        assertEquals(1.0, separate.sample(1), 0.0)
+
+        val oneSet = FloatArray(12 * 16 * 3)
+        oneSet[(8 * 12 + 3) * 3] = 1f
+        val shared = lens(12, 16, .75).sampler(oneSet)
+        shared.position(2, 8)
+        // The shared radial scale maps x=2 to exactly x=3, using the original pixel offset.
+        assertEquals(1.0, shared.sample(0), 0.0)
+    }
+
     @Test fun gainMapsInterpolateInActiveCoordinatesAndClipAfterEachAppliedOperation() {
         // 5 × 5 active image starts at stored (1,1). Maps use the active origin and pixel centers.
         val broad = gainMap(0, 0, 5, 5, 1, 1, 2, 2, .2, .4, .5f, 1f, 1.5f, 2f)

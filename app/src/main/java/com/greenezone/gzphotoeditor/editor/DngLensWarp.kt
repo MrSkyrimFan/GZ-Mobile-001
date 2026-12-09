@@ -25,8 +25,14 @@ internal class DngLensWarp private constructor(
 ) {
     enum class Model(val coefficientCount: Int) { RECTILINEAR(6), FISHEYE(4) }
 
-    val identity = model == Model.RECTILINEAR &&
-        coefficients.all { k -> k[0] == 1.0 && (1..5).all { k[it] == 0.0 } }
+    private val radialIdentity = BooleanArray(coefficients.size) { plane ->
+        val k = coefficients[plane]
+        model == Model.RECTILINEAR && k[0] == 1.0 && (1..3).all { k[it] == 0.0 }
+    }
+    private val unwarped = BooleanArray(coefficients.size) { plane ->
+        radialIdentity[plane] && coefficients[plane][4] == 0.0 && coefficients[plane][5] == 0.0
+    }
+    val identity = unwarped.all { it }
 
     fun sampler(pixels: FloatArray): Sampler = Sampler(pixels)
 
@@ -35,19 +41,28 @@ internal class DngLensWarp private constructor(
         private val rows = IntArray(4)
         private var horizontal = weights[0]
         private var vertical = weights[0]
+        private var column = 0
+        private var row = 0
+        private var diffX = 0.0
+        private var diffY = 0.0
         private var dx = 0.0
         private var dy = 0.0
         private var squared = 0.0
 
         fun position(x: Int, y: Int) {
             // The Adobe SDK maps integer sample positions relative to the half-open image bounds.
-            dx = (x - centerX) / radius
-            dy = (y - centerY) / radius
+            column = x
+            row = y
+            diffX = x - centerX
+            diffY = y - centerY
+            dx = diffX / radius
+            dy = diffY / radius
             squared = minOf(1.0, dx * dx + dy * dy)
-            if (coefficients.size == 1) positionPlane(coefficients[0])
+            if (coefficients.size == 1) positionPlane(0)
         }
 
-        private fun positionPlane(k: DoubleArray) {
+        private fun positionPlane(plane: Int) {
+            val k = coefficients[plane]
             val radial = when (model) {
                 Model.RECTILINEAR -> radialPolynomial(k, squared)
                 Model.FISHEYE -> if (squared < 1e-12) 1.0 else {
@@ -56,14 +71,21 @@ internal class DngLensWarp private constructor(
                     angle * radialPolynomial(k, angle * angle) / distance
                 }
             }
-            var scaledX = radial * dx
-            var scaledY = radial * dy
-            if (model == Model.RECTILINEAR) {
-                scaledX += 2 * k[4] * dx * dy + k[5] * (squared + 2 * dx * dx)
-                scaledY += 2 * k[5] * dx * dy + k[4] * (squared + 2 * dy * dy)
+            var offsetX = diffX * radial
+            var offsetY = diffY * radial
+            if (model == Model.RECTILINEAR && (k[4] != 0.0 || k[5] != 0.0)) {
+                val tangentX = 2 * k[4] * dx * dy + k[5] * (squared + 2 * dx * dx)
+                val tangentY = 2 * k[5] * dx * dy + k[4] * (squared + 2 * dy * dy)
+                if (radialIdentity[plane]) {
+                    offsetX = diffX + radius * tangentX
+                    offsetY = diffY + radius * tangentY
+                } else {
+                    offsetX = radius * (radial * dx + tangentX)
+                    offsetY = radius * (radial * dy + tangentY)
+                }
             }
-            val sourceX = centerX + radius * scaledX
-            val sourceY = centerY + radius * scaledY
+            val sourceX = centerX + offsetX
+            val sourceY = centerY + offsetY
 
             // Beyond this interpolation halo every tap repeats the same edge sample.
             val sx = sourceX.coerceIn(-2.0, width + 1.0)
@@ -79,7 +101,14 @@ internal class DngLensWarp private constructor(
         }
 
         fun sample(channel: Int): Double {
-            if (coefficients.size == 3) positionPlane(coefficients[channel])
+            if (coefficients.size == 3) {
+                // An identity plane must choose the exact integer sample, even when another
+                // plane needs interpolation and a normalize/rescale round trip would lose an ulp.
+                if (unwarped[channel]) {
+                    return pixels[(row * width + column) * 3 + channel].toDouble().coerceIn(0.0, 1.0)
+                }
+                positionPlane(channel)
+            }
             var result = 0.0
             for (y in 0..3) {
                 var line = 0.0
