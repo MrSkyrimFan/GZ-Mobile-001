@@ -3002,6 +3002,10 @@ class AndroidProAdvancedTransformTest {
         verifyImageSizeResampling(grouped = false, perspective = true, enlarge = true,
             analyticMask = ProSelectionKind.LASSO)
 
+    @Test fun imageSizeEnlargesAConcealedRootFreehandAndKeepsItsProjectedMask() =
+        verifyImageSizeResampling(grouped = false, perspective = true, enlarge = true,
+            analyticMask = ProSelectionKind.LASSO, invertedMask = true)
+
     @Test fun imageSizeEnlargesAGroupedProjectedEllipseAndEditableVector() =
         verifyImageSizeResampling(grouped = true, perspective = true, includeVector = true, enlarge = true,
             analyticMask = ProSelectionKind.ELLIPSE)
@@ -3039,7 +3043,8 @@ class AndroidProAdvancedTransformTest {
 
     private fun verifyImageSizeResampling(
         grouped: Boolean, perspective: Boolean = false, includeVector: Boolean = false,
-        groupMasks: Boolean = false, enlarge: Boolean = false, analyticMask: ProSelectionKind? = null
+        groupMasks: Boolean = false, enlarge: Boolean = false, analyticMask: ProSelectionKind? = null,
+        invertedMask: Boolean = false
     ) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
@@ -3068,7 +3073,7 @@ class AndroidProAdvancedTransformTest {
                     layer.copy(mask = ProToolMath.applySelection(ProSelection(analyticMask, points = listOf(
                         BrushPoint(.25f, .25f), BrushPoint(.75f, .25f), BrushPoint(.75f, .75f),
                         BrushPoint(.5f, .55f), BrushPoint(.25f, .75f)
-                    )), layer, artboard.aspect))
+                    ), inverted = invertedMask), layer, artboard.aspect))
                 } else if (analyticMask != null) layer.copy(mask = ProToolMath.applySelection(ProSelection(
                     analyticMask, centerX = .5f, centerY = .5f, width = .5f, height = .5f
                 ), layer, artboard.aspect)) else layer
@@ -3138,8 +3143,16 @@ class AndroidProAdvancedTransformTest {
                 assertTrue(ProImageSize.resize(groupedFreehand, targetSize, testExportBudget)
                     is ProCanvasExtentChange.Declined)
                 val mask = requireNotNull(main.mask)
-                for (contour in listOf(mask, mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList()))) {
-                    val softPhoto = main.copy(mask = contour.copy(feather = .05f))
+                val rectangle = mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList(),
+                    centerX = .5f, centerY = .5f, width = .5f, height = .5f)
+                for (contour in listOf(mask, rectangle)) {
+                    val hardPhoto = main.copy(mask = contour)
+                    val hard = initial.copy(layers = listOf(hardPhoto, neighbor))
+                    assertTrue(ProMath.valid(hard))
+                    assertTrue(ProLayerPrecision.supportsPerspective(hard, hardPhoto))
+                    assertTrue(ProImageSize.resize(hard, targetSize, testExportBudget) is ProCanvasExtentChange.Changed)
+                    // This identical valid contour is refused only after adding Feather.
+                    val softPhoto = hardPhoto.copy(mask = contour.copy(feather = .05f))
                     val soft = initial.copy(layers = listOf(softPhoto, neighbor))
                     assertTrue(ProMath.valid(soft))
                     assertTrue(ProLayerPrecision.supportsPerspective(soft, softPhoto))
@@ -3306,14 +3319,19 @@ class AndroidProAdvancedTransformTest {
                 // Invert the authored homography independently at output pixel centers:
                 // d = 1 - (.25 * (x + .5 - 48) - .125 * (y + .5 - 64)) / 96.
                 // The authored point is (48 + dx/d, 64 + dy/d), in 128-pixel coordinates.
-                assertEquals(RED, pixels[64 * 128 + 40])
-                assertEquals(BLUE, pixels[48 * 128 + 64])
-                // (64,84) maps to (64.773,84.839): deep in the concave notch.
-                assertEquals(Color.TRANSPARENT, pixels[84 * 128 + 64])
+                // Photo bounds before projection are x=0..96, y=16..112; x=48
+                // separates red from blue. These witnesses are away from contour edges.
+                assertEquals(if (invertedMask) Color.TRANSPARENT else RED, pixels[64 * 128 + 40])
+                assertEquals(if (invertedMask) Color.TRANSPARENT else BLUE, pixels[48 * 128 + 64])
+                // (64,84) maps to (64.773,84.839): deep in the concave notch,
+                // with photo coordinates (.675,.717). Conceal reveals the blue source.
+                assertEquals(if (invertedMask) BLUE else Color.TRANSPARENT, pixels[84 * 128 + 64])
                 // (85,34) maps to (91.406,29.854), above the authored y=32 edge.
-                // An unprojected contour would cover that pixel.
-                assertEquals(Color.TRANSPARENT, pixels[34 * 128 + 85])
-                assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 12])
+                // Photo coordinates (.952,.144) remain in the blue source. An unprojected
+                // contour would cover that pixel, giving the opposite Conceal result.
+                assertEquals(if (invertedMask) BLUE else Color.TRANSPARENT, pixels[34 * 128 + 85])
+                // (12,64) maps to (15.524,64.457), outside the contour in the red source.
+                assertEquals(if (invertedMask) RED else Color.TRANSPARENT, pixels[64 * 128 + 12])
                 assertEquals(main.mask, resized.document.layers.first().mask)
                 assertEquals(main.advancedPrecision, resized.document.layers.first().advancedPrecision)
             } else if (analyticMask != null) {
@@ -3331,7 +3349,8 @@ class AndroidProAdvancedTransformTest {
             } else {
                 assertEquals(RED, pixels[64 * 128 + 12])
             }
-            assertEquals(BLUE, pixels[64 * 128 + 80])
+            // The projected Freehand contains (80,64), so Conceal removes this blue sample.
+            assertEquals(if (invertedMask) Color.TRANSPARENT else BLUE, pixels[64 * 128 + 80])
             assertEquals(Color.GREEN, pixels[96 * 128 + 99])
             assertEquals(Color.YELLOW, pixels[96 * 128 + 108])
             assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 100])
