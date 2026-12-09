@@ -895,7 +895,32 @@ class AndroidCollageInheritedDevelopTest {
             tap("Hue")
             displayedMix("Red hue", "+0.00")
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
-            childCheckpoint(storage, mixedEdit(.5f))
+            val beforeHeldMix = requireNotNull(childCheckpoint(storage, mixedEdit(.5f)).draft).child
+            tap("Orange")
+            tap("Saturation")
+            val orange = displayedMix("Orange saturation", "-1.00")
+            val retiredProgress = requireNotNull(orange.fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+            orange.performTouchInput {
+                down(0, center)
+                moveTo(0, Offset(width * .67f, center.y), delayMillis = 60)
+                moveTo(0, Offset(width * .84f, center.y), delayMillis = 60)
+            }
+            try {
+                val liveValue = orange.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                assertTrue("The held Orange drag must change live saturation.", liveValue > -1f)
+                rule.onNodeWithText("Red", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                rule.onNodeWithText("Hue", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+            } finally {
+                rule.onRoot().performTouchInput { up(0) }
+            }
+            rule.runOnIdle { retiredProgress(-.25f) }
+            displayedMix("Red hue", "+0.50")
+            val afterHeldMix = requireNotNull(childCheckpoint(storage, mixedEdit(.5f)).draft).child
+            assertEquals(beforeHeldMix.revision, afterHeldMix.revision)
+            assertEquals(beforeHeldMix.history, afterHeldMix.history)
+            rule.runOnIdle { assertEquals(originalParent, document.value) }
 
             val beforeBandChange = retainReset()
             tap("Orange")
