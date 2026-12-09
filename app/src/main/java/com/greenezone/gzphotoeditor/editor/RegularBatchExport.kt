@@ -9,7 +9,8 @@ import java.util.UUID
 
 internal val ImageExportFormat.isOrdinaryRegularBatchOutput: Boolean
     get() = this == ImageExportFormat.PNG || this == ImageExportFormat.JPEG ||
-        this == ImageExportFormat.WEBP || this == ImageExportFormat.WEBP_LOSSLESS
+        this == ImageExportFormat.WEBP || this == ImageExportFormat.WEBP_LOSSLESS ||
+        this == ImageExportFormat.BMP || this == ImageExportFormat.TIFF || this == ImageExportFormat.PDF
 
 /** Immutable batch plan and receipts. The storage owner CAS-publishes each accepted revision. */
 internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
@@ -43,7 +44,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val nativeRights: RegularJpegRights? = null
     ) {
         val nativePrecision: Boolean get() = nativePng16 || nativeTiff16Profile != null
-        internal val requiresSizeReceipt: Boolean get() = nativePrecision || settings.customSize != null
+        internal val requiresSizeReceipt: Boolean get() = nativePrecision || settings.customSize != null ||
+            settings.format == ImageExportFormat.BMP || settings.format == ImageExportFormat.TIFF ||
+            settings.format == ImageExportFormat.PDF
         val fileName: String get() {
             val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
             return name + "." + settings.format.extension

@@ -60,6 +60,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPerspectiveEdits
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.editor.supportsRawSizedDelivery
 import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
@@ -174,7 +175,7 @@ internal data class PhotoExportRequest(
 
     init {
         val hdrConversion = hdrWhitePoint != null || hdrPqOutput
-        val sizedDng = sizedPrecision && precisionFormat == RegularPrecisionFormat.DNG
+        val sizedRaw = sizedPrecision && precisionFormat.supportsRawSizedDelivery()
         require(precisionFormat.isHdrLinear() == hdrConversion &&
             (!hdrConversion || precision != null) &&
             !(hdrWhitePoint != null && hdrPqOutput) &&
@@ -192,9 +193,9 @@ internal data class PhotoExportRequest(
             (sizedPrecision || PrecisionPng16.supportsStandardDimensions(precision.width, precision.height)))) {
             "Output sharpening requires a verified SDR PNG export within the native sharpening size limit."
         }
-        require(!displayP3Png || (precision != null && (precisionFormat.supportsWorkingProfile() || sizedDng) &&
+        require(!displayP3Png || (precision != null && (precisionFormat.supportsWorkingProfile() || sizedRaw) &&
             tiffColorSpace == null && !hdrConversion)) {
-            "Display P3 PNG export requires a supported managed or sized DNG source."
+            "Display P3 PNG export requires a supported managed or sized RAW source."
         }
         require(!protectCatalogOriginal || (precision != null &&
             (precisionFormat.supportsWorkingProfile() || precisionFormat == RegularPrecisionFormat.DNG ||
@@ -253,7 +254,7 @@ internal data class PhotoExportRequest(
         }
         if (sizedPrecision) {
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
-            val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedDng
+            val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedRaw
             require(precision != null && hasSdrRows && !hdrPqOutput &&
                 settings.format == format && settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
                 "Choose supported dimensions for 16-bit SDR PNG or TIFF delivery."
