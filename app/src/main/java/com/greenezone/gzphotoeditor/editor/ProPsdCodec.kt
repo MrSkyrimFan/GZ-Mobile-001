@@ -649,7 +649,7 @@ internal object ProPsdCodec {
             writeInt(0)
             writePascal(layer.name.map { if (it.code in 32..126) it else '?' }.joinToString("").toByteArray(Charsets.US_ASCII), 4)
             writeTag("luni", encoded {
-                writeInt(layer.name.length + 1)
+                writeInt(layer.name.length)
                 write(layer.name.toByteArray(Charsets.UTF_16BE))
                 writeShort(0)
             })
@@ -696,7 +696,7 @@ internal object ProPsdCodec {
             val name = folder?.name ?: "</Layer group>"
             writePascal(name.map { if (it.code in 32..126) it else '?' }.joinToString("").toByteArray(Charsets.US_ASCII), 4)
             writeTag("luni", encoded {
-                writeInt(name.length + 1)
+                writeInt(name.length)
                 write(name.toByteArray(Charsets.UTF_16BE))
                 writeShort(0)
             })

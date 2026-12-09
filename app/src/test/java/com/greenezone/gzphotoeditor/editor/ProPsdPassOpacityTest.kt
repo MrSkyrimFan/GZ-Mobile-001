@@ -57,6 +57,54 @@ class ProPsdPassOpacityTest {
         }
     }
 
+    @Test fun unicodeNameCountsExcludeTerminatorsAndLegacyNamesRemainReadable() {
+        val names = mapOf(0 to "</Layer group>", 10 to "Backdrop 🖌", 20 to "Pass 🖌",
+            30 to "Multiply", 40 to "Normal 🖌")
+        val template = fixture(128, 128)
+        val layers = template.layers.map { it.copy(name = names.getValue(it.id)) }
+        val previous = template.roots.last() as ProPsdFolder
+        val folder = ProPsdFolder(previous.id, names.getValue(previous.id), layers.drop(1),
+            nativeId = previous.nativeId, expanded = previous.expanded, opacity = previous.opacity,
+            visible = previous.visible, userMask = previous.userMask, compositing = previous.compositing)
+        val source = ProPsdDocument(template.size, layers, template.composite,
+            selectedIds = template.selectedIds, resources = template.resources, notes = template.notes,
+            roots = listOf(layers.first(), folder))
+        val encoded = encode(source)
+        val wires = unicodeNameWires(encoded)
+        assertEquals(names.size, wires.size)
+        assertEquals(names.keys, wires.map { it.id }.toSet())
+        assertEquals(mapOf(0 to 3, 10 to 0, 20 to 1, 30 to 0, 40 to 0),
+            wires.associate { it.id to it.section })
+        val legacy = encoded.copyOf()
+        for (wire in wires) {
+            val expected = names.getValue(wire.id)
+            val utf16 = expected.toByteArray(Charsets.UTF_16BE)
+            val units = ByteBuffer.wrap(encoded).getInt(wire.countOffset)
+            // Non-BMP names require two UTF-16 units for the brush character.
+            assertEquals(expected.length, units)
+            assertEquals(4 + utf16.size + 2, wire.payloadLength)
+            val counted = encoded.copyOfRange(wire.countOffset + 4, wire.countOffset + 4 + units * 2)
+            assertArrayEquals(utf16, counted)
+            assertEquals(expected, String(counted, Charsets.UTF_16BE))
+            assertArrayEquals(byteArrayOf(0, 0), encoded.copyOfRange(
+                wire.countOffset + 4 + units * 2, wire.countOffset + wire.payloadLength))
+            // Older exports counted their ending NUL. Change only that count, preserving
+            // every tag/section length and all name, metadata, channel and composite bytes.
+            ByteBuffer.wrap(legacy).putInt(wire.countOffset, units + 1)
+        }
+        for (bytes in listOf(encoded, legacy)) {
+            val decoded = ProPsdCodec.read(ByteArrayInputStream(bytes))
+            assertEquals(source.size, decoded.size)
+            assertEquals(source.layers, decoded.layers)
+            assertEquals(source.roots, decoded.roots)
+            assertEquals(source.selectedIds, decoded.selectedIds)
+            assertEquals(source.resources, decoded.resources)
+            assertEquals(source.notes, decoded.notes)
+            assertEquals(source.composite, decoded.composite)
+            assertArrayEquals(encoded, encode(decoded))
+        }
+    }
+
     @Test fun maskedPassFoldersAndNonNormalOrProtectedRecordsStillRefuse() {
         for (enabled in listOf(false, true)) {
             val mask = ProPsdFolderMask(0, 0, 2, 2, 0, 255, enabled)
@@ -187,6 +235,59 @@ class ProPsdPassOpacityTest {
         val error = assertThrows(ProPsdRejected::class.java) { ProPsdCodec.read(ByteArrayInputStream(bytes)) }
         assertEquals(20, error.layerId)
         assertTrue(error.message.orEmpty().contains(reason, ignoreCase = true))
+    }
+
+    private data class UnicodeNameWire(
+        val id: Int, val section: Int, val countOffset: Int, val payloadLength: Int
+    )
+
+    /** Locates every luni payload by PSD record boundaries without the production name reader. */
+    private fun unicodeNameWires(bytes: ByteArray): List<UnicodeNameWire> {
+        val input = ByteBuffer.wrap(bytes)
+        input.position(26)
+        repeat(2) { val length = input.int; input.position(input.position() + length) }
+        assertTrue(input.int > 0)
+        assertTrue(input.int > 0)
+        val count = abs(input.short.toInt())
+        assertEquals(5, count)
+        return List(count) {
+            input.position(input.position() + 16)
+            val channels = input.short.toInt() and 65535
+            input.position(input.position() + channels * 6)
+            assertEquals("8BIM", ascii(bytes, input.position()))
+            input.position(input.position() + 12)
+            val extraLength = input.int
+            val end = input.position() + extraLength
+            repeat(2) { val length = input.int; input.position(input.position() + length) }
+            val pascal = input.get().toInt() and 255
+            input.position(input.position() + ((pascal + 4) / 4) * 4 - 1)
+            var id = 0
+            var section = 0
+            var countOffset = -1
+            var payloadLength = 0
+            while (input.position() < end) {
+                assertEquals("8BIM", ascii(bytes, input.position()))
+                val key = ascii(bytes, input.position() + 4)
+                input.position(input.position() + 8)
+                val length = input.int
+                val start = input.position()
+                assertTrue(length >= 0 && start + length + length % 2 <= end)
+                when (key) {
+                    "lyid" -> id = input.getInt(start)
+                    "lsct" -> section = input.getInt(start)
+                    "luni" -> {
+                        assertEquals(-1, countOffset)
+                        assertTrue(length >= 6 && length % 2 == 0)
+                        countOffset = start
+                        payloadLength = length
+                    }
+                }
+                input.position(start + length + length % 2)
+            }
+            assertEquals(end, input.position())
+            assertTrue(countOffset >= 0)
+            UnicodeNameWire(id, section, countOffset, payloadLength)
+        }
     }
 
     private data class FolderWire(
