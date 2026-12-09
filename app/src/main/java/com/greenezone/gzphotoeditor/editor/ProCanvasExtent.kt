@@ -39,10 +39,11 @@ internal object ProCanvasExtent {
     // Image Size can resample these existing projections; Canvas extent keeps its default guard.
     private fun supportsProjectedFeatherEnlargement(document: ProDocument, layer: ProLayer): Boolean {
         val mask = layer.mask ?: return false
-        if (!layer.hasPhotoPerspective || !(mask.feather > 0f) || layer.paintedMask != null ||
-            layer.compoundMask != null || !ProLayerPrecision.supportsPerspective(document, layer)) return false
-        // The precision predicate owns the supported root and Isolated hierarchy contract.
-        return true
+        if (!(mask.feather > 0f) || layer.paintedMask != null || layer.compoundMask != null) return false
+        // Perspective owns its bounded hierarchy. Affine masks keep their existing
+        // source anchor and may extend beyond the photo's clipped footprint.
+        return if (layer.hasPhotoPerspective) ProLayerPrecision.supportsPerspective(document, layer)
+            else ProLayerPrecision.supports(layer)
     }
 
     fun resize(
