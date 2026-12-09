@@ -147,6 +147,34 @@ class AndroidRegularTextParagraphPixelsTest {
         return left..right
     }
 
+    @Test fun spacedBasicCaptionKeepsBidirectionalShapingAndPhysicalAlignment() {
+        val caption = layer(TextDirection.RTL, 1f).copy(
+            content = "مرحبا بالعالم   WIDE42",
+            paragraph = null,
+            align = TextAlignment.CENTER,
+            letterSpacing = .1f
+        )
+        val reference = draw(caption.copy(paragraph = TextParagraph(TextDirection.RTL, 1f)))
+        val center = draw(caption)
+        val left = draw(caption.copy(align = TextAlignment.LEFT))
+        val right = draw(caption.copy(align = TextAlignment.RIGHT))
+        try {
+            val expected = ink(reference)
+            val centered = ink(center)
+            val leftInk = ink(left)
+            val rightInk = ink(right)
+            assertTrue("Expected a readable mixed-script line", expected.size > 300)
+            assertTrue("Basic spacing must keep the joined, bidirectional line",
+                maskOverlap(expected, centered) > .8)
+            assertTrue("Left and right stay physical even when the first run is RTL",
+                rightInk.minOf { it.first } - leftInk.minOf { it.first } > 80)
+            assertTrue(maskOverlap(centered, leftInk) > .8)
+            assertTrue(maskOverlap(centered, rightInk) > .8)
+        } finally {
+            listOf(reference, center, left, right).forEach(Bitmap::recycle)
+        }
+    }
+
     @Test fun paragraphShapesArabicJoinersAndDormantParagraphLeavesArcPixelsExact() {
         val connected = layer(TextDirection.RTL, 1.4f).copy(content = "لا لا")
         val separated = connected.copy(content = "ل\u200Cا ل\u200Cا")
@@ -220,6 +248,26 @@ class AndroidRegularTextParagraphPixelsTest {
         }
         assertEquals("Expected three visibly separate shaped lines", 3, bands.size)
         return bands
+    }
+
+    private fun ink(bitmap: Bitmap): Set<Pair<Int, Int>> = buildSet {
+        pixels(bitmap).forEachIndexed { index, color ->
+            if (Color.alpha(color) > 128) add(index % bitmap.width to index / bitmap.width)
+        }
+    }
+
+    private fun maskOverlap(first: Set<Pair<Int, Int>>, second: Set<Pair<Int, Int>>): Double {
+        fun originOf(points: Set<Pair<Int, Int>>) =
+            points.minOf { it.first } to points.minOf { it.second }
+        val (firstX, firstY) = originOf(first)
+        val (secondX, secondY) = originOf(second)
+        val centered = second.mapTo(HashSet()) { (x, y) -> x - secondX to y - secondY }
+        val overlapping = (-1..1).maxOf { dx ->
+            (-1..1).maxOf { dy ->
+                first.count { (x, y) -> (x - firstX + dx to y - firstY + dy) in centered }
+            }
+        }
+        return overlapping.toDouble() / (first.size + second.size - overlapping)
     }
 
     private fun pixels(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also {
