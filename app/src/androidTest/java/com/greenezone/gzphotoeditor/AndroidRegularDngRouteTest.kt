@@ -736,10 +736,52 @@ class AndroidRegularDngRouteTest {
             channelTolerance = 1, reexportNamed = true)
     }
 
+    @Test fun actualDngStageThreePointwiseOpcodesDevelopTheSelectedRgbPlanes() {
+        fun payload(bytes: Int, plane: Int): ByteBuffer =
+            ByteBuffer.allocate(32 + bytes).order(ByteOrder.BIG_ENDIAN).apply {
+                putInt(0).putInt(0).putInt(4).putInt(3)
+                putInt(plane).putInt(1).putInt(1).putInt(1)
+            }
+        fun axis(plane: Int, count: Int, amount: Float): ByteArray =
+            payload(4 + count * 4, plane).apply {
+                putInt(count)
+                repeat(count) { putFloat(amount) }
+            }.array()
+
+        val lookup = payload(6, 1).putInt(1).putShort(40_960.toShort()).array()
+        val polynomial = payload(20, 0).putInt(1).putDouble(.125).putDouble(1.0).array()
+        val operations = listOf(
+            7 to lookup,
+            8 to polynomial,
+            10 to axis(2, 4, -.125f),
+            11 to axis(1, 3, -.0625f),
+            12 to axis(0, 4, .75f),
+            13 to axis(2, 3, .75f)
+        )
+        val source = dngWithActiveOpcodes(51_022, operations)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(digest, source.size.toLong(), 3, 4)
+        // RGB becomes .28125, 40960/65535 - .0625 and .46875 before camera color and -1 EV.
+        verifyCalibratedDngRoute(source, identity, intArrayOf(36_230, 37_226, 39_246),
+            channelTolerance = 1, reexportNamed = true)
+    }
+
     private fun dngWithActiveGain(gain: Float): ByteArray =
         dngWithActiveGain(51_009, listOf(floatArrayOf(gain)))
 
-    private fun dngWithActiveGain(tag: Int, maps: List<FloatArray>): ByteArray {
+    private fun dngWithActiveGain(tag: Int, maps: List<FloatArray>): ByteArray =
+        dngWithActiveOpcodes(tag, maps.map { gains ->
+            val data = ByteBuffer.allocate(76 + gains.size * 4).order(ByteOrder.BIG_ENDIAN)
+            data.putInt(0).putInt(0).putInt(4).putInt(3)
+            data.putInt(0).putInt(gains.size).putInt(1).putInt(1)
+            data.putInt(1).putInt(1).putDouble(1.0).putDouble(1.0).putDouble(0.0).putDouble(0.0)
+            data.putInt(gains.size)
+            for (gain in gains) data.putFloat(gain)
+            9 to data.array()
+        })
+
+    private fun dngWithActiveOpcodes(tag: Int, operations: List<Pair<Int, ByteArray>>): ByteArray {
         val original = RegularDngTestBytes.supported()
         val tiff = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
         val originalDirectory = tiff.getInt(4)
@@ -747,7 +789,7 @@ class AndroidRegularDngRouteTest {
         val newDirectory = original.size
         val newField = newDirectory + 2 + fields * 12
         val payload = newField + 12 + 4
-        val listLength = 4 + maps.sumOf { 16 + 76 + it.size * 4 }
+        val listLength = 4 + operations.sumOf { (_, bytes) -> 16 + bytes.size }
         val enlarged = original.copyOf(payload + listLength)
         original.copyInto(enlarged, newDirectory + 2, originalDirectory + 2, originalDirectory + 2 + fields * 12)
         val data = ByteBuffer.wrap(enlarged).order(ByteOrder.LITTLE_ENDIAN)
@@ -755,14 +797,10 @@ class AndroidRegularDngRouteTest {
         data.position(newField)
         data.putShort(tag.toShort()).putShort(7).putInt(listLength).putInt(payload).putInt(0)
         data.order(ByteOrder.BIG_ENDIAN)
-        data.putInt(maps.size)
-        for (gains in maps) {
-            data.putInt(9).putInt(0x01030000).putInt(0).putInt(76 + gains.size * 4)
-            data.putInt(0).putInt(0).putInt(4).putInt(3)
-            data.putInt(0).putInt(gains.size).putInt(1).putInt(1)
-            data.putInt(1).putInt(1).putDouble(1.0).putDouble(1.0).putDouble(0.0).putDouble(0.0)
-            data.putInt(gains.size)
-            for (gain in gains) data.putFloat(gain)
+        data.putInt(operations.size)
+        for ((opcode, bytes) in operations) {
+            data.putInt(opcode).putInt(0x01030000).putInt(0).putInt(bytes.size)
+            data.put(bytes)
         }
         check(!data.hasRemaining())
         return enlarged
