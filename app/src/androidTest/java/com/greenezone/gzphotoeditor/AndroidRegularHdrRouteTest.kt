@@ -5,8 +5,11 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.ContextWrapper
 import android.database.Cursor
+import android.graphics.Color as AndroidColor
+import android.graphics.ColorSpace
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -26,6 +29,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.HDR_PQ_PEAK
+import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
@@ -39,12 +44,15 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
+import com.greenezone.gzphotoeditor.editor.RegularLinearRows
 import com.greenezone.gzphotoeditor.editor.RegularHdrPqSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
+import com.greenezone.gzphotoeditor.editor.hdrGainmapPreview
+import com.greenezone.gzphotoeditor.editor.supportsRegularHdrPreview
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
@@ -61,8 +69,10 @@ import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
+import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -71,6 +81,46 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularHdrRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun hdrPreviewGainmapKeepsDevelopedHighlightHeadroom() {
+        assertFalse(supportsRegularHdrPreview(33, hardwareAccelerated = true, hasHdrDisplay = true))
+        assertFalse(supportsRegularHdrPreview(35, hardwareAccelerated = false, hasHdrDisplay = true))
+        assertFalse(supportsRegularHdrPreview(35, hardwareAccelerated = true, hasHdrDisplay = false))
+        if (Build.VERSION.SDK_INT < 34) {
+            assertFalse(supportsRegularHdrPreview(Build.VERSION.SDK_INT, hardwareAccelerated = true, hasHdrDisplay = true))
+            return
+        }
+
+        assertTrue(supportsRegularHdrPreview(Build.VERSION.SDK_INT, hardwareAccelerated = true, hasHdrDisplay = true))
+        val rows = RegularLinearRows(hasAlpha = true) { _, row ->
+            floatArrayOf(.125f, .25f, .5f, .5f, 1f, 3f, .5f, 1f).copyInto(row)
+        }
+        val bitmap = rows.hdrGainmapPreview(2, 1, 2, exposureEv = 1f) {}
+        try {
+            assertEquals(2, bitmap.width)
+            assertEquals(1, bitmap.height)
+            assertEquals(ColorSpace.get(ColorSpace.Named.DISPLAY_P3), bitmap.colorSpace)
+            val first = bitmap.getColor(0, 0)
+            assertEquals(128f / 255f, first.alpha(), .005f)
+            assertEquals(137f / 255f, first.red(), .005f)
+            assertEquals(188f / 255f, first.green(), .005f)
+            assertEquals(1f, first.blue(), .005f)
+            assertEquals(AndroidColor.WHITE, bitmap.getPixel(1, 0))
+            val gainmap = requireNotNull(bitmap.gainmap)
+            val headroom = HDR_PQ_PEAK.toDouble() / HDR_PQ_REFERENCE_WHITE
+            assertEquals(1f, gainmap.minDisplayRatioForHdrTransition, 0f)
+            assertEquals(headroom.toFloat(), gainmap.displayRatioForFullHdr, 0f)
+            assertArrayEquals(floatArrayOf(headroom.toFloat(), headroom.toFloat(), headroom.toFloat()), gainmap.ratioMax, 0f)
+            val enhancement = gainmap.gainmapContents
+            assertEquals(AndroidColor.BLACK, enhancement.getPixel(0, 0))
+            val highlighted = enhancement.getPixel(1, 0)
+            assertEquals((255 * ln(2.0) / ln(headroom)).roundToInt(), AndroidColor.red(highlighted))
+            assertEquals(255, AndroidColor.green(highlighted))
+            assertEquals(0, AndroidColor.blue(highlighted))
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     @Test fun bracketPickerBuildsSceneLinearFloatAndReopensTheExactNamedWork() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
