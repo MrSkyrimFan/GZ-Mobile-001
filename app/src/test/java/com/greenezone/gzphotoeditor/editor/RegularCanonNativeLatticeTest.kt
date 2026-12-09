@@ -8,6 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RegularCanonNativeLatticeTest {
+    @Test fun sameCanonHardwareAcceptsOnlyItsVerifiedRegionalModelLabels() {
+        val camera = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+        assertTrue(camera.matchesCameraTags("Canon", "Canon EOS 500D"))
+        assertTrue(camera.matchesCameraTags("Canon", "Canon EOS REBEL T1i"))
+        assertTrue(camera.matchesCameraTags("Canon", "Canon EOS Kiss X3"))
+        assertFalse(camera.matchesCameraTags("Canon", "Canon EOS REBEL T2i"))
+        assertFalse(camera.matchesCameraTags("Other", "Canon EOS 500D"))
+        assertFalse(camera.matchesCameraTags("Canon", null))
+    }
+
     @Test fun canon500dSampledPreviewMatchesTheSameColumnsOfAFullDevelopedRow() {
         val camera = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
         val columns = intArrayOf(0, 9, 1543, 1544, 3159, 3160, camera.width - 1)

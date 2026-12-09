@@ -41,6 +41,9 @@ internal enum class CanonCr2Layout(
     EOS_500D("Canon EOS 500D", 24 * 1024 * 1024, 4832, 3204, 72, 31, 4752, 3168,
         14, 2, 1616, 1600, 1251, 0x3f, components = 4);
 
+    fun acceptsModel(value: String?): Boolean = value == model ||
+        (this == EOS_500D && (value == "Canon EOS REBEL T1i" || value == "Canon EOS Kiss X3"))
+
     val exactScan = DngLosslessJpeg.ScanLayout(
         sensorWidth / components, sensorHeight, components = components, precision = bitsPerSample,
         predictor = 1, pointTransform = 0
@@ -152,7 +155,7 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Unsupported("Choose a little-endian Canon CR2 v2 original.")
             val rawOffset = tiff.offset(tiff.u32(12), 2, length)
             val root = tiff.directory(tiff.u32(4), rawOffset)
-            if (tiff.text(root, 271, rawOffset) != "Canon" || tiff.text(root, 272, rawOffset) != layout.model)
+            if (tiff.text(root, 271, rawOffset) != "Canon" || !layout.acceptsModel(tiff.text(root, 272, rawOffset)))
                 throw CanonCr2Unsupported("This CR2 model does not match the selected camera.")
             if (root.containsKey(274) && tiff.scalar(root, 274, 3) != 1L)
                 throw CanonCr2Unsupported("The CR2 orientation is outside the registered sensor scope.")
