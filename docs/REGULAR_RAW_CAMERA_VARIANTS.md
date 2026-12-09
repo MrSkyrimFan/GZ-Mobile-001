@@ -201,3 +201,19 @@ The camera original is 26,533,888 bytes with SHA-256 `876c7b74c957b6d8c7f9a1c285
 The signed proof checks normal import, unsupported compressed encoding refusal, named v26 reopen, independent RGB16 samples in sRGB PNG and Display P3 TIFF, and the original digest after delivery. Other Sony encodings and camera models remain outside this registered variant. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47719224567/artifacts/16016853618) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47719224567/artifacts/16017615488).
 
 Lens calibration accepts exact active crops for the registered Sony A7S III ARW and six additional Canon CR2 variants. Both Android tiers exercise the actual Sony original, uncropped-grid refusal, editable calibration, named reopen and independently decoded PNG16. The new Canon admission paths retain their exact crop–size checks and require their own mounted coverage. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47726081952/artifacts/16019624407) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47726081952/artifacts/16019908401).
+
+## Canon EOS 500D full RAW
+
+Regular exposes **Open Canon EOS 500D CR2…** for full originals with the registered Canon EOS 500D model identity. It develops the sensor samples through the existing high-precision controls and preserves the verified original and named edits. [Canon EOS 500D specifications](https://asia.canon/en/support/6200041100)
+
+| Scope | Admitted format |
+| --- | --- |
+| Camera and container | `Canon` and `Canon EOS 500D`, little-endian CR2 v2, normal orientation, RAW strip ending at file end |
+| Sensor lattice | 4832 × 3204 stored RGGB sites, active crop origin (72, 31), 4752 × 3168 developed pixels |
+| RAW scan | 14-bit lossless JPEG SOF3, 1208 × 3204 with four unit-sampled components, predictor 1, point transform 0, slice widths 1616, 1616 and 1600 |
+| Color | Registered ColorData4 version 7, per-site black and normal white levels, captured white balance and D65-adapted camera matrix |
+| Custody | Exact original URI, SHA-256, length and crop in standalone native manifest v39. The declared source ceiling is 24 MiB. |
+
+Raw PIXLS sample 911 is a CC0 1.0 camera original. Its 19,156,997 bytes hash to `0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e`. The original contains as-shot gains 2351/1024/1024/1382, black levels 1023/1024/1024/1024 and normal white 14000. The build fixture verifies both length and digest. Independent lossless decoding checked every sensor code through the exact scan end. Seven color anchors on the 528 × 352 output span both slice boundaries using the shipped geometric and color policy. [Raw PIXLS sample 911](https://raw.pixls.us/getfile.php/911/nice/Canon%20-%20EOS%20500D%20-%20RAW%20%283%3A2%29.CR2) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · [ExifTool ColorData4](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Canon.pm#L8599-L8617) · [dcraw 9.28 reference matrix](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/)
+
+The final mounted result on both Android tiers covers the actual file picker, wrong-model refusal, exposure, exact named reopen, and independent RGB16 values from the sized sRGB PNG and Display P3 TIFF. The 40D control also passed. Representative handset memory and sustained performance require physical evidence. [Affected Android result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48270398889)

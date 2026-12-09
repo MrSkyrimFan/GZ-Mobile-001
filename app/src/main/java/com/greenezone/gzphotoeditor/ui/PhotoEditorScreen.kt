@@ -542,7 +542,7 @@ private fun RegularDevelopSource.sizedExportProfile(document: EditDocument): Pre
         ?: PrecisionTiff16.ColorSpace.SRGB.takeIf { format.supportsRawSizedDelivery() }
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D, PICK_CANON_20D, PICK_SONY_A7S_III
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D, PICK_CANON_20D, PICK_SONY_A7S_III, PICK_CANON_500D
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -1056,6 +1056,7 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.CANON_40D_CR2 -> "Canon EOS 40D CR2"
                         RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D CR2"
                         RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D CR2"
+                        RegularPrecisionFormat.CANON_500D_CR2 -> "Canon EOS 500D CR2"
                         RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D CR2"
                         RegularPrecisionFormat.SONY_A7S_III_ARW -> "Sony A7S III ARW"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
@@ -1076,7 +1077,7 @@ fun PhotoEditorScreen(
                             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
                             PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
                             PhotoDepartureKind.PICK_CANON_40D, PhotoDepartureKind.PICK_CANON_30D,
-                            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D,
+                            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D, PhotoDepartureKind.PICK_CANON_500D,
                             PhotoDepartureKind.PICK_SONY_A7S_III,
                             PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
@@ -3346,7 +3347,7 @@ fun PhotoEditorScreen(
             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
             PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
             PhotoDepartureKind.PICK_CANON_40D, PhotoDepartureKind.PICK_CANON_30D,
-            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D,
+            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D, PhotoDepartureKind.PICK_CANON_500D,
             PhotoDepartureKind.PICK_SONY_A7S_III -> photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
@@ -3722,6 +3723,7 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_CANON_40D -> RegularPrecisionFormat.CANON_40D_CR2
                     PhotoDepartureKind.PICK_CANON_30D -> RegularPrecisionFormat.CANON_30D_CR2
                     PhotoDepartureKind.PICK_CANON_1000D -> RegularPrecisionFormat.CANON_1000D_CR2
+                    PhotoDepartureKind.PICK_CANON_500D -> RegularPrecisionFormat.CANON_500D_CR2
                     PhotoDepartureKind.PICK_CANON_20D -> RegularPrecisionFormat.CANON_20D_CR2
                     PhotoDepartureKind.PICK_SONY_A7S_III -> RegularPrecisionFormat.SONY_A7S_III_ARW
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
@@ -3737,7 +3739,8 @@ fun PhotoEditorScreen(
                 kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_400D ||
                 kind == PhotoDepartureKind.PICK_CANON_450D || kind == PhotoDepartureKind.PICK_CANON_40D ||
                 kind == PhotoDepartureKind.PICK_CANON_30D || kind == PhotoDepartureKind.PICK_CANON_1000D ||
-                kind == PhotoDepartureKind.PICK_CANON_20D || kind == PhotoDepartureKind.PICK_SONY_A7S_III) {
+                kind == PhotoDepartureKind.PICK_CANON_20D || kind == PhotoDepartureKind.PICK_CANON_500D ||
+                kind == PhotoDepartureKind.PICK_SONY_A7S_III) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
                     val mimeTypes = when (kind) {
@@ -3748,7 +3751,7 @@ fun PhotoEditorScreen(
                         PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D,
                         PhotoDepartureKind.PICK_CANON_450D, PhotoDepartureKind.PICK_CANON_40D,
                         PhotoDepartureKind.PICK_CANON_30D, PhotoDepartureKind.PICK_CANON_1000D,
-                        PhotoDepartureKind.PICK_CANON_20D ->
+                        PhotoDepartureKind.PICK_CANON_20D, PhotoDepartureKind.PICK_CANON_500D ->
                             arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
                         PhotoDepartureKind.PICK_SONY_A7S_III ->
                             arrayOf("image/x-sony-arw", "image/arw", "application/octet-stream")
@@ -4780,6 +4783,9 @@ fun PhotoEditorScreen(
                         })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_30D_RAW, "Open Canon EOS 30D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_30D, null, null)
+                        })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_500D_RAW, "Open Canon EOS 500D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_500D, null, null)
                         })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_1000D_RAW, "Open Canon EOS 1000D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_1000D, null, null)

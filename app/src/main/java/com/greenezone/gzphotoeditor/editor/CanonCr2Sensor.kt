@@ -21,7 +21,8 @@ internal enum class CanonCr2Layout(
     val lastSliceWidth: Int,
     val colorWordCount: Long,
     val asShotWord: Int,
-    val makerNoteLimit: Long = 65_536L
+    val makerNoteLimit: Long = 65_536L,
+    val components: Int = 2
 ) {
     EOS_350D("Canon EOS 350D DIGITAL", 16 * 1024 * 1024, 3516, 2328, 52, 19, 3456, 2304,
         12, 1, 1758, 1758, 582, 25),
@@ -36,10 +37,12 @@ internal enum class CanonCr2Layout(
     EOS_1000D("Canon EOS 1000D", 16 * 1024 * 1024, 3948, 2622, 52, 23, 3888, 2592,
         12, 1, 1964, 1984, 1227, 0x3f),
     EOS_20D("Canon EOS 20D", 16 * 1024 * 1024, 3596, 2360, 84, 19, 3504, 2336,
-        12, 0, 3596, 3596, 582, 25);
+        12, 0, 3596, 3596, 582, 25),
+    EOS_500D("Canon EOS 500D", 24 * 1024 * 1024, 4832, 3204, 72, 31, 4752, 3168,
+        14, 2, 1616, 1600, 1251, 0x3f, components = 4);
 
     val exactScan = DngLosslessJpeg.ScanLayout(
-        sensorWidth / 2, sensorHeight, components = 2, precision = bitsPerSample,
+        sensorWidth / components, sensorHeight, components = components, precision = bitsPerSample,
         predictor = 1, pointTransform = 0
     )
 }
@@ -87,7 +90,18 @@ internal class CanonCr2Sensor private constructor(
             CanonCr2Layout.EOS_1000D -> RegularRawCameraCapability.CANON_EOS_1000D_LOSSLESS_12.writeDemosaicedCameraRow(
                 y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
             )
+            CanonCr2Layout.EOS_500D -> RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
+                y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
+            )
         }
+    }
+
+    fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
+        require(layout == CanonCr2Layout.EOS_500D)
+        RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
+            y, 0, columns.size, target, 1.0 / asShotNeutral[0], 1.0 / asShotNeutral[2],
+            ::calibratedSample, { it }, checkActive, columns
+        )
     }
 
     private fun calibratedSample(x: Int, y: Int): Double {
@@ -195,6 +209,12 @@ internal class CanonCr2Sensor private constructor(
                     if (color(layout.asShotWord + 2) != green)
                         throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
                     (0x2b4..0x2b7).map(::color) to color(0x2b8)
+                }
+                CanonCr2Layout.EOS_500D -> {
+                    if (color(0) != 7) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
+                    if (color(layout.asShotWord + 2) != green)
+                        throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
+                    (0x2cb..0x2ce).map(::color) to color(0x2cf)
                 }
                 CanonCr2Layout.EOS_1000D -> {
                     if (color(0) != 5) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")

@@ -121,6 +121,7 @@ private const val CANON_400D_CR2_SCHEMA = "canon-400d-cr2-to-srgb-png16-v1"
 private const val CANON_40D_CR2_SCHEMA = "canon-40d-cr2-to-srgb-png16-v1"
 private const val CANON_30D_CR2_SCHEMA = "canon-30d-cr2-to-srgb-png16-v1"
 private const val CANON_1000D_CR2_SCHEMA = "canon-1000d-cr2-to-srgb-png16-v1"
+private const val CANON_500D_CR2_SCHEMA = "canon-500d-cr2-to-srgb-png16-v1"
 private const val CANON_20D_CR2_SCHEMA = "canon-20d-cr2-to-srgb-png16-v1"
 private const val SONY_A7S_III_ARW_SCHEMA = "sony-a7s-iii-arw-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
@@ -309,6 +310,7 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 -> CANON_40D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_30D_CR2 -> CANON_30D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_1000D_CR2 -> CANON_1000D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.CANON_500D_CR2 -> CANON_500D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_20D_CR2 -> CANON_20D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW -> SONY_A7S_III_ARW_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
@@ -544,6 +546,7 @@ internal data class PhotoExportRequest(
                 CANON_40D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_40D_CR2
                 CANON_30D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_30D_CR2
                 CANON_1000D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_1000D_CR2
+                CANON_500D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_500D_CR2
                 CANON_20D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_20D_CR2
                 SONY_A7S_III_ARW_SCHEMA -> RegularPrecisionFormat.SONY_A7S_III_ARW
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
@@ -928,10 +931,12 @@ internal class PhotoExportController(
             val hdrSdrP3 = request.hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
             val recheckHdr = white != null && (hdrSdrP3 || request.tiffColorSpace != null || request.sizedPrecision)
             val assignedOriginal = identity.assignedSourceProfile != null
-            val sonyOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW
+            val recheckCameraOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW ||
+                request.precisionFormat == RegularPrecisionFormat.CANON_500D_CR2
             val protectedCameraOriginal = when (request.precisionFormat) {
                 RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D CR2"
                 RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D CR2"
+                RegularPrecisionFormat.CANON_500D_CR2 -> "Canon EOS 500D CR2"
                 RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D CR2"
                 RegularPrecisionFormat.SONY_A7S_III_ARW -> "Sony A7S III ARW"
                 else -> null
@@ -1027,18 +1032,18 @@ internal class PhotoExportController(
                             layeredOriginals.isNotEmpty() ->
                                 "The layered 16-bit image changed while preparing export. Bring it from Pro again."
                             recheckHdr -> "The HDR original changed while preparing export. Open the photo again."
-                            catalogCameraRaw || sonyOriginal -> "The camera RAW original changed while preparing export. Open the photo again."
+                            catalogCameraRaw || recheckCameraOriginal -> "The camera RAW original changed while preparing export. Open the photo again."
                             else -> "The assigned original changed while preparing export. Open the photo again."
                         }
                         openProtectedPhotoDestination(
                             output, requireNotNull(sourceStat), aliasMessage, record,
                             sourceToRecheck = request.source.takeIf {
                                 assignedOriginal || recheckHdr || request.sizedPrecision || catalogCameraRaw ||
-                                    sonyOriginal || layeredOriginals.isNotEmpty()
+                                    recheckCameraOriginal || layeredOriginals.isNotEmpty()
                             },
                             sourceChangedMessage = sourceChanged,
                             exactSource = identity.takeIf {
-                                recheckHdr || request.sizedPrecision || catalogCameraRaw || sonyOriginal ||
+                                recheckHdr || request.sizedPrecision || catalogCameraRaw || recheckCameraOriginal ||
                                     layeredOriginals.isNotEmpty() ||
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },

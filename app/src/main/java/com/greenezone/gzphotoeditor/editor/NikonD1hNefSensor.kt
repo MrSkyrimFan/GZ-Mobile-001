@@ -57,7 +57,8 @@ internal class NikonPackedNefSensor private constructor(
                 RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14,
                 RegularRawCameraCapability.CANON_EOS_30D_LOSSLESS_12,
                 RegularRawCameraCapability.CANON_EOS_20D_LOSSLESS_12,
-                RegularRawCameraCapability.CANON_EOS_1000D_LOSSLESS_12 ->
+                RegularRawCameraCapability.CANON_EOS_1000D_LOSSLESS_12,
+                RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14 ->
                     throw Unsupported("Choose the Canon CR2 command for this camera.")
                 RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14 ->
                     throw Unsupported("Choose the Sony ARW command for this camera.")

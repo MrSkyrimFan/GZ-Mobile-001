@@ -59,6 +59,7 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.CANON_1000D_CR2 -> CANON_1000D_CR2_VERSION
             RegularPrecisionFormat.CANON_20D_CR2 -> CANON_20D_CR2_VERSION
             RegularPrecisionFormat.SONY_A7S_III_ARW -> SONY_A7S_III_ARW_VERSION
+            RegularPrecisionFormat.CANON_500D_CR2 -> CANON_500D_CR2_VERSION
         }
         val precisionProfile = if (profiled) state.link?.precisionProfile else linkedPngProfile(version)
         state.regular?.let(::validateWorkingProfileUse)
@@ -213,6 +214,9 @@ internal class NativeWorkCodec(
                     CANON_20D_CR2_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.CANON_20D_CR2.name &&
                         !state.has("link"))
+                    CANON_500D_CR2_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.CANON_500D_CR2.name &&
+                        !state.has("link"))
                     SONY_A7S_III_ARW_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.SONY_A7S_III_ARW.name &&
                         !state.has("link"))
@@ -247,6 +251,7 @@ internal class NativeWorkCodec(
             CANON_1000D_CR2_VERSION -> RegularPrecisionFormat.CANON_1000D_CR2
             CANON_20D_CR2_VERSION -> RegularPrecisionFormat.CANON_20D_CR2
             SONY_A7S_III_ARW_VERSION -> RegularPrecisionFormat.SONY_A7S_III_ARW
+            CANON_500D_CR2_VERSION -> RegularPrecisionFormat.CANON_500D_CR2
             else -> RegularPrecisionFormat.PNG16
         }
         val link = json.optJSONObject("link")
@@ -957,6 +962,7 @@ internal class NativeWorkCodec(
         private const val LAYERED_NESTED_GROUP_LINK_VERSION = 36
         private const val LAYERED_CLIP_LINK_VERSION = 37
         private const val LAYERED_GROUP_CLIP_LINK_VERSION = 38
+        private const val CANON_500D_CR2_VERSION = 39
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"

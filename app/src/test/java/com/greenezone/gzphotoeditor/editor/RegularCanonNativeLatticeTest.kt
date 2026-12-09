@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -7,6 +8,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RegularCanonNativeLatticeTest {
+    @Test fun canon500dSampledPreviewMatchesTheSameColumnsOfAFullDevelopedRow() {
+        val camera = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+        val columns = intArrayOf(0, 9, 1543, 1544, 3159, 3160, camera.width - 1)
+        val full = FloatArray(camera.width * 3)
+        val preview = FloatArray(columns.size * 3)
+        val sample: (Int, Int) -> Double = { x, y -> ((x * 17 + y * 31) % 1493) / 1492.0 }
+        for (y in listOf(0, 1, camera.height - 1)) {
+            camera.writeDemosaicedCameraRow(y, 0, camera.width, full, 2351 / 1024.0, 1382 / 1024.0,
+                sample, { it }, {})
+            camera.writeDemosaicedCameraRow(y, 0, columns.size, preview, 2351 / 1024.0, 1382 / 1024.0,
+                sample, { it }, {}, columns = columns)
+            val expected = FloatArray(preview.size) { index -> full[columns[index / 3] * 3 + index % 3] }
+            assertArrayEquals(expected, preview, 0f)
+        }
+    }
+
     @Test fun registeredCanonSizeIsRestrictedToItsNativeFormatAndBoundedOriginal() {
         val camera = RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12
         val identity = RegularPrecisionSource.Identity(camera.sampleSha256, 10_586_467, 3456, 2304)
