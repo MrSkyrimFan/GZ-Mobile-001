@@ -85,6 +85,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
+import com.greenezone.gzphotoeditor.editor.writeSizedHdrPqPng
 import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
 import com.greenezone.gzphotoeditor.editor.writeSizedToneMappedSdr
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
@@ -255,10 +256,12 @@ internal data class PhotoExportRequest(
         }
         if (sizedPrecision) {
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
-            val hasSdrRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedRaw
-            require(precision != null && hasSdrRows && !hdrPqOutput &&
-                settings.format == format && settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
-                "Choose supported dimensions for 16-bit SDR PNG or TIFF delivery."
+            val outputSize = settings.nativeDeliverySize()
+            val hasNativeRows = precisionFormat.supportsWorkingProfile() || hdrWhitePoint != null || sizedRaw || hdrPqOutput
+            require(precision != null && hasNativeRows && outputSize != null &&
+                settings.format == format && settings.quality == precisionExportSettings.quality &&
+                (!hdrPqOutput || PrecisionPng16.supportsStandardDimensions(outputSize.width, outputSize.height))) {
+                "Choose supported dimensions for 16-bit PNG or TIFF delivery."
             }
         }
         if (precision != null) {
@@ -771,9 +774,11 @@ internal class PhotoExportController(
 
     fun requestHdrPqPng(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument, nativeOwnerId: String,
-        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT
+        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT,
+        sizedSettings: ExportSettings? = null, nativeRights: RegularJpegRights? = null
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity, format, hdrPqOutput = true)
+        PhotoExportRequest(it, sizedSettings ?: precisionExportSettings, document, identity, format,
+            hdrPqOutput = true, sizedPrecision = sizedSettings != null, nativeRights = nativeRights)
     }
 
     private fun requestExport(
@@ -1061,17 +1066,21 @@ internal class PhotoExportController(
                 when {
                     request.sizedPrecision -> {
                         val packet = request.nativeRights?.let(RegularCatalogXmp::writeJpegRights)
-                        val size = if (white != null) {
-                            (source as RegularHdrLinearSource).writeSizedToneMappedSdr(
+                        val size = when {
+                            request.hdrPqOutput -> (source as RegularHdrLinearSource).writeSizedHdrPqPng(
+                                stream, request.settings, request.edits, context.cacheDir, packet
+                            ) { ensureActive() }
+                            white != null -> (source as RegularHdrLinearSource).writeSizedToneMappedSdr(
                                 stream, request.settings, request.edits, white, context.cacheDir, request.hdrSdrColorSpace,
                                 packet
                             ) { ensureActive() }
-                        } else {
-                            val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
-                                else PrecisionTiff16.ColorSpace.SRGB
-                            source.writeSizedNativeDelivery(stream, request.settings, target,
-                                request.edits, context.cacheDir, packet,
-                                request.sharpenPngOutput || request.sharpenTiffOutput) { ensureActive() }
+                            else -> {
+                                val target = space ?: if (request.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
+                                    else PrecisionTiff16.ColorSpace.SRGB
+                                source.writeSizedNativeDelivery(stream, request.settings, target,
+                                    request.edits, context.cacheDir, packet,
+                                    request.sharpenPngOutput || request.sharpenTiffOutput) { ensureActive() }
+                            }
                         }
                         outputWidth = size.width
                         outputHeight = size.height
