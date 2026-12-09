@@ -1,0 +1,794 @@
+name: Verify PSD Pass Through folder opacity
+
+on:
+  push:
+    branches: ["gpt/check-psd-pass-alpha"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: 26123d558b87188de748c613849c8c55261d3469
+  EXPECTED_APPLICATION_TREE: a8937b4234c8f0fdf6ed56741c735e2f59f86acc
+  ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 16
+      - name: Verify the application source pin
+        run: |
+          bash -n .github/scripts/android-shard-runner.sh
+          bash -n .github/scripts/android-test-with-receipts.sh
+          python3 - <<'PY'
+          import runpy
+          from decimal import Decimal
+          
+          planner = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          baseline = {f"fixture.{name}#test": Decimal(weight) for name, weight in zip("ABCDE", "98765")}
+          sha = planner["digest"](baseline)
+          legacy = planner["build_plan"](baseline, sha, [])
+          assert [item["classes"] for item in legacy["shards"]] == [
+              ["fixture.A", "fixture.D", "fixture.E"], ["fixture.B", "fixture.C"],
+          ]
+          assert legacy == planner["build_plan"](baseline, sha, [], 2)
+          four = planner["build_plan"](baseline, sha, ["fixture.E#new"], 4)
+          assert [item["classes"] for item in four["shards"]] == [
+              ["fixture.A"], ["fixture.B"], ["fixture.C"], ["fixture.D", "fixture.E"],
+          ]
+          full, shards = planner["validate_plan"](four)
+          assert set().union(*shards) == set(baseline) | {"fixture.E#new"}
+          assert sum(map(len, shards)) == len(full)
+          assert planner["verified_summary"](full, shards, shards)["full"]["sha256"] == planner["digest"](full)
+          for invalid in (shards[:-1], [shards[0], shards[0], *shards[2:]]):
+              try:
+                  planner["verified_summary"](full, shards, invalid)
+              except ValueError:
+                  continue
+              raise AssertionError("Accepted incomplete or duplicate shard results")
+          baseline_six = {**baseline, "fixture.F#test": Decimal("4")}
+          six = planner["build_plan"](baseline_six, planner["digest"](baseline_six), ["fixture.F#new"], 6)
+          full_six, shards_six = planner["validate_plan"](six)
+          assert len(shards_six) == 6 and all(shards_six)
+          assert set().union(*shards_six) == set(baseline_six) | {"fixture.F#new"}
+          assert planner["verified_summary"](full_six, shards_six, shards_six)["result"] == "passed"
+          for invalid in (shards_six[:-1], [shards_six[0], shards_six[0], *shards_six[2:]]):
+              try:
+                  planner["verified_summary"](full_six, shards_six, invalid)
+              except ValueError:
+                  continue
+              raise AssertionError("Accepted incomplete or duplicate six-shard results")
+          PY
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+      - name: Check the two runner selector modes before provisioning an emulator
+        run: |
+          temp_dir=$(mktemp -d "${RUNNER_TEMP}/gz-android-selectors.XXXXXX")
+          mkdir -p "$temp_dir/sdk/build-tools/36.0.0"
+          printf '#!/usr/bin/env bash\nexit 73\n' > "$temp_dir/sdk/build-tools/36.0.0/apksigner"
+          chmod +x "$temp_dir/sdk/build-tools/36.0.0/apksigner"
+          printf x > "$temp_dir/placeholder.apk"
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest' > "$temp_dir/classes"
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest#onlyMethod' > "$temp_dir/methods"
+          probe() {
+            local label=$1 expected=$2 status=0
+            shift 2
+            ANDROID_HOME="$temp_dir/sdk" bash .github/scripts/android-shard-runner.sh \
+              --receipts "$temp_dir/$label" --apk "$temp_dir/placeholder.apk" \
+              --test-apk "$temp_dir/placeholder.apk" "$@" > "$temp_dir/$label.log" 2>&1 || status=$?
+            if [[ "$expected" == reject ]]; then
+              [[ "$status" != 0 && "$status" != 73 && ! -d "$temp_dir/$label" ]]
+            else
+              [[ "$status" == 73 ]] && cmp "$temp_dir/$expected" "$temp_dir/$label/$expected.csv"
+            fi || { cat "$temp_dir/$label.log"; return 1; }
+          }
+          probe class-ok classes --with-recovery true --classes "$temp_dir/classes"
+          probe method-ok methods --with-recovery false --methods "$temp_dir/methods"
+          probe mixed reject --with-recovery false --classes "$temp_dir/classes" --methods "$temp_dir/methods"
+          probe repeated reject --with-recovery false --classes "$temp_dir/classes" --classes "$temp_dir/classes"
+          probe empty reject --with-recovery false --methods ''
+          probe recovery-with-method reject --with-recovery true --methods "$temp_dir/methods"
+      - name: Select the exact affected PSD and OpenRaster workflows
+        run: |
+          mkdir -p pilot-input
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#independentPsdSectionsKeepNestedFoldersAndRejectUnsupportedGroupSemantics,com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#actualPsdPassThroughReadsBackdropAndSurvivesNamedReopen,com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#actualFractionalPsdPassThroughOpacityKeepsBackdropAndNamedWork,com.greenezone.gzphotoeditor.AndroidProOraInteropTest#automaticOraIsolationResolvesBeforeApplyingGroupOpacity,com.greenezone.gzphotoeditor.AndroidProOraInteropTest#partialPassThroughAndAdjustmentRejectWithTheirExactUnsupportedRecord' > pilot-input/precheck-methods.csv
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+      - name: Verify brand and no forbidden permissions
+        run: |
+          reject_matches() {
+            local status
+            if grep -R -nE "$@"; then
+              return 1
+            else
+              status=$?
+              if [ "$status" -ne 1 ]; then
+                return "$status"
+              fi
+            fi
+          }
+          reject_matches 'ChromaVale|Focavera|com[.]greenezone[.](chromavale|focavera)' app/src/main app/build.gradle.kts settings.gradle.kts
+          reject_matches 'android[.]permission[.](INTERNET|READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' app/src/main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: raw-fixture-seed
+          run-id: 46758268120
+          github-token: ${{ github.token }}
+      - name: Extract the six unchanged raw camera originals from the verified test APK
+        run: |
+          printf '%s  %s\n' 'de5f2384a9db98f833dfcb5ade1d15423e2e993a7d65280e45ed0cde7b603d41' raw-fixture-seed/test.apk | sha256sum --check --strict
+          assets=app/src/androidTest/assets/raw_samples
+          mkdir -p "$assets"
+          while read -r digest name; do
+            unzip -p raw-fixture-seed/test.apk "assets/raw_samples/$name" > "$assets/$name"
+            printf '%s  %s\n' "$digest" "$assets/$name" | sha256sum --check --strict
+          done <<'FIXTURES'
+          8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38 canon_350d_raw_pixls_758.cr2
+          e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a canon_450d_raw_pixls_1353.cr2
+          0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595 canon_400d_raw_pixls_1764.cr2
+          775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be canon_40d_raw_pixls_2101.cr2
+          fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f canon_30d_raw_pixls_1791.cr2
+          08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c canon_1000d_raw_pixls_1616.cr2
+          FIXTURES
+      - name: Verify existing and provision missing RAW fixtures
+        run: bash .github/scripts/prepare-camera-raw-fixtures.sh
+      - name: Verify JVM and assemble one exact app and instrumentation pair
+        id: psd_build
+        env:
+          GZ_PSD_ORACLE_DIR: ${{ github.workspace }}/pilot-psd-oracle
+        run: |
+          mkdir -p pilot-psd-evidence
+          git rev-parse HEAD > pilot-psd-evidence/check-commit.txt
+          printf '%s\n' "$PILOT_APP_COMMIT" > pilot-psd-evidence/app-commit.txt
+          git rev-parse "$PILOT_APP_COMMIT^{tree}" > pilot-psd-evidence/app-tree.txt
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk
+          for fixture in canon_20d_raw_pixls_1018.cr2 sony_a7s_iii_raw_pixls_5417.arw; do
+            cmp -- "app/src/androidTest/assets/raw_samples/$fixture" \
+              <(unzip -p pilot-input/test.apk "assets/raw_samples/$fixture")
+          done
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          app_id="$("$aapt" dump badging pilot-input/app.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
+          test_id="$("$aapt" dump badging pilot-input/test.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
+          [[ "$app_id" == com.greenezone.gzphotoeditor.phonetest.v* && "$test_id" == "$app_id.test" ]]
+          unzip -Z1 pilot-input/app.apk | grep -Fx 'classes.dex'
+          "$signer" verify --verbose --print-certs --min-sdk-version 29 pilot-input/app.apk > pilot-input/app-signature.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt
+          "$signer" verify --verbose --print-certs pilot-input/test.apk > pilot-input/test-signature.txt
+          (cd pilot-input && sha256sum app.apk test.apk > apks.sha256)
+          git rev-parse HEAD > pilot-input/pilot-checkout.txt
+          git rev-parse "$PILOT_APP_COMMIT^{tree}" > pilot-input/application-tree.txt
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.13"
+      - name: Install the pinned independent PSD reader
+        id: psd_reader_install
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/gz-psd-reader"
+          reader_python="$RUNNER_TEMP/gz-psd-reader/bin/python"
+          "$reader_python" --version > pilot-psd-evidence/python-version.txt 2>&1
+          install_status=0
+          "$reader_python" -m pip install --disable-pip-version-check \
+            --report pilot-psd-evidence/reader-install.json \
+            'psd-tools[composite]==1.27.0' 2>&1 | tee pilot-psd-evidence/reader-install.log || install_status=$?
+          printf '%s\n' "$install_status" > pilot-psd-evidence/reader-install-exit.txt
+          "$reader_python" -m pip freeze --all > pilot-psd-evidence/reader-freeze.txt
+          exit "$install_status"
+      - name: Reconstruct the editable PSD layers with the independent reader
+        if: ${{ always() && steps.psd_build.outcome == 'success' }}
+        run: |
+          mkdir -p pilot-psd-evidence
+          reader_python="$RUNNER_TEMP/gz-psd-reader/bin/python"
+          if [[ ! -x "$reader_python" ]]; then reader_python="$(command -v python3)"; fi
+          cat > "$RUNNER_TEMP/gz-psd-reader-check.py" <<'PY'
+          #!/usr/bin/env python3
+          """Check-only external PSD reader gate; no application dependency or source edits."""
+          from __future__ import annotations
+          
+          import argparse
+          import hashlib
+          import importlib
+          import importlib.metadata as metadata
+          import io
+          import json
+          import platform
+          import re
+          import sys
+          import traceback
+          from pathlib import Path
+          
+          READER_VERSION = "1.27.0"
+          UPSTREAM_COMMIT = "1135d3d878aea5f409ff3caa869d5d93c90ee466"
+          OPACITIES = [0, 1, 127, 128, 254, 255]
+          BACKDROP_ALPHAS = [0, 128, 255]
+          WIDTH, HEIGHT = 3, 2
+          FLOAT_ATOL = 1e-6
+          PIL_ALLOWANCE = 1
+          MANIFEST_CONSTANTS = {
+              "schema": 1,
+              "corpus": "gz-psd-pass-opacity",
+              "width": WIDTH,
+              "height": HEIGHT,
+              "pixel_order": "row-major RGBA",
+              "float_space": "premultiplied encoded-sRGB RGBA in [0,1]",
+              "float_atol": FLOAT_ATOL,
+              "float_rtol": 0.0,
+              "round_half_up": "floor(clamp(x,0,1)*255+0.5)",
+              "truncate": "floor(clamp(x,0,1)*255)",
+              "pil_max_abs_error": PIL_ALLOWANCE,
+              "zero_alpha_rgb": "ignore",
+              "group_opacity_bytes": OPACITIES,
+              "backdrop_alpha_bytes": BACKDROP_ALPHAS,
+              "merged_preview_rgba8": [[255, 0, 255, 255]] * 6,
+              "root_ids_bottom_to_top": [10, 20],
+              "selected_ids": [40],
+          }
+          CASE_KEYS = {
+              "file", "sha256", "group_opacity", "backdrop_alpha", "group", "layers",
+              "premultiplied_rgba", "round_half_up_rgba8", "truncate_rgba8",
+          }
+          GROUP_KEYS = {
+              "id", "name", "native_id", "record_blend", "section_blend", "opacity",
+              "visible", "expanded", "child_ids_bottom_to_top",
+          }
+          LAYER_KEYS = {
+              "id", "name", "native_id", "bounds", "blend", "rgba8", "opacity", "visible",
+          }
+          SOURCE_MODULES = (
+              "psd_tools.composite.composite",
+              "psd_tools.composite.blend",
+              "psd_tools.api.psd_image",
+              "psd_tools.api.layers",
+              "psd_tools.api.pil_io",
+              "psd_tools.api.numpy_io",
+              "psd_tools.psd.tagged_blocks",
+              "psd_tools.psd.image_resources",
+          )
+          
+          
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+          
+          
+          def sha256(data):
+              return hashlib.sha256(data).hexdigest()
+          
+          
+          def same_json(actual, expected):
+              if type(actual) is not type(expected):
+                  return False
+              if isinstance(expected, dict):
+                  return set(actual) == set(expected) and all(same_json(actual[key], value)
+                                                               for key, value in expected.items())
+              if isinstance(expected, list):
+                  return len(actual) == len(expected) and all(same_json(a, b)
+                                                             for a, b in zip(actual, expected))
+              return actual == expected
+          
+          
+          def no_duplicate_keys(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result, "Duplicate JSON key: " + key)
+                  result[key] = value
+              return result
+          
+          
+          def bad_json_constant(value):
+              raise ValueError("Non-finite JSON number: " + value)
+          
+          
+          def identity(number):
+              return "b1100000-0000-4000-8000-" + str(number).zfill(12)
+          
+          
+          def expected_group(opacity):
+              return {
+                  "id": 20, "name": "Pass opacity", "native_id": identity(20),
+                  "record_blend": "norm", "section_blend": "pass", "opacity": opacity,
+                  "visible": True, "expanded": True, "child_ids_bottom_to_top": [30, 40],
+              }
+          
+          
+          def expected_layers(alpha):
+              return [
+                  {"id": 10, "name": "Backdrop", "native_id": identity(10),
+                   "bounds": [0, 0, 3, 2], "blend": "norm",
+                   "rgba8": [[255, 0, 0, alpha]] * 6, "opacity": 255, "visible": True},
+                  {"id": 30, "name": "Multiply", "native_id": identity(30),
+                   "bounds": [0, 0, 2, 2], "blend": "mul ",
+                   "rgba8": [[0, 255, 0, 255]] * 4, "opacity": 255, "visible": True},
+                  {"id": 40, "name": "Normal", "native_id": identity(40),
+                   "bounds": [1, 0, 3, 2], "blend": "norm",
+                   "rgba8": [[0, 0, 255, 255]] * 4, "opacity": 255, "visible": True},
+              ]
+          
+          
+          def collect_environment(receipt):
+              environment = receipt["environment"]
+              environment["python"] = {
+                  "version": sys.version, "implementation": platform.python_implementation(),
+                  "executable": sys.executable,
+              }
+              versions = environment["package_versions"]
+              for name in ("psd-tools", "numpy", "Pillow", "scipy", "aggdraw"):
+                  try:
+                      versions[name] = metadata.version(name)
+                  except metadata.PackageNotFoundError:
+                      versions[name] = None
+              require(sys.version_info >= (3, 11), "The pinned reader requires Python >= 3.11.")
+              require(versions["psd-tools"] == READER_VERSION,
+                      "Required psd-tools==1.27.0 is missing or has a different version.")
+              require(all(versions[name] is not None for name in ("numpy", "Pillow", "scipy", "aggdraw")),
+                      "The pinned reader composite extra or its required dependencies are unavailable.")
+              dist = metadata.distribution("psd-tools")
+              info = environment["reader_metadata"]
+              info.update({
+                  "name": dist.metadata.get("Name"),
+                  "version": dist.version,
+                  "license_expression": dist.metadata.get("License-Expression"),
+                  "license_field": dist.metadata.get("License"),
+                  "project_urls": dist.metadata.get_all("Project-URL") or [],
+                  "upstream_commit": UPSTREAM_COMMIT,
+                  "upstream_tag": "v1.27.0",
+                  "upstream_license_url":
+                      "https://github.com/psd-tools/psd-tools/blob/" + UPSTREAM_COMMIT + "/LICENSE",
+                  "upstream_license_git_blob": "0ddde68b9eaf78a88f1b990f5bc2fa2aff67c67f",
+                  "upstream_license": "MIT",
+                  "installed_license_files": [],
+              })
+              for relative in dist.files or []:
+                  if relative.name.lower() in {"license", "license.txt", "license.md"}:
+                      path = Path(dist.locate_file(relative))
+                      data = path.read_bytes()
+                      info["installed_license_files"].append({
+                          "distribution_path": str(relative), "sha256": sha256(data),
+                          "bytes": len(data),
+                      })
+              require("MIT" in (info["license_expression"], info["license_field"]),
+                      "Pinned reader package does not report MIT license metadata.")
+              # All third-party imports occur after the report exists.
+              global np, PSDImage, float_composite
+              np = importlib.import_module("numpy")
+              PSDImage = importlib.import_module("psd_tools").PSDImage
+              float_composite = importlib.import_module("psd_tools.composite").composite
+              for module_name in SOURCE_MODULES:
+                  module = importlib.import_module(module_name)
+                  path = Path(module.__file__)
+                  data = path.read_bytes()
+                  environment["reader_source_files"].append({
+                      "module": module_name, "filename": path.name, "sha256": sha256(data),
+                      "git_blob_sha1": hashlib.sha1(
+                          b"blob " + str(len(data)).encode("ascii") + b"\0" + data
+                      ).hexdigest(),
+                      "bytes": len(data),
+                  })
+          
+          
+          def rgba_array(value, count, label, integer):
+              require(isinstance(value, list) and len(value) == count,
+                      label + ": wrong row count")
+              require(all(isinstance(row, list) and len(row) == 4 for row in value),
+                      label + ": expected row-major RGBA rows")
+              flat = [item for row in value for item in row]
+              if integer:
+                  require(all(type(item) is int and 0 <= item <= 255 for item in flat),
+                          label + ": expected byte integers")
+                  return np.asarray(value, dtype=np.int64)
+              require(all(type(item) in (int, float) for item in flat),
+                      label + ": expected finite numeric samples")
+              array = np.asarray(value, dtype=np.float64)
+              require(np.isfinite(array).all() and ((array >= 0) & (array <= 1)).all(),
+                      label + ": float samples outside [0,1]")
+              require((array[:, :3] <= array[:, 3:4] + 1e-12).all(),
+                      label + ": RGB is not premultiplied")
+              require((array[array[:, 3] == 0, :3] == 0).all(),
+                      label + ": transparent premultiplied RGB must be zero")
+              return array
+          
+          
+          def validate_manifest(manifest, directory):
+              require(type(manifest) is dict, "Manifest must be an object.")
+              require(set(manifest) == set(MANIFEST_CONSTANTS) | {"fixtures"},
+                      "Manifest keys differ from the agreed schema.")
+              for key, expected in MANIFEST_CONSTANTS.items():
+                  require(same_json(manifest[key], expected), "Manifest policy differs: " + key)
+              fixtures = manifest["fixtures"]
+              require(isinstance(fixtures, list) and len(fixtures) == 18,
+                      "Exactly 18 fixture entries are required.")
+              expected_inventory = {(alpha, opacity) for alpha in BACKDROP_ALPHAS for opacity in OPACITIES}
+              inventory, filenames = set(), set()
+              for fixture in fixtures:
+                  require(type(fixture) is dict and set(fixture) == CASE_KEYS,
+                          "Fixture keys differ from the agreed schema.")
+                  alpha, opacity = fixture["backdrop_alpha"], fixture["group_opacity"]
+                  require(type(alpha) is int and type(opacity) is int,
+                          "Fixture opacity and backdrop alpha must be integers.")
+                  pair = (alpha, opacity)
+                  require(pair in expected_inventory and pair not in inventory,
+                          "Unexpected or duplicate fixture case: " + str(pair))
+                  inventory.add(pair)
+                  filename = "pass-bg-" + str(alpha) + "-opacity-" + str(opacity) + ".psd"
+                  require(fixture["file"] == filename and filename not in filenames,
+                          "Fixture filename differs or is duplicated.")
+                  filenames.add(filename)
+                  require(isinstance(fixture["sha256"], str) and
+                          re.fullmatch(r"[0-9a-f]{64}", fixture["sha256"]) is not None,
+                          "Fixture SHA256 must contain 64 lowercase hexadecimal digits.")
+                  require(type(fixture["group"]) is dict and set(fixture["group"]) == GROUP_KEYS
+                          and same_json(fixture["group"], expected_group(opacity)),
+                          "Declared group metadata differs from the fixed corpus.")
+                  require(isinstance(fixture["layers"], list) and
+                          all(type(layer) is dict and set(layer) == LAYER_KEYS
+                              for layer in fixture["layers"]) and
+                          same_json(fixture["layers"], expected_layers(alpha)),
+                          "Declared independent layer data differs from the fixed corpus.")
+                  rgba_array(fixture["premultiplied_rgba"], 6, filename + " float oracle", False)
+                  rgba_array(fixture["round_half_up_rgba8"], 6, filename + " half-up oracle", True)
+                  rgba_array(fixture["truncate_rgba8"], 6, filename + " truncate oracle", True)
+              require(inventory == expected_inventory, "Fixture case inventory is incomplete.")
+              actual_files = {path.name for path in directory.iterdir()
+                              if path.suffix.lower() == ".psd"}
+              require(actual_files == filenames, "PSD files differ from the exact manifest inventory.")
+              return fixtures
+          
+          
+          def code(value):
+              return value.value.decode("ascii")
+          
+          
+          def common_record(layer):
+              native_id = layer.tagged_blocks.get_data(b"GZid")
+              require(isinstance(native_id, bytes), "Missing raw GZid native identity.")
+              protected = layer.tagged_blocks.get_data(b"lspf", 0)
+              require(type(protected) is int and protected == 0, "Unexpected protection setting.")
+              require(not layer._record.flags.transparency_protected, "Unexpected transparency lock.")
+              require(not layer.has_mask(), "Unexpected user mask.")
+              require(int(layer._record.clipping) == 0, "Unexpected clipping.")
+              return {
+                  "id": layer.layer_id, "name": layer.name,
+                  "native_id": native_id.decode("ascii"),
+                  "opacity": layer.opacity, "visible": layer.visible,
+              }
+          
+          
+          def pil_rgba(image, width, height, label):
+              require(image is not None and image.size == (width, height),
+                      label + ": image dimensions differ")
+              result = np.asarray(image.convert("RGBA"), dtype=np.int64)
+              require(result.shape == (height, width, 4), label + ": RGBA shape differs")
+              return result.reshape(-1, 4)
+          
+          
+          def metrics(actual, expected, tolerance, ignore_rgb=None):
+              difference = np.abs(actual.astype(np.float64) - expected.astype(np.float64))
+              if ignore_rgb is not None:
+                  difference[ignore_rgb, :3] = 0
+              index = np.unravel_index(int(np.argmax(difference)), difference.shape)
+              return {
+                  "max_abs_error": float(difference.max()),
+                  "mismatched_components": int(np.count_nonzero(difference > tolerance)),
+                  "worst_pixel_channel": [int(index[0]), int(index[1])],
+                  "allowed_abs_error": tolerance,
+                  "passed": bool((difference <= tolerance).all()),
+              }
+          
+          
+          def check_case(fixture, directory, result):
+              filename = fixture["file"]
+              path = directory / filename
+              require(path.is_file() and not path.is_symlink(), "Fixture is missing or is a symlink.")
+              data = path.read_bytes()
+              result["input"] = {"file": filename, "bytes": len(data), "sha256": sha256(data)}
+              require(result["input"]["sha256"] == fixture["sha256"], "Fixture SHA256 differs.")
+              # Parse the exact hashed bytes; do not reopen a mutable path.
+              psd = PSDImage.open(io.BytesIO(data))
+              require(psd.size == (WIDTH, HEIGHT) and psd.depth == 8 and int(psd.color_mode) == 3,
+                      "Expected a 3x2, eight-bit RGB PSD.")
+              roots = list(psd)
+              require([layer.layer_id for layer in roots] == [10, 20],
+                      "Root bottom-to-top IDs differ.")
+              require(len(roots) == 2 and not roots[0].is_group() and roots[1].is_group(),
+                      "Root topology differs.")
+              group = roots[1]
+              children = list(group)
+              require([layer.layer_id for layer in children] == [30, 40]
+                      and all(not layer.is_group() for layer in children),
+                      "Group child topology differs.")
+              observed_group = common_record(group)
+              observed_group.update({
+                  "record_blend": code(group._record.blend_mode),
+                  "section_blend": code(group.blend_mode),
+                  "expanded": group.open_folder,
+                  "child_ids_bottom_to_top": [layer.layer_id for layer in children],
+              })
+              result["group"] = observed_group
+              require(observed_group == fixture["group"], "Actual folder records differ.")
+              selected = psd.image_resources.get_data(1069, [])
+              result["selected_ids"] = list(selected)
+              require(result["selected_ids"] == [40], "Selected layer resource differs.")
+              observed_layers = []
+              for layer, expected in zip([roots[0]] + children, fixture["layers"]):
+                  actual = common_record(layer)
+                  actual.update({"bounds": list(layer.bbox), "blend": code(layer.blend_mode)})
+                  width = expected["bounds"][2] - expected["bounds"][0]
+                  height = expected["bounds"][3] - expected["bounds"][1]
+                  actual["rgba8"] = pil_rgba(
+                      layer.topil(apply_icc=False), width, height, "Independent layer"
+                  ).tolist()
+                  observed_layers.append(actual)
+                  require(actual == expected, "Raw independent layer differs: " + str(expected["id"]))
+              result["layers"] = observed_layers
+              require(psd.has_preview() and not psd.is_updated(), "Fresh stored-preview witness is unavailable.")
+              expected_float = rgba_array(fixture["premultiplied_rgba"], 6, "Float oracle", False)
+              expected_truncate = rgba_array(fixture["truncate_rgba8"], 6, "Truncate oracle", True)
+              expected_half_up = rgba_array(fixture["round_half_up_rgba8"], 6, "Half-up oracle", True)
+              # A stored merged preview and the default shortcut must both remain wrong.
+              preview = pil_rgba(psd.topil(apply_icc=False), WIDTH, HEIGHT, "Stored preview")
+              default = pil_rgba(psd.composite(apply_icc=False), WIDTH, HEIGHT, "Default preview shortcut")
+              require(np.array_equal(preview, np.asarray(MANIFEST_CONSTANTS["merged_preview_rgba8"])),
+                      "Stored preview is not the deliberately wrong opaque-magenta witness.")
+              require(np.array_equal(default, preview), "Default preview shortcut witness changed.")
+              preview_float = preview.astype(np.float64) / 255.0
+              preview_float[:, :3] *= preview_float[:, 3:4]
+              preview_float_check = metrics(preview_float, expected_float, FLOAT_ATOL)
+              preview_byte_check = metrics(default, expected_truncate, PIL_ALLOWANCE,
+                                           expected_truncate[:, 3] == 0)
+              result["preview"] = {
+                  "rgba8": preview.tolist(), "default_equals_stored": True,
+                  "against_float_oracle": preview_float_check,
+                  "against_truncate_oracle": preview_byte_check,
+              }
+              require(not preview_float_check["passed"] and not preview_byte_check["passed"],
+                      "The default-preview shortcut could satisfy an oracle.")
+              color, shape, alpha = float_composite(
+                  psd, color=0.0, alpha=0.0, viewport=(0, 0, WIDTH, HEIGHT)
+              )
+              color = np.asarray(color)
+              alpha = np.asarray(alpha)
+              require(color.shape == (HEIGHT, WIDTH, 3) and alpha.shape == (HEIGHT, WIDTH, 1),
+                      "Low-level float reconstruction dimensions differ.")
+              require(np.isfinite(alpha).all() and ((alpha >= 0) & (alpha <= 1)).all(),
+                      "Low-level alpha is non-finite or outside [0,1].")
+              # Transparent output RGB is undefined and never contributes to the primary comparison.
+              visible = np.broadcast_to(alpha > 0, color.shape)
+              require(np.isfinite(color[visible]).all(), "Visible float RGB contains a non-finite value.")
+              premultiplied = np.zeros(color.shape, dtype=np.float64)
+              np.multiply(color, alpha, out=premultiplied, where=visible, dtype=np.float64)
+              actual_float = np.concatenate((premultiplied, alpha.astype(np.float64)), axis=2).reshape(-1, 4)
+              float_check = metrics(actual_float, expected_float, FLOAT_ATOL)
+              reconstructed = pil_rgba(
+                  psd.composite(ignore_preview=True, apply_icc=False, color=0.0, alpha=0.0,
+                                viewport=(0, 0, WIDTH, HEIGHT)),
+                  WIDTH, HEIGHT, "PIL reconstruction",
+              )
+              truncate_check = metrics(reconstructed, expected_truncate, PIL_ALLOWANCE,
+                                       expected_truncate[:, 3] == 0)
+              half_up_diagnostic = metrics(reconstructed, expected_half_up, PIL_ALLOWANCE,
+                                           expected_half_up[:, 3] == 0)
+              result["reconstruction"] = {
+                  "float_color_dtype": str(color.dtype), "float_alpha_dtype": str(alpha.dtype),
+                  "shape_array_dimensions": list(np.asarray(shape).shape),
+                  "premultiplied_rgba": actual_float.tolist(),
+                  "expected_premultiplied_rgba": fixture["premultiplied_rgba"],
+                  "float_check": float_check,
+                  "pil_rgba8": reconstructed.tolist(),
+                  "expected_truncate_rgba8": fixture["truncate_rgba8"],
+                  "pil_truncate_check": truncate_check,
+                  "expected_round_half_up_rgba8": fixture["round_half_up_rgba8"],
+                  "round_half_up_diagnostic": half_up_diagnostic,
+                  "pil_allowance_reason": (
+                      "Fixed one-byte allowance for float32 arithmetic followed by the pinned "
+                      "reader's clipped uint8 truncation and opaque-alpha endpoint handling."
+                  ),
+                  "zero_alpha_rgb_policy": "Ignore RGB where the declared corresponding expected alpha is zero.",
+              }
+              if not float_check["passed"]:
+                  result["failures"].append("Premultiplied float reconstruction exceeds fixed atol=1e-6, rtol=0.")
+              if not truncate_check["passed"]:
+                  result["failures"].append("PIL reconstruction exceeds the declared fixed one-byte truncate allowance.")
+          
+          
+          def main():
+              parser = argparse.ArgumentParser(description=__doc__)
+              parser.add_argument("--manifest", type=Path, required=True)
+              parser.add_argument("--receipt", type=Path, required=True)
+              args = parser.parse_args()
+              # Initialize the unconditional report before optional imports or file reads.
+              receipt = {
+                  "schema": 1, "gate": "gz-psd-pass-opacity-external-reader", "status": "failed",
+                  "checker_source_sha256": None,
+                  "manifest": {"path": str(args.manifest), "sha256": None},
+                  "environment": {"python": {}, "package_versions": {}, "reader_metadata": {},
+                                  "reader_source_files": []},
+                  "policies": {"float_atol": FLOAT_ATOL, "float_rtol": 0.0,
+                               "pil_max_abs_error": PIL_ALLOWANCE,
+                               "pil_reference": "truncate_rgba8",
+                               "round_half_up_is_diagnostic_only": True,
+                               "no_tolerance_growth": True, "expected_cases": 18},
+                  "global_failures": [], "cases": [],
+              }
+              declared_count = 0
+              try:
+                  receipt["checker_source_sha256"] = sha256(Path(__file__).read_bytes())
+                  collect_environment(receipt)
+                  manifest_bytes = args.manifest.read_bytes()
+                  receipt["manifest"]["sha256"] = sha256(manifest_bytes)
+                  receipt["manifest"]["bytes"] = len(manifest_bytes)
+                  manifest = json.loads(manifest_bytes, object_pairs_hook=no_duplicate_keys,
+                                        parse_constant=bad_json_constant)
+                  if isinstance(manifest, dict) and isinstance(manifest.get("fixtures"), list):
+                      declared_count = len(manifest["fixtures"])
+                  fixtures = validate_manifest(manifest, args.manifest.parent)
+                  receipt["manifest"]["case_inventory_valid"] = True
+                  for fixture in fixtures:
+                      result = {
+                          "file": fixture["file"], "group_opacity": fixture["group_opacity"],
+                          "backdrop_alpha": fixture["backdrop_alpha"], "passed": False, "failures": [],
+                      }
+                      receipt["cases"].append(result)
+                      try:
+                          check_case(fixture, args.manifest.parent, result)
+                      except Exception as failure:
+                          result["failures"].append(type(failure).__name__ + ": " + str(failure))
+                          result["traceback"] = traceback.format_exc(limit=8)
+                      result["passed"] = not result["failures"]
+              except BaseException as failure:
+                  receipt["global_failures"].append(type(failure).__name__ + ": " + str(failure))
+                  receipt["traceback"] = traceback.format_exc(limit=8)
+              finally:
+                  attempted = len(receipt["cases"])
+                  passed = sum(case["passed"] for case in receipt["cases"])
+                  receipt["counts"] = {
+                      "expected": 18, "declared": declared_count, "attempted": attempted,
+                      "passed": passed, "failed": attempted - passed, "unattempted": 18 - attempted,
+                      "global_failures": len(receipt["global_failures"]),
+                  }
+                  success = not receipt["global_failures"] and attempted == 18 and passed == 18
+                  receipt["status"] = "passed" if success else "failed"
+                  receipt["exit_code"] = 0 if success else 1
+                  args.receipt.parent.mkdir(parents=True, exist_ok=True)
+                  args.receipt.write_text(json.dumps(receipt, indent=2, allow_nan=False) + "\n",
+                                          encoding="utf-8")
+                  print(json.dumps({"status": receipt["status"], "counts": receipt["counts"],
+                                    "receipt": str(args.receipt)}, sort_keys=True))
+              return receipt["exit_code"]
+          
+          
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
+          "$reader_python" "$RUNNER_TEMP/gz-psd-reader-check.py" \
+            --manifest pilot-psd-oracle/manifest.json \
+            --receipt pilot-psd-evidence/reader-receipt.json
+      - name: Preserve the independent reader and JVM evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: p11-psd-oracle-evidence
+          path: |
+            pilot-psd-oracle/
+            pilot-psd-evidence/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input/
+          if-no-files-found: error
+
+  exact-psd-precheck:
+    needs: inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+      - name: Verify the exact shared app and test APK bytes
+        run: |
+          mkdir -p pilot-receipts
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          cmp pilot-input/pilot-checkout.txt pilot-receipts/checkout.txt
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact mounted workflows on each Android tier
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --methods pilot-input/precheck-methods.csv
+            --receipts pilot-receipts
+            --with-recovery false
+            --durable-guest ${{ matrix.api == 35 && 'true' || 'false' }}
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - name: Verify exact precheck identities
+        run: |
+          python3 - <<'PY'
+          import os
+          import runpy
+          from pathlib import Path
+
+          expected = Path("pilot-input/precheck-methods.csv").read_text().strip().split(",")
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          receipts = Path("pilot-receipts")
+          inputs = Path("pilot-input")
+          shard_api = os.environ["GZ_SHARD_API"]
+          expected_heap = "256m" if shard_api == "29" else "192m"
+          if (receipts / "api-level.txt").read_text().strip() != shard_api or (receipts / "heap.txt").read_text().strip() != expected_heap:
+              raise SystemExit("Precheck guest API and heap do not match.")
+          for witness in ("ordinary.exit-code.txt", "ordinary.capture-exit-code.txt", "ordinary.guest-exit-proof.txt"):
+              if (receipts / witness).read_text().strip() != "0":
+                  raise SystemExit("Precheck launcher or capture failed: " + witness)
+          if shard_api == "35" and (receipts / "guest-terminal.txt").read_text() != "0\n":
+              raise SystemExit("Android 15 precheck lacks a successful guest terminal receipt.")
+          for witness, other in (("checkout.txt", "pilot-checkout.txt"), ("application-tree.txt", "application-tree.txt")):
+              if (receipts / witness).read_text() != (inputs / other).read_text():
+                  raise SystemExit("Precheck exact source stamp differs: " + witness)
+          if [line.split()[0] for line in (receipts / "apks.sha256").read_text().splitlines()] != [line.split()[0] for line in (inputs / "apks.sha256").read_text().splitlines()]:
+              raise SystemExit("Precheck signed APK byte identities differ from the build.")
+          observed = inventory["read_reports"](Path("pilot-receipts/ordinary"), require_passed=True)
+          if not expected or len(set(expected)) != len(expected) or set(observed) != set(expected):
+              raise SystemExit("Expected every exact affected method, with zero skips or failures.")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-precheck-api-${{ matrix.api }}
+          path: pilot-receipts/
+          if-no-files-found: error
