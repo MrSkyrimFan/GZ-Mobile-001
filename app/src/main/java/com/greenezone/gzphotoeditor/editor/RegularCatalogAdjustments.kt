@@ -21,6 +21,41 @@ internal object RegularCatalogAdjustments {
 
     data class Candidate(val item: RegularCatalog.Item, val compatible: Boolean)
 
+    class CopiedAdjustments internal constructor(
+        val name: String,
+        internal val asset: RegularCatalog.SourceAsset,
+        internal val recipe: EditDocument
+    )
+
+    fun copy(catalog: RegularCatalog, source: Anchor): CopiedAdjustments? {
+        val item = catalog.item(source.itemId)?.takeIf { Anchor.of(it) == source } ?: return null
+        val asset = catalog.sourceAsset(item.sourceAssetId) ?: return null
+        return CopiedAdjustments(item.metadata.name, asset, item.head.document())
+    }
+
+    fun compatiblePaste(catalog: RegularCatalog, copied: CopiedAdjustments, target: Anchor): Boolean {
+        val item = catalog.item(target.itemId)?.takeIf { Anchor.of(it) == target } ?: return false
+        val asset = catalog.sourceAsset(item.sourceAssetId) ?: return false
+        return canSync(copied.asset, copied.recipe.precisionProfile, asset) { item.head.document().precisionProfile }
+    }
+
+    fun paste(
+        catalog: RegularCatalog,
+        copied: CopiedAdjustments,
+        destination: Destination,
+        scopes: Set<Scope>
+    ): RegularCatalog.Update {
+        val (target, newRevision) = destination
+        val item = catalog.item(target.itemId)?.takeIf { Anchor.of(it) == target }
+            ?: return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+        if (scopes.isEmpty() || !availableScopes(copied.asset).containsAll(scopes) ||
+            !compatiblePaste(catalog, copied, target)) {
+            return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE)
+        }
+        return catalog.edit(item.id, item.version, newRevision,
+            projectScoped(copied.asset, copied.recipe, item.head.document(), scopes))
+    }
+
     fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> = when {
         source.isRaw -> listOf(Scope.LIGHT, Scope.RAW_TONE, Scope.COLOR, Scope.CURVES, Scope.DETAIL)
         source.managedProfile != null -> Scope.entries.filterNot { it == Scope.RAW_TONE }
@@ -91,11 +126,7 @@ internal object RegularCatalogAdjustments {
             if (!canSync(sourceAsset, sourceDocument.precisionProfile, targetAsset) { target.precisionProfile }) {
                 return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE)
             }
-            val next = when {
-                sourceAsset.managedProfile != null -> projectDevelop(sourceDocument, target, scopes)
-                sourceAsset.isRaw -> projectRawDevelop(sourceDocument, target, scopes)
-                else -> target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
-            }
+            val next = projectScoped(sourceAsset, sourceDocument, target, scopes)
             when (val result = updated.edit(item.id, item.version, newRevision, next)) {
                 is RegularCatalog.Update.Accepted -> updated = result.catalog
                 is RegularCatalog.Update.Rejected -> return result
@@ -103,6 +134,14 @@ internal object RegularCatalogAdjustments {
         }
         checkActive()
         return RegularCatalog.Update.Accepted(updated)
+    }
+
+    private fun projectScoped(
+        asset: RegularCatalog.SourceAsset, source: EditDocument, target: EditDocument, scopes: Set<Scope>
+    ): EditDocument = when {
+        asset.managedProfile != null -> projectDevelop(source, target, scopes)
+        asset.isRaw -> projectRawDevelop(source, target, scopes)
+        else -> target.copy(grade = project(source.grade, target.grade, scopes))
     }
 
     private fun projectRawDevelop(source: EditDocument, target: EditDocument, scopes: Set<Scope>): EditDocument {
