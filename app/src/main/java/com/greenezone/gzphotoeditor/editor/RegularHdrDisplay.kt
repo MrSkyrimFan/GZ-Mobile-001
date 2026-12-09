@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 import android.annotation.TargetApi
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ColorSpace
 import android.graphics.Gainmap
 import java.io.File
 import kotlin.math.ln
@@ -15,7 +16,7 @@ internal fun supportsRegularHdrPreview(api: Int, hardwareAccelerated: Boolean, h
 @TargetApi(34)
 internal fun RegularHdrLinearSource.developedHdrPreview(
     maxEdge: Int, document: EditDocument, scratchDirectory: File, checkActive: () -> Unit
-): Bitmap = withDevelopedRows(PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory) { rows, width, height ->
+): Bitmap = withDevelopedRows(PrecisionTiff16.ColorSpace.DISPLAY_P3, document, checkActive, scratchDirectory) { rows, width, height ->
     rows.hdrGainmapPreview(width, height, maxEdge, document.grade.exposure, checkActive)
 }
 
@@ -62,6 +63,7 @@ internal fun RegularLinearRows.hdrGainmapPreview(
     val base = Bitmap.createBitmap(basePixels, outWidth, outHeight, Bitmap.Config.ARGB_8888)
     var enhancement: Bitmap? = null
     try {
+        base.setColorSpace(ColorSpace.get(ColorSpace.Named.DISPLAY_P3))
         val content = Bitmap.createBitmap(gains, outWidth, outHeight, Bitmap.Config.ARGB_8888)
         enhancement = content
         val ratio = headroom.toFloat()

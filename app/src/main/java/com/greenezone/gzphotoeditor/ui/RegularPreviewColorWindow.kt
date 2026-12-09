@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -14,55 +17,56 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import com.greenezone.gzphotoeditor.editor.supportsRegularHdrPreview
 
-/** The request belongs to the active Regular canvas and is released when it goes away. */
-@Composable
-internal fun useRegularWidePreviewWindow(requested: Boolean): Boolean {
-    val view = LocalView.current
-    val configuration = LocalConfiguration.current
-    val window = remember(view) { regularPreviewWindow(view.context) }
-    val supported = requested && configuration.isScreenWideColorGamut && view.isHardwareAccelerated &&
-        view.display?.isWideColorGamut == true
-    val active = remember(window, supported) { mutableStateOf(false) }
-    DisposableEffect(window, supported) {
-        if (supported && window != null) {
-            val previous = window.colorMode
-            val wide = ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-            window.colorMode = wide
-            active.value = window.isWideColorGamut
-            onDispose {
-                if (window.colorMode == wide) window.colorMode = previous
-            }
-        } else {
-            onDispose { }
-        }
-    }
-    return active.value
-}
+internal enum class RegularPreviewColor { SDR, DISPLAY_P3, HDR }
 
 @Composable
 internal fun regularHdrPreviewAvailable(): Boolean {
     val view = LocalView.current
     val configuration = LocalConfiguration.current
-    return remember(view, configuration) {
-        val api = Build.VERSION.SDK_INT
-        val hdrDisplay = api >= 34 && view.display?.mode?.supportedHdrTypes?.isNotEmpty() == true
-        supportsRegularHdrPreview(api, view.isHardwareAccelerated, hdrDisplay)
+    val supported = remember(view, configuration) { mutableStateOf(false) }
+    DisposableEffect(view, configuration) {
+        fun refresh() {
+            supported.value = supportsRegularHdrPreview(Build.VERSION.SDK_INT, view.isHardwareAccelerated,
+                view.display?.isHdr == true)
+        }
+        refresh()
+        val manager = if (Build.VERSION.SDK_INT >= 34) view.context.getSystemService(DisplayManager::class.java) else null
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = refresh()
+            override fun onDisplayChanged(displayId: Int) = refresh()
+            override fun onDisplayRemoved(displayId: Int) = refresh()
+        }
+        manager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { manager?.unregisterDisplayListener(listener) }
     }
+    return supported.value
 }
 
+/** The active Regular canvas owns one display color mode and restores the previous mode on exit. */
 @Composable
-internal fun useRegularHdrPreviewWindow(requested: Boolean): Boolean {
+internal fun useRegularPreviewColorWindow(wideRequested: Boolean, hdrRequested: Boolean): RegularPreviewColor {
     val view = LocalView.current
+    val configuration = LocalConfiguration.current
     val window = remember(view) { regularPreviewWindow(view.context) }
-    val available = requested && window != null
-    val active = remember(window, available) { mutableStateOf(false) }
-    DisposableEffect(window, available) {
-        if (available && window != null) {
+    val wideSupported = wideRequested && configuration.isScreenWideColorGamut && view.isHardwareAccelerated &&
+        view.display?.isWideColorGamut == true
+    val color = when {
+        hdrRequested -> RegularPreviewColor.HDR
+        wideSupported -> RegularPreviewColor.DISPLAY_P3
+        else -> RegularPreviewColor.SDR
+    }
+    val active = remember(window, color) { mutableStateOf(RegularPreviewColor.SDR) }
+    DisposableEffect(window, color) {
+        if (window != null && color != RegularPreviewColor.SDR) {
             val previous = window.colorMode
-            window.colorMode = ActivityInfo.COLOR_MODE_HDR
-            active.value = window.colorMode == ActivityInfo.COLOR_MODE_HDR
+            val mode = if (color == RegularPreviewColor.HDR) ActivityInfo.COLOR_MODE_HDR
+                else ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            window.colorMode = mode
+            if (window.colorMode == mode && (color != RegularPreviewColor.DISPLAY_P3 || window.isWideColorGamut)) {
+                active.value = color
+            }
             onDispose {
-                if (window.colorMode == ActivityInfo.COLOR_MODE_HDR) window.colorMode = previous
+                if (window.colorMode == mode) window.colorMode = previous
             }
         } else onDispose { }
     }

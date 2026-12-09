@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.ContextWrapper
 import android.database.Cursor
 import android.graphics.Color as AndroidColor
+import android.graphics.ColorSpace
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -98,11 +99,12 @@ class AndroidRegularHdrRouteTest {
         try {
             assertEquals(2, bitmap.width)
             assertEquals(1, bitmap.height)
-            val first = bitmap.getPixel(0, 0)
-            assertEquals(128, AndroidColor.alpha(first))
-            assertEquals(137.0, AndroidColor.red(first).toDouble(), 1.0)
-            assertEquals(188.0, AndroidColor.green(first).toDouble(), 1.0)
-            assertEquals(255, AndroidColor.blue(first))
+            assertEquals(ColorSpace.get(ColorSpace.Named.DISPLAY_P3), bitmap.colorSpace)
+            val first = bitmap.getColor(0, 0)
+            assertEquals(128f / 255f, first.alpha(), .005f)
+            assertEquals(137f / 255f, first.red(), .005f)
+            assertEquals(188f / 255f, first.green(), .005f)
+            assertEquals(1f, first.blue(), .005f)
             assertEquals(AndroidColor.WHITE, bitmap.getPixel(1, 0))
             val gainmap = requireNotNull(bitmap.gainmap)
             val headroom = HDR_PQ_PEAK.toDouble() / HDR_PQ_REFERENCE_WHITE

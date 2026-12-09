@@ -3831,10 +3831,13 @@ fun PhotoEditorScreen(
     val hdrPreviewSupported = regularHdrPreviewAvailable()
     val previewHostActive = previewOriginal != null && nativeReady &&
         workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog
-    val hdrPreviewActive = useRegularHdrPreviewWindow(hdrPreviewSupported && hdrPreviewRequested &&
-        loadedPrecision is RegularHdrLinearSource && previewHostActive)
-    val widePreviewActive = useRegularWidePreviewWindow(widePreviewRequested && loadedPrecision != null &&
-        loadedPrecision !is RegularHdrLinearSource && previewHostActive)
+    val previewColor = useRegularPreviewColorWindow(
+        wideRequested = widePreviewRequested && loadedPrecision != null && previewHostActive,
+        hdrRequested = hdrPreviewSupported && hdrPreviewRequested &&
+            loadedPrecision is RegularHdrLinearSource && outputProof == null && previewHostActive
+    )
+    val hdrPreviewActive = previewColor == RegularPreviewColor.HDR
+    val widePreviewActive = previewColor == RegularPreviewColor.DISPLAY_P3
     val wideBefore = widePreviewActive && compare
     val precisionPreviewDocument = if (compare) {
         EditDocument(
@@ -4959,10 +4962,11 @@ fun PhotoEditorScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("$sourceLabel · $previewLabel", color = EditorWhite, fontSize = 12.sp,
                         modifier = Modifier.weight(1f))
-                    if (hdrPreviewSupported) {
+                    if (hdrPreviewSupported && outputProof == null) {
                         TextButton(onClick = {
                             if (precisionSource === loadedPrecision && previewHostActive) {
                                 hdrPreviewRequested = !hdrPreviewRequested
+                                if (hdrPreviewRequested) widePreviewRequested = false
                             }
                         }, enabled = !busy && !exporting && gestureStart == null && previewHostActive,
                             modifier = Modifier.testTag("regular-live-hdr-preview")) {
@@ -5035,7 +5039,12 @@ fun PhotoEditorScreen(
                         widePreviewActive = widePreviewActive,
                         widePreviewReady = widePreviewReady,
                         widePreviewBefore = wideBefore,
-                        onWidePreviewChange = { if (ownsVisibleProofHost()) widePreviewRequested = it },
+                        onWidePreviewChange = { requested ->
+                            if (ownsVisibleProofHost()) {
+                                widePreviewRequested = requested
+                                if (requested) hdrPreviewRequested = false
+                            }
+                        },
                         onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
                             {
                                 if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
