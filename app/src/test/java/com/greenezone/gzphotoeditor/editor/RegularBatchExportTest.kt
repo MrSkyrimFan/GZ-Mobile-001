@@ -476,6 +476,30 @@ class RegularBatchExportTest {
         }
     }
 
+    @Test fun jpegTitleWithAnEmptyCaptionRoundTripsWithoutChangingLegacyJournals() {
+        val catalog = imported(RegularCatalog.empty(), asset(10, "title"), 11, 12, EditDocument())
+        val item = requireNotNull(catalog.item(id(11)))
+        val png = request(201).copy(embedCatalogTitleCaption = true)
+        val jpeg = request(202, format = ImageExportFormat.JPEG)
+        fun freeze(jpegRequest: Request) = RegularBatchExport.freeze(id(100), catalog, listOf(
+            Selection(item.id, item.version, item.head.id, listOf(png, jpegRequest))
+        ))
+        val optedOut = freeze(jpeg)
+        assertEquals(1, wire(optedOut).bytes[5].toInt())
+        assertNull(optedOut.output(id(202))?.plan?.jpegTitleCaption)
+        assertArrayEquals(wire(optedOut).bytes, wire(roundTrip(optedOut)).bytes)
+
+        val chosen = freeze(jpeg.copy(embedCatalogTitleCaption = true,
+            settings = jpeg.settings.copy(customSize = ExportPixelSize(17, 13))))
+        assertEquals(22, wire(chosen).bytes[5].toInt())
+        assertEquals(19, wire(chosen).bytes[6].toInt())
+        assertNull(chosen.output(id(201))?.plan?.jpegTitleCaption)
+        assertEquals(RegularCatalogXmp.TitleCaption(item.metadata.name, ""),
+            chosen.output(id(202))?.plan?.jpegTitleCaption)
+        assertEquals(chosen.snapshot, roundTrip(chosen).snapshot)
+        assertArrayEquals(wire(chosen).bytes, wire(roundTrip(chosen)).bytes)
+    }
+
     @Test fun stagedDimensionsAreCanonicalInV3WithoutChangingV1OrV2() {
         val catalog = imported(RegularCatalog.empty(), asset(10, "sizes"), 11, 12, EditDocument())
         val requests = listOf(
