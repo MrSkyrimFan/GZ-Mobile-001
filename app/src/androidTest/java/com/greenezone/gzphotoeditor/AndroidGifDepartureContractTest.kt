@@ -45,6 +45,9 @@ import com.greenezone.gzphotoeditor.editor.GifColorBarSize
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.GifDiagnosticKind
+import com.greenezone.gzphotoeditor.editor.GifDiagnosticStage
+import com.greenezone.gzphotoeditor.editor.GifPreviewDiagnostics
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
@@ -147,8 +150,30 @@ class AndroidGifDepartureContractTest {
         mount(context.filesDir, edited, picker)
         val journal = PendingExportJournal(context.filesDir)
         fun export(uri: Uri, ordinal: Int): ByteArray {
-            option("Export GIF…")
-            rule.waitUntil(30_000) { picker.exportCodes.size == ordinal }
+            // A published named record is not the mounted preview/command boundary.
+            compressionHeaderReady("GIF preview, frame 1")
+            val sequence = GifPreviewDiagnostics.snapshot().lastOrNull()?.sequence ?: 0L
+            compressionHeaderOption("Export GIF…")
+            try {
+                rule.waitUntil(30_000) { picker.exportCodes.size == ordinal }
+            } catch (failure: Throwable) {
+                val phase = runCatching { journal.read(ExportWorkspace.GIF)?.phase?.name }.getOrNull()
+                val previewMounted = runCatching {
+                    rule.onAllNodesWithContentDescription("GIF preview, frame 1", substring = false)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }.getOrNull()
+                val events = GifPreviewDiagnostics.snapshot().filter {
+                    it.sequence > sequence && it.stage == GifDiagnosticStage.G6_EXPORT
+                }.joinToString { it.kind.name + ":" + (it.failureClass ?: "") }
+                throw AssertionError("Export " + ordinal + " picker did not launch; phase=" + phase +
+                    ", previewMounted=" + previewMounted + ", events=[" + events + "]", failure)
+            }
+            val events = GifPreviewDiagnostics.snapshot().filter {
+                it.sequence > sequence && it.stage == GifDiagnosticStage.G6_EXPORT
+            }
+            val started = requireNotNull(events.lastOrNull { it.kind == GifDiagnosticKind.EXPORT_STARTED })
+            assertTrue("The exact export must stage before its picker",
+                events.any { it.operationId == started.operationId && it.kind == GifDiagnosticKind.EXPORT_STAGED })
             assertArrayEquals(sentinel, bytes(uri))
             rule.runOnIdle { picker.deliver(picker.exportCodes.last(), uri) }
             rule.waitUntil(30_000) { bytes(uri).startsWithGif() && journal.read(ExportWorkspace.GIF) == null }
