@@ -2873,6 +2873,23 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals(camera, asset.rawCamera)
                     assertEquals(identity, asset.precisionIdentity())
                     select(item.id)
+                    panelAction(Tags.EXIF_ORIGINAL)
+                    awaitText("Original RAW EXIF")
+                    awaitText("Camera maker · NIKON CORPORATION")
+                    awaitText("Camera model · NIKON D1H")
+                    tap("Close details")
+                    assertEquals(item, original.catalog().item(item.id))
+                    assertArrayEquals(bytes, original.read(source))
+                    try {
+                        original.replace(source, original.read(changed))
+                        panelAction(Tags.EXIF_ORIGINAL)
+                        awaitText("The catalog original changed or its RAW EXIF could not be read.")
+                        compose.onNodeWithText("Camera model · NIKON D1H").assertDoesNotExist()
+                        tap("Close details")
+                    } finally {
+                        original.replace(source, bytes)
+                    }
+                    assertEquals(item, original.catalog().item(item.id))
                     tap("Batch export…")
                     awaitText("Choose 16-bit PNG or TIFF for RAW photos.")
                     tap("16-bit sRGB PNG")

@@ -124,15 +124,7 @@ internal object RegularJpegMetadata {
     fun inspect(
         context: Context, source: Uri, expected: Source? = null, checkActive: () -> Unit = {}
     ): Inspection = snapshot(context, source, expected, checkActive).use { snapshot ->
-        checkActive()
-        val metadata = ExifInterface(snapshot.file.path)
-        val orientation = metadata.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
-        val visible = Field.entries.mapNotNull { field ->
-            val raw = metadata.getAttribute(field.tag)?.trim() ?: return@mapNotNull null
-            // Only show a bounded, printable preview. The write allowlist has its own validation.
-            val display = raw.take(field.max + 1).map { if (it.isISOControl()) ' ' else it }.joinToString("")
-            if (display.isEmpty()) null else field to display
-        }.toMap()
+        val inspection = inspectVerifiedExif(snapshot.file, snapshot.source, checkActive)
         val (rights, rightsUnavailable) = try {
             val packet = snapshot.file.inputStream().buffered().use { RegularJpegXmp.read(it, checkActive) }
             packet?.let { RegularCatalogXmp.readJpegRights(it.inputStream(), checkActive) } to false
@@ -141,7 +133,23 @@ internal object RegularJpegMetadata {
             null to true
         }
         checkActive()
-        Inspection(snapshot.source, orientation, visible, rights, rightsUnavailable)
+        inspection.copy(rights = rights, rightsUnavailable = rightsUnavailable)
+    }
+
+    internal fun inspectVerifiedExif(
+        verifiedFile: File, source: Source, checkActive: () -> Unit
+    ): Inspection {
+        checkActive()
+        val metadata = ExifInterface(verifiedFile.path)
+        val orientation = metadata.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
+        val visible = Field.entries.mapNotNull { field ->
+            val raw = metadata.getAttribute(field.tag)?.trim() ?: return@mapNotNull null
+            // Only show a bounded, printable preview. The write allowlist has its own validation.
+            val display = raw.take(field.max + 1).map { if (it.isISOControl()) ' ' else it }.joinToString("")
+            if (display.isEmpty()) null else field to display
+        }.toMap()
+        checkActive()
+        return Inspection(source, orientation, visible)
     }
 
     /** Decode the same, hash-verified bytes that were inspected before the picker opened. */
