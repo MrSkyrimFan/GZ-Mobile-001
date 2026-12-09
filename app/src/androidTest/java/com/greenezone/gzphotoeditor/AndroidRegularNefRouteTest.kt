@@ -33,6 +33,7 @@ import com.greenezone.gzphotoeditor.editor.NikonD1hNefSensor
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -189,7 +190,9 @@ class AndroidRegularNefRouteTest {
         val digest = sha256(original)
         assertEquals(RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.sampleSha256, digest)
         val identity = RegularPrecisionSource.Identity(digest, original.size.toLong(), WIDTH, HEIGHT)
-        val outputHeight = HEIGHT + 2
+        val outputWidth = 320
+        val outputHeight = HEIGHT
+        assertTrue(PrecisionPng16.supportsStandardDimensions(outputWidth, outputHeight))
         val sentinel = byteArrayOf(27, 46, 61, 82)
         RegularDngWorkspace(instrumentation.targetContext).use { fixture ->
             val source = fixture.nef("nef-resize-source", original)
@@ -207,8 +210,8 @@ class AndroidRegularNefRouteTest {
                 assertEquals(RegularPrecisionFormat.NIKON_D1H_NEF, request.precisionFormat)
                 assertEquals(identity, request.precision)
                 assertEquals(edited.document, request.edits)
-                assertEquals(ExportPixelSize(WIDTH, outputHeight), request.settings.customSize)
-                assertEquals(ExportPlacement.FIT, request.settings.placement)
+                assertEquals(ExportPixelSize(outputWidth, outputHeight), request.settings.customSize)
+                assertEquals(ExportPlacement.FILL, request.settings.placement)
                 assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
                 assertTrue(request.sizedPrecision && request.displayP3Png)
                 assertNull(request.tiffColorSpace)
@@ -228,10 +231,16 @@ class AndroidRegularNefRouteTest {
                 compose.onNodeWithTag("regular-native-size-custom").assertIsDisplayed().assertIsEnabled()
                     .performTouchInput { click(center) }
                 compose.onNodeWithTag("regular-native-custom-width").performScrollTo()
-                    .performTextReplacement(WIDTH.toString())
+                    .performTextReplacement(outputWidth.toString())
                 compose.onNodeWithTag("regular-native-custom-height").performScrollTo()
                     .performTextReplacement(outputHeight.toString())
-                compose.onNodeWithText("Output: $WIDTH × $outputHeight pixels").performScrollTo().assertIsDisplayed()
+                val outputSize = "Output: $outputWidth × $outputHeight pixels"
+                editor.waitText(outputSize)
+                compose.onNodeWithText(outputSize).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("regular-batch-placement-PNG").performScrollTo()
+                    .assertIsEnabled().performTouchInput { click(center) }
+                compose.onNodeWithTag("regular-batch-placement-PNG-FILL").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
                 compose.onNodeWithTag("regular-native-size-export").assertIsEnabled().performClick()
                 editor.deliverPngExport(alias) { frozen = pending().recipe }
                 compose.waitUntil(60_000) {
@@ -249,18 +258,15 @@ class AndroidRegularNefRouteTest {
                 compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
                 editor.deliverPngExport(destination) { assertEquals(frozen, pending().recipe) }
                 compose.waitUntil(60_000) {
-                    compose.onAllNodesWithText("Saved $WIDTH × $outputHeight · 16-bit PNG", substring = true)
+                    compose.onAllNodesWithText("Saved $outputWidth × $outputHeight · 16-bit PNG", substring = true)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
-                // Fit places an untouched 1:1 photo between two transparent rows. Visible samples
-                // convert the existing independent sRGB witnesses via D65 XYZ into Display P3.
+                // Fill keeps the source's scale and rounds no sample positions in the centered
+                // 320-column crop. Reference colors convert the original sRGB witnesses via D65 XYZ.
                 assertPixels(fixture.read(destination), listOf(
-                    Pixel(0, 0, intArrayOf(0, 0, 0, 0)),
-                    Pixel(0, 1, intArrayOf(12060, 12362, 10394, 65535)),
-                    Pixel(999, 654, intArrayOf(56228, 45842, 36451, 65535)),
-                    Pixel(1999, 1312, intArrayOf(57224, 56753, 54544, 65535)),
-                    Pixel(1999, 1313, intArrayOf(0, 0, 0, 0))
-                ), height = outputHeight, displayP3 = true)
+                    Pixel(159, 653, intArrayOf(56228, 45842, 36451, 65535)),
+                    Pixel(160, 654, intArrayOf(54947, 44943, 36911, 65535))
+                ), width = outputWidth, height = outputHeight, displayP3 = true)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertEquals(edited, editor.awaitRegular { it.ownerId == edited.ownerId })
             }
@@ -467,6 +473,7 @@ class AndroidRegularNefRouteTest {
             Pixel(1500, 500, intArrayOf(65535, 64042, 58767)),
             Pixel(1700, 550, intArrayOf(61916, 59522, 54832))
         ),
+        width: Int = WIDTH,
         height: Int = HEIGHT,
         displayP3: Boolean = false
     ) {
@@ -488,7 +495,7 @@ class AndroidRegularNefRouteTest {
                 when (String(name, Charsets.US_ASCII)) {
                     "IHDR" -> {
                         DataInputStream(payload.inputStream()).use { dimensions ->
-                            assertEquals(WIDTH, dimensions.readInt())
+                            assertEquals(width, dimensions.readInt())
                             assertEquals(height, dimensions.readInt())
                             val colorType: Byte = if (displayP3) 6 else 2
                             assertArrayEquals(byteArrayOf(16, colorType, 0, 0, 0),
@@ -520,7 +527,7 @@ class AndroidRegularNefRouteTest {
             assertEquals(!displayP3, srgb)
         }
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { input ->
-            val row = ByteArray(WIDTH * channels * 2)
+            val row = ByteArray(width * channels * 2)
             for (y in 0 until height) {
                 assertEquals(0, input.readUnsignedByte())
                 input.readFully(row)
