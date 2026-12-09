@@ -12,7 +12,7 @@ internal fun interface DngLinearOpcode : DngImageOpcode {
     fun apply(x: Int, y: Int, plane: Int, linear: Double): Double
 }
 
-private data class DngWarpOpcode(val warp: DngWarpRectilinear, val optional: Boolean) : DngImageOpcode
+private data class DngWarpOpcode(val warp: DngLensWarp, val optional: Boolean) : DngImageOpcode
 
 private data class DngOpcodeArea(
     val bounds: DngSensor.ActiveArea, val rowPitch: Int, val columnPitch: Int,
@@ -58,6 +58,7 @@ internal class DngGainMap private constructor(
 
     companion object {
         private const val WARP_RECTILINEAR_OPCODE = 1
+        private const val WARP_FISHEYE_OPCODE = 2
         private const val VIGNETTE_RADIAL_OPCODE = 3
         private const val MAP_TABLE_OPCODE = 7
         private const val MAP_POLYNOMIAL_OPCODE = 8
@@ -129,28 +130,33 @@ internal class DngGainMap private constructor(
                     val payload = bytes.slice().order(ByteOrder.BIG_ENDIAN)
                     payload.limit(size)
                     bytes.position(bytes.position() + size)
+                    val warpModel = if (stage != 3) null else when (operation) {
+                        WARP_RECTILINEAR_OPCODE -> DngLensWarp.Model.RECTILINEAR
+                        WARP_FISHEYE_OPCODE -> DngLensWarp.Model.FISHEYE
+                        else -> null
+                    }
                     val supported = operation in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE ||
-                        (stage == 3 && (operation == VIGNETTE_RADIAL_OPCODE || operation == WARP_RECTILINEAR_OPCODE))
+                        (stage == 3 && operation == VIGNETTE_RADIAL_OPCODE) || warpModel != null
                     if (!supported) {
                         if (flags and 1 != 0) return@repeat
                         throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
                     val optional = flags and 1 != 0
                     if (version != DNG_1_3) {
-                        if (operation == WARP_RECTILINEAR_OPCODE && optional) return@repeat
+                        if (warpModel != null && optional) return@repeat
                         throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
-                    val correction = when (operation) {
-                        WARP_RECTILINEAR_OPCODE -> try {
-                            DngWarpOpcode(DngWarpRectilinear.read(payload, width, height), optional)
+                    val correction = when {
+                        warpModel != null -> try {
+                            DngWarpOpcode(DngLensWarp.read(payload, width, height, warpModel), optional)
                         } catch (unsupported: DngSensor.Unsupported) {
                             if (optional) return@repeat
                             throw unsupported
                         }
-                        VIGNETTE_RADIAL_OPCODE -> readVignette(payload, width, height)
-                        GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
-                        MAP_TABLE_OPCODE -> readTable(payload, width, height, imagePlanes, checkActive)
-                        MAP_POLYNOMIAL_OPCODE -> readPolynomial(payload, width, height, imagePlanes)
+                        operation == VIGNETTE_RADIAL_OPCODE -> readVignette(payload, width, height)
+                        operation == GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
+                        operation == MAP_TABLE_OPCODE -> readTable(payload, width, height, imagePlanes, checkActive)
+                        operation == MAP_POLYNOMIAL_OPCODE -> readPolynomial(payload, width, height, imagePlanes)
                         else -> readAxisCorrection(payload, width, height, imagePlanes, operation, checkActive)
                     }
                     add(correction)

@@ -799,22 +799,7 @@ class AndroidRegularDngRouteTest {
                 for (value in values) putFloat(value)
             }.array()
 
-        val original = RegularDngTestBytes.linearRaw().apply {
-            val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
-            assertEquals(320, tiff.getInt(90))
-            assertEquals(386, tiff.getInt(246))
-            assertEquals(394, tiff.getInt(258))
-            tiff.putInt(386, 1).putInt(394, 2)
-            for (y in 0..3) for (x in 0..2) {
-                val storedY = y + 1
-                val start = tiff.getInt(320 + 4 * (storedY / 2))
-                val pixel = start + (storedY % 2) * 30 + (x + 1) * 6
-                val level = 100 + 40 * x + 20 * y
-                tiff.putShort(pixel, (1_000 + 40 * level).toShort())
-                tiff.putShort(pixel + 2, (2_000 + 25 * level).toShort())
-                tiff.putShort(pixel + 4, (3_000 + 15 * level).toShort())
-            }
-        }
+        val original = dngWarpGradient()
 
         fun warped(radial: Double): ByteArray {
             val warp = ByteBuffer.allocate(68).order(ByteOrder.BIG_ENDIAN).putInt(1)
@@ -843,6 +828,79 @@ class AndroidRegularDngRouteTest {
             channelTolerance = 1, reexportNamed = true,
             expectedAtMinusOneEv = { column, row -> expected[row][column] })
     }
+
+    @Test fun actualDngRectilinearWarpUsesIndependentRgbPlaneCoefficients() {
+        val coefficients = listOf(
+            doubleArrayOf(.9, .12, -.03, .02, .04, -.06),
+            doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+            doubleArrayOf(1.16, -.07, .025, -.015, -.024, .019)
+        )
+        val expected = listOf(
+            listOf(intArrayOf(11_541, 14_701, 13_479), intArrayOf(13_682, 16_462, 15_387)),
+            listOf(intArrayOf(14_354, 14_580, 14_299), intArrayOf(14_526, 17_339, 16_061)),
+            listOf(intArrayOf(14_463, 15_998, 15_383), intArrayOf(13_838, 18_927, 17_003)),
+            listOf(intArrayOf(13_969, 17_629, 16_272), intArrayOf(14_787, 19_600, 17_852))
+        )
+        verifyDngPlaneWarp(1, coefficients, coefficients.take(2), expected)
+    }
+
+    @Test fun actualDngFisheyeWarpUsesAngularRadiusOnEachRgbPlane() {
+        val coefficients = listOf(
+            doubleArrayOf(.94, .07, -.025, .01),
+            doubleArrayOf(1.12, -.12, .04, -.015),
+            doubleArrayOf(.78, .14, -.04, .015)
+        )
+        val expected = listOf(
+            listOf(intArrayOf(14_263, 12_826, 13_737), intArrayOf(14_902, 15_620, 15_251)),
+            listOf(intArrayOf(15_585, 13_382, 14_650), intArrayOf(15_673, 16_577, 15_994)),
+            listOf(intArrayOf(14_516, 15_984, 15_162), intArrayOf(15_071, 18_379, 16_507)),
+            listOf(intArrayOf(14_405, 17_485, 15_790), intArrayOf(15_021, 19_546, 17_026))
+        )
+        val folded = coefficients.dropLast(1) + listOf(doubleArrayOf(-1.0, 0.0, 0.0, 0.0))
+        verifyDngPlaneWarp(2, coefficients, folded, expected)
+    }
+
+    private fun verifyDngPlaneWarp(
+        opcode: Int, coefficients: List<DoubleArray>, rejected: List<DoubleArray>,
+        expected: List<List<IntArray>>
+    ) {
+        val original = dngWarpGradient()
+        fun withWarp(planes: List<DoubleArray>): ByteArray {
+            val data = ByteBuffer.allocate(20 + planes.sumOf { it.size * Double.SIZE_BYTES })
+                .order(ByteOrder.BIG_ENDIAN).putInt(planes.size)
+            planes.forEach { plane -> plane.forEach { data.putDouble(it) } }
+            data.putDouble(.25).putDouble(.5)
+            return dngWithActiveOpcodes(51_022, listOf(opcode to data.array()), original)
+        }
+
+        // Exact RGB16 values computed from the Adobe source-coordinate model, independent
+        // separable cubic taps and the fixture's declared capture and color calibration.
+        val source = withWarp(coefficients)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(digest, source.size.toLong(), 2, 4)
+        verifyCalibratedDngRoute(source, identity, malformedReplacement = withWarp(rejected),
+            channelTolerance = 1, reexportNamed = true,
+            expectedAtMinusOneEv = { column, row -> expected[row][column] })
+    }
+
+    private fun dngWarpGradient(): ByteArray =
+        RegularDngTestBytes.linearRaw().apply {
+            val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(320, tiff.getInt(90))
+            assertEquals(386, tiff.getInt(246))
+            assertEquals(394, tiff.getInt(258))
+            tiff.putInt(386, 1).putInt(394, 2)
+            for (y in 0..3) for (x in 0..2) {
+                val storedY = y + 1
+                val start = tiff.getInt(320 + 4 * (storedY / 2))
+                val pixel = start + (storedY % 2) * 30 + (x + 1) * 6
+                val level = 100 + 40 * x + 20 * y
+                tiff.putShort(pixel, (1_000 + 40 * level).toShort())
+                tiff.putShort(pixel + 2, (2_000 + 25 * level).toShort())
+                tiff.putShort(pixel + 4, (3_000 + 15 * level).toShort())
+            }
+        }
 
     private fun dngWithActiveGain(gain: Float): ByteArray =
         dngWithActiveGain(51_009, listOf(floatArrayOf(gain)))
