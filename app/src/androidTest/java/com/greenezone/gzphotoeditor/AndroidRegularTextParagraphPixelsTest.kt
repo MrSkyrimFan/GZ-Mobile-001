@@ -30,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
 import java.io.ByteArrayOutputStream
+import kotlin.math.ceil
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -148,28 +149,56 @@ class AndroidRegularTextParagraphPixelsTest {
     }
 
     @Test fun spacedBasicCaptionKeepsBidirectionalShapingAndPhysicalAlignment() {
-        val caption = layer(TextDirection.RTL, 1f).copy(
-            content = "مرحبا بالعالم   WIDE42",
-            paragraph = null,
+        val bitmapWidth = 1024
+        val bitmapHeight = 400
+        val glyphSize = 27f
+        val tracking = .1f
+        val alignmentStep = 96
+        val content = "مرحبا بالعالم   WIDE42"
+        val nativePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            textSize = glyphSize
+            letterSpacing = tracking
+        }
+        val nativeWidth = ceil(Layout.getDesiredWidth(content, nativePaint)).toInt() + 32
+        val nativeLine = StaticLayout.Builder.obtain(content, 0, content.length, nativePaint, nativeWidth)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .build()
+        assertEquals(1, nativeLine.lineCount)
+        val lineWidth = nativeLine.getLineRight(0) - nativeLine.getLineLeft(0)
+        // Keep the three physical alignments at the same fractional pixel origin.
+        val boxWidth = (lineWidth + 2 * alignmentStep) / bitmapWidth
+        val caption = TextOverlay(
+            content = content,
+            x = .5f,
+            width = boxWidth,
+            height = .82f,
+            font = TextFont.SANS,
+            size = glyphSize / bitmapHeight,
             align = TextAlignment.CENTER,
-            letterSpacing = .1f
+            letterSpacing = tracking
         )
-        val reference = draw(caption.copy(paragraph = TextParagraph(TextDirection.RTL, 1f)))
-        val center = draw(caption)
-        val left = draw(caption.copy(align = TextAlignment.LEFT))
-        val right = draw(caption.copy(align = TextAlignment.RIGHT))
+        val reference = draw(caption.copy(paragraph = TextParagraph(TextDirection.RTL, 1f)), bitmapWidth, bitmapHeight)
+        val center = draw(caption, bitmapWidth, bitmapHeight)
+        val left = draw(caption.copy(align = TextAlignment.LEFT), bitmapWidth, bitmapHeight)
+        val right = draw(caption.copy(align = TextAlignment.RIGHT), bitmapWidth, bitmapHeight)
         try {
             val expected = ink(reference)
             val centered = ink(center)
             val leftInk = ink(left)
             val rightInk = ink(right)
             assertTrue("Expected a readable mixed-script line", expected.size > 300)
-            assertTrue("Basic spacing must keep the joined, bidirectional line",
-                maskOverlap(expected, centered) > .8)
-            assertTrue("Left and right stay physical even when the first run is RTL",
-                rightInk.minOf { it.first } - leftInk.minOf { it.first } > 80)
-            assertTrue(maskOverlap(centered, leftInk) > .8)
-            assertTrue(maskOverlap(centered, rightInk) > .8)
+            val shapedOverlap = maskOverlap(expected, centered)
+            assertTrue("Basic spacing must keep the joined, bidirectional line: $shapedOverlap", shapedOverlap > .8)
+            val leftStep = centered.minOf { it.first } - leftInk.minOf { it.first }
+            val rightStep = rightInk.minOf { it.first } - centered.minOf { it.first }
+            assertEquals("Physical left alignment", alignmentStep.toFloat(), leftStep.toFloat(), 1f)
+            assertEquals("Physical right alignment", alignmentStep.toFloat(), rightStep.toFloat(), 1f)
+            val leftOverlap = maskOverlap(centered, leftInk)
+            val rightOverlap = maskOverlap(centered, rightInk)
+            assertTrue("Left alignment must preserve the shaped ink: $leftOverlap", leftOverlap > .8)
+            assertTrue("Right alignment must preserve the shaped ink: $rightOverlap", rightOverlap > .8)
         } finally {
             listOf(reference, center, left, right).forEach(Bitmap::recycle)
         }
@@ -274,8 +303,8 @@ class AndroidRegularTextParagraphPixelsTest {
         bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     }
 
-    private fun draw(layer: TextOverlay): Bitmap =
-        Bitmap.createBitmap(640, 400, Bitmap.Config.ARGB_8888).apply {
+    private fun draw(layer: TextOverlay, width: Int = 640, height: Int = 400): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             CreativeRaster.drawInto(this, CreativeDocument(text = listOf(layer)))
         }
 
