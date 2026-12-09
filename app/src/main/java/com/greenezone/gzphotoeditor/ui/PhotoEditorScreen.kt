@@ -79,6 +79,9 @@ import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.BrushStroke
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.CollageDocument
@@ -5532,30 +5535,60 @@ fun PhotoEditorScreen(
                 it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
             }?.let { token ->
                 (precisionSource as? RegularHdrLinearSource)?.let { source ->
-                    val captured = document
-                    val dismiss: () -> Unit = { if (hdrPqExportToken == token) hdrPqExportToken = null }
-                    AlertDialog(
-                        onDismissRequest = dismiss,
-                        title = { Text("Export HDR PQ PNG") },
-                        text = {
-                            val units = if (source is RegularHdrSource) "scene-linear 1" else "linear-light 1"
-                            Text("16-bit Rec.2020 PQ for HDR viewers. Reference white: $HDR_PQ_REFERENCE_WHITE nits " +
-                                "at $units after exposure. Peak: $HDR_PQ_PEAK nits. Brighter components " +
-                                "are clipped. The editor preview remains SDR.")
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                if (hdrPqExportToken == token && token.ownerId == photoOwnerId &&
-                                    token.contentRevision == contentRevision && document == captured &&
-                                    precisionSource === source && !busy && !exporting && pendingDeparture == null &&
-                                    switchRequest == null && gestureStart == null) {
-                                    hdrPqExportToken = null
-                                    photoExport.requestHdrPqPng(sourceUri, source.identity, captured, token.ownerId, source.format)
+                    key(token.operationId) {
+                        val captured = document
+                        var resizeRequest by remember { mutableStateOf<Any?>(null) }
+                        val activeResize = resizeRequest
+                        val dismiss: () -> Unit = { if (hdrPqExportToken == token) hdrPqExportToken = null }
+                        fun submit(settings: ExportSettings? = null, rights: RegularJpegRights? = null) {
+                            if (hdrPqExportToken == token && token.ownerId == photoOwnerId &&
+                                token.contentRevision == contentRevision && document == captured &&
+                                precisionSource === source && !busy && !exporting && pendingDeparture == null &&
+                                switchRequest == null && gestureStart == null) {
+                                hdrPqExportToken = null
+                                photoExport.requestHdrPqPng(
+                                    sourceUri, source.identity, captured, token.ownerId, source.format, settings, rights
+                                )
+                            }
+                        }
+
+                        if (activeResize != null) {
+                            key(activeResize) {
+                                RegularSizedNativeExportDialog(
+                                    initialColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+                                    customPixelLimit = photoExport.customExportPixelLimit,
+                                    onClose = { if (resizeRequest === activeResize) resizeRequest = null },
+                                    fixedFormat = ImageExportFormat.PNG,
+                                    allowProfileChoice = false,
+                                    limitToStandardDimensions = true
+                                ) { settings, _, rights, _ ->
+                                    if (resizeRequest === activeResize) submit(settings, rights)
                                 }
-                            }, modifier = Modifier.testTag("regular-hdr-pq-export")) { Text("Export HDR PNG") }
-                        },
-                        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
-                    )
+                            }
+                        } else {
+                            AlertDialog(
+                                onDismissRequest = dismiss,
+                                title = { Text("Export HDR PQ PNG") },
+                                text = {
+                                    val units = if (source is RegularHdrSource) "scene-linear 1" else "linear-light 1"
+                                    Text("16-bit Rec.2020 PQ for HDR viewers. Reference white: $HDR_PQ_REFERENCE_WHITE nits " +
+                                        "at $units after exposure. Peak: $HDR_PQ_PEAK nits. Brighter components are clipped.")
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { if (resizeRequest == null) submit() },
+                                        modifier = Modifier.testTag("regular-hdr-pq-export")) { Text("Export HDR PNG") }
+                                },
+                                dismissButton = {
+                                    Row {
+                                        TextButton(onClick = dismiss) { Text("Cancel") }
+                                        TextButton(onClick = {
+                                            if (hdrPqExportToken == token && resizeRequest == null) resizeRequest = Any()
+                                        }, modifier = Modifier.testTag("regular-hdr-pq-resize")) { Text("Resize output…") }
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
             sizedPrecisionExportToken?.let { token ->
