@@ -33,7 +33,7 @@ internal object ProImageSize {
 
     private fun supportsComposition(document: ProDocument, enlarge: Boolean): Boolean {
         val neutral = EditDocument()
-        return ProCanvasExtent.supportsLayers(document, allowRootProjectedRectangleFeather = enlarge) &&
+        return ProCanvasExtent.supportsLayers(document, allowProjectedFeatherEnlargement = enlarge) &&
             document.layers.any { it.kind == ProLayerKind.IMAGE } &&
             document.layerTree?.roots?.let(::supportsSamplingGroups) != false &&
             document.savedColorRanges.ranges.isEmpty() &&
