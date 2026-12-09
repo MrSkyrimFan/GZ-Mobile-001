@@ -8,16 +8,23 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.DngColorTransform
 import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
+import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments.Scope
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import com.greenezone.gzphotoeditor.ui.RegularDevelopLookTags
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -317,6 +324,137 @@ class AndroidRegularDngRouteTest {
             malformedReplacement = RegularDngTestBytes.invalidGainMappedLinearRawPlane(),
             reexportNamed = true
         )
+
+    @Test fun directLinearRawResizingDeliversPngAndTiffWithoutReplacingTheOriginal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sourceBytes = RegularDngTestBytes.gainMappedLinearRaw()
+        val identity = RegularDngTestBytes.gainMappedLinearRawIdentity
+        val sentinel = RegularDngTestBytes.destinationSentinel
+        val name = "LinearRAW resize"
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.sensor("raw-resize", sourceBytes)
+            val png = fixture.png("raw-sized-png", sentinel)
+            val tiff = fixture.tiff("raw-sized-tiff", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var saved: NativeRegularState
+            lateinit var frozen: String
+
+            fun tapTag(tag: String) {
+                compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            fun setCustomSize(format: String, width: Int, height: Int) {
+                tapTag("regular-batch-size-$format")
+                tapTag("regular-native-size-custom")
+                compose.onNodeWithTag("regular-native-custom-width").performScrollTo()
+                    .performTextReplacement(width.toString())
+                compose.onNodeWithTag("regular-native-custom-height").performScrollTo()
+                    .performTextReplacement(height.toString())
+                compose.onNodeWithText("Output: $width × $height pixels").performScrollTo().assertIsDisplayed()
+            }
+
+            fun pending(width: Int, height: Int, tiffSpace: PrecisionTiff16.ColorSpace?) =
+                requireNotNull(journal.read(ExportWorkspace.PHOTO)).also { record ->
+                    val request = requireNotNull(PhotoExportRequest.decode(record))
+                    assertEquals(record.recipe, request.encode())
+                    assertEquals(saved.ownerId, record.nativeOwnerId)
+                    assertEquals(source, request.source)
+                    assertEquals(identity, request.precision)
+                    assertEquals(saved.document, request.edits)
+                    assertEquals(RegularPrecisionFormat.DNG, request.precisionFormat)
+                    assertEquals(ExportPixelSize(width, height), request.settings.customSize)
+                    assertEquals(ExportPlacement.FIT, request.settings.placement)
+                    assertEquals(if (tiffSpace == null) ExportBackground.BLACK else ExportBackground.TRANSPARENT,
+                        request.settings.background)
+                    assertEquals(tiffSpace, request.tiffColorSpace)
+                    assertTrue(request.sizedPrecision)
+                    assertFalse(request.displayP3Png)
+                }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(source)
+                val opened = editor.awaitRegular { it.precision == identity }
+                editor.setExposure(-1f, "-1.00")
+                editor.saveProject(name, scrollToCommand = true)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef?.name == name }
+
+                editor.openSizedPrecisionExport()
+                setCustomSize("PNG", 6, 8)
+                compose.onNodeWithTag("regular-batch-background-PNG").performScrollTo()
+                tapTag("regular-batch-background-PNG")
+                tapTag("regular-batch-background-PNG-BLACK")
+                tapTag("regular-native-size-export")
+                editor.deliverPngExport(png) {
+                    pending(6, 8, null)
+                    assertArrayEquals(sentinel, fixture.read(png))
+                }
+                editor.waitText("Saved 6 × 8 · 16-bit PNG", substring = true)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(
+                    fixture.read(png), intArrayOf(18_173, 18_173, 18_173), width = 6, height = 8
+                )
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+
+                editor.openSizedPrecisionExport()
+                tapTag("regular-native-size-format-TIFF")
+                compose.onNodeWithText("Display P3", substring = false).performTouchInput { click(center) }
+                setCustomSize("TIFF", 8, 8)
+                editor.expectTiffDestination()
+                tapTag("regular-native-size-export")
+                editor.deliverPngExport(source) {
+                    frozen = pending(8, 8, PrecisionTiff16.ColorSpace.DISPLAY_P3).recipe
+                }
+                editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                assertEquals(PendingExportPhase.RETRY, pending(8, 8, PrecisionTiff16.ColorSpace.DISPLAY_P3).phase)
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                assertArrayEquals(sentinel, fixture.read(tiff))
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.waitText("Resume export")
+                assertEquals(frozen, pending(8, 8, PrecisionTiff16.ColorSpace.DISPLAY_P3).recipe)
+                editor.expectTiffDestination()
+                compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
+                editor.deliverPngExport(tiff) {
+                    assertEquals(frozen, pending(8, 8, PrecisionTiff16.ColorSpace.DISPLAY_P3).recipe)
+                }
+                editor.waitText("Saved 8 × 8 · 16-bit TIFF · Display P3", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                val bytes = fixture.read(tiff)
+                val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                assertEquals(0x4949, data.getShort(0).toInt())
+                assertEquals(42, data.getShort(2).toInt())
+                val directory = data.getInt(4)
+                val entries = (0 until data.getShort(directory).toInt()).associate { index ->
+                    val offset = directory + 2 + index * 12
+                    (data.getShort(offset).toInt() and 65_535) to offset
+                }
+                fun value(tag: Int) = data.getInt(entries.getValue(tag) + 8)
+                assertEquals(8, value(256))
+                assertEquals(8, value(257))
+                assertEquals(2, value(338))
+                assertEquals(512, value(279))
+                val profile = value(34_675)
+                val profileLength = data.getInt(entries.getValue(34_675) + 4)
+                val profileHash = MessageDigest.getInstance("SHA-256").digest(bytes.copyOfRange(profile, profile + profileLength))
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", profileHash)
+                val strip = value(273)
+                // The uniform gray input is .0625 linear after exposure. Fit doubles it to 6 × 8.
+                for (y in 0 until 8) for (x in 0 until 8) {
+                    val rgba = IntArray(4) { channel ->
+                        data.getShort(strip + ((y * 8 + x) * 4 + channel) * 2).toInt() and 65_535
+                    }
+                    if (x == 0 || x == 7) assertArrayEquals(IntArray(4), rgba)
+                    else {
+                        assertEquals(65_535, rgba[3])
+                        for (channel in 0..2) assertEquals(18_173.0, rgba[channel].toDouble(), 1.0)
+                    }
+                }
+                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                assertArrayEquals(sourceBytes, fixture.read(source))
+            }
+        }
+    }
 
     @Test fun actualLinearRawPolynomialFollowsGainMapsThroughNamedDevelopment() {
         val bytes = linearRawWithPolynomial()

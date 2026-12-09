@@ -536,6 +536,10 @@ private suspend fun prepareCatalogPhoto(
 }
 
 
+private fun RegularDevelopSource.sizedExportProfile(document: EditDocument): PrecisionTiff16.ColorSpace? =
+    inputWorkingProfile()?.let { document.precisionProfile.working(it).space }
+        ?: PrecisionTiff16.ColorSpace.SRGB.takeIf { format == RegularPrecisionFormat.DNG }
+
 private enum class PhotoDepartureKind {
     CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D, PICK_CANON_20D, PICK_SONY_A7S_III
 }
@@ -4867,12 +4871,12 @@ fun PhotoEditorScreen(
                             }
                         })
                     }
-                    if (hasPhoto && !child && precisionSource?.inputWorkingProfile() != null) {
+                    if (hasPhoto && !child && precisionSource?.sizedExportProfile(document) != null) {
                         val target = WorkspaceOperationToken(photoOwnerId, contentRevision)
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_RESIZED_PRECISION, "Export resized 16-bit…") {
                             if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
                                 gestureStart == null && target.ownerId == photoOwnerId &&
-                                target.contentRevision == contentRevision && precisionSource?.inputWorkingProfile() != null) {
+                                target.contentRevision == contentRevision && precisionSource?.sizedExportProfile(document) != null) {
                                 sizedPrecisionExportToken = target
                             }
                         })
@@ -5503,10 +5507,10 @@ fun PhotoEditorScreen(
             sizedPrecisionExportToken?.let { token ->
                 val precision = precisionSource
                 val uri = sourceUri
-                val profile = precision?.inputWorkingProfile()
-                if (precision != null && uri != null && profile != null) {
+                val outputSpace = precision?.sizedExportProfile(document)
+                if (precision != null && uri != null && outputSpace != null) {
                     RegularSizedNativeExportDialog(
-                        initialColorSpace = document.precisionProfile.working(profile).space,
+                        initialColorSpace = outputSpace,
                         customPixelLimit = photoExport.customExportPixelLimit,
                         onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null }
                     ) { settings, colorSpace, nativeRights ->
