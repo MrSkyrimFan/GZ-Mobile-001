@@ -4,11 +4,11 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-internal fun interface DngStageTwoOperation {
+internal fun interface DngLinearOpcode {
     fun apply(x: Int, y: Int, plane: Int, linear: Double): Double
 }
 
-private data class DngStageTwoArea(
+private data class DngOpcodeArea(
     val bounds: DngSensor.ActiveArea, val rowPitch: Int, val columnPitch: Int,
     val firstPlane: Int, val planeCount: Int
 ) {
@@ -18,16 +18,16 @@ private data class DngStageTwoArea(
             (y - bounds.top) % rowPitch == 0 && (x - bounds.left) % columnPitch == 0
 }
 
-/** Bounded DNG 1.3 Stage 2 lens shading for a Bayer mosaic or LinearRaw image planes. */
+/** Bounded DNG 1.3 GainMap operations on native mosaic or RGB planes. */
 internal class DngGainMap private constructor(
-    private val area: DngStageTwoArea,
+    private val area: DngOpcodeArea,
     private val gridWidth: Int,
     private val gridHeight: Int,
     private val mapPlaneCount: Int,
     private val values: FloatArray,
     private val columns: DoubleArray,
     private val rows: DoubleArray
-) : DngStageTwoOperation {
+) : DngLinearOpcode {
     override fun apply(x: Int, y: Int, plane: Int, linear: Double): Double {
         if (!area.contains(x, y, plane)) return linear
         val u = columns[x]
@@ -76,8 +76,17 @@ internal class DngGainMap private constructor(
         fun read(
             encoded: ByteArray, dngVersion: Int, width: Int, height: Int, imagePlanes: Int,
             checkActive: () -> Unit
-        ): List<DngStageTwoOperation> {
-            if (dngVersion < DNG_1_3) throw DngSensor.Malformed("OpcodeList2 requires DNG version 1.3 or later.")
+        ): List<DngLinearOpcode> = readList(encoded, dngVersion, width, height, imagePlanes, 2, checkActive)
+
+        fun readStageThree(
+            encoded: ByteArray, dngVersion: Int, width: Int, height: Int, checkActive: () -> Unit
+        ): List<DngLinearOpcode> = readList(encoded, dngVersion, width, height, 3, 3, checkActive)
+
+        private fun readList(
+            encoded: ByteArray, dngVersion: Int, width: Int, height: Int, imagePlanes: Int, stage: Int,
+            checkActive: () -> Unit
+        ): List<DngLinearOpcode> {
+            if (dngVersion < DNG_1_3) throw DngSensor.Malformed("OpcodeList$stage requires DNG version 1.3 or later.")
             if (encoded.size !in 4..maxListBytes(imagePlanes)) throw DngSensor.Malformed("Invalid DNG opcode list length.")
             // TIFF's byte order does not apply inside opcode lists.
             val bytes = ByteBuffer.wrap(encoded).order(ByteOrder.BIG_ENDIAN)
@@ -94,16 +103,18 @@ internal class DngGainMap private constructor(
                     if (size < 0 || size > bytes.remaining()) {
                         throw DngSensor.Malformed("Invalid DNG opcode parameter length.")
                     }
-                    if (flags !in 0..3) throw DngSensor.Unsupported("The DNG Stage 2 opcode has unsupported flags.")
+                    if (flags !in 0..3) throw DngSensor.Unsupported("The DNG Stage $stage opcode has unsupported flags.")
                     val payload = bytes.slice().order(ByteOrder.BIG_ENDIAN)
                     payload.limit(size)
                     bytes.position(bytes.position() + size)
-                    if (operation !in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE) {
+                    val supported = if (stage == 3) operation == GAIN_MAP_OPCODE
+                        else operation in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE
+                    if (!supported) {
                         if (flags and 1 != 0) return@repeat
-                        throw DngSensor.Unsupported("The DNG Stage 2 opcode or version is unsupported.")
+                        throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
                     if (version != DNG_1_3) {
-                        throw DngSensor.Unsupported("The DNG Stage 2 opcode or version is unsupported.")
+                        throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
                     }
                     val correction = when (operation) {
                         GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
@@ -153,7 +164,7 @@ internal class DngGainMap private constructor(
 
         private fun readTable(
             data: ByteBuffer, width: Int, height: Int, imagePlanes: Int, checkActive: () -> Unit
-        ): DngStageTwoOperation {
+        ): DngLinearOpcode {
             if (data.remaining() < AREA_BYTES + Int.SIZE_BYTES) {
                 throw DngSensor.Malformed("Truncated DNG lookup table.")
             }
@@ -166,14 +177,14 @@ internal class DngGainMap private constructor(
                 if (index and 127 == 0) checkActive()
                 data.short
             }
-            return DngStageTwoOperation { x, y, plane, linear ->
-                if (!area.contains(x, y, plane)) return@DngStageTwoOperation linear
+            return DngLinearOpcode { x, y, plane, linear ->
+                if (!area.contains(x, y, plane)) return@DngLinearOpcode linear
                 val index = (linear.coerceIn(0.0, 1.0) * 65_535).roundToInt().coerceAtMost(entries.lastIndex)
                 (entries[index].toInt() and 0xffff) / 65_535.0
             }
         }
 
-        private fun readPolynomial(data: ByteBuffer, width: Int, height: Int, imagePlanes: Int): DngStageTwoOperation {
+        private fun readPolynomial(data: ByteBuffer, width: Int, height: Int, imagePlanes: Int): DngLinearOpcode {
             if (data.remaining() < AREA_BYTES + Int.SIZE_BYTES) {
                 throw DngSensor.Malformed("Truncated DNG polynomial.")
             }
@@ -187,8 +198,8 @@ internal class DngGainMap private constructor(
                     if (!value.isFinite()) throw DngSensor.Malformed("Invalid DNG polynomial coefficient.")
                 }
             }
-            return DngStageTwoOperation { x, y, plane, linear ->
-                if (!area.contains(x, y, plane)) return@DngStageTwoOperation linear
+            return DngLinearOpcode { x, y, plane, linear ->
+                if (!area.contains(x, y, plane)) return@DngLinearOpcode linear
                 var value = coefficients[degree]
                 for (index in degree - 1 downTo 0) value = coefficients[index] + linear * value
                 if (!value.isFinite()) throw DngSensor.Malformed("DNG polynomial exceeds the supported sample range.")
@@ -198,7 +209,7 @@ internal class DngGainMap private constructor(
 
         private fun readAxisCorrection(
             data: ByteBuffer, width: Int, height: Int, imagePlanes: Int, operation: Int, checkActive: () -> Unit
-        ): DngStageTwoOperation {
+        ): DngLinearOpcode {
             if (data.remaining() < AREA_BYTES + Int.SIZE_BYTES) {
                 throw DngSensor.Malformed("Truncated DNG row or column correction.")
             }
@@ -218,8 +229,8 @@ internal class DngGainMap private constructor(
                 }
             }
             val start = if (perRow) area.bounds.top else area.bounds.left
-            return DngStageTwoOperation { x, y, plane, linear ->
-                if (!area.contains(x, y, plane)) return@DngStageTwoOperation linear
+            return DngLinearOpcode { x, y, plane, linear ->
+                if (!area.contains(x, y, plane)) return@DngLinearOpcode linear
                 val position = if (perRow) y else x
                 val correction = corrections[(position - start) / pitch].toDouble()
                 val value = if (isScale) linear * correction else linear + correction
@@ -229,7 +240,7 @@ internal class DngGainMap private constructor(
 
         private fun readArea(
             data: ByteBuffer, width: Int, height: Int, imagePlanes: Int, operation: String, tightPitch: Boolean
-        ): DngStageTwoArea {
+        ): DngOpcodeArea {
             val bounds = DngSensor.ActiveArea(data.int, data.int, data.int, data.int)
             val plane = data.int
             val planes = data.int
@@ -247,7 +258,7 @@ internal class DngGainMap private constructor(
             if (plane !in 0 until imagePlanes || planes !in 1..imagePlanes - plane) {
                 throw DngSensor.Unsupported("The DNG $operation plane layout is unsupported.")
             }
-            return DngStageTwoArea(area, rowPitch, columnPitch, plane, planes)
+            return DngOpcodeArea(area, rowPitch, columnPitch, plane, planes)
         }
     }
 }

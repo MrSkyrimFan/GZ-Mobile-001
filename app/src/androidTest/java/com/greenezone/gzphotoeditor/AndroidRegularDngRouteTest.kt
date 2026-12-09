@@ -720,7 +720,26 @@ class AndroidRegularDngRouteTest {
             malformedReplacement = dngWithActiveGain(Float.NaN))
     }
 
-    private fun dngWithActiveGain(gain: Float): ByteArray {
+    @Test fun actualDngStageThreeGainMapsDevelopDemosaicedPlanesInFileOrder() {
+        val input = dngWithActiveGain(51_022, listOf(
+            floatArrayOf(1f, .75f, 1.5f),
+            floatArrayOf(1f, 1f, .5f)
+        ))
+        val digest = MessageDigest.getInstance("SHA-256").digest(input)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(digest, input.size.toLong(), 3, 4)
+
+        // Raw R/G/B (.25, .5, .75) becomes (.25, .375, 1) before the second map
+        // halves blue. Independent camera matrix, Bradford and -1 EV give these PNG16 codes.
+        verifyCalibratedDngRoute(input, identity, intArrayOf(39_072, 26_046, 41_530),
+            malformedReplacement = dngWithActiveGain(51_022, listOf(floatArrayOf(1f, .75f, Float.NaN))),
+            channelTolerance = 1, reexportNamed = true)
+    }
+
+    private fun dngWithActiveGain(gain: Float): ByteArray =
+        dngWithActiveGain(51_009, listOf(floatArrayOf(gain)))
+
+    private fun dngWithActiveGain(tag: Int, maps: List<FloatArray>): ByteArray {
         val original = RegularDngTestBytes.supported()
         val tiff = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
         val originalDirectory = tiff.getInt(4)
@@ -728,19 +747,23 @@ class AndroidRegularDngRouteTest {
         val newDirectory = original.size
         val newField = newDirectory + 2 + fields * 12
         val payload = newField + 12 + 4
-        val listLength = 100
+        val listLength = 4 + maps.sumOf { 16 + 76 + it.size * 4 }
         val enlarged = original.copyOf(payload + listLength)
         original.copyInto(enlarged, newDirectory + 2, originalDirectory + 2, originalDirectory + 2 + fields * 12)
         val data = ByteBuffer.wrap(enlarged).order(ByteOrder.LITTLE_ENDIAN)
         data.putInt(4, newDirectory).putShort(newDirectory, (fields + 1).toShort())
         data.position(newField)
-        data.putShort(51_009.toShort()).putShort(7).putInt(listLength).putInt(payload).putInt(0)
+        data.putShort(tag.toShort()).putShort(7).putInt(listLength).putInt(payload).putInt(0)
         data.order(ByteOrder.BIG_ENDIAN)
-        data.putInt(1).putInt(9).putInt(0x01030000).putInt(0).putInt(80)
-        data.putInt(0).putInt(0).putInt(4).putInt(3)
-        data.putInt(0).putInt(1).putInt(1).putInt(1)
-        data.putInt(1).putInt(1).putDouble(1.0).putDouble(1.0).putDouble(0.0).putDouble(0.0)
-        data.putInt(1).putFloat(gain)
+        data.putInt(maps.size)
+        for (gains in maps) {
+            data.putInt(9).putInt(0x01030000).putInt(0).putInt(76 + gains.size * 4)
+            data.putInt(0).putInt(0).putInt(4).putInt(3)
+            data.putInt(0).putInt(gains.size).putInt(1).putInt(1)
+            data.putInt(1).putInt(1).putDouble(1.0).putDouble(1.0).putDouble(0.0).putDouble(0.0)
+            data.putInt(gains.size)
+            for (gain in gains) data.putFloat(gain)
+        }
         check(!data.hasRemaining())
         return enlarged
     }
