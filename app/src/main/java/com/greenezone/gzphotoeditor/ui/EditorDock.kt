@@ -147,7 +147,8 @@ fun EditorDock(
     onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     onSavedLookFiles: (() -> Unit)? = null,
     ownsDevelopReset: (() -> Boolean)? = null,
-    onDevelopControlTargetChange: (() -> Boolean)? = null
+    onDevelopControlTargetChange: (() -> Boolean)? = null,
+    frameOwnerRevision: Pair<String, Long>? = null
 ) {
     Column(
         modifier = Modifier
@@ -192,7 +193,8 @@ fun EditorDock(
                 onCommit, onSlide, onSlideFinished, onCommitAndSelect
             )
             EditTab.FRAMES -> RegularFrameDeck(
-                document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange
+                document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange,
+                frameOwnerRevision
             )
             EditTab.CROP -> CropDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished,

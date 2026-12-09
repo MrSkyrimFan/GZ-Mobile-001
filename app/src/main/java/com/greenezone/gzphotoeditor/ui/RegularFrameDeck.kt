@@ -31,7 +31,8 @@ internal fun RegularFrameDeck(
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
-    onControlTargetChange: (() -> Boolean)?
+    onControlTargetChange: (() -> Boolean)?,
+    frameOwnerRevision: Pair<String, Long>?
 ) {
     val frame = document.creative.frame
     fun withFrame(next: RegularFrame?) = document.copy(creative = document.creative.copy(frame = next))
@@ -39,7 +40,7 @@ internal fun RegularFrameDeck(
     var controlRevision by remember { mutableIntStateOf(0) }
     val displayedControl = control
     val displayedRevision = controlRevision
-    val mounted = remember { mutableStateOf(true) }
+    val mounted = remember(frameOwnerRevision) { mutableStateOf(true) }
     DisposableEffect(mounted) {
         onDispose { mounted.value = false }
     }
@@ -52,22 +53,28 @@ internal fun RegularFrameDeck(
     ) {
         if (frame == null) {
             item {
-                DockChip("+ Add frame", false, enabled) {
-                    if (ownsControl()) onCommit(withFrame(RegularFrame()))
+                key(frameOwnerRevision) {
+                    DockChip("+ Add frame", false, enabled) {
+                        if (ownsControl()) onCommit(withFrame(RegularFrame()))
+                    }
                 }
             }
         } else {
             items(RegularFrameControl.entries, key = { it.name }) { item ->
-                DockChip(item.label, displayedControl == item, enabled) {
-                    if (item != displayedControl && ownsControl() && onControlTargetChange?.invoke() != false) {
-                        controlRevision += 1
-                        control = item
+                key(frameOwnerRevision) {
+                    DockChip(item.label, displayedControl == item, enabled) {
+                        if (item != displayedControl && ownsControl() && onControlTargetChange?.invoke() != false) {
+                            controlRevision += 1
+                            control = item
+                        }
                     }
                 }
             }
             item {
-                DockChip("Remove frame", false, enabled) {
-                    if (ownsControl()) onCommit(withFrame(null))
+                key(frameOwnerRevision) {
+                    DockChip("Remove frame", false, enabled) {
+                        if (ownsControl()) onCommit(withFrame(null))
+                    }
                 }
             }
         }
@@ -80,8 +87,10 @@ internal fun RegularFrameDeck(
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             items(EditingColors, key = { it.second }) { (name, color) ->
-                DockChip(name, frame.color == color, enabled) {
-                    if (ownsControl() && frame.color != color) onCommit(withFrame(frame.copy(color = color)))
+                key(frameOwnerRevision) {
+                    DockChip(name, frame.color == color, enabled) {
+                        if (ownsControl() && frame.color != color) onCommit(withFrame(frame.copy(color = color)))
+                    }
                 }
             }
         }
@@ -102,7 +111,7 @@ internal fun RegularFrameDeck(
         RegularFrameControl.OPACITY -> frame.copy(opacity = amount)
         RegularFrameControl.COLOR -> error("The frame color uses the palette")
     })
-    key(displayedRevision) {
+    key(displayedRevision, frameOwnerRevision) {
         SingleAdjustment(
             title = "Frame ${displayedControl.label.lowercase()}", value = value * 100f,
             low = low * 100f, high = high * 100f, enabled = enabled,

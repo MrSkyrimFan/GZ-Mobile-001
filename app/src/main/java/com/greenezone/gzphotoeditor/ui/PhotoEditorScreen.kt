@@ -5110,7 +5110,8 @@ fun PhotoEditorScreen(
                         showHistogram = false,
                         creativeTool = creativeTools,
                         cropSize = cropImageSize,
-                        lookSource = sourceUri
+                        lookSource = sourceUri,
+                        frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null
                     ),
                     actions = RegularDockActions(
                         onTab = {

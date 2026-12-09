@@ -139,11 +139,37 @@ class AndroidRegularFrameRouteTest {
                 editSecondTile()
                 selectFrames()
                 tap("+ Add frame")
-                setWidth(9f)
                 val width = compose.onNodeWithContentDescription("Adjust Frame width", substring = false)
+                val reset = compose.onNodeWithText("Reset", substring = false)
+                setWidth(8f)
+                val earlierWidth = requireNotNull(width.fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+                val earlierReset = requireNotNull(reset.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.onNodeWithTag("regular-frame-controls")
+                    .performScrollToNode(hasText("Remove frame", substring = false))
+                val earlierRemove = requireNotNull(compose.onNodeWithText("Remove frame", substring = false)
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                setWidth(9f)
+                compose.runOnIdle {
+                    earlierWidth(12f)
+                    earlierReset()
+                    earlierRemove()
+                }
+                width.assertIsDisplayed()
+                compose.onNodeWithText("+9.00%", substring = false).assertIsDisplayed()
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                compose.onNodeWithText("+8.00%", substring = false).assertIsDisplayed()
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+                compose.onNodeWithText("+9.00%", substring = false).assertIsDisplayed()
+                reset.assertIsEnabled().performClick()
+                val defaultWidth = String.format(java.util.Locale.US, "%+.2f%%", RegularFrame().width * 100f)
+                compose.onNodeWithText(defaultWidth, substring = false).assertIsDisplayed()
+                setWidth(9f)
+
                 val retiredWidth = requireNotNull(width.fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
                 val retiredReset = requireNotNull(compose.onNodeWithText("Reset", substring = false)
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.onNodeWithTag("regular-frame-controls")
+                    .performScrollToNode(hasText("Inset", substring = false))
                 tap("Inset")
                 compose.runOnIdle {
                     retiredWidth(12f)
@@ -151,6 +177,8 @@ class AndroidRegularFrameRouteTest {
                 }
                 compose.onNodeWithContentDescription("Adjust Frame inset", substring = false).assertIsDisplayed()
                 compose.onNodeWithText("+0.00%", substring = false).assertIsDisplayed()
+                compose.onNodeWithTag("regular-frame-controls")
+                    .performScrollToNode(hasText("Width", substring = false))
                 tap("Width")
                 compose.onNodeWithText("+9.00%", substring = false).assertIsDisplayed()
 
@@ -284,6 +312,7 @@ class AndroidRegularFrameRouteTest {
     }
 
     private fun selectFrames() {
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
         compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Frames", substring = false))
         tap("Frames")
     }
