@@ -41,20 +41,8 @@ internal object ProCanvasExtent {
         val mask = layer.mask ?: return false
         if (!layer.hasPhotoPerspective || !(mask.feather > 0f) || layer.paintedMask != null ||
             layer.compoundMask != null || !ProLayerPrecision.supportsPerspective(document, layer)) return false
-        val rootOnly = when (mask.kind) {
-            ProSelectionKind.RECTANGLE, ProSelectionKind.ELLIPSE -> false
-            ProSelectionKind.LASSO -> true
-        }
-        val roots = document.layerTree?.roots ?: return true
-        return roots.any { node ->
-            when (node) {
-                is ProLayerNode.Layer -> node.id == layer.layerId
-                is ProLayerNode.Group -> !rootOnly && node.compositing == ProGroupCompositing.ISOLATED &&
-                    node.mask == null && node.children.any { child ->
-                        child is ProLayerNode.Layer && child.id == layer.layerId
-                    }
-            }
-        }
+        // The precision predicate owns the supported root and Isolated hierarchy contract.
+        return true
     }
 
     fun resize(
