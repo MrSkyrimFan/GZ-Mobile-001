@@ -61,6 +61,7 @@ import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.GifWorkspaceRoute
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 import org.junit.Assert.*
 import org.junit.Rule
@@ -452,7 +453,7 @@ class AndroidGifDepartureContractTest {
                 it.write(malformed)
             }
             providers += source to malformed.copyOf()
-            option("Open GIF…")
+            compressionHeaderOption("Open GIF…")
             rule.onNodeWithText("Discard", substring = false).assertIsDisplayed().performClick()
             ordinal++
             rule.waitUntil(15_000) { picker.sourceCodes.size == ordinal }
@@ -473,13 +474,17 @@ class AndroidGifDepartureContractTest {
             owner.photos.forEachIndexed { index, uri -> assertArrayEquals(owner.originalBytes[index], bytes(uri)) }
         }
         assertArrayEquals(validBytes, fixture.bytes)
-        // The failed replacements must leave both the Undo prefix and the pre-existing
-        // redo branch usable. A round trip restores that complete same history.
-        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
-        rule.waitUntil(15_000) { current == owner.original }
+        // Exercise the pre-existing redo branch, then compare the whole history at the
+        // same public route boundary used before replacement. Ordinary photo edits do
+        // not publish onSession; retained is a checkpoint, not live photo history.
         rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
-        rule.waitUntil(15_000) { current == owner.edited && retained.history == owner.session.history }
-        assertCompressionHeaderOwner(owner, owner.session.contentRevision + 2)
+        rule.waitUntil(15_000) { current == owner.original }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == owner.edited }
+        val after = compressionHeaderHistory(owner.original, owner.edited)
+        assertCompressionHeaderCheckpoint(owner.emptyCheckpoint, after, owner.emptyCheckpoint.contentRevision + 6)
+        assertCompressionHeaderOwner(owner, owner.checkpoint.contentRevision + 6)
         assertEquals(saved, GifStore.loadNamed(context, "GIF header owner"))
         assertEquals(0, departures)
         providers.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
@@ -492,7 +497,8 @@ class AndroidGifDepartureContractTest {
 
     private data class CompressionHeaderOwner(
         val original: GifDocument, val edited: GifDocument, val photos: List<Uri>,
-        val originalBytes: List<ByteArray>, val session: GifWorkspaceSession
+        val originalBytes: List<ByteArray>, val checkpoint: GifWorkspaceSession,
+        val emptyCheckpoint: GifWorkspaceSession
     )
 
     private fun dirtyCompressionHeaderOwner(context: Context, picker: DelayedPicker): CompressionHeaderOwner {
@@ -500,49 +506,100 @@ class AndroidGifDepartureContractTest {
         val originalBytes = photos.map(::bytes)
         val previous = GifDocument(frames = photos.map(Uri::toString))
         mount(context.filesDir, GifDocument(), picker)
-        option("New photo sequence")
+        compressionHeaderOption("New photo sequence")
         rule.waitUntil(15_000) { picker.photoCodes.size == 1 }
         rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.single(), photos) }
         rule.waitUntil(15_000) { current == previous && retained.identity != null }
         // A real named baseline makes saved-target preservation observable, not merely null.
         val name = "GIF header owner"
         assertTrue(name.length <= 28)
-        option("Save project")
+        compressionHeaderOption("Save project")
         rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
-        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).assertIsEnabled().performClick()
         rule.waitUntil(15_000) {
             GifStore.loadNamed(context, name)?.content == previous && retained.identity?.project?.name == name
         }
-        rule.onNodeWithText("Timing").performScrollTo().performClick()
+        val savedIdentity = rule.runOnIdle { retained.identity }
+        compressionHeaderReady("Animated GIF frame preview")
+        rule.onNodeWithText("Timing").performScrollTo().assertIsEnabled().performClick()
         rule.onNodeWithText("Play once", substring = false).performClick()
         val edited = previous.copy(forever = false)
         rule.waitUntil(15_000) { current == edited }
         rule.onNodeWithText("Loop forever", substring = false).performClick()
         rule.waitUntil(15_000) { current == previous }
         rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
-        rule.waitUntil(15_000) { current == edited && retained.history.redo.size == 1 }
-        val session = rule.runOnIdle { retained }
-        assertTrue(session.history.undo.isNotEmpty())
-        assertEquals(previous, session.history.redo.single().document)
-        assertEquals(name, session.savedName)
-        assertEquals(name, requireNotNull(session.identity).project?.name)
-        assertEquals(previous, session.identity!!.baseline)
-        assertNotEquals(edited, session.identity!!.baseline)
-        return CompressionHeaderOwner(previous, edited, photos, originalBytes, session)
+        rule.waitUntil(15_000) { current == edited }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+        val emptyCheckpoint = compressionHeaderHistory(previous, edited)
+        val checkpoint = rule.runOnIdle { retained }
+        assertEquals(savedIdentity, checkpoint.identity)
+        assertEquals(name, checkpoint.savedName)
+        assertEquals(name, requireNotNull(checkpoint.identity).project?.name)
+        assertEquals(previous, checkpoint.identity!!.baseline)
+        assertNotEquals(edited, checkpoint.identity!!.baseline)
+        return CompressionHeaderOwner(previous, edited, photos, originalBytes, checkpoint, emptyCheckpoint)
+    }
+
+    private fun compressionHeaderHistory(original: GifDocument, edited: GifDocument): GifWorkspaceSession {
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            current == GifDocument() && retained.route == GifWorkspaceRoute.VIDEO &&
+                retained.history.undo.isEmpty()
+        }
+        compressionHeaderReady()
+        val emptyCheckpoint = rule.runOnIdle { retained }
+        assertEquals(listOf(original, edited, original), emptyCheckpoint.history.redo.map { it.document })
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original && retained.route == GifWorkspaceRoute.PHOTOS }
+        compressionHeaderReady("Animated GIF frame preview")
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+        return emptyCheckpoint
+    }
+
+    private fun assertCompressionHeaderCheckpoint(
+        expected: GifWorkspaceSession, actual: GifWorkspaceSession, revision: Long = expected.contentRevision
+    ) {
+        assertEquals(expected.history, actual.history)
+        assertEquals(expected.identity, actual.identity)
+        assertEquals(expected.identities, actual.identities)
+        assertEquals(expected.savedName, actual.savedName)
+        assertEquals(expected.identity?.project, actual.identity?.project)
+        assertEquals(expected.route, actual.route)
+        assertEquals(revision, actual.contentRevision)
     }
 
     private fun assertCompressionHeaderOwner(
-        owner: CompressionHeaderOwner, revision: Long = owner.session.contentRevision
+        owner: CompressionHeaderOwner, revision: Long = owner.checkpoint.contentRevision
     ) = rule.runOnIdle {
         assertEquals(owner.edited, current)
-        assertEquals(owner.session.history, retained.history)
-        assertEquals(owner.session.identity, retained.identity)
-        assertEquals(owner.session.identities, retained.identities)
-        assertEquals(owner.session.savedName, retained.savedName)
-        assertEquals(owner.session.identity?.project, retained.identity?.project)
-        assertEquals(owner.session.route, retained.route)
-        assertEquals(revision, retained.contentRevision)
+        assertCompressionHeaderCheckpoint(owner.checkpoint, retained, revision)
         assertEquals(0, departures)
+    }
+
+    private fun compressionHeaderReady(preview: String? = null) {
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithTag("workspace-header").fetchSemanticsNodes().size == 1 &&
+                rule.onAllNodes(hasText("Options", substring = false) and isEnabled())
+                    .fetchSemanticsNodes().size == 1 &&
+                (preview == null || rule.onAllNodesWithContentDescription(preview, substring = false)
+                    .fetchSemanticsNodes().size == 1)
+        }
+    }
+
+    private fun compressionHeaderOption(label: String) {
+        compressionHeaderReady()
+        rule.onNodeWithText("Options", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasText(label, substring = false) and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        rule.onNodeWithText(label, substring = false).assertIsEnabled().performClick()
     }
 
     private fun verifyValidCompressionHeader(minimum: Int) = isolated { context ->
@@ -559,16 +616,16 @@ class AndroidGifDepartureContractTest {
         val clip = GifVideoClip(source.toString(), 120, width = 2, height = 2,
             sourceTimesMs = listOf(0L, 30L), isGif = true, loopCount = 2)
         val expected = GifDocument(video = clip, forever = false, repeatCount = 2)
-        option("Open GIF…")
+        compressionHeaderOption("Open GIF…")
         rule.onNodeWithText("Discard", substring = false).assertIsDisplayed().performClick()
         rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
         assertCompressionHeaderOwner(owner)
         rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.single(), source)) }
         rule.waitUntil(15_000) {
-            current == expected && retained.identity?.ownerId != owner.session.identity?.ownerId &&
+            current == expected && retained.identity?.ownerId != owner.checkpoint.identity?.ownerId &&
                 retained.identity?.entryDocument == expected
         }
-        rule.waitForIdle()
+        compressionHeaderReady("GIF preview, frame 1")
         assertNull(retained.savedName)
         assertNull(retained.identity?.project)
         assertEquals(savedOwner, GifStore.loadNamed(context, "GIF header owner"))
@@ -578,9 +635,9 @@ class AndroidGifDepartureContractTest {
 
         val name = "GIF header " + minimum
         assertTrue(name.length <= 28)
-        option("Save project as…")
+        compressionHeaderOption("Save project as…")
         rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
-        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).assertIsEnabled().performClick()
         rule.waitUntil(15_000) {
             GifStore.loadNamed(context, name)?.content == expected && retained.identity?.project?.name == name
         }
@@ -597,11 +654,12 @@ class AndroidGifDepartureContractTest {
             activity.setContent { Workspace(context.filesDir, GifDocument(), reopenedPicker) }
         }
         rule.waitForIdle()
-        option("Open project…")
-        rule.onNodeWithText(name, substring = false).performClick()
+        compressionHeaderOption("Open project…")
+        rule.onNodeWithText(name, substring = false).performScrollTo().assertIsEnabled().performClick()
         rule.waitUntil(15_000) {
             current == expected && retained.identity?.project == saved.project && retained.identity?.ownerId != savedId
         }
+        compressionHeaderReady("GIF preview, frame 1")
         assertEquals(name, retained.savedName)
         assertCompressionHeaderFrames(context, requireNotNull(current.video))
         assertEquals(saved, GifStore.loadNamed(context, name))
