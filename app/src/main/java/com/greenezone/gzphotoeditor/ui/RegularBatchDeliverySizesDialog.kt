@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -137,9 +138,11 @@ internal fun RegularSizedNativeExportDialog(
     initialColorSpace: PrecisionTiff16.ColorSpace,
     customPixelLimit: Long,
     onClose: () -> Unit,
+    fixedFormat: ImageExportFormat? = null,
+    allowProfileChoice: Boolean = true,
     onExport: (ExportSettings, PrecisionTiff16.ColorSpace, RegularJpegRights?) -> Unit
 ) {
-    var format by remember { mutableStateOf(ImageExportFormat.PNG) }
+    var format by remember(fixedFormat) { mutableStateOf(fixedFormat ?: ImageExportFormat.PNG) }
     var colorSpace by remember(initialColorSpace) { mutableStateOf(initialColorSpace) }
     val custom = remember { mutableStateOf(false) }
     var width by remember { mutableStateOf("") }
@@ -158,13 +161,20 @@ internal fun RegularSizedNativeExportDialog(
     val normalizedCredit = RegularCatalog.normalizeCreditLine(credit)
     val normalizedCopyright = RegularCatalog.normalizeCopyrightNotice(copyright)
     val rightsValid = normalizedCredit != null && normalizedCopyright != null
+    val selectedSpace = colorSpace
+    val settings = if (custom.value && customSize == null) null else ExportSettings(
+        format = format, preset = if (custom.value) SocialPreset.ORIGINAL else size.preset,
+        placement = size.placement, background = size.background, customSize = customSize
+    )
+    val liveSettings by rememberUpdatedState(settings)
+    val liveSpace by rememberUpdatedState(selectedSpace)
 
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Resize 16-bit export") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (fixedFormat == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF)) {
                         FilterChip(
                             selected = choice == format,
@@ -178,7 +188,7 @@ internal fun RegularSizedNativeExportDialog(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (allowProfileChoice) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in PrecisionTiff16.ColorSpace.entries) {
                         FilterChip(
                             selected = choice == colorSpace,
@@ -227,18 +237,17 @@ internal fun RegularSizedNativeExportDialog(
             }
         },
         confirmButton = {
-            key(displayedFields) {
+            key(displayedFields, settings, selectedSpace) {
                 TextButton(
-                    enabled = rightsValid && (!custom.value || customSize != null),
+                    enabled = rightsValid && settings != null,
                     onClick = {
                         if (displayedFields != (credit to copyright) || !rightsValid ||
-                            (custom.value && customSize == null)) return@TextButton
+                            settings == null || liveSettings != settings || liveSpace != selectedSpace) return@TextButton
                         val selectedCredit = normalizedCredit?.takeIf { it.isNotEmpty() }
                         val selectedCopyright = normalizedCopyright?.takeUnless { it.isBlank() }
                         val rights = if (selectedCredit != null || selectedCopyright != null)
                             RegularJpegRights(creditLine = selectedCredit, copyrightNotice = selectedCopyright) else null
-                        onExport(ExportSettings(format = format, preset = if (custom.value) SocialPreset.ORIGINAL else size.preset,
-                            placement = size.placement, background = size.background, customSize = customSize), colorSpace, rights)
+                        onExport(settings, selectedSpace, rights)
                     },
                     modifier = Modifier.testTag("regular-native-size-export")
                 ) { Text("Choose destination…") }

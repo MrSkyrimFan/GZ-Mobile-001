@@ -26,6 +26,14 @@ internal fun RegularHdrLinearSource.writeToneMappedSdrTiff(
     }
 }
 
+internal fun RegularHdrLinearSource.writeSizedToneMappedSdr(
+    destination: OutputStream, settings: ExportSettings, document: EditDocument, white: RegularHdrWhitePoint,
+    scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace, xmpPacket: ByteArray?, checkActive: () -> Unit
+): ProPixelSize = withToneMappedSdrRows(document, white, colorSpace, scratchDirectory, checkActive) { rows, width, height ->
+    rows.writeSizedNativeDelivery(destination, settings, colorSpace, width, height, RegularPrecisionFormat.PNG16,
+        exposureGain = 1.0, xmpPacket = xmpPacket, checkActive = checkActive)
+}
+
 internal fun RegularHdrLinearSource.toneMappedSdrProxy(
     maxEdge: Int, document: EditDocument, white: RegularHdrWhitePoint,
     scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,

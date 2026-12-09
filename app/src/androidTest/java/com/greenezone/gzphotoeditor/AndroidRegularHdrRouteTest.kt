@@ -26,6 +26,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
+import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -1191,7 +1194,15 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
-    @Test fun toneMappedTiffUsesSelectedProfileAndRecoversTheFrozenOriginal() {
+    @Test fun toneMappedTiffUsesSelectedProfileAndRecoversTheFrozenOriginal() =
+        verifyToneMappedTiffDelivery(resized = false)
+
+    @Test fun resizedToneMappedTiffFreezesCustomSizeAndKeepsStraightAlpha() =
+        verifyToneMappedTiffDelivery(resized = true)
+
+    private fun verifyToneMappedTiffDelivery(resized: Boolean) {
+        val width = if (resized) 6 else 3
+        val height = if (resized) 6 else 2
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val originalBytes = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAYAAADN5LpZAAAABGNJQ1AJEAABTSMj/gAAAD1JREFUeAEBMgDN/wCD+EldNdJaTYP4" +
@@ -1216,6 +1227,13 @@ class AndroidRegularHdrRouteTest {
                 assertEquals(saved.document, request.edits)
                 assertEquals(RegularHdrWhitePoint.FOUR, request.hdrWhitePoint)
                 assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, request.tiffColorSpace)
+                assertEquals(resized, request.sizedPrecision)
+                assertEquals(if (resized) ExportPixelSize(width, height) else null, request.settings.customSize)
+                if (resized) {
+                    assertEquals(ExportPlacement.FIT, request.settings.placement)
+                    assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
+                    assertEquals("HDR proof credit", request.nativeRights?.creditLine)
+                }
             }
             workspace.withEditor(compose) { editor ->
                 editor.openHdrPq(original)
@@ -1236,8 +1254,32 @@ class AndroidRegularHdrRouteTest {
                 compose.runOnIdle { stalePng() }
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 compose.onNodeWithText("Export 16-bit TIFF", substring = false).assertIsDisplayed()
-                editor.expectHdrSdrTiffDestination()
-                export.assertIsEnabled().performTouchInput { click(center) }
+                if (resized) {
+                    compose.onNodeWithTag("regular-hdr-sdr-resize").performScrollTo()
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNodeWithTag("regular-batch-size-TIFF").assertIsDisplayed().performTouchInput { click(center) }
+                    compose.onNodeWithTag("regular-native-size-custom").assertIsDisplayed().performTouchInput { click(center) }
+                    val widthInput = compose.onNodeWithTag("regular-native-custom-width")
+                    val heightInput = compose.onNodeWithTag("regular-native-custom-height")
+                    widthInput.performScrollTo().performTextReplacement(width.toString())
+                    heightInput.performScrollTo().performTextReplacement("5")
+                    val choose = compose.onNodeWithTag("regular-native-size-export")
+                    val retired = requireNotNull(choose.assertIsEnabled().fetchSemanticsNode()
+                        .config[SemanticsActions.OnClick].action)
+                    heightInput.performTextReplacement(height.toString())
+                    compose.runOnIdle { retired() }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    compose.onNodeWithText("Output: $width × $height pixels").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Add credit and copyright", substring = false).performScrollTo()
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNodeWithTag("regular-native-size-credit").performScrollTo()
+                        .performTextReplacement("HDR proof credit")
+                    editor.expectHdrSdrTiffDestination()
+                    choose.assertIsEnabled().performTouchInput { click(center) }
+                } else {
+                    editor.expectHdrSdrTiffDestination()
+                    export.assertIsEnabled().performTouchInput { click(center) }
+                }
                 editor.deliverPngExport(original) { frozen = pending().recipe }
                 editor.waitText("Export destination cannot overwrite the original.", substring = true)
                 assertEquals(PendingExportPhase.RETRY, pending().phase)
@@ -1253,7 +1295,7 @@ class AndroidRegularHdrRouteTest {
                     assertEquals(frozen, pending().recipe)
                     assertArrayEquals(sentinel, workspace.read(output))
                 }
-                editor.waitText("Saved 3 × 2 · Tone-mapped SDR · 16-bit TIFF · Display P3", substring = true)
+                editor.waitText("Saved $width × $height · Tone-mapped SDR · 16-bit TIFF · Display P3", substring = true)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 val bytes = workspace.read(output)
                 val tiff = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -1265,23 +1307,35 @@ class AndroidRegularHdrRouteTest {
                     (tiff.getShort(offset).toInt() and 65_535) to offset
                 }
                 fun value(tag: Int) = tiff.getInt(tags.getValue(tag) + 8)
-                assertEquals(3, value(256))
-                assertEquals(2, value(257))
+                assertEquals(width, value(256))
+                assertEquals(height, value(257))
                 assertEquals(2, value(338))
                 val profileStart = value(34_675)
                 val profileLength = tiff.getInt(tags.getValue(34_675) + 4)
                 assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436",
                     sha(bytes.copyOfRange(profileStart, profileStart + profileLength)))
                 val strip = value(273)
-                assertEquals(48, value(279))
+                val rowSamples = width * 4
+                assertEquals(rowSamples * height * 2, value(279))
+                if (resized) {
+                    val xmp = value(700)
+                    val xmpLength = tiff.getInt(tags.getValue(700) + 4)
+                    assertTrue(bytes.copyOfRange(xmp, xmp + xmpLength).decodeToString().contains("HDR proof credit"))
+                }
                 // Known PQ input, independently calculated P3 D65 conversion and Reinhard tone-map.
-                val expected = intArrayOf(52_489, 5_948, 7_707, 23_117, 52_489, 5_948, 7_707, 0,
+                val originalRow = intArrayOf(52_489, 5_948, 7_707, 23_117, 52_489, 5_948, 7_707, 0,
                     49_516, 49_516, 49_516, 65_535)
-                for (sample in 0 until 24) {
+                // A 2x Fit keeps four image rows, one transparent row on each edge, and interpolates alpha.
+                val expectedRow = if (resized) intArrayOf(
+                    52_489, 5_948, 7_707, 23_117, 52_489, 5_948, 7_707, 17_338, 52_489, 5_948, 7_707, 5_779,
+                    49_516, 49_516, 49_516, 16_384, 49_516, 49_516, 49_516, 49_151, 49_516, 49_516, 49_516, 65_535
+                ) else originalRow
+                for (sample in 0 until rowSamples * height) {
                     val actual = tiff.getShort(strip + sample * 2).toInt() and 65_535
-                    val offset = sample % expected.size
-                    if (offset % 4 == 3) assertEquals(expected[offset], actual)
-                    else assertEquals(expected[offset].toDouble(), actual.toDouble(), 1.0)
+                    val row = sample / rowSamples
+                    val expected = if (resized && (row == 0 || row == height - 1)) 0 else expectedRow[sample % rowSamples]
+                    if (sample % 4 == 3) assertEquals(expected, actual)
+                    else assertEquals(expected.toDouble(), actual.toDouble(), 1.0)
                 }
                 assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
                 editor.openProject(name, restoredPhoto = true)

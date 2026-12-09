@@ -5453,9 +5453,9 @@ fun PhotoEditorScreen(
                 (precisionSource as? RegularHdrLinearSource)?.let { source ->
                     val captured = document
                     key(token.operationId) {
-                        RegularHdrSdrExportDialog(source, captured, onDismiss = {
+                        RegularHdrSdrExportDialog(source, captured, photoExport.customExportPixelLimit, onDismiss = {
                             if (hdrSdrExportToken == token) hdrSdrExportToken = null
-                        }) { whitePoint, outputSpace, outputFormat ->
+                        }) { whitePoint, outputSpace, outputFormat, sizedSettings, nativeRights ->
                             if (hdrSdrExportToken == token && token.ownerId == photoOwnerId &&
                                 token.contentRevision == contentRevision && document == captured &&
                                 precisionSource === source && !busy && !exporting && pendingDeparture == null &&
@@ -5463,7 +5463,7 @@ fun PhotoEditorScreen(
                                 hdrSdrExportToken = null
                                 photoExport.requestHdrSdr(
                                     sourceUri, source.identity, captured, token.ownerId, whitePoint, source.format,
-                                    outputSpace, outputFormat
+                                    outputSpace, outputFormat, sizedSettings, nativeRights
                                 )
                             }
                         }
