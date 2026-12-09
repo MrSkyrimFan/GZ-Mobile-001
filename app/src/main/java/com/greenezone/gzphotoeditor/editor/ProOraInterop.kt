@@ -113,7 +113,8 @@ internal object ProOraInterop {
                         if (node.effectStack != null) {
                             throw ProOraRejected("Save this group's editable Invert effect in a native project or use PNG for the composed image.", node.id)
                         }
-                        if (node.compositing == ProGroupCompositing.PASS_THROUGH && node.opacity != 1f) {
+                        if (format == ProLayeredFormat.OPEN_RASTER &&
+                            node.compositing == ProGroupCompositing.PASS_THROUGH && node.opacity != 1f) {
                             throw ProOraRejected("Partial-opacity pass-through uses different composition in OpenRaster.", node.id)
                         }
                         val mask = node.mask
@@ -287,8 +288,14 @@ internal object ProOraInterop {
     }
 
     /** Plan all native geometry and report any records that stay with the original archive. */
-    fun prepareImport(project: ProOraPackage, checkActive: () -> Unit = {}): ProOraImportPlan {
+    fun prepareImport(project: ProOraPackage, checkActive: () -> Unit = {}): ProOraImportPlan =
+        prepareImport(project, ProLayeredFormat.OPEN_RASTER, checkActive)
+
+    fun prepareImport(
+        project: ProOraPackage, format: ProLayeredFormat, checkActive: () -> Unit = {}
+    ): ProOraImportPlan {
         checkActive()
+        val openRaster = format == ProLayeredFormat.OPEN_RASTER
         val notes = project.notes.toMutableList()
         if (project.xResolution != null) notes += ProOraRecordNote(null, project.name,
             "Print resolutions are kept in the OpenRaster archive.")
@@ -364,7 +371,7 @@ internal object ProOraInterop {
                 }
                 is ProOraNode.Group -> {
                     if (node.blend != ProBlend.NORMAL) {
-                        val passThrough = !node.isolated && !node.hasFractionalOpacity &&
+                        val passThrough = openRaster && !node.isolated && !node.hasFractionalOpacity &&
                             project.version in setOf("0.0.4", "0.0.5", "0.0.6")
                         if (!passThrough) {
                             throw ProOraRejected("This group's composite operation has no exact native Pro representation.", node.id)
@@ -374,7 +381,7 @@ internal object ProOraInterop {
                         notes += ProOraRecordNote(node.id, node.name,
                             "This Pass Through group's inactive composite-op ($operation) remains in the original archive.")
                     }
-                    val isolated = if (!node.isolated && node.hasFractionalOpacity) {
+                    val isolated = if (openRaster && !node.isolated && node.hasFractionalOpacity) {
                         // In 0.0.4 and 0.0.5, fractional opacity implies isolation.
                         // 0.0.6 applies that opacity to each child of an automatic stack instead.
                         when (project.version) {

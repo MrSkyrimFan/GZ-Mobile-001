@@ -298,6 +298,15 @@ private fun LooksDeck(
     onSave: () -> Unit,
     onFiles: (() -> Unit)?
 ) {
+    val mounted = remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        mounted.value = true
+        onDispose { mounted.value = false }
+    }
+    fun selectMountedLook(key: String, grade: Grade) {
+        if (mounted.value) onSelect(key, grade)
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -327,19 +336,19 @@ private fun LooksDeck(
     ) {
         item(key = "no-filter") {
             LookTile("None", thumbnails.getOrNull(0) ?: original, activeLook == "none", enabled) {
-                onSelect("none", Grade())
+                selectMountedLook("none", Grade())
             }
         }
         itemsIndexed(Looks.all, key = { index, _ -> "preset-$index" }) { index, look ->
             LookTile(
                 look.name, thumbnails.getOrNull(index + 1),
                 activeLook == "preset-$index", enabled
-            ) { onSelect("preset-$index", look.grade) }
+            ) { selectMountedLook("preset-$index", look.grade) }
         }
         items(savedLooks, key = { "saved-" + it.name }) { look ->
             LookTile(
                 look.name, null, activeLook == "saved-" + look.name, enabled
-            ) { onSelect("saved-" + look.name, look.grade) }
+            ) { selectMountedLook("saved-" + look.name, look.grade) }
         }
     }
 }

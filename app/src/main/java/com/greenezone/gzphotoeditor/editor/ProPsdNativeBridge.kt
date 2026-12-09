@@ -91,9 +91,8 @@ internal object ProPsdNativeBridge {
                     requirePsd(node.effectStack == null,
                         "PSD cannot keep the editable Invert effect on group ${node.name}. Save native work or export PNG.")
                     requirePsd(!node.locked, "PSD group ${node.name} requires no group lock.")
-                    requirePsd(node.compositing != ProGroupCompositing.PASS_THROUGH ||
-                        (node.opacity == 1f && node.mask == null),
-                        "PSD group ${node.name} needs full opacity and no mask for Pass Through compositing.")
+                    requirePsd(node.compositing != ProGroupCompositing.PASS_THROUGH || node.mask == null,
+                        "PSD group ${node.name} needs no mask for Pass Through compositing.")
                     node.mask?.let {
                         requirePsd(it.placement.isDefault,
                             "PSD cannot keep a linked or positioned group mask on ${node.name}. Save native work or export PNG.")
@@ -262,7 +261,7 @@ internal object ProPsdNativeBridge {
         val composite = ProPsdPng.encode(source.composite, checkActive)
         val adapter = ProOraPackage(name, source.size, roots, assets, composite, composite, notes = notes)
         val prepared = try {
-            ProOraInterop.prepareImport(adapter, checkActive)
+            ProOraInterop.prepareImport(adapter, ProLayeredFormat.PSD, checkActive)
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure), failure.recordId?.let(reverse::get))
         }
