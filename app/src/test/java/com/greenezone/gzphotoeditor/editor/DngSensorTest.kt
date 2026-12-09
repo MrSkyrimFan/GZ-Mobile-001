@@ -40,10 +40,14 @@ class DngSensorTest {
     }
 
     @Test fun stageOneBadPixelOperationsSeePreviousRepairsInDeclaredOrder() {
-        fun stageOne(first: Int, second: Int): ByteArray =
-            ByteBuffer.allocate(4 + 2 * 44).order(ByteOrder.BIG_ENDIAN).apply {
-                putInt(2)
-                for (column in listOf(first, second)) {
+        fun stageOne(first: Int, second: Int, optionalFlags: Int? = null): ByteArray =
+            ByteBuffer.allocate(4 + 2 * 44 + if (optionalFlags == null) 0 else 19).order(ByteOrder.BIG_ENDIAN).apply {
+                putInt(if (optionalFlags == null) 2 else 3)
+                for ((index, column) in listOf(first, second).withIndex()) {
+                    if (index == 1 && optionalFlags != null) {
+                        putInt(99).putInt(0x01030000).putInt(optionalFlags).putInt(3)
+                        put(byteArrayOf(1, 2, 3))
+                    }
                     putInt(5).putInt(0x01030000).putInt(2).putInt(28)
                     // One rectangular sensor sample and no explicit point entries.
                     putInt(3).putInt(0).putInt(1).putInt(4).putInt(column).putInt(5).putInt(column + 1)
@@ -73,6 +77,20 @@ class DngSensorTest {
             assertEquals((800 - 256) / 768f, empty.linearSample(5, 3), 0.000_001f)
             assertEquals(empty.linearSample(4, 3), forward.linearSample(4, 3), 0f)
             assertArrayEquals(originalBytes, forwardBytes)
+            val withOptional = DngSensor.decode(source(stageOne(4, 6, optionalFlags = 1)))
+            for (y in 0 until 9) for (x in 0 until 9) {
+                assertEquals(forward.linearSample(x, y), withOptional.linearSample(x, y), 0f)
+            }
+            assertThrows(DngSensor.Unsupported::class.java) {
+                DngSensor.decode(source(stageOne(4, 6, optionalFlags = 2)))
+            }
+            val wrongVersion = stageOne(4, 6, optionalFlags = 1).also {
+                // The second record claims to be FixBadPixelsList with the wrong defining version.
+                ByteBuffer.wrap(it).putInt(48, 5).putInt(52, 0x01040000)
+            }
+            assertThrows(DngSensor.Unsupported::class.java) {
+                DngSensor.decode(source(wrongVersion))
+            }
             assertThrows(DngSensor.Malformed::class.java) {
                 DngSensor.decode(source(stageOne(4, 6).copyOf(91)))
             }
@@ -296,7 +314,7 @@ class DngSensorTest {
         }
     }
 
-    @Test fun gainMapsRefuseUnknownOperationsAndInvalidPayloadsWithoutChangingLegacySamples() {
+    @Test fun gainMapsSkipOnlyUnsupportedOptionalOperationsAndPreserveLegacySamples() {
         val map = gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, .5f)
         val payload = gainMapList(map)
         fun field(bytes: ByteArray) = datum(51_009, 7, bytes.size, bytes)
@@ -306,11 +324,26 @@ class DngSensorTest {
         assertEquals(63, corrected.rawSample(0, 0))
         assertEquals(0f, corrected.linearSample(0, 0), 0f)
 
-        val unknown = payload.copyOf().also { ByteBuffer.wrap(it).putInt(4, 99).putInt(12, 1) }
+        val optional = payload.copyOf().also { ByteBuffer.wrap(it).putInt(4, 99).putInt(12, 1) }
+        val skipped = DngSensor.decode(fixture(overrides = belowBlack, extraRaw = field(optional)).bytes)
+        assertEquals(-1f / 768f, skipped.linearSample(0, 0), .0000001f)
+        val knownOptional = payload.copyOf().also { ByteBuffer.wrap(it).putInt(12, 1) }
+        val applied = DngSensor.decode(fixture(overrides = belowBlack, extraRaw = field(knownOptional)).bytes)
+        assertEquals(0f, applied.linearSample(0, 0), 0f)
+        val wrongVersion = knownOptional.copyOf().also { ByteBuffer.wrap(it).putInt(8, 0x01040000) }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(fixture(extraRaw = field(wrongVersion)).bytes)
+        }
+        for (flags in listOf(0, 2, 5)) {
+            val rejected = optional.copyOf().also { ByteBuffer.wrap(it).putInt(12, flags) }
+            assertThrows(DngSensor.Unsupported::class.java) {
+                DngSensor.decode(fixture(extraRaw = field(rejected)).bytes)
+            }
+        }
         val zeroPitch = payload.copyOf().also { ByteBuffer.wrap(it).putInt(20 + 24, 0) }
         val nonfinite = payload.copyOf().also { ByteBuffer.wrap(it).putFloat(it.size - 4, Float.NaN) }
-        assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(fixture(extraRaw = field(unknown)).bytes) }
-        for (invalid in listOf(payload.copyOf(payload.size - 1), payload + byteArrayOf(0), zeroPitch, nonfinite)) {
+        val truncated = optional.copyOf(optional.size - 1)
+        for (invalid in listOf(truncated, payload.copyOf(payload.size - 1), payload + byteArrayOf(0), zeroPitch, nonfinite)) {
             assertThrows(DngSensor.Malformed::class.java) {
                 DngSensor.decode(fixture(extraRaw = field(invalid)).bytes)
             }
