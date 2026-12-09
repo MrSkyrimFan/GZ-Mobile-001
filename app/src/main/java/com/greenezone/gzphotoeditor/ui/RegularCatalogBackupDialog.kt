@@ -251,10 +251,13 @@ internal fun RegularCatalogBackupDialog(
         status = if (request.links.size - remaining.size == 1) "Photo link repaired." else "Photo links repaired."
     }
 
-    suspend fun recover(request: CatalogLinkReview, expected: RegularCatalogStore.UnreadableIdentity) {
+    suspend fun recover(
+        request: CatalogLinkReview, expected: RegularCatalogStore.UnreadableIdentity, keepMissing: Boolean
+    ) {
         val archive = requireNotNull(request.archive)
         val uri = requireNotNull(request.archiveUri)
-        val next = io.prepareRestore(request.expected.catalog, RegularCatalogBackupIo.Restore(archive, request.links))
+        val next = io.prepareRestore(request.expected.catalog, RegularCatalogBackupIo.Restore(archive, request.links),
+            keepMissing = keepMissing)
         if (!mounted || review !== request || !targetIsCurrent()) return
         val result = store.recoverUnreadable(expected, next, verifyBackup = {
             io.verifyArchive(uri, archive.identity)
@@ -287,7 +290,7 @@ internal fun RegularCatalogBackupDialog(
     }
 
     fun adopt(request: CatalogLinkReview, keepMissing: Boolean = false) {
-        val canKeepMissing = keepMissing && unreadable == null && !request.repair && request.links.any { it.uri == null }
+        val canKeepMissing = keepMissing && !request.repair && request.links.any { it.uri == null }
         if (!mounted || operationPending() || review !== request ||
             (!request.canApply && !canKeepMissing) || !targetIsCurrent()) return
         preparing = true
@@ -295,7 +298,7 @@ internal fun RegularCatalogBackupDialog(
         scope.launch {
             try {
                 if (unreadable != null) {
-                    recover(request, unreadable)
+                    recover(request, unreadable, canKeepMissing)
                     return@launch
                 }
                 val changedMessage = when {
@@ -457,12 +460,13 @@ internal fun RegularCatalogBackupDialog(
                             Text(label, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    if (archive != null && unreadable == null && missing.isNotEmpty()) {
+                    if (archive != null && missing.isNotEmpty()) {
                         item(key = CatalogBackupTags.KEEP_MISSING) {
                             TextButton(onClick = { adopt(candidate, keepMissing = true) },
                                 enabled = !busy && targetIsCurrent(),
                                 modifier = Modifier.testTag(CatalogBackupTags.KEEP_MISSING).heightIn(min = 48.dp)) {
-                                Text("Restore with missing originals")
+                                Text(if (unreadable == null) "Restore with missing originals"
+                                    else "Recover with missing originals")
                             }
                         }
                     }
