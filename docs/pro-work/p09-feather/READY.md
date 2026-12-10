@@ -8,7 +8,7 @@ Verified main `dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc`, tree `ee00973294177b1f
 
 Combined feature `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`, branch `gpt/pro-feather-donor`, includes verified #335 main `94dbd33ee66bacafc61a02c8c8be6fc5292dfce9`. Exactly two Pro files differ from that base: sampler blob `a22b839c6d49fa72acb750d44d3875b59a9ea819` and test blob `9e7ecde870f8ed5e2ed6811a88a99a327a0c8b26`. Compilation and Android execution remain pending.
 
-Prepared check `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, tree `be2780c5cbe50164a6b571b489f4d980525e8373`, has that application as its sole parent. Root and the independent helper verified complete 1,056-leaf application and 1,062-leaf check trees. The check changes only the six frozen runner scripts and scoped wrapper. Wrapper blob `cc96365f1430de6e0f104e4f234bda6cc8d5b73e` changes only name, branch, app commit, app tree and selectors versus the passing hard-mask scope. No dispatch has occurred at this checkpoint.
+Prepared check `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, tree `be2780c5cbe50164a6b571b489f4d980525e8373`, has that application as its sole parent. Root and the independent helper verified complete 1,056-leaf application and 1,062-leaf check trees. The check changes only the six frozen runner scripts and scoped wrapper. Wrapper blob `cc96365f1430de6e0f104e4f234bda6cc8d5b73e` changes only name, branch, app commit, app tree and selectors versus the passing hard-mask scope. [Run 48655096152](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48655096152), attempt 1, is running on that exact check commit. Input job149540600964 is assembling the shared signed pair; runtime outcomes remain pending.
 
 ## Bounded admission
 
@@ -72,3 +72,7 @@ The actual #335 merge has ordered parents `dbd98f0d9c19123a75ae461d8e9a7cfcd641b
 - `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible`
 
 These eight methods run on one signed input pair across API29/256m and API35/192m. Preserve signature, source/tree, exact inventory, zero failure/skip/completion/capture and API35 durable-terminal gates. VERIFIER.py is the unchanged generic receipt verifier already independently reviewed for #334; CONFIG.json will pin this run's actual artifacts. Prior #334 9/9-per-tier and #332/#328 8/8-per-tier receipts remain separately credited.
+
+## Running scope and occupied integration slot
+
+The first eight-method batch is run `48655096152`, check `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, actual application `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`. Build, signing and Android results are pending at this checkpoint. Sol's #336 Standard slot is occupied and remains undisturbed. Its Regular selected-sticker recovery changes will be reviewed against the exact Pro inputs before any later base preparation; no reuse conclusion for #336 is claimed yet.

@@ -1,6 +1,6 @@
 {
   "task": "P09 Rectangle positive-Feather donor inside isolated Group",
-  "status": "COMBINED_SOURCE_AND_CHECK_REVIEWED",
+  "status": "SCOPED_CI_RUNNING",
   "assignment": {
     "comment": 7600750982,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
@@ -103,7 +103,15 @@
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
     ],
-    "dispatched": false
+    "dispatched": true,
+    "dispatchedAt": {
+      "current_time": "2026-12-10 21:46:22 UTC"
+    },
+    "run": 48655096152,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48655096152",
+    "attempt": 1,
+    "event": "push",
+    "inputJob": 149540600964
   },
   "prior": {
     "hardMask334": {
@@ -314,7 +322,7 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Dispatch first exact eight-method scope on API29/256m and API35/192m; preserve original results and verify signed archives/raw proofs before READY.",
+  "next": "Verify first scoped run48655096152, signed archive custody and eight raw/JUnit methods per tier. Review incoming #336 separately; preserve its occupied Standard slot. Post READY only after exact receipts pass.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
