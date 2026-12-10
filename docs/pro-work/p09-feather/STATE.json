@@ -111,7 +111,11 @@
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48655096152",
     "attempt": 1,
     "event": "push",
-    "inputJob": 149540600964
+    "inputJob": 149540600964,
+    "preflight": {
+      "sourcePin": "PASS",
+      "selectorModes": "PASS"
+    }
   },
   "prior": {
     "hardMask334": {
@@ -258,6 +262,47 @@
         "docs/WORK_LEDGER.md"
       ],
       "reason": "Regular Catalog selection reconciliation only; root and helper confirmed direct Pro fixtures and all relevant Pro/GIF/build inputs unchanged"
+    },
+    "incoming336": {
+      "status": "CLEAR_SOURCE_REVIEW_ACTUAL_MERGE_PENDING",
+      "pr": 336,
+      "head": "0e46c9dcb2931dce3eb74a9662408906ca2390e3",
+      "tree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
+      "base": "94dbd33ee66bacafc61a02c8c8be6fc5292dfce9",
+      "paths": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+          "sha": "1649cfd5c8b8de50bbe1cdef6f06a220a2b512bb"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "sha": "7eb48c3347d2477eeb3fce4f112967ee0723c5e7"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "sha": "b5c38dd5f5be2b0da0cdcd1b8b46c38f825228d5"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "sha": "9c741fa1e7b4ea52b9acff9503d0688a6925762b"
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "sha": "7b241d4de932309cfd5a178ff3bf91a9d8b7c5c0"
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "sha": "91ea193bf80b5fd9c171402de0a0a2923cbf5717"
+        }
+      ],
+      "rootAndIndependentReview": true,
+      "reason": "NativeRegularViewport optional UUID and encodeRegularState/decodeRegularState viewport member only; Pro encoding/decoding, native version, history, record custody and Pro fields unchanged. Selected direct Pro fixtures have inert Back/Switch and null saveCapturedProject, using unchanged ProStore.saveNamed/reopen payload. Added Regular recovery phases excluded with recovery disabled.",
+      "unchanged": {
+        "ProStore": "aef79bda0d8566a634919d184355fccea9bbc40a",
+        "ProRaster": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+        "ProWorkspaceScreen": "2e9db5dd568f6696e02e0731b00db1b6d5515eff"
+      },
+      "leaves": 1056
     }
   },
   "witness": {
@@ -345,5 +390,9 @@
     "inheritedChanges": "Only small-Feather refusal changed from Rectangle to Ellipse and its comment; removing new block/import restores exact prior test blob939896d973cd9ef0d933736162277a8f474d8b61",
     "testSha256": "1b8a8d4262d78e345ab28d12f71bba46d6fd507c902ae46c7300bc3b7c02d020",
     "sourceReview": "CLEAR"
+  },
+  "futurePlan": {
+    "path": "docs/pro-work/p09-feather/NEXT.md",
+    "status": "READ_ONLY_NOT_ACTIVE"
   }
 }

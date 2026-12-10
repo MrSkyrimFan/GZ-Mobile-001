@@ -76,3 +76,9 @@ These eight methods run on one signed input pair across API29/256m and API35/192
 ## Running scope and occupied integration slot
 
 The first eight-method batch is run `48655096152`, check `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, actual application `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`. Build, signing and Android results are pending at this checkpoint. Sol's #336 Standard slot is occupied and remains undisturbed. Its Regular selected-sticker recovery changes will be reviewed against the exact Pro inputs before any later base preparation; no reuse conclusion for #336 is claimed yet.
+
+## Incoming #336 applicability review
+
+Root and the independent helper reviewed all six paths at head `0e46c9dcb2931dce3eb74a9662408906ca2390e3`, tree `ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e`. Shared changes are confined to optional Regular viewport sticker UUID encoding/decoding and the Regular view model/UI. Pro codec fields, version selection, history and custody are unchanged. These direct Pro fixtures use null saveCapturedProject and unchanged ProStore.saveNamed/reopen payload, with no Regular viewport. Added Regular process phases are unselected and recovery is disabled in this scope. Reuse is CLEAR conditional on the actual merge matching the reviewed tree; no actual #336 merge is credited yet.
+
+Source-pin and selector-mode preflight passed. JVM/build/signing and Android outcomes remain pending. NEXT.md records a read-only inverted Rectangle Feather feasibility plan; it changes no active source or scope.
