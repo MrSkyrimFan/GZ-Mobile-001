@@ -71,6 +71,12 @@ class AndroidU1ProcessRecoveryTest {
             }
             "standalone-sticker-seed" -> seedStandaloneSticker()
             "standalone-sticker-reopen" -> reopenStandaloneSticker()
+            "standalone-shape-seed" -> seedStandaloneOrdinal(StandaloneOrdinal.SHAPE)
+            "standalone-shape-reopen" -> reopenStandaloneOrdinal(StandaloneOrdinal.SHAPE)
+            "standalone-text-seed" -> seedStandaloneOrdinal(StandaloneOrdinal.TEXT)
+            "standalone-text-reopen" -> reopenStandaloneOrdinal(StandaloneOrdinal.TEXT)
+            "standalone-privacy-seed" -> seedStandaloneOrdinal(StandaloneOrdinal.PRIVACY)
+            "standalone-privacy-reopen" -> reopenStandaloneOrdinal(StandaloneOrdinal.PRIVACY)
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -901,7 +907,7 @@ class AndroidU1ProcessRecoveryTest {
     private val standaloneStickerReceipt: File
         get() = File(target.filesDir, "r12-standalone-sticker-receipt.json")
 
-    private fun awaitStickerCheckpoint(
+    private fun awaitMountedRegularCheckpoint(
         store: NativeWorkStore, ready: (RegularCheckpoint) -> Boolean
     ): RegularCheckpoint {
         var acknowledged: RegularCheckpoint? = null
@@ -936,8 +942,8 @@ class AndroidU1ProcessRecoveryTest {
                     val ready = hasTestTag("regular-sticker-" + artworkId) and isEnabled()
                     compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
                     compose.onNode(ready).performClick()
-                    return awaitStickerCheckpoint(store) { current ->
-                        val regular = current.loaded.state.regular ?: return@awaitStickerCheckpoint false
+                    return awaitMountedRegularCheckpoint(store) { current ->
+                        val regular = current.loaded.state.regular ?: return@awaitMountedRegularCheckpoint false
                         val stickers = regular.document.creative.stickers
                         stickers.size == count && regular.viewport?.selectedStickerId == stickers.last().id
                     }.also { acknowledged ->
@@ -961,7 +967,7 @@ class AndroidU1ProcessRecoveryTest {
                 tapText("Sticker 1")
                 compose.onNodeWithText("Sticker 1", substring = false).assertIsSelected()
                 val view = NativeRegularViewport("STICKERS", 1f, 0f, 0f, selectedStickerId = first.id)
-                val selected = awaitStickerCheckpoint(store) {
+                val selected = awaitMountedRegularCheckpoint(store) {
                     it.loaded.ref.revision > pair.loaded.ref.revision && it.loaded.state.regular?.viewport == view
                 }
                 assertEquals(pair.loaded.ref.id, selected.loaded.ref.id)
@@ -1037,6 +1043,227 @@ class AndroidU1ProcessRecoveryTest {
             }
         } finally {
             standaloneStickerReceipt.delete()
+            standaloneOriginal.delete()
+        }
+    }
+
+    private enum class StandaloneOrdinal(
+        val phase: String, val tab: String, val tool: String, val layers: String, val middle: String
+    ) {
+        SHAPE("shape", "Shapes", "SHAPES", "regular-shape-layers", "Ellipse 2"),
+        TEXT("text", "Text", "TEXT", "regular-text-layers", "Text 2"),
+        PRIVACY("privacy", "Blur & cover", "PRIVACY", "privacy-edits", "Blur 2")
+    }
+
+    private fun ordinalReceipt(kind: StandaloneOrdinal): File =
+        File(target.filesDir, "r12-standalone-${kind.phase}-receipt.json")
+
+    private fun tapOrdinalAction(kind: StandaloneOrdinal, label: String) {
+        val row = hasTestTag(kind.layers)
+        val action = hasText(label, substring = false) and hasClickAction()
+        compose.onNode(row).performScrollToNode(action)
+        compose.onNode(action and hasAnyAncestor(row))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun writeStandaloneCaption(words: String, expectedCurrent: String? = null) {
+        val dialog = hasAnyAncestor(isDialog())
+        val input = compose.onNode(hasSetTextAction() and dialog).assertIsDisplayed().assertIsEnabled()
+        if (expectedCurrent != null) input.assertTextContains(expectedCurrent)
+        input.performTextReplacement(words)
+        compose.onNode(hasText("Apply", substring = false) and dialog)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun seedOrdinalObjects(kind: StandaloneOrdinal, store: NativeWorkStore, uri: Uri): RegularCheckpoint =
+        when (kind) {
+            StandaloneOrdinal.SHAPE -> {
+                val first = ShapeOverlay(kind = ShapeKind.RECTANGLE)
+                val wider = first.copy(width = .56f)
+                fun recipe(vararg layers: ShapeOverlay) =
+                    originalRegular.copy(creative = CreativeDocument(shapes = layers.toList()))
+                val one = recipe(first)
+                val wide = recipe(wider)
+                val pair = recipe(wider, ShapeOverlay(kind = ShapeKind.ELLIPSE))
+                val three = recipe(wider, ShapeOverlay(kind = ShapeKind.ELLIPSE), ShapeOverlay(kind = ShapeKind.LINE))
+
+                tapText("+ Rectangle")
+                val rectangle = awaitRegularCheckpoint(store, uri, one, listOf(originalRegular), emptyList(), null)
+                tapText("Width")
+                compose.onNodeWithContentDescription("Adjust Width", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(wider.width)) }
+                val sized = awaitRegularCheckpoint(store, uri, wide, listOf(originalRegular, one),
+                    emptyList(), rectangle)
+                tapText("+ Ellipse")
+                val two = awaitRegularCheckpoint(store, uri, pair, listOf(originalRegular, one, wide),
+                    emptyList(), sized)
+                tapText("+ Line")
+                awaitRegularCheckpoint(store, uri, three, listOf(originalRegular, one, wide, pair), emptyList(), two)
+            }
+            StandaloneOrdinal.TEXT -> {
+                val words = listOf("First caption", "Middle caption", "Last caption")
+                lateinit var current: RegularCheckpoint
+                for (index in words.indices) {
+                    tapOrdinalAction(kind, "+ Add text")
+                    writeStandaloneCaption(words[index])
+                    current = awaitMountedRegularCheckpoint(store) {
+                        it.loaded.state.regular?.document?.creative?.text?.map { layer -> layer.content } ==
+                            words.take(index + 1)
+                    }
+                }
+                current
+            }
+            StandaloneOrdinal.PRIVACY -> {
+                val kinds = listOf(PrivacyKind.COLOR_COVER, PrivacyKind.BLUR, PrivacyKind.PIXELATE)
+                val additions = listOf("+ Cover", "+ Blur", "+ Pixelate")
+                lateinit var current: RegularCheckpoint
+                for (index in additions.indices) {
+                    tapOrdinalAction(kind, additions[index])
+                    current = awaitMountedRegularCheckpoint(store) {
+                        it.loaded.state.regular?.document?.privacy?.map { mark -> mark.kind } ==
+                            kinds.take(index + 1)
+                    }
+                }
+                current
+            }
+        }
+
+    private fun seedStandaloneOrdinal(kind: StandaloneOrdinal) {
+        val store = NativeWorkStore(target)
+        val phaseReceipt = ordinalReceipt(kind)
+        assertFalse("Ordinal seed needs a fresh disposable app install", store.hasRecoveryRecord())
+        assertFalse(phaseReceipt.exists())
+        val seedPid = Process.myPid()
+        val uri = createRegularProcessSource()
+        var keepSource = false
+        try {
+            val sourceSha = bytesAt(uri)
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Choose Options → New Photo to begin.")
+                importStandalonePhoto(uri)
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(kind.tab, substring = false))
+                tapText(kind.tab)
+                val top = seedOrdinalObjects(kind, store, uri)
+                val topRegular = requireNotNull(top.loaded.state.regular)
+                val before = awaitMountedRegularCheckpoint(store) {
+                    it.loaded.ref.id == top.loaded.ref.id && it.loaded.state.regular?.document == topRegular.document &&
+                        it.loaded.state.regular?.viewport?.selectedObjectIndex == 2
+                }
+                val state = requireNotNull(before.loaded.state.regular)
+                assertEquals(topRegular.copy(viewport = state.viewport), state)
+                assertRegularCheckpoint(before, uri, state.document, state.history.undo, emptyList())
+
+                tapOrdinalAction(kind, kind.middle)
+                compose.onNodeWithText(kind.middle, substring = false).assertIsDisplayed().assertIsSelected()
+                val view = NativeRegularViewport(kind.tool, 1f, 0f, 0f, selectedObjectIndex = 1)
+                assertEquals("Mounted ${kind.phase} view after selecting the middle object", view, mountedStandaloneViewport())
+                var observed: RegularCheckpoint? = null
+                val selected = try {
+                    awaitMountedRegularCheckpoint(store) {
+                        observed = it
+                        it.loaded.ref.revision > before.loaded.ref.revision && it.loaded.state.regular?.viewport == view
+                    }
+                } catch (failure: ComposeTimeoutException) {
+                    val last = observed?.loaded
+                    val lastRegular = last?.state?.regular
+                    Log.w(STANDALONE_TAG, "${kind.phase}-checkpoint-timeout expected=$view" +
+                        " beforeRef=${before.loaded.ref} beforeContentRevision=${state.contentRevision}" +
+                        " beforeViewport=${state.viewport} lastRef=${last?.ref}" +
+                        " lastContentRevision=${lastRegular?.contentRevision} lastViewport=${lastRegular?.viewport}")
+                    throw failure
+                }
+                assertEquals(before.loaded.ref.id, selected.loaded.ref.id)
+                assertEquals(state.copy(viewport = view), selected.loaded.state.regular)
+                assertStandaloneSource(uri, sourceSha)
+                val expected = JSONObject().put("seedPid", seedPid).put("active", refJson(selected.loaded.ref))
+                    .put("fingerprint", fingerprint(selected.loaded.state)).put("sourceUri", uri.toString())
+                    .put("sourceSha", sourceSha)
+                FileOutputStream(phaseReceipt).use { output ->
+                    output.write(expected.toString().toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                }
+                Log.i(STANDALONE_TAG, "${kind.phase}-seed pid=$seedPid generation=" + selected.loaded.ref.revision +
+                    " selectedIndex=1 objects=3 contentRevision=${state.contentRevision}")
+            }
+            keepSource = true
+        } finally {
+            if (!keepSource) {
+                phaseReceipt.delete()
+                standaloneOriginal.delete()
+            }
+        }
+    }
+
+    private fun editRestoredOrdinal(kind: StandaloneOrdinal, document: EditDocument): EditDocument =
+        when (kind) {
+            StandaloneOrdinal.SHAPE -> {
+                val (first, second, third) = document.creative.shapes
+                assertEquals(listOf(ShapeKind.RECTANGLE, ShapeKind.ELLIPSE, ShapeKind.LINE),
+                    document.creative.shapes.map { it.kind })
+                assertNotEquals(first.width, second.width)
+                tapOrdinalAction(kind, "Fill")
+                document.copy(creative = document.creative.copy(shapes = listOf(first, second.copy(filled = true), third)))
+            }
+            StandaloneOrdinal.TEXT -> {
+                val (first, second, third) = document.creative.text
+                assertEquals("Middle caption", second.content)
+                tapOrdinalAction(kind, "Edit words")
+                val edited = "Recovered middle"
+                writeStandaloneCaption(edited, expectedCurrent = second.content)
+                document.copy(creative = document.creative.copy(text = listOf(first, second.copy(content = edited), third)))
+            }
+            StandaloneOrdinal.PRIVACY -> {
+                val (first, second, third) = document.privacy
+                assertEquals(PrivacyKind.BLUR, second.kind)
+                tapOrdinalAction(kind, "Remove")
+                // Remove retains the remaining marks in their original order.
+                document.copy(privacy = listOf(first, third))
+            }
+        }
+
+    private fun reopenStandaloneOrdinal(kind: StandaloneOrdinal) {
+        val phaseReceipt = ordinalReceipt(kind)
+        assertTrue("Run standalone-${kind.phase}-seed before the external force-stop", phaseReceipt.isFile)
+        try {
+            val expected = JSONObject(phaseReceipt.readText(Charsets.UTF_8))
+            val seedPid = expected.getInt("seedPid")
+            val pid = Process.myPid()
+            assertNotEquals("Standalone ordinal recovery must use a new process", seedPid, pid)
+            val uri = Uri.parse(expected.getString("sourceUri"))
+            val sourceSha = expected.getString("sourceSha")
+            val view = NativeRegularViewport(kind.tool, 1f, 0f, 0f, selectedObjectIndex = 1)
+            val start = SystemClock.elapsedRealtime()
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitContent(REGULAR_CANVAS)
+                val coldHostMs = SystemClock.elapsedRealtime() - start
+                assertTrue("Standalone ${kind.phase} recovery exceeded 10 seconds: $coldHostMs", coldHostMs <= 10_000)
+                val store = NativeWorkStore(target)
+                val restored = requireNotNull(readRegularCheckpoint(store))
+                assertEquals(refFrom(expected.getJSONObject("active")), restored.loaded.ref)
+                assertEquals(expected.getString("fingerprint"), fingerprint(restored.loaded.state))
+                val before = requireNotNull(restored.loaded.state.regular)
+                assertEquals(view, before.viewport)
+                compose.onNodeWithTag(kind.layers).performScrollToNode(hasText(kind.middle, substring = false))
+                compose.onNodeWithText(kind.middle, substring = false).assertIsDisplayed().assertIsSelected()
+                assertEquals(view, mountedStandaloneViewport())
+                Log.i(STANDALONE_TAG, "${kind.phase}-reopen seedPid=$seedPid pid=$pid coldHostMs=$coldHostMs" +
+                    " selectedIndex=1 generation=" + restored.loaded.ref.revision)
+
+                val edit = editRestoredOrdinal(kind, before.document)
+                val updated = awaitRegularCheckpoint(store, uri, edit, before.history.undo + before.document,
+                    emptyList(), restored)
+                assertEquals(before.contentRevision + 1, requireNotNull(updated.loaded.state.regular).contentRevision)
+                assertStandaloneSource(uri, sourceSha)
+                val proof = if (kind == StandaloneOrdinal.SHAPE) "filledIndex=1 unchangedIndices=0,2"
+                    else if (kind == StandaloneOrdinal.TEXT) "editedIndex=1 unchangedIndices=0,2"
+                    else "removedIndex=1 survivingOriginalIndices=0,2"
+                Log.i(STANDALONE_TAG, "${kind.phase}-proof pid=$pid $proof originalRetained=true")
+            }
+        } finally {
+            phaseReceipt.delete()
             standaloneOriginal.delete()
         }
     }
