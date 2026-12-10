@@ -48,6 +48,9 @@ import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifDiagnosticKind
 import com.greenezone.gzphotoeditor.editor.GifDiagnosticStage
 import com.greenezone.gzphotoeditor.editor.GifPreviewDiagnostics
+import com.greenezone.gzphotoeditor.editor.GifPreviewRoute
+import com.greenezone.gzphotoeditor.editor.GifFrameReader
+import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
@@ -63,6 +66,10 @@ import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
+import com.greenezone.gzphotoeditor.ui.DefaultGifVideoReaders
+import com.greenezone.gzphotoeditor.ui.GifVideoReaderRequest
+import com.greenezone.gzphotoeditor.ui.GifVideoReaders
+import com.greenezone.gzphotoeditor.ui.LocalGifVideoReaders
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceRoute
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
@@ -72,10 +79,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.io.OutputStream
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Real Back/save flows: source-supported GIF consistency coverage, not a reported phone exit failure. */
 @RunWith(AndroidJUnit4::class)
@@ -745,11 +757,14 @@ class AndroidGifDepartureContractTest {
         val emptyCheckpoint: GifWorkspaceSession
     )
 
-    private fun dirtyCompressionHeaderOwner(context: Context, picker: DelayedPicker): CompressionHeaderOwner {
+    private fun dirtyCompressionHeaderOwner(
+        context: Context, picker: DelayedPicker, readers: GifVideoReaders = DefaultGifVideoReaders,
+        onDocumentObserved: (GifDocument) -> Unit = {}
+    ): CompressionHeaderOwner {
         val photos = listOf(photo("header-red.png", Color.RED), photo("header-blue.png", Color.BLUE))
         val originalBytes = photos.map(::bytes)
         val previous = GifDocument(frames = photos.map(Uri::toString))
-        mount(context.filesDir, GifDocument(), picker)
+        mount(context.filesDir, GifDocument(), picker, readers, onDocumentObserved)
         compressionHeaderOption("New photo sequence")
         rule.waitUntil(15_000) { picker.photoCodes.size == 1 }
         rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.single(), photos) }
@@ -2217,6 +2232,456 @@ class AndroidGifDepartureContractTest {
         }
     }
 
+    @Test fun ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady() =
+        verifyOrdinaryVideoInput(priorVideo = false)
+
+    @Test fun ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady() =
+        verifyOrdinaryVideoInput(priorVideo = true)
+
+    @Test fun unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback() =
+        verifyUnavailableVideoInput(priorVideo = false)
+
+    @Test fun unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback() =
+        verifyUnavailableVideoInput(priorVideo = true)
+
+    @Test fun cancelingHeldVideoReadKeepsPhotoOwnerAndHistory() =
+        verifyCanceledVideoInput(priorVideo = false)
+
+    @Test fun cancelingHeldVideoReadKeepsVideoOwnerAndHistory() =
+        verifyCanceledVideoInput(priorVideo = true)
+
+    private fun verifyOrdinaryVideoInput(priorVideo: Boolean) = isolated { context ->
+        val source = videoInputSource("g01-real.mp4")
+        val originalBytes = bytes(source)
+        val plan = VideoInputPlan(holdFirstFrame = true)
+        val readers = VideoInputReaders(mapOf(source.toString() to plan))
+        withVideoInputReaders(readers) {
+            val picker = DelayedPicker()
+            val owner = videoInputOwner(context, picker, readers, priorVideo)
+            val expected = VideoGifSource.document(context, source)
+            pickVideoInput(context, owner, picker, source)
+            rule.waitUntil(15_000) { plan.entered.count == 0L }
+            assertVideoInputOwner(context, owner)
+            val probe = readers.attempts(source).single()
+            assertTrue(probe.acquired)
+            assertEquals(1, probe.frameCalls.get())
+            assertEquals(32 to 24, probe.frames.single().size)
+            assertFalse(probe.frames.single().bitmap.isRecycled)
+            assertEquals(0, probe.closeCalls.get())
+            assertTrue(readers.adoptions.isEmpty())
+            plan.release.countDown()
+            assertVideoInputAdopted(context, owner, expected, readers,
+                listOf(GifPreviewRoute.BITMAP_RETRIEVER))
+            assertArrayEquals(originalBytes, bytes(source))
+        }
+    }
+
+    private fun verifyUnavailableVideoInput(priorVideo: Boolean) = isolated { context ->
+        val openFailure = videoInputSource("g01-open-fail.mp4")
+        val frameFailure = videoInputSource("g01-frame-fail.mp4")
+        val fallback = videoInputSource("g01-codec.mp4")
+        val inputs = listOf(openFailure, frameFailure, fallback).map { it to bytes(it) }
+        val readers = VideoInputReaders(mapOf(
+            openFailure.toString() to VideoInputPlan(VideoInputOutcome.OPEN_FAILURE, VideoInputOutcome.OPEN_FAILURE),
+            frameFailure.toString() to VideoInputPlan(VideoInputOutcome.FRAME_FAILURE, VideoInputOutcome.FRAME_FAILURE),
+            fallback.toString() to VideoInputPlan(VideoInputOutcome.OPEN_FAILURE, VideoInputOutcome.REAL)
+        ))
+        withVideoInputReaders(readers) {
+            val picker = DelayedPicker()
+            val owner = videoInputOwner(context, picker, readers, priorVideo)
+            var revisionDelta = 0L
+            for ((source, outcome) in listOf(
+                openFailure to VideoInputOutcome.OPEN_FAILURE,
+                frameFailure to VideoInputOutcome.FRAME_FAILURE
+            )) {
+                pickVideoInput(context, owner, picker, source, revisionDelta)
+                rule.waitUntil(15_000) {
+                    val attempts = readers.attempts(source)
+                    attempts.size == 2 && attempts.all { it.closedAsExpected() } &&
+                        rule.onAllNodesWithText(outcome.message, substring = true)
+                            .fetchSemanticsNodes().isNotEmpty()
+                }
+                compressionHeaderReady(owner.preview)
+                assertVideoInputOwner(context, owner, revisionDelta)
+                assertTrue(readers.adoptions.isEmpty())
+                val attempts = readers.attempts(source)
+                assertEquals(listOf(GifPreviewRoute.BITMAP_RETRIEVER, GifPreviewRoute.BITMAP_CODEC),
+                    attempts.map { it.route })
+                attempts.forEach {
+                    assertEquals(outcome != VideoInputOutcome.OPEN_FAILURE, it.acquired)
+                    assertEquals(if (it.acquired) 1 else 0, it.frameCalls.get())
+                    assertTrue(it.frames.isEmpty())
+                    assertTrue(it.closedAsExpected())
+                }
+                revisionDelta = assertVideoInputHistory(context, owner, revisionDelta)
+                inputs.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+            }
+            val expected = VideoGifSource.document(context, fallback)
+            pickVideoInput(context, owner, picker, fallback, revisionDelta)
+            assertVideoInputAdopted(context, owner, expected, readers,
+                listOf(GifPreviewRoute.BITMAP_RETRIEVER, GifPreviewRoute.BITMAP_CODEC))
+            inputs.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        }
+    }
+
+    private fun verifyCanceledVideoInput(priorVideo: Boolean) = isolated { context ->
+        val source = videoInputSource("g01-late-frame.mp4")
+        val originalBytes = bytes(source)
+        val plan = VideoInputPlan(holdFirstFrame = true)
+        val readers = VideoInputReaders(mapOf(source.toString() to plan))
+        withVideoInputReaders(readers) {
+            val picker = DelayedPicker()
+            val owner = videoInputOwner(context, picker, readers, priorVideo)
+            pickVideoInput(context, owner, picker, source)
+            rule.waitUntil(15_000) { plan.entered.count == 0L }
+            assertVideoInputOwner(context, owner)
+            val probe = readers.attempts(source).single()
+            assertTrue(probe.acquired)
+            assertEquals(32 to 24, probe.frames.single().size)
+            assertFalse(probe.frames.single().bitmap.isRecycled)
+            assertEquals(0, probe.closeCalls.get())
+            if (priorVideo) {
+                rule.onNodeWithText("Cancel source check", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performClick()
+            } else back()
+            assertVideoInputOwner(context, owner)
+            // Return a real picture after UI cancellation, like a noninterruptible native read.
+            plan.release.countDown()
+            rule.waitUntil(15_000) {
+                probe.closedAsExpected() && probe.frames.single().bitmap.isRecycled
+            }
+            compressionHeaderReady(owner.preview)
+            assertVideoInputOwner(context, owner)
+            assertEquals("Cancellation must not try an alternate reader", 1, readers.attempts(source).size)
+            assertTrue(readers.adoptions.isEmpty())
+            assertVideoInputHistory(context, owner, 0L)
+            // The canceled request must not keep the departure gate or next picker occupied.
+            compressionHeaderOption("Open video…")
+            val next = picker.sourceCodes.size + 1
+            rule.onNodeWithText("Discard", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { picker.sourceCodes.size == next }
+            rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.last(), null)) }
+            compressionHeaderReady(owner.preview)
+            assertVideoInputOwner(context, owner, 6L)
+            assertArrayEquals(originalBytes, bytes(source))
+        }
+    }
+
+    private data class VideoInputOwner(
+        val original: GifDocument,
+        val edited: GifDocument,
+        val root: GifDocument,
+        val priorVideo: Boolean,
+        val originals: List<Pair<Uri, ByteArray>>,
+        val saved: NamedProject<GifDocument>,
+        val checkpoint: GifWorkspaceSession,
+        val boundary: GifWorkspaceSession
+    ) {
+        val preview get() = if (priorVideo) "GIF preview, frame 1" else "Animated GIF frame preview"
+    }
+
+    private fun videoInputOwner(
+        context: Context, picker: DelayedPicker, readers: VideoInputReaders, priorVideo: Boolean
+    ): VideoInputOwner {
+        if (!priorVideo) {
+            val owner = dirtyCompressionHeaderOwner(context, picker, readers, readers::observe)
+            return VideoInputOwner(owner.original, owner.edited, GifDocument(), false,
+                owner.photos.zip(owner.originalBytes),
+                requireNotNull(GifStore.loadNamed(context, "GIF header owner")),
+                owner.checkpoint, owner.emptyCheckpoint)
+        }
+        val photos = listOf(photo("g01-old-red.png", Color.RED), photo("g01-old-blue.png", Color.BLUE))
+        val oldVideo = videoInputSource("g01-old.mp4")
+        val originals = (photos + oldVideo).map { it to bytes(it) }
+        val root = GifDocument(frames = photos.map(Uri::toString))
+        val original = VideoGifSource.document(context, oldVideo)
+        mount(context.filesDir, root, picker, readers, readers::observe)
+        compressionHeaderOption("Open video…")
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
+        rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.single(), oldVideo)) }
+        rule.waitUntil(15_000) {
+            current == original && retained.route == GifWorkspaceRoute.VIDEO &&
+                retained.identity?.entryDocument == original
+        }
+        compressionHeaderReady("GIF preview, frame 1")
+        val name = "GIF source owner"
+        assertTrue(name.length <= 28)
+        compressionHeaderOption("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, name)?.content == original && retained.identity?.project?.name == name
+        }
+        val saved = requireNotNull(GifStore.loadNamed(context, name))
+        val savedIdentity = rule.runOnIdle { retained.identity }
+        compressionHeaderReady("GIF preview, frame 1")
+        rule.onNodeWithText("Reverse", substring = false).assertIsEnabled().performClick()
+        val edited = original.copy(video = requireNotNull(original.video).copy(reverse = true))
+        rule.waitUntil(15_000) { current == edited }
+        rule.onNodeWithText("Reverse", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        val boundary = videoInputHistory(root, original, edited, priorVideo = true)
+        val checkpoint = rule.runOnIdle { retained }
+        assertEquals(savedIdentity, checkpoint.identity)
+        assertEquals(original, checkpoint.identity?.baseline)
+        assertEquals(name, checkpoint.savedName)
+        return VideoInputOwner(original, edited, root, true, originals, saved, checkpoint, boundary)
+    }
+
+    private fun videoInputHistory(
+        root: GifDocument, original: GifDocument, edited: GifDocument, priorVideo: Boolean
+    ): GifWorkspaceSession {
+        if (!priorVideo) return compressionHeaderHistory(original, edited)
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            current == root && retained.route == GifWorkspaceRoute.PHOTOS && retained.history.undo.isEmpty()
+        }
+        compressionHeaderReady("Animated GIF frame preview")
+        val boundary = rule.runOnIdle { retained }
+        assertEquals(listOf(original, edited, original), boundary.history.redo.map { it.document })
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original && retained.route == GifWorkspaceRoute.VIDEO }
+        compressionHeaderReady("GIF preview, frame 1")
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        compressionHeaderReady("GIF preview, frame 1")
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+        return boundary
+    }
+
+    private fun assertVideoInputOwner(context: Context, owner: VideoInputOwner, revisionDelta: Long = 0L) {
+        rule.runOnIdle {
+            assertEquals(owner.edited, current)
+            assertCompressionHeaderCheckpoint(owner.checkpoint, retained,
+                owner.checkpoint.contentRevision + revisionDelta)
+            assertEquals(0, departures)
+        }
+        assertVideoInputFiles(context, owner)
+    }
+
+    private fun assertVideoInputFiles(context: Context, owner: VideoInputOwner) {
+        assertEquals(listOf(owner.saved.project.name), GifStore.names(context))
+        assertEquals(owner.saved, GifStore.loadNamed(context, owner.saved.project.name))
+        owner.originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+    }
+
+    private fun assertVideoInputHistory(context: Context, owner: VideoInputOwner, revisionDelta: Long): Long {
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == owner.original }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == owner.edited }
+        val after = videoInputHistory(owner.root, owner.original, owner.edited, owner.priorVideo)
+        val nextDelta = revisionDelta + 6L
+        assertCompressionHeaderCheckpoint(owner.boundary, after, owner.boundary.contentRevision + nextDelta)
+        assertVideoInputOwner(context, owner, nextDelta)
+        return nextDelta
+    }
+
+    private fun pickVideoInput(
+        context: Context, owner: VideoInputOwner, picker: DelayedPicker, source: Uri, revisionDelta: Long = 0L
+    ) {
+        compressionHeaderOption("Open video…")
+        val next = picker.sourceCodes.size + 1
+        rule.onNodeWithText("Discard", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { picker.sourceCodes.size == next }
+        assertEquals(next, picker.sourceCodes.toSet().size)
+        assertVideoInputOwner(context, owner, revisionDelta)
+        rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.last(), source)) }
+    }
+
+    private fun assertVideoInputAdopted(
+        context: Context, owner: VideoInputOwner, expected: GifDocument, readers: VideoInputReaders,
+        probeRoutes: List<GifPreviewRoute>
+    ) {
+        val source = Uri.parse(requireNotNull(expected.video).uri)
+        rule.waitUntil(15_000) {
+            current == expected && retained.identity?.ownerId != owner.checkpoint.identity?.ownerId &&
+                retained.identity?.entryDocument == expected
+        }
+        compressionHeaderReady("GIF preview, frame 1")
+        val displayed = rule.onNodeWithTag("gif-frame").assertIsDisplayed()
+        rule.onNodeWithContentDescription("GIF preview, frame 1", substring = false).assertIsDisplayed()
+        val captured = displayed.captureToImage()
+        assertTrue(captured.width > 0 && captured.height > 0)
+        val adoption = readers.adoptions.single { it.uri == source.toString() }
+        assertEquals(probeRoutes, adoption.routes)
+        assertEquals("Probe must return a real frame before adoption", 1, adoption.frames)
+        assertEquals("Probe bitmap must be recycled before adoption", 1, adoption.recycledFrames)
+        assertTrue("Every acquired probe reader must close before adoption", adoption.closedBeforeAdoption)
+        val preview = readers.attempts(source).drop(adoption.attempts)
+        assertEquals("The mounted preview must use the same available reader route", probeRoutes,
+            preview.map { it.route })
+        val picture = preview.flatMap { it.frames }.single()
+        val firstTime = GifVideoMath.frameTimesMs(requireNotNull(expected.video)).first()
+        assertEquals(listOf(firstTime), adoption.times)
+        assertEquals(firstTime, picture.timeMs)
+        assertEquals(32 to 24, picture.size)
+        assertFalse("The displayed frame must remain usable", picture.bitmap.isRecycled)
+        // The image node fills the preview box; fit centers its real first picture inside it.
+        val pixels = captured.toPixelMap()
+        val scale = minOf(captured.width / 32f, captured.height / 24f)
+        val left = (captured.width - 32 * scale) / 2f
+        val top = (captured.height - 24 * scale) / 2f
+        for (y in listOf(4, 12, 20)) for (x in listOf(4, 16, 28)) {
+            val displayedPixel = pixels[
+                (left + (x + 0.5f) * scale).toInt().coerceIn(0, captured.width - 1),
+                (top + (y + 0.5f) * scale).toInt().coerceIn(0, captured.height - 1)]
+            val decodedPixel = picture.bitmap.getPixel(x, y)
+            val differences = listOf(
+                kotlin.math.abs(Color.red(decodedPixel) - displayedPixel.red * 255f),
+                kotlin.math.abs(Color.green(decodedPixel) - displayedPixel.green * 255f),
+                kotlin.math.abs(Color.blue(decodedPixel) - displayedPixel.blue * 255f))
+            assertTrue("First-frame pixels at ($x, $y) differ: $differences", differences.all { it <= 12f })
+        }
+        rule.runOnIdle {
+            assertEquals(expected, current)
+            assertNull(retained.savedName)
+            assertNull(retained.identity?.project)
+            assertEquals(listOf(owner.original), retained.history.undo.map { it.document })
+            assertTrue(retained.history.redo.isEmpty())
+            assertFalse(retained.history.undo.any { it.document == owner.edited })
+            assertEquals(0, departures)
+        }
+        assertVideoInputFiles(context, owner)
+    }
+
+    private fun videoInputSource(name: String): Uri {
+        assertTrue(name.length <= 28)
+        return publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, name, "video/mp4") { output ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open("gif_sample_2sec_h264.mp4")
+                .use { it.copyTo(output) }
+        }
+    }
+
+    private enum class VideoInputOutcome(val message: String) {
+        REAL(""),
+        OPEN_FAILURE("Controlled video reader could not open."),
+        FRAME_FAILURE("Controlled video reader could not supply a frame.")
+    }
+
+    private class VideoInputPlan(
+        val retriever: VideoInputOutcome = VideoInputOutcome.REAL,
+        val codec: VideoInputOutcome = VideoInputOutcome.REAL,
+        val holdFirstFrame: Boolean = false
+    ) {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(if (holdFirstFrame) 1 else 0)
+        val held = AtomicBoolean(false)
+    }
+
+    private data class VideoInputBitmap(val bitmap: Bitmap, val size: Pair<Int, Int>, val timeMs: Long)
+
+    private class VideoInputAttempt(val uri: String, val route: GifPreviewRoute) {
+        @Volatile var acquired = false
+        @Volatile var openFinished = false
+        val frameCalls = AtomicInteger()
+        val closeCalls = AtomicInteger()
+        val frames = CopyOnWriteArrayList<VideoInputBitmap>()
+        fun closedAsExpected() = openFinished && closeCalls.get() == (if (acquired) 1 else 0)
+    }
+
+    private data class VideoInputAdoption(
+        val uri: String,
+        val attempts: Int,
+        val routes: List<GifPreviewRoute>,
+        val frames: Int,
+        val times: List<Long>,
+        val recycledFrames: Int,
+        val closedBeforeAdoption: Boolean
+    )
+
+    private class VideoInputReaders(private val plans: Map<String, VideoInputPlan>) : GifVideoReaders {
+        private val opened = CopyOnWriteArrayList<VideoInputAttempt>()
+        val adoptions = CopyOnWriteArrayList<VideoInputAdoption>()
+        fun attempts(uri: Uri) = opened.filter { it.uri == uri.toString() }
+        fun observe(document: GifDocument) {
+            val uri = document.video?.uri ?: return
+            if (uri !in plans) return
+            val attempts = opened.filter { it.uri == uri }
+            val frames = attempts.flatMap { it.frames }
+            adoptions += VideoInputAdoption(uri, attempts.size, attempts.map { it.route }, frames.size,
+                frames.map { it.timeMs }, frames.count { it.bitmap.isRecycled }, attempts.all { it.closedAsExpected() })
+        }
+        override fun open(
+            context: Context, request: GifVideoReaderRequest, checkActive: () -> Unit
+        ): GifFrameReader {
+            val plan = plans[request.clip.uri] ?: return DefaultGifVideoReaders.open(context, request, checkActive)
+            val outcome = when (request.route) {
+                GifPreviewRoute.BITMAP_RETRIEVER -> plan.retriever
+                GifPreviewRoute.BITMAP_CODEC -> plan.codec
+                else -> error("Unexpected ordinary input reader route: " + request.route)
+            }
+            val attempt = VideoInputAttempt(request.clip.uri, request.route)
+            opened += attempt
+            if (outcome == VideoInputOutcome.OPEN_FAILURE) {
+                attempt.openFinished = true
+                throw IOException(outcome.message)
+            }
+            val reader = try {
+                DefaultGifVideoReaders.open(context, request, checkActive).also { attempt.acquired = true }
+            } finally {
+                attempt.openFinished = true
+            }
+            return object : GifFrameReader {
+                override fun frame(atMs: Long, edge: Int): Bitmap {
+                    attempt.frameCalls.incrementAndGet()
+                    if (outcome == VideoInputOutcome.FRAME_FAILURE) throw IOException(outcome.message)
+                    val bitmap = reader.frame(atMs, edge)
+                    attempt.frames += VideoInputBitmap(bitmap, bitmap.width to bitmap.height, atMs)
+                    try {
+                        if (plan.holdFirstFrame && plan.held.compareAndSet(false, true)) {
+                            plan.entered.countDown()
+                            check(plan.release.await(30, TimeUnit.SECONDS)) { "Held video read was not released" }
+                        }
+                    } catch (failure: Throwable) {
+                        if (!bitmap.isRecycled) bitmap.recycle()
+                        throw failure
+                    }
+                    // Deliberately return after cancellation; production must reject and recycle it.
+                    return bitmap
+                }
+                override fun close() {
+                    attempt.closeCalls.incrementAndGet()
+                    reader.close()
+                }
+            }
+        }
+        fun releaseReads() { plans.values.forEach { it.release.countDown() } }
+        fun allClosed() = opened.all { it.closedAsExpected() }
+    }
+
+    private fun withVideoInputReaders(readers: VideoInputReaders, block: () -> Unit) {
+        var bodyFailure: Throwable? = null
+        try {
+            block()
+        } catch (failure: Throwable) {
+            bodyFailure = failure
+            throw failure
+        } finally {
+            readers.releaseReads()
+            try {
+                rule.runOnUiThread {
+                    rule.activityRule.scenario.onActivity { activity ->
+                        activity.setContentView(android.widget.FrameLayout(activity))
+                    }
+                }
+                rule.waitUntil(15_000) { readers.allClosed() }
+                assertTrue("Every acquired input/preview reader must close exactly once", readers.allClosed())
+            } catch (cleanupFailure: Throwable) {
+                val primary = bodyFailure ?: throw cleanupFailure
+                primary.addSuppressed(cleanupFailure)
+            }
+        }
+    }
+
     private class DelayedPicker : ActivityResultRegistryOwner {
         val sourceCodes = CopyOnWriteArrayList<Int>()
         val exportCodes = CopyOnWriteArrayList<Int>()
@@ -2264,27 +2729,34 @@ class AndroidGifDepartureContractTest {
         rule.waitForIdle()
     }
 
-    private fun mount(folder: File, initial: GifDocument, picker: DelayedPicker? = null) {
+    private fun mount(
+        folder: File, initial: GifDocument, picker: DelayedPicker? = null,
+        readers: GifVideoReaders = DefaultGifVideoReaders, onDocumentObserved: (GifDocument) -> Unit = {}
+    ) {
         current = initial
         departures = 0
         retained = GifWorkspaceSession()
-        rule.setContent { Workspace(folder, initial, picker) }
+        rule.setContent { Workspace(folder, initial, picker, readers, onDocumentObserved) }
         rule.waitForIdle()
     }
 
     @Composable
-    private fun Workspace(folder: File, initial: GifDocument, picker: DelayedPicker?) {
+    private fun Workspace(
+        folder: File, initial: GifDocument, picker: DelayedPicker?,
+        readers: GifVideoReaders = DefaultGifVideoReaders, onDocumentObserved: (GifDocument) -> Unit = {}
+    ) {
         val base = LocalContext.current
         val context = remember(base, folder) {
             object : ContextWrapper(base) { override fun getFilesDir(): File = folder }
         }
         val registry = picker ?: requireNotNull(LocalActivityResultRegistryOwner.current)
-        CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides registry) {
+        CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides registry,
+            LocalGifVideoReaders provides readers) {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var document by remember { mutableStateOf(initial) }
                 var session by remember { mutableStateOf(GifWorkspaceSession()) }
                 GifMakerScreenContent(document,
-                    onDocument = { document = it; current = it },
+                    onDocument = { onDocumentObserved(it); document = it; current = it },
                     onBack = { departures++ }, onSwitch = { departures++ },
                     session = session, onSession = { session = it; retained = it })
             }
