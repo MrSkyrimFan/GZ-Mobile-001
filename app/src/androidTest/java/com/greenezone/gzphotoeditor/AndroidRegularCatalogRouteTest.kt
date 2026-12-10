@@ -5377,7 +5377,11 @@ class AndroidRegularCatalogRouteTest {
                 val catalog = fixture.catalog()
                 val item = catalog.query().single { catalog.sourceAsset(it.sourceAssetId)?.uri == uri.toString() }
                 val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
-                val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 2)
+                val identity = if (dng) {
+                    RegularDngTestBytes.linearRawIdentity.copy(sha256 = sha256(original), byteLength = original.size.toLong())
+                } else {
+                    RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 2)
+                }
                 assertEquals(identity, source.precisionIdentity())
                 assertEquals(format, source.precisionFormat)
                 if (tiff) assertEquals(RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB), source.tiff16)
