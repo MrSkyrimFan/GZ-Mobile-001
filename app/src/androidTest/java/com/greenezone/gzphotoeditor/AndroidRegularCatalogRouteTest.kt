@@ -1423,9 +1423,13 @@ class AndroidRegularCatalogRouteTest {
             val originalId = UUID.randomUUID()
             val otherId = UUID.randomUUID()
             val manualId = UUID.randomUUID()
+            val folderId = UUID.randomUUID()
             fun accept(result: RegularCatalog.Update) = (result as RegularCatalog.Update.Accepted).catalog
             fixture.changeCatalog { start ->
-                var catalog = accept(start.importOriginal(originalAsset, originalId, UUID.randomUUID(), "Night market"))
+                var catalog = accept(start.createFolder(folderId, "Night archive"))
+                catalog = accept(catalog.importOriginal(
+                    originalAsset, originalId, UUID.randomUUID(), "Night market", folderId = folderId
+                ))
                 catalog = accept(catalog.importOriginal(otherAsset, otherId, UUID.randomUUID(), "Day market"))
                 catalog = accept(catalog.updateItem(originalId, 1,
                     RegularCatalog.Metadata("Night market", 4, RegularCatalog.Flag.PICKED, setOf("night"))))
@@ -1477,7 +1481,23 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(smart.id))
                 panelAction(Tags.collection(smart.id))
                 assertEquals(smart, fixture.catalog().collection(smart.id))
+                fun openFolders() {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey("catalog-folders")
+                    panelAction("regular-catalog-folders")
+                    awaitText("Catalog folders")
+                }
+                fun closeFolders() {
+                    compose.onNode(hasText("Close", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                }
+                val selectedFolderPhoto = compose.onNodeWithText("Selected photo · Night market", substring = false)
+                val removeFromFolder = compose.onNodeWithText("Remove photo from its folder", substring = false)
+
                 select(originalId)
+                openFolders()
+                removeFromFolder.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                selectedFolderPhoto.assertIsDisplayed()
+                closeFolders()
                 panelAction("regular-catalog-edit-details")
                 panelAction("regular-catalog-rating")
                 compose.onNodeWithTag("regular-catalog-rating-3").assertIsDisplayed().performClick()
@@ -1485,7 +1505,14 @@ class AndroidRegularCatalogRouteTest {
                 awaitText("Photo details saved.")
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey("empty")
                 awaitText("No photos in this collection.")
+                compose.onNodeWithTag(Tags.item(originalId)).assertDoesNotExist()
+                openFolders()
+                compose.onNodeWithTag("catalog-folder-$folderId").assertIsDisplayed()
+                selectedFolderPhoto.assertDoesNotExist()
+                removeFromFolder.assertDoesNotExist()
+                closeFolders()
                 val changed = requireNotNull(fixture.catalog().item(originalId))
+                assertEquals(folderId, changed.folderId)
                 assertEquals(originalItem.head, changed.head)
                 assertEquals(originalItem.sourceAssetId, changed.sourceAssetId)
                 assertEquals(originalItem.metadata.copy(rating = 3), changed.metadata)
