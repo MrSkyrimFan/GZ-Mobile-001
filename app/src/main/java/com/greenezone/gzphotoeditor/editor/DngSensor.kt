@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.DataInputStream
+import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -30,6 +32,9 @@ internal object DngSensor {
     const val MAX_IFD_ENTRIES = 128
 
     private const val BYTE = 1
+    private const val UNDEFINED = 7
+    private const val XMP = 700
+    private const val IPTC = 33_723
     private const val ASCII = 2
     private const val CAMERA_CALIBRATION_SIGNATURE = 50_931
     private const val PROFILE_CALIBRATION_SIGNATURE = 50_932
@@ -920,15 +925,67 @@ internal object DngSensor {
     private fun displayVersion(value: Int): String =
         (3 downTo 0).joinToString(".") { (value ushr (it * 8) and 255).toString() }
 
+    fun readEmbeddedXmp(source: File, checkActive: () -> Unit): ByteArray? =
+        catalogDirectory(source, checkActive)
+            .metadataPacket(XMP, RegularCatalogXmp.MAX_BYTES, intArrayOf(BYTE, UNDEFINED))?.bytes
+
+    fun readEmbeddedIptc(source: File, checkActive: () -> Unit): RegularJpegIptc.Inspection {
+        val packet = catalogDirectory(source, checkActive)
+            .metadataPacket(IPTC, RegularJpegIptc.MAX_PACKET_BYTES, intArrayOf(BYTE, UNDEFINED, LONG))
+            ?: return RegularJpegIptc.Inspection(null)
+        if (packet.type != LONG) return RegularJpegIptc.readDatasets(packet.bytes, checkActive)
+
+        // Some legacy TIFF writers reversed each LONG word in an IIM packet.
+        // Try their order only if the complete packet fails in its stored order.
+        val bytes = packet.bytes
+        return try {
+            RegularJpegIptc.readDatasets(bytes, allowTrailingPadding = true, checkActive = checkActive)
+        } catch (storedOrder: RegularJpegIptc.Malformed) {
+            val words = ByteBuffer.wrap(bytes)
+            while (words.hasRemaining()) {
+                val offset = words.position()
+                words.putInt(offset, Integer.reverseBytes(words.int))
+            }
+            try {
+                RegularJpegIptc.readDatasets(bytes, allowTrailingPadding = true, checkActive = checkActive)
+            } catch (_: RegularJpegIptc.Malformed) {
+                throw storedOrder
+            }
+        }
+    }
+
+    private fun catalogDirectory(source: File, checkActive: () -> Unit): Directory {
+        val length = source.length()
+        valid(length >= 8, "Truncated TIFF header.")
+        supported(length <= MAX_SOURCE_BYTES, "DNG exceeds the supported input byte limit.")
+        checkActive()
+        val bytes = ByteArray(length.toInt())
+        DataInputStream(source.inputStream()).use { it.readFully(bytes) }
+        val tiff = Tiff(bytes)
+        val root = tiff.directory(tiff.u32(4), checkActive)
+        valid(version(root, 50_706) ushr 24 == 1, "Invalid DNG version.")
+        return root
+    }
+
+    private data class MetadataPacket(val bytes: ByteArray, val type: Int)
+
     private data class Field(val type: Int, val count: Long, val offset: Int, val elementBytes: Int)
 
     private class Directory(private val tiff: Tiff, private val fields: Map<Int, Field>, val next: Long) {
         fun has(tag: Int): Boolean = tag in fields
         fun count(tag: Int): Long = field(tag).count
 
+        fun metadataPacket(tag: Int, maxBytes: Int, types: IntArray): MetadataPacket? {
+            val field = fields[tag] ?: return null
+            valid(field.type in types, "Invalid DNG metadata field type for tag " + tag + ".")
+            val length = field.count * field.elementBytes
+            supported(length <= maxBytes, "The DNG metadata packet exceeds the supported byte limit.")
+            return MetadataPacket(tiff.copyFieldBytes(field), field.type)
+        }
+
         fun undefined(tag: Int, maxBytes: Int): ByteArray {
             val field = field(tag)
-            valid(field.type == 7, "DNG opcode data must be an UNDEFINED TIFF field.")
+            valid(field.type == UNDEFINED, "DNG opcode data must be an UNDEFINED TIFF field.")
             supported(field.count <= maxBytes, "The DNG opcode list exceeds the supported byte limit.")
             return tiff.copyFieldBytes(field)
         }
@@ -1009,7 +1066,8 @@ internal object DngSensor {
             valid(u16(2) == 42, "Invalid classic TIFF magic.")
         }
 
-        fun copyFieldBytes(field: Field): ByteArray = bytes.copyOfRange(field.offset, field.offset + field.count.toInt())
+        fun copyFieldBytes(field: Field): ByteArray =
+            bytes.copyOfRange(field.offset, field.offset + field.count.toInt() * field.elementBytes)
 
         fun u16(offset: Int): Int = input.getShort(offset).toInt() and 65_535
         fun u32(offset: Int): Long = input.getInt(offset).toLong() and 0xffff_ffffL

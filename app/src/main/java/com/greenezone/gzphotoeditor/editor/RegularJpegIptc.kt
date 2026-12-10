@@ -67,7 +67,10 @@ internal object RegularJpegIptc {
         return packet?.let { readDatasets(it, checkActive) } ?: Inspection(null)
     }
 
-    fun readDatasets(packet: ByteArray, checkActive: () -> Unit): Inspection {
+    fun readDatasets(packet: ByteArray, checkActive: () -> Unit): Inspection =
+        readDatasets(packet, allowTrailingPadding = false, checkActive = checkActive)
+
+    fun readDatasets(packet: ByteArray, allowTrailingPadding: Boolean, checkActive: () -> Unit): Inspection {
         if (packet.size > MAX_PACKET_BYTES) throw Malformed("The IPTC packet exceeds the supported size.")
         val fields = mutableMapOf<Int, ByteArray>()
         val keywords = mutableListOf<ByteArray>()
@@ -76,6 +79,8 @@ internal object RegularJpegIptc {
         val input = ByteBuffer.wrap(packet)
         while (input.hasRemaining()) {
             checkActive()
+            if (allowTrailingPadding && input.remaining() <= 3 &&
+                (input.position() until input.limit()).all { input.get(it) == 0.toByte() }) break
             if (input.remaining() < 5 || input.unsignedByte() != DATASET_MARKER) invalidDataset()
             val dataset = input.short.toInt() and 0xffff
             val length = datasetLength(input)
