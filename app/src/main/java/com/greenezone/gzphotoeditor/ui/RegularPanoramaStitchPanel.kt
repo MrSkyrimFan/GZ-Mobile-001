@@ -83,7 +83,8 @@ internal class PreparedPanorama internal constructor(
     val uri: Uri,
     val identity: RegularPrecisionSource.Identity,
     private val file: File,
-    val reblendInputs: List<RegularPanoramaSource.Input>? = null
+    val reblendInputs: List<RegularPanoramaSource.Input>? = null,
+    val verifiedReblendInputs: List<RegularPanoramaSource.Input>? = null
 ) {
     /** Only the preparation owner may discard before submitting native adoption. */
     fun discard() {
@@ -139,7 +140,8 @@ private suspend fun preparePanorama(
     retained: RegularPanoramaSource? = null,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
     manualPositions: List<RegularPanoramaSource.Position> = emptyList(),
-    seamPositions: Map<Int, Int> = retained?.recipe?.seamPositions().orEmpty()
+    seamPositions: Map<Int, Int> = retained?.recipe?.seamPositions().orEmpty(),
+    excludeLastShot: Boolean = false
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -188,7 +190,9 @@ private suspend fun preparePanorama(
                 }
                 val prepared = if (retained == null) {
                     RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, manualPositions, ::ensureActive)
-                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, seamPositions, ::ensureActive)
+                } else RegularPanoramaDevelop.reblend(
+                    retained, sources, feather, placements, seamPositions, excludeLastShot, ::ensureActive
+                )
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
                 var ownsFinal = false
@@ -211,8 +215,9 @@ private suspend fun preparePanorama(
                     NativeWorkFiles.syncDirectory(directory)
                     ensureActive()
                     val uri = FileProvider.getUriForFile(custody, custody.packageName + ".panoramastitch", final)
-                    // Publication rechecks the prior owner and its originals. The staged file owns the new coordinates.
-                    val result = PreparedPanorama(uri, verified.identity, final, retained?.recipe?.inputs)
+                    // Keep the full prior ownership binding and recheck the staged contributors at publication.
+                    val result = PreparedPanorama(uri, verified.identity, final, retained?.recipe?.inputs,
+                        verified.recipe.inputs.takeIf { retained != null })
                     unsubmitted = result
                     ownsFinal = false
                     PanoramaPreparation(result, verified.recipe.inputs, preview)
@@ -233,12 +238,13 @@ private suspend fun preparePanorama(
 internal suspend fun preparePanoramaReblend(
     context: Context, retained: RegularPanoramaSource, feather: Int,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
-    seamPositions: Map<Int, Int> = retained.recipe.seamPositions()
-): PanoramaPreparation = preparePanorama(
-    context, retained.recipe.inputs.map { Uri.parse(it.uri) },
-    retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
-    placements = placements, seamPositions = seamPositions
-)
+    seamPositions: Map<Int, Int> = retained.recipe.seamPositions(), excludeLastShot: Boolean = false
+): PanoramaPreparation {
+    val inputs = retained.recipe.inputs.let { if (excludeLastShot) it.dropLast(1) else it }
+    return preparePanorama(context, inputs.map { Uri.parse(it.uri) },
+        retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
+        placements = placements, seamPositions = seamPositions, excludeLastShot = excludeLastShot)
+}
 
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
     try {
@@ -252,7 +258,7 @@ private suspend fun recheckPanoramaPreview(context: Context, preview: PanoramaPr
     verifyPanoramaInputs(context, preview.inputs, retainReadGrants = true)
 
 internal suspend fun verifyPanoramaReblend(context: Context, prepared: PreparedPanorama) =
-    verifyPanoramaInputs(context, requireNotNull(prepared.reblendInputs), retainReadGrants = false)
+    verifyPanoramaInputs(context, requireNotNull(prepared.verifiedReblendInputs), retainReadGrants = false)
 
 private suspend fun verifyPanoramaInputs(
     context: Context, inputs: List<RegularPanoramaSource.Input>, retainReadGrants: Boolean
