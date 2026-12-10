@@ -149,6 +149,34 @@ class PrecisionPng16Test {
         }
     }
 
+    @Test fun acceptsBoundedBareTiffExifBeforePixelsAndRejectsInvalidFraming() {
+        val row = unfiltered(1, 1, 4, intArrayOf(1, 32_769, 65_535, 32_770))
+        val pixels = Chunk("IDAT", compress(row))
+        val packet = hex("49 49 2a 00 08 00 00 00 00 00 00 00 00 00")
+        val exif = Chunk("eXIf", packet)
+        fun png(vararg chunks: Chunk) = assemble(listOf(header(), srgb()) + chunks + end)
+        val original = png(exif, pixels)
+        assertArrayEquals(packet, PrecisionPng16.readEmbeddedExif(original.inputStream()))
+        assertArrayEquals(develop(fixture(header(), row)).second, develop(original).second)
+        assertEquals(null, PrecisionPng16.readEmbeddedExif(png(pixels).inputStream()))
+
+        val wrongCrc = original.copyOf().apply {
+            val crcAt = 8 + 25 + 13 + 8 + packet.size
+            this[crcAt] = (this[crcAt].toInt() xor 1).toByte()
+        }
+        val invalid = mapOf(
+            "duplicate EXIF" to png(exif, exif, pixels),
+            "EXIF after image data" to png(pixels, exif),
+            "JPEG prefix" to png(Chunk("eXIf", "Exif\u0000\u0000".encodeToByteArray() + packet), pixels),
+            "oversized EXIF" to png(Chunk("eXIf", packet.copyOf(65_528)), pixels),
+            "invalid EXIF CRC" to wrongCrc
+        )
+        invalid.forEach { (name, bytes) ->
+            assertRejected(name, bytes)
+            assertThrows(IOException::class.java) { PrecisionPng16.readEmbeddedExif(bytes.inputStream()) }
+        }
+    }
+
     @Test fun rejectsTruncationCrcMalformedFilterAndExtraZlibData() {
         val row = unfiltered(1, 1, 4, intArrayOf(1, 2, 3, 65_535))
         val compressed = compress(row)

@@ -32,6 +32,8 @@ internal object PrecisionPng16 {
     private const val RGBA = 6
     private const val IHDR = 0x49484452
     private const val ITXT = 0x69545874
+    private const val EXIF = 0x65584966
+    private const val MAX_EXIF_BYTES = 65_527 // Fits the standard JPEG APP1 Exif payload too.
     private val xmpHeader = "XML:com.adobe.xmp\u0000\u0000\u0000\u0000\u0000".toByteArray(Charsets.US_ASCII)
     private const val PLTE = 0x504C5445
     private const val SRGB = 0x73524742
@@ -572,6 +574,7 @@ internal object PrecisionPng16 {
         var sawMasteringDisplay = false
         var sawContentLight = false
         var sawXmp = false
+        var sawExif = false
         var imageDataEnded = false
         var image: ImageData? = null
         val scratch = ByteArray(BUFFER_BYTES)
@@ -636,6 +639,11 @@ internal object PrecisionPng16 {
                         if (!allowWorkingIcc) checked(colorants.contentEquals(srgbChromaticities),
                             "PNG chromaticities are incompatible with sRGB.")
                     }
+                    EXIF -> {
+                        checked(!requireRec2020Pq && !sawExif && image == null, "Unsupported, repeated or misplaced PNG EXIF.")
+                        input.readExifChunk(chunk)
+                        sawExif = true
+                    }
                     ITXT -> {
                         checked(!requireRec2020Pq && !sawXmp, "Unsupported or repeated PNG XMP text.")
                         input.readXmpChunk(chunk)
@@ -695,7 +703,17 @@ internal object PrecisionPng16 {
     }
 
     /** Read one uncompressed Adobe XMP packet from a verified PNG16 stage without decoding pixels. */
-    internal fun readEmbeddedXmp(source: InputStream, checkActive: () -> Unit = {}): ByteArray? {
+    internal fun readEmbeddedXmp(source: InputStream, checkActive: () -> Unit = {}): ByteArray? =
+        readEmbeddedPacket(source, ITXT, "XMP text", checkActive) { input, chunk -> input.readXmpChunk(chunk) }
+
+    /** Read bare TIFF EXIF from a verified PNG stage using the same CRC and stream limits. */
+    internal fun readEmbeddedExif(source: InputStream, checkActive: () -> Unit = {}): ByteArray? =
+        readEmbeddedPacket(source, EXIF, "EXIF", checkActive) { input, chunk -> input.readExifChunk(chunk) }
+
+    private fun readEmbeddedPacket(
+        source: InputStream, type: Int, label: String, checkActive: () -> Unit,
+        read: (PngInput, Chunk) -> ByteArray
+    ): ByteArray? {
         val input = PngInput(DataInputStream(source))
         input.readSignature()
         val header = input.nextChunk()
@@ -703,22 +721,35 @@ internal object PrecisionPng16 {
         input.readSmall(header, 13)
         val scratch = ByteArray(BUFFER_BYTES)
         var packet: ByteArray? = null
+        var sawImageData = false
         while (true) {
             checkActive()
             val chunk = input.nextChunk()
             when (chunk.type) {
-                ITXT -> {
-                    checked(packet == null, "PNG XMP text is repeated.")
-                    packet = input.readXmpChunk(chunk)
+                type -> {
+                    checked(packet == null, "PNG $label is repeated.")
+                    checked(type != EXIF || !sawImageData, "PNG EXIF must precede image data.")
+                    packet = read(input, chunk)
                 }
                 IEND -> {
                     input.readSmall(chunk, 0)
                     checked(input.atEnd(), "Data follows PNG IEND.")
                     return packet
                 }
-                else -> input.readData(chunk, scratch) { _, _ -> checkActive() }
+                else -> {
+                    if (chunk.type == IDAT) sawImageData = true
+                    input.readData(chunk, scratch) { _, _ -> checkActive() }
+                }
             }
         }
+    }
+
+    private fun PngInput.readExifChunk(chunk: Chunk): ByteArray {
+        checked(chunk.length in 8..MAX_EXIF_BYTES, "PNG EXIF exceeds the supported packet size or is truncated.")
+        val payload = readSmall(chunk, chunk.length)
+        val header = ByteBuffer.wrap(payload).int
+        checked(header == 0x49492A00 || header == 0x4D4D002A, "PNG EXIF must start with a TIFF header.")
+        return payload
     }
 
     private fun PngInput.readXmpChunk(chunk: Chunk): ByteArray {
