@@ -426,10 +426,13 @@ internal fun RegularFocusStackPanel(
         }
     }
 
-    fun submit(previewOnly: Boolean) {
+    fun submit(previewOnly: Boolean, displayedRequest: FocusRequest?, displayedPreview: FocusPreviewCandidate?) {
         if (working || pickPending || editingRegion != null || exposurePhoto != null) return
-        val request = currentRequest() ?: return
-        val retained = preview?.takeIf { it.request == request }
+        val request = displayedRequest ?: return
+        if (currentRequest() != request || preview !== displayedPreview ||
+            (displayedPreview != null && displayedPreview.request != request)
+        ) return
+        val retained = displayedPreview
         if (previewOnly && retained != null) return
         if (retained == null) clearPreview()
         working = true
@@ -632,17 +635,19 @@ internal fun RegularFocusStackPanel(
                 }
             }
 
-            val canStack = !working && !pickPending && selectedPhotos.size >= 2
+            val footerRequest = currentRequest()
+            val footerPreview = preview
+            val canStack = !working && !pickPending && footerRequest != null
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (selectedPhotos.size >= 2 && preview == null) {
-                    TextButton(onClick = { submit(previewOnly = true) }, enabled = canStack,
+                if (footerRequest != null && footerPreview == null) {
+                    TextButton(onClick = { submit(true, footerRequest, footerPreview) }, enabled = canStack,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-preview-build")) {
                         Text("Preview stack")
                     }
                 }
-                Button(onClick = { submit(previewOnly = false) }, enabled = canStack,
+                Button(onClick = { submit(false, footerRequest, footerPreview) }, enabled = canStack,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-stack-submit")) {
-                    Text(if (preview != null) "Open previewed stack" else "Stack and open")
+                    Text(if (footerPreview != null) "Open previewed stack" else "Stack and open")
                 }
             }
             status?.let {

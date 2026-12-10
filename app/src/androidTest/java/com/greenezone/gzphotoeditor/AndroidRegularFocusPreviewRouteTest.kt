@@ -221,15 +221,20 @@ class AndroidRegularFocusPreviewRouteTest {
                     owned += (stages() - inherited).single()
                     assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
 
+                    val retiredOpen = requireNotNull(compose.onNodeWithTag("regular-focus-stack-submit")
+                        .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
                     touchTag("regular-focus-create-1-x-plus", scroll = true)
                     compose.onNodeWithTag("regular-focus-preview-ready").assertDoesNotExist()
+                    compose.runOnIdle { retiredOpen() }
+                    compose.onNodeWithTag("regular-focus-preview-build").assertIsEnabled()
+                    assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
                     assertEquals(inherited, stages())
-                    touchTag("regular-focus-preview-build", scroll = true)
+                    touchTag("regular-focus-preview-build")
                     waitText("Aligned focus preview · 61 × 63")
                     val stage = (stages() - inherited).single()
                     owned += stage
                     exact = stage.readBytes()
-                    touchTag("regular-focus-stack-submit", scroll = true)
+                    touchTag("regular-focus-stack-submit")
                     val accepted = awaitRegular(fixture.store) {
                         it.ownerId != prior.ownerId && it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT
                     }
@@ -1482,7 +1487,7 @@ class AndroidRegularFocusPreviewRouteTest {
                 check(pending == null)
                 val kind = when (contract) {
                     is ActivityResultContracts.OpenMultipleDocuments -> {
-                        assertEquals(listOf("image/png"), (input as Array<*>).toList())
+                        assertEquals(listOf("image/png", "image/tiff", "image/x-tiff"), (input as Array<*>).toList())
                         Pick.BRACKET
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
