@@ -1,6 +1,6 @@
 {
   "task": "P09 inverted Rectangle positive-Feather donor inside isolated Group",
-  "status": "READY_TO_DISPATCH",
+  "status": "SCOPED_CI_RUNNING",
   "assignment": 7603248020,
   "evidenceReuseInstruction": 7603236919,
   "base": {
@@ -51,7 +51,7 @@
       "result": "4/4 per API, unaffected; carry forward"
     }
   },
-  "next": "Create gpt/check-inv-feather at the exact reviewed check once, discover its first push run and record it. Verify source/selectors/build/signing then exact eight raw outcomes on both APIs.",
+  "next": "Verify the exact input artifact and raw eight-method results from first attempt48670534872. On any failure preserve affected outcomes before changing inputs; carry unaffected receipts under Astra7603236919.",
   "ownership": {
     "sol": "Shared paths/canonical docs/CI, Standard and sole integration; Draw #339 occupied",
     "pro": "Two Pro files/private notes/check refs",
@@ -279,8 +279,20 @@
       13,
       100
     ],
-    "dispatched": false,
-    "status": "READY_TO_DISPATCH"
+    "dispatched": true,
+    "status": "SCOPED_CI_RUNNING",
+    "dispatchedAt": {
+      "current_time": "2026-12-10 23:15:09 UTC"
+    },
+    "run": 48670534872,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48670534872",
+    "attempt": 1,
+    "event": "push",
+    "inputJob": 149595080534,
+    "preflight": {
+      "sourcePin": "PASS",
+      "selectorModes": "PASS"
+    }
   },
   "bindingReview": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT_FULL_BINDING",
