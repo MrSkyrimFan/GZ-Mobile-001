@@ -1,0 +1,139 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_FULL_TREES",
+  "head": "da60ecee6e1e3371877dd1bdce59df466165b5c9",
+  "tree": "c8fa46c59404c94293a057f3b78a6ae7b930ad25",
+  "parents": [
+    "b9ae1585959621ab61ca382b720f546b684943ba",
+    "f08320fc5cecaffa924eba4dfffe068b8910e02c"
+  ],
+  "base": "f08320fc5cecaffa924eba4dfffe068b8910e02c",
+  "baseTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
+  "signedApplication": "b9ae1585959621ab61ca382b720f546b684943ba",
+  "signedApplicationTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+  "signedCheck": "f0e9714800042323337b5a696dc9796e72d87496",
+  "run": 48662957247,
+  "entries": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+      "type": "blob",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+      "type": "blob",
+      "mode": "100644"
+    }
+  ],
+  "leaves": 1056,
+  "fromMain": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "before": {
+        "sha": "939896d973cd9ef0d933736162277a8f474d8b61",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "before": {
+        "sha": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "fromSigned": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "before": {
+        "sha": "1649cfd5c8b8de50bbe1cdef6f06a220a2b512bb",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "before": {
+        "sha": "7eb48c3347d2477eeb3fce4f112967ee0723c5e7",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "before": {
+        "sha": "b5c38dd5f5be2b0da0cdcd1b8b46c38f825228d5",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "before": {
+        "sha": "9c741fa1e7b4ea52b9acff9503d0688a6925762b",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "before": {
+        "sha": "7b241d4de932309cfd5a178ff3bf91a9d8b7c5c0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "before": {
+        "sha": "91ea193bf80b5fd9c171402de0a0a2923cbf5717",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "independentReview": true
+}

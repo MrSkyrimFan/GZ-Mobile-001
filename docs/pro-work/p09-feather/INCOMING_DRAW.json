@@ -1,0 +1,28 @@
+{
+  "status": "CLEAR_SOURCE_CONDITIONAL_ON_ACTUAL_MERGE",
+  "source": "11a826b1ee9b6ab44e9a4600dad554d4f1307b73",
+  "tree": "e5a6f60f44d7956e2a43876bc14460416e0ac57c",
+  "parent": "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a"
+    }
+  ],
+  "independentFullTreeLeaves": 1056,
+  "rootDeltaReview": true,
+  "reason": "Optional NativeRegularDrawState is encoded/decoded only inside Regular viewport state. Capture/restoration limited to Regular DRAW in PhotoEditorScreen. New standalone U1 recovery phases are not among the eight exact Pro methods. Pro data types, codec branches, named storage, sampler, renderer, donor resampling, history, test fixture, build and assets unchanged.",
+  "actualMerge": null
+}

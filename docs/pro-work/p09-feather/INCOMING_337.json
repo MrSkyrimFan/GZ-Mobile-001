@@ -1,5 +1,5 @@
 {
-  "status": "CLEAR_PR_HEAD_ACTUAL_MERGE_PENDING",
+  "status": "CLEAR_ACTUAL_MERGE_VERIFIED",
   "pr": 337,
   "head": "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7",
   "tree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
@@ -45,5 +45,91 @@
     "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7"
   ],
   "expectedMergeTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
-  "ownership": "Sol occupied serial Standard; Pro evidence remains pending runtime."
+  "ownership": "Sol occupied serial Standard; Pro evidence remains pending runtime.",
+  "merge": "f08320fc5cecaffa924eba4dfffe068b8910e02c",
+  "actualParents": [
+    "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+    "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7"
+  ],
+  "actualTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "before": {
+        "sha": "1649cfd5c8b8de50bbe1cdef6f06a220a2b512bb",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "before": {
+        "sha": "7eb48c3347d2477eeb3fce4f112967ee0723c5e7",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "before": {
+        "sha": "b5c38dd5f5be2b0da0cdcd1b8b46c38f825228d5",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "before": {
+        "sha": "9c741fa1e7b4ea52b9acff9503d0688a6925762b",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "before": {
+        "sha": "7b241d4de932309cfd5a178ff3bf91a9d8b7c5c0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "before": {
+        "sha": "91ea193bf80b5fd9c171402de0a0a2923cbf5717",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ]
 }

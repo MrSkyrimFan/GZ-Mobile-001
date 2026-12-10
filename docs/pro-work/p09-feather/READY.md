@@ -37,3 +37,11 @@ Artifact16464251686, 211028014 bytes, GitHub/archive SHA256 ff4341009e7e0340c060
 - Both CI apksigner reports verify the same v2 signer: 47f08fb0acbf65464239e8eba55c6507cad5ba976066963435b7c1ebab35ec72. Local verification independently recomputed actual APK hashes and checked the linkage; it did not rerun apksigner.
 
 Android29 job149571928538 and Android35 job149571928530 are pending completion.
+
+## Prepared on actual #337 main
+
+Root and independent helper verified actual main f08320fc5cecaffa924eba4dfffe068b8910e02c, tree45f8bad76349f39c26fc8aa89507a47aaaba005f, orderedparents[a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4,f10f7e2e35d924fddd07dac9eef9b4add1fa44b7]. All1056leaves match the reviewed six-path incoming delta.
+
+Feature branch now da60ecee6e1e3371877dd1bdce59df466165b5c9, treec8fa46c59404c94293a057f3b78a6ae7b930ad25, orderedparents[b9ae1585959621ab61ca382b720f546b684943ba,f08320fc5cecaffa924eba4dfffe068b8910e02c]. Complete root and independent review found exactly the two Pro blobs over main, exactly the six reviewed incoming changes above signed B9, and no private CI/notes leakage.
+
+Signed runtime attribution remains B9/F0/run48662957247. Prepared da60 is not itself the signed source and its Standard gate remains pending.

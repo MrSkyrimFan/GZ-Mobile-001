@@ -14,16 +14,21 @@
   },
   "application": {
     "branch": "gpt/pro-feather-donor",
-    "commit": "b9ae1585959621ab61ca382b720f546b684943ba",
-    "tree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
-    "parent": "681db3e15a82bf7013143a75ef40999e0f1f2963",
-    "base": "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
-    "baseTree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
+    "commit": "da60ecee6e1e3371877dd1bdce59df466165b5c9",
+    "tree": "c8fa46c59404c94293a057f3b78a6ae7b930ad25",
+    "parents": [
+      "b9ae1585959621ab61ca382b720f546b684943ba",
+      "f08320fc5cecaffa924eba4dfffe068b8910e02c"
+    ],
+    "base": "f08320fc5cecaffa924eba4dfffe068b8910e02c",
+    "baseTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
     "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
     "testBlob": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
-    "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
-    "compiled": true,
-    "tested": false
+    "status": "CURRENT_MAIN_PREPARED_STANDARD_PENDING",
+    "compiled": false,
+    "tested": false,
+    "signedEvidenceSource": "b9ae1585959621ab61ca382b720f546b684943ba",
+    "signedEvidenceTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013"
   },
   "scope": {
     "positiveMask": {
@@ -42,7 +47,7 @@
     "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
     "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
   ],
-  "compiled": true,
+  "compiled": false,
   "tested": false,
   "check": {
     "branch": "gpt/check-feather-distinct-donor",
@@ -704,7 +709,7 @@
       ]
     },
     "incoming337": {
-      "status": "CLEAR_PR_HEAD_ACTUAL_MERGE_PENDING",
+      "status": "CLEAR_ACTUAL_MERGE_VERIFIED",
       "pr": 337,
       "head": "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7",
       "tree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
@@ -750,7 +755,260 @@
         "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7"
       ],
       "expectedMergeTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
-      "ownership": "Sol occupied serial Standard; Pro evidence remains pending runtime."
+      "ownership": "Sol occupied serial Standard; Pro evidence remains pending runtime.",
+      "merge": "f08320fc5cecaffa924eba4dfffe068b8910e02c",
+      "actualParents": [
+        "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+        "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7"
+      ],
+      "actualTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
+      "delta": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+          "before": {
+            "sha": "1649cfd5c8b8de50bbe1cdef6f06a220a2b512bb",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "before": {
+            "sha": "7eb48c3347d2477eeb3fce4f112967ee0723c5e7",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "before": {
+            "sha": "b5c38dd5f5be2b0da0cdcd1b8b46c38f825228d5",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "before": {
+            "sha": "9c741fa1e7b4ea52b9acff9503d0688a6925762b",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "before": {
+            "sha": "7b241d4de932309cfd5a178ff3bf91a9d8b7c5c0",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "before": {
+            "sha": "91ea193bf80b5fd9c171402de0a0a2923cbf5717",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+            "mode": "100644",
+            "type": "blob"
+          }
+        }
+      ]
+    },
+    "currentPreparation": {
+      "status": "CLEAR_ROOT_AND_INDEPENDENT_FULL_TREES",
+      "head": "da60ecee6e1e3371877dd1bdce59df466165b5c9",
+      "tree": "c8fa46c59404c94293a057f3b78a6ae7b930ad25",
+      "parents": [
+        "b9ae1585959621ab61ca382b720f546b684943ba",
+        "f08320fc5cecaffa924eba4dfffe068b8910e02c"
+      ],
+      "base": "f08320fc5cecaffa924eba4dfffe068b8910e02c",
+      "baseTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
+      "signedApplication": "b9ae1585959621ab61ca382b720f546b684943ba",
+      "signedApplicationTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+      "signedCheck": "f0e9714800042323337b5a696dc9796e72d87496",
+      "run": 48662957247,
+      "entries": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+          "type": "blob",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+          "type": "blob",
+          "mode": "100644"
+        }
+      ],
+      "leaves": 1056,
+      "fromMain": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "before": {
+            "sha": "939896d973cd9ef0d933736162277a8f474d8b61",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "before": {
+            "sha": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+            "mode": "100644",
+            "type": "blob"
+          }
+        }
+      ],
+      "fromSigned": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+          "before": {
+            "sha": "1649cfd5c8b8de50bbe1cdef6f06a220a2b512bb",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "before": {
+            "sha": "7eb48c3347d2477eeb3fce4f112967ee0723c5e7",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "before": {
+            "sha": "b5c38dd5f5be2b0da0cdcd1b8b46c38f825228d5",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "before": {
+            "sha": "9c741fa1e7b4ea52b9acff9503d0688a6925762b",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "before": {
+            "sha": "7b241d4de932309cfd5a178ff3bf91a9d8b7c5c0",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "before": {
+            "sha": "91ea193bf80b5fd9c171402de0a0a2923cbf5717",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+            "mode": "100644",
+            "type": "blob"
+          }
+        }
+      ],
+      "independentReview": true
+    },
+    "incomingDraw": {
+      "status": "CLEAR_SOURCE_CONDITIONAL_ON_ACTUAL_MERGE",
+      "source": "11a826b1ee9b6ab44e9a4600dad554d4f1307b73",
+      "tree": "e5a6f60f44d7956e2a43876bc14460416e0ac57c",
+      "parent": "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7",
+      "paths": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+          "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a"
+        }
+      ],
+      "independentFullTreeLeaves": 1056,
+      "rootDeltaReview": true,
+      "reason": "Optional NativeRegularDrawState is encoded/decoded only inside Regular viewport state. Capture/restoration limited to Regular DRAW in PhotoEditorScreen. New standalone U1 recovery phases are not among the eight exact Pro methods. Pro data types, codec branches, named storage, sampler, renderer, donor resampling, history, test fixture, build and assets unchanged.",
+      "actualMerge": null
     }
   },
   "witness": {
@@ -815,7 +1073,7 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Both Android jobs are running. Verify the exact eight method raw/JUnit receipts, installed APK hashes and API35 durable completion. Scope source attribution remains B9/checkF0.",
+  "next": "Await exact B9/F0 Android receipts. Current-main da60/treec8fa contains only the same two Pro blobs above actual #337 f083. Post READY only after raw results verify; Sol owns Standard and merge.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
@@ -2210,5 +2468,19 @@
     },
     "singleMatchingV2Signer": "47f08fb0acbf65464239e8eba55c6507cad5ba976066963435b7c1ebab35ec72",
     "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
-  }
+  },
+  "signedApplication": {
+    "branch": "gpt/pro-feather-donor",
+    "commit": "b9ae1585959621ab61ca382b720f546b684943ba",
+    "tree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+    "parent": "681db3e15a82bf7013143a75ef40999e0f1f2963",
+    "base": "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+    "baseTree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
+    "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+    "testBlob": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+    "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
+    "compiled": true,
+    "tested": false
+  },
+  "compilationScope": "Signed B9 JVM/APKs passed; prepared da60 Standard has not run."
 }
