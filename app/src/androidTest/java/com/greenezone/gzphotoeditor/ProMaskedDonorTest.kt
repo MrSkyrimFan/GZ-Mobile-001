@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -660,6 +662,302 @@ class ProMaskedDonorTest {
         }
         if (healing) assertArrayEquals(frozenPixels, record(reopened.document).recipe.operations.first().donor.copyPixels())
         assertArrayEquals(revisedPixels, exportPng(work))
+        originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+    }
+
+    @Test fun rotatedRootCloneVisible() = verifyRotatedRoot(healing = false)
+
+    @Test fun rotatedRootHealVisible() = verifyRotatedRoot(healing = true)
+
+    private fun verifyRotatedRoot(healing: Boolean) = withWork { work ->
+        fun gray(value: Int) = Color.rgb(value, value, value)
+        val size = ProPixelSize(EDGE, EDGE)
+        val donorSize = ProPixelSize(32, 32)
+        val targetUri = photo(work, size) { gray(80) }
+        val donorUri = photo(work, donorSize) { if (it in 15..17) gray(200) else gray(100) }
+        val originals = listOf(targetUri, donorUri).associateWith(::bytes)
+        val target = ProImageGeometry.recordImport(
+            ProLayer(targetUri.toString(), name = "Grouped repair target").withNewLayerId(), size)
+        val donor = ProImageGeometry.recordImport(
+            ProLayer(donorUri.toString(), name = "Rotated root donor", x = .25f, y = .25f,
+                scale = .5f, rotationDegrees = 90f).withNewLayerId(), donorSize)
+        fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+        val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Repair Group", listOf(node(target)))
+        val tree = ProLayerTree(listOf(group, node(donor)))
+        val baseline = ProDocument(listOf(target, donor), background = ProBackground.WHITE,
+            canvasSize = size, layerTree = tree)
+        val sampling = ProCloneSampling.VISIBLE
+        assertTrue(ProMath.valid(baseline))
+        val armed = requireNotNull(ProCloneStackSample.prepare(baseline, target, sampling, healing))
+            .verify(work.context) {}
+        assertEquals(baseline.layers.map { it.layerId }, armed.document.layers.map { it.layerId })
+        assertEquals(tree, armed.document.layerTree)
+        assertTrue(armed.ownsGraph(baseline, target))
+        for (participant in armed.document.layers) {
+            val original = originals.getValue(Uri.parse(participant.uri))
+            val identity = requireNotNull(participant.originalIdentity)
+            assertEquals(original.size.toLong(), identity.bytes)
+            assertEquals(participant.sourceSize, identity.size)
+            assertEquals(MessageDigest.getInstance("SHA-256").digest(original)
+                .joinToString("") { "%02x".format(it) }, identity.sha256)
+        }
+        // The upper root is excluded from Below; it must not disable that otherwise valid scope.
+        val below = requireNotNull(ProCloneStackSample.prepare(
+            baseline, target, ProCloneSampling.CURRENT_AND_BELOW, healing)).verify(work.context) {}
+        assertEquals(listOf(target.layerId), below.document.layers.map { it.layerId })
+        assertEquals(ProLayerTree(listOf(group)), below.document.layerTree)
+        assertTrue(below.ownsGraph(baseline, target))
+        // Move the root below the target Group so it participates in both scopes.
+        val rootBelow = baseline.copy(layers = listOf(donor, target),
+            layerTree = ProLayerTree(listOf(node(donor), group)))
+        assertTrue(ProMath.valid(rootBelow))
+        assertNotNull(ProCloneStackSample.prepare(rootBelow, target, sampling, healing))
+        assertNull(ProCloneStackSample.prepare(rootBelow, target, ProCloneSampling.CURRENT_AND_BELOW, healing))
+        val rotatedTarget = target.copy(rotationDegrees = 90f)
+        val targetRotation = baseline.copy(layers = listOf(rotatedTarget, donor))
+        assertTrue(ProMath.valid(targetRotation))
+        assertNull(ProCloneStackSample.prepare(targetRotation, rotatedTarget, sampling, healing))
+        val fractional = baseline.copy(layers = listOf(target, donor.copy(x = .251f)))
+        assertTrue(ProMath.valid(fractional))
+        assertNull(ProCloneStackSample.prepare(fractional, target, sampling, healing))
+
+        // Metadata-only admissions: no large bitmap is allocated by these budget controls.
+        fun budgetPlan(count: Int, depth: Int): ProCloneStackSample? {
+            val large = ProPixelSize(1700, 1700)
+            val layers = List(count) { index ->
+                ProImageGeometry.recordImport(ProLayer(targetUri.toString(),
+                    rotationDegrees = if (index == 0) 0f else 90f).withNewLayerId(), large)
+            }
+            var ancestors: List<ProLayerNode> = listOf(node(layers.first()))
+            repeat(depth) {
+                ancestors = listOf(ProLayerNode.Group(UUID.randomUUID().toString(), "Budget Group", ancestors))
+            }
+            val document = ProDocument(layers, canvasSize = large,
+                layerTree = ProLayerTree(ancestors + layers.drop(1).map(::node)))
+            return ProCloneStackSample.prepare(document, layers.first(), sampling, healing)
+        }
+        assertNotNull(budgetPlan(4, 2)) // 11.56 MP participants; 23.12 MB Group scratch.
+        assertNull(budgetPlan(5, 2)) // 14.45 MP exceeds the unchanged 12 MP participant limit.
+        assertNull(budgetPlan(2, 3)) // 34.68 MB exceeds the unchanged 32 MiB Group scratch limit.
+
+        fun record(document: ProDocument = work.document.value): ProAuthoredClone =
+            requireNotNull(if (healing) document.layers[0].authoredHeal else document.layers[0].authoredClone)
+        fun ownedRepair(document: ProDocument): Boolean {
+            if (document.layers.size != 2 || document.layerTree != tree || document.layers[1] != donor) return false
+            val current = document.layers[0]
+            return current.copy(authoredClone = null, authoredHeal = null) == target &&
+                (if (healing) current.authoredClone == null else current.authoredHeal == null) &&
+                (if (healing) current.authoredHeal else current.authoredClone)?.recipe?.operations?.size == 1
+        }
+        fun awaitCommit(before: Snapshot, owns: (ProDocument) -> Boolean): Snapshot {
+            fun committed(document: ProDocument, retained: ProWorkspaceSession): Boolean =
+                owns(document) && retained.history.undo.size == before.session.history.undo.size + 1 &&
+                    retained.history.undo.lastOrNull()?.document == before.document &&
+                    retained.history.undo.dropLast(1) == before.session.history.undo &&
+                    retained.history.redo.isEmpty() &&
+                    retained.contentRevision == before.session.contentRevision + 1L &&
+                    retained.sourceRevision == before.session.sourceRevision &&
+                    retained.selectedLayer == before.session.selectedLayer &&
+                    retained.saveTarget == before.session.saveTarget
+            rule.waitUntil(15_000) { committed(work.document.value, work.session.value) }
+            return snapshot(work).also {
+                assertTrue("One owned repair or rotation commit", committed(it.document, it.session))
+                assertEquals(target.layerId, it.document.layers[0].layerId)
+            }
+        }
+        fun selectLayer(index: Int) {
+            waitForEditableCanvas()
+            rule.openProTool("Layers")
+            tag("pro-layer-$index")
+            rule.onNodeWithTag("pro-layer-$index").assertIsSelected()
+            rule.waitUntil(15_000) { work.session.value.selectedLayer == index }
+        }
+        fun arm() {
+            tapCanvas(15.5f, 8.5f)
+            waitText(if (healing) "Drag on the photo to heal with this texture donor."
+                else "Drag on the photo to clone. Each stroke uses this donor.")
+        }
+        fun stroke() = canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            swipe(center + Offset((48.5f / EDGE - .5f) * edge, (36.5f / EDGE - .5f) * edge),
+                center + Offset((48.5f / EDGE - .5f) * edge, (48.5f / EDGE - .5f) * edge),
+                durationMillis = 350)
+        }
+        fun assertGray(expected: Int, actual: Int, label: String = "Gray pixel") {
+            assertEquals(label, 255, Color.alpha(actual))
+            for (channel in listOf(Color.red(actual), Color.green(actual), Color.blue(actual))) {
+                assertEquals(label, expected.toDouble(), channel.toDouble(), 1.0)
+            }
+        }
+        fun support(x: Int, y: Int) = x in 45..51 && y in 33..51
+        fun assertField(pixels: IntArray, rotated: Boolean, repaired: Boolean) {
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                assertEquals("Opaque artboard at $x,$y", 255, Color.alpha(pixels[y * EDGE + x]))
+                // Native image-edge filtering is separate from the interior analytic witness.
+                if (x in 30..33 && y < 34 || y in 30..33 && x < 34 || repaired && support(x, y)) continue
+                val expected = if (x < 30 && y < 30) {
+                    val stripe = if (rotated) x in 14..16 else y in 15..17
+                    if (stripe) 200 else 100
+                } else 80
+                assertGray(expected, pixels[y * EDGE + x], "Root appearance at $x,$y rotated=$rotated")
+            }
+        }
+        fun assertDonor(operation: ProCloneOperation) {
+            val region = operation.donor.ref.region
+            assertTrue(region.left >= 2 && region.left + region.width < 30)
+            assertTrue(region.top >= 2 && region.top + region.height < 30)
+            // Source rows15..17 rotate to artboard columns14..16. Heal uses target80 plus
+            // the donor's five-column residual; these answers do not call the renderer.
+            val healed = intArrayOf(80, 60, 40, 120, 120, 120, 40, 60, 80)
+            val pixels = operation.donor.copyPixels()
+            assertEquals(region.width * region.height, pixels.size)
+            for (row in 0 until region.height) for (column in 0 until region.width) {
+                val x = region.left + column
+                val expected = if (healing) healed.getOrNull(x - 11) ?: 80
+                    else if (x in 14..16) 200 else 100
+                assertGray(expected, pixels[row * region.width + column], "Stored rotated donor at $x,$row")
+            }
+        }
+        fun undoRedo(before: Snapshot, after: Snapshot, beforePixels: IntArray, afterPixels: IntArray) {
+            history("Undo")
+            rule.waitUntil(15_000) {
+                val retained = work.session.value
+                work.document.value == before.document &&
+                    retained.history.undo == before.session.history.undo &&
+                    retained.history.redo.size == 1 && retained.history.redo.single().document == after.document &&
+                    retained.contentRevision == after.session.contentRevision + 1L &&
+                    retained.sourceRevision == before.session.sourceRevision &&
+                    retained.selectedLayer == before.session.selectedLayer &&
+                    retained.saveTarget == before.session.saveTarget
+            }
+            assertArrayEquals(beforePixels, exportPng(work))
+            history("Redo")
+            rule.waitUntil(15_000) {
+                val retained = work.session.value
+                work.document.value == after.document && retained.history == after.session.history &&
+                    retained.contentRevision == after.session.contentRevision + 2L &&
+                    retained.sourceRevision == after.session.sourceRevision &&
+                    retained.selectedLayer == after.session.selectedLayer &&
+                    retained.saveTarget == after.session.saveTarget
+            }
+            assertArrayEquals(afterPixels, exportPng(work))
+        }
+
+        assertTrue(work.name.length <= 28)
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        reopenSaved(work)
+        waitForEditableCanvas()
+        val initialPixels = exportPng(work)
+        assertField(initialPixels, rotated = true, repaired = false)
+        // A wrong unrotated source gives100 and target-only sampling gives80, never200.
+        assertGray(200, initialPixels[8 * EDGE + 15], "Rotated witness")
+        assertGray(100, initialPixels[16 * EDGE + 8], "Complementary rotated witness")
+        selectLayer(0)
+        rule.openProTool("Repair")
+        tag(if (healing) "pro-sampled-heal" else "pro-continuous-clone")
+        rule.onNodeWithTag("pro-clone-sample-current_and_below").assertIsEnabled()
+        rule.onNodeWithTag("pro-clone-sample-visible").assertIsEnabled()
+        tag("pro-clone-sample-visible")
+        rule.onNodeWithTag("pro-clone-sample-visible").assertIsSelected()
+        if (!healing) {
+            tag("pro-clone-donor-fixed")
+            rule.onNodeWithTag("pro-clone-donor-fixed").assertIsSelected()
+        }
+        for (label in listOf("Brush radius · 4.0%", "Hardness · 100%", "Strength · 100%")) {
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed()
+        }
+        arm()
+        val beforeRefusal = snapshot(work)
+        try {
+            requireNotNull(resolver.openOutputStream(donorUri, "wt")).use {
+                it.write(originals.getValue(donorUri) + byteArrayOf(7))
+            }
+            stroke()
+            waitText("Could not verify the sampled photo stack. This stroke was canceled.")
+            val refused = snapshot(work)
+            assertEquals(beforeRefusal.document, refused.document)
+            assertEquals(beforeRefusal.session.history, refused.session.history)
+            assertEquals(beforeRefusal.session.contentRevision, refused.session.contentRevision)
+            assertEquals(beforeRefusal.session.sourceRevision, refused.session.sourceRevision)
+            assertEquals(beforeRefusal.session.selectedLayer, refused.session.selectedLayer)
+            assertEquals(beforeRefusal.session.saveTarget, refused.session.saveTarget)
+        } finally {
+            requireNotNull(resolver.openOutputStream(donorUri, "wt")).use { it.write(originals.getValue(donorUri)) }
+        }
+        arm()
+        val beforeRepair = snapshot(work)
+        assertEquals(0, beforeRepair.session.selectedLayer)
+        stroke()
+        waitText(if (healing) "1 heal stroke" else "1 clone stroke")
+        val captured = awaitCommit(beforeRepair, ::ownedRepair)
+        val frozenRecord = record(captured.document)
+        val operation = frozenRecord.recipe.operations.single()
+        assertEquals(armed.targetSource, frozenRecord.source)
+        assertEquals(ProAuthoredClone.basisFor(target), frozenRecord.target)
+        assertEquals(sampling, operation.sampling)
+        assertNull(operation.stroke.alignedDestination)
+        assertEquals(.04f, operation.stroke.destination.radius, 0f)
+        assertEquals(1f, operation.stroke.destination.hardness, 0f)
+        assertEquals(255, operation.stroke.strength)
+        assertEquals(beforeRepair.session.contentRevision, operation.donor.ref.contentRevision)
+        assertTrue(armed.ownsGraph(captured.document, captured.document.layers[0]))
+        assertDonor(operation)
+        val frozenPixels = operation.donor.copyPixels()
+        val repairedPixels = exportPng(work)
+        assertField(repairedPixels, rotated = true, repaired = true)
+        assertGray(if (healing) 120 else 200, repairedPixels[40 * EDGE + 48], "Repair center")
+        assertTrue(initialPixels.indices.any { initialPixels[it] != repairedPixels[it] })
+        assertTrue(initialPixels.indices.filter { initialPixels[it] != repairedPixels[it] }
+            .all { support(it % EDGE, it / EDGE) })
+        undoRedo(beforeRepair, captured, initialPixels, repairedPixels)
+
+        selectLayer(1)
+        rule.openProTool("Transform")
+        tapText("Rotate", scroll = true)
+        val slider = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and
+            hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        assertEquals(90f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        val beforeRotation = snapshot(work)
+        assertEquals(1, beforeRotation.session.selectedLayer)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+        val expected = beforeRotation.document.copy(layers = listOf(
+            beforeRotation.document.layers[0], donor.copy(rotationDegrees = 0f)))
+        val rotated = awaitCommit(beforeRotation) { it == expected }
+        assertEquals(0f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        assertEquals(tree, rotated.document.layerTree)
+        assertFalse("A donor placement edit retires the armed graph even with the same tree",
+            armed.ownsGraph(rotated.document, rotated.document.layers[0]))
+        assertEquals(frozenRecord, record(rotated.document))
+        assertArrayEquals(frozenPixels, record(rotated.document).recipe.operations.single().donor.copyPixels())
+        val changedPixels = exportPng(work)
+        assertField(changedPixels, rotated = false, repaired = true)
+        assertGray(100, changedPixels[8 * EDGE + 15], "Unrotated witness after real donor edit")
+        assertGray(200, changedPixels[16 * EDGE + 8], "Complementary unrotated witness")
+        assertGray(if (healing) 120 else 200, changedPixels[40 * EDGE + 48], "Frozen repair after donor edit")
+        assertTrue(repairedPixels.indices.any { repairedPixels[it] != changedPixels[it] })
+        for (index in repairedPixels.indices) {
+            val x = index % EDGE
+            val y = index / EDGE
+            if (x >= 34 || y >= 34) assertEquals("Frozen pixels outside donor at $x,$y",
+                repairedPixels[index], changedPixels[index])
+            if (support(x, y)) assertEquals("Complete frozen repair at $x,$y", repairedPixels[index], changedPixels[index])
+        }
+        undoRedo(beforeRotation, rotated, repairedPixels, changedPixels)
+        assertEquals(frozenRecord, record())
+        assertArrayEquals(frozenPixels, record().recipe.operations.single().donor.copyPixels())
+
+        // Save while the old donor remains frozen after the real placement edit.
+        saveNamed(work, expected)
+        reopenSaved(work)
+        waitForEditableCanvas()
+        val reopened = snapshot(work)
+        assertEquals(expected, reopened.document)
+        assertEquals(0, reopened.session.selectedLayer)
+        assertEquals(tree, reopened.document.layerTree)
+        assertEquals(target.layerId, reopened.document.layers[0].layerId)
+        assertEquals(frozenRecord, record(reopened.document))
+        assertArrayEquals(frozenPixels, record(reopened.document).recipe.operations.single().donor.copyPixels())
+        assertArrayEquals(changedPixels, exportPng(work))
         originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
     }
 
