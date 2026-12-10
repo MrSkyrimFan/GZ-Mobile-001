@@ -1,0 +1,350 @@
+{
+  "task": "P09 sampled child repairs through Group point effects",
+  "status": "READY_SCOPED_QUALIFIED_STANDARD_SLOT_WAIT",
+  "run": {
+    "id": 48460211222,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222",
+    "attempt": 1,
+    "event": "push",
+    "conclusion": "success",
+    "head": "b83006a5f11eb0a4b3549b81cfb672ef5dc056a2"
+  },
+  "qualifiedApplication": {
+    "commit": "08d7177b7bab570bc870558fdc27f578579c6095",
+    "tree": "7696cdaf73b54db789b22ffca6e112aaaa3b3517",
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProContinuousCloneGestureTest.kt",
+        "before": "bffbf0df6419ed54b00f154982a205f252c2b61e",
+        "after": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": "da775e62b2d5f3da5562a05880d7b740bc5810bc",
+        "after": "f1c8d1a5c5f8bb587db98d99b68447f71408d2ec",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "before": "4fbde4ccf7174c9bb359b3715d7764007e586f06",
+        "after": "f631e5f7a8545364d4ba0b8e227f8b64c4a7d881",
+        "mode": "100644"
+      }
+    ]
+  },
+  "check": {
+    "branch": "gpt/check-target-fx",
+    "commit": "b83006a5f11eb0a4b3549b81cfb672ef5dc056a2",
+    "tree": "377b60377987cdd33e4299392f97fe8a7dc4904c",
+    "wrapperPath": ".github/workflows/android-sharded-pilot.yml",
+    "wrapperBlob": "e29f2d4c4d6639d9c0e459e23209ad04f92dfabf",
+    "frozenWrapper": "3e6317b0b0d65da143c4a064e4df3f670cd9347a",
+    "changedWrapperLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "frozenRunners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#pointGroupCloneFreezesMaskedRangeOrderUntilResampleAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#pointGroupHealKeepsFrozenPixelsAfterFilterChangeAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+    ],
+    "apis": [
+      29,
+      35
+    ],
+    "heaps": [
+      "256m",
+      "192m"
+    ],
+    "dispatched": true,
+    "run": 48460211222,
+    "fullTreeBindingVerified": true,
+    "dispatchedAt": {
+      "current_time": "2026-12-10 02:54:17 UTC"
+    },
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222",
+    "inputJob": 148858378499,
+    "androidJobs": {
+      "api29": 148861485740,
+      "api35": 148861485753
+    }
+  },
+  "currentBasePreparation": {
+    "base": "bb4d4e4bc982a75ac40f366d1da892989215369c",
+    "baseTree": "de2bb9e20ec16bba83967466902868f83c7de2d7",
+    "commit": "17c0238179f9133f92911d2e50031b2ec2845fc4",
+    "tree": "27553f24384a6e4cd49ead7d0d8576add83c6d48",
+    "parents": [
+      "08d7177b7bab570bc870558fdc27f578579c6095",
+      "bb4d4e4bc982a75ac40f366d1da892989215369c"
+    ],
+    "all1056LeavesVerified": true,
+    "qualifiedProBlobsExact": true,
+    "incomingPaths": [
+      "AGENTS.md",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/DngSensor.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalogAdjustments.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularJpegIptc.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogSyncDialog.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogXmpDialog.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+      "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCatalogTest.kt",
+      "docs/PARALLEL_HANDOFF.md",
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "docs/WORK_LEDGER.md"
+    ],
+    "prior324Preparation": "04186aa0ef957f823976c0cc37e3181f64d41448",
+    "prior324Review": "CLEAR",
+    "docsOnlyChanges": [
+      "AGENTS.md",
+      "docs/PARALLEL_HANDOFF.md"
+    ],
+    "liveInstructions": {
+      "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
+      "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
+      "readFully": true
+    },
+    "independentReview": "CLEAR",
+    "refAdvanced": true,
+    "currentHead": "17c0238179f9133f92911d2e50031b2ec2845fc4"
+  },
+  "build": {
+    "status": "PASS",
+    "job": 148858378499,
+    "seconds": 371,
+    "executedTasks": 72,
+    "totalTasks": 72,
+    "jvmExecuted": true,
+    "appAndInstrumentationAssembled": true,
+    "signingGate": "PASS",
+    "artifact": {
+      "id": 16359714443,
+      "bytes": 210935030,
+      "sha256": "b20c17cf5631f8673e4bbaaeed4aa0ce273b5b29a3676c1f7655231e47eb37fd"
+    }
+  },
+  "reviews": {
+    "sourceAudit": "CLEAR: p09_next_audit",
+    "independentFixtureMath": "CLEAR: p09_fx_fixture_plan",
+    "candidate": "CLEAR: p09_fx_source_review",
+    "binding": "CLEAR: p09_fx_source_review; exact sole parent, complete tree comparison, five binding lines and six frozen mode100644 runners",
+    "currentBase": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated",
+    "finalCurrentBase": "CLEAR: p09_fx_source_review independently verified final17c and complete1,056-leaf trees; #325/#326 only AGENTS and PARALLEL_HANDOFF changed; same three qualified Pro blobs and previously reviewed14 #324 leaves, plus2 docs.",
+    "nextBase": "PR#327 PackBits TIFF incoming review in progress; no scoped rerun or PR dispatch while its Standard slot is occupied."
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#pointGroupCloneFreezesMaskedRangeOrderUntilResampleAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#pointGroupHealKeepsFrozenPixelsAfterFilterChangeAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+  ],
+  "signedAndRawVerification": {
+    "app": "08d7177b7bab570bc870558fdc27f578579c6095",
+    "tree": "7696cdaf73b54db789b22ffca6e112aaaa3b3517",
+    "check": "b83006a5f11eb0a4b3549b81cfb672ef5dc056a2",
+    "inputs": {
+      "id": 16359714443,
+      "sha256": "b20c17cf5631f8673e4bbaaeed4aa0ce273b5b29a3676c1f7655231e47eb37fd",
+      "bytes": 210935030
+    },
+    "apks": {
+      "app": {
+        "bytes": 69427648,
+        "sha256": "cfb52e709b40a05702ed6cf633f5c93d2550162b7030c200932421dc10c6ff59"
+      },
+      "test": {
+        "bytes": 189164175,
+        "sha256": "765a6b653641d29c3b652849c0a6cbd892e3984105c077dc20b7cffc4fa41a24"
+      }
+    },
+    "signer": "f24c18c79791f0c3fa6f64f843a98d47319fa42fd1708c5bce80de909bf65894",
+    "apis": [
+      {
+        "api": 29,
+        "artifact": 16359769837,
+        "zipBytes": 455399,
+        "zipSha256": "f2d7af37ed2e798fb76544b4deb13f81f77699d4d29fd12a68eb1a01ca93de3c",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "8",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "163.807"
+        ],
+        "starts": 8,
+        "completed": 8,
+        "passed": [
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#pointGroupCloneFreezesMaskedRangeOrderUntilResampleAndReopens",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealBelow",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+          "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#pointGroupHealKeepsFrozenPixelsAfterFilterChangeAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      },
+      {
+        "api": 35,
+        "artifact": 16361108097,
+        "zipBytes": 1785609,
+        "zipSha256": "58a2f14232c05b6715689a76ccd915e48d48556ed49f7f127308e4995f332fba",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "8",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "269.366"
+        ],
+        "starts": 8,
+        "completed": 8,
+        "passed": [
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#pointGroupCloneFreezesMaskedRangeOrderUntilResampleAndReopens",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealBelow",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+          "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#pointGroupHealKeepsFrozenPixelsAfterFilterChangeAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      }
+    ]
+  },
+  "artifactMetadata": [
+    {
+      "id": 16361108097,
+      "name": "pilot-precheck-api-35",
+      "sizeInBytes": 1785609,
+      "sha256": "58a2f14232c05b6715689a76ccd915e48d48556ed49f7f127308e4995f332fba",
+      "expired": false,
+      "expiresAt": "2027-03-10T02:54:19Z",
+      "workflowRun": {
+        "id": 48460211222,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-target-fx",
+        "head_sha": "b83006a5f11eb0a4b3549b81cfb672ef5dc056a2"
+      }
+    },
+    {
+      "id": 16359769837,
+      "name": "pilot-precheck-api-29",
+      "sizeInBytes": 455399,
+      "sha256": "f2d7af37ed2e798fb76544b4deb13f81f77699d4d29fd12a68eb1a01ca93de3c",
+      "expired": false,
+      "expiresAt": "2027-03-10T02:54:19Z",
+      "workflowRun": {
+        "id": 48460211222,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-target-fx",
+        "head_sha": "b83006a5f11eb0a4b3549b81cfb672ef5dc056a2"
+      }
+    },
+    {
+      "id": 16359714443,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "sizeInBytes": 210935030,
+      "sha256": "b20c17cf5631f8673e4bbaaeed4aa0ce273b5b29a3676c1f7655231e47eb37fd",
+      "expired": false,
+      "expiresAt": "2027-03-10T02:54:19Z",
+      "workflowRun": {
+        "id": 48460211222,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-target-fx",
+        "head_sha": "b83006a5f11eb0a4b3549b81cfb672ef5dc056a2"
+      }
+    }
+  ],
+  "jobs": {
+    "inputs": 148858378499,
+    "api29": 148861485740,
+    "api35": 148861485753
+  },
+  "failedOrUnverified": {
+    "failedAttempts": [],
+    "failedMethods": [],
+    "standardPrGate": "REQUIRED_WAITING_OCCUPIED_SLOT",
+    "mainMerge": "SOL_OWNED_PENDING",
+    "widerP09": "OPEN",
+    "physicalCapacity": "OPEN",
+    "fullIntegratedQualification": "OPEN",
+    "ownerAcceptance": "OPEN"
+  },
+  "handsetApk": "HELD",
+  "standard": {
+    "status": "REQUIRED_WAITING_OCCUPIED_SLOT",
+    "run": null,
+    "pr": null,
+    "occupiedPr": 327,
+    "queueComment": 7573724723
+  }
+}

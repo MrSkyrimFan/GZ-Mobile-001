@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled child repairs through Group point effects",
-  "status": "API29_JOB_PASS_API35_RUNNING_CURRENT_BASE_CLEAR",
+  "status": "READY_SCOPED_QUALIFIED_STANDARD_SLOT_WAIT",
   "assignment": {
     "comment": 7573009781,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781",
@@ -43,7 +43,7 @@
     "readbackExact": true,
     "sourceReviewed": true,
     "compiled": true,
-    "tested": false
+    "tested": true
   },
   "check": {
     "branch": "gpt/check-target-fx",
@@ -160,7 +160,9 @@
     "independentFixtureMath": "CLEAR: p09_fx_fixture_plan",
     "candidate": "CLEAR: p09_fx_source_review",
     "binding": "CLEAR: p09_fx_source_review; exact sole parent, complete tree comparison, five binding lines and six frozen mode100644 runners",
-    "currentBase": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated"
+    "currentBase": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated",
+    "finalCurrentBase": "CLEAR: p09_fx_source_review independently verified final17c and complete1,056-leaf trees; #325/#326 only AGENTS and PARALLEL_HANDOFF changed; same three qualified Pro blobs and previously reviewed14 #324 leaves, plus2 docs.",
+    "nextBase": "PR#327 PackBits TIFF incoming review in progress; no scoped rerun or PR dispatch while its Standard slot is occupied."
   },
   "priorCompleted": {
     "g01": {
@@ -221,7 +223,7 @@
     "sol": "Regular R09/R10/R11; shared paths; canonical docs/CI; serial integration and merges",
     "handsetApk": "HELD"
   },
-  "next": "Resolve independent complete candidate/binding review before creating the prepared check ref. Then run one signed targeted batch, retain every outcome, verify raw and signed artifacts, prepare against newer authorized main if needed, and hand exact revision/results to Sol in #251. Do not rerun completed G01/#323 unchanged evidence or release APK.",
+  "next": "Post READY with current-base17c and exact signed/scoped receipts. Preserve occupied PR#327 Standard. Inspect eventual new main and carry forward newer authorized work, reviewing relevant inputs. Open separate Pro PR only in the next available slot after READY; obtain required Standard and hand exact head/receipts to Sol. Sol alone merges. Reuse completed G01/#323 and this scoped run where relevant inputs match; handset APK held.",
   "build": {
     "status": "PASS",
     "job": 148858378499,
@@ -238,17 +240,18 @@
     }
   },
   "currentBasePreparation": {
-    "base": "f0c6343e8f63ebce9c9cd7f6ba684a0ae066f9e2",
-    "baseTree": "7471b4f48aa444d340b0e994150ae0863cb37691",
-    "commit": "04186aa0ef957f823976c0cc37e3181f64d41448",
-    "tree": "caef34322f2736996748bcbcd5382cd5a66eca84",
+    "base": "bb4d4e4bc982a75ac40f366d1da892989215369c",
+    "baseTree": "de2bb9e20ec16bba83967466902868f83c7de2d7",
+    "commit": "17c0238179f9133f92911d2e50031b2ec2845fc4",
+    "tree": "27553f24384a6e4cd49ead7d0d8576add83c6d48",
     "parents": [
       "08d7177b7bab570bc870558fdc27f578579c6095",
-      "f0c6343e8f63ebce9c9cd7f6ba684a0ae066f9e2"
+      "bb4d4e4bc982a75ac40f366d1da892989215369c"
     ],
     "all1056LeavesVerified": true,
     "qualifiedProBlobsExact": true,
     "incomingPaths": [
+      "AGENTS.md",
       "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
       "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
       "app/src/main/java/com/greenezone/gzphotoeditor/editor/DngSensor.kt",
@@ -261,33 +264,59 @@
       "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
       "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
       "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCatalogTest.kt",
+      "docs/PARALLEL_HANDOFF.md",
       "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
       "docs/WORK_LEDGER.md"
     ],
-    "independentReview": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated",
-    "refAdvanced": false
+    "prior324Preparation": "04186aa0ef957f823976c0cc37e3181f64d41448",
+    "prior324Review": "CLEAR",
+    "docsOnlyChanges": [
+      "AGENTS.md",
+      "docs/PARALLEL_HANDOFF.md"
+    ],
+    "liveInstructions": {
+      "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
+      "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
+      "readFully": true
+    },
+    "independentReview": "CLEAR",
+    "refAdvanced": true,
+    "currentHead": "17c0238179f9133f92911d2e50031b2ec2845fc4"
   },
   "results": {
     "api29": {
-      "job": 148861485740,
-      "status": "SUCCESS",
       "passed": 8,
       "total": 8,
       "seconds": 163.807,
-      "rawLog": "OK (8 tests); INSTRUMENTATION_CODE -1",
-      "artifact": 16359769837,
-      "archiveSizeHashCrcVerified": true,
-      "fullRawAndSignedPairVerification": "PENDING_BOTH_TIERS"
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
     },
     "api35": {
-      "job": 148861485753,
-      "status": "IN_PROGRESS"
+      "passed": 8,
+      "total": 8,
+      "seconds": 269.366,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
     }
   },
   "receipts": {
     "inputArtifact": 16359714443,
-    "inputArchiveSizeHashCrcVerified": true,
+    "verified": true,
+    "verificationExitCode": 0,
+    "verificationFile": "verified-receipts.json",
     "folder": "/workspace/scratch/08cfd28b3f2f/p09-fx-run48460211222",
-    "fullRawAndSignedPairVerification": "PENDING_BOTH_TIERS"
+    "verification": "All three ZIP sizes/SHA-256/CRC/unique entries; actual APK bytes/hashes and matching single v2 reports; source/tree/selectors/API/heap/install pair; exact raw/JUnit 8 starts/completions per API; all zero exit proofs including API35 durable guest terminal."
+  },
+  "standard": {
+    "status": "REQUIRED_WAITING_OCCUPIED_SLOT",
+    "run": null,
+    "pr": null,
+    "occupiedPr": 327,
+    "queueComment": 7573724723
+  },
+  "merge": {
+    "status": "SOL_OWNED_PENDING"
   }
 }
