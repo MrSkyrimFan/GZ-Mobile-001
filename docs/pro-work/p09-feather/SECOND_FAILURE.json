@@ -1,0 +1,246 @@
+{
+  "run": 48658806193,
+  "application": {
+    "branch": "gpt/pro-feather-donor",
+    "commit": "681db3e15a82bf7013143a75ef40999e0f1f2963",
+    "tree": "72917981c98f6d47ed9ffde30e4239b5c563431b",
+    "parent": "383ff7a2c4d75bafae0c3516b0a975a8f146e2c3",
+    "base": "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+    "baseTree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
+    "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+    "testBlob": "f96a566d7c325f9ebc28d5a9667f6d0ce17dcff1",
+    "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
+    "compiled": true,
+    "tested": false
+  },
+  "check": {
+    "branch": "gpt/check-feather-rounding",
+    "commit": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7",
+    "tree": "ea06b599dcfed916c8c34534c5ba249a4c911aeb",
+    "wrapperBlob": "999b96d49a760eaf1f7d944da0fccb0f97ecdb59",
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "changedLines": [
+      1,
+      5,
+      12,
+      13
+    ],
+    "dispatched": true,
+    "dispatchedAt": {
+      "current_time": "2026-12-10 22:06:39 UTC"
+    },
+    "run": 48658806193,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48658806193",
+    "attempt": 1,
+    "event": "push",
+    "inputJob": 149553809291,
+    "preflight": {
+      "sourcePin": "PASS",
+      "selectorModes": "PASS"
+    },
+    "jobs": {
+      "inputs": 149553809291,
+      "api29": 149558329527,
+      "api35": 149558329596
+    }
+  },
+  "status": "FAILED_6_OF_8_PER_API_RETAINED",
+  "build": {
+    "status": "PASS",
+    "tasks": 72,
+    "duration": "5m48s",
+    "rawCheckout": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7",
+    "sourcePin": "PASS",
+    "selectorPreflight": "PASS",
+    "jvm": "PASS",
+    "appAssembly": "PASS",
+    "testAssembly": "PASS",
+    "signing": "PASS"
+  },
+  "inputs": {
+    "run": 48658806193,
+    "application": "681db3e15a82bf7013143a75ef40999e0f1f2963",
+    "applicationTree": "72917981c98f6d47ed9ffde30e4239b5c563431b",
+    "check": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "archive": {
+      "id": 16462572296,
+      "bytes": 211027707,
+      "sha256": "3a47c93a6059050cd128c4e91dfc0f6321e327d8373df7b7ac72d485659fecb3",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "4b14d13dedf4f39e1cd9463782ee56ae78e3a6a0336de3db48542ef1fa9df188",
+        "bytes": 69509568
+      },
+      "test.apk": {
+        "sha256": "d2477ae0ca63982a712d5cfd17ba4652a4fa4dcade84ffab98b4ab8acc19041e",
+        "bytes": 189358307
+      }
+    },
+    "singleMatchingV2Signer": "22bd6dc6dfd9e38d55227887d8a78c5c497335d14ad47962ce15c571266610a7",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+  },
+  "archives": [
+    {
+      "id": 16463670052,
+      "name": "pilot-precheck-api-35",
+      "size_in_bytes": 1758842,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16463670052",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16463670052/zip",
+      "expired": false,
+      "created_at": "2026-12-10T22:20:57Z",
+      "expires_at": "2027-03-10T22:06:41Z",
+      "updated_at": "2026-12-10T22:20:57Z",
+      "digest": "sha256:e04dcd40af62913a6851bfe0146ddab96d77859bca01fe710eec05a6fb352378",
+      "workflow_run": {
+        "id": 48658806193,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-rounding",
+        "head_sha": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7"
+      }
+    },
+    {
+      "id": 16463575305,
+      "name": "pilot-precheck-api-29",
+      "size_in_bytes": 467788,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16463575305",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16463575305/zip",
+      "expired": false,
+      "created_at": "2026-12-10T22:19:33Z",
+      "expires_at": "2027-03-10T22:06:41Z",
+      "updated_at": "2026-12-10T22:19:33Z",
+      "digest": "sha256:f99c165f2608741c16c0858fe1e34a41a57ebde2b135228558d713eb23d2e1e0",
+      "workflow_run": {
+        "id": 48658806193,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-rounding",
+        "head_sha": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7"
+      }
+    },
+    {
+      "id": 16462572296,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 211027707,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16462572296",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16462572296/zip",
+      "expired": false,
+      "created_at": "2026-12-10T22:13:36Z",
+      "expires_at": "2027-03-10T22:06:41Z",
+      "updated_at": "2026-12-10T22:13:36Z",
+      "digest": "sha256:3a47c93a6059050cd128c4e91dfc0f6321e327d8373df7b7ac72d485659fecb3",
+      "workflow_run": {
+        "id": 48658806193,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-rounding",
+        "head_sha": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7"
+      }
+    }
+  ],
+  "apis": {
+    "29": {
+      "executed": 8,
+      "passed": 6,
+      "failed": 2,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 214.123,
+      "heap": "256m"
+    },
+    "35": {
+      "executed": 8,
+      "passed": 6,
+      "failed": 2,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 285.708,
+      "heap": "192m",
+      "durableTerminal": "0\\n"
+    }
+  },
+  "failedMethods": [
+    "featherCloneBelow",
+    "featherCloneVisible"
+  ],
+  "passedMethods": [
+    "featherHealBelow",
+    "featherHealVisible",
+    "leafMaskCloneBelow",
+    "leafMaskCloneVisible",
+    "leafMaskHealBelow",
+    "leafMaskHealVisible"
+  ],
+  "exactFailure": "ComposeTimeoutException after15000ms waiting Previewing the replacement donor at test1617 after same-coordinate31.5,16.5 tap at1616",
+  "reached": "Clone passed soft capture, Feather0 change, exact frozen arrays/UndoRedo and named reopen before explicit replacement; complete Heal workflows passed.",
+  "custody": "Source/tree/selectors, actualAPKhash/signer linkage, freshinstall/API/heap/completion/capture/terminal and archive size/digest/CRC PASS",
+  "sourceDiagnosis": {
+    "file": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+    "blob": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+    "guard": "sameDonor or unchangedoffset returns null",
+    "ui": "pickReplacementDonor maps null to Choose a different donor with room for the whole repair.",
+    "evidenceLimit": "Raw timeout does not expose UI issue; deterministic source guard identified. Next changed-input fixture will explicitly assert same-point refusal before choosing distinct row."
+  },
+  "next": "Independently review fixture correction using distinct donor31.5,15.5; no product same-point contract change, no unchanged retry."
+}
