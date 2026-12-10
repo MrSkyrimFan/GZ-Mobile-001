@@ -1,0 +1,48 @@
+# P09 target Group point effects — candidate review
+
+## Assigned workflow and baseline
+
+Astra's post-#323 assignment is [comment 7573009781](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781). Pro claimed the three paths in [ACTIVE 7573171464](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573171464). Verified baseline is `e854dc74869b26a81dfcbcbaadbf63ffe3a9be83`, tree `7cce704c716d5adbc7ecdd4d322d74aec6e390b4`.
+
+Current source rejects every effect stack on a target ancestor through `node.id in ancestors` in `ProCloneStackSample.sampledGroupTree`. The existing actual UI uses this admission for available sampling choices, arming and saved-donor review. The new workflow lets a native-grid child of an otherwise eligible isolated Group use Current and below or Visible for Clone or Heal while the parent retains supported pointwise effects.
+
+## Candidate and preserved boundaries
+
+Application `08d7177b7bab570bc870558fdc27f578579c6095`, tree `7696cdaf73b54db789b22ffca6e112aaaa3b3517`, has exactly three changed Pro paths. All 1,056 baseline leaves are preserved except their exact recorded blobs, modes 100644. All three candidate files read back exactly. The production change removes only the ancestor membership clause and updates its explanatory comment. No renderer, schema, source asset, shared implementation or canonical document/CI is changed.
+
+Existing renderer order is children → ordered Group effects/masks/ranges → composition mask → Group opacity. Donor pixels therefore include Group effects, while repair replay in a child is still subject to its live Group effect. Disabling that effect may change displayed repair color without changing the saved donor. Original unpruned tree ownership, verified sources, native geometry, opaque sample-area, unsupported graph/target treatment and all existing memory limits remain.
+
+Four new mounted cases cover Clone/Heal × Below/Visible. The prior four target-mask methods/helper, existing point-effect Clone control and common harness remain byte-identical. Only the two documented superseded ancestor-effect negatives are replaced with positive owned sampling; spatial/unsupported instances remain refused even disabled or at zero strength. The nested control preserves inner authored order and outer effect stack and retires a capture after reordering. Existing shared mask budget, source refusal, nested geometry and scratch/participant controls remain.
+
+## Independent fixture oracle
+
+A 64×64 white artboard contains one .4-opacity Group. Lower is gray200 on rows15–17 and gray100 elsewhere. Target is transparent above row32 and gray80 below. Upper is a 64×32 photo at y=.25, gray115 on rows15–17 and gray140 elsewhere. Group Invert is initially enabled; an actual Effects control disables it. No composition mask hides the second repair.
+
+| Observable | Below | Visible |
+| --- | ---: | ---: |
+| Initial composed donor stripe / field | 175 / 215 | 209 / 199 |
+| Initial stored Heal center / side | 64 / 96 | 84 / 76 |
+| Initial rendered Clone center | 185 | 171 |
+| Initial rendered Heal center | 229 | 221 |
+| Frozen Clone center after effect disabled | 223 | 237 |
+| Frozen Heal center after effect disabled | 179 | 187 |
+| Fresh donor stripe / field | 233 / 193 | 199 / 209 |
+| Fresh stored Heal center / side | 96 / 64 | 76 / 84 |
+| Explicitly resampled Clone center | 246 | 233 |
+| Newly rearmed Heal center | 191 | 183 |
+
+Group output is 153 + .4 × the live child gray, with ±1 channel tolerance and alpha255. Heal uses the original gray80 target and a five-row donor mean. The whole donor is checked with independent fixed stripe-row answers; no production rendering helper supplies the expected colors. Full-document top pixels always include Upper: initial stripe209/field199, disabled stripe199/field209; bottom223/185. Fixed y30–33 edge band and first x23–41/y45–51, second x41–57/y53–59 brush support are declared independently.
+
+The fixture uses the passing actual Group route: Layers → Group → Effects → chosen instance → `pro-group-effect-toggle`. It checks exact one-step history, frozen full arrays, stale graph refusal, actual effect Undo/Redo, replacement-preview nonmutation, explicit recapture, protected outside pixels, named Save/remount/Open readiness, stable target/siblings/Group and original bytes.
+
+## Reviews and next gate
+
+The read-only source audit, independent math/UI plan, complete candidate review and scoped binding review are CLEAR. The independent reviewer traced the actual UI admission/arming/review paths and unchanged rendering/persistence/ownership/budgets, checked the full three-file comparison, all four fixtures and both replaced negative assertions. No source or fixture correction was required. Compilation, signing and Android results remain pending; prior G01/P09 passes are not the new candidate's runtime verdict.
+
+Prepared scoped check `b83006a5f11eb0a4b3549b81cfb672ef5dc056a2`, tree `377b60377987cdd33e4299392f97fe8a7dc4904c`, was dispatched once as [run 48460211222](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222). It has the application as sole parent and exactly seven CI-path changes. Wrapper `e29f2d4c4d6639d9c0e459e23209ad04f92dfabf` differs from frozen `3e6317b0b0d65da143c4a064e4df3f670cd9347a` only at binding lines1,5,12,13,100. Six frozen mode100644 runners and eight exact selected methods are pinned in STATE.json.
+
+The P09 #323 READY table was corrected in documentation-only commit `6e8ceb64c158451929ceef29b79be02b969d2d3e`, preserving its immutable checkpoint; no CI or separate PR was needed. G01 #320 and #323 qualified receipts remain credited. Sol owns integration/merge. Handset APK held; wider P09 and physical/full integrated/owner gates remain open.
+
+## Scoped run in progress
+
+Check branch was created at `2026-12-10 02:54:17 UTC` after independent source and binding clearance. Run `48460211222` is executing the existing JVM/build/signing inputs job before the two eight-method Android tiers. No new candidate outcome is claimed yet. Collect the existing run; preserve every actual failure before any grouped correction. The handset APK remains held.
