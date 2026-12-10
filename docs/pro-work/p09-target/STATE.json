@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled Clone/Heal for target inside eligible masked Group",
-  "status": "SOURCE_REVIEW_CLEAR_SCOPED_RUNNING",
+  "status": "ANDROID_RUNNING",
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571944616",
   "active": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572102540",
   "base": {
@@ -101,7 +101,11 @@
     "attempt": 1,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48453349451",
     "inputJob": 148834882727,
-    "dispatched": "2026-12-10 02:02:57 UTC"
+    "dispatched": "2026-12-10 02:02:57 UTC",
+    "androidJobs": {
+      "api29": 148837350371,
+      "api35": 148837350348
+    }
   },
   "implementation": {
     "baseline": "b3965b82e76a78527454c65d478a7b120319010e",
@@ -187,8 +191,8 @@
     "fixtureTransferVerified": true,
     "reviewer": "/root/p09_source_review",
     "independentVerdict": "CLEAR",
-    "compilation": "IN_PROGRESS",
-    "android": "PENDING_INPUT_BUILD",
+    "compilation": "PASS",
+    "android": "RUNNING",
     "sourceReview": {
       "verdict": "CLEAR",
       "reviewer": "/root/p09_source_review",
@@ -217,7 +221,9 @@
       ],
       "frozenRunnersExact": true,
       "corrections": []
-    }
+    },
+    "jvm": "PASS_EXECUTED",
+    "signing": "JOB_PASS_INDEPENDENT_ARTIFACT_VERIFICATION_PENDING"
   },
   "priorCompleted": {
     "task": "G01 first-frame admission",
@@ -234,5 +240,38 @@
     "integrationAndMerge": "Sol",
     "handsetApk": "HELD"
   },
-  "next": "Collect this existing run's complete outcomes and signed/raw receipts. Preserve any failures before one grouped diagnosed correction; do not restart unchanged checks. Prepare current base and post READY only after qualification. Sol owns integration/merge; handset APK held."
+  "next": "Collect this existing run's complete outcomes and signed/raw receipts. Preserve any failures before one grouped diagnosed correction; do not restart unchanged checks. Prepare current base and post READY only after qualification. Sol owns integration/merge; handset APK held.",
+  "build": {
+    "run": 48453349451,
+    "job": 148834882727,
+    "conclusion": "success",
+    "build": "BUILD SUCCESSFUL in 4m 5s",
+    "tasks": {
+      "total": 72,
+      "executed": 72
+    },
+    "jvmTaskExecuted": true,
+    "appAndInstrumentationCompiled": true,
+    "signingJobPassed": true,
+    "signedArtifactIndependentVerification": "PENDING",
+    "inputsArtifact": {
+      "id": 16356509731,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 210919652,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16356509731",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16356509731/zip",
+      "expired": false,
+      "created_at": "2026-12-10T02:08:18Z",
+      "expires_at": "2027-03-10T02:02:59Z",
+      "updated_at": "2026-12-10T02:08:18Z",
+      "digest": "sha256:c75a5c7f378d871ebb3ff02c0fae8f84b488159ac3877a1bd0adb3816a136e1c",
+      "workflow_run": {
+        "id": 48453349451,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-target-mask",
+        "head_sha": "7cda7a825781e110937e489d5fad5209c4e791a4"
+      }
+    }
+  }
 }
