@@ -98,6 +98,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -656,6 +657,8 @@ private fun GifMakerRouteContent(
 
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
+    val videoReaders = LocalGifVideoReaders.current
+    val videoReaderOwner = LocalGifPreviewPreparation.current.videoReaderOwner
     val custody = remember { GifDocumentCustody(document, session) }
     val photoViewOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
     var tool by remember { mutableStateOf(session.photoTool) }
@@ -720,6 +723,7 @@ private fun GifMakerRouteContent(
     var helpOpen by remember { mutableStateOf(false) }
     var projectsOpen by remember { mutableStateOf(false) }
     var openingProject by remember { mutableStateOf(false) }
+    var sourceOpen by remember { mutableStateOf<Job?>(null) }
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     fun editingAvailable() = !openingProject && saveCapture == null && !departure.pending &&
@@ -1146,6 +1150,11 @@ private fun GifMakerRouteContent(
         if (linkedTransfer != null || packageTransfer != null) return
         if (timingStart != null) { applySnapshot(requireNotNull(timingStart)); return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
+        sourceOpen?.let {
+            it.cancel()
+            notice = "Source check canceled."
+            return
+        }
         photoSourceJob?.let {
             it.cancel()
             notice = "Photo check canceled."
@@ -1182,13 +1191,15 @@ private fun GifMakerRouteContent(
     fun openSource(uri: Uri) {
         openingProject = true
         notice = ""
-        scope.launch {
+        sourceOpen = scope.launch {
             try {
                 try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 catch (_: SecurityException) { /* Some providers grant only session access. */ }
                 val fresh = withContext(Dispatchers.IO) {
                     val loading = currentCoroutineContext()
-                    VideoGifSource.document(context, uri) { loading.ensureActive() }
+                    videoReaderOwner.withLock {
+                        openGifVideoInput(context, uri, videoReaders) { loading.ensureActive() }
+                    }
                 }
                 departure.complete({ discardWorking() }) {
                     commit(fresh, null, custody.fresh(fresh))
@@ -1197,7 +1208,7 @@ private fun GifMakerRouteContent(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failed: Exception) { notice = "Could not open this source. " + failed.message.orEmpty() }
             catch (_: OutOfMemoryError) { notice = "There is not enough memory to open this source." }
-            finally { openingProject = false; departure.cancel() }
+            finally { sourceOpen = null; openingProject = false; departure.cancel() }
         }
     }
     fun choosePhotoSequence() {
@@ -1720,6 +1731,17 @@ private fun GifMakerRouteContent(
                             })
                         }
                     }
+                }
+            }
+        }
+        sourceOpen?.let { checking ->
+            Column(Modifier.align(Alignment.Center)
+                .background(EditorSurface).padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = EditorMint)
+                Text("Checking source…", color = EditorWhite)
+                TextButton(onClick = { checking.cancel(); notice = "Source check canceled." }) {
+                    Text("Cancel source check", color = EditorMint)
                 }
             }
         }

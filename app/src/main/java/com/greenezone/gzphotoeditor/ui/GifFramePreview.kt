@@ -26,7 +26,6 @@ import com.greenezone.gzphotoeditor.editor.GifDiagnosticStage
 import com.greenezone.gzphotoeditor.editor.GifPreviewRoute
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
-import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.afterBitmapCodecFailure
 import com.greenezone.gzphotoeditor.editor.collectPausedGifFrameRequests
 import com.greenezone.gzphotoeditor.editor.previewRoute
@@ -65,6 +64,7 @@ internal fun GifFramePreview(
 ) {
     val clip = document.video ?: return
     val context = LocalContext.current
+    val videoReaders = LocalGifVideoReaders.current
     var shown by remember(operationId, clip.uri) { mutableStateOf<PreviewFrame?>(null) }
     val requestedFrame by rememberUpdatedState(startFrame)
     val captionPlan = remember(document) { document.captionSchedule() }
@@ -189,13 +189,11 @@ internal fun GifFramePreview(
                             throw CancellationException("Superseded GIF preview generation")
                     }
                     fun openReader(): GifFrameReader {
-                        val opened = if (bitmapRoute == GifPreviewRoute.BITMAP_CODEC) {
-                            EditedVideoPreviewReader.open(context, clip, prefetchReverseFrames = playing,
-                                reversePreviewWindow = reversePreviewWindow, checkActive = ::checkCurrent)
-                        } else {
-                            VideoGifSource.open(context, clip, batchFrames = playing && !clip.pingPong,
-                                allowScaledBatches = playing && preferredRoute == GifPreviewRoute.BITMAP_CODEC)
-                        }
+                        bitmapRoute = bitmapRoute.afterBitmapCodecFailure(editedCodecFailed.get())
+                        val opened = videoReaders.open(context, GifVideoReaderRequest(
+                            clip, bitmapRoute, playing = playing,
+                            allowScaledBatches = playing && preferredRoute == GifPreviewRoute.BITMAP_CODEC,
+                            reversePreviewWindow = reversePreviewWindow), ::checkCurrent)
                         reader = opened
                         GifPreviewDiagnostics.record(operationId, generation,
                             GifDiagnosticStage.G7_LIFECYCLE, GifDiagnosticKind.READER_OPENED, bitmapRoute)
@@ -216,17 +214,30 @@ internal fun GifFramePreview(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            if (bitmapRoute != GifPreviewRoute.BITMAP_CODEC) throw error
                             checkCurrent()
+                            val fallback = when {
+                                bitmapRoute == GifPreviewRoute.BITMAP_CODEC -> GifPreviewRoute.BITMAP_RETRIEVER
+                                bitmapRoute == GifPreviewRoute.BITMAP_RETRIEVER && !editedCodecFailed.get() &&
+                                    document.canTryFirstVideoCodec(playing, time) -> GifPreviewRoute.BITMAP_CODEC
+                                else -> throw error
+                            }
                             GifPreviewDiagnostics.record(operationId, generation,
                                 GifDiagnosticStage.G2_PLAY, GifDiagnosticKind.FALLBACK_STARTED, bitmapRoute,
                                 failure = error)
-                            editedCodecFailed.set(true)
+                            if (bitmapRoute == GifPreviewRoute.BITMAP_CODEC) editedCodecFailed.set(true)
                             closeReader()
-                            bitmapRoute = GifPreviewRoute.BITMAP_RETRIEVER
+                            bitmapRoute = fallback
                             GifPreviewDiagnostics.record(operationId, generation,
                                 GifDiagnosticStage.G2_PLAY, GifDiagnosticKind.PREVIEW_ROUTE_SELECTED, bitmapRoute)
-                            openReader().frame(time, 480)
+                            try {
+                                openReader().frame(time, 480)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failed: Exception) {
+                                if (fallback == GifPreviewRoute.BITMAP_CODEC) editedCodecFailed.set(true)
+                                failed.addSuppressed(error)
+                                throw failed
+                            }
                         }
                     }
                     try {

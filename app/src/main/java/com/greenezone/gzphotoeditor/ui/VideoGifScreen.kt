@@ -108,6 +108,7 @@ internal fun VideoGifScreenContent(
     }
     // Preview and export share decoder ownership. Export first unmounts preview.
     val videoReaderOwner = LocalGifPreviewPreparation.current.videoReaderOwner
+    val videoReaders = LocalGifVideoReaders.current
     val editedCodecFailed = remember(diagnosticOperation, clip?.uri) { AtomicBoolean() }
     val latestDiagnosticOperation by rememberUpdatedState(diagnosticOperation)
     DisposableEffect(Unit) {
@@ -551,7 +552,7 @@ internal fun VideoGifScreenContent(
         busy = true
         pauseAt(position)
         notice = ""
-        scope.launch {
+        sourceCheck = scope.launch {
             try {
                 try {
                     resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -560,7 +561,9 @@ internal fun VideoGifScreenContent(
                 }
                 val fresh = withContext(Dispatchers.IO) {
                     val loading = coroutineContext
-                    VideoGifSource.document(context, uri) { loading.ensureActive() }
+                    videoReaderOwner.withLock {
+                        openGifVideoInput(context, uri, videoReaders) { loading.ensureActive() }
+                    }
                 }
                 val openedClip = requireNotNull(fresh.video)
                 GifPreviewDiagnostics.record(openingOperation,
@@ -592,7 +595,7 @@ internal fun VideoGifScreenContent(
                     kind = GifDiagnosticKind.SOURCE_OPEN_FAILED,
                     failure = error)
                 notice = "There is not enough memory to open this source."
-            } finally { busy = false; departure.cancel() }
+            } finally { sourceCheck = null; busy = false; departure.cancel() }
         }
     }
     fun checkRememberedSource(request: WorkspaceOperationToken, uri: Uri, relink: Boolean) {
