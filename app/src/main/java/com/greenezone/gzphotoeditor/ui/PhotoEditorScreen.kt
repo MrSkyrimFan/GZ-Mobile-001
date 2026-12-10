@@ -1510,8 +1510,12 @@ fun PhotoEditorScreen(
         val limit = (zoom - 1f) / 2f
         val x = if (canvasViewportSize.width > 0) (panX / canvasViewportSize.width).coerceIn(-limit, limit) else 0f
         val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
-        return NativeRegularViewport(selectedTab.name, zoom, x, y)
+        val stickerId = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document)?.id else null
+        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId)
     }
+
+    fun presentRegularStickerId(id: UUID?): UUID? =
+        id?.takeIf { selected -> document.creative.stickers.any { it.id == selected } }
 
     fun resizeRegularViewport(size: IntSize) {
         if (size.width <= 0 || size.height <= 0) return
@@ -1528,7 +1532,9 @@ fun PhotoEditorScreen(
     fun restoreRegularViewport(view: NativeRegularViewport) {
         selectedTab = EditTab.entries.firstOrNull { it.name == view.tool } ?: EditTab.LOOKS
         zoom = view.zoom
-        val restored = view.copy(tool = selectedTab.name)
+        val stickerId = if (selectedTab == EditTab.STICKERS) presentRegularStickerId(view.selectedStickerId) else null
+        creativeTools = creativeTools.copy(stickerId = stickerId)
+        val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId)
         settledRegularViewport = restored
         pendingRestoredViewport = restored
         resizeRegularViewport(canvasViewportSize)
@@ -2651,7 +2657,9 @@ fun PhotoEditorScreen(
             savedRef = activePhotoProject,
             precision = precisionSource?.identity,
             precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16,
-            viewport = settledRegularViewport.takeIf { standaloneRegularRoot() != null }
+            viewport = settledRegularViewport.takeIf { standaloneRegularRoot() != null }?.let { view ->
+                view.copy(selectedStickerId = presentRegularStickerId(view.selectedStickerId))
+            }
         )
     }
 

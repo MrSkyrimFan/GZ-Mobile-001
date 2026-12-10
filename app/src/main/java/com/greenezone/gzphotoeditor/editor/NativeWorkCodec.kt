@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 import android.net.Uri
 import java.io.File
 import java.util.IdentityHashMap
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -453,12 +454,13 @@ internal class NativeWorkCodec(
         .put("history", history(state.history.undo, state.history.redo, REGULAR_HISTORY) { jsonRef(regular(it)) })
         .apply {
             state.savedRef?.let { put("saved", namedRef(it, ProjectKind.PHOTO)) }
-            state.viewport?.let {
+            state.viewport?.let { view ->
                 put("viewport", JSONObject()
-                    .put("tool", it.tool)
-                    .put("zoom", it.zoom.toRawBits())
-                    .put("panX", it.panX.toRawBits())
-                    .put("panY", it.panY.toRawBits()))
+                    .put("tool", view.tool)
+                    .put("zoom", view.zoom.toRawBits())
+                    .put("panX", view.panX.toRawBits())
+                    .put("panY", view.panY.toRawBits())
+                    .apply { view.selectedStickerId?.let { put("selectedSticker", it.toString()) } })
             }
             state.precision?.let { precision ->
                 val source = JSONObject().put("sha256", checkedSha(precision.sha256))
@@ -494,7 +496,11 @@ internal class NativeWorkCodec(
                     val bits = view.opt(key) as? Int ?: throw IllegalArgumentException("Invalid Regular viewport $key.")
                     return Float.fromBits(bits)
                 }
-                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"))
+                val stickerId = view.opt("selectedSticker")?.let { value ->
+                    val id = value as? String ?: throw IllegalArgumentException("Invalid selected Regular sticker.")
+                    UUID.fromString(id).also { require(it.toString() == id) }
+                }
+                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId)
             }
         ).also {
             validateWorkingProfileUse(it)
