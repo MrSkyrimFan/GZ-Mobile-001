@@ -10,9 +10,121 @@
       "sha256": "ecaf955d3c1fc5ed1e27f55ba543398c2d0556758a069a139190220d978f5ade",
       "entries": 8,
       "crc": "PASS"
+    },
+    "api29": {
+      "id": 16451924894,
+      "bytes": 471928,
+      "sha256": "4e2a947ab8ca83fed8078347649add1e7320d524cf3e18a6621ae7b4110f8700",
+      "entries": 23,
+      "crc": "PASS"
+    },
+    "api35": {
+      "id": 16453705561,
+      "bytes": 1630733,
+      "sha256": "7fb8138252a89b065c88a0a2ec21c93caa12e71921d7eee87337698faede7e3b",
+      "entries": 39,
+      "crc": "PASS",
+      "dispatchTransportStatus": 0
     }
   },
-  "apis": {},
+  "apis": {
+    "29": {
+      "passed": 8,
+      "total": 8,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "256m",
+      "seconds": 168.883,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesARotatedDonorInsideAnIsolatedGroup",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "NOT_APPLICABLE"
+    },
+    "35": {
+      "passed": 8,
+      "total": 8,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 185.25,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesARotatedDonorInsideAnIsolatedGroup",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "ZERO"
+    }
+  },
   "signedPair": {
     "apks": {
       "app.apk": {
@@ -26,5 +138,11 @@
     },
     "singleMatchingV2Signer": "c42c0b90146f640703c4e70bd680d279a73c21883aebde52b8f0de86eee3e8be",
     "signatureReports": "CI apksigner verified; actual APK bytes match"
-  }
+  },
+  "packages": [
+    "com.greenezone.gzphotoeditor.phonetest.v29",
+    "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+  ],
+  "verified": true
 }

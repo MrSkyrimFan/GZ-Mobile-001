@@ -1,6 +1,6 @@
 {
   "task": "P09 Visible rotated root donor above an isolated target Group",
-  "status": "SCOPED_RUNNING",
+  "status": "SCOPED_PASS_READY",
   "assignment": {
     "comment": 7574119961,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961",
@@ -41,7 +41,7 @@
     "all1056LeavesVerified": true,
     "sourceReviewed": true,
     "compiled": true,
-    "tested": false
+    "tested": true
   },
   "check": {
     "branch": "gpt/check-rotated-root",
@@ -178,7 +178,7 @@
     "binding": "CLEAR: rotated_source_audit independently verified sole parents, complete1056/1062-leaf comparisons, eight selectors, five binding lines and six frozen100644 runners",
     "receiptVerifier": "CLEAR after independent contract review; exact raw/JUnit protocol, completion/capture gates and unknown timing preserved",
     "incoming330": {
-      "status": "CONDITIONAL_CLEAR",
+      "status": "CLEAR_ACTUAL_MERGE_VERIFIED",
       "head": "a2f22ef328e5a6a5d91c798e5904e274cb77d255",
       "tree": "e97a91c09eabad71e8984319b2da11bbc582f633",
       "delta": [
@@ -236,8 +236,102 @@
     }
   },
   "results": {
-    "api29": "NOT_RUN",
-    "api35": "NOT_RUN"
+    "api29": {
+      "passed": 8,
+      "total": 8,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "256m",
+      "seconds": 168.883,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesARotatedDonorInsideAnIsolatedGroup",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "NOT_APPLICABLE"
+    },
+    "api35": {
+      "passed": 8,
+      "total": 8,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 185.25,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesARotatedDonorInsideAnIsolatedGroup",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "ZERO"
+    }
   },
   "failures": [],
   "priorCompleted": {
@@ -314,9 +408,13 @@
     "maskedDonor": "Explicitly deferred by current assignment; retained NEXT.md at a4b00e7547b10b53065aa0aa28c1858c44596772"
   },
   "standard": {
-    "status": "NOT_REQUESTED"
+    "status": "WAITING_OCCUPIED_SLOT",
+    "occupiedPr": 331,
+    "head": "e8b61ba2a631a3e0bfafe815450252a6121d3389",
+    "tree": "009b4b1519c8b52f9d2b1ecb0579ff743bd70c12",
+    "base": "e35b0d50d81665d29618d14320e82d04df9421a9"
   },
-  "next": "Verify the existing first scoped run48637538041; do not restart it. Preserve outcomes, verify actual signed artifacts and raw/JUnit eight-method receipts, prepare current-base READY and hand exact revision to Sol.",
+  "next": "Post READY with current-base e8b61ba2a631a3e0bfafe815450252a6121d3389 and exact verified signed receipts. Preserve occupied331 Standard; review actual331/shared inputs, prepare if needed, then use next available Pro slot. Sol alone merges.",
   "build": {
     "status": "PASS",
     "job": 149477879257,
@@ -373,7 +471,160 @@
       "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
       "docs/WORK_LEDGER.md"
     ],
-    "independentReview": "CLEAR conditional incoming330 source review; conditions met by root actual merge and complete combined-tree verification",
+    "independentReview": "CLEAR: rotated_source_audit independently verified actual330 merge, live main/feature refs, both ordered parent sets, full1056-leaf comparisons and exact two candidate Pro blobs",
     "refAdvanced": true
+  },
+  "receipts": {
+    "verified": true,
+    "verificationExitCode": 0,
+    "folder": "/workspace/scratch/08cfd28b3f2f/rot-root-run48637538041",
+    "summary": {
+      "run": 48637538041,
+      "application": "518dfaa81738899b26fdc3444d0945454ec102f1",
+      "check": "f121b25156c9d67f724d692c54ffab4fb404b3e8",
+      "applicationTree": "5dac2c7be76b7476104e6007a5ca43d35c38c64d",
+      "archives": {
+        "inputs": {
+          "id": 16453470727,
+          "bytes": 210965491,
+          "sha256": "ecaf955d3c1fc5ed1e27f55ba543398c2d0556758a069a139190220d978f5ade",
+          "entries": 8,
+          "crc": "PASS"
+        },
+        "api29": {
+          "id": 16451924894,
+          "bytes": 471928,
+          "sha256": "4e2a947ab8ca83fed8078347649add1e7320d524cf3e18a6621ae7b4110f8700",
+          "entries": 23,
+          "crc": "PASS"
+        },
+        "api35": {
+          "id": 16453705561,
+          "bytes": 1630733,
+          "sha256": "7fb8138252a89b065c88a0a2ec21c93caa12e71921d7eee87337698faede7e3b",
+          "entries": 39,
+          "crc": "PASS",
+          "dispatchTransportStatus": 0
+        }
+      },
+      "apis": {
+        "29": {
+          "passed": 8,
+          "total": 8,
+          "failures": 0,
+          "errors": 0,
+          "skips": 0,
+          "heap": "256m",
+          "seconds": 168.883,
+          "secondsSource": "RAW_RUNNER_SUMMARY",
+          "methods": [
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesARotatedDonorInsideAnIsolatedGroup",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen",
+              "seconds": null
+            }
+          ],
+          "rawStartsAndCompletions": "EXACT",
+          "sourceTreeSelectorsAndApks": "EXACT",
+          "completionAndCaptureProofs": "ZERO",
+          "durableGuestTerminal": "NOT_APPLICABLE"
+        },
+        "35": {
+          "passed": 8,
+          "total": 8,
+          "failures": 0,
+          "errors": 0,
+          "skips": 0,
+          "heap": "192m",
+          "seconds": 185.25,
+          "secondsSource": "RAW_RUNNER_SUMMARY",
+          "methods": [
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesARotatedDonorInsideAnIsolatedGroup",
+              "seconds": null
+            },
+            {
+              "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen",
+              "seconds": null
+            }
+          ],
+          "rawStartsAndCompletions": "EXACT",
+          "sourceTreeSelectorsAndApks": "EXACT",
+          "completionAndCaptureProofs": "ZERO",
+          "durableGuestTerminal": "ZERO"
+        }
+      },
+      "signedPair": {
+        "apks": {
+          "app.apk": {
+            "sha256": "c70e259a28d16d37f6fa1c8e515a2019e7febfda21a2abd6a5bf27e6d9e8f082",
+            "bytes": 69444032
+          },
+          "test.apk": {
+            "sha256": "546eec7b869019ff7acd3bbe073a8629ddd238341cd31c38dfaea7ce6c0eb472",
+            "bytes": 189230579
+          }
+        },
+        "singleMatchingV2Signer": "c42c0b90146f640703c4e70bd680d279a73c21883aebde52b8f0de86eee3e8be",
+        "signatureReports": "CI apksigner verified; actual APK bytes match"
+      },
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "verified": true
+    }
   }
 }

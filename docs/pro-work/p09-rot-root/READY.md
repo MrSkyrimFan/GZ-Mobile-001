@@ -1,4 +1,4 @@
-# P09 rotated root donor — working checkpoint
+# P09 rotated root donor — READY
 
 This is the active private checkpoint for [Astra's assignment7574119961](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961). [Lane acknowledgment7598669949](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7598669949). The masked-donor proposal remains deferred.
 
@@ -7,12 +7,12 @@ This is the active private checkpoint for [Astra's assignment7574119961](https:/
 | Gate | Exact identity | Status |
 | --- | --- | --- |
 | Starting main | `a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08`; tree `7465fcde002430bea768160ec3865b429f4ad84d` | Verified #329; root instructions read |
-| Scoped application | `518dfaa81738899b26fdc3444d0945454ec102f1`; tree `5dac2c7be76b7476104e6007a5ca43d35c38c64d` | Source review and JVM/build/signing PASS; Android pending |
+| Scoped application | `518dfaa81738899b26fdc3444d0945454ec102f1`; tree `5dac2c7be76b7476104e6007a5ca43d35c38c64d` | Source review, JVM/build/signing and scoped Android PASS |
 | Current-base feature head | `e8b61ba2a631a3e0bfafe815450252a6121d3389`; tree `009b4b1519c8b52f9d2b1ecb0579ff743bd70c12` | Prepared on verified #330; both Pro blobs exact |
-| Prepared check | `f121b25156c9d67f724d692c54ffab4fb404b3e8`; tree `309e56a1cec17dc9e24ca40164dd9905346a09b4` | Independent binding CLEAR; [run48637538041](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041) started |
-| Android 10 / API29 | Eight selected methods; 256m heap | Running batch; result pending |
-| Android 15 / API35 | Same signed pair/eight methods; 192m heap | Running batch; result pending |
-| Standard / integration | Sol's serial queue and sole merge | Not requested |
+| Prepared check | `f121b25156c9d67f724d692c54ffab4fb404b3e8`; tree `309e56a1cec17dc9e24ca40164dd9905346a09b4` | [Run48637538041](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041) PASS, attempt1; signed receipts verified |
+| Android 10 / API29 | Eight selected methods; 256m heap | 8/8 PASS;168.883s; zero failures/errors/skips |
+| Android 15 / API35 | Same signed pair/eight methods; 192m heap | 8/8 PASS;185.250s; zero failures/errors/skips |
+| Standard / integration | Sol's serial queue and sole merge | READY for next slot; preserve occupied #331 |
 | Handset APK | Integrated qualification and owner gates remain open | Held |
 
 ## User workflow
@@ -55,7 +55,7 @@ The four rotation/scope controls preserve existing flat, grouped-child and neste
 
 ## Next action and boundaries
 
-The exact independent candidate and binding review is CLEAR. The first targeted check is running; inspect that run rather than dispatching another. Preserve every failure before a grouped correction. Verify actual signed artifacts, all eight raw/JUnit identities and exits on each tier. Current-base preparation is verified on #330. Post READY and the exact revision for Sol's integration after the scoped results pass; preserve any occupied Standard slot. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
+The exact independent candidate/binding review and first scoped run are complete. All three downloaded archives passed exact size/SHA-256/CRC checks. Actual APK hashes, matching single v2 signing reports, source/tree/selectors/API/heap/install receipts, exact eight raw/JUnit starts/completions per tier and zero completion/capture proofs are verified. Android15's durable terminal is also zero. No failed attempt or rerun occurred. Current-base preparation is verified on #330. Take the next available Standard slot after #331, verify and incorporate its actual relevant inputs first, then hand Sol the exact candidate; preserve any occupied Standard slot. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
 
 This bounded workflow does not close P09 or the full pre-Video program. Full integrated qualification, physicalB2/F03/providerRV5, capacity, usability/accessibility and owner acceptance remain open. Four explicit owner workspace locks precede Video. The handset APK stays held.
 
@@ -68,4 +68,13 @@ Build job[149477879257](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/run
 | App APK | 69,444,032 | `c70e259a28d16d37f6fa1c8e515a2019e7febfda21a2abd6a5bf27e6d9e8f082` |
 | Test APK | 189,230,579 | `546eec7b869019ff7acd3bbe073a8629ddd238341cd31c38dfaea7ce6c0eb472` |
 
-CI apksigner verified v2 for both; each has one signer and the same certificate SHA-256`c42c0b90146f640703c4e70bd680d279a73c21883aebde52b8f0de86eee3e8be`. The actual APK members match those reports' recorded input hashes. Android receipts remain pending; the archive is engineering evidence, not a handset delivery.
+CI apksigner verified v2 for both; each has one signer and the same certificate SHA-256`c42c0b90146f640703c4e70bd680d279a73c21883aebde52b8f0de86eee3e8be`. The actual APK members match those reports' recorded input hashes. Android receipts are verified against this exact signed pair. Aggregate runtimes are the raw runner summaries; per-method times are unreported. These artifacts remain engineering evidence; handset delivery stays held.
+
+## Android archive receipts
+
+| Artifact | Bytes | SHA-256 |
+| --- | --- | --- |
+| API29 `16451924894` | 471,928 | `4e2a947ab8ca83fed8078347649add1e7320d524cf3e18a6621ae7b4110f8700` |
+| API35 `16453705561` | 1,630,733 | `7fb8138252a89b065c88a0a2ec21c93caa12e71921d7eee87337698faede7e3b` |
+
+The complete machine-readable result is in [RECEIPTS.json](RECEIPTS.json). Installed package pair is`com.greenezone.gzphotoeditor.phonetest.v29` and its`.test` package. Android10 job`149482949156`; Android15 job`149482949263`. Both exact-method identity gates passed. The local receipt verifier exited0.
