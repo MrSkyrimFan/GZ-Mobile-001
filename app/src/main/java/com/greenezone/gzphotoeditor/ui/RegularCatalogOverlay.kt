@@ -372,6 +372,7 @@ internal fun RegularCatalogOverlay(
 private fun RegularCatalog.SourceAsset.originalExifKind(): String? = when {
     isRaw -> "RAW"
     precisionFormat == RegularPrecisionFormat.TIFF16 -> "TIFF"
+    precisionFormat == RegularPrecisionFormat.PNG16 -> "PNG"
     precisionFormat == null -> "JPEG"
     else -> null
 }
@@ -387,7 +388,10 @@ private fun RegularCatalogOriginalExifDialog(source: RegularCatalog.SourceAsset,
             val expected = RegularJpegMetadata.Source(source.sha256, source.byteLength)
             metadata = if (source.precisionFormat != null) {
                 readVerifiedCatalogBytes(context, uri, CatalogMediaIdentity(expected.sha256, expected.bytes)) {
-                    file, _, checkActive -> RegularJpegMetadata.inspectVerifiedExif(file, expected, checkActive)
+                    file, _, checkActive ->
+                    if (source.precisionFormat == RegularPrecisionFormat.PNG16) {
+                        RegularJpegMetadata.inspectVerifiedPngExif(file, expected, checkActive)
+                    } else RegularJpegMetadata.inspectVerifiedExif(file, expected, checkActive)
                 }
             } else withContext(Dispatchers.IO) {
                 val operation = currentCoroutineContext()
@@ -412,6 +416,7 @@ private fun RegularCatalogOriginalExifDialog(source: RegularCatalog.SourceAsset,
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text("Orientation · ${info.orientationText}")
+                    if (kind == "PNG" && info.values.isEmpty()) Text("No supported EXIF fields were found.")
                     for ((field, value) in info.values) Text("${field.label} · $value")
                 }
             }
