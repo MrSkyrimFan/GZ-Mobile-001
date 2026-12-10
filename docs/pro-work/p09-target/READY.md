@@ -35,8 +35,8 @@ Only the specific target-ancestor-mask refusal is removed. Existing original-tre
 | Android 10 / API29, 256m | **8/8**, 163.597 s; no failures/errors/skips |
 | Android 15 / API35, 192m | **8/8**, 212.088 s; no failures/errors/skips |
 | Independent current-base reuse review | CLEAR |
-| Standard PR CI | Running: [48455876595](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595), attempt 1 |
-| Main merge | Sol-owned, pending in [PR #323](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/323) |
+| Standard PR CI | **PASS**: [48455876595](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595), attempt 1; 72/72 tasks in 4m53s |
+| Main merge | **Merged by Sol** in [PR #323](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/323): `e854dc74869b26a81dfcbcbaadbf63ffe3a9be83`; exact tree and parents verified |
 
 The eight methods are four new target-mask workflows plus four existing masked-donor, nested-graph, budget/source-refusal and original-target-Heal-tone controls. All exact selectors and per-method raw outcomes are in [RECEIPTS.json](RECEIPTS.json). The new four use independently calculated donor/output pixels, actual mask inversion, outside-repair fields, entire frozen donor arrays, explicit resample/rearm, precise history/revision/save-target assertions, real named reopen and exact originals. Source and review reasoning are in [REVIEW.md](REVIEW.md).
 
