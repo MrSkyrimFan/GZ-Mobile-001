@@ -83,6 +83,7 @@ import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLook
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
 import com.greenezone.gzphotoeditor.editor.RegularJpegIptc
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
@@ -3498,7 +3499,7 @@ class AndroidRegularCatalogRouteTest {
     }
 
     private fun catalogSrgbPng16(
-        firstRed: Int, icc: ByteArray? = null, xmp: ByteArray? = null
+        firstRed: Int, icc: ByteArray? = null, xmp: ByteArray? = null, exif: ByteArray? = null
     ): ByteArray = ByteArrayOutputStream().also { result ->
         DataOutputStream(result).use { png ->
             png.writeLong(0x89504E470D0A1A0AUL.toLong())
@@ -3527,6 +3528,7 @@ class AndroidRegularCatalogRouteTest {
                     }
                 }
             }
+            exif?.let { chunk(png, "eXIf", it) }
             chunk(png, "IDAT", compressed.toByteArray())
             xmp?.let { chunk(png, "iTXt", "XML:com.adobe.xmp".encodeToByteArray() + ByteArray(5) + it) }
             chunk(png, "IEND", byteArrayOf())
@@ -5204,6 +5206,80 @@ class AndroidRegularCatalogRouteTest {
                 }
             }
             assertArrayEquals(bytes, fixture.read(uri))
+        }
+    }
+
+    @Test fun originalPngExifRetainsTheExactCatalogSourceAndNativePixels() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val artist = "PNG archive artist"
+        val tag = (artist + "\u0000").toByteArray(Charsets.US_ASCII)
+        val exif = ByteBuffer.allocate(26 + tag.size).order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(0x4949).putShort(42).putInt(8).putShort(1)
+            .putShort(315).putShort(2).putInt(tag.size).putInt(26).putInt(0).put(tag).array()
+        val pixels = catalogSrgbPng16(32_766)
+        val original = catalogSrgbPng16(32_766, exif = exif)
+        Fixture(context).use { fixture ->
+            val source = fixture.createCatalogDownload("png-exif", original)
+            val output = fixture.createPrivateCatalogDocument("png-exif-output.png", byteArrayOf(1, 2, 3))
+            val pickers = PickerResults(expectedPhotoExportTitle = "GZEditorPro_16bit.png")
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, source)
+                awaitText("Photo added to the catalog.")
+                val catalog = fixture.catalog()
+                val item = catalog.query().single()
+                val asset = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 2)
+                assertEquals(identity, asset.precisionIdentity())
+                assertEquals(RegularPrecisionFormat.PNG16, asset.precisionFormat)
+                select(item.id)
+                panelAction(Tags.EXIF_ORIGINAL)
+                awaitText("Original PNG EXIF")
+                awaitText("Artist · $artist")
+                tap("Close details")
+                assertEquals(item, fixture.catalog().item(item.id))
+                assertArrayEquals(original, fixture.read(source))
+
+                try {
+                    fixture.replace(source, pixels)
+                    panelAction(Tags.EXIF_ORIGINAL)
+                    awaitText("The catalog original changed or its PNG EXIF could not be read.")
+                    compose.onNodeWithText("Artist · $artist").assertDoesNotExist()
+                    tap("Close details")
+                    assertArrayEquals(pixels, fixture.read(source))
+                } finally {
+                    fixture.replace(source, original)
+                }
+                assertEquals(asset, fixture.catalog().sourceAsset(asset.id))
+                assertEquals(item, fixture.catalog().item(item.id))
+                select(item.id)
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == source && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.PNG16, opened.precisionFormat)
+                tap("Options")
+                val command = compose.onNodeWithTag("workspace-command-export")
+                if (!command.isDisplayed()) command.performScrollTo()
+                val export = compose.onNode(hasTestTag("workspace-command-export") and isEnabled())
+                compose.waitUntil(15_000) { export.isDisplayed() }
+                panelAction("workspace-command-export")
+                deliver(pickers, ActivityResultContracts.StartActivityForResult::class.java, output)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                        .fetchSemanticsNodes().isNotEmpty() && fixture.pendingExport() == null
+                }
+                val delivered = fixture.read(output)
+                val expected = independentCatalogPng16Rows(pixels)
+                val decoded = independentCatalogPng16Rows(delivered)
+                for (row in expected.indices) for (sample in expected[row].indices) {
+                    assertEquals(expected[row][sample].toDouble(), decoded[row][sample].toDouble(), 1.0)
+                }
+                assertNull(PrecisionPng16.readEmbeddedExif(delivered.inputStream()))
+                assertArrayEquals(original, fixture.read(source))
+                assertEquals(item, fixture.catalog().item(item.id))
+            }
         }
     }
 
