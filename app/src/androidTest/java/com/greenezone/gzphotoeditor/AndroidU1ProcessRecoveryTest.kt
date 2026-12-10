@@ -79,6 +79,10 @@ class AndroidU1ProcessRecoveryTest {
             "standalone-privacy-reopen" -> reopenStandaloneOrdinal(StandaloneOrdinal.PRIVACY)
             "standalone-draw-seed" -> seedStandaloneDraw()
             "standalone-draw-reopen" -> reopenStandaloneDraw()
+            "standalone-move-seed" -> seedStandaloneStrokeMode(NativeRegularStrokeMode.MOVE)
+            "standalone-move-reopen" -> reopenStandaloneStrokeMode(NativeRegularStrokeMode.MOVE)
+            "standalone-transform-seed" -> seedStandaloneStrokeMode(NativeRegularStrokeMode.TRANSFORM)
+            "standalone-transform-reopen" -> reopenStandaloneStrokeMode(NativeRegularStrokeMode.TRANSFORM)
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -1466,6 +1470,193 @@ class AndroidU1ProcessRecoveryTest {
             }
         } finally {
             standaloneDrawReceipt.delete()
+            standaloneOriginal.delete()
+        }
+    }
+
+    private fun standaloneStrokeModeView(mode: NativeRegularStrokeMode): NativeRegularViewport {
+        val penView = standaloneDrawView(eraser = false)
+        return penView.copy(draw = requireNotNull(penView.draw).copy(strokeMode = mode))
+    }
+
+    private fun standaloneStrokeModeReceipt(phase: String) = File(target.filesDir, "r12-$phase-receipt.json")
+
+    private fun standaloneStrokeModeControl(mode: NativeRegularStrokeMode): SemanticsNodeInteraction {
+        val label = when (mode) {
+            NativeRegularStrokeMode.MOVE -> "Move stroke"
+            NativeRegularStrokeMode.TRANSFORM -> "Transform stroke"
+        }
+        val action = hasText(label, substring = false) and hasClickAction()
+        compose.onNodeWithTag("regular-draw-actions").performScrollToNode(action)
+        return compose.onNode(action).assertIsDisplayed().assertIsEnabled()
+    }
+
+    private fun seedStandaloneStrokeMode(mode: NativeRegularStrokeMode) {
+        val phase = mode.name.lowercase()
+        val phaseReceipt = standaloneStrokeModeReceipt(phase)
+        val store = NativeWorkStore(target)
+        assertFalse("$phase seed needs a fresh disposable app install", store.hasRecoveryRecord())
+        assertFalse(phaseReceipt.exists())
+        val seedPid = Process.myPid()
+        val uri = createRegularProcessSource()
+        var keepSource = false
+        try {
+            val sourceSha = bytesAt(uri)
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Choose Options → New Photo to begin.")
+                importStandalonePhoto(uri)
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Draw", substring = false))
+                tapText("Draw")
+                val penView = standaloneDrawView(eraser = false)
+                val pen = requireNotNull(penView.draw)
+                tapText("Red")
+                compose.onNodeWithContentDescription("Adjust Brush thickness", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(pen.thickness)) }
+                compose.onNodeWithTag("regular-draw-actions").performScrollToNode(hasText("Opacity", substring = false))
+                tapText("Opacity")
+                compose.onNodeWithContentDescription("Adjust Brush opacity", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(pen.opacity)) }
+                assertEquals(penView, mountedStandaloneViewport())
+
+                val canvas = compose.onNodeWithContentDescription(REGULAR_CANVAS, substring = false)
+                canvas.performSemanticsAction(SemanticsActions.OnClick)
+                compose.onNodeWithTag("photo-tools").assertDoesNotExist()
+                fun paintLine(y: Float, count: Int): RegularCheckpoint {
+                    canvas.performTouchInput {
+                        down(standaloneDrawPoint(width, height, .18f, y))
+                        for (step in 1..24) moveTo(standaloneDrawPoint(width, height, .18f + .64f * step / 24f, y))
+                        up()
+                    }
+                    return awaitMountedRegularCheckpoint(store) {
+                        val current = it.loaded.state.regular
+                        current != null && current.viewport == penView && current.document.creative.strokes.size == count
+                    }
+                }
+                val first = requireNotNull(paintLine(.35f, 1).loaded.state.regular)
+                val drawn = paintLine(.78f, 2)
+                val before = requireNotNull(drawn.loaded.state.regular)
+                assertEquals(first.document.creative.strokes.single(), before.document.creative.strokes.first())
+                assertTrue(before.document.creative.strokes.all { stroke ->
+                    !stroke.erase && stroke.color == pen.color && stroke.thickness == pen.thickness && stroke.opacity == pen.opacity
+                })
+                assertRegularCheckpoint(drawn, uri, before.document, listOf(originalRegular, first.document), emptyList())
+
+                canvas.performSemanticsAction(SemanticsActions.OnClick)
+                standaloneStrokeModeControl(mode).performTouchInput { click() }
+                val view = standaloneStrokeModeView(mode)
+                assertEquals(view, mountedStandaloneViewport())
+                val selected = awaitMountedRegularCheckpoint(store) {
+                    it.loaded.ref.revision > drawn.loaded.ref.revision && it.loaded.state.regular?.viewport == view
+                }
+                assertEquals(drawn.loaded.ref.id, selected.loaded.ref.id)
+                assertEquals(before.copy(viewport = view), selected.loaded.state.regular)
+                assertStandaloneSource(uri, sourceSha)
+                val expected = JSONObject().put("seedPid", seedPid).put("active", refJson(selected.loaded.ref))
+                    .put("fingerprint", fingerprint(selected.loaded.state)).put("sourceUri", uri.toString())
+                    .put("sourceSha", sourceSha)
+                FileOutputStream(phaseReceipt).use { output ->
+                    output.write(expected.toString().toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                }
+                Log.i(STANDALONE_TAG, "$phase-seed pid=$seedPid generation=" + selected.loaded.ref.revision +
+                    " contentRevision=" + before.contentRevision + " draw=" + view.draw)
+            }
+            keepSource = true
+        } finally {
+            if (!keepSource) {
+                phaseReceipt.delete()
+                standaloneOriginal.delete()
+            }
+        }
+    }
+
+    private fun reopenStandaloneStrokeMode(mode: NativeRegularStrokeMode) {
+        val phase = mode.name.lowercase()
+        val phaseReceipt = standaloneStrokeModeReceipt(phase)
+        assertTrue("Run standalone-$phase-seed before the external force-stop", phaseReceipt.isFile)
+        try {
+            val expected = JSONObject(phaseReceipt.readText(Charsets.UTF_8))
+            val seedPid = expected.getInt("seedPid")
+            val pid = Process.myPid()
+            assertNotEquals("Standalone $phase recovery must use a new process", seedPid, pid)
+            val uri = Uri.parse(expected.getString("sourceUri"))
+            val sourceSha = expected.getString("sourceSha")
+            val view = standaloneStrokeModeView(mode)
+            val start = SystemClock.elapsedRealtime()
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitContent(REGULAR_CANVAS)
+                val coldHostMs = SystemClock.elapsedRealtime() - start
+                assertTrue("Standalone $phase recovery exceeded 10 seconds: $coldHostMs", coldHostMs <= 10_000)
+                val store = NativeWorkStore(target)
+                val restored = requireNotNull(readRegularCheckpoint(store))
+                assertEquals(refFrom(expected.getJSONObject("active")), restored.loaded.ref)
+                assertEquals(expected.getString("fingerprint"), fingerprint(restored.loaded.state))
+                val before = requireNotNull(restored.loaded.state.regular)
+                assertEquals(view, before.viewport)
+                standaloneStrokeModeControl(mode)
+                assertEquals(view, mountedStandaloneViewport())
+                assertStandaloneSource(uri, sourceSha)
+                Log.i(STANDALONE_TAG, "$phase-reopen seedPid=$seedPid pid=$pid coldHostMs=$coldHostMs" +
+                    " generation=" + restored.loaded.ref.revision + " draw=" + view.draw)
+
+                val canvas = compose.onNodeWithContentDescription(REGULAR_CANVAS, substring = false)
+                canvas.performSemanticsAction(SemanticsActions.OnClick)
+                compose.onNodeWithTag("photo-tools").assertDoesNotExist()
+                val (original, untouched) = before.document.creative.strokes
+                val centerX = (original.points.minOf { it.x } + original.points.maxOf { it.x }) / 2f
+                val centerY = original.points.first().y
+                when (mode) {
+                    NativeRegularStrokeMode.MOVE -> canvas.performTouchInput {
+                        down(standaloneDrawPoint(width, height, centerX, centerY))
+                        moveTo(standaloneDrawPoint(width, height, centerX, centerY + .25f))
+                        up()
+                    }
+                    NativeRegularStrokeMode.TRANSFORM -> {
+                        canvas.performTouchInput { click(standaloneDrawPoint(width, height, centerX, centerY)) }
+                        compose.onNodeWithTag("regular-ink-size").assertIsDisplayed().assertIsEnabled()
+                            .performTextReplacement("50")
+                        compose.onNode(hasText("Apply", substring = false) and hasAnyAncestor(isDialog()))
+                            .assertIsDisplayed().assertIsEnabled().performClick()
+                    }
+                }
+                val changed = awaitMountedRegularCheckpoint(store) {
+                    val current = it.loaded.state.regular
+                    current != null && it.loaded.ref.revision > restored.loaded.ref.revision &&
+                        current.document != before.document &&
+                        current.history.undo == before.history.undo + before.document && current.history.redo.isEmpty()
+                }
+                val after = requireNotNull(changed.loaded.state.regular)
+                assertEquals(restored.loaded.ref.id, changed.loaded.ref.id)
+                assertEquals(before.ownerId, after.ownerId)
+                assertEquals(before.sourceId, after.sourceId)
+                assertEquals(before.sourceRevision, after.sourceRevision)
+                assertEquals(before.contentRevision + 1, after.contentRevision)
+                assertEquals(view, after.viewport)
+                assertRegularCheckpoint(changed, uri, after.document, before.history.undo + before.document, emptyList())
+                val strokes = after.document.creative.strokes
+                assertEquals(2, strokes.size)
+                val edited = strokes.first()
+                assertEquals(untouched, strokes.last())
+                assertEquals(original, edited.copy(points = original.points, thickness = original.thickness))
+                assertEquals(original.points.size, edited.points.size)
+                val moved = mode == NativeRegularStrokeMode.MOVE
+                assertEquals(original.thickness * (if (moved) 1f else .5f), edited.thickness, .0001f)
+                for ((from, to) in original.points.zip(edited.points)) {
+                    assertEquals(if (moved) from.x else (from.x + centerX) * .5f, to.x, .002f)
+                    assertEquals(if (moved) from.y + .25f else from.y, to.y, .012f)
+                }
+                assertEquals(before.document.copy(creative = before.document.creative.copy(strokes = strokes)),
+                    after.document)
+                assertStandaloneSource(uri, sourceSha)
+                Log.i(STANDALONE_TAG, "$phase-proof pid=$pid editedFirst=true secondUntouched=true" +
+                    " historyAdvancedOnce=true originalRetained=true")
+            }
+        } finally {
+            phaseReceipt.delete()
             standaloneOriginal.delete()
         }
     }

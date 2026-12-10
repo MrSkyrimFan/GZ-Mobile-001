@@ -165,6 +165,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeRegularDrawState
+import com.greenezone.gzphotoeditor.editor.NativeRegularStrokeMode
 import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeProState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
@@ -1533,7 +1534,12 @@ fun PhotoEditorScreen(
         val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
         val stickerId = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document)?.id else null
         val draw = creativeTools.takeIf { selectedTab == EditTab.DRAW }?.let {
-            NativeRegularDrawState(it.inkColor, it.inkThickness, it.inkOpacity, it.erase)
+            val strokeMode = when {
+                it.moveInk -> NativeRegularStrokeMode.MOVE
+                it.transformInk -> NativeRegularStrokeMode.TRANSFORM
+                else -> null
+            }
+            NativeRegularDrawState(it.inkColor, it.inkThickness, it.inkOpacity, it.erase, strokeMode)
         }
         return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab), draw)
     }
@@ -1570,7 +1576,9 @@ fun PhotoEditorScreen(
         val draw = view.draw.takeIf { selectedTab == EditTab.DRAW }
         if (draw != null) {
             creativeTools = creativeTools.copy(inkColor = draw.color, inkThickness = draw.thickness,
-                inkOpacity = draw.opacity, erase = draw.eraser)
+                inkOpacity = draw.opacity, erase = draw.eraser,
+                moveInk = draw.strokeMode == NativeRegularStrokeMode.MOVE,
+                transformInk = draw.strokeMode == NativeRegularStrokeMode.TRANSFORM)
         }
         val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId,
             selectedObjectIndex = objectIndex, draw = draw)
