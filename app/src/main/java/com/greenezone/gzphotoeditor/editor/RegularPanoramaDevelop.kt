@@ -9,6 +9,14 @@ internal object RegularPanoramaDevelop {
     data class Shot(val uri: String, val source: RegularDevelopSource)
     data class Prepared(val recipe: RegularPanoramaSource.Recipe, val plan: RegularPanoramaMerge.Plan)
     data class Placement(val shotIndex: Int, val position: RegularPanoramaSource.Position)
+    enum class ExcludedEndpoint { FIRST, LAST }
+
+    fun retainedShotIndices(count: Int, excluded: ExcludedEndpoint?): IntRange {
+        require(excluded == null || count > 2) { "Keep at least two panorama shots." }
+        val first = if (excluded == ExcludedEndpoint.FIRST) 1 else 0
+        val last = if (excluded == ExcludedEndpoint.LAST) count - 2 else count - 1
+        return first..last
+    }
 
     private data class Raster(val width: Int, val height: Int, val rgb: FloatArray, val luma: FloatArray)
 
@@ -144,13 +152,13 @@ internal object RegularPanoramaDevelop {
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
         seamPositions: Map<Int, Int>, checkActive: () -> Unit
-    ): Prepared = reblend(retained, shots, featherPixels, placements, seamPositions, false, checkActive)
+    ): Prepared = reblend(retained, shots, featherPixels, placements, seamPositions, null, checkActive)
 
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
-        seamPositions: Map<Int, Int>, excludeLastShot: Boolean, checkActive: () -> Unit
+        seamPositions: Map<Int, Int>, excluded: ExcludedEndpoint?, checkActive: () -> Unit
     ): Prepared = renderRetained(retained, shots,
-        revisedRecipe(retained.recipe, featherPixels, placements, seamPositions, excludeLastShot), checkActive)
+        revisedRecipe(retained.recipe, featherPixels, placements, seamPositions, excluded), checkActive)
 
     private fun renderRetained(
         retained: RegularPanoramaSource, shots: List<Shot>, recipe: RegularPanoramaSource.Recipe, checkActive: () -> Unit
@@ -179,29 +187,36 @@ internal object RegularPanoramaDevelop {
 
     fun revisedRecipe(
         previous: RegularPanoramaSource.Recipe, featherPixels: Int, placements: List<Placement>,
-        seamPositions: Map<Int, Int> = previous.seamPositions(), excludeLastShot: Boolean = false
+        seamPositions: Map<Int, Int> = previous.seamPositions(), excluded: ExcludedEndpoint? = null
     ): RegularPanoramaSource.Recipe {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
-        require(!excludeLastShot || previous.inputs.size > 2) { "Keep at least two panorama shots." }
-        if (placements.isEmpty() && !excludeLastShot) return RegularPanoramaSource.Recipe(
+        val retained = retainedShotIndices(previous.inputs.size, excluded)
+        if (placements.isEmpty() && excluded == null) return RegularPanoramaSource.Recipe(
             previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs, seamPositions
         ).also { it.seamPositions() }
         require(placements.size < previous.inputs.size && placements.map { it.shotIndex }.distinct().size == placements.size) {
             "Use one position per panorama shot."
         }
         val edge = RegularPanoramaSource.MAX_EDGE
-        val inputs = previous.inputs.take(if (excludeLastShot) previous.inputs.lastIndex else previous.inputs.size)
-            .toMutableList()
-        val retainedSeams = if (excludeLastShot) seamPositions - (previous.inputs.lastIndex - 1) else seamPositions
+        val positioned = previous.inputs.toMutableList()
         for (placement in placements) {
             require(placement.shotIndex in 1 until previous.inputs.size) { "The reference shot stays fixed." }
             require(placement.position.x in -edge..edge && placement.position.y in -edge..edge) {
                 "That shot position exceeds the panorama edge limit."
             }
-            if (placement.shotIndex < inputs.size) {
-                inputs[placement.shotIndex] = inputs[placement.shotIndex].copy(position = placement.position)
-            }
+            positioned[placement.shotIndex] = positioned[placement.shotIndex].copy(position = placement.position)
         }
+        val reference = positioned[retained.first].position
+        val inputs = positioned.slice(retained).map { shot ->
+            shot.copy(position = RegularPanoramaSource.Position(
+                shot.position.x - reference.x, shot.position.y - reference.y
+            ))
+        }
+        require(seamPositions.keys.all { it in 0 until previous.inputs.lastIndex }) {
+            "Set a seam between two neighboring panorama shots."
+        }
+        val retainedSeams = seamPositions.filterKeys { it in retained.first until retained.last }
+            .mapKeys { (pair, _) -> pair - retained.first }
         val first = inputs.first().identity
         require(inputs.zipWithNext().all { (a, b) ->
             val shift = RegularPanoramaSource.Position(b.position.x - a.position.x, b.position.y - a.position.y)
