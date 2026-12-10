@@ -9,14 +9,17 @@ internal object RegularPanoramaDevelop {
     data class Shot(val uri: String, val source: RegularDevelopSource)
     data class Prepared(val recipe: RegularPanoramaSource.Recipe, val plan: RegularPanoramaMerge.Plan)
     data class Placement(val shotIndex: Int, val position: RegularPanoramaSource.Position)
-    enum class ExcludedEndpoint { FIRST, LAST }
-
-    fun retainedShotIndices(count: Int, excluded: ExcludedEndpoint?): IntRange {
+    fun retainedShotIndices(count: Int, excluded: Int?): List<Int> {
         require(excluded == null || count > 2) { "Keep at least two panorama shots." }
-        val first = if (excluded == ExcludedEndpoint.FIRST) 1 else 0
-        val last = if (excluded == ExcludedEndpoint.LAST) count - 2 else count - 1
-        return first..last
+        require(excluded == null || excluded in 0 until count) { "Choose a shot from this panorama." }
+        return (0 until count).filter { it != excluded }
     }
+
+    /** Map original neighboring pairs to their new indices. A newly adjacent pair has no old seam. */
+    fun retainedSeamPairs(shots: List<Int>): Map<Int, Int> =
+        shots.zipWithNext().mapIndexedNotNull { pair, (left, right) ->
+            (left to pair).takeIf { right == left + 1 }
+        }.toMap()
 
     private data class Raster(val width: Int, val height: Int, val rgb: FloatArray, val luma: FloatArray)
 
@@ -156,7 +159,7 @@ internal object RegularPanoramaDevelop {
 
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
-        seamPositions: Map<Int, Int>, excluded: ExcludedEndpoint?, checkActive: () -> Unit
+        seamPositions: Map<Int, Int>, excluded: Int?, checkActive: () -> Unit
     ): Prepared = renderRetained(retained, shots,
         revisedRecipe(retained.recipe, featherPixels, placements, seamPositions, excluded), checkActive)
 
@@ -187,7 +190,7 @@ internal object RegularPanoramaDevelop {
 
     fun revisedRecipe(
         previous: RegularPanoramaSource.Recipe, featherPixels: Int, placements: List<Placement>,
-        seamPositions: Map<Int, Int> = previous.seamPositions(), excluded: ExcludedEndpoint? = null
+        seamPositions: Map<Int, Int> = previous.seamPositions(), excluded: Int? = null
     ): RegularPanoramaSource.Recipe {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
         val retained = retainedShotIndices(previous.inputs.size, excluded)
@@ -206,7 +209,7 @@ internal object RegularPanoramaDevelop {
             }
             positioned[placement.shotIndex] = positioned[placement.shotIndex].copy(position = placement.position)
         }
-        val reference = positioned[retained.first].position
+        val reference = positioned[retained.first()].position
         val inputs = positioned.slice(retained).map { shot ->
             shot.copy(position = RegularPanoramaSource.Position(
                 shot.position.x - reference.x, shot.position.y - reference.y
@@ -215,15 +218,23 @@ internal object RegularPanoramaDevelop {
         require(seamPositions.keys.all { it in 0 until previous.inputs.lastIndex }) {
             "Set a seam between two neighboring panorama shots."
         }
-        val retainedSeams = seamPositions.filterKeys { it in retained.first until retained.last }
-            .mapKeys { (pair, _) -> pair - retained.first }
+        val retainedSeams = retainedSeamPairs(retained).mapNotNull { (original, current) ->
+            seamPositions[original]?.let { current to it }
+        }.toMap()
         val first = inputs.first().identity
-        require(inputs.zipWithNext().all { (a, b) ->
-            val shift = RegularPanoramaSource.Position(b.position.x - a.position.x, b.position.y - a.position.y)
-            isGuidedStep(shift, first.width, first.height, previous.direction, previous.overlapGuide)
-        }) { "Keep enough overlap between neighboring panorama shots." }
+        val steps = inputs.zipWithNext { a, b ->
+            RegularPanoramaSource.Position(b.position.x - a.position.x, b.position.y - a.position.y)
+        }
+        fun fits(guide: Int): Boolean = steps.all {
+            isGuidedStep(it, first.width, first.height, previous.direction, guide)
+        }
+        val removesInterior = excluded != null && excluded in 1 until previous.inputs.lastIndex
+        val guide = previous.overlapGuide.takeIf(::fits) ?: if (removesInterior) {
+            (MIN_OVERLAP..MAX_OVERLAP).filter(::fits).minByOrNull { abs(it - previous.overlapGuide) }
+        } else null
+        requireNotNull(guide) { "Keep enough overlap between neighboring panorama shots." }
         return RegularPanoramaSource.Recipe(
-            previous.direction, previous.overlapGuide, RegularPanoramaSource.measure(inputs), featherPixels, inputs,
+            previous.direction, guide, RegularPanoramaSource.measure(inputs), featherPixels, inputs,
             retainedSeams
         ).also { it.seamPositions() }
     }
