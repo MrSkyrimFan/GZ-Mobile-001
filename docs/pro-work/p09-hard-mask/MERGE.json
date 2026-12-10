@@ -1,0 +1,12 @@
+{
+  "commit": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+  "tree": "ee00973294177b1fb4d99fdca99435461e482bc4",
+  "parents": [
+    "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+    "b3fbc7d7316d652df16895d34b51ec1d4fd33452"
+  ],
+  "status": "MERGED_VERIFIED",
+  "mainVerified": true,
+  "qualifiedBlobsVerified": true,
+  "solComment": 7600921169
+}

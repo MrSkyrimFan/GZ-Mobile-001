@@ -1,6 +1,6 @@
 {
   "task": "P09 hard geometric donor mask sampling inside an isolated Group",
-  "status": "STANDARD_PASS_PENDING_SOL",
+  "status": "MERGED_VERIFIED",
   "assignment": {
     "comment": 7599752336,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336"
@@ -227,7 +227,7 @@
     "helpers": "One bounded fixture helper",
     "handsetApk": "HELD"
   },
-  "next": "Sol merges fixed #334 head; verify actual merge tree, ordered parents and qualified Pro blobs, record completion, then activate Astra's Feather assignment7600750982 on verified live main.",
+  "next": "Activate Astra's assignment7600750982 on verified live main, using preserved NEXT.md; retain #334/#332/#328 receipts and limits. Sol owns independent R10 and all integration.",
   "review": {
     "root": "CLEAR: independent analytical pixel math, actual Invert/capture/opaque-area routes, intermediate and final named reopen, history selection ownership, source custody, old fixture byte preservation",
     "sourceAndCheckHelper": "CLEAR: exact source predicate, renderer scratch, complete application/check trees, frozen wrapper/scripts and nine unique selectors independently reviewed.",
@@ -591,7 +591,7 @@
   "standard": {
     "run": 48649383312,
     "attempt": 1,
-    "status": "PASS_PENDING_SOL",
+    "status": "PASS",
     "head": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
     "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
     "synthetic": "55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
@@ -641,11 +641,25 @@
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/334",
     "head": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
     "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
-    "changedFiles": 2
+    "changedFiles": 2,
+    "state": "merged",
+    "merge": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc"
   },
   "queuedAssignment": {
     "comment": 7600750982,
-    "status": "QUEUED_AFTER_334_MERGED_AND_RECORDED",
+    "status": "READY_TO_ACTIVATE_AFTER_RECORDED_MERGE",
     "plan": "9cace376d56c2d334886c8949a508fb52bbcde8a/docs/pro-work/p09-hard-mask/NEXT.md"
+  },
+  "merge": {
+    "commit": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+    "tree": "ee00973294177b1fb4d99fdca99435461e482bc4",
+    "parents": [
+      "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+      "b3fbc7d7316d652df16895d34b51ec1d4fd33452"
+    ],
+    "status": "MERGED_VERIFIED",
+    "mainVerified": true,
+    "qualifiedBlobsVerified": true,
+    "solComment": 7600921169
   }
 }
