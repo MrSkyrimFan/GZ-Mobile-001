@@ -18,6 +18,7 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,6 +30,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
@@ -36,6 +38,7 @@ import java.io.OutputStream
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -703,6 +706,8 @@ class AndroidU1ProcessRecoveryTest {
     private data class RegularCheckpoint(val catalog: NativeWorkCatalog, val loaded: NativeWorkLoaded)
 
     private val standaloneReceipt: File get() = File(target.filesDir, "r12-standalone-process-receipt.json")
+    private val standaloneOriginal: File
+        get() = File(target.filesDir, "regular-hdr-v1/r12-standalone-original/source.png")
     private val originalRegular = EditDocument()
     private val horizontalRegular = originalRegular.copy(mirrored = true)
     private val bothFlipsRegular = horizontalRegular.copy(flipVertical = true)
@@ -712,7 +717,7 @@ class AndroidU1ProcessRecoveryTest {
         assertFalse("Standalone seed needs a fresh disposable app install", store.hasRecoveryRecord())
         assertFalse(standaloneReceipt.exists())
         val seedPid = Process.myPid()
-        val uri = createStandaloneSource()
+        val uri = createRegularProcessSource()
         var keepSource = false
         try {
             val sourceSha = bytesAt(uri)
@@ -749,12 +754,16 @@ class AndroidU1ProcessRecoveryTest {
                 waitStandalonePixels(horizontal = true, vertical = false)
                 assertStandaloneSource(uri, sourceSha)
 
+                val viewport = setStandaloneLightViewport()
+                val viewed = awaitStandaloneViewportCheckpoint(store, checkpoint, viewport)
                 val expected = JSONObject()
                     .put("seedPid", seedPid)
-                    .put("catalogRevision", checkpoint.catalog.revision)
+                    .put("catalogRevision", viewed.catalog.revision)
                     .put("firstAcknowledged", refJson(horizontal.loaded.ref))
-                    .put("active", refJson(checkpoint.loaded.ref))
-                    .put("fingerprint", fingerprint(checkpoint.loaded.state))
+                    .put("active", refJson(viewed.loaded.ref))
+                    .put("fingerprint", fingerprint(viewed.loaded.state))
+                    .put("viewport", JSONObject().put("tool", viewport.tool).put("zoom", viewport.zoom.toDouble())
+                        .put("panX", viewport.panX.toDouble()).put("panY", viewport.panY.toDouble()))
                     .put("sourceUri", uri.toString())
                     .put("sourceSha", sourceSha)
                 FileOutputStream(standaloneReceipt).use { output ->
@@ -762,13 +771,13 @@ class AndroidU1ProcessRecoveryTest {
                     output.fd.sync()
                 }
                 Log.i(STANDALONE_TAG, "seed pid=$seedPid" +
-                    " generation=" + checkpoint.loaded.ref.revision + " route=REGULAR undo=1 redo=1")
+                    " generation=" + viewed.loaded.ref.revision + " route=REGULAR undo=1 redo=1 viewport=$viewport")
             }
             keepSource = true
         } finally {
             if (!keepSource) {
                 standaloneReceipt.delete()
-                target.contentResolver.delete(uri, null, null)
+                standaloneOriginal.delete()
             }
         }
     }
@@ -792,14 +801,17 @@ class AndroidU1ProcessRecoveryTest {
         }
         val start = SystemClock.elapsedRealtime()
         var coldHostMs = 0L
+        var reopenFailure: Throwable? = null
         try {
+            Log.i(STANDALONE_TAG, "reopen-start seedPid=$seedPid pid=$pid")
             val scenario = try {
                 ActivityScenario.launch(MainActivity::class.java).also { opened ->
                     try {
                         waitContent(REGULAR_CANVAS)
                         coldHostMs = SystemClock.elapsedRealtime() - start
                     } catch (failure: Throwable) {
-                        opened.close()
+                        Log.e(STANDALONE_TAG, "reopen did not mount the Regular canvas", failure)
+                        runCatching { opened.close() }.exceptionOrNull()?.let(failure::addSuppressed)
                         throw failure
                     }
                 }
@@ -818,7 +830,6 @@ class AndroidU1ProcessRecoveryTest {
                 compose.onNodeWithText("Photo ▾", substring = false).assertIsDisplayed()
                 compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
                 compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
-                waitStandalonePixels(horizontal = true, vertical = false)
                 assertStandaloneSource(uri, sourceSha)
 
                 val store = NativeWorkStore(target)
@@ -831,10 +842,26 @@ class AndroidU1ProcessRecoveryTest {
                 assertEquals(expected.getString("fingerprint"), fingerprint(restored.loaded.state))
                 assertRegularCheckpoint(restored, uri, horizontalRegular,
                     undo = listOf(originalRegular), redo = listOf(bothFlipsRegular))
+                val expectedViewport = expected.getJSONObject("viewport").let {
+                    NativeRegularViewport(it.getString("tool"), it.getDouble("zoom").toFloat(),
+                        it.getDouble("panX").toFloat(), it.getDouble("panY").toFloat())
+                }
+                assertTrue(matchesStandaloneViewport(expectedViewport, restored.loaded.state.regular?.viewport))
+                compose.waitUntil(10_000) {
+                    matchesStandaloneViewport(expectedViewport, mountedStandaloneViewport())
+                }
+                standaloneExposure().assertIsDisplayed()
+                Log.i(STANDALONE_TAG, "restored viewport=$expectedViewport generation=" + restored.loaded.ref.revision)
+
+                // The existing quadrant samples use the centered fit geometry.
+                compose.onNodeWithText("Fit canvas", substring = false).assertIsDisplayed().performClick()
+                val fitViewport = NativeRegularViewport(expectedViewport.tool, 1f, 0f, 0f)
+                val fitted = awaitStandaloneViewportCheckpoint(store, restored, fitViewport)
+                waitStandalonePixels(horizontal = true, vertical = false)
 
                 compose.onNodeWithContentDescription("Redo", substring = false).performClick()
                 val redone = awaitRegularCheckpoint(store, uri, bothFlipsRegular,
-                    undo = listOf(originalRegular, horizontalRegular), redo = emptyList(), previous = restored)
+                    undo = listOf(originalRegular, horizontalRegular), redo = emptyList(), previous = fitted)
                 compose.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
                 waitStandalonePixels(horizontal = true, vertical = true)
 
@@ -847,10 +874,89 @@ class AndroidU1ProcessRecoveryTest {
                     "baselinesRetained=true undo=1 redo=1 postReopenEdits=2 generation=" + undone.loaded.ref.revision)
                 verifyUnavailableReplacementAndClose(activity, store, undone, uri, sourceSha)
             }
+        } catch (failure: Throwable) {
+            reopenFailure = failure
+            Log.e(STANDALONE_TAG, "reopen failed seedPid=$seedPid pid=$pid", failure)
+            try {
+                Log.i(STANDALONE_TAG, "reopen-failure originalHashMatches=" + (sha(bytesAt(uri)) == sourceSha))
+            } catch (probeFailure: Exception) {
+                Log.w(STANDALONE_TAG, "reopen-failure original read denied or unavailable", probeFailure)
+            }
+            throw failure
         } finally {
-            target.contentResolver.delete(uri, null, null)
-            standaloneReceipt.delete()
+            try {
+                check(standaloneOriginal.delete()) { "Could not remove the owned Regular fixture PNG." }
+            } catch (cleanupFailure: Exception) {
+                val failure = reopenFailure ?: throw cleanupFailure
+                failure.addSuppressed(cleanupFailure)
+            } finally {
+                standaloneReceipt.delete()
+            }
         }
+    }
+
+    private fun setStandaloneLightViewport(): NativeRegularViewport {
+        val startingTool = requireNotNull(mountedStandaloneViewport()).tool
+        val tools = compose.onNodeWithTag("photo-tools")
+        tools.performScrollToNode(hasText("Light", substring = false))
+        tapText("Light")
+        standaloneExposure().assertIsDisplayed()
+        val light = requireNotNull(mountedStandaloneViewport())
+        assertNotEquals(startingTool, light.tool)
+        assertEquals(1f, light.zoom, 0f)
+
+        val canvas = compose.onNodeWithContentDescription(REGULAR_CANVAS, substring = false)
+        canvas.performTouchInput {
+            val span = minOf(width, height).toFloat()
+            val initial = Offset(span * .11f, 0f)
+            val spread = Offset(span * .18f, 0f)
+            val translation = Offset(span * .05f, span * .035f)
+            down(0, center - initial)
+            down(1, center + initial)
+            updatePointerTo(0, center + translation - spread)
+            updatePointerTo(1, center + translation + spread)
+            move()
+            up(0)
+            up(1)
+        }
+        compose.onNodeWithText("Fit canvas", substring = false).assertIsDisplayed()
+        val viewport = requireNotNull(mountedStandaloneViewport())
+        assertEquals(light.tool, viewport.tool)
+        assertTrue("Pinch must produce a non-default zoom: $viewport", viewport.zoom > 1.05f)
+        assertTrue("Pinch must pan on both axes: $viewport", abs(viewport.panX) > .005f && abs(viewport.panY) > .005f)
+        return viewport
+    }
+
+    private fun standaloneExposure() = compose.onNodeWithContentDescription(
+        "Adjust Exposure", substring = false, useUnmergedTree = true)
+
+    private fun mountedStandaloneViewport(): NativeRegularViewport? =
+        compose.onAllNodesWithContentDescription(REGULAR_CANVAS, substring = false)
+            .fetchSemanticsNodes().singleOrNull()?.config?.getOrNull(RegularCanvasViewportKey)
+
+    private fun matchesStandaloneViewport(expected: NativeRegularViewport, actual: NativeRegularViewport?): Boolean =
+        actual != null && actual.tool == expected.tool && abs(actual.zoom - expected.zoom) <= .0001f &&
+            abs(actual.panX - expected.panX) <= .0001f && abs(actual.panY - expected.panY) <= .0001f
+
+    private fun awaitStandaloneViewportCheckpoint(
+        store: NativeWorkStore, previous: RegularCheckpoint, expected: NativeRegularViewport
+    ): RegularCheckpoint {
+        var acknowledged: RegularCheckpoint? = null
+        compose.waitUntil(10_000) {
+            val current = readRegularCheckpoint(store)
+            if (current != null && current.loaded.ref.revision > previous.loaded.ref.revision &&
+                matchesStandaloneViewport(expected, current.loaded.state.regular?.viewport)) {
+                acknowledged = current
+            }
+            acknowledged != null
+        }
+        val current = requireNotNull(acknowledged)
+        assertEquals(previous.loaded.ref.id, current.loaded.ref.id)
+        assertEquals(previous.loaded.state.regular?.contentRevision, current.loaded.state.regular?.contentRevision)
+        assertEquals(fingerprint(previous.loaded.state), fingerprint(current.loaded.state))
+        assertRegularCheckpoint(current, requireNotNull(previous.loaded.state.regular).uri, horizontalRegular,
+            undo = listOf(originalRegular), redo = listOf(bothFlipsRegular))
+        return current
     }
 
     private fun verifyUnavailableReplacementAndClose(
@@ -1004,24 +1110,33 @@ class AndroidU1ProcessRecoveryTest {
         assertNull(regular.savedRef)
     }
 
+    private fun createRegularProcessSource(): Uri {
+        val source = standaloneOriginal
+        val directory = requireNotNull(source.parentFile)
+        check(directory.isDirectory || directory.mkdirs())
+        check(!source.exists())
+        try {
+            FileOutputStream(source).use { output ->
+                writeStandalonePixels(output)
+                output.fd.sync()
+            }
+            return FileProvider.getUriForFile(target, target.packageName + ".hdrmerge", source)
+        } catch (failure: Throwable) {
+            source.delete()
+            throw failure
+        }
+    }
+
     private fun createStandaloneSource(): Uri {
         val resolver = target.contentResolver
-        val width = STANDALONE_WIDTH
-        val height = STANDALONE_HEIGHT
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "gz-r12-standalone-" + System.nanoTime() + ".png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GzR12Process")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }))
-        val pixels = IntArray(width * height) { index ->
-            standaloneColors[(index / width / (height / 2)) * 2 + (index % width / (width / 2))]
-        }
-        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         try {
-            requireNotNull(resolver.openOutputStream(uri, "wt")).use {
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use(::writeStandalonePixels)
             assertEquals(1, resolver.update(uri, ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }, null, null))
@@ -1029,6 +1144,18 @@ class AndroidU1ProcessRecoveryTest {
         } catch (failure: Throwable) {
             resolver.delete(uri, null, null)
             throw failure
+        }
+    }
+
+    private fun writeStandalonePixels(output: OutputStream) {
+        val width = STANDALONE_WIDTH
+        val height = STANDALONE_HEIGHT
+        val pixels = IntArray(width * height) { index ->
+            standaloneColors[(index / width / (height / 2)) * 2 + (index % width / (width / 2))]
+        }
+        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        try {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
         } finally {
             bitmap.recycle()
         }

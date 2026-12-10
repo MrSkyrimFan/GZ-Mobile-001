@@ -32,6 +32,25 @@ internal data class NativeDerivativeRef(
     val precisionPng16: ProPrecisionPngRef? = null
 )
 
+/** The settled viewing controls of a standalone Regular working draft. */
+internal data class NativeRegularViewport(
+    val tool: String,
+    val zoom: Float,
+    val panX: Float,
+    val panY: Float
+) {
+    init {
+        require(tool.length in 1..32 && tool.all { it in 'A'..'Z' || it in '0'..'9' || it == '_' })
+        require(zoom in 1f..MAX_ZOOM)
+        val panLimit = (zoom - 1f) / 2f
+        require(panX in -panLimit..panLimit && panY in -panLimit..panLimit)
+    }
+
+    companion object {
+        const val MAX_ZOOM = 6f
+    }
+}
+
 internal data class NativeRegularState(
     val ownerId: String,
     val sourceId: String,
@@ -45,7 +64,8 @@ internal data class NativeRegularState(
     val history: EditHistory,
     val savedRef: NamedProjectRef?,
     val precision: RegularPrecisionSource.Identity? = null,
-    val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
+    val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
+    val viewport: NativeRegularViewport? = null
 ) {
     init {
         require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16) {
