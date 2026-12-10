@@ -98,6 +98,7 @@ def verify_inputs(folder, config):
 def raw_tests(raw, expected):
     fields = {}
     starts, completed = [], []
+    active = set()
     for line in raw.splitlines():
         if line.startswith("INSTRUMENTATION_STATUS: "):
             key, sep, value = line[len("INSTRUMENTATION_STATUS: "):].partition("=")
@@ -108,11 +109,21 @@ def raw_tests(raw, expected):
             if "class" in fields or "test" in fields:
                 require("class" in fields and "test" in fields, "Partial test identity in raw protocol")
                 identity = fields["class"] + "#" + fields["test"]
-                require(code in (0, 1), "Nonpassing raw method status: " + identity + " = " + str(code))
+                require(code in (0, 1, 2), "Nonpassing raw method status: " + identity + " = " + str(code))
                 if "numtests" in fields:
                     require(int(fields["numtests"]) == len(expected), "Raw inventory count mismatch")
-                (starts if code == 1 else completed).append(identity)
+                if code == 1:
+                    require(identity not in starts, "Duplicate raw start: " + identity)
+                    starts.append(identity)
+                    active.add(identity)
+                elif code == 2:
+                    require(identity in active, "Progress without an unfinished start: " + identity)
+                else:
+                    require(identity in active, "Completion without an unfinished start: " + identity)
+                    active.remove(identity)
+                    completed.append(identity)
             fields = {}
+    require(not active, "Unfinished raw methods remain")
     require(Counter(starts) == Counter(expected), "Raw test starts differ from exact selectors")
     require(Counter(completed) == Counter(expected), "Raw completions differ from exact selectors")
     require(re.search(r"\bOK \(" + str(len(expected)) + r" tests?\)", raw), "Missing successful raw runner summary")

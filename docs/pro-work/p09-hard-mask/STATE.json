@@ -18,7 +18,7 @@
     "commit": "057572d7d6262278ce0fee4682aeb279fe71cef7",
     "tree": "c044103567e06997132c8894f41fb8ef2147d54e",
     "status": "COMBINED_CANDIDATE_SOURCE_REVIEWED",
-    "compiled": false,
+    "compiled": true,
     "tested": false,
     "ownedPaths": [
       "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
@@ -221,7 +221,7 @@
     "helpers": "One bounded fixture helper",
     "handsetApk": "HELD"
   },
-  "next": "Finish independent fixture/source review, preserve every inherited fixture body, pin exact grouped candidate and targeted selectors, dispatch one signed API29/API35 batch, verify receipts, then READY for Sol.",
+  "next": "Complete and verify first scoped Android run48645894002; preserve failures if any. Post READY for Sol with current-base head b3fbc7d7316d652df16895d34b51ec1d4fd33452 when both tiers and receipts pass.",
   "review": {
     "root": "CLEAR: independent analytical pixel math, actual Invert/capture/opaque-area routes, intermediate and final named reopen, history selection ownership, source custody, old fixture byte preservation",
     "sourceAndCheckHelper": "CLEAR: exact source predicate, renderer scratch, complete application/check trees, frozen wrapper/scripts and nine unique selectors independently reviewed.",
@@ -326,7 +326,89 @@
   "runningComment": 7600273564,
   "verifier": {
     "path": "docs/pro-work/p09-hard-mask/VERIFIER.py",
-    "status": "SYNTAX_CHECKED_WAITING_FOR_ARTIFACTS",
-    "method": "Exact ZIP size/GitHub digest/CRC, actual APK hashes, verified signer reports, source/tree/selectors, install/signature/guest receipts, raw method starts/completions, JUnit union and zero terminal/capture gates."
+    "status": "INPUTS_VERIFIED_TIERS_PENDING",
+    "method": "Exact ZIP size/GitHub digest/CRC, actual APK hashes, verified signer reports, source/tree/selectors, install/signature/guest receipts, raw method starts/completions, JUnit union and zero terminal/capture gates.",
+    "review": "CLEAR after one pre-execution correction: accept valid nonterminal status2 only for a started unfinished method; known valid and invalid protocol controls passed. Other archive/source/APK/signature/install/JUnit/terminal contracts independently clear."
+  },
+  "currentBasePreparation": {
+    "branch": "gpt/pro-hard-mask",
+    "commit": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
+    "tree": "ee00973294177b1fb4d99fdca99435461e482bc4",
+    "status": "CURRENT_BASE_PREPARED_CI_PENDING",
+    "testBlob": "939896d973cd9ef0d933736162277a8f474d8b61",
+    "samplerBlob": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+    "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+    "baseTree": "ae4fe5ea1007b296f0d204703b1cc73de05524b2",
+    "signedCommit": "057572d7d6262278ce0fee4682aeb279fe71cef7",
+    "signedTree": "c044103567e06997132c8894f41fb8ef2147d54e",
+    "incomingReview": {
+      "status": "CLEAR",
+      "main": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+      "tree": "ae4fe5ea1007b296f0d204703b1cc73de05524b2",
+      "head": "db74e20b4f8bde9674d4d89feb0ba5bd206faa45",
+      "parents": [
+        "19f1ec11bc8b05513ccb9a33731c9b85b1616a4b",
+        "db74e20b4f8bde9674d4d89feb0ba5bd206faa45"
+      ],
+      "paths": [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageInheritedDevelopTest.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/WORK_LEDGER.md"
+      ],
+      "reason": "Collage-only retirement and Regular dock guarded by onDoneCollagePhoto; all nine fixtures mount ProWorkspaceScreenContent directly. Pro source/test/storage/render/history/build/CI inputs unchanged.",
+      "rootAndIndependentReview": true
+    },
+    "fullTreeVerified": true,
+    "independentReview": "CLEAR: exact live ref, ordered parents, 1056-leaf comparison, two qualified Pro blobs over #333 and exactly the five reviewed incoming paths versus signed source."
+  },
+  "build": {
+    "status": "PASS",
+    "inputJob": 149507795898,
+    "jvmExecuted": true,
+    "assemblies": true,
+    "signing": true,
+    "tasks": 72,
+    "executed": 72,
+    "seconds": 263,
+    "actualCheckout": "d7793628db87ca69233a3a0758b31e7faab1e936",
+    "inputProof": {
+      "run": 48645894002,
+      "application": "057572d7d6262278ce0fee4682aeb279fe71cef7",
+      "applicationTree": "c044103567e06997132c8894f41fb8ef2147d54e",
+      "check": "d7793628db87ca69233a3a0758b31e7faab1e936",
+      "selectors": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+        "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+        "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible"
+      ],
+      "archive": {
+        "id": 16455862463,
+        "bytes": 210999456,
+        "sha256": "cf170b30b5603e37477edd7ff4e696fc86f34de55b57b057a788ba6d95fd92c3",
+        "entries": 8,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      },
+      "apks": {
+        "app.apk": {
+          "sha256": "0fbce75b20a55a9d83875ecc339103dbd35852efc29daf8b275a2a8404d28d41",
+          "bytes": 69493184
+        },
+        "test.apk": {
+          "sha256": "62707529a6fae91ebcc9a1bbee8f5b8317cef9a736651b19b9e030594d40267f",
+          "bytes": 189288203
+        }
+      },
+      "singleMatchingV2Signer": "f6e274c01d32164c8624148af26732376fc4fc0cccfe2a0825c2a7fbae3fff85",
+      "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+    }
   }
 }
