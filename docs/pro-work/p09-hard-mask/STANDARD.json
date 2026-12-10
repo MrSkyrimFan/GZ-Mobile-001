@@ -1,0 +1,47 @@
+{
+  "run": 48649383312,
+  "attempt": 1,
+  "status": "PASS_PENDING_SOL",
+  "head": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
+  "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+  "synthetic": "55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
+  "tree": "ee00973294177b1fb4d99fdca99435461e482bc4",
+  "parents": [
+    "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+    "b3fbc7d7316d652df16895d34b51ec1d4fd33452"
+  ],
+  "rawCheckoutVerified": true,
+  "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48649383312",
+  "conclusion": "success",
+  "actualCheckout": "55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
+  "verifyJob": 149520287122,
+  "build": {
+    "jvm": true,
+    "appAssembly": true,
+    "testAssembly": true,
+    "appSignatureVerified": true,
+    "tasks": 72,
+    "executed": 72,
+    "seconds": 289
+  },
+  "androidJobs": "SKIPPED_BY_STANDARD_CONTRACT",
+  "scopedRuntime": 48645894002,
+  "logsExcerpt": [
+    "2026-12-10T21:16:05.6261335Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=2 origin +55c7335ba05be4cc1fd1a8471badbbdc4aa0030d:refs/remotes/pull/334/merge",
+    "2026-12-10T21:16:07.9458580Z  * [new ref]         55c7335ba05be4cc1fd1a8471badbbdc4aa0030d -> pull/334/merge",
+    "2026-12-10T21:16:08.1576153Z HEAD is now at 55c7335 Merge b3fbc7d7316d652df16895d34b51ec1d4fd33452 into 25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+    "2026-12-10T21:16:08.1630480Z [command]/usr/bin/git log -1 --format=%H",
+    "2026-12-10T21:16:08.1652540Z 55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
+    "2026-12-10T21:16:23.1401618Z Restored cache entry with key gradle-home-v1|Linux-X64|verify[5e9862d177133f56d39610c82d98c077]-55c7335ba05be4cc1fd1a8471badbbdc4aa0030d to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 311ms",
+    "2026-12-10T21:19:53.2288321Z > Task :app:assembleDebug",
+    "2026-12-10T21:20:21.1219069Z > Task :app:testDebugUnitTest",
+    "2026-12-10T21:21:21.1220309Z > Task :app:assembleDebugAndroidTest",
+    "2026-12-10T21:21:21.2371146Z BUILD SUCCESSFUL in 4m 49s",
+    "2026-12-10T21:21:21.2385406Z 72 actionable tasks: 72 executed",
+    "2026-12-10T21:21:21.5652666Z \u001b[36;1mgrep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'             app/build/apk-signature-verified.txt\u001b[0m",
+    "2026-12-10T21:21:22.2207973Z Verifies",
+    "2026-12-10T21:21:22.2210042Z Verified using v2 scheme (APK Signature Scheme v2): true",
+    "2026-12-10T21:21:22.2217304Z Number of signers: 1",
+    "2026-12-10T21:21:22.2439614Z Verified using v2 scheme (APK Signature Scheme v2): true"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "task": "P09 hard geometric donor mask sampling inside an isolated Group",
-  "status": "STANDARD_RUNNING",
+  "status": "STANDARD_PASS_PENDING_SOL",
   "assignment": {
     "comment": 7599752336,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336"
@@ -227,7 +227,7 @@
     "helpers": "One bounded fixture helper",
     "handsetApk": "HELD"
   },
-  "next": "Preserve fixed PR #334 head while Standard 48649383312 completes. Verify raw checkout/tree/ordered parents, post gate proof for Sol, and verify Sol's actual merge. No merge by Pro.",
+  "next": "Sol merges fixed #334 head; verify actual merge tree, ordered parents and qualified Pro blobs, record completion, then activate Astra's Feather assignment7600750982 on verified live main.",
   "review": {
     "root": "CLEAR: independent analytical pixel math, actual Invert/capture/opaque-area routes, intermediate and final named reopen, history selection ownership, source custody, old fixture byte preservation",
     "sourceAndCheckHelper": "CLEAR: exact source predicate, renderer scratch, complete application/check trees, frozen wrapper/scripts and nine unique selectors independently reviewed.",
@@ -591,7 +591,7 @@
   "standard": {
     "run": 48649383312,
     "attempt": 1,
-    "status": "RUNNING",
+    "status": "PASS_PENDING_SOL",
     "head": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
     "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
     "synthetic": "55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
@@ -600,8 +600,40 @@
       "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
       "b3fbc7d7316d652df16895d34b51ec1d4fd33452"
     ],
-    "rawCheckoutVerified": false,
-    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48649383312"
+    "rawCheckoutVerified": true,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48649383312",
+    "conclusion": "success",
+    "actualCheckout": "55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
+    "verifyJob": 149520287122,
+    "build": {
+      "jvm": true,
+      "appAssembly": true,
+      "testAssembly": true,
+      "appSignatureVerified": true,
+      "tasks": 72,
+      "executed": 72,
+      "seconds": 289
+    },
+    "androidJobs": "SKIPPED_BY_STANDARD_CONTRACT",
+    "scopedRuntime": 48645894002,
+    "logsExcerpt": [
+      "2026-12-10T21:16:05.6261335Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=2 origin +55c7335ba05be4cc1fd1a8471badbbdc4aa0030d:refs/remotes/pull/334/merge",
+      "2026-12-10T21:16:07.9458580Z  * [new ref]         55c7335ba05be4cc1fd1a8471badbbdc4aa0030d -> pull/334/merge",
+      "2026-12-10T21:16:08.1576153Z HEAD is now at 55c7335 Merge b3fbc7d7316d652df16895d34b51ec1d4fd33452 into 25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+      "2026-12-10T21:16:08.1630480Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-10T21:16:08.1652540Z 55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
+      "2026-12-10T21:16:23.1401618Z Restored cache entry with key gradle-home-v1|Linux-X64|verify[5e9862d177133f56d39610c82d98c077]-55c7335ba05be4cc1fd1a8471badbbdc4aa0030d to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 311ms",
+      "2026-12-10T21:19:53.2288321Z > Task :app:assembleDebug",
+      "2026-12-10T21:20:21.1219069Z > Task :app:testDebugUnitTest",
+      "2026-12-10T21:21:21.1220309Z > Task :app:assembleDebugAndroidTest",
+      "2026-12-10T21:21:21.2371146Z BUILD SUCCESSFUL in 4m 49s",
+      "2026-12-10T21:21:21.2385406Z 72 actionable tasks: 72 executed",
+      "2026-12-10T21:21:21.5652666Z \u001b[36;1mgrep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'             app/build/apk-signature-verified.txt\u001b[0m",
+      "2026-12-10T21:21:22.2207973Z Verifies",
+      "2026-12-10T21:21:22.2210042Z Verified using v2 scheme (APK Signature Scheme v2): true",
+      "2026-12-10T21:21:22.2217304Z Number of signers: 1",
+      "2026-12-10T21:21:22.2439614Z Verified using v2 scheme (APK Signature Scheme v2): true"
+    ]
   },
   "readyComment": 7600685747,
   "pr": {
@@ -610,5 +642,10 @@
     "head": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
     "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
     "changedFiles": 2
+  },
+  "queuedAssignment": {
+    "comment": 7600750982,
+    "status": "QUEUED_AFTER_334_MERGED_AND_RECORDED",
+    "plan": "9cace376d56c2d334886c8949a508fb52bbcde8a/docs/pro-work/p09-hard-mask/NEXT.md"
   }
 }
