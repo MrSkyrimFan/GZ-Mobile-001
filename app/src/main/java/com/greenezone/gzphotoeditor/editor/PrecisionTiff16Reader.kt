@@ -33,6 +33,7 @@ internal object PrecisionTiff16Reader {
     private const val UNCOMPRESSED = 1L
     private const val TIFF_LZW = 5L
     private const val ADOBE_DEFLATE = 8L
+    private const val PACK_BITS = 32_773L
     private const val LEGACY_DEFLATE = 32_946L
     private const val PREDICTOR_NONE = 1L
     private const val PREDICTOR_HORIZONTAL = 2L
@@ -238,7 +239,7 @@ internal object PrecisionTiff16Reader {
         val label: String
     )
 
-    private enum class Compression { UNCOMPRESSED, LZW, DEFLATE }
+    private enum class Compression { UNCOMPRESSED, LZW, DEFLATE, PACK_BITS }
 
     private data class Layout(
         val orientation: TiffOrientation, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
@@ -269,7 +270,9 @@ internal object PrecisionTiff16Reader {
             for ((index, block) in blocks.entries.withIndex()) {
                 val end = offset + block.rows * rowBytes
                 offsets[index] = offset
-                if (inflater == null) {
+                if (layout.compression == Compression.PACK_BITS) {
+                    decodePackBits(source, block, expanded, offset, rowBytes, checkActive)
+                } else if (inflater == null) {
                     requireNotNull(lzw).decode(source, block.offset, block.length, expanded, offset,
                         end - offset, checkActive)
                 } else {
@@ -306,6 +309,44 @@ internal object PrecisionTiff16Reader {
         }
         checkActive()
         return DecodedBlocks(buffer, offsets)
+    }
+
+    private fun decodePackBits(
+        source: ByteArray, block: ImageBlock, destination: ByteArray, offset: Int, rowBytes: Int,
+        checkActive: () -> Unit
+    ) {
+        var readAt = block.offset
+        val sourceEnd = block.offset + block.length
+        var writeAt = offset
+        // TIFF 6.0 §9 encodes each row separately, including padded rows inside a tile.
+        repeat(block.rows) {
+            checkActive()
+            val rowEnd = writeAt + rowBytes
+            var commands = 0
+            while (writeAt < rowEnd) {
+                if (++commands and 255 == 0) checkActive()
+                valid(readAt < sourceEnd, "Incomplete TIFF PackBits row.")
+                val header = source[readAt++].toInt()
+                if (header >= 0) {
+                    val count = header + 1
+                    valid(count <= sourceEnd - readAt && count <= rowEnd - writeAt,
+                        "TIFF PackBits literal exceeds its row or block.")
+                    source.copyInto(destination, writeAt, readAt, readAt + count)
+                    writeAt += count
+                    readAt += count
+                } else if (header != -128) {
+                    val count = 1 - header
+                    valid(readAt < sourceEnd && count <= rowEnd - writeAt,
+                        "TIFF PackBits repeat exceeds its row or block.")
+                    destination.fill(source[readAt++], writeAt, writeAt + count)
+                    writeAt += count
+                }
+            }
+        }
+        while (readAt < sourceEnd) {
+            if (readAt and 255 == 0) checkActive()
+            valid(source[readAt++].toInt() == -128, "Unexpected bytes after TIFF PackBits rows.")
+        }
     }
 
     private data class Field(val type: Int, val count: Int, val offset: Int)
@@ -364,14 +405,16 @@ internal object PrecisionTiff16Reader {
                 UNCOMPRESSED -> Compression.UNCOMPRESSED
                 TIFF_LZW -> Compression.LZW
                 ADOBE_DEFLATE, LEGACY_DEFLATE -> Compression.DEFLATE
-                else -> throw Unsupported("Choose uncompressed, LZW or Deflate RGB TIFF.")
+                PACK_BITS -> Compression.PACK_BITS
+                else -> throw Unsupported("Choose uncompressed, LZW, Deflate or PackBits RGB TIFF.")
             }
             supported(number(directory, 262) == 2L, "Only TIFF RGB and RGBA are supported.")
             val orientation = number(directory, 274, default = 1)
             supported(orientation in 1L..8L, "TIFF orientation is unsupported.")
             val predictor = number(directory, 317, default = PREDICTOR_NONE)
             supported(predictor == PREDICTOR_NONE ||
-                compression != Compression.UNCOMPRESSED && predictor == PREDICTOR_HORIZONTAL,
+                (compression == Compression.LZW || compression == Compression.DEFLATE) &&
+                    predictor == PREDICTOR_HORIZONTAL,
                 "TIFF predictor is unsupported for this compression.")
             val planarConfiguration = number(directory, 284, default = 1)
             supported(number(directory, 266, default = 1) == 1L && planarConfiguration in 1L..2L,

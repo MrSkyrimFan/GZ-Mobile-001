@@ -153,6 +153,32 @@ class PrecisionTiff16ReaderTest {
         }
     }
 
+    @Test fun readPackBitsRowsInStripsAndTilesWithoutCrossingTheirBounds() {
+        val strip = compressedStripFixture(ByteOrder.LITTLE_ENDIAN, compression = 32_773, predictor = 1)
+        val planarTile = tiledFixture(ByteOrder.BIG_ENDIAN, useDeflate = false, planar = true, packBits = true)
+        for ((wire, width, height) in listOf(Triple(strip, 2, 5), Triple(planarTile, 19, 17))) {
+            val frame = PrecisionTiff16Reader.read(wire.bytes.inputStream())
+            assertEquals(width, frame.info.width)
+            assertEquals(height, frame.info.height)
+            for (y in 0 until height) for (x in 0 until width) for (channel in 0..3) {
+                assertEquals(wire.samples[(y * width + x) * 4 + channel], frame.sample(x, y, channel))
+            }
+        }
+
+        val firstStrip = ByteBuffer.wrap(strip.bytes).order(strip.order).getInt(strip.data(273))
+        val malformed = listOf(
+            strip.mutate { put(firstStrip, 16) }, // 17 literal bytes would cross the row.
+            strip.mutate { put(firstStrip, -16) }, // The same crossing from a repeated-byte run.
+            strip.mutate { putInt(strip.data(279), 1) }, // The no-op is not a complete row.
+            compressedStripFixture(ByteOrder.LITTLE_ENDIAN, 32_773, 1, trailing = true).bytes
+        )
+        for (wire in malformed) {
+            assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
+                PrecisionTiff16Reader.read(wire.inputStream())
+            }
+        }
+    }
+
     @Test fun tiffLzwUsesEarlyWidthsAndResetsTheDictionary() {
         val expected = ByteArray(2_050) { index -> (index * 67).toByte() }
         val codes = buildList {
@@ -379,7 +405,7 @@ class PrecisionTiff16ReaderTest {
             wire.mutate { putInt(wire.nextIfd, 176) },
             wire.mutate { putInt(wire.entry(256) + 8, 1_401) },
             wire.mutate { putShort(wire.data(258), 8) },
-            wire.mutate { putShort(wire.entry(259) + 8, 32773.toShort()) }, // PackBits.
+            wire.mutate { putShort(wire.entry(259) + 8, 7) }, // JPEG.
             wire.mutate { putShort(wire.entry(262) + 8, 5) }, // CMYK.
             wire.mutate { putShort(wire.entry(266) + 8, 2) },
             wire.mutate { putShort(wire.entry(274) + 8, 9) },
@@ -478,7 +504,10 @@ class PrecisionTiff16ReaderTest {
                     payload.putShort((raw.samples[at] - previous).toShort())
                 }
             }
-            if (compression == 5) {
+            if (compression == 32_773) {
+                val packed = packRows(payload.array(), 2 * components * 2)
+                if (trailing && strip == 2) packed + byteArrayOf(0x0a) else packed
+            } else if (compression == 5) {
                 val codes = listOf(256 to 9) +
                     payload.array().map { (it.toInt() and 255) to 9 } + (257 to 9)
                 if (trailing && strip == 2) packTiffLzwCodes(codes) + byteArrayOf(0x0a)
@@ -507,6 +536,21 @@ class PrecisionTiff16ReaderTest {
         return raw.copy(bytes = encoded)
     }
 
+    private fun packRows(raw: ByteArray, rowBytes: Int): ByteArray = ByteArrayOutputStream().use { encoded ->
+        for (start in raw.indices step rowBytes) {
+            val end = start + rowBytes
+            encoded.write(128)
+            var cursor = start
+            while (cursor < end) {
+                val repeated = cursor + 1 < end && raw[cursor] == raw[cursor + 1]
+                encoded.write(if (repeated) 255 else 0)
+                encoded.write(raw[cursor].toInt())
+                cursor += if (repeated) 2 else 1
+            }
+        }
+        encoded.toByteArray()
+    }
+
     private fun packTiffLzwCodes(codes: List<Pair<Int, Int>>): ByteArray {
         val bits = codes.sumOf { it.second }
         val result = ByteArray((bits + 7) / 8)
@@ -523,7 +567,8 @@ class PrecisionTiff16ReaderTest {
     }
 
     private fun tiledFixture(
-        order: ByteOrder, useDeflate: Boolean, trailing: Boolean = false, planar: Boolean = false
+        order: ByteOrder, useDeflate: Boolean, trailing: Boolean = false, planar: Boolean = false,
+        packBits: Boolean = false
     ): Fixture {
         val width = 19
         val height = 17
@@ -551,7 +596,8 @@ class PrecisionTiff16ReaderTest {
                 DeflaterOutputStream(bytes).use { it.write(payload.array()) }
                 if (trailing && tile == 3) bytes.write(42)
                 bytes.toByteArray()
-            } else payload.array()
+            } else if (packBits) packRows(payload.array(), 16 * components * 2)
+            else payload.array()
         }
         val tileOffsets = IntArray(tiles.size)
         val directoryOffset = 8
@@ -573,7 +619,8 @@ class PrecisionTiff16ReaderTest {
         val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB)
         val fields = listOf(
             short(256, width), short(257, height), Tag(258, 3, 4, shorts(16, 16, 16, 16)),
-            short(259, if (useDeflate) 8 else 1), short(262, 2), short(274, 1), short(277, 4),
+            short(259, if (useDeflate) 8 else if (packBits) 32_773 else 1),
+            short(262, 2), short(274, 1), short(277, 4),
             short(284, if (planar) 2 else 1), short(317, if (useDeflate) 2 else 1), short(322, 16), short(323, 16),
             Tag(324, 4, tiles.size, longs(*tileOffsets)),
             Tag(325, 4, tiles.size, longs(*tiles.map { it.size }.toIntArray())),
