@@ -39,9 +39,11 @@ internal data class NativeRegularViewport(
     val zoom: Float,
     val panX: Float,
     val panY: Float,
-    val selectedStickerId: UUID? = null
+    val selectedStickerId: UUID? = null,
+    val selectedObjectIndex: Int? = null
 ) {
     init {
+        require(selectedObjectIndex == null || selectedObjectIndex >= 0)
         require(tool.length in 1..32 && tool.all { it in 'A'..'Z' || it in '0'..'9' || it == '_' })
         require(zoom in 1f..MAX_ZOOM)
         val panLimit = (zoom - 1f) / 2f

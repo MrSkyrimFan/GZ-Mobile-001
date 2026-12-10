@@ -322,6 +322,8 @@ private suspend fun catalogPhotoName(resolver: ContentResolver, uri: Uri): Strin
 
 internal val RegularCanvasViewportKey = SemanticsPropertyKey<NativeRegularViewport>("RegularCanvasViewport")
 
+private data class RegularViewportCheckpoint(val viewport: NativeRegularViewport, val ordinalRevision: Long?)
+
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
 private const val CATALOG_IMPORT_LIMIT = 100
@@ -719,7 +721,7 @@ fun PhotoEditorScreen(
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var canvasViewportSize by remember { mutableStateOf(IntSize.Zero) }
-    var settledRegularViewport by remember { mutableStateOf<NativeRegularViewport?>(null) }
+    var settledRegularViewport by remember { mutableStateOf<RegularViewportCheckpoint?>(null) }
     var pendingRestoredViewport by remember { mutableStateOf<NativeRegularViewport?>(null) }
     var notice by remember { mutableStateOf("") }
     var exportNoticeVersion by remember { mutableIntStateOf(0) }
@@ -1506,12 +1508,30 @@ fun PhotoEditorScreen(
         liveGesture = false
     }
 
+    fun regularObjectIndices(tab: EditTab): IntRange = when (tab) {
+        EditTab.TEXT -> document.creative.text.indices
+        EditTab.SHAPES -> document.creative.shapes.indices
+        EditTab.PRIVACY -> document.privacy.indices
+        else -> IntRange.EMPTY
+    }
+
+    fun currentRegularObjectIndex(tab: EditTab): Int? {
+        val indices = regularObjectIndices(tab)
+        if (indices.isEmpty()) return null
+        return when (tab) {
+            EditTab.TEXT -> creativeTools.textIndex.coerceIn(indices)
+            EditTab.SHAPES -> creativeTools.shapeIndex.coerceIn(indices)
+            EditTab.PRIVACY -> selectedPrivacy.takeIf { it in indices }
+            else -> null
+        }
+    }
+
     fun currentRegularViewport(): NativeRegularViewport {
         val limit = (zoom - 1f) / 2f
         val x = if (canvasViewportSize.width > 0) (panX / canvasViewportSize.width).coerceIn(-limit, limit) else 0f
         val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
         val stickerId = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document)?.id else null
-        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId)
+        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab))
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
@@ -1529,13 +1549,22 @@ fun PhotoEditorScreen(
         pendingRestoredViewport = null
     }
 
-    fun restoreRegularViewport(view: NativeRegularViewport) {
+    fun restoreRegularViewport(view: NativeRegularViewport, restoredRevision: Long) {
         selectedTab = EditTab.entries.firstOrNull { it.name == view.tool } ?: EditTab.LOOKS
         zoom = view.zoom
         val stickerId = if (selectedTab == EditTab.STICKERS) presentRegularStickerId(view.selectedStickerId) else null
+        val objectIndex = view.selectedObjectIndex?.takeIf { it in regularObjectIndices(selectedTab) }
         creativeTools = creativeTools.copy(stickerId = stickerId)
-        val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId)
-        settledRegularViewport = restored
+        if (objectIndex != null) {
+            when (selectedTab) {
+                EditTab.TEXT -> creativeTools = creativeTools.copy(textIndex = objectIndex)
+                EditTab.SHAPES -> creativeTools = creativeTools.copy(shapeIndex = objectIndex)
+                EditTab.PRIVACY -> selectedPrivacy = objectIndex
+                else -> Unit
+            }
+        }
+        val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId, selectedObjectIndex = objectIndex)
+        settledRegularViewport = RegularViewportCheckpoint(restored, restoredRevision.takeIf { objectIndex != null })
         pendingRestoredViewport = restored
         resizeRegularViewport(canvasViewportSize)
     }
@@ -2657,8 +2686,13 @@ fun PhotoEditorScreen(
             savedRef = activePhotoProject,
             precision = precisionSource?.identity,
             precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16,
-            viewport = settledRegularViewport.takeIf { standaloneRegularRoot() != null }?.let { view ->
-                view.copy(selectedStickerId = presentRegularStickerId(view.selectedStickerId))
+            viewport = settledRegularViewport.takeIf { standaloneRegularRoot() != null }?.let { settled ->
+                val view = settled.viewport
+                view.copy(
+                    selectedStickerId = presentRegularStickerId(view.selectedStickerId),
+                    // The same ordinal can name a different object after a recipe edit.
+                    selectedObjectIndex = view.selectedObjectIndex.takeIf { settled.ordinalRevision == contentRevision }
+                )
             }
         )
     }
@@ -2798,7 +2832,9 @@ fun PhotoEditorScreen(
             if (prepared != null) {
                 installPreparedPhoto(prepared, regular.uri, regular.document,
                     establishBaseline = true, projectRef = regular.savedRef, restoredOwnerId = regular.ownerId)
-                if (isStandaloneRegular(state)) regular.viewport?.let(::restoreRegularViewport)
+                if (isStandaloneRegular(state)) {
+                    regular.viewport?.let { restoreRegularViewport(it, regular.contentRevision) }
+                }
             }
             photoOwnerId = regular.ownerId
             contentRevision = regular.contentRevision
@@ -3702,15 +3738,18 @@ fun PhotoEditorScreen(
         standaloneRegularRoot() != null && pendingRestoredViewport == null &&
         canvasViewportSize != IntSize.Zero && canCheckpointNativeWork()) currentRegularViewport() else null
     val viewportOwner = photoOwnerId
-    LaunchedEffect(viewportOwner, viewportCandidate) {
+    val ordinalRevision = contentRevision.takeIf { viewportCandidate?.selectedObjectIndex != null }
+    LaunchedEffect(viewportOwner, viewportCandidate, ordinalRevision) {
         val view = viewportCandidate ?: return@LaunchedEffect
         val desired = view.takeUnless { it.tool == EditTab.LOOKS.name && it.zoom == 1f }
+            ?.let { RegularViewportCheckpoint(it, ordinalRevision) }
         if (settledRegularViewport != desired) {
             // Let the viewport settle without delaying changes to the edit document.
             delay(200)
             if (photoOwnerId == viewportOwner && workspaceNavigation.current == WorkspaceMode.PHOTO &&
                 standaloneRegularRoot(viewportOwner) != null && canCheckpointNativeWork() &&
-                pendingRestoredViewport == null && currentRegularViewport() == view) {
+                pendingRestoredViewport == null && currentRegularViewport() == view &&
+                (ordinalRevision == null || ordinalRevision == contentRevision)) {
                 settledRegularViewport = desired
             }
         }
