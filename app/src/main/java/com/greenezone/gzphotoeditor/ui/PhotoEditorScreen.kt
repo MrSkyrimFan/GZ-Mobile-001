@@ -1506,14 +1506,6 @@ fun PhotoEditorScreen(
         liveGesture = false
     }
 
-    fun currentRegularViewport(): NativeRegularViewport {
-        val limit = (zoom - 1f) / 2f
-        val x = if (canvasViewportSize.width > 0) (panX / canvasViewportSize.width).coerceIn(-limit, limit) else 0f
-        val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
-        val stickerId = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document)?.id else null
-        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab))
-    }
-
     fun regularObjectIndices(tab: EditTab): IntRange = when (tab) {
         EditTab.TEXT -> document.creative.text.indices
         EditTab.SHAPES -> document.creative.shapes.indices
@@ -1530,6 +1522,14 @@ fun PhotoEditorScreen(
             EditTab.PRIVACY -> selectedPrivacy.takeIf { it in indices }
             else -> null
         }
+    }
+
+    fun currentRegularViewport(): NativeRegularViewport {
+        val limit = (zoom - 1f) / 2f
+        val x = if (canvasViewportSize.width > 0) (panX / canvasViewportSize.width).coerceIn(-limit, limit) else 0f
+        val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
+        val stickerId = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document)?.id else null
+        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab))
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
