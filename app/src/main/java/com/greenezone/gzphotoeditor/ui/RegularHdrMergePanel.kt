@@ -90,7 +90,10 @@ internal class HdrMotionPreview(val stage: PreparedHdrMerge, val image: ImageBit
 
 private class HdrPreparation(val stage: PreparedHdrMerge, val image: ImageBitmap?)
 
-private data class ChosenBracket(val uri: Uri, val name: String, val stops: String = "")
+private data class ChosenBracket(
+    val uri: Uri, val name: String, val stops: String = "",
+    val offsetText: HdrBracketOffsetText = HdrBracketOffsetText("0", "0")
+)
 
 private val hdrWriter = Mutex()
 private const val HDR_DIRECTORY = "regular-hdr-v1"
@@ -102,7 +105,8 @@ private suspend fun prepareHdr(
     context: Context, selected: List<Pair<Uri, Double>>, reference: Int, motionProtection: MotionProtection,
     retained: RegularHdrSource.Recipe? = null, revisedOffsets: List<RegularHdrAlignment.Offset> = emptyList(),
     motionRegion: MotionRegion? = retained?.motionRegion,
-    secondaryMotionRegion: MotionRegion? = retained?.secondaryMotionRegion?.takeIf { motionRegion != null }
+    secondaryMotionRegion: MotionRegion? = retained?.secondaryMotionRegion?.takeIf { motionRegion != null },
+    manualOffsets: List<RegularHdrAlignment.Offset>? = null
 ): HdrPreparation {
     var unsubmitted: PreparedHdrMerge? = null
     var transferred = false
@@ -147,7 +151,7 @@ private suspend fun prepareHdr(
                     RegularHdrDevelop.Bracket(uri.toString(), stops, source)
                 }
                 val prepared = if (retained == null) {
-                    RegularHdrDevelop.prepare(sources, reference, motionProtection, ::ensureActive)
+                    RegularHdrDevelop.prepare(sources, reference, motionProtection, manualOffsets, ::ensureActive)
                 } else RegularHdrDevelop.revise(retained, sources, motionProtection, revisedOffsets,
                     motionRegion, secondaryMotionRegion, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
@@ -241,6 +245,7 @@ internal fun RegularHdrMergePanel(
     val scope = rememberCoroutineScope()
     var bracket by remember { mutableStateOf(emptyList<ChosenBracket>()) }
     var reference by remember { mutableStateOf(0) }
+    var manualAlignment by remember { mutableStateOf(false) }
     var protection by remember { mutableStateOf(MotionProtection.BALANCED) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
@@ -252,7 +257,7 @@ internal fun RegularHdrMergePanel(
             pickPending = false
             if (uris.isNotEmpty()) {
                 if (uris.size !in 2..RegularHdrSource.MAX_INPUTS || uris.distinct().size != uris.size) {
-                    status = "Select two to five distinct RGB 16-bit PNG photos."
+                    status = "Select two to five distinct RGB 16-bit PNG or TIFF photos."
                 } else {
                     val choice = UUID.randomUUID()
                     selection = choice
@@ -267,6 +272,7 @@ internal fun RegularHdrMergePanel(
                             if (selection == choice) {
                                 bracket = chosen
                                 reference = 0
+                                manualAlignment = false
                                 status = null
                             }
                         } finally {
@@ -301,17 +307,49 @@ internal fun RegularHdrMergePanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Choose two to five same-size, opaque 16-bit PNG or TIFF bracket photos in sRGB or Display P3.")
                 Text("Enter exposure relative to your bracket. A brighter photo has a higher stop value. Choose the reference for motion fallback.")
-                Text("Small translations are aligned automatically. The merge crops to common coverage and rejects unreliable alignment.")
+                Text("Automatic alignment corrects small shifts. The merge crops to the area covered by every photo.")
                 TextButton(enabled = !working && !pickPending, onClick = {
                     if (working || pickPending) return@TextButton
                     pickPending = true
                     pick.launch(arrayOf("image/png", "image/tiff", "image/x-tiff"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose bracket photos…") }
 
+                if (bracket.isNotEmpty()) {
+                    Text("Alignment")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DockChip("Automatic", !manualAlignment, enabled = !working && !pickPending) {
+                            if (!working && !pickPending) {
+                                manualAlignment = false
+                                status = null
+                            }
+                        }
+                        DockChip("Manual", manualAlignment, enabled = !working && !pickPending) {
+                            if (!working && !pickPending) {
+                                manualAlignment = true
+                                status = null
+                            }
+                        }
+                    }
+                    if (manualAlignment) {
+                        Text("Set each photo's offset from the reference, up to 12 px in either direction. " +
+                            "Positive values sample farther right or down in that photo.")
+                    }
+                }
+
+                val offsetReference = reference
+                val bracketSelection = selection
                 bracket.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                         selected = reference == index, enabled = !working, role = Role.RadioButton,
-                        onClick = { if (!working && !pickPending && bracket.getOrNull(index)?.uri == photo.uri) reference = index }
+                        onClick = {
+                            if (!working && !pickPending && selection == bracketSelection &&
+                                index != reference && bracket.getOrNull(index)?.uri == photo.uri
+                            ) {
+                                reference = index
+                                bracket = bracket.map { it.copy(offsetText = HdrBracketOffsetText("0", "0")) }
+                                status = null
+                            }
+                        }
                     ), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = reference == index, onClick = null, enabled = !working)
                         Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -328,6 +366,35 @@ internal fun RegularHdrMergePanel(
                         enabled = !working, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Exposure stops for photo " + (index + 1)) }
                     )
+                    if (manualAlignment && index != reference) {
+                        fun updateOffset(value: String, horizontal: Boolean) {
+                            val live = bracket.getOrNull(index) ?: return
+                            if (working || pickPending || !manualAlignment || selection != bracketSelection ||
+                                reference != offsetReference || live.uri != photo.uri || value.length > 3
+                            ) return
+                            val offset = if (horizontal) live.offsetText.copy(x = value) else live.offsetText.copy(y = value)
+                            bracket = bracket.toMutableList().also { it[index] = live.copy(offsetText = offset) }
+                            status = null
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = photo.offsetText.x,
+                                onValueChange = { updateOffset(it, horizontal = true) },
+                                enabled = !working && !pickPending, singleLine = true,
+                                isError = parseHdrOffset(photo.offsetText.x) == null,
+                                label = { Text("X offset (px)") },
+                                modifier = Modifier.weight(1f).testTag("regular-hdr-manual-x-$index")
+                            )
+                            OutlinedTextField(
+                                value = photo.offsetText.y,
+                                onValueChange = { updateOffset(it, horizontal = false) },
+                                enabled = !working && !pickPending, singleLine = true,
+                                isError = parseHdrOffset(photo.offsetText.y) == null,
+                                label = { Text("Y offset (px)") },
+                                modifier = Modifier.weight(1f).testTag("regular-hdr-manual-y-$index")
+                            )
+                        }
+                    }
                 }
 
                 if (bracket.isNotEmpty()) {
@@ -344,8 +411,10 @@ internal fun RegularHdrMergePanel(
                 }
 
                 val values = bracket.map { parseBracketStops(it.stops) }
+                val offsetsValid = !manualAlignment || bracket.all { it.offsetText.offset() != null }
                 Button(
-                    enabled = !working && !pickPending && bracket.size >= 2 && values.all { it != null },
+                    enabled = !working && !pickPending && bracket.size >= 2 && values.all { it != null } &&
+                        offsetsValid,
                     onClick = {
                         if (working || pickPending || bracket.size < 2 || reference !in bracket.indices) return@Button
                         val owner = selection ?: return@Button
@@ -353,15 +422,19 @@ internal fun RegularHdrMergePanel(
                         val inputs = approved.map { it.uri to (parseBracketStops(it.stops) ?: return@Button) }
                         val anchor = reference
                         val policy = protection
+                        val manual = manualAlignment
+                        val offsets = if (manual) approved.map { it.offsetText.offset() ?: return@Button } else null
                         working = true
-                        status = "Aligning and merging…"
+                        status = if (manual) "Merging with manual offsets…" else "Aligning and merging…"
                         work = scope.launch {
                             var staged: PreparedHdrMerge? = null
                             try {
-                                val candidate = prepareHdr(context, inputs, anchor, policy).stage
+                                val candidate = prepareHdr(
+                                    context, inputs, anchor, policy, manualOffsets = offsets
+                                ).stage
                                 staged = candidate
                                 if (selection == owner && bracket === approved && reference == anchor &&
-                                    protection == policy && onPrepared(candidate)) staged = null
+                                    protection == policy && manualAlignment == manual && onPrepared(candidate)) staged = null
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
