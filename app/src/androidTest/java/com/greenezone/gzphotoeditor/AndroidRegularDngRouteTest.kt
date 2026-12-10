@@ -230,6 +230,43 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualPackedElevenBitBayerKeepsPaddedRowsAndNamedHighBitOutput() {
+        val original = RegularDngTestBytes.packedTen()
+        val header = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val ifd = header.getInt(4)
+        val entries = header.getShort(ifd).toInt()
+        fun value(tag: Int): Int = (0 until entries).map { ifd + 2 + it * 12 }
+            .single { header.getShort(it).toInt() and 65_535 == tag } + 8
+        val offsets = header.getInt(value(273))
+        val lengths = header.getInt(value(279))
+        val bytes = original.copyOf()
+        for (strip in 0 until 3) {
+            val offset = header.getInt(offsets + strip * 4)
+            val length = header.getInt(lengths + strip * 4)
+            check(length % 7 == 0)
+            for (row in offset until offset + length step 7) {
+                val bits = original.slice(row until row + 7).joinToString("") {
+                    (it.toInt() and 255).toString(2).padStart(8, '0')
+                }
+                val elevenBitRow = bits.take(50).chunked(10).joinToString("") { "0$it" } + "1"
+                elevenBitRow.chunked(8).forEachIndexed { index, sample ->
+                    bytes[row + index] = sample.toInt(2).toByte()
+                }
+            }
+        }
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putShort(value(258), 11)
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val malformed = bytes.copyOf().apply {
+            ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(lengths, 13)
+        }
+        verifyCalibratedDngRoute(bytes, RegularPrecisionSource.Identity(digest, bytes.size.toLong(), 3, 4),
+            // Neutral-proportional Bayer codes retain black 16 and green residual 300.
+            // Default white is 2,047. At -1 EV, the D65 gray is 300 / (2047 - 16) / 2.
+            minusOneEv = intArrayOf(19_742, 19_742, 19_742), malformedReplacement = malformed,
+            reexportNamed = true)
+    }
+
     @Test fun actualPackedTwelveBitStripsUseRowPaddingAndDefaultWhiteThroughNamedReopen() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.packedTwelve(),
