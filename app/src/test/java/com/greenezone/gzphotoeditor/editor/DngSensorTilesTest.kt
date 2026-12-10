@@ -41,11 +41,11 @@ class DngSensorTilesTest {
 
     @Test fun packedStripsAndFullEdgeTilesPreserveEveryActiveSampleInBothByteOrders() {
         for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
-            for (depth in listOf(12, 14)) {
+            for (depth in 8..15) {
                 val tiles = fixture(order, packedDepth = depth)
                 val strips = fixture(order, tiled = false, packedDepth = depth)
                 assertEquals(listOf(32 * depth, 32 * depth, 32 * depth, 32 * depth), byteCounts(tiles, 325, 4))
-                val expectedStripRow = if (depth == 12) 29 else 34
+                val expectedStripRow = (19 * depth + 7) / 8
                 assertEquals(listOf(8 * expectedStripRow, 8 * expectedStripRow, 5 * expectedStripRow),
                     byteCounts(strips, 279, 3))
                 val tiled = DngSensor.decode(tiles.bytes)
@@ -56,7 +56,7 @@ class DngSensorTilesTest {
                 assertEquals(DngSensor.ActiveArea(1, 1, 20, 18), tiled.metadata.activeArea)
                 assertEquals(tiled.metadata.activeArea, stripped.metadata.activeArea)
                 for (y in 0 until tiled.height) for (x in 0 until tiled.width) {
-                    val native = raw(x + 1, y + 1)
+                    val native = raw(x + 1, y + 1) and white
                     assertEquals(native, tiled.rawSample(x, y))
                     assertEquals(native, stripped.rawSample(x, y))
                     assertEquals(native.toFloat() / white, tiled.linearSample(x, y), 0.0000001f)

@@ -646,7 +646,7 @@ class DngSensorTest {
             "oversize dimensions" to source.edit { putInt(source.payload(256), 1_401) },
             "unknown image orientation" to source.edit { putShort(source.payload(274), 9) },
             "non-Bayer mosaic" to source.edit { put(source.payload(33_422), 1) },
-            "unsupported uncompressed 11-bit sensor" to source.edit { putShort(source.payload(258), 11) },
+            "unsupported uncompressed 7-bit sensor" to source.edit { putShort(source.payload(258), 7) },
             "unsupported lossless Deflate sensor" to source.edit { putShort(source.payload(259), 8) },
             "future DNG version" to source.edit { put(source.payload(50_706) + 1, 8) },
             "unsupported Stage 1 opcode" to fixture(extraRaw = datum(51_008, 7, 20,
@@ -1130,10 +1130,10 @@ class DngSensorTest {
         }
     }
 
-    @Test fun packedTwelveBitLinearRawUsesInterleavedSampleStrideAndByteAlignedRowsInBothByteOrders() {
+    @Test fun packedLinearRawUsesInterleavedSampleStrideAndByteAlignedRows() {
         for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
-            for (tiled in listOf(false, true)) {
-                val fixture = packedTwelveBitLinearRawFixture(order, tiled)
+            for (tiled in listOf(false, true)) for (depth in listOf(12, 13)) {
+                val fixture = packedLinearRawFixture(order, tiled, depth)
                 val frame = DngSensor.decode(fixture.bytes)
                 assertEquals(null, frame.metadata.bayer)
                 assertEquals(DngSensor.ActiveArea(1, 14, 6, 17), frame.metadata.activeArea)
@@ -1142,7 +1142,7 @@ class DngSensorTest {
                 assertEquals(listOf(2064, 2628, 3256), frame.metadata.whiteLevels)
                 // The final active column occupies a one-column edge tile stored with full padding.
                 for (y in 0 until 5) for (x in 0 until 3) {
-                    assertArrayEquals(packedTwelveBitLinearRawPixel(x + 14, y + 1),
+                    assertArrayEquals(packedLinearRawPixel(x + 14, y + 1),
                         IntArray(3) { plane -> frame.rawSample(x, y, plane) })
                 }
                 assertArrayEquals(floatArrayOf(.5f, .25f, .125f),
@@ -1153,7 +1153,8 @@ class DngSensorTest {
                 assertArrayEquals(floatArrayOf(.25f, .25f, .25f), rgb.copyOf(3), 1e-6f)
 
                 val byteCounts = if (tiled) 325 else 279
-                val firstBlockBytes = if (tiled) 16 * 16 * 3 * 12 / 8 else 3 * 77
+                val firstBlockBytes = if (tiled) 16 * ((16 * 3 * depth + 7) / 8)
+                    else 3 * ((17 * 3 * depth + 7) / 8)
                 assertThrows(DngSensor.Malformed::class.java) {
                     DngSensor.decode(fixture.edit { putInt(fixture.payload(byteCounts, true), firstBlockBytes - 1) })
                 }
@@ -1399,22 +1400,22 @@ class DngSensorTest {
         return writeFixture(order, raw, calibration, if (preview) byteArrayOf(22, 45, 69) else null, offsetTag, stored)
     }
 
-    private fun packedTwelveBitLinearRawFixture(order: ByteOrder, tiled: Boolean): Fixture {
+    private fun packedLinearRawFixture(order: ByteOrder, tiled: Boolean, depth: Int): Fixture {
         val width = 17
         val height = 7
         val offsetTag = if (tiled) 324 else 273
         val blocks = if (tiled) {
-            List(2) { tile -> packLinearRawTwelveBitBlock(tile * 16, 0, 16, 16) }
+            List(2) { tile -> packLinearRawBlock(tile * 16, 0, 16, 16, depth) }
         } else {
             (0 until height step 3).map { y ->
-                packLinearRawTwelveBitBlock(0, y, width, minOf(3, height - y))
+                packLinearRawBlock(0, y, width, minOf(3, height - y), depth)
             }
         }
         val lengths = blocks.map { it.size }.toIntArray()
         val storage = if (tiled) listOf(longs(322, 16), longs(323, 16), longs(325, *lengths))
             else listOf(longs(278, 3), longs(279, *lengths))
         val raw = listOf(
-            longs(254, 0), longs(256, width), longs(257, height), shorts(258, 12, 12, 12),
+            longs(254, 0), longs(256, width), longs(257, height), shorts(258, depth, depth, depth),
             shorts(259, 1), shorts(262, 34_892), shorts(266, 1), shorts(274, 1), shorts(277, 3), shorts(284, 1),
             longs(offsetTag, *IntArray(blocks.size)), shorts(339, 1, 1, 1),
             shorts(50_713, 1, 1), shorts(50_714, 64, 128, 256), longs(50_717, 2064, 2628, 3256),
@@ -1430,21 +1431,17 @@ class DngSensorTest {
         return writeFixture(order, raw, calibration, preview = null, offsetTag = offsetTag, blocks = blocks)
     }
 
-    private fun packedTwelveBitLinearRawPixel(x: Int, y: Int): IntArray =
+    private fun packedLinearRawPixel(x: Int, y: Int): IntArray =
         if (x == 15 && y == 2) intArrayOf(1064, 753, 631)
         else intArrayOf(812 + x * 17 + y * 7, 335 + x * 9 + y * 3, 622 + x * 5 + y * 11)
 
-    private fun packLinearRawTwelveBitBlock(x: Int, y: Int, width: Int, height: Int): ByteArray =
+    private fun packLinearRawBlock(x: Int, y: Int, width: Int, height: Int, depth: Int): ByteArray =
         ByteArrayOutputStream().use { block ->
             for (row in y until y + height) {
-                val rowSamples = (x until x + width).flatMap { packedTwelveBitLinearRawPixel(it, row).toList() }
-                for (i in rowSamples.indices step 2) {
-                    val first = rowSamples[i]
-                    val second = rowSamples.getOrElse(i + 1) { 0 }
-                    block.write(first ushr 4)
-                    block.write(((first and 15) shl 4) or (second ushr 8))
-                    if (i + 1 < rowSamples.size) block.write(second and 255)
-                }
+                val bits = (x until x + width).flatMap { packedLinearRawPixel(it, row).toList() }
+                    .joinToString("") { it.toString(2).padStart(depth, '0') }
+                val padded = bits.padEnd((bits.length + 7) / 8 * 8, '1')
+                for (at in padded.indices step 8) block.write(padded.substring(at, at + 8).toInt(2))
             }
             block.toByteArray()
         }
