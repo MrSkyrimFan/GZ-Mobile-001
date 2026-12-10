@@ -1,0 +1,115 @@
+{
+  "task": "P09 hard geometric donor mask sampling inside an isolated Group",
+  "status": "IMPLEMENTING_AND_REVIEWING_FIXTURE",
+  "assignment": {
+    "comment": 7599752336,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336"
+  },
+  "activeComment": 7599987410,
+  "base": {
+    "commit": "19f1ec11bc8b05513ccb9a33731c9b85b1616a4b",
+    "tree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
+    "pr": 332,
+    "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
+    "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177"
+  },
+  "application": {
+    "branch": "gpt/pro-hard-mask",
+    "commit": "fcfb97ca31e960b0d88943c7877a6ff5d68d887c",
+    "tree": "b4a41d4cb38dae4efe59c499ebf3d703fe97cd36",
+    "status": "TESTS_IN_PREPARATION",
+    "compiled": false,
+    "tested": false,
+    "ownedPaths": [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+    ],
+    "samplerBefore": "6ede9222e6f54cd50c2aa257e7e899f711512b99",
+    "samplerAfter": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903"
+  },
+  "implementation": {
+    "admission": "Hard geometric donor selections only: (participant.mask?.feather ?: 0f) == 0f; target's own mask remains refused.",
+    "renderer": "Existing hard clip path; no renderer/schema/shared-file changes. Hard masks disable regional Group optimization, so supportsGroupComposition continues charging full Group surfaces.",
+    "limits": {
+      "sourcePixels": 3000000,
+      "participantPixels": 12000000,
+      "patchPixels": 65536,
+      "documentPatchPixels": 196608,
+      "groupScratchBytes": 33554432
+    },
+    "retained": [
+      "Source identity and full layer/tree ownership",
+      "Native unrotated target and integral donor grid",
+      "Fully opaque sampled region",
+      "Painted/compound/attachment/subject masks and unsupported effects/geometry",
+      "Current-and-below participating root rotation refusal",
+      "Positive Feather refused in grouped sampling"
+    ]
+  },
+  "fixture": {
+    "methods": [
+      "leafMaskCloneBelow",
+      "leafMaskCloneVisible",
+      "leafMaskHealBelow",
+      "leafMaskHealVisible"
+    ],
+    "plan": "a4b00e7547b10b53065aa0aa28c1858c44596772/docs/pro-work/p09-target-fx/NEXT.md",
+    "case": "64x64 Group with fallback, half-height hard-masked donor, unmasked repair target and .4-opacity upper overlay; actual Invert mask, same-tree graph retirement, original frozen donor through named reopen, explicit Clone resample/Heal rearm, exact Undo/Redo and final named reopen.",
+    "witness": {
+      "before": {
+        "belowStripe": 200,
+        "visibleStripe": 176,
+        "belowHeal": 120,
+        "visibleHeal": 104
+      },
+      "afterInvert": {
+        "belowStripe": 50,
+        "visibleStripe": 86,
+        "belowHeal": 20,
+        "visibleHeal": 44
+      }
+    },
+    "status": "HELPER_WRITTEN_ROOT_REVIEW_IN_PROGRESS",
+    "controls": "All hard selection kinds/inversions, small positive Feather refusal, 32MiB scratch threshold, transparent neighborhood refusal and original-byte refusal with unchanged document/history."
+  },
+  "priorCompleted": {
+    "rotatedRoot332": {
+      "merge": "19f1ec11bc8b05513ccb9a33731c9b85b1616a4b",
+      "scope": 48637538041,
+      "api29": "8/8",
+      "api35": "8/8",
+      "standard": 48641964237,
+      "status": "MERGED_VERIFIED",
+      "notes": "0945a401b90d574883a090d2b19ab66689e59767"
+    },
+    "targetFx328": {
+      "merge": "a23f648afd4cd25401c2ac26db7b1c8d678639e5",
+      "scope": 48460211222,
+      "api29": "8/8",
+      "api35": "8/8",
+      "standard": 48464272380,
+      "status": "MERGED_VERIFIED",
+      "notes": "a4b00e7547b10b53065aa0aa28c1858c44596772"
+    }
+  },
+  "check": {
+    "status": "NOT_DISPATCHED",
+    "apis": [
+      29,
+      35
+    ],
+    "heaps": [
+      "256m",
+      "192m"
+    ],
+    "frozenWrapper": "f121b25156c9d67f724d692c54ffab4fb404b3e8",
+    "selectors": []
+  },
+  "ownership": {
+    "pro": "Two Pro source/test files plus private notes/check refs",
+    "sol": "Regular/Collage/shared files/canonical docs/CI/serial Standard and sole merge",
+    "helpers": "One bounded fixture helper",
+    "handsetApk": "HELD"
+  },
+  "next": "Finish independent fixture/source review, preserve every inherited fixture body, pin exact grouped candidate and targeted selectors, dispatch one signed API29/API35 batch, verify receipts, then READY for Sol."
+}
