@@ -1173,9 +1173,9 @@ class ProMaskedDonorTest {
                 .joinToString("") { "%02x".format(it) }, identity.sha256)
         }
 
-        // Only native, non-inverted Rectangle Feather inside a Group is qualified here.
+        // Native Rectangle Feather inside a Group is qualified in either inversion state.
         val unanchored = donor.copy(mask = mask.copy(anchor = null))
-        for (accepted in listOf(donor, unanchored,
+        for (accepted in listOf(donor, unanchored, donor.copy(mask = mask.copy(inverted = true)),
                 donor.copy(mask = mask.copy(feather = .01f)), donor.copy(mask = mask.copy(feather = .2f)))) {
             val document = baseline.copy(layers = listOf(lower, accepted, target, upper))
             assertTrue(ProMath.valid(document))
@@ -1187,7 +1187,6 @@ class ProMaskedDonorTest {
             donor.copy(mask = mask.copy(kind = ProSelectionKind.ELLIPSE)),
             donor.copy(mask = mask.copy(kind = ProSelectionKind.LASSO, points = listOf(
                 BrushPoint(0f, 0f), BrushPoint(.5f, 0f), BrushPoint(.5f, .5f), BrushPoint(0f, .5f)))),
-            donor.copy(mask = mask.copy(inverted = true)),
             donor.copy(rotationDegrees = 90f),
             donor.copy(mask = mask.copy(anchor = requireNotNull(mask.anchor).copy(rotation = 90f))),
             donor.copy(mask = mask.copy(anchor = requireNotNull(mask.anchor).copy(precision = precision))),
@@ -1671,6 +1670,578 @@ class ProMaskedDonorTest {
         assertEquals(target.layerId, reopened.document.layers[2].layerId)
         assertEquals(donor.layerId, reopened.document.layers[1].layerId)
         assertEquals(hardDonor.mask, reopened.document.layers[1].mask)
+        assertEquals(finalRecord, record(reopened.document))
+        finalDonorPixels.forEachIndexed { index, pixels ->
+            assertArrayEquals(pixels, record(reopened.document).recipe.operations[index].donor.copyPixels())
+        }
+        if (healing) assertArrayEquals(frozenPixels, record(reopened.document).recipe.operations.first().donor.copyPixels())
+        assertArrayEquals(revisedPixels, exportPng(work))
+        originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+    }
+
+    @Test fun invertedFeatherCloneBelow() =
+        verifyInvertedFeather(healing = false, sampling = ProCloneSampling.CURRENT_AND_BELOW)
+
+    @Test fun invertedFeatherCloneVisible() =
+        verifyInvertedFeather(healing = false, sampling = ProCloneSampling.VISIBLE)
+
+    @Test fun invertedFeatherHealBelow() =
+        verifyInvertedFeather(healing = true, sampling = ProCloneSampling.CURRENT_AND_BELOW)
+
+    @Test fun invertedFeatherHealVisible() =
+        verifyInvertedFeather(healing = true, sampling = ProCloneSampling.VISIBLE)
+
+    private fun verifyInvertedFeather(healing: Boolean, sampling: ProCloneSampling) = withWork { work ->
+        fun gray(value: Int) = Color.rgb(value, value, value)
+        val size = ProPixelSize(EDGE, EDGE)
+        val half = ProPixelSize(EDGE, EDGE / 2)
+        val lowerUri = photo(work, size) { if (it in 15..17) gray(50) else gray(200) }
+        val donorUri = photo(work, half) { if (it in 15..17) gray(200) else gray(100) }
+        val targetUri = photo(work, size) { if (it < 32) Color.TRANSPARENT else gray(80) }
+        val upperUri = photo(work, half) { gray(140) }
+        val originals = listOf(lowerUri, donorUri, targetUri, upperUri).associateWith(::bytes)
+        val lower = ProImageGeometry.recordImport(
+            ProLayer(lowerUri.toString(), name = "Lower fallback").withNewLayerId(), size)
+        val plainDonor = ProImageGeometry.recordImport(
+            ProLayer(donorUri.toString(), name = "Masked donor", y = .25f).withNewLayerId(), half)
+        val geometry = ProSelection(ProSelectionKind.RECTANGLE,
+            centerX = .25f, centerY = .25f, width = .5f, height = .5f, feather = .05f, inverted = true)
+        val mask = ProToolMath.applySelection(geometry, plainDonor, canvasAspect = 1f)
+        val donor = plainDonor.copy(mask = mask)
+        val target = ProImageGeometry.recordImport(
+            ProLayer(targetUri.toString(), name = "Repair target").withNewLayerId(), size)
+        val upper = ProImageGeometry.recordImport(
+            ProLayer(upperUri.toString(), name = "Upper overlay", y = .25f, opacity = .4f).withNewLayerId(), half)
+        fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+        val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Donor Group",
+            listOf(node(lower), node(donor), node(target), node(upper)))
+        val tree = ProLayerTree(listOf(group))
+        val baseline = ProDocument(listOf(lower, donor, target, upper), background = ProBackground.WHITE,
+            canvasSize = size, layerTree = tree)
+        assertTrue(ProMath.valid(baseline))
+        val armed = requireNotNull(ProCloneStackSample.prepare(baseline, target, sampling, healing))
+            .verify(work.context) {}
+        val below = sampling == ProCloneSampling.CURRENT_AND_BELOW
+        val participants = if (below) listOf(lower, donor, target) else baseline.layers
+        assertEquals(participants.map { it.layerId }, armed.document.layers.map { it.layerId })
+        assertEquals(ProLayerTree(listOf(group.copy(children = participants.map(::node)))), armed.document.layerTree)
+        assertTrue(armed.ownsGraph(baseline, target))
+        for (participant in armed.document.layers) {
+            val original = originals.getValue(Uri.parse(participant.uri))
+            val identity = requireNotNull(participant.originalIdentity)
+            assertEquals(original.size.toLong(), identity.bytes)
+            assertEquals(participant.sourceSize, identity.size)
+            assertEquals(MessageDigest.getInstance("SHA-256").digest(original)
+                .joinToString("") { "%02x".format(it) }, identity.sha256)
+        }
+
+        // Both inversion states retain the same native Rectangle, Group and budget boundaries.
+        val unanchored = donor.copy(mask = mask.copy(anchor = null))
+        for (accepted in listOf(donor, unanchored, donor.copy(mask = mask.copy(inverted = false)),
+                donor.copy(mask = mask.copy(feather = .01f)), donor.copy(mask = mask.copy(feather = .2f)))) {
+            val document = baseline.copy(layers = listOf(lower, accepted, target, upper))
+            assertTrue(ProMath.valid(document))
+            assertTrue(ProRaster.supportsGroupComposition(document, size))
+            assertNotNull(ProCloneStackSample.prepare(document, target, sampling, healing))
+        }
+        val precision = ProPrecisionTransform(skewX = .125)
+        val refused = listOf(
+            donor.copy(mask = mask.copy(kind = ProSelectionKind.ELLIPSE)),
+            donor.copy(mask = mask.copy(kind = ProSelectionKind.LASSO, points = listOf(
+                BrushPoint(0f, 0f), BrushPoint(.5f, 0f), BrushPoint(.5f, .5f), BrushPoint(0f, .5f)))),
+            donor.copy(rotationDegrees = 90f),
+            donor.copy(mask = mask.copy(anchor = requireNotNull(mask.anchor).copy(rotation = 90f))),
+            donor.copy(mask = mask.copy(anchor = requireNotNull(mask.anchor).copy(precision = precision))),
+            donor.copy(advancedPrecision = precision))
+        for ((index, denied) in refused.withIndex()) {
+            val document = baseline.copy(layers = listOf(lower, denied, target, upper))
+            assertTrue("Valid refusal control $index", ProMath.valid(document))
+            assertNull("Unsupported Feather control $index",
+                ProCloneStackSample.prepare(document, target, sampling, healing))
+        }
+        val rootDonor = baseline.copy(layerTree = ProLayerTree(listOf(node(lower), node(donor),
+            group.copy(children = listOf(node(target), node(upper))))))
+        assertTrue(ProMath.valid(rootDonor))
+        assertTrue(ProRaster.supportsGroupComposition(rootDonor, size))
+        assertNull(ProCloneStackSample.prepare(rootDonor, target, sampling, healing))
+        val hardDonor = donor.copy(mask = mask.copy(feather = 0f))
+        val normalDonor = donor.copy(mask = mask.copy(inverted = false))
+        assertNotNull(ProCloneStackSample.prepare(rootDonor.copy(layers = listOf(
+            lower, hardDonor, target, upper)), target, sampling, healing))
+        val maskedTarget = target.copy(mask = ProToolMath.applySelection(geometry, target, 1f))
+        assertNull(ProCloneStackSample.prepare(baseline.copy(layers = listOf(
+            lower, donor, maskedTarget, upper)), maskedTarget, sampling, healing))
+
+        // These are metadata-only documents: no 1024/1700 pixel sources are allocated or decoded.
+        fun budgetDocument(edge: Int, feather: Float): ProDocument {
+            val native = ProPixelSize(edge, edge)
+            val base = ProImageGeometry.recordImport(ProLayer(lowerUri.toString()).withNewLayerId(), native)
+            val budgetDonor = base.copy(mask = ProToolMath.applySelection(
+                geometry.copy(feather = feather), base, 1f))
+            val budgetTarget = ProImageGeometry.recordImport(ProLayer(targetUri.toString()).withNewLayerId(), native)
+            val budgetGroup = ProLayerNode.Group(UUID.randomUUID().toString(), "Budget Group",
+                listOf(node(budgetDonor), node(budgetTarget)))
+            return ProDocument(listOf(budgetDonor, budgetTarget), canvasSize = native,
+                layerTree = ProLayerTree(listOf(budgetGroup)))
+        }
+        val within = budgetDocument(1024, .05f)
+        val over = budgetDocument(1700, .05f)
+        val hardWithin = budgetDocument(1700, 0f)
+        for (document in listOf(within, over, hardWithin)) assertTrue(ProMath.valid(document))
+        // One full Group plus the two full Feather surfaces: 12,582,912 < 32 MiB < 34,680,000 bytes.
+        assertTrue(ProRaster.supportsGroupComposition(within, requireNotNull(within.canvasSize)))
+        assertNotNull(ProCloneStackSample.prepare(within, within.layers.last(), sampling, healing))
+        assertFalse(ProRaster.supportsGroupComposition(over, requireNotNull(over.canvasSize)))
+        assertNull(ProCloneStackSample.prepare(over, over.layers.last(), sampling, healing))
+        assertTrue(ProRaster.supportsGroupComposition(hardWithin, requireNotNull(hardWithin.canvasSize)))
+        assertNotNull(ProCloneStackSample.prepare(hardWithin, hardWithin.layers.last(), sampling, healing))
+
+        // A normalized symmetric blur of the straight edge has complementary coverage. This is
+        // an alpha/symmetry witness, not a rendered RGB golden or an assumed blur kernel.
+        fun donorAlpha(layer: ProLayer): IntArray {
+            val isolated = baseline.copy(layers = listOf(layer), background = ProBackground.TRANSPARENT,
+                layerTree = ProLayerTree(listOf(group.copy(children = listOf(node(layer))))))
+            val image = ProRaster.render(resolver, isolated, EDGE, EDGE, preview = false)
+            try {
+                return IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+            } finally { image.recycle() }
+        }
+        val alphaWitness = donorAlpha(donor)
+        val normalAlphaWitness = donorAlpha(normalDonor)
+        assertArrayEquals("An absent anchor has the same unrotated native placement",
+            alphaWitness, donorAlpha(unanchored))
+        for (y in 14..18) for (x in 29..31) {
+            val left = Color.alpha(alphaWitness[y * EDGE + x])
+            val right = Color.alpha(alphaWitness[y * EDGE + 63 - x])
+            assertEquals("Mirror coverage at $x,$y", 255.0, (left + right).toDouble(), 1.0)
+            if (x == 31) {
+                assertTrue("Both edge pixels have intermediate coverage", left in 1..254 && right in 1..254)
+                assertTrue("Inverted coverage rises across the authored edge", left < right)
+            }
+        }
+
+        for (y in 14..18) for (x in 29..40) {
+            assertEquals("Invert complements native coverage at $x,$y", 255.0,
+                (Color.alpha(alphaWitness[y * EDGE + x]) +
+                    Color.alpha(normalAlphaWitness[y * EDGE + x])).toDouble(), 1.0)
+        }
+
+        fun optionalRecord(document: ProDocument): ProAuthoredClone? =
+            if (healing) document.layers[2].authoredHeal else document.layers[2].authoredClone
+        fun record(document: ProDocument = work.document.value) = requireNotNull(optionalRecord(document))
+        fun ownedDocument(document: ProDocument, expectedDonor: ProLayer, count: Int): Boolean {
+            if (document.layers.size != 4 || document.layerTree != tree || document.layers[0] != lower ||
+                document.layers[1] != expectedDonor || document.layers[3] != upper) return false
+            val current = document.layers[2]
+            return current.copy(authoredClone = null, authoredHeal = null) == target &&
+                (if (healing) current.authoredClone == null else current.authoredHeal == null) &&
+                optionalRecord(document)?.recipe?.operations?.size == count
+        }
+        fun awaitCommit(before: Snapshot, owns: (ProDocument) -> Boolean): Snapshot {
+            fun committed(document: ProDocument, retained: ProWorkspaceSession): Boolean =
+                owns(document) && retained.history.undo.size == before.session.history.undo.size + 1 &&
+                    retained.history.undo.lastOrNull()?.document == before.document &&
+                    retained.history.undo.dropLast(1) == before.session.history.undo &&
+                    retained.history.redo.isEmpty() &&
+                    retained.contentRevision == before.session.contentRevision + 1L &&
+                    retained.sourceRevision == before.session.sourceRevision &&
+                    retained.selectedLayer == before.session.selectedLayer &&
+                    retained.saveTarget == before.session.saveTarget
+            rule.waitUntil(15_000) { committed(work.document.value, work.session.value) }
+            return snapshot(work).also {
+                assertTrue("One owned repair or mask commit", committed(it.document, it.session))
+                assertEquals(target.layerId, it.document.layers[2].layerId)
+            }
+        }
+        fun assertUnchanged(before: Snapshot) {
+            val actual = snapshot(work)
+            assertEquals(before.document, actual.document)
+            assertEquals(before.session.history, actual.session.history)
+            assertEquals(before.session.contentRevision, actual.session.contentRevision)
+            assertEquals(before.session.sourceRevision, actual.session.sourceRevision)
+            assertEquals(before.session.selectedLayer, actual.session.selectedLayer)
+            assertEquals(before.session.saveTarget, actual.session.saveTarget)
+        }
+        fun selectLayer(index: Int) {
+            waitForEditableCanvas()
+            rule.openProTool("Layers")
+            tag("pro-layer-$index")
+            rule.onNodeWithTag("pro-layer-$index").assertIsSelected()
+            rule.waitUntil(15_000) { work.session.value.selectedLayer == index }
+        }
+        fun openRepair() {
+            selectLayer(2)
+            rule.openProTool("Repair")
+            tag(if (healing) "pro-sampled-heal" else "pro-continuous-clone")
+            rule.onNodeWithTag("pro-clone-sample-current_and_below").assertIsEnabled()
+            rule.onNodeWithTag("pro-clone-sample-visible").assertIsEnabled()
+            tag("pro-clone-sample-" + sampling.name.lowercase())
+            rule.onNodeWithTag("pro-clone-sample-" + sampling.name.lowercase()).assertIsSelected()
+            if (!healing) tag("pro-clone-donor-fixed")
+        }
+        fun arm(x: Float = 31.5f) {
+            tapCanvas(x, 16.5f)
+            waitText(if (healing) "Drag on the photo to heal with this texture donor."
+                else "Drag on the photo to clone. Each stroke uses this donor.")
+        }
+        fun stroke(fromX: Float, toX: Float, y: Float) = canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            swipe(center + Offset((fromX / EDGE - .5f) * edge, (y / EDGE - .5f) * edge),
+                center + Offset((toX / EDGE - .5f) * edge, (y / EDGE - .5f) * edge), durationMillis = 350)
+        }
+        fun assertGray(expected: Int, actual: Int, label: String = "Gray pixel", tolerance: Double = 1.0) {
+            assertEquals(label, 255, Color.alpha(actual))
+            for (channel in listOf(Color.red(actual), Color.green(actual), Color.blue(actual))) {
+                assertEquals(label, expected.toDouble(), channel.toDouble(), tolerance)
+            }
+        }
+        fun hardPair(sampledBelow: Boolean = below, healed: Boolean = healing): Pair<Int, Int> =
+            if (healed) { if (sampledBelow) 140 to 0 else 116 to 32 }
+            else { if (sampledBelow) 200 to 50 else 176 to 86 }
+        fun assertSoftPair(left: Int, right: Int, label: String, inverted: Boolean,
+            sampledBelow: Boolean = below, healed: Boolean = healing) {
+            val (high, low) = hardPair(sampledBelow, healed)
+            for (pixel in listOf(left, right)) {
+                assertEquals(label, 255, Color.alpha(pixel))
+                assertEquals(label, Color.red(pixel), Color.green(pixel))
+                assertEquals(label, Color.red(pixel), Color.blue(pixel))
+                assertTrue("$label is strictly inside the hard endpoints", Color.red(pixel) in (low + 1) until high)
+            }
+            if (inverted) assertTrue("$label rises across the inverted edge", Color.red(left) < Color.red(right))
+            else assertTrue("$label falls across the normal edge", Color.red(left) > Color.red(right))
+            val sum = if (healed) { if (sampledBelow) 140 else 148 }
+                else { if (sampledBelow) 250 else 262 }
+            // Coverage pairs sum to 1 within one 8-bit alpha level. Mask/composite and optional
+            // overlay rounding bound the Clone sum by 4. Subtracting a 5x5 mean doubles that
+            // bounded pixel error; the final Heal rounding remains within 8, without a blur golden.
+            assertEquals("$label independent pair sum", sum.toDouble(),
+                (Color.red(left) + Color.red(right)).toDouble(), if (healed) 8.0 else 4.0)
+        }
+        fun firstSupport(x: Int, y: Int) = x in 23..41 && y in 45..51
+        fun secondSupport(x: Int, y: Int) = x in 41..57 && y in 53..59
+        fun assertField(pixels: IntArray, inverted: Boolean, first: Boolean, second: Boolean = false) {
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                val pixel = pixels[y * EDGE + x]
+                assertEquals("Opaque fallback at $x,$y", 255, Color.alpha(pixel))
+                if (y >= 34 && !(first && firstSupport(x, y)) && !(second && secondSupport(x, y))) {
+                    assertEquals("Unrepaired target at $x,$y", gray(80), pixel)
+                }
+            }
+            assertGray(if (inverted) 86 else 176, pixels[16 * EDGE + 16], "Live stripe left")
+            assertGray(if (inverted) 176 else 86, pixels[16 * EDGE + 48], "Live stripe right")
+            assertGray(if (inverted) 176 else 116, pixels[12 * EDGE + 16], "Live field left")
+            assertGray(if (inverted) 116 else 176, pixels[12 * EDGE + 48], "Live field right")
+            assertSoftPair(pixels[16 * EDGE + 31], pixels[16 * EDGE + 32],
+                "Live Feather edge", inverted, sampledBelow = false, healed = false)
+        }
+        fun donorPixel(operation: ProCloneOperation, x: Int, y: Int): Int {
+            val region = operation.donor.ref.region
+            return operation.donor.copyPixels()[(y - region.top) * region.width + x - region.left]
+        }
+        fun expectedModePixel(alpha: IntArray, x: Int, y: Int, sampledBelow: Boolean): Int {
+            fun stack(column: Int, row: Int): Double {
+                val coverage = Color.alpha(alpha[row * EDGE + column]) / 255.0
+                val texture = if (row in 15..17) 200.0 else 100.0
+                val fallback = if (row in 15..17) 50.0 else 200.0
+                val currentBelow = fallback + (texture - fallback) * coverage
+                return if (sampledBelow) currentBelow else .6 * currentBelow + 56.0
+            }
+            val value = stack(x, y)
+            val expected = if (!healing) value else {
+                var total = 0.0
+                for (row in y - 2..y + 2) for (column in x - 2..x + 2) total += stack(column, row)
+                80.0 + value - total / 25.0
+            }
+            return Math.round(expected).toInt().coerceIn(0, 255)
+        }
+        fun assertDonor(operation: ProCloneOperation, inverted: Boolean, donorRow: Int = 16) {
+            val region = operation.donor.ref.region
+            assertTrue(region.left >= 8 && region.left <= 29 && region.left + region.width in 35..56)
+            assertTrue(region.top in 8..14 && region.top + region.height in 19..24)
+            assertTrue("Independent mode witness is retained", 38 in region.left until region.left + region.width)
+            val pixels = operation.donor.copyPixels()
+            assertEquals(region.width * region.height, pixels.size)
+            for (pixel in pixels) {
+                assertEquals(255, Color.alpha(pixel))
+                assertEquals(Color.red(pixel), Color.green(pixel))
+                assertEquals(Color.red(pixel), Color.blue(pixel))
+            }
+            assertSoftPair(donorPixel(operation, 31, donorRow), donorPixel(operation, 32, donorRow),
+                "Stored soft donor", inverted)
+
+            // Derive a separate mode witness from constrained donor-only alpha and known source
+            // colors. No rendered stack RGB is an oracle. Native38 maps inside the stroke core.
+            val alpha = if (inverted) alphaWitness else normalAlphaWitness
+            val expectedBelow = expectedModePixel(alpha, 38, donorRow, sampledBelow = true)
+            val expectedVisible = expectedModePixel(alpha, 38, donorRow, sampledBelow = false)
+            // Fixed before runtime: at most one level each for mask premultiplication, opaque
+            // fallback composition and translucent overlay. Heal's center and 5x5 mean errors
+            // add; final rounding/clamping cannot enlarge these integral bounds.
+            val tolerance = if (healing) 6 else 3
+            assertTrue("Below and Visible predictions have disjoint intervals",
+                kotlin.math.abs(expectedBelow - expectedVisible) > 2 * tolerance)
+            assertGray(if (below) expectedBelow else expectedVisible, donorPixel(operation, 38, donorRow),
+                "Independent sampled mode at 38,$donorRow", tolerance.toDouble())
+        }
+        fun assertStrokeMap(operation: ProCloneOperation, x: Float, y: Float, donorY: Float = 16.5f) {
+            val first = operation.stroke.destination.points.first()
+            assertEquals(31.5f / EDGE, operation.stroke.donor.x, .00001f)
+            assertEquals(donorY / EDGE, operation.stroke.donor.y, .00001f)
+            assertEquals(x / EDGE, first.x, .00001f)
+            assertEquals(y / EDGE, first.y, .00001f)
+        }
+        fun assertRepairPair(pixels: IntArray, operation: ProCloneOperation, x: Int, y: Int, donorRow: Int = 16) {
+            // One global donor offset: destination26/27 (or44/45) maps to donor31/32, not
+            // a donor reset per brush dab. The replacement moves only the donor row, explicitly.
+            // Both witnesses are inside the full-hardness stroke.
+            assertGray(Color.red(donorPixel(operation, 31, donorRow)), pixels[y * EDGE + x], "Repair pair left")
+            assertGray(Color.red(donorPixel(operation, 32, donorRow)), pixels[y * EDGE + x + 1], "Repair pair right")
+            assertGray(Color.red(donorPixel(operation, 38, donorRow)), pixels[y * EDGE + x + 7],
+                "Repair mode witness in the stroke core")
+        }
+        fun assertSavedDonors(expected: ProDocument, actual: ProDocument) {
+            val stored = optionalRecord(expected)
+            assertEquals(stored, optionalRecord(actual))
+            stored?.recipe?.operations?.forEachIndexed { index, operation ->
+                assertArrayEquals(operation.donor.copyPixels(), record(actual).recipe.operations[index].donor.copyPixels())
+            }
+        }
+        fun undoRedo(before: Snapshot, after: Snapshot, beforePixels: IntArray, afterPixels: IntArray) {
+            history("Undo")
+            rule.waitUntil(15_000) {
+                val retained = work.session.value
+                work.document.value == before.document && retained.history.undo == before.session.history.undo &&
+                    retained.history.redo.size == 1 && retained.history.redo.single().document == after.document &&
+                    retained.contentRevision == after.session.contentRevision + 1L &&
+                    retained.sourceRevision == before.session.sourceRevision &&
+                    retained.selectedLayer == before.session.selectedLayer &&
+                    retained.saveTarget == before.session.saveTarget
+            }
+            assertSavedDonors(before.document, work.document.value)
+            assertArrayEquals(beforePixels, exportPng(work))
+            history("Redo")
+            rule.waitUntil(15_000) {
+                val retained = work.session.value
+                work.document.value == after.document && retained.history == after.session.history &&
+                    retained.contentRevision == after.session.contentRevision + 2L &&
+                    retained.sourceRevision == after.session.sourceRevision &&
+                    retained.selectedLayer == after.session.selectedLayer &&
+                    retained.saveTarget == after.session.saveTarget
+            }
+            assertSavedDonors(after.document, work.document.value)
+            assertArrayEquals(afterPixels, exportPng(work))
+        }
+
+        // A soft mask and translucent Visible overlay cannot make a donor opaque without fallback.
+        val translucent = baseline.copy(background = ProBackground.TRANSPARENT,
+            layers = listOf(lower.copy(visible = false), donor, target, upper))
+        assertTrue(ProMath.valid(translucent))
+        assertNotNull(ProCloneStackSample.prepare(translucent, target, sampling, healing))
+        assertTrue(work.name.length <= 28)
+        assertTrue(ProStore.save(work.context, work.name, translucent))
+        reopenSaved(work)
+        openRepair()
+        arm(x = 8.5f)
+        val beforeOpaque = snapshot(work)
+        stroke(26.5f, 38.5f, 48.5f)
+        waitText("Choose a fully opaque donor area in the sampled stack.")
+        assertUnchanged(beforeOpaque)
+
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        reopenSaved(work)
+        waitForEditableCanvas()
+        val initialPixels = exportPng(work)
+        assertField(initialPixels, inverted = true, first = false)
+        openRepair()
+        for (label in listOf("Brush radius · 4.0%", "Hardness · 100%", "Strength · 100%")) {
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed()
+        }
+        arm()
+        val beforeSource = snapshot(work)
+        try {
+            requireNotNull(resolver.openOutputStream(donorUri, "wt")).use {
+                it.write(originals.getValue(donorUri) + byteArrayOf(7))
+            }
+            stroke(26.5f, 38.5f, 48.5f)
+            waitText("Could not verify the sampled photo stack. This stroke was canceled.")
+            assertUnchanged(beforeSource)
+        } finally {
+            requireNotNull(resolver.openOutputStream(donorUri, "wt")).use { it.write(originals.getValue(donorUri)) }
+        }
+        arm()
+        val beforeFirst = snapshot(work)
+        assertEquals(2, beforeFirst.session.selectedLayer)
+        stroke(26.5f, 38.5f, 48.5f)
+        waitText(if (healing) "1 heal stroke" else "1 clone stroke")
+        val captured = awaitCommit(beforeFirst) { ownedDocument(it, donor, 1) }
+        val firstRecord = record(captured.document)
+        val firstRepair = firstRecord.recipe.operations.single()
+        assertEquals(armed.targetSource, firstRecord.source)
+        assertEquals(ProAuthoredClone.basisFor(target), firstRecord.target)
+        assertEquals(sampling, firstRepair.sampling)
+        assertNull(firstRepair.stroke.alignedDestination)
+        assertEquals(.04f, firstRepair.stroke.destination.radius, 0f)
+        assertEquals(1f, firstRepair.stroke.destination.hardness, 0f)
+        assertEquals(255, firstRepair.stroke.strength)
+        assertEquals(beforeFirst.session.contentRevision, firstRepair.donor.ref.contentRevision)
+        assertTrue(armed.ownsGraph(captured.document, captured.document.layers[2]))
+        assertStrokeMap(firstRepair, 26.5f, 48.5f)
+        assertDonor(firstRepair, inverted = true)
+        val frozenPixels = firstRepair.donor.copyPixels()
+        val capturedPixels = exportPng(work)
+        assertField(capturedPixels, inverted = true, first = true)
+        assertRepairPair(capturedPixels, firstRepair, 26, 48)
+        assertTrue(initialPixels.indices.any { initialPixels[it] != capturedPixels[it] })
+        assertTrue(initialPixels.indices.filter { initialPixels[it] != capturedPixels[it] }
+            .all { firstSupport(it % EDGE, it / EDGE) })
+        undoRedo(beforeFirst, captured, initialPixels, capturedPixels)
+
+        selectLayer(1)
+        rule.openProTool("Mask")
+        val slider = rule.onNode(hasContentDescription("Adjust Feather") and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and
+            hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        assertEquals(.05f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        val invertChip = rule.onNodeWithText("Invert mask", substring = false)
+            .performScrollTo().assertIsDisplayed().assertIsEnabled().assertIsSelected()
+        val beforeInvert = snapshot(work)
+        assertEquals(1, beforeInvert.session.selectedLayer)
+        invertChip.performTouchInput { click(center) }
+        val expectedNormal = beforeInvert.document.copy(layers = listOf(
+            lower, normalDonor, beforeInvert.document.layers[2], upper))
+        val uninverted = awaitCommit(beforeInvert) { it == expectedNormal }
+        invertChip.assertIsNotSelected().assertIsEnabled()
+        assertEquals(.05f, slider.performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        assertTrue(ownedDocument(uninverted.document, normalDonor, 1))
+        assertEquals(beforeInvert.document.layerTree, uninverted.document.layerTree)
+        assertFalse("An Invert edit retires the armed graph without changing the tree",
+            armed.ownsGraph(uninverted.document, uninverted.document.layers[2]))
+        assertEquals(firstRecord, record(uninverted.document))
+        assertArrayEquals(frozenPixels, record(uninverted.document).recipe.operations.single().donor.copyPixels())
+        val normalPixels = exportPng(work)
+        assertField(normalPixels, inverted = false, first = true)
+        assertRepairPair(normalPixels, firstRepair, 26, 48)
+        assertTrue(capturedPixels.indices.any { capturedPixels[it] != normalPixels[it] })
+        for (index in capturedPixels.indices) {
+            val x = index % EDGE
+            val y = index / EDGE
+            if (y >= 34 || firstSupport(x, y)) assertEquals("Frozen target at $x,$y",
+                capturedPixels[index], normalPixels[index])
+        }
+        undoRedo(beforeInvert, uninverted, capturedPixels, normalPixels)
+        assertArrayEquals(frozenPixels, record().recipe.operations.single().donor.copyPixels())
+        assertFalse(armed.ownsGraph(work.document.value, work.document.value.layers[2]))
+
+        // Named reopen must preserve the original soft repair before any explicit donor change.
+        saveNamed(work, uninverted.document)
+        reopenSaved(work)
+        waitForEditableCanvas()
+        selectLayer(2)
+        val frozenReopened = snapshot(work)
+        assertEquals(uninverted.document, frozenReopened.document)
+        assertTrue(ownedDocument(frozenReopened.document, normalDonor, 1))
+        assertEquals(firstRecord, record(frozenReopened.document))
+        assertArrayEquals(frozenPixels, record(frozenReopened.document).recipe.operations.single().donor.copyPixels())
+        assertArrayEquals(normalPixels, exportPng(work))
+        assertFalse(armed.ownsGraph(frozenReopened.document, frozenReopened.document.layers[2]))
+
+        openRepair()
+        val beforeExplicit = snapshot(work)
+        assertEquals(uninverted.document, beforeExplicit.document)
+        assertEquals(2, beforeExplicit.session.selectedLayer)
+        val revised: Snapshot
+        val revisedPixels: IntArray
+        if (healing) {
+            arm()
+            assertUnchanged(beforeExplicit)
+            stroke(44.5f, 54.5f, 56.5f)
+            waitText("2 heal strokes")
+            revised = awaitCommit(beforeExplicit) {
+                ownedDocument(it, normalDonor, 2) &&
+                    it.layers[2].authoredHeal?.recipe?.operations?.firstOrNull() == firstRepair
+            }
+            val operations = record(revised.document).recipe.operations
+            val secondRepair = operations.last()
+            assertEquals(firstRepair, operations.first())
+            assertArrayEquals(frozenPixels, operations.first().donor.copyPixels())
+            assertNotEquals(firstRepair.id, secondRepair.id)
+            assertEquals(sampling, secondRepair.sampling)
+            assertNull(secondRepair.stroke.alignedDestination)
+            assertEquals(beforeExplicit.session.contentRevision, secondRepair.donor.ref.contentRevision)
+            assertEquals(firstRepair.donor.ref.target, secondRepair.donor.ref.target)
+            assertNotEquals(firstRepair.donor.ref.sha256, secondRepair.donor.ref.sha256)
+            assertStrokeMap(secondRepair, 44.5f, 56.5f)
+            assertDonor(secondRepair, inverted = false)
+            revisedPixels = exportPng(work)
+            assertField(revisedPixels, inverted = false, first = true, second = true)
+            assertRepairPair(revisedPixels, firstRepair, 26, 48)
+            assertRepairPair(revisedPixels, secondRepair, 44, 56)
+            assertTrue(revisedPixels.indices.any { revisedPixels[it] != normalPixels[it] })
+            assertTrue(revisedPixels.indices.filter { revisedPixels[it] != normalPixels[it] }
+                .all { secondSupport(it % EDGE, it / EDGE) })
+        } else {
+            tag("pro-clone-resample-open")
+            tag("pro-clone-resample-row-" + firstRepair.id)
+            waitText("Sample from · " + if (below) "Current and below" else "Visible")
+            waitText("Tap a replacement donor in the sampled stack.")
+            tapCanvas(31.5f, 16.5f)
+            waitText("Choose a different donor with room for the whole repair.")
+            assertUnchanged(beforeExplicit)
+            assertArrayEquals(frozenPixels, record().recipe.operations.single().donor.copyPixels())
+            // Same-position replacement is deliberately refused. The adjacent row remains inside
+            // the known stripe and crosses the same normal soft edge without changing the destination.
+            tapCanvas(31.5f, 15.5f)
+            waitText("Previewing the replacement donor.")
+            assertUnchanged(beforeExplicit)
+            assertArrayEquals(frozenPixels, record().recipe.operations.single().donor.copyPixels())
+            tag("pro-clone-resample-apply")
+            waitText("Replacement donor applied.")
+            revised = awaitCommit(beforeExplicit) {
+                ownedDocument(it, normalDonor, 1) &&
+                    it.layers[2].authoredClone?.recipe?.operations?.singleOrNull()?.id == firstRepair.id &&
+                    it.layers[2].authoredClone?.recipe?.operations?.singleOrNull()?.donor?.ref?.sha256 != firstRepair.donor.ref.sha256
+            }
+            val replacement = record(revised.document).recipe.operations.single()
+            assertEquals(firstRepair.id, replacement.id)
+            assertEquals(firstRepair.sampling, replacement.sampling)
+            assertEquals(firstRepair.stroke.destination, replacement.stroke.destination)
+            assertEquals(firstRepair.donor.ref.target, replacement.donor.ref.target)
+            assertEquals(beforeExplicit.session.contentRevision, replacement.donor.ref.contentRevision)
+            assertNotEquals(firstRepair.donor.ref.sha256, replacement.donor.ref.sha256)
+            assertStrokeMap(replacement, 26.5f, 48.5f, donorY = 15.5f)
+            assertDonor(replacement, inverted = false, donorRow = 15)
+            revisedPixels = exportPng(work)
+            assertField(revisedPixels, inverted = false, first = true)
+            assertRepairPair(revisedPixels, replacement, 26, 48, donorRow = 15)
+            assertTrue(revisedPixels.indices.any { revisedPixels[it] != normalPixels[it] })
+            assertTrue(revisedPixels.indices.filter { revisedPixels[it] != normalPixels[it] }
+                .all { firstSupport(it % EDGE, it / EDGE) })
+        }
+
+        val finalRecord = record(revised.document)
+        val finalDonorPixels = finalRecord.recipe.operations.map { it.donor.copyPixels() }
+        assertEquals(firstRecord.source, finalRecord.source)
+        assertEquals(firstRecord.target, finalRecord.target)
+        assertEquals(2, revised.session.selectedLayer)
+        assertEquals(beforeExplicit.session.saveTarget, revised.session.saveTarget)
+        assertArrayEquals(frozenPixels, firstRepair.donor.copyPixels())
+        undoRedo(beforeExplicit, revised, normalPixels, revisedPixels)
+        finalDonorPixels.forEachIndexed { index, pixels ->
+            assertArrayEquals(pixels, record().recipe.operations[index].donor.copyPixels())
+        }
+
+        saveNamed(work, revised.document)
+        reopenSaved(work)
+        waitForEditableCanvas()
+        selectLayer(2)
+        val reopened = snapshot(work)
+        assertEquals(revised.document, reopened.document)
+        assertTrue(ownedDocument(reopened.document, normalDonor, if (healing) 2 else 1))
+        assertEquals(2, reopened.session.selectedLayer)
+        assertEquals(target.layerId, reopened.document.layers[2].layerId)
+        assertEquals(donor.layerId, reopened.document.layers[1].layerId)
+        assertEquals(normalDonor.mask, reopened.document.layers[1].mask)
         assertEquals(finalRecord, record(reopened.document))
         finalDonorPixels.forEachIndexed { index, pixels ->
             assertArrayEquals(pixels, record(reopened.document).recipe.operations[index].donor.copyPixels())
