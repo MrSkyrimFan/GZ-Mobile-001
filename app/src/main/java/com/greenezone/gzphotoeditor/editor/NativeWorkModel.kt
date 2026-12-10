@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
 import android.net.Uri
+import java.util.UUID
 
 /** Immutable content pointer embedded in a named project record. */
 data class NativeManifestRef(val sha: String)
@@ -37,7 +38,8 @@ internal data class NativeRegularViewport(
     val tool: String,
     val zoom: Float,
     val panX: Float,
-    val panY: Float
+    val panY: Float,
+    val selectedStickerId: UUID? = null
 ) {
     init {
         require(tool.length in 1..32 && tool.all { it in 'A'..'Z' || it in '0'..'9' || it == '_' })

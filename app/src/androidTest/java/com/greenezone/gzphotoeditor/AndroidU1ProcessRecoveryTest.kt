@@ -36,6 +36,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -68,6 +69,8 @@ class AndroidU1ProcessRecoveryTest {
                 reopenStandaloneRegular()
                 runBlocking { AndroidRegularBatchPairProcessRecovery(target).reopen() }
             }
+            "standalone-sticker-seed" -> seedStandaloneSticker()
+            "standalone-sticker-reopen" -> reopenStandaloneSticker()
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -892,6 +895,149 @@ class AndroidU1ProcessRecoveryTest {
             } finally {
                 standaloneReceipt.delete()
             }
+        }
+    }
+
+    private val standaloneStickerReceipt: File
+        get() = File(target.filesDir, "r12-standalone-sticker-receipt.json")
+
+    private fun awaitStickerCheckpoint(
+        store: NativeWorkStore, ready: (RegularCheckpoint) -> Boolean
+    ): RegularCheckpoint {
+        var acknowledged: RegularCheckpoint? = null
+        compose.waitUntil(10_000) {
+            acknowledged = readRegularCheckpoint(store)?.takeIf(ready)
+            acknowledged != null
+        }
+        return requireNotNull(acknowledged)
+    }
+
+    private fun seedStandaloneSticker() {
+        val store = NativeWorkStore(target)
+        assertFalse("Sticker seed needs a fresh disposable app install", store.hasRecoveryRecord())
+        assertFalse(standaloneStickerReceipt.exists())
+        val seedPid = Process.myPid()
+        val uri = createRegularProcessSource()
+        var keepSource = false
+        try {
+            val sourceSha = bytesAt(uri)
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Choose Options → New Photo to begin.")
+                importStandalonePhoto(uri)
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Stickers", substring = false))
+                tapText("Stickers")
+
+                fun addSticker(query: String, artworkId: String, count: Int): RegularCheckpoint {
+                    tapText("+ Add sticker")
+                    val search = "regular-sticker-query"
+                    compose.waitUntil(15_000) { compose.onAllNodesWithTag(search).fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNodeWithTag(search).performTextInput(query)
+                    val ready = hasTestTag("regular-sticker-" + artworkId) and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNode(ready).performClick()
+                    return awaitStickerCheckpoint(store) { current ->
+                        val regular = current.loaded.state.regular ?: return@awaitStickerCheckpoint false
+                        val stickers = regular.document.creative.stickers
+                        stickers.size == count && regular.viewport?.selectedStickerId == stickers.last().id
+                    }.also { acknowledged ->
+                        val sticker = requireNotNull(acknowledged.loaded.state.regular).document.creative.stickers.last()
+                        assertEquals(RegularStickerRef("fluent-3d-v1", artworkId), sticker.artwork)
+                    }
+                }
+
+                val single = addSticker("avocado", "1f951", 1)
+                val singleDocument = requireNotNull(single.loaded.state.regular).document
+                val pair = addSticker("blueberries", "1fad0", 2)
+                val edited = requireNotNull(pair.loaded.state.regular)
+                val (first, second) = edited.document.creative.stickers
+                assertEquals(single.loaded.ref.id, pair.loaded.ref.id)
+                assertEquals(singleDocument.creative.stickers.single(), first)
+                assertNotEquals(first.id, second.id)
+                assertRegularCheckpoint(pair, uri, edited.document, listOf(originalRegular, singleDocument), emptyList())
+                assertEquals(second.id, edited.viewport?.selectedStickerId)
+
+                compose.onNodeWithTag("regular-sticker-layers").performScrollToIndex(1)
+                tapText("Sticker 1")
+                compose.onNodeWithText("Sticker 1", substring = false).assertIsSelected()
+                val view = NativeRegularViewport("STICKERS", 1f, 0f, 0f, selectedStickerId = first.id)
+                val selected = awaitStickerCheckpoint(store) {
+                    it.loaded.ref.revision > pair.loaded.ref.revision && it.loaded.state.regular?.viewport == view
+                }
+                assertEquals(pair.loaded.ref.id, selected.loaded.ref.id)
+                assertEquals(edited.copy(viewport = view), selected.loaded.state.regular)
+                assertEquals(view, mountedStandaloneViewport())
+                assertStandaloneSource(uri, sourceSha)
+                val expected = JSONObject().put("seedPid", seedPid).put("active", refJson(selected.loaded.ref))
+                    .put("fingerprint", fingerprint(selected.loaded.state)).put("sourceUri", uri.toString())
+                    .put("sourceSha", sourceSha).put("firstId", first.id.toString()).put("secondId", second.id.toString())
+                FileOutputStream(standaloneStickerReceipt).use { output ->
+                    output.write(expected.toString().toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                }
+                Log.i(STANDALONE_TAG, "sticker-seed pid=$seedPid generation=" + selected.loaded.ref.revision +
+                    " selected=${first.id} other=${second.id} contentRevision=${edited.contentRevision}")
+            }
+            keepSource = true
+        } finally {
+            if (!keepSource) {
+                standaloneStickerReceipt.delete()
+                standaloneOriginal.delete()
+            }
+        }
+    }
+
+    private fun reopenStandaloneSticker() {
+        assertTrue("Run standalone-sticker-seed before the external force-stop", standaloneStickerReceipt.isFile)
+        try {
+            val expected = JSONObject(standaloneStickerReceipt.readText(Charsets.UTF_8))
+            val seedPid = expected.getInt("seedPid")
+            val pid = Process.myPid()
+            assertNotEquals("Standalone sticker recovery must use a new process", seedPid, pid)
+            val uri = Uri.parse(expected.getString("sourceUri"))
+            val sourceSha = expected.getString("sourceSha")
+            val firstId = UUID.fromString(expected.getString("firstId"))
+            val secondId = UUID.fromString(expected.getString("secondId"))
+            val expectedView = NativeRegularViewport("STICKERS", 1f, 0f, 0f, selectedStickerId = firstId)
+            val start = SystemClock.elapsedRealtime()
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitContent(REGULAR_CANVAS)
+                val coldHostMs = SystemClock.elapsedRealtime() - start
+                assertTrue("Standalone sticker recovery exceeded 10 seconds: $coldHostMs", coldHostMs <= 10_000)
+                val store = NativeWorkStore(target)
+                val restored = requireNotNull(readRegularCheckpoint(store))
+                assertEquals(refFrom(expected.getJSONObject("active")), restored.loaded.ref)
+                assertEquals(expected.getString("fingerprint"), fingerprint(restored.loaded.state))
+                val before = requireNotNull(restored.loaded.state.regular)
+                assertEquals(expectedView, before.viewport)
+                assertEquals(listOf(firstId, secondId), before.document.creative.stickers.map { it.id })
+                assertStandaloneSource(uri, sourceSha)
+                compose.onNodeWithTag("regular-sticker-layers").performScrollToIndex(1)
+                compose.onNodeWithText("Sticker 1", substring = false).assertIsDisplayed().assertIsSelected()
+                assertEquals(expectedView, mountedStandaloneViewport())
+                Log.i(STANDALONE_TAG, "sticker-reopen seedPid=$seedPid pid=$pid coldHostMs=$coldHostMs" +
+                    " selected=$firstId other=$secondId generation=" + restored.loaded.ref.revision)
+                val (first, second) = before.document.creative.stickers
+                val changed = first.copy(flipHorizontal = !first.flipHorizontal)
+                val edited = before.document.copy(creative = before.document.creative.copy(stickers = listOf(changed, second)))
+                val actions = hasTestTag("regular-sticker-layer-actions")
+                compose.onNode(actions).performScrollToIndex(2)
+                compose.onNode(hasText("Flip horizontally", substring = false) and hasAnyAncestor(actions))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val flipped = awaitRegularCheckpoint(store, uri, edited, before.history.undo + before.document,
+                    emptyList(), restored)
+                val after = requireNotNull(flipped.loaded.state.regular)
+                assertEquals(before.contentRevision + 1, after.contentRevision)
+                assertEquals(expectedView, after.viewport)
+                assertEquals(changed, after.document.creative.stickers.single { it.id == firstId })
+                assertEquals(second, after.document.creative.stickers.single { it.id == secondId })
+                assertStandaloneSource(uri, sourceSha)
+                Log.i(STANDALONE_TAG, "sticker-proof pid=$pid flipped=$firstId unchanged=$secondId originalRetained=true")
+            }
+        } finally {
+            standaloneStickerReceipt.delete()
+            standaloneOriginal.delete()
         }
     }
 
