@@ -146,15 +146,15 @@ internal object ProImageSize {
 
     private fun supportsFreehandEnlargementOwner(document: ProDocument, layer: ProLayer): Boolean {
         val roots = document.layerTree?.roots ?: return true
-        return roots.any { node ->
+        fun contains(nodes: List<ProLayerNode>, depth: Int): Boolean = nodes.withIndex().any { (index, node) ->
             when (node) {
                 is ProLayerNode.Layer -> node.id == layer.layerId
-                is ProLayerNode.Group -> node.compositing == ProGroupCompositing.ISOLATED &&
-                    node.mask == null && node.children.any { child ->
-                        child is ProLayerNode.Layer && child.id == layer.layerId
-                    }
+                is ProLayerNode.Group -> depth < 2 && node.compositing == ProGroupCompositing.ISOLATED &&
+                    (nodes.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != node.id &&
+                    contains(node.children, depth + 1)
             }
         }
+        return contains(roots, 0)
     }
 
     private fun opacityByte(opacity: Float): Int = (opacity * 255).roundToInt()
