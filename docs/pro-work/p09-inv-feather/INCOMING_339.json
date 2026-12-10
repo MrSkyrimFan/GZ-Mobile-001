@@ -1,0 +1,115 @@
+{
+  "status": "CLEAR_ACTUAL_MERGE_VERIFIED",
+  "source": "11a826b1ee9b6ab44e9a4600dad554d4f1307b73",
+  "tree": "e5a6f60f44d7956e2a43876bc14460416e0ac57c",
+  "parent": "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a"
+    }
+  ],
+  "independentFullTreeLeaves": 1056,
+  "rootDeltaReview": true,
+  "reason": "Optional NativeRegularDrawState is encoded/decoded only inside Regular viewport state. Capture/restoration limited to Regular DRAW in PhotoEditorScreen. New standalone U1 recovery phases are not among the eight exact Pro methods. Pro data types, codec branches, named storage, sampler, renderer, donor resampling, history, test fixture, build and assets unchanged.",
+  "actualMerge": "dd24998aac1896dfe90863c7aab6973956d19ef9",
+  "actualTree": "f955f7df014f04d6bdb1c674c0c8f3820c8536f7",
+  "actualParents": [
+    "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+    "b7020245b0ccc0d0e21ed03dc837e0c5036700ac"
+  ],
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "before": {
+        "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b",
+        "type": "blob",
+        "mode": "100644"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "before": {
+        "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648",
+        "type": "blob",
+        "mode": "100644"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "before": {
+        "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae",
+        "type": "blob",
+        "mode": "100644"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "before": {
+        "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a",
+        "type": "blob",
+        "mode": "100644"
+      }
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "before": {
+        "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "a3ea0c5dcb4b2ebfe6ae251846598b926fdc55bc",
+        "type": "blob",
+        "mode": "100644"
+      }
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "before": {
+        "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "d0b3ae17c74b7fb31b1391c31c1ff67971f7457f",
+        "type": "blob",
+        "mode": "100644"
+      }
+    }
+  ],
+  "leaves": 1056,
+  "docs": "Only the two evidence documents added Draw and completed #338 records; no further source/fixture/build/asset changes."
+}

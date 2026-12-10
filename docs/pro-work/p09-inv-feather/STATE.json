@@ -1,0 +1,475 @@
+{
+  "task": "P09 inverted Rectangle positive-Feather donor inside isolated Group",
+  "status": "READY_TO_DISPATCH",
+  "assignment": 7603248020,
+  "evidenceReuseInstruction": 7603236919,
+  "base": {
+    "commit": "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+    "tree": "c8fa46c59404c94293a057f3b78a6ae7b930ad25",
+    "verified": true
+  },
+  "ownedPaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+  ],
+  "branch": "gpt/pro-inv-feather",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+  ],
+  "scope": "Clone/Heal x Current and below/Visible; actual Invert off; independent reversed edge and mode witness; frozen whole earlier repair through named reopen; distinct Clone resample or Heal rearm",
+  "carried": {
+    "positive338": {
+      "source": "b9ae1585959621ab61ca382b720f546b684943ba",
+      "run": 48662957247,
+      "api29": "8/8",
+      "api35": "8/8",
+      "standard": 48666069620,
+      "merge": "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+      "notes": "2e3e1702f3b1fa90f2a1eb2822c90d9cd8b82d37"
+    },
+    "hard334": {
+      "run": 48645894002,
+      "api29": "9/9",
+      "api35": "9/9",
+      "merge": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc"
+    },
+    "hardControlsLater": {
+      "run": 48662957247,
+      "methods": [
+        "leafMaskCloneBelow",
+        "leafMaskCloneVisible",
+        "leafMaskHealBelow",
+        "leafMaskHealVisible"
+      ],
+      "result": "4/4 per API, unaffected; carry forward"
+    }
+  },
+  "next": "Create gpt/check-inv-feather at the exact reviewed check once, discover its first push run and record it. Verify source/selectors/build/signing then exact eight raw outcomes on both APIs.",
+  "ownership": {
+    "sol": "Shared paths/canonical docs/CI, Standard and sole integration; Draw #339 occupied",
+    "pro": "Two Pro files/private notes/check refs",
+    "handset": "HELD"
+  },
+  "activeComment": 7603468762,
+  "application": {
+    "branch": "gpt/pro-inv-feather",
+    "commit": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "tree": "0529247739026960431d44af3f8a4651f523214f",
+    "base": "dd24998aac1896dfe90863c7aab6973956d19ef9",
+    "baseTree": "f955f7df014f04d6bdb1c674c0c8f3820c8536f7",
+    "samplerBlob": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+    "testBlob": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
+    "testSha256": "23a8e16947e70ec51399353eccecbfd92be8b44f01f448f1a2fd5405b14b2b6f",
+    "compiled": false,
+    "tested": false,
+    "status": "SOURCE_AND_BINDING_CLEAR_RUNTIME_PENDING",
+    "parents": [
+      "84c401dd18ebb9331da0ee75d49bfe6df6c46c27",
+      "dd24998aac1896dfe90863c7aab6973956d19ef9"
+    ]
+  },
+  "sourceReview": {
+    "status": "CLEAR_ROOT_AND_INDEPENDENT",
+    "sampler": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+    "test": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
+    "sha256": "23a8e16947e70ec51399353eccecbfd92be8b44f01f448f1a2fd5405b14b2b6f",
+    "production": "Only inversion guard removed; unchanged renderer/storage/ownership/memory",
+    "fixture": "Isolated new helper; positive helper onlythreeadmissionchanges; allotherbytes reconstruct baseline exactly",
+    "witness": "Independent alpha-derived mode at38 with fixedClone3/Heal6 and disjoint intervals; unchanged edgeClone4/Heal8 sums; exact full persistence checks",
+    "compiled": false,
+    "runtime": false
+  },
+  "incoming339": {
+    "status": "CLEAR_ACTUAL_MERGE_VERIFIED",
+    "source": "11a826b1ee9b6ab44e9a4600dad554d4f1307b73",
+    "tree": "e5a6f60f44d7956e2a43876bc14460416e0ac57c",
+    "parent": "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7",
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+        "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a"
+      }
+    ],
+    "independentFullTreeLeaves": 1056,
+    "rootDeltaReview": true,
+    "reason": "Optional NativeRegularDrawState is encoded/decoded only inside Regular viewport state. Capture/restoration limited to Regular DRAW in PhotoEditorScreen. New standalone U1 recovery phases are not among the eight exact Pro methods. Pro data types, codec branches, named storage, sampler, renderer, donor resampling, history, test fixture, build and assets unchanged.",
+    "actualMerge": "dd24998aac1896dfe90863c7aab6973956d19ef9",
+    "actualTree": "f955f7df014f04d6bdb1c674c0c8f3820c8536f7",
+    "actualParents": [
+      "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+      "b7020245b0ccc0d0e21ed03dc837e0c5036700ac"
+    ],
+    "delta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+        "before": {
+          "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b",
+          "type": "blob",
+          "mode": "100644"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "before": {
+          "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648",
+          "type": "blob",
+          "mode": "100644"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "before": {
+          "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae",
+          "type": "blob",
+          "mode": "100644"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "before": {
+          "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a",
+          "type": "blob",
+          "mode": "100644"
+        }
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "before": {
+          "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "a3ea0c5dcb4b2ebfe6ae251846598b926fdc55bc",
+          "type": "blob",
+          "mode": "100644"
+        }
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "before": {
+          "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "d0b3ae17c74b7fb31b1391c31c1ff67971f7457f",
+          "type": "blob",
+          "mode": "100644"
+        }
+      }
+    ],
+    "leaves": 1056,
+    "docs": "Only the two evidence documents added Draw and completed #338 records; no further source/fixture/build/asset changes."
+  },
+  "preparedApplication": {
+    "branch": "gpt/pro-inv-feather",
+    "commit": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "tree": "0529247739026960431d44af3f8a4651f523214f",
+    "base": "dd24998aac1896dfe90863c7aab6973956d19ef9",
+    "baseTree": "f955f7df014f04d6bdb1c674c0c8f3820c8536f7",
+    "samplerBlob": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+    "testBlob": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
+    "testSha256": "23a8e16947e70ec51399353eccecbfd92be8b44f01f448f1a2fd5405b14b2b6f",
+    "compiled": false,
+    "tested": false,
+    "status": "SOURCE_CLEAR_CURRENT_MAIN_BINDING_PENDING",
+    "parents": [
+      "84c401dd18ebb9331da0ee75d49bfe6df6c46c27",
+      "dd24998aac1896dfe90863c7aab6973956d19ef9"
+    ]
+  },
+  "check": {
+    "branch": "gpt/check-inv-feather",
+    "commit": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+    "tree": "60df448cbdd71d42c0bb136a0080f640d6eafe7f",
+    "parent": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "wrapperBlob": "eb6e6c56114c472899013475e4dbff547494e43a",
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+    ],
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "dispatched": false,
+    "status": "READY_TO_DISPATCH"
+  },
+  "bindingReview": {
+    "status": "CLEAR_ROOT_AND_INDEPENDENT_FULL_BINDING",
+    "baseLeaves": 1056,
+    "appLeaves": 1056,
+    "checkLeaves": 1062,
+    "appDelta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": {
+          "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "before": {
+          "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ],
+    "checkDelta": [
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "before": {
+          "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "after": {
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "after": {
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "after": {
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "after": {
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "after": {
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "after": {
+          "sha": "eb6e6c56114c472899013475e4dbff547494e43a",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ],
+    "preparedFromInitial": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+        "before": {
+          "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "before": {
+          "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "before": {
+          "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "before": {
+          "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "before": {
+          "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "a3ea0c5dcb4b2ebfe6ae251846598b926fdc55bc",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "before": {
+          "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "d0b3ae17c74b7fb31b1391c31c1ff67971f7457f",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ],
+    "applicationParents": [
+      "84c401dd18ebb9331da0ee75d49bfe6df6c46c27",
+      "dd24998aac1896dfe90863c7aab6973956d19ef9"
+    ],
+    "checkParent": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "wrapperChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "independent": true
+  }
+}
