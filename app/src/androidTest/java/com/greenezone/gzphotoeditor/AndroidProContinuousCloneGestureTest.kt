@@ -1452,13 +1452,22 @@ class AndroidProContinuousCloneGestureTest {
         assertEquals(layers.map { it.layerId }, visibleDonor.document.layers.map { it.layerId })
         assertTrue(visibleDonor.ownsGraph(nested, target))
         assertFalse(visibleDonor.ownsGraph(nested.copy(layerTree = tree(inner.copy(opacity = .75f))), target))
+        // Target-ancestor composition masks are now sampled; the other nested graph guards remain.
+        val masked = nested.copy(layerTree = tree(inner.copy(
+            mask = ProGroupMask(UUID.randomUUID().toString(), inner.id, size))))
+        for (scope in listOf(sampling, ProCloneSampling.VISIBLE)) for (healing in listOf(false, true)) {
+            val maskedDonor = requireNotNull(ProCloneStackSample.prepare(masked, target, scope, healing))
+                .verify(work.context) {}
+            assertTrue(maskedDonor.ownsGraph(masked, target))
+            assertFalse(maskedDonor.ownsGraph(nested, target))
+            assertNotNull((maskedDonor.document.layerTree?.node(inner.id) as? ProLayerNode.Group)?.mask)
+        }
         val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, inner.id),
             listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)))
         val lowerBranch = ProLayerNode.Group(UUID.randomUUID().toString(), "Other nested group", listOf(node(innerLower)))
         val clipped = node(target).copy(clippingBase = innerLower.layerId)
         for (unsupported in listOf(inner.copy(locked = true), inner.copy(visible = false), inner.copy(opacity = 0f),
                 inner.copy(compositing = ProGroupCompositing.PASS_THROUGH), inner.copy(effectStack = effect),
-                inner.copy(mask = ProGroupMask(UUID.randomUUID().toString(), inner.id, size)),
                 inner.copy(children = listOf(node(innerLower), clipped, node(innerUpper))),
                 inner.copy(children = listOf(lowerBranch, node(target), node(innerUpper))))) {
             val unsupportedDocument = nested.copy(layerTree = tree(unsupported))
