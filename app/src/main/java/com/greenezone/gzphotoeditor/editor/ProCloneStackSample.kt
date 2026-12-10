@@ -140,8 +140,14 @@ internal class ProCloneStackSample private constructor(
                 if (participant.blend != ProBlend.NORMAL || participant.edits.creative != CreativeDocument() ||
                     participant.paintedMask?.attachment != null || participant.paintedMask?.subject != null) return null
                 if (scopedTree != null) {
-                    // Hard geometric donor masks use the existing clip path; Feather is a separate boundary.
-                    if ((participant.mask?.feather ?: 0f) != 0f || participant.paintedMask != null || participant.compoundMask != null ||
+                    val mask = participant.mask
+                    if (mask != null && mask.feather != 0f) {
+                        // Keep soft donors on the qualified unrotated Rectangle path inside a Group.
+                        if (mask.kind != ProSelectionKind.RECTANGLE || mask.inverted ||
+                            participant.rotationDegrees != 0f || (mask.anchor?.rotation ?: 0f) != 0f ||
+                            mask.anchor?.precision != null || scopedTree.roots.any { it.id == participant.layerId }) return null
+                    }
+                    if (participant.paintedMask != null || participant.compoundMask != null ||
                         participant.effect != ProPixelEffect.NONE || participant.effectStack != null ||
                         participant.localTone != null) return null
                     // Visible root donors use the full-artboard placement renderer.
