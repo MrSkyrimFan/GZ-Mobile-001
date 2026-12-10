@@ -214,11 +214,12 @@ internal class ProCloneStackSample private constructor(
                                 node.compositing != ProGroupCompositing.ISOLATED) return null
                             val effects = node.effectStack
                             // Every stored instance must be pointwise, including disabled and zero-strength effects.
-                            if (effects != null && (node.id in ancestors || effects.effects.any {
+                            if (effects != null && effects.effects.any {
                                     it.isSpatial || !it.kind.supportsIsolatedGroupOutput()
-                                })) return null
-                            // Composition masks, including the target's ancestors, are rendered into
-                            // immutable sampled pixels. The original tree still owns the capture.
+                                }) return null
+                            // Ancestor point effects and composition masks are rendered into immutable
+                            // sampled pixels. Child repair replay still passes through live effects;
+                            // the original tree owns capture until an explicit resample or rearm.
                             val children = visibleNodes(node.children, insideGroup = true) ?: return null
                             if (node.visible && node.opacity > 0f && children.isNotEmpty()) {
                                 participating += node.copy(children = children)
