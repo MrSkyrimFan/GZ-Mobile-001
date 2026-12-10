@@ -221,6 +221,15 @@ class AndroidRegularStickerRouteTest {
                     .assertIsDisplayed().assertIsEnabled()
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
 
+                fun assertOnlySelectedStickerChanged(step: String, stickerId: UUID) {
+                    val expectedView = requireNotNull(three.viewport).copy(selectedStickerId = stickerId)
+                    val acknowledged = awaitRegular(fixture) {
+                        it.ownerId == start.ownerId && it.viewport?.selectedStickerId == stickerId
+                    }
+                    assertEquals("$step viewport", expectedView, acknowledged.viewport)
+                    assertEquals("$step saved photo", three.copy(viewport = expectedView), acknowledged)
+                }
+
                 val selectMiddle = selectStickerAction(2)
                 val staleSendBack = retainSendBack()
                 compose.runOnIdle {
@@ -228,7 +237,7 @@ class AndroidRegularStickerRouteTest {
                     assertTrue(staleSendBack())
                 }
                 compose.onNode(hasText("Sticker 2", substring = false)).assertIsSelected()
-                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+                assertOnlySelectedStickerChanged("After selecting Sticker 2", avocado.id)
 
                 layerList.performScrollToIndex(3)
                 tap("Sticker 3")
@@ -243,7 +252,7 @@ class AndroidRegularStickerRouteTest {
                 compose.runOnIdle { assertTrue(beforeCollapse()) }
                 layerList.performScrollToIndex(3)
                 compose.onNode(hasText("Sticker 3", substring = false)).assertIsSelected()
-                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+                assertOnlySelectedStickerChanged("After collapsing and expanding tools", marker.id)
 
                 val beforeHide = retainSendBack()
                 val photoCanvas = compose.onNodeWithContentDescription(
@@ -256,7 +265,7 @@ class AndroidRegularStickerRouteTest {
                 compose.runOnIdle { assertTrue(beforeHide()) }
                 layerList.performScrollToIndex(3)
                 compose.onNode(hasText("Sticker 3", substring = false)).assertIsSelected()
-                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+                assertOnlySelectedStickerChanged("After hiding and showing the dock", marker.id)
 
                 val sendBack = orderControl(8, "Send sticker to back")
                 sendBack.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
