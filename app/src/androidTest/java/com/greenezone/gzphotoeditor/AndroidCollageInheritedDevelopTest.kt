@@ -854,7 +854,35 @@ class AndroidCollageInheritedDevelopTest {
             rule.runOnIdle { collapsedReset() }
             displayedExposure("+0.75")
 
-            tap("Contrast")
+            val beforeHeldLight = requireNotNull(childCheckpoint(storage, activeEdit).draft).child
+            val exposureSlider = rule.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+            val retiredExposure = requireNotNull(
+                exposureSlider.fetchSemanticsNode().config[SemanticsActions.SetProgress].action
+            )
+            exposureSlider.performTouchInput {
+                down(0, center)
+                moveTo(0, Offset(width * .36f, center.y), delayMillis = 60)
+                moveTo(0, Offset(width * .22f, center.y), delayMillis = 60)
+            }
+            try {
+                val liveExposure = exposureSlider.fetchSemanticsNode()
+                    .config[SemanticsProperties.ProgressBarRangeInfo].current
+                assertTrue("The held Exposure drag must change the live draft.", liveExposure < .75f)
+                rule.onNodeWithText("Contrast", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+            } finally {
+                rule.onRoot().performTouchInput { up(0) }
+            }
+            rule.runOnIdle { retiredExposure(-1f) }
+            val afterHeldLight = requireNotNull(childCheckpoint(storage, activeEdit).draft).child
+            assertEquals(beforeHeldLight.revision, afterHeldLight.revision)
+            assertEquals(beforeHeldLight.history, afterHeldLight.history)
+            rule.runOnIdle { assertEquals(originalParent, document.value) }
+            rule.onNodeWithContentDescription("Adjust Contrast", substring = false)
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+            childCheckpoint(storage, activeEdit.copy(grade = activeEdit.grade.copy(contrast = .5f)))
+
             resetButton().performTouchInput { click(center) }
             val contrastReset = activeEdit.copy(grade = activeEdit.grade.copy(contrast = 0f))
             childCheckpoint(storage, contrastReset)
