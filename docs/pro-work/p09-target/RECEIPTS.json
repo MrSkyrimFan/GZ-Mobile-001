@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled repairs in masked target Groups",
-  "status": "READY_STANDARD_RUNNING_SOL_MERGE_PENDING",
+  "status": "MERGED_ASSIGNED_P09_WORKFLOW_COMPLETE",
   "run": {
     "id": 48453349451,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48453349451",
@@ -279,8 +279,8 @@
   "failedOrUnverified": {
     "failedMethods": [],
     "failedAttempts": [],
-    "standardPrGate": "IN_PROGRESS",
-    "mainMerge": "SOL_OWNED_PENDING",
+    "standardPrGate": "PASS",
+    "mainMerge": "SOL_MERGED_EXACT_TREE_VERIFIED",
     "physicalCapacity": "OPEN",
     "fullIntegratedQualification": "OPEN",
     "ownerAcceptance": "OPEN"
@@ -289,7 +289,7 @@
   "standard": {
     "run": 48455876595,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595",
-    "status": "IN_PROGRESS",
+    "status": "SUCCESS",
     "attempt": 1,
     "event": "pull_request",
     "pr": 323,
@@ -309,6 +309,79 @@
       148843696522,
       148843762817
     ],
-    "scopedEvidence": 48453349451
+    "scopedEvidence": 48453349451,
+    "completedAt": "2026-12-10T02:27:30Z",
+    "build": {
+      "result": "BUILD_SUCCESSFUL",
+      "seconds": 293,
+      "executedTasks": 72,
+      "totalTasks": 72,
+      "jvmExecuted": true,
+      "appAndInstrumentationAssembled": true,
+      "appV2SignatureVerified": true,
+      "appSignerCount": 1
+    },
+    "rawProofs": {
+      "checkout": [
+        "2026-12-10T02:22:08.0884392Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=2 origin +80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f:refs/remotes/pull/323/merge",
+        "2026-12-10T02:22:09.4458394Z  * [new ref]         80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f -> pull/323/merge",
+        "2026-12-10T02:22:09.6721550Z 80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f",
+        "2026-12-10T02:22:22.7693581Z Restored cache entry with key gradle-home-v1|Linux-X64|verify[5e9862d177133f56d39610c82d98c077]-80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 286ms"
+      ],
+      "jvm": [
+        "2026-12-10T02:26:23.1742131Z > Task :app:testDebugUnitTest"
+      ],
+      "app": [
+        "2026-12-10T02:25:56.7835885Z > Task :app:assembleDebug",
+        "2026-12-10T02:27:23.6768761Z > Task :app:assembleDebugAndroidTest"
+      ],
+      "instrumentation": [
+        "2026-12-10T02:27:23.6768761Z > Task :app:assembleDebugAndroidTest"
+      ],
+      "build": [
+        "2026-12-10T02:27:23.7599178Z BUILD SUCCESSFUL in 4m 53s"
+      ],
+      "tasks": [
+        "2026-12-10T02:27:23.7599949Z 72 actionable tasks: 72 executed"
+      ],
+      "v2": [
+        "2026-12-10T02:27:24.5756821Z Verified using v2 scheme (APK Signature Scheme v2): true",
+        "2026-12-10T02:27:24.5973761Z Verified using v2 scheme (APK Signature Scheme v2): true"
+      ],
+      "signers": [
+        "2026-12-10T02:27:24.5760151Z Number of signers: 1"
+      ]
+    },
+    "artifact": {
+      "id": 16359462278,
+      "name": "gz-editor-pro-debug",
+      "sizeInBytes": 35043939,
+      "sha256": "ada3cc412c0e2954e1075d4e9b20f2b9756f4a4efaf0e977d5c0a7043023047d",
+      "expiresAt": "2027-03-10T02:22:02Z",
+      "metadataMatchesUploadLog": true,
+      "downloadedIndependently": false,
+      "promotion": "HELD"
+    },
+    "limitations": "Standard verified the prepared merge tree using JVM/app/instrumentation assembly and its app v2 signature gate. The two workflow_dispatch-only Android jobs were skipped. Android runtime and APK pair byte/signature evidence remains the separately verified scoped run at its actual build source; this Standard archive was not independently downloaded or promoted."
+  },
+  "merge": {
+    "status": "CLEAR",
+    "commit": "e854dc74869b26a81dfcbcbaadbf63ffe3a9be83",
+    "tree": "7cce704c716d5adbc7ecdd4d322d74aec6e390b4",
+    "parents": [
+      "fb4f5e0ab25ff27ad534256d89852bd971a82723",
+      "c8011dd95065344861057d96628cabd39d0183e1"
+    ],
+    "mergedAt": "2026-12-10T02:29:34Z",
+    "mainMatchedAtReview": true,
+    "reviewer": "p09_merge_review",
+    "fullTreeLeaves": 1056,
+    "truncated": false,
+    "qualifiedThreeBlobsExact": true,
+    "agentsBlob": "74f451e080f4fe964e7be28a1f99fd8b6723a4a0",
+    "canonicalWorkflowBlob": "82c3788c5248ace8419e2e143f344586e0931b76",
+    "solComment": 7572879670,
+    "standardSlot": "RELEASED_BY_SOL",
+    "handsetApk": "HELD"
   }
 }

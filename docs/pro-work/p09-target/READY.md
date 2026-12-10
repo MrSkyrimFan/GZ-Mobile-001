@@ -1,16 +1,16 @@
-# P09 READY for Sol
+# P09 merged — final evidence
 
-The bounded masked-target-Group Clone/Heal workflow is source-reviewed and scoped-qualified. Sol owns the Standard integration slot and final merge. The handset APK remains held.
+The assigned masked-target-Group Clone/Heal workflow is source-reviewed, scoped-qualified and merged by Sol in PR #323. Standard CI and the final merge identities are verified. The handset APK remains held.
 
-## Exact revision to integrate
+## Exact integrated revision
 
 | Identity | Revision |
 | --- | --- |
 | Feature branch | `gpt/pro-target-mask` |
 | Prepared feature head | `c8011dd95065344861057d96628cabd39d0183e1` |
 | Prepared tree | `7cce704c716d5adbc7ecdd4d322d74aec6e390b4` |
-| Current main base (#322) | `fb4f5e0ab25ff27ad534256d89852bd971a82723` |
-| Current main tree | `b3bfed5aa884ec58b871f3f2c13e8b14ab2262df` |
+| Integration base (#322) | `fb4f5e0ab25ff27ad534256d89852bd971a82723` |
+| Integration base tree | `b3bfed5aa884ec58b871f3f2c13e8b14ab2262df` |
 | Qualified app parent | `93ba4c6f20e67e5c9e80196c70fda04f0096ff29` |
 | Qualified app tree | `c7ccf2386d22846d925c6f770e19109b53b13a73` |
 
@@ -64,12 +64,16 @@ Matching signer SHA-256: `f53ade05dc4b83835fe5e2ad46375bd4a839c924c56853be8e3dd1
 
 ## Integration and remaining gates
 
-Use the ready feature in Sol's available Standard slot. Verify the live main/base, feature head, synthetic checkout and tree before merging; preserve both parents and all three qualified Pro blobs. Required Standard app/JVM/build/signing checks still apply. Do not repeat the scoped batch solely for the reviewed disjoint #322 changes. Sol updates canonical evidence and performs the merge.
+Sol completed integration in PR #323 with exact base/head parents, the prepared tree and all three qualified Pro blobs. Required Standard app/JVM/build/signing checks passed. No scoped batch was repeated for the independently reviewed disjoint #322 changes. Sol retains ownership of canonical evidence and subsequent integration.
 
 This completes the assigned masked-target-Group workflow, not the whole wider P09 family. Physical sampled-repair capacity, full integrated qualification, usability/accessibility, provider/RV5/B2/F03 and owner acceptance remain open. Preserve the completed G01 #320 evidence, prior Pro receipts, failed historical runs, original assets and halt branches. Four explicit workspace locks precede Video; all-five acceptance precedes final bilingual onboarding; working app and website precede Play Console; publication remains Lance's decision.
 
-## Standard PR gate started
+## Standard and final Sol merge verified
 
-[PR #323](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/323) uses the next available Pro-priority Standard slot explicitly confirmed by Sol in #251 comment 7572637293. Root verified no open PRs and freshly checked both base and feature refs before creating the PR. The PR has exactly three changed paths, head `c8011dd95065344861057d96628cabd39d0183e1`, base `fb4f5e0ab25ff27ad534256d89852bd971a82723`, and no conflicts. READY is posted in [#251 comment 7572742735](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572742735).
+[Standard 48455876595](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595) passed on attempt 1. Verify job `148843694682` checked the actual synthetic commit `80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f`, tree `7cce704c716d5adbc7ecdd4d322d74aec6e390b4`, with ordered parents `fb4f5e0ab25ff27ad534256d89852bd971a82723` and `c8011dd95065344861057d96628cabd39d0183e1`. Root checked the completed job log: JVM tests executed, app and instrumentation assembled, 72/72 tasks executed, BUILD SUCCESSFUL in 4m53s, app v2 verification passed with one signer. The two full Android jobs were skipped under the unchanged workflow_dispatch-only conditions. The scoped 8/8 API29 and 8/8 API35 receipts remain the runtime evidence against their actual signed input pair.
 
-[Standard 48455876595](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595) is in progress, attempt 1, pull_request event. Verify job `148843694682` is building/testing. The synthetic commit `80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f` has prepared tree `7cce704c716d5adbc7ecdd4d322d74aec6e390b4` and current-base/feature parents in that order. The two full Android jobs are skipped under their unchanged workflow_dispatch-only conditions; they are not additional Android qualification. The verified scoped run above supplies the eight-case per-tier proof. Sol owns the merge after Standard/exact-source verification.
+Standard artifact `16359462278` (`gz-editor-pro-debug`) is 35,043,939 ZIP bytes with SHA-256 `ada3cc412c0e2954e1075d4e9b20f2b9756f4a4efaf0e977d5c0a7043023047d`; GitHub metadata matches the upload log. It was not independently downloaded or promoted. The handset APK remains held.
+
+Sol merged [PR #323](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/323) at `2026-12-10T02:29:34Z`. Actual merge/current main `e854dc74869b26a81dfcbcbaadbf63ffe3a9be83` has the exact prepared tree and ordered base/head parents above. Independent final verification is CLEAR: the complete recursive tree has 1,056 leaves, all three qualified Pro blobs remain exact, root AGENTS remains `74f451e080f4fe964e7be28a1f99fd8b6723a4a0`, and canonical CI remains `82c3788c5248ace8419e2e143f344586e0931b76`. [Sol's confirmation](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572879670) records the same identities and releases the Standard slot. Root separately read the merged PR and Sol's confirmation.
+
+The assigned masked-target-Group workflow is complete. This does not close the wider P09 family, physical capacity, full integrated qualification, usability/accessibility, provider/RV5/B2/F03 or owner acceptance. G01 #320, both lanes' previous commits and receipts, original assets, halt branches and historical failures are preserved. Sol's independent R10/R11 work continues under its own receipts.
