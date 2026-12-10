@@ -1,6 +1,6 @@
 {
   "task": "P09 Rectangle positive-Feather donor inside isolated Group",
-  "status": "CHANGED_INPUT_SCOPED_CI_RUNNING",
+  "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
   "assignment": {
     "comment": 7600750982,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
@@ -21,8 +21,8 @@
     "baseTree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
     "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
     "testBlob": "f96a566d7c325f9ebc28d5a9667f6d0ce17dcff1",
-    "status": "CORRECTED_SOURCE_REVIEW",
-    "compiled": false,
+    "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
+    "compiled": true,
     "tested": false
   },
   "scope": {
@@ -42,7 +42,7 @@
     "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
     "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
   ],
-  "compiled": false,
+  "compiled": true,
   "tested": false,
   "check": {
     "branch": "gpt/check-feather-rounding",
@@ -115,6 +115,11 @@
     "preflight": {
       "sourcePin": "PASS",
       "selectorModes": "PASS"
+    },
+    "jobs": {
+      "inputs": 149553809291,
+      "api29": 149558329527,
+      "api35": 149558329596
     }
   },
   "prior": {
@@ -547,8 +552,8 @@
     },
     "incomingOrdinal": {
       "status": "CLEAR_ROOT_AND_INDEPENDENT_CONDITIONAL_ON_ACTUAL_MERGE",
-      "head": "1790426d84574631be3aec48b78fa13f57b85e30",
-      "tree": "ee5e113905d0b81f32c79839dc4eb2bc7af8070a",
+      "head": "c21930b2f5995b1b1109107b2ac0e6fb31565797",
+      "tree": "1070134faf6e446f9ba1b5447fbcc0c776a5893c",
       "base": "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
       "paths": [
         "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
@@ -559,7 +564,7 @@
       "blobs": [
         {
           "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
-          "sha": "384435c564b613a28988538826abfc52d7117bcf"
+          "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed"
         },
         {
           "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
@@ -571,7 +576,7 @@
         },
         {
           "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
-          "sha": "5eb9b1c9b40ab122b82d9ef25978c2bec9369833"
+          "sha": "2dcbf900d62702a84ae8b86527133733c679caa4"
         }
       ],
       "reason": "Optional selectedObjectIndex added to NativeRegularViewport and encoded/decoded only in Regular state. Shape/Text/Privacy selection capture/restoration confined to PhotoEditorScreen Regular helpers; final commit moves declarations above first caller. No Pro field, codec version, save callback, history or render changes. New standalone recovery phases excluded from explicit Pro method scope with recovery disabled. Actual future PR/merge and full tree matching remain required.",
@@ -584,7 +589,9 @@
         "ProAuthoredCloneCodec": "905b298e3359ceb3e46f682c740a93af082dfb1d",
         "ProSampledHealing": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
         "ProWorkspaceScreen": "2e9db5dd568f6696e02e0731b00db1b6d5515eff"
-      }
+      },
+      "previousHead": "1790426d84574631be3aec48b78fa13f57b85e30",
+      "newDelta": "RegularViewportCheckpoint binds ordinal to content revision; shared UI capture drops unacknowledged ordinal when editing newer recipe, restores explicit revision, and settles selection/revision pair. All call sites in Regular viewport flow; direct mounted Pro scope bypasses PhotoEditorScreen. Adds diagnostics and preserves strict test predicate."
     }
   },
   "witness": {
@@ -649,7 +656,7 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Verify changed-input run48658806193. Source/tree and selectors passed. JVM/build/signing then8raw/JUnit methods perAPI pending. Preserve failed firstscope; no unchanged rerun or Standard beforeREADY.",
+  "next": "Verify both Android tiers and exact eight raw/JUnit methods for run48658806193; post READY only after receipts pass. Preserve original signed source on later integrations; review actual incoming merge. Sol owns Standard and merge.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
@@ -1236,5 +1243,53 @@
     "frozenRunners": true,
     "independentFixtureReview": "CLEAR: four hunks only, all other fixture bytes exact; one-level hardVisibleClone and two-level hardVisibleHeal propagated bound; exactBelow; unchanged semantic/soft/storage guards.",
     "independentBindingReview": "CLEAR: exact live feature, ordered parents, untruncated full trees, four allowed wrapper lines, identical eight unique selectors, six frozen scripts"
+  },
+  "build": {
+    "status": "PASS",
+    "tasks": 72,
+    "duration": "5m48s",
+    "rawCheckout": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7",
+    "sourcePin": "PASS",
+    "selectorPreflight": "PASS",
+    "jvm": "PASS",
+    "appAssembly": "PASS",
+    "testAssembly": "PASS",
+    "signing": "PASS"
+  },
+  "inputs": {
+    "run": 48658806193,
+    "application": "681db3e15a82bf7013143a75ef40999e0f1f2963",
+    "applicationTree": "72917981c98f6d47ed9ffde30e4239b5c563431b",
+    "check": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "archive": {
+      "id": 16462572296,
+      "bytes": 211027707,
+      "sha256": "3a47c93a6059050cd128c4e91dfc0f6321e327d8373df7b7ac72d485659fecb3",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "4b14d13dedf4f39e1cd9463782ee56ae78e3a6a0336de3db48542ef1fa9df188",
+        "bytes": 69509568
+      },
+      "test.apk": {
+        "sha256": "d2477ae0ca63982a712d5cfd17ba4652a4fa4dcade84ffab98b4ab8acc19041e",
+        "bytes": 189358307
+      }
+    },
+    "singleMatchingV2Signer": "22bd6dc6dfd9e38d55227887d8a78c5c497335d14ad47962ce15c571266610a7",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
   }
 }
