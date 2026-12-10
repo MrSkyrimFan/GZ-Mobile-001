@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**Scoped qualification complete.** Current-base Pro head is [`17c0238179f9133f92911d2e50031b2ec2845fc4`](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/17c0238179f9133f92911d2e50031b2ec2845fc4), tree `27553f24384a6e4cd49ead7d0d8576add83c6d48`, on `gpt/pro-target-effects`. Ordered parents are qualified application `08d7177b7bab570bc870558fdc27f578579c6095` and #326 main `bb4d4e4bc982a75ac40f366d1da892989215369c` (tree `de2bb9e20ec16bba83967466902868f83c7de2d7`).
+**Scoped qualification complete; current-base Standard running.** [PR #328](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/328) head is [`78635cb78e4875c0f0a5fb9d765429ae8caaa584`](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/78635cb78e4875c0f0a5fb9d765429ae8caaa584), tree `60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4`, on `gpt/pro-target-effects`. Ordered parents are prior prepared Pro `17c0238179f9133f92911d2e50031b2ec2845fc4` and actual #327 main `2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b` (tree `efd1e5266c850ee43869850aaffd29d23c93629c`). Current-base [Standard48464272380](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48464272380), attempt1, is running. Sol owns integration.
 
 | Gate | Observed result |
 | --- | --- |
@@ -11,12 +11,12 @@
 | Android 10 / API29 | PASS, 8/8, 163.807s, 256m heap |
 | Android 15 / API35 | PASS, 8/8, 269.366s, 192m heap |
 | Downloaded raw and signed artifact verification | PASS, verifier exit 0 |
-| Current-base reuse review and complete tree proof | CLEAR through #326; same 3 qualified Pro blobs |
-| Required Standard PR gate | NOT STARTED — PR #327 occupies the slot |
+| Current-base reuse review and complete tree proof | CLEAR through actual #327; same 3 qualified Pro blobs |
+| Required Standard PR gate | RUNNING — PR #328, run48464272380, attempt1 |
 | Sol integration / main merge | PENDING — Sol owns the merge |
 | Handset APK | HELD |
 
-[READY is posted in #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573758931). This handoff follows [Astra's assignment7573009781](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781) and [ACTIVE7573171464](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573171464). Pro will post READY with this current-base head, preserve occupied #327 Standard, and take only the next available slot. If main advances first, carry forward the exact authorized incoming work and review relevant inputs before the PR. [Sol's current slot notice](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573724723).
+[READY7573758931](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573758931) was posted before the occupied #327 slot finished. After [Sol's exact merge7573883586](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573883586), root verified its tree and ordered parents, preserved all five incoming leaves and the same three qualified Pro blobs, and opened PR #328 only after a fresh empty queue. [Current-base slot notice7573901967](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573901967). The assignment remains [Astra7573009781](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781), with [ACTIVE7573171464](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573171464).
 
 ## User workflow and observable result
 
@@ -65,8 +65,8 @@ Root verified the downloaded ZIP lengths, hashes, CRC and unique entries, actual
 
 ## Reuse, limits and Sol's next action
 
-Independent reviews cover the original candidate and frozen check, all 14 #324 incoming paths and actual PNG decode/export boundaries, then the two #325/#326 instruction leaves and exact final head/parents. The five incoming #327 leaves are also conditionally CLEAR at head `0e221819ed6f84b465d992a0ab25bd8ec389e6a3`, tree `efd1e5266c850ee43869850aaffd29d23c93629c`: the eight ordinary PNG workflows do not enter the added PackBits TIFF branch. This incoming review requires the eventual exact Sol merge and preservation of the three qualified Pro blobs. The changes do not invalidate the eight selected P09 results. Preserve completed G01 #320 (10/10 each, scoped48446956633, Standard48449337087) and masked-target P09 #323 (8/8 each, scoped48453349451, Standard48455876595). The stale #323 READY rows were corrected separately at `6e8ceb64c158451929ceef29b79be02b969d2d3e`, preserving immutable `1fe341a098f9e5047fdbdee4f7466830f14c727f`; no rerun or PR was needed.
+Independent reviews cover the original candidate and frozen check, all 14 #324 incoming paths and actual PNG decode/export boundaries, then the two #325/#326 instruction leaves and exact final head/parents. The five incoming #327 leaves were independently CLEAR at head `0e221819ed6f84b465d992a0ab25bd8ec389e6a3`, tree `efd1e5266c850ee43869850aaffd29d23c93629c`: the eight ordinary PNG workflows do not enter the added PackBits TIFF branch. Root verified that exact actual Sol merge and the three preserved qualified Pro blobs in the full combined tree. The changes do not invalidate the eight selected P09 results. Preserve completed G01 #320 (10/10 each, scoped48446956633, Standard48449337087) and masked-target P09 #323 (8/8 each, scoped48453349451, Standard48455876595). The stale #323 READY rows were corrected separately at `6e8ceb64c158451929ceef29b79be02b969d2d3e`, preserving immutable `1fe341a098f9e5047fdbdee4f7466830f14c727f`; no rerun or PR was needed.
 
-After the occupied slot completes, verify live main and the expected Pro head, prepare any authorized newer base, run required Standard, and verify its actual synthetic commit/tree/ordered parents. Sol alone integrates and verifies actual main, both parents, tree and qualified blobs. The next step is an integration gate, not an additional unchanged scoped Android sweep.
+The available synthetic commit `95ffc0877611c4f1c0916b5b1f51d2fbb54a7c1f` is independently verified with the same current-head tree and ordered parents `[2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b, 78635cb78e4875c0f0a5fb9d765429ae8caaa584]`. Collect the existing current-base Standard48464272380 and verify its actual checkout, terminal executed JVM/build and signing. Before Sol merges, verify live main and the expected Pro head again. Sol alone integrates and verifies actual main, both parents, tree and qualified blobs. The next step is an integration gate, not an additional unchanged scoped Android sweep.
 
 Wider P09, full integrated qualification, physical B2/F03/provider/RV5 and capacity/accessibility/usability/owner acceptance remain open. Handset APK held. Four owner locks precede Video; all-five acceptance precedes final bilingual onboarding; the app and website precede Play Console; publication remains Lance's decision.

@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled child repairs through Group point effects",
-  "status": "READY_SCOPED_QUALIFIED_STANDARD_SLOT_WAIT",
+  "status": "PR328_STANDARD_PENDING",
   "run": {
     "id": 48460211222,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222",
@@ -117,87 +117,31 @@
     }
   },
   "currentBasePreparation": {
-    "base": "bb4d4e4bc982a75ac40f366d1da892989215369c",
-    "baseTree": "de2bb9e20ec16bba83967466902868f83c7de2d7",
-    "commit": "17c0238179f9133f92911d2e50031b2ec2845fc4",
-    "tree": "27553f24384a6e4cd49ead7d0d8576add83c6d48",
+    "base": "2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b",
+    "baseTree": "efd1e5266c850ee43869850aaffd29d23c93629c",
+    "baseParents": [
+      "bb4d4e4bc982a75ac40f366d1da892989215369c",
+      "0e221819ed6f84b465d992a0ab25bd8ec389e6a3"
+    ],
+    "basePr": 327,
+    "baseStandard": 48463005034,
+    "commit": "78635cb78e4875c0f0a5fb9d765429ae8caaa584",
+    "tree": "60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4",
     "parents": [
-      "08d7177b7bab570bc870558fdc27f578579c6095",
-      "bb4d4e4bc982a75ac40f366d1da892989215369c"
+      "17c0238179f9133f92911d2e50031b2ec2845fc4",
+      "2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b"
     ],
     "all1056LeavesVerified": true,
     "qualifiedProBlobsExact": true,
     "incomingPaths": [
-      "AGENTS.md",
-      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
-      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/editor/DngSensor.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalogAdjustments.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularJpegIptc.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogSyncDialog.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogXmpDialog.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
-      "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCatalogTest.kt",
-      "docs/PARALLEL_HANDOFF.md",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffImportTest.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16Reader.kt",
+      "app/src/test/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16ReaderTest.kt",
       "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
       "docs/WORK_LEDGER.md"
     ],
-    "prior324Preparation": "04186aa0ef957f823976c0cc37e3181f64d41448",
-    "prior324Review": "CLEAR",
-    "docsOnlyChanges": [
-      "AGENTS.md",
-      "docs/PARALLEL_HANDOFF.md"
-    ],
-    "liveInstructions": {
-      "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
-      "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
-      "readFully": true
-    },
-    "independentReview": "CLEAR",
-    "refAdvanced": true,
-    "currentHead": "17c0238179f9133f92911d2e50031b2ec2845fc4",
-    "incoming327": {
-      "head": "0e221819ed6f84b465d992a0ab25bd8ec389e6a3",
-      "tree": "efd1e5266c850ee43869850aaffd29d23c93629c",
-      "base": "bb4d4e4bc982a75ac40f366d1da892989215369c",
-      "delta": [
-        {
-          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffImportTest.kt",
-          "before": "b9ca955d9977740cc68588dd0a5389f7fbf0d223",
-          "after": "a4d3a2ffaaabed4cf216fbab40dedfed6e531a4f",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16Reader.kt",
-          "before": "fddde0d37c7fc1a68c7cfcdd3e63a246ecaef157",
-          "after": "378feb547e0d5fb12aafbda308eb598a18b52919",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16ReaderTest.kt",
-          "before": "8d5839834b65c650f09a1f2ce7b74a84add1b93f",
-          "after": "068c4b965f4be344c47d32d95d8123c34899079a",
-          "mode": "100644"
-        },
-        {
-          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
-          "before": "ccd31df87f135fa9dc7e03761f48c3b84facdd99",
-          "after": "e6a5e98ac835c5c57cde4182406934c4ccff107c",
-          "mode": "100644"
-        },
-        {
-          "path": "docs/WORK_LEDGER.md",
-          "before": "dd53ee8745945c6907901df07a8f855a38f9df08",
-          "after": "995b4d6334ee6a00eedfbc7476cbf36f6938d88e",
-          "mode": "100644"
-        }
-      ],
-      "review": "CLEAR_CONDITIONAL_ON_EXACT_MERGE",
-      "merged": false
-    }
+    "independentReview": "CLEAR conditional source review, conditions met by root actual merge and full combined-tree proof",
+    "refAdvanced": true
   },
   "build": {
     "status": "PASS",
@@ -221,8 +165,9 @@
     "binding": "CLEAR: p09_fx_source_review; exact sole parent, complete tree comparison, five binding lines and six frozen mode100644 runners",
     "currentBase": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated",
     "finalCurrentBase": "CLEAR: p09_fx_source_review independently verified final17c and complete1,056-leaf trees; #325/#326 only AGENTS and PARALLEL_HANDOFF changed; same three qualified Pro blobs and previously reviewed14 #324 leaves, plus2 docs.",
-    "nextBase": "CLEAR conditional: p09_fx_source_review inspected all five PR327 leaves and exact PNG fixture source/decode/render/export boundaries. New PackBits branch only TIFF32773; the eight PNG methods never enter it. Await actual Sol merge and final combined-tree proof.",
-    "notes": "CLEAR: source reviewer cross-checked four documents, all scoped identities, eight selectors and outcomes, archive/APK/signature values and current Standard/merge status. Historical baseline wording and subsequently completed incoming327 review updated for the next checkpoint."
+    "nextBase": "CLEAR: exact actual327 merge and all five incoming leaves verified, with exactly the same three qualified Pro blobs in current head78635cb78e4875c0f0a5fb9d765429ae8caaa584.",
+    "notes": "CLEAR: source reviewer cross-checked four documents, all scoped identities, eight selectors and outcomes, archive/APK/signature values and current Standard/merge status. Historical baseline wording and subsequently completed incoming327 review updated for the next checkpoint.",
+    "finalIntegration": "CLEAR: independent source reviewer plus root verified actual327 merge, full1056-leaf current head, exact3 qualified Pro blobs and5 incoming leaves, and PR328 synthetic commit/tree/orderedparents."
   },
   "selectors": [
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
@@ -372,7 +317,7 @@
   "failedOrUnverified": {
     "failedAttempts": [],
     "failedMethods": [],
-    "standardPrGate": "REQUIRED_WAITING_OCCUPIED_SLOT",
+    "standardPrGate": "RUNNING_PR328",
     "mainMerge": "SOL_OWNED_PENDING",
     "widerP09": "OPEN",
     "physicalCapacity": "OPEN",
@@ -381,10 +326,114 @@
   },
   "handsetApk": "HELD",
   "standard": {
-    "status": "REQUIRED_WAITING_OCCUPIED_SLOT",
-    "run": null,
-    "pr": null,
-    "occupiedPr": 327,
-    "queueComment": 7573724723
-  }
+    "status": "RUNNING",
+    "run": 48464272380,
+    "pr": 328,
+    "priorOccupiedPr": 327,
+    "priorStandard": 48463005034,
+    "head": "78635cb78e4875c0f0a5fb9d765429ae8caaa584",
+    "tree": "60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4",
+    "base": "2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b",
+    "qualifiedScopedRun": 48460211222,
+    "attempt": 1,
+    "event": "pull_request",
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48464272380",
+    "verifyJob": 148872141839,
+    "manualAndroidJobs": "SKIPPED_AS_DESIGNED_ON_PULL_REQUEST; scoped Android proof retained",
+    "synthetic": {
+      "commit": "95ffc0877611c4f1c0916b5b1f51d2fbb54a7c1f",
+      "tree": "60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4",
+      "parents": [
+        "2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b",
+        "78635cb78e4875c0f0a5fb9d765429ae8caaa584"
+      ],
+      "availableCommitVerified": true,
+      "actualCheckoutVerified": false
+    }
+  },
+  "preparations": [
+    {
+      "base": "bb4d4e4bc982a75ac40f366d1da892989215369c",
+      "baseTree": "de2bb9e20ec16bba83967466902868f83c7de2d7",
+      "commit": "17c0238179f9133f92911d2e50031b2ec2845fc4",
+      "tree": "27553f24384a6e4cd49ead7d0d8576add83c6d48",
+      "parents": [
+        "08d7177b7bab570bc870558fdc27f578579c6095",
+        "bb4d4e4bc982a75ac40f366d1da892989215369c"
+      ],
+      "all1056LeavesVerified": true,
+      "qualifiedProBlobsExact": true,
+      "incomingPaths": [
+        "AGENTS.md",
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/DngSensor.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalogAdjustments.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularJpegIptc.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogSyncDialog.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogXmpDialog.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+        "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCatalogTest.kt",
+        "docs/PARALLEL_HANDOFF.md",
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/WORK_LEDGER.md"
+      ],
+      "prior324Preparation": "04186aa0ef957f823976c0cc37e3181f64d41448",
+      "prior324Review": "CLEAR",
+      "docsOnlyChanges": [
+        "AGENTS.md",
+        "docs/PARALLEL_HANDOFF.md"
+      ],
+      "liveInstructions": {
+        "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
+        "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
+        "readFully": true
+      },
+      "independentReview": "CLEAR",
+      "refAdvanced": true,
+      "currentHead": "17c0238179f9133f92911d2e50031b2ec2845fc4",
+      "incoming327": {
+        "head": "0e221819ed6f84b465d992a0ab25bd8ec389e6a3",
+        "tree": "efd1e5266c850ee43869850aaffd29d23c93629c",
+        "base": "bb4d4e4bc982a75ac40f366d1da892989215369c",
+        "delta": [
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffImportTest.kt",
+            "before": "b9ca955d9977740cc68588dd0a5389f7fbf0d223",
+            "after": "a4d3a2ffaaabed4cf216fbab40dedfed6e531a4f",
+            "mode": "100644"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16Reader.kt",
+            "before": "fddde0d37c7fc1a68c7cfcdd3e63a246ecaef157",
+            "after": "378feb547e0d5fb12aafbda308eb598a18b52919",
+            "mode": "100644"
+          },
+          {
+            "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16ReaderTest.kt",
+            "before": "8d5839834b65c650f09a1f2ce7b74a84add1b93f",
+            "after": "068c4b965f4be344c47d32d95d8123c34899079a",
+            "mode": "100644"
+          },
+          {
+            "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+            "before": "ccd31df87f135fa9dc7e03761f48c3b84facdd99",
+            "after": "e6a5e98ac835c5c57cde4182406934c4ccff107c",
+            "mode": "100644"
+          },
+          {
+            "path": "docs/WORK_LEDGER.md",
+            "before": "dd53ee8745945c6907901df07a8f855a38f9df08",
+            "after": "995b4d6334ee6a00eedfbc7476cbf36f6938d88e",
+            "mode": "100644"
+          }
+        ],
+        "review": "CLEAR_CONDITIONAL_ON_EXACT_MERGE",
+        "merged": false
+      }
+    }
+  ]
 }
