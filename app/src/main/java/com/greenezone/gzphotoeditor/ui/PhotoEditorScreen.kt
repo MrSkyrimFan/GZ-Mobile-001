@@ -5199,6 +5199,13 @@ fun PhotoEditorScreen(
                 val dockRevision = contentRevision
                 val dockDocument = document
                 val dockTab = selectedTab
+                val collageCropMount = if (dockTab == EditTab.CROP && onDoneCollagePhoto != null) {
+                    val mounted = remember { mutableStateOf(true) }
+                    DisposableEffect(Unit) {
+                        onDispose { mounted.value = false }
+                    }
+                    mounted
+                } else null
                 val anchorsDevelopControl = when (dockTab) {
                     EditTab.LIGHT, EditTab.COLOR, EditTab.DETAIL, EditTab.EFFECTS, EditTab.GRADE,
                     EditTab.CURVES, EditTab.FRAMES, EditTab.MIXER -> true
@@ -5280,6 +5287,8 @@ fun PhotoEditorScreen(
                         onUndoPrivacyStroke = { if (ownsPrivacyTarget()) privacyStrokeEdit(false) },
                         onClearPrivacy = { if (ownsPrivacyTarget()) privacyStrokeEdit(true) },
                         onCommit = commitDock@{ next ->
+                            if (collageCropMount != null &&
+                                (!collageCropMount.value || !ownsDockTarget())) return@commitDock
                             if (dockTab == EditTab.PRIVACY && !ownsPrivacyTarget()) return@commitDock
                             if (anchorsDevelopControl && !ownsDockTarget()) return@commitDock
                             if (dockTab == EditTab.DRAW &&
