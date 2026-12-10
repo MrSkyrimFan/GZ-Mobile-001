@@ -1463,11 +1463,34 @@ class AndroidProContinuousCloneGestureTest {
             assertNotNull((maskedDonor.document.layerTree?.node(inner.id) as? ProLayerNode.Group)?.mask)
         }
         val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, inner.id),
+            listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT),
+                ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.THRESHOLD, amount = .65f)))
+        val outerEffect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, outer.id),
             listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)))
+        fun effectedTree(innerStack: ProEffectStack, outerStack: ProEffectStack) = ProLayerTree(listOf(
+            node(rootLower), outer.copy(effectStack = outerStack, children = listOf(node(outerLower),
+                inner.copy(effectStack = innerStack), node(outerUpper))), node(rootUpper)))
+        val effected = nested.copy(layerTree = effectedTree(effect, outerEffect))
+        for (scope in listOf(sampling, ProCloneSampling.VISIBLE)) for (healing in listOf(false, true)) {
+            val effectDonor = requireNotNull(ProCloneStackSample.prepare(effected, target, scope, healing))
+                .verify(work.context) {}
+            assertTrue(effectDonor.ownsGraph(effected, target))
+            assertFalse(effectDonor.ownsGraph(nested, target))
+            assertEquals(effect, (effectDonor.document.layerTree?.node(inner.id) as? ProLayerNode.Group)?.effectStack)
+            assertEquals(outerEffect, (effectDonor.document.layerTree?.node(outer.id) as? ProLayerNode.Group)?.effectStack)
+            val reordered = ProEffectStack(effect.owner, effect.effects.reversed())
+            assertFalse(effectDonor.ownsGraph(effected.copy(layerTree = effectedTree(reordered, outerEffect)), target))
+            val spatial = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE, groupInsetBevel = true)
+            for (denied in listOf(spatial, spatial.copy(enabled = false), spatial.copy(strength = 0))) {
+                val deniedOuter = ProEffectStack(outerEffect.owner, outerEffect.effects + denied)
+                assertNull(ProCloneStackSample.prepare(effected.copy(layerTree = effectedTree(effect, deniedOuter)),
+                    target, scope, healing))
+            }
+        }
         val lowerBranch = ProLayerNode.Group(UUID.randomUUID().toString(), "Other nested group", listOf(node(innerLower)))
         val clipped = node(target).copy(clippingBase = innerLower.layerId)
         for (unsupported in listOf(inner.copy(locked = true), inner.copy(visible = false), inner.copy(opacity = 0f),
-                inner.copy(compositing = ProGroupCompositing.PASS_THROUGH), inner.copy(effectStack = effect),
+                inner.copy(compositing = ProGroupCompositing.PASS_THROUGH),
                 inner.copy(children = listOf(node(innerLower), clipped, node(innerUpper))),
                 inner.copy(children = listOf(lowerBranch, node(target), node(innerUpper))))) {
             val unsupportedDocument = nested.copy(layerTree = tree(unsupported))
