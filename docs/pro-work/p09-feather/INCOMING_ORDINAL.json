@@ -1,0 +1,41 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_CONDITIONAL_ON_ACTUAL_MERGE",
+  "head": "1790426d84574631be3aec48b78fa13f57b85e30",
+  "tree": "ee5e113905d0b81f32c79839dc4eb2bc7af8070a",
+  "base": "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+  "paths": [
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt"
+  ],
+  "blobs": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "384435c564b613a28988538826abfc52d7117bcf"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "5eb9b1c9b40ab122b82d9ef25978c2bec9369833"
+    }
+  ],
+  "reason": "Optional selectedObjectIndex added to NativeRegularViewport and encoded/decoded only in Regular state. Shape/Text/Privacy selection capture/restoration confined to PhotoEditorScreen Regular helpers; final commit moves declarations above first caller. No Pro field, codec version, save callback, history or render changes. New standalone recovery phases excluded from explicit Pro method scope with recovery disabled. Actual future PR/merge and full tree matching remain required.",
+  "actualMerge": null,
+  "leaves": 1056,
+  "unchanged": {
+    "ProStore": "aef79bda0d8566a634919d184355fccea9bbc40a",
+    "ProRaster": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+    "ProAuthoredClone": "8a4c9395d4d227fab0333538039c590aebbb65a3",
+    "ProAuthoredCloneCodec": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+    "ProSampledHealing": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+    "ProWorkspaceScreen": "2e9db5dd568f6696e02e0731b00db1b6d5515eff"
+  }
+}
