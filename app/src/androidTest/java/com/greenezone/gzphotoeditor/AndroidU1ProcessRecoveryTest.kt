@@ -1158,12 +1158,24 @@ class AndroidU1ProcessRecoveryTest {
                 tapOrdinalAction(kind, kind.middle)
                 compose.onNodeWithText(kind.middle, substring = false).assertIsDisplayed().assertIsSelected()
                 val view = NativeRegularViewport(kind.tool, 1f, 0f, 0f, selectedObjectIndex = 1)
-                val selected = awaitMountedRegularCheckpoint(store) {
-                    it.loaded.ref.revision > before.loaded.ref.revision && it.loaded.state.regular?.viewport == view
+                assertEquals("Mounted ${kind.phase} view after selecting the middle object", view, mountedStandaloneViewport())
+                var observed: RegularCheckpoint? = null
+                val selected = try {
+                    awaitMountedRegularCheckpoint(store) {
+                        observed = it
+                        it.loaded.ref.revision > before.loaded.ref.revision && it.loaded.state.regular?.viewport == view
+                    }
+                } catch (failure: ComposeTimeoutException) {
+                    val last = observed?.loaded
+                    val lastRegular = last?.state?.regular
+                    Log.w(STANDALONE_TAG, "${kind.phase}-checkpoint-timeout expected=$view" +
+                        " beforeRef=${before.loaded.ref} beforeContentRevision=${state.contentRevision}" +
+                        " beforeViewport=${state.viewport} lastRef=${last?.ref}" +
+                        " lastContentRevision=${lastRegular?.contentRevision} lastViewport=${lastRegular?.viewport}")
+                    throw failure
                 }
                 assertEquals(before.loaded.ref.id, selected.loaded.ref.id)
                 assertEquals(state.copy(viewport = view), selected.loaded.state.regular)
-                assertEquals(view, mountedStandaloneViewport())
                 assertStandaloneSource(uri, sourceSha)
                 val expected = JSONObject().put("seedPid", seedPid).put("active", refJson(selected.loaded.ref))
                     .put("fingerprint", fingerprint(selected.loaded.state)).put("sourceUri", uri.toString())
