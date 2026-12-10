@@ -1804,7 +1804,8 @@ internal fun CollageWorkspaceScreenContent(
         }
         val token = WorkspaceOperationToken(documentId, contentRevision)
         val original = acknowledgedChild
-        val editorOwner = observedChild?.editorOwner
+        val confirmed = observedChild
+        val checkpointOwner = mountedChild?.checkpoint
         publishingTileEdit = true
         scope.launch {
             var retired: CollageChildRecoveryStore.Retirement? = null
@@ -1824,7 +1825,12 @@ internal fun CollageWorkspaceScreenContent(
                     CollageTileRecoveryStore.publish(context, previous, draft) { coroutine.ensureActive() }
                     // The completed record is durable first. Its version independently
                     // fences this now-applied child from ever replacing it after a stop.
-                    retired = runCatching { retireMountedChild(entry, original, editorOwner) }.getOrNull()
+                    retired = runCatching {
+                        if (checkpointOwner != null && confirmed != null) {
+                            CollageChildRecoveryStore.retireMounted(context, checkpointOwner, entry.parentId,
+                                entry.tile.id, entry.sourceRevision, confirmed.editorOwner, confirmed.revision)
+                        } else retireMountedChild(entry, original, confirmed?.editorOwner)
+                    }.getOrNull()
                 }
                 publishingTileEdit = false
                 if (!busy() && token.ownerId == documentId && token.contentRevision == contentRevision &&
@@ -1837,10 +1843,11 @@ internal fun CollageWorkspaceScreenContent(
                 conflictNotice = "Could not retain the completed tile edit. Your photo edits are still open. Choose Done to retry."
             } finally {
                 try {
-                    val record = retired
-                    if (!installed && record != null) {
-                        withContext(NonCancellable + Dispatchers.IO) {
-                            runCatching { CollageChildRecoveryStore.undoRetirement(context, record) }
+                    if (!installed) withContext(NonCancellable + Dispatchers.IO) {
+                        runCatching {
+                            if (checkpointOwner != null && confirmed != null) {
+                                CollageChildRecoveryStore.undoMountedRetirement(context, checkpointOwner, retired)
+                            } else retired?.let { CollageChildRecoveryStore.undoRetirement(context, it) }
                         }
                     }
                 } finally { publishingTileEdit = false }
