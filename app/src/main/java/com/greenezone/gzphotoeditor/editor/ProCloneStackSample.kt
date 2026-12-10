@@ -143,7 +143,9 @@ internal class ProCloneStackSample private constructor(
                     if (participant.mask != null || participant.paintedMask != null || participant.compoundMask != null ||
                         participant.effect != ProPixelEffect.NONE || participant.effectStack != null ||
                         participant.localTone != null) return null
-                    if (participant.rotationDegrees != 0f &&
+                    // Visible root donors use the full-artboard placement renderer.
+                    // Current-and-below root rotation retains its existing admission boundary.
+                    if (sampling != ProCloneSampling.VISIBLE && participant.rotationDegrees != 0f &&
                         scopedTree.roots.any { it.id == participant.layerId }) return null
                     if (integralPlacementOrigin(participant, size, source) == null) return null
                 }
