@@ -1710,12 +1710,20 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
-    @Test fun savedPanoramaExcludesItsLastShotInASeparateEditableCopy() {
+    @Test fun savedPanoramaExcludesItsLastShotInASeparateEditableCopy() =
+        verifySavedPanoramaEndpointExclusion(excludeFirst = false)
+
+    @Test fun savedPanoramaExcludesItsFirstShotInASeparateEditableCopy() =
+        verifySavedPanoramaEndpointExclusion(excludeFirst = true)
+
+    private fun verifySavedPanoramaEndpointExclusion(excludeFirst: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val nativeRoot = File(context.filesDir, "regular-panorama-v1")
         fun artifacts() = nativeRoot.listFiles()?.filter { it.extension == "gzpano" }?.toSet().orEmpty()
         val inherited = artifacts()
-        val excludeTag = "regular-panorama-exclude-last"
+        val excludeFirstTag = "regular-panorama-exclude-first"
+        val excludeLastTag = "regular-panorama-exclude-last"
+        val excludeTag = if (excludeFirst) excludeFirstTag else excludeLastTag
         val previewTag = "regular-panorama-reblend-preview"
         val renderTag = "regular-panorama-reblend-render"
         val adoptTag = "regular-panorama-reblend-adopt"
@@ -1728,7 +1736,8 @@ class AndroidRegularPanoramaRouteTest {
             node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         }
 
-        fun excludeLast() {
+        fun excludeShot() {
+            if (excludeFirst) compose.onNodeWithTag(excludeTag).assertTextContains("Exclude first shot")
             touch(excludeTag, scroll = true)
             val selected = compose.onNodeWithTag(excludeTag).fetchSemanticsNode()
                 .config.getOrNull(SemanticsProperties.Selected)
@@ -1750,7 +1759,9 @@ class AndroidRegularPanoramaRouteTest {
 
         try {
             RegularDngWorkspace(context).use { workspace ->
-                val originals = listOf(source(0, 0), source(42, -3), source(84, 0, redOffset = .045f))
+                val firstRedOffset = if (excludeFirst) -.02f else 0f
+                val originals = listOf(source(0, 0, redOffset = firstRedOffset), source(42, -3),
+                    source(84, 0, redOffset = .045f))
                 val uris = originals.mapIndexed { index, bytes -> workspace.png("exclude-shot-$index", bytes) }
                 val sentinel = byteArrayOf(21, 62, 79)
                 val output = workspace.pngInDownloads("two-shot-copy-export", sentinel)
@@ -1779,7 +1790,17 @@ class AndroidRegularPanoramaRouteTest {
 
                     val retained = artifacts()
                     openReblend(editor)
-                    excludeLast()
+                    if (excludeFirst) {
+                        touch("regular-panorama-adjust-shot", scroll = true)
+                        touch("regular-panorama-adjust-right", scroll = true)
+                    }
+                    excludeShot()
+                    if (excludeFirst) {
+                        compose.onNodeWithText("X 41 px", substring = false).performScrollTo().assertIsDisplayed()
+                        compose.onNodeWithText("Reset all positions", substring = false).performScrollTo()
+                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        compose.onNodeWithText("X 42 px", substring = false).performScrollTo().assertIsDisplayed()
+                    }
                     previewExclusion()
                     val retiredAdopt = requireNotNull(compose.onNodeWithTag(adoptTag).assertIsEnabled()
                         .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
@@ -1793,7 +1814,7 @@ class AndroidRegularPanoramaRouteTest {
                     assertEquals(baseline, editor.awaitRegular { it.ownerId == baseline.ownerId })
                     assertArrayEquals(originalBytes, workspace.read(baseline.uri))
 
-                    excludeLast()
+                    excludeShot()
                     previewExclusion()
                     val approved = (artifacts() - retained).single().readBytes()
                     touch(adoptTag)
@@ -1806,8 +1827,16 @@ class AndroidRegularPanoramaRouteTest {
                     revisedBytes = workspace.read(adopted.uri)
                     assertArrayEquals(approved, revisedBytes)
                     val copy = RegularPanoramaSource.open(revisedBytes.inputStream(), adopted.precision)
-                    assertEquals(RegularPanoramaMerge.Bounds(0, -3, 114, 63), copy.recipe.bounds)
-                    assertEquals(original.recipe.inputs.take(2), copy.recipe.inputs)
+                    if (excludeFirst) {
+                        assertEquals(RegularPanoramaMerge.Bounds(0, 0, 114, 63), copy.recipe.bounds)
+                        assertEquals(listOf(
+                            original.recipe.inputs[1].copy(position = RegularPanoramaSource.Position(0, 0)),
+                            original.recipe.inputs[2].copy(position = RegularPanoramaSource.Position(42, 3))
+                        ), copy.recipe.inputs)
+                    } else {
+                        assertEquals(RegularPanoramaMerge.Bounds(0, -3, 114, 63), copy.recipe.bounds)
+                        assertEquals(original.recipe.inputs.take(2), copy.recipe.inputs)
+                    }
                     assertEquals(original.recipe.feather, copy.recipe.feather)
                     val parked = (runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value.drafts.single().ref
                     assertEquals(baseline,
@@ -1828,6 +1857,16 @@ class AndroidRegularPanoramaRouteTest {
                     val reopened = editor.awaitRegular { it.savedRef == revised.savedRef && it.precision == revised.precision }
                     assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
 
+                    if (excludeFirst) {
+                        openReblend(editor)
+                        compose.onNodeWithTag(renderTag).assertIsDisplayed().assertIsNotEnabled()
+                        compose.onNode(hasTestTag(excludeFirstTag) and isEnabled()).assertDoesNotExist()
+                        compose.onNode(hasTestTag(excludeLastTag) and isEnabled()).assertDoesNotExist()
+                        compose.onNodeWithText("Cancel", substring = false).assertIsDisplayed()
+                            .performTouchInput { click(center) }
+                        compose.onNodeWithText("Close", substring = false).assertIsDisplayed()
+                            .performTouchInput { click(center) }
+                    }
                     editor.openMountedPhotoOption("Export image…")
                     editor.deliverPngExport(output) { assertArrayEquals(sentinel, workspace.read(output)) }
                     editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
@@ -1837,11 +1876,23 @@ class AndroidRegularPanoramaRouteTest {
                         val offset = y * (1 + width * 8) + 1 + x * 8 + channel * 2
                         return ((rows[offset].toInt() and 255) shl 8) or (rows[offset + 1].toInt() and 255)
                     }
-                    // World (100, 20) is covered by the second shot and previously also the excluded third shot.
-                    val expectedRed = (1.055 * scene(100, 20).toDouble().pow(1.0 / 2.4) - .055) * 65535
-                    assertEquals(expectedRed, sample(100, 23, 0).toDouble(), 2.0)
-                    assertEquals(65535, sample(100, 23, 3))
-                    assertEquals(0, sample(0, 0, 3))
+                    fun expectedRed(linearRed: Float): Double =
+                        (1.055 * linearRed.toDouble().pow(1.0 / 2.4) - .055) * 65535
+
+                    if (excludeFirst) {
+                        // The new origin is world (42, -3). The first sample was also covered by
+                        // the removed, tinted shot. The second is unique to the surviving right shot.
+                        assertEquals(expectedRed(scene(55, 20)), sample(13, 23, 0).toDouble(), 2.0)
+                        assertEquals(65535, sample(13, 23, 3))
+                        assertEquals(expectedRed(scene(130, 25) + .045f), sample(88, 28, 0).toDouble(), 2.0)
+                        assertEquals(65535, sample(88, 28, 3))
+                        assertEquals(0, sample(113, 0, 3))
+                    } else {
+                        // World (100, 20) is covered by the second shot and previously also the excluded third shot.
+                        assertEquals(expectedRed(scene(100, 20)), sample(100, 23, 0).toDouble(), 2.0)
+                        assertEquals(65535, sample(100, 23, 3))
+                        assertEquals(0, sample(0, 0, 3))
+                    }
                 })
                 for ((index, uri) in uris.withIndex()) assertArrayEquals(originals[index], workspace.read(uri))
             }

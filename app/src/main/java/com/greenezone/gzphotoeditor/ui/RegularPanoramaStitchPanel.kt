@@ -141,7 +141,7 @@ private suspend fun preparePanorama(
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
     manualPositions: List<RegularPanoramaSource.Position> = emptyList(),
     seamPositions: Map<Int, Int> = retained?.recipe?.seamPositions().orEmpty(),
-    excludeLastShot: Boolean = false
+    excluded: RegularPanoramaDevelop.ExcludedEndpoint? = null
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -169,6 +169,9 @@ private suspend fun preparePanorama(
                 }
                 var total = 0L
                 var totalPixels = 0L
+                val recordedInputs = retained?.recipe?.inputs?.let { inputs ->
+                    inputs.slice(RegularPanoramaDevelop.retainedShotIndices(inputs.size, excluded))
+                }
                 val sources = selected.mapIndexed { index, uri ->
                     ensureActive()
                     require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
@@ -176,7 +179,7 @@ private suspend fun preparePanorama(
                     val source = context.contentResolver.openInputStream(uri)?.use { input ->
                         RegularPanoramaDevelop.openShot(input, RegularPanoramaSource.MAX_INPUT_BYTES - total, ::ensureActive)
                     } ?: throw IOException("A selected panorama shot is unavailable.")
-                    val recorded = retained?.recipe?.inputs?.get(index)
+                    val recorded = recordedInputs?.get(index)
                     if (recorded != null && (recorded.uri != uri.toString() || !recorded.matches(source))) {
                         throw IOException("A retained panorama shot changed.")
                     }
@@ -191,7 +194,7 @@ private suspend fun preparePanorama(
                 val prepared = if (retained == null) {
                     RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, manualPositions, ::ensureActive)
                 } else RegularPanoramaDevelop.reblend(
-                    retained, sources, feather, placements, seamPositions, excludeLastShot, ::ensureActive
+                    retained, sources, feather, placements, seamPositions, excluded, ::ensureActive
                 )
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
@@ -238,12 +241,13 @@ private suspend fun preparePanorama(
 internal suspend fun preparePanoramaReblend(
     context: Context, retained: RegularPanoramaSource, feather: Int,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
-    seamPositions: Map<Int, Int> = retained.recipe.seamPositions(), excludeLastShot: Boolean = false
+    seamPositions: Map<Int, Int> = retained.recipe.seamPositions(),
+    excluded: RegularPanoramaDevelop.ExcludedEndpoint? = null
 ): PanoramaPreparation {
-    val inputs = retained.recipe.inputs.let { if (excludeLastShot) it.dropLast(1) else it }
+    val inputs = retained.recipe.inputs.let { it.slice(RegularPanoramaDevelop.retainedShotIndices(it.size, excluded)) }
     return preparePanorama(context, inputs.map { Uri.parse(it.uri) },
         retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
-        placements = placements, seamPositions = seamPositions, excludeLastShot = excludeLastShot)
+        placements = placements, seamPositions = seamPositions, excluded = excluded)
 }
 
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {

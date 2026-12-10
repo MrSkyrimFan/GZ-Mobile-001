@@ -170,6 +170,36 @@ class RegularPanoramaDevelopTest {
         }
     }
 
+    @Test
+    fun excludingAnEndpointRemapsOnlyTheSurvivingSeamAndReference() {
+        val shots = listOf(shot("top", 0, 0), shot("middle", -4, 39), shot("bottom", 1, 78))
+        val middle = RegularPanoramaSource.Position(-4, 39)
+        val bottom = RegularPanoramaSource.Position(1, 78)
+        val previous = RegularPanoramaDevelop.prepare(
+            shots, RegularPanoramaSource.Direction.VERTICAL, 46, 16, listOf(middle, bottom)
+        ).recipe
+        val seams = mapOf(0 to 35, 1 to 60)
+        val withoutFirst = RegularPanoramaDevelop.revisedRecipe(
+            previous, 16, emptyList(), seams, RegularPanoramaDevelop.ExcludedEndpoint.FIRST
+        )
+        assertEquals(mapOf(0 to 60), withoutFirst.seamPositions())
+        assertEquals(previous.inputs.drop(1).map { it.identity }, withoutFirst.inputs.map { it.identity })
+        assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(5, 39)),
+            withoutFirst.inputs.map { it.position })
+        assertEquals(RegularPanoramaMerge.Bounds(0, 0, 65, 111), withoutFirst.bounds)
+
+        val withoutLast = RegularPanoramaDevelop.revisedRecipe(
+            previous, 16, emptyList(), seams, RegularPanoramaDevelop.ExcludedEndpoint.LAST
+        )
+        assertEquals(mapOf(0 to 35), withoutLast.seamPositions())
+        assertEquals(previous.inputs.dropLast(1), withoutLast.inputs)
+        for (endpoint in RegularPanoramaDevelop.ExcludedEndpoint.entries) {
+            assertThrows(IllegalArgumentException::class.java) {
+                RegularPanoramaDevelop.revisedRecipe(withoutFirst, 16, emptyList(), excluded = endpoint)
+            }
+        }
+    }
+
     private fun shot(label: String, left: Int, top: Int) =
         read(label, frame { x, y -> scene(left + x, top + y) })
 
