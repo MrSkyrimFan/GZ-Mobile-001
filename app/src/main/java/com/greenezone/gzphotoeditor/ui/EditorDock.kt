@@ -165,7 +165,8 @@ fun EditorDock(
             EditTab.LIGHT, EditTab.COLOR, EditTab.DETAIL, EditTab.EFFECTS, EditTab.GRADE -> {
                 if (tab == EditTab.LIGHT) AutoAdjustmentButton("Auto tone", !busy, onAutoTone)
                 if (tab == EditTab.COLOR) AutoAdjustmentButton("Auto white balance", !busy, onAutoWB)
-                GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset)
+                GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished,
+                    ownsDevelopReset, onDevelopControlTargetChange)
             }
             EditTab.MIXER -> MixerDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset, onDevelopControlTargetChange
@@ -431,7 +432,8 @@ private fun GlobalDeck(
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
-    ownsReset: (() -> Boolean)? = null
+    ownsReset: (() -> Boolean)? = null,
+    onControlTargetChange: (() -> Boolean)? = null
 ) {
     val panel = when (tab) {
         EditTab.LIGHT -> Panel.LIGHT
@@ -442,13 +444,16 @@ private fun GlobalDeck(
     }
     val controls = ControlCatalog.groups.getValue(panel)
     var selected by remember(tab) { mutableIntStateOf(0) }
-    var resetGeneration by remember(tab) { mutableIntStateOf(0) }
-    val resetTarget = resetGeneration
-    val resetMount = if (ownsReset != null) {
+    var controlGeneration by remember(tab) { mutableIntStateOf(0) }
+    val displayedGeneration = controlGeneration
+    val controlMount = if (onControlTargetChange != null || ownsReset != null) {
         val mounted = remember(tab) { mutableStateOf(true) }
         DisposableEffect(mounted) { onDispose { mounted.value = false } }
         mounted
     } else null
+    fun ownsControl(): Boolean =
+        controlMount == null || (controlMount.value && displayedGeneration == controlGeneration)
+
     val index = selected.coerceIn(0, controls.lastIndex)
     val control = controls[index]
     LazyRow(
@@ -462,29 +467,31 @@ private fun GlobalDeck(
                 selected = index == i,
                 enabled = enabled,
                 onClick = {
-                    if (i != selected && resetMount != null) resetGeneration += 1
-                    selected = i
+                    if (i != selected && ownsControl() && onControlTargetChange?.invoke() != false) {
+                        if (controlMount != null) controlGeneration += 1
+                        selected = i
+                    }
                 }
             )
         }
     }
-    SingleAdjustment(
-        title = control.name,
-        value = control.read(document.grade),
-        low = control.min,
-        high = control.max,
-        enabled = enabled,
-        resetControlKey = resetMount?.let { Triple(it, resetTarget, document) },
-        onReset = {
-            if (ownsReset == null || (resetMount?.value == true && resetTarget == resetGeneration && ownsReset())) {
-                onCommit(document.copy(grade = control.write(document.grade, 0f)))
-            }
-        },
-        onChange = {
-            onSlide(document.copy(grade = control.write(document.grade, it)))
-        },
-        onFinished = onFinished
-    )
+    key(controlMount?.let { displayedGeneration }) {
+        SingleAdjustment(
+            title = control.name,
+            value = control.read(document.grade),
+            low = control.min,
+            high = control.max,
+            enabled = enabled,
+            resetControlKey = controlMount?.let { Triple(it, displayedGeneration, document) },
+            onReset = {
+                if (ownsControl() && ownsReset?.invoke() != false) {
+                    onCommit(document.copy(grade = control.write(document.grade, 0f)))
+                }
+            },
+            onChange = { if (ownsControl()) onSlide(document.copy(grade = control.write(document.grade, it))) },
+            onFinished = { if (ownsControl()) onFinished() }
+        )
+    }
 }
 
 @Composable

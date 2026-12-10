@@ -5136,8 +5136,11 @@ fun PhotoEditorScreen(
                 val dockRevision = contentRevision
                 val dockDocument = document
                 val dockTab = selectedTab
-                val anchorsDevelopControl =
-                    dockTab == EditTab.CURVES || dockTab == EditTab.FRAMES || dockTab == EditTab.MIXER
+                val anchorsDevelopControl = when (dockTab) {
+                    EditTab.LIGHT, EditTab.COLOR, EditTab.DETAIL, EditTab.EFFECTS, EditTab.GRADE,
+                    EditTab.CURVES, EditTab.FRAMES, EditTab.MIXER -> true
+                    else -> false
+                }
                 val shapeSelection = creativeTools.shapeIndex
                 val dockStickerId = creativeTools.selectedSticker(dockDocument)?.id
                 val dockStickerSelection = stickerSelectionGeneration
