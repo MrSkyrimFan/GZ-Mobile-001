@@ -42,3 +42,7 @@ Independent follow-up review is CLEAR. Complete nontruncated tree/mode/type comp
 The ten later main changes concern Regular Catalog PNG16 EXIF, Focus Stack and their tests/canonical docs. The potentially shared PrecisionPng16 change adds EXIF packet admission/read while retaining pixel decoding and ordinary SDR admission. Selected GIF PNG8 photos use the unchanged GifPhotoSource → ImagePipeline → ImageDecoder route; video controls use the unchanged ordinary H.264 asset and reader paths. No selected G01 input is invalidated. Source review supports reusing the passing scoped receipts rather than repeating them solely for these two merges.
 
 The Android APKs remain attributed to `e70c2d1ffae25c8ab5c543af5e8fee6fb6517966`; this review does not claim an instrumented APK built from the current-base head. Standard is still required before Sol's merge.
+
+## Standard and merge receipt
+
+Standard `48449337087` passed checkout `ced576b5d0d550ce1bb3f38fc6af4468b9fee2fe`, with executed JVM tests, app/test compilation and v2 signature verification (4m29; 72 tasks executed). Sol merged #320 at `ccafc6513b63b2f0c24bea91301aaf7ac4b6edf6`. Root independently verified the expected parents, exact tree `f828e78a35ae570ef8031bad805e101340551edb`, and matching live main. The scoped Android APK identities remain attributed to their original immutable source. No unchanged Android rerun was needed.
