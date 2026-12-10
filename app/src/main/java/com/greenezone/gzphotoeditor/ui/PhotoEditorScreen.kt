@@ -65,14 +65,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
@@ -161,6 +164,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
 import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeProState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
@@ -315,6 +319,8 @@ private suspend fun catalogPhotoName(resolver: ContentResolver, uri: Uri): Strin
     display?.substringBeforeLast('.')?.take(RegularCatalog.MAX_NAME_CHARS)
         ?.takeIf(String::isNotBlank) ?: "Photo"
 }
+
+internal val RegularCanvasViewportKey = SemanticsPropertyKey<NativeRegularViewport>("RegularCanvasViewport")
 
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
@@ -712,6 +718,9 @@ fun PhotoEditorScreen(
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
+    var canvasViewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var settledRegularViewport by remember { mutableStateOf<NativeRegularViewport?>(null) }
+    var pendingRestoredViewport by remember { mutableStateOf<NativeRegularViewport?>(null) }
     var notice by remember { mutableStateOf("") }
     var exportNoticeVersion by remember { mutableIntStateOf(0) }
     var operationBusy by remember { mutableStateOf(false) }
@@ -928,6 +937,8 @@ fun PhotoEditorScreen(
         zoom = 1f
         panX = 0f
         panY = 0f
+        settledRegularViewport = null
+        pendingRestoredViewport = null
         if (!restoringExport) {
             notice = if (restored == null) "Media opened" else "Project restored"
         }
@@ -1495,8 +1506,36 @@ fun PhotoEditorScreen(
         liveGesture = false
     }
 
+    fun currentRegularViewport(): NativeRegularViewport {
+        val limit = (zoom - 1f) / 2f
+        val x = if (canvasViewportSize.width > 0) (panX / canvasViewportSize.width).coerceIn(-limit, limit) else 0f
+        val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
+        return NativeRegularViewport(selectedTab.name, zoom, x, y)
+    }
+
+    fun resizeRegularViewport(size: IntSize) {
+        if (size.width <= 0 || size.height <= 0) return
+        if (size == canvasViewportSize && pendingRestoredViewport == null) return
+        val view = pendingRestoredViewport ?: currentRegularViewport()
+        canvasViewportSize = size
+        if (recoverStandaloneRegular && onDoneCollagePhoto == null) {
+            panX = view.panX * size.width
+            panY = view.panY * size.height
+        }
+        pendingRestoredViewport = null
+    }
+
+    fun restoreRegularViewport(view: NativeRegularViewport) {
+        selectedTab = EditTab.entries.firstOrNull { it.name == view.tool } ?: EditTab.LOOKS
+        zoom = view.zoom
+        val restored = view.copy(tool = selectedTab.name)
+        settledRegularViewport = restored
+        pendingRestoredViewport = restored
+        resizeRegularViewport(canvasViewportSize)
+    }
+
     fun transformPhoto(pinch: Float, translation: Offset, width: Float, height: Float) {
-        zoom = (zoom * pinch).coerceIn(1f, 6f)
+        zoom = (zoom * pinch).coerceIn(1f, NativeRegularViewport.MAX_ZOOM)
         val maxX = width * (zoom - 1f) / 2f
         val maxY = height * (zoom - 1f) / 2f
         panX = (panX + translation.x).coerceIn(-maxX, maxX)
@@ -2602,7 +2641,8 @@ fun PhotoEditorScreen(
             history = history,
             savedRef = activePhotoProject,
             precision = precisionSource?.identity,
-            precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16
+            precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16,
+            viewport = settledRegularViewport.takeIf { standaloneRegularRoot() != null }
         )
     }
 
@@ -2738,8 +2778,11 @@ fun PhotoEditorScreen(
         if (regular == null) {
             if (sourceUri != null) closeCurrentPhoto(recoveryResolved = true)
         } else {
-            if (prepared != null) installPreparedPhoto(prepared, regular.uri, regular.document,
-                establishBaseline = true, projectRef = regular.savedRef, restoredOwnerId = regular.ownerId)
+            if (prepared != null) {
+                installPreparedPhoto(prepared, regular.uri, regular.document,
+                    establishBaseline = true, projectRef = regular.savedRef, restoredOwnerId = regular.ownerId)
+                if (isStandaloneRegular(state)) regular.viewport?.let(::restoreRegularViewport)
+            }
             photoOwnerId = regular.ownerId
             contentRevision = regular.contentRevision
             activePhotoProject = regular.savedRef
@@ -3638,10 +3681,28 @@ fun PhotoEditorScreen(
         }
     }
 
+    val viewportCandidate = if (workspaceNavigation.current == WorkspaceMode.PHOTO &&
+        standaloneRegularRoot() != null && pendingRestoredViewport == null &&
+        canvasViewportSize != IntSize.Zero && canCheckpointNativeWork()) currentRegularViewport() else null
+    val viewportOwner = photoOwnerId
+    LaunchedEffect(viewportOwner, viewportCandidate) {
+        val view = viewportCandidate ?: return@LaunchedEffect
+        val desired = view.takeUnless { it.tool == EditTab.LOOKS.name && it.zoom == 1f }
+        if (settledRegularViewport != desired) {
+            // Let the viewport settle without delaying changes to the edit document.
+            delay(200)
+            if (photoOwnerId == viewportOwner && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+                standaloneRegularRoot(viewportOwner) != null && canCheckpointNativeWork() &&
+                pendingRestoredViewport == null && currentRegularViewport() == view) {
+                settledRegularViewport = desired
+            }
+        }
+    }
+
     val waitingProSave = proWorkingSaveReceipt
     LaunchedEffect(nativeActive?.ref?.id, workspaceNavigation.current, contentRevision,
         proSession.contentRevision, proSession.selectedLayer, activePhotoProject,
-        proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave) {
+        proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave, settledRegularViewport) {
         var failure: NativeWorkFailure? = NativeWorkFailure.STALE
         try {
             if (!canCheckpointNativeWork()) return@LaunchedEffect
@@ -4582,7 +4643,9 @@ fun PhotoEditorScreen(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                             .padding(cropInset)
+                            .onSizeChanged(::resizeRegularViewport)
                             .semantics {
+                                this[RegularCanvasViewportKey] = currentRegularViewport()
                                 onClick(label = "Hide or show editing controls") {
                                     chromeVisible = !chromeVisible
                                     true
