@@ -1,0 +1,49 @@
+{
+  "status": "CLEAR_PR_HEAD_ACTUAL_MERGE_PENDING",
+  "pr": 337,
+  "head": "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7",
+  "tree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
+  "parents": [
+    "c21930b2f5995b1b1109107b2ac0e6fb31565797"
+  ],
+  "base": "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+  "sourceHead": "c21930b2f5995b1b1109107b2ac0e6fb31565797",
+  "sourceTree": "1070134faf6e446f9ba1b5447fbcc0c776a5893c",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "2dcbf900d62702a84ae8b86527133733c679caa4"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde"
+    }
+  ],
+  "rootAndIndependent": true,
+  "leaves": 1056,
+  "reason": "Optional selectedObjectIndex added to NativeRegularViewport and encoded/decoded only in Regular state. Shape/Text/Privacy selection capture/restoration confined to PhotoEditorScreen Regular helpers; final commit moves declarations above first caller. No Pro field, codec version, save callback, history or render changes. New standalone recovery phases excluded from explicit Pro method scope with recovery disabled. Actual future PR/merge and full tree matching remain required.",
+  "newDelta": "RegularViewportCheckpoint binds ordinal to content revision; shared UI capture drops unacknowledged ordinal when editing newer recipe, restores explicit revision, and settles selection/revision pair. All call sites in Regular viewport flow; direct mounted Pro scope bypasses PhotoEditorScreen. Adds diagnostics and preserves strict test predicate.",
+  "additionalDelta": "Only two documentation updates after c21930b2; application source/test/build/CI/assets identical to prior cleared revision.",
+  "expectedMergeParents": [
+    "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+    "f10f7e2e35d924fddd07dac9eef9b4add1fa44b7"
+  ],
+  "expectedMergeTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
+  "ownership": "Sol occupied serial Standard; Pro evidence remains pending runtime."
+}

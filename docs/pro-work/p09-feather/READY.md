@@ -24,4 +24,6 @@ Optional donorRow/donorY helper defaults remain16/16.5, preserving initial and H
 
 ## Ownership and continuation
 
-After the next eight-method receipts pass, post exact READY/current-base identities in #251, preserve any occupied Standard slot and leave integration to Sol. Incoming Sol c21930b2 remains conditionally cleared only if the actual merge matches its reviewed full delta. #334 hard masks, #332 rotated-root and #328 prior evidence remain complete. Handset APK held. NEXT.md is inactive and carries both discovered fixture constraints forward.
+After the next eight-method receipts pass, post exact READY/current-base identities in #251, preserve any occupied Standard slot and leave integration to Sol. Incoming Sol PR #337 head f10f7e2e35d924fddd07dac9eef9b4add1fa44b7, tree45f8bad76349f39c26fc8aa89507a47aaaba005f, is clear by root and independent full-tree review. Its four Kotlin blobs exactly match cleared c21930b2; only two documentation additions follow. Actual merge must have parents [a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4, f10f7e2e35d924fddd07dac9eef9b4add1fa44b7] and that exact tree before evidence reuse. Its serial Standard remains occupied. #334 hard masks, #332 rotated-root and #328 prior evidence remain complete. Handset APK held. NEXT.md is inactive and carries both discovered fixture constraints forward.
+
+Current run source-pin and selector preflight have passed. No Android result is claimed yet.
