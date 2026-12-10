@@ -1,0 +1,57 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT",
+  "run": 48673554936,
+  "application": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
+  "check": "15ff67a437e72cecd61cf7c591b8f3cb01dd6459",
+  "apis": {
+    "29": {
+      "rawStarts": 4,
+      "rawSuccessfulCompletions": 4,
+      "junit": {
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0
+      },
+      "seconds": 117.575,
+      "heap": "256m",
+      "archive": 16469482321
+    },
+    "35": {
+      "rawStarts": 4,
+      "rawSuccessfulCompletions": 4,
+      "junit": {
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0
+      },
+      "seconds": 155.254,
+      "heap": "192m",
+      "archive": 16467918718
+    }
+  },
+  "sourceTreeSelectorsAndSignatures": "MATCH_AUDITED_INPUTS",
+  "actualArchiveDigestsAndCrc": "PASS",
+  "freshInstalls": "PASS",
+  "runnerStatus": "ordinary=0; recovery=not-requested",
+  "exitCaptureGuestProofs": "Exact 0 newline",
+  "capturedStderr": "EMPTY",
+  "api35": {
+    "durableTerminalHex": "300a",
+    "guestStartMarkers": 1,
+    "guestExitMarkers": 1,
+    "guestExit": 0,
+    "dispatchAndFourCaptureStatuses": 0,
+    "atomicTerminalPublication": "VERIFIED",
+    "selectorDigest": "ecd6a1a614e7951edcb6f442621effe5b0eee5a609a83b93c8e24be2ee627187",
+    "readiness": "VERIFIED"
+  },
+  "carriedPositive": {
+    "run": 48670534872,
+    "source": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "perApi": 4,
+    "batch": "FAILED_INVERTED_METHODS_AND_SUMMARY_DIAGNOSTIC_RETAINED"
+  },
+  "noRuntimeCreditForPreparedSource": true
+}

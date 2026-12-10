@@ -11,7 +11,7 @@
   "samplerBlob": "31f570db14a2e8a468d37e472d96b8c7861955bf",
   "testBlob": "9c496ba9d1e0dcc7d50ae764412086e640224db2",
   "actualScopedSource": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
-  "status": "CLEAR_ROOT_AND_INDEPENDENT_CURRENT_BASE_RUNTIME_PENDING",
+  "status": "READY_CURRENT_BASE_EVIDENCE_REUSE_CLEAR",
   "rootBinding": {
     "status": "CLEAR",
     "leaves": 1056,

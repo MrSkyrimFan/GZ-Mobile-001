@@ -1,0 +1,34 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE_ACTUAL_INTEGRATION_PENDING",
+  "source": "69b0ff478988db1a02370ed25120b0c6fb7c7614",
+  "tree": "e480c3431b5c1f68bfe8c44cd7507fd4f06e7c87",
+  "parent": "7051f4bef93de7babd27450b0332af6501532d08",
+  "base": "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
+  "baseTree": "8d5cea25e52034db7c5994334dcdca6f4e3a2db3",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+      "sha": "59b8de056992d80b74f29991c6818f259e962a73"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+      "sha": "51ae5f86ee466b06ebde908577ade475a7212898"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+      "sha": "c51f1e52cddcaa4b4dfb6c32ce2e00eeeded32b3"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+      "sha": "c49288cf922a45b47b2bd9fde87c676a89c97b8c"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelopTest.kt",
+      "sha": "03a3db025ea583467c7f2690a7d47f11b01cc950"
+    }
+  ],
+  "reason": "Three production changes confined to Regular Panorama exclusion/placement/seam UI and rendering preparation; two selected-out Regular test classes. No shared Pro input or fixture/build/storage changes in compared path set. Direct Pro workspace and selected Pro fixture contain no RegularPanorama call. Actual eventual head/merge still must match.",
+  "actualMerge": null,
+  "independentFullLeaves": 1056,
+  "independent": true
+}
