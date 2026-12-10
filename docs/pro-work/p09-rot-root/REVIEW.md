@@ -1,0 +1,21 @@
+# Independent review record
+
+## Renderer and fixture preflight — CLEAR
+
+Reviewer: `rotated_source_audit`, read-only.
+
+The existing root Layer path renders through ProRaster.renderLayer/drawPlacedImage onto the full document canvas. Rotation is a Canvas transform and allocates no additional bitmap. Target Group regional scratch does not crop the separate root donor. Integral native frame, decoder and composition validations still run. All source/target, 12MP participant, patch/aggregate donor and32MiBGroup scratch limits remain unchanged. Verified.ownsGraph compares the original tree and participating layer records, so a donor rotation edit retires the armed Visible capture.
+
+Independent math confirms source rows15..17 map to artboard columns14..16 at+90 degrees. The expected patch isx11..19,y4..24(189pixels). Heal's radius2 mean reads donorx9..21,y2..26(325pixels) and targetx42..55,y30..55(364pixels), wholly within known opaque donor/target fields. These are preflight calculations, not Android results.
+
+The nearest passing mounted Transform Slider route is AndroidProInlineDockTest.changingTransformAxisRevokesThePreviousSlider: actual Transform axis selection, active-deck SetProgress matcher, scroll/display/enabled check, semantic progress action and an exact single history commit. The new route asserts90 before changing to0. Existing native composition readiness and real project/menu routes are reused.
+
+Named Open resets the local mounted session in this harness. Test the mounted Undo/Redo contract before cold named Open, then the saved record/selection/frozen patch/source bytes/PNG after Open. Do not claim cold Undo history restoration.
+
+## Exact candidate — pending
+
+Application `518dfaa81738899b26fdc3444d0945454ec102f1`, tree`5dac2c7be76b7476104e6007a5ca43d35c38c64d`, sole parent`a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08`. Root readback/full-leaf comparison is exact. Source reviewer is checking the actual two files before dispatch.
+
+## Exact check binding — root verified; independent review pending
+
+Prepared commit`f121b25156c9d67f724d692c54ffab4fb404b3e8`, tree`309e56a1cec17dc9e24ca40164dd9905346a09b4`, sole parent the application commit. Complete1,062-leaf tree differs from the1,056-leaf application only by the wrapper and six frozen runner entries. All are mode100644. Wrapper`7a01bc6a56c77f21e88990e7c87e9c70273f2613` differs from frozen`3e6317b0b0d65da143c4a064e4df3f670cd9347a` only at lines1,5,12,13,100 (title, branch, app, tree, selectors). Both tiers use the same signed pair and exact eight methods. JVM/assemblies/signing/source/exit/guest-terminal gates remain intact. No check branch or run exists at this checkpoint.

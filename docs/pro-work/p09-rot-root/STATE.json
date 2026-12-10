@@ -1,0 +1,252 @@
+{
+  "task": "P09 Visible rotated root donor above an isolated target Group",
+  "status": "CANDIDATE_REVIEW_PENDING",
+  "assignment": {
+    "comment": 7574119961,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961",
+    "ownerResume": 7598625300
+  },
+  "activeComment": 7598669949,
+  "base": {
+    "commit": "a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08",
+    "tree": "7465fcde002430bea768160ec3865b429f4ad84d",
+    "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
+    "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
+    "canonicalCi": "82c3788c5248ace8419e2e143f344586e0931b76"
+  },
+  "application": {
+    "branch": "gpt/pro-rotated-root",
+    "commit": "518dfaa81738899b26fdc3444d0945454ec102f1",
+    "tree": "5dac2c7be76b7476104e6007a5ca43d35c38c64d",
+    "parents": [
+      "a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08"
+    ],
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": "f1c8d1a5c5f8bb587db98d99b68447f71408d2ec",
+        "after": "0383a14843955c9b6415a7d0e7f8ee2c8a7166ab",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "before": "f631e5f7a8545364d4ba0b8e227f8b64c4a7d881",
+        "after": "6ede9222e6f54cd50c2aa257e7e899f711512b99",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "readbackExact": true,
+    "all1056LeavesVerified": true,
+    "sourceReviewed": false,
+    "compiled": false,
+    "tested": false
+  },
+  "check": {
+    "branch": "gpt/check-rotated-root",
+    "commit": "f121b25156c9d67f724d692c54ffab4fb404b3e8",
+    "tree": "309e56a1cec17dc9e24ca40164dd9905346a09b4",
+    "wrapperPath": ".github/workflows/android-sharded-pilot.yml",
+    "wrapperBlob": "7a01bc6a56c77f21e88990e7c87e9c70273f2613",
+    "frozenWrapper": "3e6317b0b0d65da143c4a064e4df3f670cd9347a",
+    "changedWrapperLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "frozenRunners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesARotatedDonorInsideAnIsolatedGroup",
+      "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible"
+    ],
+    "apis": [
+      29,
+      35
+    ],
+    "heaps": [
+      "256m",
+      "192m"
+    ],
+    "fullTreeBindingVerified": true,
+    "dispatched": false
+  },
+  "implementation": {
+    "production": "Admit ordinary rotated root photos only for Visible sampling of a grouped native-grid target, using the existing full-artboard renderer.",
+    "newMethods": [
+      "rotatedRootCloneVisible",
+      "rotatedRootHealVisible"
+    ],
+    "fixture": "64x64 gray80 target in isolated Group; separate32x32 root at16,16 and90 degrees; source rows15..17 gray200/other100. Real Visible repair, source-tamper refusal, real Rotate90->0 edit, frozen patch, exact Undo/Redo and mounted named reopen.",
+    "witness": {
+      "point": [
+        15.5,
+        8.5
+      ],
+      "rotated": 200,
+      "unrotated": 100,
+      "target": 80,
+      "cloneRepairCenter": 200,
+      "healRepairCenter": 120
+    },
+    "independentHealColumns": {
+      "start": 11,
+      "values": [
+        80,
+        60,
+        40,
+        120,
+        120,
+        120,
+        40,
+        60,
+        80
+      ]
+    },
+    "oracle": "Independent complete donor array and exported interior fields with +/-1 RGB tolerance; exact outside-support changes, frozen arrays, Undo/Redo PNGs and post-edit named-reopen PNG.",
+    "retained": "All existing ProMaskedDonorTest bytes remain identical except two added semantics imports and the additive helper/methods. AndroidProContinuousCloneGestureTest remains untouched.",
+    "unchangedGuards": [
+      "Source bytes and complete original tree/layer ownership",
+      "Unrotated integral target grid",
+      "Integral native donor placement",
+      "All grouped participant masks and child treatments remain refused",
+      "Current-and-below participating root rotation remains refused",
+      "Opacity, clipping, Pass Through, unrelated nested branches and precision guards",
+      "3MP artboard/source, 12MP participants, 65536patch and196608document donor pixels, 32MiBGroup scratch, shared budgets"
+    ],
+    "sharedFilesChanged": []
+  },
+  "review": {
+    "sourceAudit": "CLEAR: rotated_source_audit; renderer adds no bitmap for root rotation",
+    "fixturePreflight": "CLEAR: independent geometry, Heal window, mounted Rotate Slider and named-Open contract",
+    "candidate": "PENDING",
+    "binding": "PENDING"
+  },
+  "results": {
+    "api29": "NOT_RUN",
+    "api35": "NOT_RUN"
+  },
+  "failures": [],
+  "priorCompleted": {
+    "targetFx328": {
+      "pr": 328,
+      "merge": "a23f648afd4cd25401c2ac26db7b1c8d678639e5",
+      "scopedRun": 48460211222,
+      "api29": "8/8",
+      "api35": "8/8",
+      "standard": 48464272380,
+      "status": "MERGED_VERIFIED",
+      "notes": "a4b00e7547b10b53065aa0aa28c1858c44596772",
+      "reuse": "Preserved actual signed receipts; old methods unchanged. Two Visible Group-effect controls deliberately included for the changed grouped sampler."
+    },
+    "g01": {
+      "pr": 320,
+      "merge": "ccafc6513b63b2f0c24bea91301aaf7ac4b6edf6",
+      "scopedRun": 48446956633,
+      "api29": "10/10",
+      "api35": "10/10",
+      "standard": 48449337087,
+      "notes": "ca93e82b15fa452fb376f226ffac68e3620cc17a",
+      "reuse": {
+        "fiveQualifiedBlobsUnchanged": true,
+        "paths": [
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+            "sha": "2ed08af7dfd1cf9fd1f73c2e67637462ed0e0a3e"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifFramePreview.kt",
+            "sha": "5c01b0e9120902812b8f2546fcc80231c954a256"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+            "sha": "266cf225009cf7794d0e602e8dd592a49467d9d4"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt",
+            "sha": "902e9e3e0fc5e1b361231e46f503198c79f97dd2"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+            "sha": "abdfce6fe7f467dc76ade52f0a063e1888dcb6af"
+          }
+        ],
+        "reason": "Exactly three Pro-only paths change; GIF implementation/test and relevant shared/build inputs remain as verified main. Existing G01 scoped and Standard evidence retains its actual build source; no routine rerun."
+      }
+    },
+    "p09Mask": {
+      "pr": 323,
+      "merge": "e854dc74869b26a81dfcbcbaadbf63ffe3a9be83",
+      "scopedRun": 48453349451,
+      "api29": "8/8",
+      "api35": "8/8",
+      "standard": 48455876595,
+      "standardStatus": "PASS",
+      "notes": "1fe341a098f9e5047fdbdee4f7466830f14c727f",
+      "correctedReadyNotes": "6e8ceb64c158451929ceef29b79be02b969d2d3e",
+      "correction": "Only stale Standard and main merge table rows; documentation-only; no rerun or PR.",
+      "reuse": {
+        "priorFourMountedMethodsAndHelperByteIdentical": true,
+        "pointEffectCloneControlAndSharedHarnessByteIdentical": true,
+        "reason": "Production change admits only previously refused point-effect target ancestors. Existing no-effect target-mask behavior is unchanged. Two related guard controls are deliberately updated and rerun in this new batch; remaining completed #323 evidence is preserved."
+      }
+    }
+  },
+  "ownership": {
+    "pro": "Two Pro-only source/test paths and private notes",
+    "sol": "Regular, Collage, shared paths and contracts, canonical docs/CI, serial integration and sole merge",
+    "handsetApk": "HELD"
+  },
+  "deferred": {
+    "maskedDonor": "Explicitly deferred by current assignment; retained NEXT.md at a4b00e7547b10b53065aa0aa28c1858c44596772"
+  },
+  "standard": {
+    "status": "NOT_REQUESTED"
+  },
+  "next": "Obtain exact candidate and binding review; then create the dedicated check ref for one targeted signed API29/API35 batch. Preserve all outcomes. Verify raw receipts, prepare current-base READY and hand exact head to Sol; Sol alone merges."
+}
