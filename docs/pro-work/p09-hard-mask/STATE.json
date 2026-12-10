@@ -1,6 +1,6 @@
 {
   "task": "P09 hard geometric donor mask sampling inside an isolated Group",
-  "status": "IMPLEMENTING_AND_REVIEWING_FIXTURE",
+  "status": "SCOPED_CI_DISPATCHED",
   "assignment": {
     "comment": 7599752336,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336"
@@ -15,9 +15,9 @@
   },
   "application": {
     "branch": "gpt/pro-hard-mask",
-    "commit": "fcfb97ca31e960b0d88943c7877a6ff5d68d887c",
-    "tree": "b4a41d4cb38dae4efe59c499ebf3d703fe97cd36",
-    "status": "TESTS_IN_PREPARATION",
+    "commit": "057572d7d6262278ce0fee4682aeb279fe71cef7",
+    "tree": "c044103567e06997132c8894f41fb8ef2147d54e",
+    "status": "COMBINED_CANDIDATE_SOURCE_REVIEWED",
     "compiled": false,
     "tested": false,
     "ownedPaths": [
@@ -25,7 +25,40 @@
       "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
     ],
     "samplerBefore": "6ede9222e6f54cd50c2aa257e7e899f711512b99",
-    "samplerAfter": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903"
+    "samplerAfter": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+    "testBlob": "939896d973cd9ef0d933736162277a8f474d8b61",
+    "samplerBlob": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": {
+          "sha": "0383a14843955c9b6415a7d0e7f8ee2c8a7166ab",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "939896d973cd9ef0d933736162277a8f474d8b61",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "before": {
+          "sha": "6ede9222e6f54cd50c2aa257e7e899f711512b99",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ],
+    "fullTreeVerified": true,
+    "sourceReview": "CLEAR",
+    "fixtureReview": "CLEAR"
   },
   "implementation": {
     "admission": "Hard geometric donor selections only: (participant.mask?.feather ?: 0f) == 0f; target's own mask remains refused.",
@@ -69,8 +102,16 @@
         "visibleHeal": 44
       }
     },
-    "status": "HELPER_WRITTEN_ROOT_REVIEW_IN_PROGRESS",
-    "controls": "All hard selection kinds/inversions, small positive Feather refusal, 32MiB scratch threshold, transparent neighborhood refusal and original-byte refusal with unchanged document/history."
+    "status": "ROOT_REVIEW_CLEAR",
+    "controls": "All hard selection kinds/inversions, small positive Feather refusal, 32MiB scratch threshold, transparent neighborhood refusal and original-byte refusal with unchanged document/history.",
+    "inheritedBodiesExact": true,
+    "addedImports": [
+      "import com.greenezone.gzphotoeditor.editor.BrushPoint",
+      "import com.greenezone.gzphotoeditor.editor.ProRaster",
+      "import com.greenezone.gzphotoeditor.editor.ProSelection",
+      "import com.greenezone.gzphotoeditor.editor.ProSelectionKind",
+      "import com.greenezone.gzphotoeditor.editor.ProToolMath"
+    ]
   },
   "priorCompleted": {
     "rotatedRoot332": {
@@ -93,7 +134,7 @@
     }
   },
   "check": {
-    "status": "NOT_DISPATCHED",
+    "status": "DISPATCHED",
     "apis": [
       29,
       35
@@ -103,7 +144,71 @@
       "192m"
     ],
     "frozenWrapper": "f121b25156c9d67f724d692c54ffab4fb404b3e8",
-    "selectors": []
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible"
+    ],
+    "commit": "d7793628db87ca69233a3a0758b31e7faab1e936",
+    "tree": "d978e5c9a460a7842989b92ff7c6b5dab98be9ef",
+    "branch": "gpt/check-hard-mask",
+    "wrapperBlob": "1389a363cf2daecf582ba2f423eeae094d9be4ac",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "dispatched": true,
+    "fullTreeVerified": true,
+    "dispatchedAt": {
+      "current_time": "2026-12-10 20:57:44 UTC"
+    }
   },
   "ownership": {
     "pro": "Two Pro source/test files plus private notes/check refs",
@@ -111,5 +216,106 @@
     "helpers": "One bounded fixture helper",
     "handsetApk": "HELD"
   },
-  "next": "Finish independent fixture/source review, preserve every inherited fixture body, pin exact grouped candidate and targeted selectors, dispatch one signed API29/API35 batch, verify receipts, then READY for Sol."
+  "next": "Finish independent fixture/source review, preserve every inherited fixture body, pin exact grouped candidate and targeted selectors, dispatch one signed API29/API35 batch, verify receipts, then READY for Sol.",
+  "review": {
+    "root": "CLEAR: independent analytical pixel math, actual Invert/capture/opaque-area routes, intermediate and final named reopen, history selection ownership, source custody, old fixture byte preservation",
+    "sourceAndCheckHelper": "CLEAR: exact source predicate, renderer scratch, complete application/check trees, frozen wrapper/scripts and nine unique selectors independently reviewed.",
+    "fullTrees": {
+      "mainLeaves": 1056,
+      "appLeaves": 1056,
+      "checkLeaves": 1062,
+      "appdiff": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "before": {
+            "sha": "0383a14843955c9b6415a7d0e7f8ee2c8a7166ab",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "939896d973cd9ef0d933736162277a8f474d8b61",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "before": {
+            "sha": "6ede9222e6f54cd50c2aa257e7e899f711512b99",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+            "mode": "100644",
+            "type": "blob"
+          }
+        }
+      ],
+      "cdiff": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "after": {
+            "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "after": {
+            "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "after": {
+            "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "after": {
+            "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "after": {
+            "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "before": {
+            "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "after": {
+            "sha": "1389a363cf2daecf582ba2f423eeae094d9be4ac",
+            "mode": "100644",
+            "type": "blob"
+          }
+        }
+      ],
+      "verified": true
+    }
+  }
 }

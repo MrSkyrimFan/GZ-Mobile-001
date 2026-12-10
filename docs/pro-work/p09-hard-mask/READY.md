@@ -1,17 +1,56 @@
-# P09 hard geometric donor mask — active checkpoint
+# P09 hard geometric donor mask — reviewed candidate
 
-Lance requested continuation after the preceding chat exhausted its context. The rotated-root Visible assignment is complete: #332 merged at `19f1ec11bc8b05513ccb9a33731c9b85b1616a4b`, tree `c661a4cc6319a475c4460abcfe82b71d1af7ebdb`, with Standard48641964237 PASS and separate signed scope48637538041 8/8 on each tier. [Reconciled immutable checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0945a401b90d574883a090d2b19ab66689e59767/docs/pro-work/p09-rot-root/READY.md). Earlier #328 evidence remains credited.
+[Astra assignment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336) · [Pro acknowledgment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599987410)
 
-## Active assignment and ownership
+## Exact state
 
-[Astra7599752336](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336) activates a separate P09 child after #332. [Pro7599987410](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599987410) records the exact starting base and owned paths. The production candidate is `fcfb97ca31e960b0d88943c7877a6ff5d68d887c` on `gpt/pro-hard-mask`, tree `b4a41d4cb38dae4efe59c499ebf3d703fe97cd36`. It changes only ProCloneStackSample.kt and has not been compiled or tested yet. ProMaskedDonorTest.kt additions are under independent fixture and root review before the combined candidate. No PR or CI is dispatched at this checkpoint.
+| Item | Identity and status |
+| --- | --- |
+| Verified starting main / #332 | `19f1ec11bc8b05513ccb9a33731c9b85b1616a4b`, tree `c661a4cc6319a475c4460abcfe82b71d1af7ebdb` |
+| Combined application | `057572d7d6262278ce0fee4682aeb279fe71cef7`, tree `c044103567e06997132c8894f41fb8ef2147d54e`, branch `gpt/pro-hard-mask` |
+| Check | `d7793628db87ca69233a3a0758b31e7faab1e936`, tree `d978e5c9a460a7842989b92ff7c6b5dab98be9ef`, branch `gpt/check-hard-mask` |
+| Source and binding review | CLEAR: root reviewed the helper-authored fixture; helper independently reviewed root-authored admission, renderer memory accounting and exact check binding |
+| Scoped runtime | Check branch created; run identification pending. Compilation and Android outcomes are not yet known |
+| Standard / integration | No PR or Standard slot requested yet; Sol owns the serial gate and merge |
+| Handset APK | Held |
 
-A user can Clone or Heal onto an eligible unmasked photo from another photo with a hard geometric mask inside an isolated Group, using Current and below or Visible. The existing renderer supplies the mask. The bounded sampler change admits feather0 geometric selections, keeps the target's own mask refused, and leaves all source/graph/opacity/geometry and capacity rules intact. Positive Feather, painted/compound/attached masks and broader P09 work remain separate.
+## User-visible change
 
-## Verification being prepared
+An eligible unmasked photo can receive Clone or Heal from a different photo with a hard geometric selection mask inside an isolated Group. Both Current and below and Visible use the existing renderer. The sampler admits only zero-Feather geometric selections. The selected target's own mask remains refused. Painted/compound/attached masks, unsupported effects and geometry, source/graph ownership, fully opaque sampled areas and all capacity limits remain unchanged.
 
-The recovered [independent plan](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/a4b00e7547b10b53065aa0aa28c1858c44596772/docs/pro-work/p09-target-fx/NEXT.md) provides a64x64 analytical scene. Before inversion the sampled stripe is200 Below or176 Visible; after inversion it is50 Below or86 Visible. Heal centers are120/104 before and20/44 after. Four mounted workflows will exercise the real Invert mask chip, same-tree armed graph retirement, frozen full donor arrays and repaired pixels, a named reopen before explicit resample/rearm, exact Undo/Redo, a second named reopen and unchanged originals. Metadata controls cover all hard selection kinds/inversions, small Feather refusal and the existing32MiB scratch boundary; mounted negative paths protect opaque-area and source identity without history/document changes.
+Exactly two Pro files differ from the starting main:
 
-The source/test candidate will receive one reviewed signed API29/256m and API35/192m batch using the established check-only wrapper. Relevant existing mask/Group/scope controls will be selected; completed #328/#332 receipts retain their actual signed inputs. See STATE.json for exact identities and current status.
+- `app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt`, blob `bd14e04646e5c8b0c9c6af7b9b4379ce1f390903`.
+- `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt`, blob `939896d973cd9ef0d933736162277a8f474d8b61`.
 
-Sol retains C03 independently, all shared paths, canonical docs/CI, the serial Standard queue and sole integration. This checkpoint does not claim runtime success, P09 closure, workspace acceptance or handset readiness. **Handset APK held.**
+The complete 1,056-leaf comparison has only those changes. All inherited fixture bodies are byte-identical. No renderer, schema, shared UI, Gradle, canonical CI or other application input changed.
+
+## Independent evidence prepared
+
+Four mounted methods cover Clone/Heal × Below/Visible. The 64×64 scene uses an opaque fallback, half-height hard-masked donor, an eligible unmasked target and a 40% upper overlay. Original stripe values are 200 Below and 176 Visible; after mask inversion they are 50 and 86. The independently calculated Heal centers are 120/104 before and 20/44 after.
+
+Each method checks actual Mask → Invert mask, same-tree armed graph retirement, complete frozen donor arrays, unchanged target pixels, and actual named save/reopen **before** explicit resample or rearm. Clone then replaces the selected stored donor; Heal adds a disjoint new stroke. Both preserve exact Undo/Redo, repeat named reopen, layer/mask/repair ownership, independently decoded PNG and original bytes. Transparent sampled-neighborhood and source-byte refusals preserve document/history/revisions/selection/save target.
+
+Metadata controls admit Rectangle/Ellipse/Freehand hard masks in both inversion states, refuse a masked target and small positive Feather, and retain the exact scratch limit. Two full 1700² Group surfaces use 23,120,000 bytes; three use 34,680,000 bytes and exceed 32 MiB. A Group plus both Feather surfaces is also rejected at that latter size. The 3 MP source/artboard, 12 MP participants, 65,536 patch pixels and 196,608 document patch pixels remain unchanged. Positive Feather remains a separate feature boundary.
+
+## Scoped check binding
+
+The check has the application as its sole parent and contains the same 1,056 application leaves plus six additional check leaves. Six runner scripts are exactly the previously qualified blobs. Relative to the passing #332 wrapper, only name, trigger branch, application commit, application tree and method selectors differ. All nine selectors exist exactly once:
+
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens`
+- `com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens`
+- `com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible`
+
+The new four workflows and five relevant Group-mask/scope/point-effect controls run on the same signed pair at API29/256m and API35/192m. The existing source/tree, signature, exact-method, completion/capture and API35 durable-terminal gates remain intact. No runtime pass is claimed by source review.
+
+## Retained evidence and next action
+
+#332 is merged and verified; [reconciled checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0945a401b90d574883a090d2b19ab66689e59767/docs/pro-work/p09-rot-root/READY.md). Its signed scope 48637538041 passed 8/8 on both tiers and Standard 48641964237 passed on the exact merge tree. #328's scope 48460211222, 8/8 each, and Standard 48464272380 remain credited to their actual inputs. The original [independent plan](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/a4b00e7547b10b53065aa0aa28c1858c44596772/docs/pro-work/p09-target-fx/NEXT.md) remains preserved.
+
+Next: identify the dispatched check, preserve every result, verify the signed archives and raw receipts, then post READY and current-base preparation in #251 for Sol. Sol owns C03 independently, shared paths, canonical docs/CI, the serial Standard queue and all merges. This bounded work does not close P09 or any broader acceptance gate.
