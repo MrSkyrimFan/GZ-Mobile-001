@@ -1,6 +1,6 @@
 {
   "task": "P09 hard geometric donor mask sampling inside an isolated Group",
-  "status": "SCOPED_CI_DISPATCHED",
+  "status": "SCOPED_CI_RUNNING",
   "assignment": {
     "comment": 7599752336,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336"
@@ -134,7 +134,7 @@
     }
   },
   "check": {
-    "status": "DISPATCHED",
+    "status": "RUNNING",
     "apis": [
       29,
       35
@@ -208,7 +208,12 @@
     "fullTreeVerified": true,
     "dispatchedAt": {
       "current_time": "2026-12-10 20:57:44 UTC"
-    }
+    },
+    "run": 48645894002,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48645894002",
+    "attempt": 1,
+    "event": "push",
+    "inputJob": 149507795898
   },
   "ownership": {
     "pro": "Two Pro source/test files plus private notes/check refs",
@@ -317,5 +322,11 @@
       ],
       "verified": true
     }
+  },
+  "runningComment": 7600273564,
+  "verifier": {
+    "path": "docs/pro-work/p09-hard-mask/VERIFIER.py",
+    "status": "SYNTAX_CHECKED_WAITING_FOR_ARTIFACTS",
+    "method": "Exact ZIP size/GitHub digest/CRC, actual APK hashes, verified signer reports, source/tree/selectors, install/signature/guest receipts, raw method starts/completions, JUnit union and zero terminal/capture gates."
   }
 }

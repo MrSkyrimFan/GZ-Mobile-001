@@ -10,7 +10,7 @@
 | Combined application | `057572d7d6262278ce0fee4682aeb279fe71cef7`, tree `c044103567e06997132c8894f41fb8ef2147d54e`, branch `gpt/pro-hard-mask` |
 | Check | `d7793628db87ca69233a3a0758b31e7faab1e936`, tree `d978e5c9a460a7842989b92ff7c6b5dab98be9ef`, branch `gpt/check-hard-mask` |
 | Source and binding review | CLEAR: root reviewed the helper-authored fixture; helper independently reviewed root-authored admission, renderer memory accounting and exact check binding |
-| Scoped runtime | Check branch created; run identification pending. Compilation and Android outcomes are not yet known |
+| Scoped runtime | [Run 48645894002](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48645894002), attempt 1, running on the exact check commit. Source pin and selector prechecks passed; JVM/assemblies and Android outcomes remain pending |
 | Standard / integration | No PR or Standard slot requested yet; Sol owns the serial gate and merge |
 | Handset APK | Held |
 
@@ -35,7 +35,7 @@ Metadata controls admit Rectangle/Ellipse/Freehand hard masks in both inversion 
 
 ## Scoped check binding
 
-The check has the application as its sole parent and contains the same 1,056 application leaves plus six additional check leaves. Six runner scripts are exactly the previously qualified blobs. Relative to the passing #332 wrapper, only name, trigger branch, application commit, application tree and method selectors differ. All nine selectors exist exactly once:
+The check has the application as its sole parent. Its 1,062 leaves differ from the 1,056-leaf application tree only in six runner scripts and the scoped wrapper. Six runner scripts are exactly the previously qualified blobs. Relative to the passing #332 wrapper, only name, trigger branch, application commit, application tree and method selectors differ. All nine selectors exist exactly once:
 
 - `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow`
 - `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible`
@@ -53,4 +53,4 @@ The new four workflows and five relevant Group-mask/scope/point-effect controls 
 
 #332 is merged and verified; [reconciled checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0945a401b90d574883a090d2b19ab66689e59767/docs/pro-work/p09-rot-root/READY.md). Its signed scope 48637538041 passed 8/8 on both tiers and Standard 48641964237 passed on the exact merge tree. #328's scope 48460211222, 8/8 each, and Standard 48464272380 remain credited to their actual inputs. The original [independent plan](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/a4b00e7547b10b53065aa0aa28c1858c44596772/docs/pro-work/p09-target-fx/NEXT.md) remains preserved.
 
-Next: identify the dispatched check, preserve every result, verify the signed archives and raw receipts, then post READY and current-base preparation in #251 for Sol. Sol owns C03 independently, shared paths, canonical docs/CI, the serial Standard queue and all merges. This bounded work does not close P09 or any broader acceptance gate.
+Next: preserve the first scoped run's results, verify the signed archives and raw receipts, then post READY and current-base preparation in #251 for Sol. The repository's VERIFIER.py is prepared for this exact receipt contract; its syntax check passed, but artifact verification has not yet run. Sol owns C03 independently, shared paths, canonical docs/CI, the serial Standard queue and all merges. This bounded work does not close P09 or any broader acceptance gate.
