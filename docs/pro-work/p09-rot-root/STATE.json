@@ -346,5 +346,34 @@
       "signatureReports": "CI apksigner verified; actual APK bytes match"
     },
     "actualCheckout": "f121b25156c9d67f724d692c54ffab4fb404b3e8"
+  },
+  "currentBasePreparation": {
+    "base": "e35b0d50d81665d29618d14320e82d04df9421a9",
+    "baseTree": "e97a91c09eabad71e8984319b2da11bbc582f633",
+    "baseParents": [
+      "a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08",
+      "a2f22ef328e5a6a5d91c798e5904e274cb77d255"
+    ],
+    "basePr": 330,
+    "baseStandard": 48637645328,
+    "commit": "e8b61ba2a631a3e0bfafe815450252a6121d3389",
+    "tree": "009b4b1519c8b52f9d2b1ecb0579ff743bd70c12",
+    "parents": [
+      "518dfaa81738899b26fdc3444d0945454ec102f1",
+      "e35b0d50d81665d29618d14320e82d04df9421a9"
+    ],
+    "all1056LeavesVerified": true,
+    "candidateProBlobsExact": true,
+    "incomingPaths": [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+      "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelopTest.kt",
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "docs/WORK_LEDGER.md"
+    ],
+    "independentReview": "CLEAR conditional incoming330 source review; conditions met by root actual merge and complete combined-tree verification",
+    "refAdvanced": true
   }
 }
