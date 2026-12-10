@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled repairs in masked target Groups",
-  "status": "SCOPED_QUALIFIED_CURRENT_BASE_REVIEW_PENDING",
+  "status": "READY_FOR_SOL_STANDARD_AND_MERGE",
   "run": {
     "id": 48453349451,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48453349451",
@@ -92,7 +92,17 @@
     ],
     "all1056LeavesPreserved": true,
     "qualifiedProBlobsUnchanged": true,
-    "independentReuseReview": "PENDING"
+    "independentReuseReview": {
+      "verdict": "CLEAR",
+      "reviewer": "/root/p09_source_review",
+      "commit": "c8011dd95065344861057d96628cabd39d0183e1",
+      "base": "fb4f5e0ab25ff27ad534256d89852bd971a82723",
+      "noMaterialInvalidation": true,
+      "all1056LeavesVerified": true,
+      "relevantInputsUnchanged": true,
+      "standardStillRequired": true,
+      "reason": "#322's four production files and one fixture are confined to Regular Batch Catalog metadata/journal/native output preparation. Pro export remains ProRaster.renderOutput -> ExportSizing.layout -> ImageExportWriter.write; shared raster/export, Pro inputs, build files and assets unchanged. Scoped proof stays bound to actual app93ba source; combined APK byte identity is not claimed."
+    }
   },
   "sourceReview": {
     "verdict": "CLEAR",

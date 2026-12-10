@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled Clone/Heal for target inside eligible masked Group",
-  "status": "SCOPED_QUALIFIED_CURRENT_BASE_REVIEW_PENDING",
+  "status": "READY_FOR_SOL_STANDARD_AND_MERGE",
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571944616",
   "active": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572102540",
   "base": {
@@ -232,7 +232,17 @@
     },
     "jvm": "PASS_EXECUTED",
     "signing": "PASS_ARTIFACT_BYTES_AND_REPORTS_VERIFIED",
-    "currentBase": "PENDING"
+    "currentBase": {
+      "verdict": "CLEAR",
+      "reviewer": "/root/p09_source_review",
+      "commit": "c8011dd95065344861057d96628cabd39d0183e1",
+      "base": "fb4f5e0ab25ff27ad534256d89852bd971a82723",
+      "noMaterialInvalidation": true,
+      "all1056LeavesVerified": true,
+      "relevantInputsUnchanged": true,
+      "standardStillRequired": true,
+      "reason": "#322's four production files and one fixture are confined to Regular Batch Catalog metadata/journal/native output preparation. Pro export remains ProRaster.renderOutput -> ExportSizing.layout -> ImageExportWriter.write; shared raster/export, Pro inputs, build files and assets unchanged. Scoped proof stays bound to actual app93ba source; combined APK byte identity is not claimed."
+    }
   },
   "priorCompleted": {
     "task": "G01 first-frame admission",
@@ -249,7 +259,7 @@
     "integrationAndMerge": "Sol",
     "handsetApk": "HELD"
   },
-  "next": "Finish the independent current-base reuse review for #322, post exact READY and receipts to Sol, then use Sol's available Standard slot for the ready PR. Sol alone merges. No scoped rerun is justified unless a relevant input changes.",
+  "next": "Sol integration requested: open the ready feature PR in the available Standard slot, verify its exact base/head/synthetic tree and required Standard CI, then Sol alone merges. Preserve scoped receipts at their actual qualified app source. Handset APK remains held.",
   "build": {
     "run": 48453349451,
     "job": 148834882727,
@@ -339,7 +349,7 @@
     ],
     "all1056LeavesPreserved": true,
     "qualifiedProBlobsUnchanged": true,
-    "independentReuseReview": "PENDING"
+    "independentReuseReview": "CLEAR"
   },
   "receipts": "RECEIPTS.json",
   "results": {
