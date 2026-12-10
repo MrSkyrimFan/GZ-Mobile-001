@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled child repairs through Group point effects",
-  "status": "SCOPED_CHECK_RUNNING",
+  "status": "API29_JOB_PASS_API35_RUNNING_CURRENT_BASE_CLEAR",
   "assignment": {
     "comment": 7573009781,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781",
@@ -42,7 +42,7 @@
     ],
     "readbackExact": true,
     "sourceReviewed": true,
-    "compiled": false,
+    "compiled": true,
     "tested": false
   },
   "check": {
@@ -121,7 +121,12 @@
     "dispatchedAt": {
       "current_time": "2026-12-10 02:54:17 UTC"
     },
-    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222"
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222",
+    "inputJob": 148858378499,
+    "androidJobs": {
+      "api29": 148861485740,
+      "api35": 148861485753
+    }
   },
   "implementation": {
     "production": "Remove only the target-ancestor membership exclusion from Group point-effect eligibility. Every stored effect must remain nonspatial and support isolated Group output.",
@@ -154,7 +159,8 @@
     "sourceAudit": "CLEAR: p09_next_audit",
     "independentFixtureMath": "CLEAR: p09_fx_fixture_plan",
     "candidate": "CLEAR: p09_fx_source_review",
-    "binding": "CLEAR: p09_fx_source_review; exact sole parent, complete tree comparison, five binding lines and six frozen mode100644 runners"
+    "binding": "CLEAR: p09_fx_source_review; exact sole parent, complete tree comparison, five binding lines and six frozen mode100644 runners",
+    "currentBase": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated"
   },
   "priorCompleted": {
     "g01": {
@@ -164,7 +170,33 @@
       "api29": "10/10",
       "api35": "10/10",
       "standard": 48449337087,
-      "notes": "ca93e82b15fa452fb376f226ffac68e3620cc17a"
+      "notes": "ca93e82b15fa452fb376f226ffac68e3620cc17a",
+      "reuse": {
+        "fiveQualifiedBlobsUnchanged": true,
+        "paths": [
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+            "sha": "2ed08af7dfd1cf9fd1f73c2e67637462ed0e0a3e"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifFramePreview.kt",
+            "sha": "5c01b0e9120902812b8f2546fcc80231c954a256"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+            "sha": "266cf225009cf7794d0e602e8dd592a49467d9d4"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt",
+            "sha": "902e9e3e0fc5e1b361231e46f503198c79f97dd2"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+            "sha": "abdfce6fe7f467dc76ade52f0a063e1888dcb6af"
+          }
+        ],
+        "reason": "Exactly three Pro-only paths change; GIF implementation/test and relevant shared/build inputs remain as verified main. Existing G01 scoped and Standard evidence retains its actual build source; no routine rerun."
+      }
     },
     "p09Mask": {
       "pr": 323,
@@ -176,7 +208,12 @@
       "standardStatus": "PASS",
       "notes": "1fe341a098f9e5047fdbdee4f7466830f14c727f",
       "correctedReadyNotes": "6e8ceb64c158451929ceef29b79be02b969d2d3e",
-      "correction": "Only stale Standard and main merge table rows; documentation-only; no rerun or PR."
+      "correction": "Only stale Standard and main merge table rows; documentation-only; no rerun or PR.",
+      "reuse": {
+        "priorFourMountedMethodsAndHelperByteIdentical": true,
+        "pointEffectCloneControlAndSharedHarnessByteIdentical": true,
+        "reason": "Production change admits only previously refused point-effect target ancestors. Existing no-effect target-mask behavior is unchanged. Two related guard controls are deliberately updated and rerun in this new batch; remaining completed #323 evidence is preserved."
+      }
     }
   },
   "ownership": {
@@ -184,5 +221,73 @@
     "sol": "Regular R09/R10/R11; shared paths; canonical docs/CI; serial integration and merges",
     "handsetApk": "HELD"
   },
-  "next": "Resolve independent complete candidate/binding review before creating the prepared check ref. Then run one signed targeted batch, retain every outcome, verify raw and signed artifacts, prepare against newer authorized main if needed, and hand exact revision/results to Sol in #251. Do not rerun completed G01/#323 unchanged evidence or release APK."
+  "next": "Resolve independent complete candidate/binding review before creating the prepared check ref. Then run one signed targeted batch, retain every outcome, verify raw and signed artifacts, prepare against newer authorized main if needed, and hand exact revision/results to Sol in #251. Do not rerun completed G01/#323 unchanged evidence or release APK.",
+  "build": {
+    "status": "PASS",
+    "job": 148858378499,
+    "seconds": 371,
+    "executedTasks": 72,
+    "totalTasks": 72,
+    "jvmExecuted": true,
+    "appAndInstrumentationAssembled": true,
+    "signingGate": "PASS",
+    "artifact": {
+      "id": 16359714443,
+      "bytes": 210935030,
+      "sha256": "b20c17cf5631f8673e4bbaaeed4aa0ce273b5b29a3676c1f7655231e47eb37fd"
+    }
+  },
+  "currentBasePreparation": {
+    "base": "f0c6343e8f63ebce9c9cd7f6ba684a0ae066f9e2",
+    "baseTree": "7471b4f48aa444d340b0e994150ae0863cb37691",
+    "commit": "04186aa0ef957f823976c0cc37e3181f64d41448",
+    "tree": "caef34322f2736996748bcbcd5382cd5a66eca84",
+    "parents": [
+      "08d7177b7bab570bc870558fdc27f578579c6095",
+      "f0c6343e8f63ebce9c9cd7f6ba684a0ae066f9e2"
+    ],
+    "all1056LeavesVerified": true,
+    "qualifiedProBlobsExact": true,
+    "incomingPaths": [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/DngSensor.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalogAdjustments.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularJpegIptc.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogSyncDialog.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogXmpDialog.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+      "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCatalogTest.kt",
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "docs/WORK_LEDGER.md"
+    ],
+    "independentReview": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated",
+    "refAdvanced": false
+  },
+  "results": {
+    "api29": {
+      "job": 148861485740,
+      "status": "SUCCESS",
+      "passed": 8,
+      "total": 8,
+      "seconds": 163.807,
+      "rawLog": "OK (8 tests); INSTRUMENTATION_CODE -1",
+      "artifact": 16359769837,
+      "archiveSizeHashCrcVerified": true,
+      "fullRawAndSignedPairVerification": "PENDING_BOTH_TIERS"
+    },
+    "api35": {
+      "job": 148861485753,
+      "status": "IN_PROGRESS"
+    }
+  },
+  "receipts": {
+    "inputArtifact": 16359714443,
+    "inputArchiveSizeHashCrcVerified": true,
+    "folder": "/workspace/scratch/08cfd28b3f2f/p09-fx-run48460211222",
+    "fullRawAndSignedPairVerification": "PENDING_BOTH_TIERS"
+  }
 }

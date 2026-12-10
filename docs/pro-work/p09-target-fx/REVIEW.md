@@ -37,7 +37,7 @@ The fixture uses the passing actual Group route: Layers → Group → Effects �
 
 ## Reviews and next gate
 
-The read-only source audit, independent math/UI plan, complete candidate review and scoped binding review are CLEAR. The independent reviewer traced the actual UI admission/arming/review paths and unchanged rendering/persistence/ownership/budgets, checked the full three-file comparison, all four fixtures and both replaced negative assertions. No source or fixture correction was required. Compilation, signing and Android results remain pending; prior G01/P09 passes are not the new candidate's runtime verdict.
+The read-only source audit, independent math/UI plan, complete candidate review and scoped binding review are CLEAR. The independent reviewer traced the actual UI admission/arming/review paths and unchanged rendering/persistence/ownership/budgets, checked the full three-file comparison, all four fixtures and both replaced negative assertions. No source or fixture correction was required. The input job subsequently passed executed JVM, app/instrumentation assembly and signing, 72/72 tasks in 6m11s. API29's job/log reports 8/8 in 163.807 seconds; API35 remains running. Root has verified input/API29 archive sizes, hashes and CRC. Full raw/signed-pair verification awaits the second tier. Prior G01/P09 passes remain their own evidence.
 
 Prepared scoped check `b83006a5f11eb0a4b3549b81cfb672ef5dc056a2`, tree `377b60377987cdd33e4299392f97fe8a7dc4904c`, was dispatched once as [run 48460211222](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222). It has the application as sole parent and exactly seven CI-path changes. Wrapper `e29f2d4c4d6639d9c0e459e23209ad04f92dfabf` differs from frozen `3e6317b0b0d65da143c4a064e4df3f670cd9347a` only at binding lines1,5,12,13,100. Six frozen mode100644 runners and eight exact selected methods are pinned in STATE.json.
 
@@ -45,4 +45,12 @@ The P09 #323 READY table was corrected in documentation-only commit `6e8ceb64c15
 
 ## Scoped run in progress
 
-Check branch was created at `2026-12-10 02:54:17 UTC` after independent source and binding clearance. Run `48460211222` is executing the existing JVM/build/signing inputs job before the two eight-method Android tiers. No new candidate outcome is claimed yet. Collect the existing run; preserve every actual failure before any grouped correction. The handset APK remains held.
+Check branch was created at `2026-12-10 02:54:17 UTC` after independent source and binding clearance. Run `48460211222` passed the existing JVM/build/signing inputs job. API29 passed its eight selected methods; API35 is still running. Full raw and signed-pair verification remains pending. Collect the existing run; preserve every actual failure before any grouped correction. The handset APK remains held.
+
+## Current-base reuse review — #324
+
+Sol merged #324 at `f0c6343e8f63ebce9c9cd7f6ba684a0ae066f9e2`, tree `7471b4f48aa444d340b0e994150ae0863cb37691`. Prepared commit `04186aa0ef957f823976c0cc37e3181f64d41448`, tree `caef34322f2736996748bcbcd5382cd5a66eca84`, preserves the scoped app and that main as its ordered parents. Root and the independent reviewer checked complete recursive trees: all 1,056 main leaves are preserved except the same three Pro blobs; relative to scoped app there are exactly the 14 incoming #324 paths. The feature ref has not yet advanced.
+
+Independent reuse verdict is CLEAR. All nine production diffs, two Android-test diffs, JVM expectation and canonical docs were inspected. DNG metadata additions do not enter the PNG source path; prior opcode field callers use one-byte UNDEFINED, preserving byte-copy behavior. Existing IPTC callers retain padding-disabled behavior. RAW White Balance transfer is explicitly Catalog-only. Panorama changes remain in its separate Regular preparation/adoption route. Pro PNG input remains ProMaskSource.Snapshot.decode → ImagePipeline.decodeSource → software ImageDecoder. Pro PNG output remains ProRaster.renderOutput → ExportSizing.layout → ImageExportWriter.write. Selected repair/render/storage/history/source/export paths, harnesses, assets and build inputs are unchanged.
+
+Existing scoped results may be reused after their actual outcomes and receipts are verified. Combined APK bytes are not claimed identical; required combined Standard JVM/build/signing still applies. No extra Android rerun is justified solely by #324. Sol retains integration/merge and the handset APK hold.
