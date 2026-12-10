@@ -1,4 +1,4 @@
-# P09 Rectangle Feather donor — active candidate
+# P09 Rectangle Feather donor — reviewed candidate
 
 [Astra assignment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982) · [ACTIVE](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600969522)
 
@@ -6,7 +6,9 @@
 
 Verified main `dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc`, tree `ee00973294177b1fb4d99fdca99435461e482bc4`, is #334's actual merge. Exact parents, Standard checkout/tree and both qualified Pro blobs were [recorded](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/91057332cc9672ff3dc5781568981d2965e93774/docs/pro-work/p09-hard-mask/READY.md) before activation. Current repository instructions are unchanged.
 
-Production-only feature `ee63efba18ead60b4e54286eaeaf374b7f6b38c2`, tree `e0756624f90742ef3fa941ea1e736eeeb31252f3`, branch `gpt/pro-feather-donor`. The fixture is in progress; compilation and runtime qualification remain pending. No check or Standard is dispatched.
+Combined feature `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`, branch `gpt/pro-feather-donor`, includes verified #335 main `94dbd33ee66bacafc61a02c8c8be6fc5292dfce9`. Exactly two Pro files differ from that base: sampler blob `a22b839c6d49fa72acb750d44d3875b59a9ea819` and test blob `9e7ecde870f8ed5e2ed6811a88a99a327a0c8b26`. Compilation and Android execution remain pending.
+
+Prepared check `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, tree `be2780c5cbe50164a6b571b489f4d980525e8373`, has that application as its sole parent. Root and the independent helper verified complete 1,056-leaf application and 1,062-leaf check trees. The check changes only the six frozen runner scripts and scoped wrapper. Wrapper blob `cc96365f1430de6e0f104e4f234bda6cc8d5b73e` changes only name, branch, app commit, app tree and selectors versus the passing hard-mask scope. No dispatch has occurred at this checkpoint.
 
 ## Bounded admission
 
@@ -51,3 +53,22 @@ Four methods cover Clone/Heal × Below/Visible. The real enabled Adjust Feather 
 Preserve hard-mask methods except superseding the old Rectangle Feather refusal with an unsupported Ellipse control. Retain hard-mask and memory evidence. Finish and independently review the fixture, then select one targeted signed API29/256m and API35/192m batch for related changes and affected controls. Record first results before any changed-input correction.
 
 Sol owns R10, shared paths, canonical docs/CI, serial Standard and all merges. One bounded helper authors tests; root owns admission, independent review and exact binding. Handset APK remains held. This child does not close broader P09 or owner/device acceptance.
+
+## Completed independent source review
+
+Root independently reviewed the helper-authored fixture, including actual slider and original-pointer-down routes, hard-pixel arithmetic, predeclared soft-edge tolerances, full frozen-array/persistence checks and valid memory controls. The helper independently reviewed root-authored sampler admission and exact check binding. Only the old small-Feather refusal changes to Ellipse; every other inherited fixture byte is preserved. Test SHA-256: `1b8a8d4262d78e345ab28d12f71bba46d6fd507c902ae46c7300bc3b7c02d020`.
+
+The actual #335 merge has ordered parents `dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc`, `49bd631594f50f3ea19088efe657af53fe1c9f99`. Root and helper reviewed its four paths: Regular Catalog selection and fixture plus two canonical documents. The selected Pro class directly mounts ProWorkspaceScreenContent; relevant Pro rendering, storage, history, source, Gradle and CI inputs are unchanged. The signed application above already includes #335.
+
+## Exact selected methods
+
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow`
+- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible`
+
+These eight methods run on one signed input pair across API29/256m and API35/192m. Preserve signature, source/tree, exact inventory, zero failure/skip/completion/capture and API35 durable-terminal gates. VERIFIER.py is the unchanged generic receipt verifier already independently reviewed for #334; CONFIG.json will pin this run's actual artifacts. Prior #334 9/9-per-tier and #332/#328 8/8-per-tier receipts remain separately credited.

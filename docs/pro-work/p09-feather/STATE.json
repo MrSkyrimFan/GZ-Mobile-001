@@ -1,6 +1,6 @@
 {
   "task": "P09 Rectangle positive-Feather donor inside isolated Group",
-  "status": "PRODUCTION_SAVED_FIXTURE_IN_PROGRESS",
+  "status": "COMBINED_SOURCE_AND_CHECK_REVIEWED",
   "assignment": {
     "comment": 7600750982,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
@@ -14,11 +14,15 @@
   },
   "application": {
     "branch": "gpt/pro-feather-donor",
-    "commit": "ee63efba18ead60b4e54286eaeaf374b7f6b38c2",
-    "tree": "e0756624f90742ef3fa941ea1e736eeeb31252f3",
-    "status": "PRODUCTION_ONLY_TEST_PENDING",
-    "base": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
-    "baseTree": "ee00973294177b1fb4d99fdca99435461e482bc4"
+    "commit": "c88acf2b8c37dd3969dc298332df50fc61d4f19d",
+    "tree": "e16e10ba951b3f1060685489bd861e36e80db2c2",
+    "base": "94dbd33ee66bacafc61a02c8c8be6fc5292dfce9",
+    "baseTree": "a8ba7228fb3931e38a892209234d640ec69c1ae4",
+    "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+    "testBlob": "9e7ecde870f8ed5e2ed6811a88a99a327a0c8b26",
+    "status": "COMBINED_SOURCE_REVIEWED",
+    "compiled": false,
+    "tested": false
   },
   "scope": {
     "positiveMask": {
@@ -39,7 +43,68 @@
   ],
   "compiled": false,
   "tested": false,
-  "check": null,
+  "check": {
+    "branch": "gpt/check-feather-donor",
+    "commit": "0fb1895c01429b88bf1bdccc8b6e51e140498eba",
+    "tree": "be2780c5cbe50164a6b571b489f4d980525e8373",
+    "wrapperBlob": "cc96365f1430de6e0f104e4f234bda6cc8d5b73e",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "dispatched": false
+  },
   "prior": {
     "hardMask334": {
       "merge": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
@@ -68,9 +133,124 @@
     }
   },
   "review": {
-    "productionDiff": "Exact substitution only in grouped participant mask predicate",
-    "renderer": "Existing ARGB Feather bitmap plus isolated photo surface; full Group scratch charged before rendering; no renderer change",
-    "fixture": "One bounded helper authoring four mounted methods; root independently reviews pixel math and source/CI"
+    "production": "CLEAR: independent reviewer confirmed exact predicate, unchanged hard/flat behavior, source/geometry/ownership guards and full-surface 32MiB accounting",
+    "fixture": "CLEAR: root independently reviewed alpha complement, fixed tolerances, hard stripe/column arithmetic, actual slider completion, pointer-down mapping, frozen arrays/history/reopen/PNG/source controls, and inherited byte preservation",
+    "binding": "CLEAR: root and helper independently verified complete application/check trees, exact parents/pins, eight unique methods, frozen six runner scripts and only five allowed wrapper lines",
+    "fullTrees": {
+      "status": "CLEAR",
+      "baseLeaves": 1056,
+      "appLeaves": 1056,
+      "checkLeaves": 1062,
+      "application": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "before": {
+            "sha": "939896d973cd9ef0d933736162277a8f474d8b61",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "9e7ecde870f8ed5e2ed6811a88a99a327a0c8b26",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "before": {
+            "sha": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+            "mode": "100644",
+            "type": "blob"
+          }
+        }
+      ],
+      "check": [
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "before": {
+            "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
+            "mode": "100644",
+            "type": "blob"
+          },
+          "after": {
+            "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "after": {
+            "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "after": {
+            "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "after": {
+            "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "after": {
+            "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "after": {
+            "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+            "mode": "100644",
+            "type": "blob"
+          }
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "after": {
+            "sha": "cc96365f1430de6e0f104e4f234bda6cc8d5b73e",
+            "mode": "100644",
+            "type": "blob"
+          }
+        }
+      ],
+      "exactCheckParent": true,
+      "exactApplicationParents": true
+    },
+    "incoming335": {
+      "status": "CLEAR",
+      "merge": "94dbd33ee66bacafc61a02c8c8be6fc5292dfce9",
+      "tree": "a8ba7228fb3931e38a892209234d640ec69c1ae4",
+      "parents": [
+        "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+        "49bd631594f50f3ea19088efe657af53fe1c9f99"
+      ],
+      "paths": [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/WORK_LEDGER.md"
+      ],
+      "reason": "Regular Catalog selection reconciliation only; root and helper confirmed direct Pro fixtures and all relevant Pro/GIF/build inputs unchanged"
+    }
   },
   "witness": {
     "donor": {
@@ -134,10 +314,28 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Finish owned mounted fixture and independent review; record exact combined application/check inputs before one targeted signed API29/API35 batch.",
+  "next": "Dispatch first exact eight-method scope on API29/256m and API35/192m; preserve original results and verify signed archives/raw proofs before READY.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
     "handsetApk": "HELD"
+  },
+  "fixture": {
+    "newMethods": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+    ],
+    "affectedControls": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "newImport": "ProPrecisionTransform",
+    "inheritedChanges": "Only small-Feather refusal changed from Rectangle to Ellipse and its comment; removing new block/import restores exact prior test blob939896d973cd9ef0d933736162277a8f474d8b61",
+    "testSha256": "1b8a8d4262d78e345ab28d12f71bba46d6fd507c902ae46c7300bc3b7c02d020",
+    "sourceReview": "CLEAR"
   }
 }
