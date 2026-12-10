@@ -729,7 +729,10 @@ class AndroidCollageInheritedDevelopTest {
             val image = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
             try {
                 image.eraseColor(inputColor)
-                Canvas(image).drawRect(0f, 0f, 128f, 32f, Paint().apply { color = orange })
+                Canvas(image).apply {
+                    drawRect(0f, 0f, 128f, 32f, Paint().apply { color = orange })
+                    drawRect(44f, 56f, 52f, 72f, Paint().apply { color = Color.GREEN })
+                }
                 sourceFile.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { image.recycle() }
             val original = sourceFile.readBytes()
@@ -763,6 +766,13 @@ class AndroidCollageInheritedDevelopTest {
                         CollageWorkspaceScreen(document.value, { document.value = it }, {})
                     }
                 }
+            }
+
+            fun mountedFlip(): SemanticsNodeInteraction {
+                val transforms = hasTestTag("crop-transforms")
+                val flip = hasText("Flip horizontal", substring = false) and hasClickAction()
+                rule.onNode(transforms).performScrollToNode(flip)
+                return rule.onNode(flip and hasAnyAncestor(transforms)).assertIsDisplayed().assertIsEnabled()
             }
 
             fun resetButton() = rule.onNode(hasText("Reset", substring = false) and hasClickAction())
@@ -830,11 +840,26 @@ class AndroidCollageInheritedDevelopTest {
             rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
 
             editLight()
+            choose("photo-tools", "Crop")
+            val retiredFlip = requireNotNull(mountedFlip().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            choose("photo-tools", "Light")
             tap("Contrast")
             rule.onNodeWithContentDescription("Adjust Contrast", substring = false)
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
             val activeEdit = seededEdit.copy(grade = seededEdit.grade.copy(contrast = .25f))
-            childCheckpoint(storage, activeEdit)
+            val beforeRetiredFlip = requireNotNull(childCheckpoint(storage, activeEdit).draft)
+            choose("photo-tools", "Crop")
+            rule.runOnIdle { assertTrue(retiredFlip()) }
+            choose("photo-tools", "Light")
+            tap("Contrast")
+            rule.onNodeWithText("+0.25", substring = false).assertIsDisplayed()
+            val afterRetiredFlip = requireNotNull(childCheckpoint(storage, activeEdit).draft)
+            assertEquals(beforeRetiredFlip.anchor, afterRetiredFlip.anchor)
+            assertEquals(beforeRetiredFlip.child.editorOwner, afterRetiredFlip.child.editorOwner)
+            assertEquals(beforeRetiredFlip.child.revision, afterRetiredFlip.child.revision)
+            assertEquals(beforeRetiredFlip.child.history, afterRetiredFlip.child.history)
+            assertEquals(activeEdit, afterRetiredFlip.child.edits)
+            rule.runOnIdle { assertEquals(originalParent, document.value) }
             tap("Exposure")
             val switchedReset = retainReset()
             tap("Contrast")
@@ -979,10 +1004,19 @@ class AndroidCollageInheritedDevelopTest {
 
             resetButton().performTouchInput { click(center) }
             displayedMix("Red hue", "+0.00")
-            val edited = mixedEdit(0f)
-            val checkpoint = childCheckpoint(storage, edited)
-            assertEquals(selected.id, checkpoint.draft?.anchor?.tileId)
+            val beforeFlip = requireNotNull(childCheckpoint(storage, mixedEdit(0f)).draft)
+            choose("photo-tools", "Crop")
+            mountedFlip().performTouchInput { click(center) }
+            val edited = mixedEdit(0f).copy(mirrored = true)
+            val flipped = requireNotNull(childCheckpoint(storage, edited).draft)
+            assertEquals(selected.id, flipped.anchor.tileId)
+            assertEquals(beforeFlip.anchor, flipped.anchor)
+            assertEquals(beforeFlip.child.editorOwner, flipped.child.editorOwner)
+            assertEquals(beforeFlip.child.revision + 1, flipped.child.revision)
+            assertEquals(beforeFlip.child.history.undo.size + 1, flipped.child.history.undo.size)
+            assertEquals(mixedEdit(0f), flipped.child.history.undo.last())
             rule.runOnIdle { assertEquals(originalParent, document.value) }
+            choose("photo-tools", "Mix")
             tap("Done")
             awaitParent("Apply Light Reset")
             val applied = originalParent.copy(photos = listOf(sibling, selected.copy(edits = edited)))
@@ -1026,7 +1060,11 @@ class AndroidCollageInheritedDevelopTest {
                 // Full Orange desaturation turns its near-center hue at full value white.
                 assertEquals(Color.WHITE, decoded.getPixel(decoded.width * 3 / 4, decoded.height / 8))
                 // The retained blue midpoint maps input 128 to 77 when Light is neutral.
-                assertEquals(Color.rgb(128, 90, 77), decoded.getPixel(decoded.width * 3 / 4, decoded.height / 2))
+                val developedColor = Color.rgb(128, 90, 77)
+                assertEquals(developedColor, decoded.getPixel(decoded.width * 3 / 4, decoded.height / 2))
+                assertEquals(Color.GREEN, decoded.getPixel(decoded.width / 8, decoded.height / 2))
+                assertEquals(developedColor, decoded.getPixel(decoded.width * 5 / 8, decoded.height / 2))
+                assertEquals(Color.GREEN, decoded.getPixel(decoded.width * 7 / 8, decoded.height / 2))
             } finally { decoded.recycle() }
             assertArrayEquals(original, sourceFile.readBytes())
         } finally {
