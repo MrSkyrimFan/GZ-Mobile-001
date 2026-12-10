@@ -1373,7 +1373,7 @@ class ProMaskedDonorTest {
             val region = operation.donor.ref.region
             return operation.donor.copyPixels()[(y - region.top) * region.width + x - region.left]
         }
-        fun assertDonor(operation: ProCloneOperation, soft: Boolean) {
+        fun assertDonor(operation: ProCloneOperation, soft: Boolean, donorRow: Int = 16) {
             val region = operation.donor.ref.region
             assertTrue(region.left >= 8 && region.left <= 29 && region.left + region.width in 35..56)
             assertTrue(region.top in 8..14 && region.top + region.height in 19..24)
@@ -1385,7 +1385,7 @@ class ProMaskedDonorTest {
                 assertEquals(Color.red(pixel), Color.blue(pixel))
             }
             if (soft) {
-                assertSoftPair(donorPixel(operation, 31, 16), donorPixel(operation, 32, 16), "Stored soft donor")
+                assertSoftPair(donorPixel(operation, 31, donorRow), donorPixel(operation, 32, donorRow), "Stored soft donor")
             } else {
                 val (left, right) = hardPair()
                 // Keep the independent ideal colors: 8-bit SRC_OVER can quantize one level.
@@ -1393,8 +1393,8 @@ class ProMaskedDonorTest {
                 // Below has no translucent overlay and remains exact. Rounding/clamping cannot
                 // enlarge these integral bounds; frozen arrays and reopen comparisons stay exact.
                 val hardTolerance = if (below) 0.0 else if (healing) 2.0 else 1.0
-                assertGray(left, donorPixel(operation, 31, 16), "Hard donor left", hardTolerance)
-                assertGray(right, donorPixel(operation, 32, 16), "Hard donor right", hardTolerance)
+                assertGray(left, donorPixel(operation, 31, donorRow), "Hard donor left", hardTolerance)
+                assertGray(right, donorPixel(operation, 32, donorRow), "Hard donor right", hardTolerance)
                 val stripeIn = if (below) 200 else 176
                 val stripeOut = if (below) 50 else 86
                 val fieldIn = if (below) 100 else 116
@@ -1418,18 +1418,19 @@ class ProMaskedDonorTest {
                 }
             }
         }
-        fun assertStrokeMap(operation: ProCloneOperation, x: Float, y: Float) {
+        fun assertStrokeMap(operation: ProCloneOperation, x: Float, y: Float, donorY: Float = 16.5f) {
             val first = operation.stroke.destination.points.first()
             assertEquals(31.5f / EDGE, operation.stroke.donor.x, .00001f)
-            assertEquals(16.5f / EDGE, operation.stroke.donor.y, .00001f)
+            assertEquals(donorY / EDGE, operation.stroke.donor.y, .00001f)
             assertEquals(x / EDGE, first.x, .00001f)
             assertEquals(y / EDGE, first.y, .00001f)
         }
-        fun assertRepairPair(pixels: IntArray, operation: ProCloneOperation, x: Int, y: Int) {
+        fun assertRepairPair(pixels: IntArray, operation: ProCloneOperation, x: Int, y: Int, donorRow: Int = 16) {
             // One global donor offset: destination26/27 (or44/45) maps to donor31/32, not
-            // a donor reset per brush dab. Both witnesses are inside the full-hardness stroke.
-            assertGray(Color.red(donorPixel(operation, 31, 16)), pixels[y * EDGE + x], "Repair pair left")
-            assertGray(Color.red(donorPixel(operation, 32, 16)), pixels[y * EDGE + x + 1], "Repair pair right")
+            // a donor reset per brush dab. The replacement moves only the donor row, explicitly.
+            // Both witnesses are inside the full-hardness stroke.
+            assertGray(Color.red(donorPixel(operation, 31, donorRow)), pixels[y * EDGE + x], "Repair pair left")
+            assertGray(Color.red(donorPixel(operation, 32, donorRow)), pixels[y * EDGE + x + 1], "Repair pair right")
         }
         fun assertSavedDonors(expected: ProDocument, actual: ProDocument) {
             val stored = optionalRecord(expected)
@@ -1614,6 +1615,12 @@ class ProMaskedDonorTest {
             waitText("Sample from · " + if (below) "Current and below" else "Visible")
             waitText("Tap a replacement donor in the sampled stack.")
             tapCanvas(31.5f, 16.5f)
+            waitText("Choose a different donor with room for the whole repair.")
+            assertUnchanged(beforeExplicit)
+            assertArrayEquals(frozenPixels, record().recipe.operations.single().donor.copyPixels())
+            // Same-position replacement is deliberately refused. The adjacent row remains inside
+            // the known stripe and crosses the same hard edge without changing the destination.
+            tapCanvas(31.5f, 15.5f)
             waitText("Previewing the replacement donor.")
             assertUnchanged(beforeExplicit)
             assertArrayEquals(frozenPixels, record().recipe.operations.single().donor.copyPixels())
@@ -1631,11 +1638,11 @@ class ProMaskedDonorTest {
             assertEquals(firstRepair.donor.ref.target, replacement.donor.ref.target)
             assertEquals(beforeExplicit.session.contentRevision, replacement.donor.ref.contentRevision)
             assertNotEquals(firstRepair.donor.ref.sha256, replacement.donor.ref.sha256)
-            assertStrokeMap(replacement, 26.5f, 48.5f)
-            assertDonor(replacement, soft = false)
+            assertStrokeMap(replacement, 26.5f, 48.5f, donorY = 15.5f)
+            assertDonor(replacement, soft = false, donorRow = 15)
             revisedPixels = exportPng(work)
             assertField(revisedPixels, soft = false, first = true)
-            assertRepairPair(revisedPixels, replacement, 26, 48)
+            assertRepairPair(revisedPixels, replacement, 26, 48, donorRow = 15)
             assertTrue(revisedPixels.indices.any { revisedPixels[it] != hardPixels[it] })
             assertTrue(revisedPixels.indices.filter { revisedPixels[it] != hardPixels[it] }
                 .all { firstSupport(it % EDGE, it / EDGE) })
