@@ -1967,8 +1967,16 @@ class AndroidRegularBatchOwnerAtScaleTest {
         nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.DISPLAY_P3, separateRights = true)
     }
 
+    @Test fun pairedCatalogTitleAndCaptionStayWithTheSelectedNativeOutputAcrossColdRetry() = runBlocking {
+        nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.DISPLAY_P3, separateRights = true,
+            nativeText = true)
+    }
+
     private suspend fun nativeCatalogBatchPairedProfilesColdRetry(
-        tiffProfile: PrecisionTiff16.ColorSpace, custom: Boolean = false, separateRights: Boolean = false
+        tiffProfile: PrecisionTiff16.ColorSpace,
+        custom: Boolean = false,
+        separateRights: Boolean = false,
+        nativeText: Boolean = false
     ) {
         val customPng = ExportPixelSize(34, 30).takeIf { custom }
         val customTiff = ExportPixelSize(24, 18).takeIf { custom }
@@ -1978,6 +1986,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
             "16-bit Display P3 PNG + sRGB TIFF"
         }
         val journalVersion = when {
+            nativeText -> 23
             separateRights -> 20
             custom -> 19
             tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3 -> 12
@@ -1985,6 +1994,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
         val pngRights = RegularJpegRights(creditLine = "Photo credit · Zoë").takeIf { separateRights }
         val tiffRights = RegularJpegRights(copyrightNotice = "© Fotografía").takeIf { separateRights }
+        val tiffText = RegularCatalogXmp.TitleCaption("Café & river", "Water <at dusk>\nCafé reunion.")
+            .takeIf { nativeText }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -2051,6 +2062,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val catalog = if (separateRights) {
                     val item = requireNotNull(imported.catalog.item(itemId))
                     (imported.catalog.updateItem(item.id, item.version, item.metadata.copy(
+                        name = tiffText?.title ?: item.metadata.name,
+                        description = tiffText?.caption ?: item.metadata.description,
                         creditLine = pngRights?.creditLine, copyrightNotice = tiffRights?.copyrightNotice
                     )) as RegularCatalog.Update.Accepted).catalog
                 } else imported.catalog
@@ -2076,8 +2089,17 @@ class AndroidRegularBatchOwnerAtScaleTest {
                         compose.onNodeWithTag("regular-batch-embed-native-copyright-TIFF").assertIsSelected()
                         compose.onNodeWithTag("regular-batch-embed-native-copyright-PNG").assertIsNotSelected()
                         compose.onNodeWithTag("regular-batch-embed-native-credit-TIFF").assertIsNotSelected()
+                        val preTextChoose = if (nativeText) {
+                            val action = requireNotNull(await("Choose output folder…").assertIsEnabled()
+                                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                            touchTag("regular-batch-embed-native-title-TIFF")
+                            compose.onNodeWithTag("regular-batch-embed-native-title-TIFF").assertIsSelected()
+                            compose.onNodeWithTag("regular-batch-embed-native-title-PNG").assertIsNotSelected()
+                            action
+                        } else null
                         compose.runOnIdle {
                             assertTrue(oldChoose())
+                            preTextChoose?.let { assertTrue(it()) }
                             assertNull(picker.pending)
                         }
                         compose.waitForIdle()
@@ -2147,9 +2169,12 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     requireNotNull(png.publication).independentlyRead)
                 assertEquals(pngRights, png.plan.nativeRights)
                 assertEquals(tiffRights, uncertainTiff.plan.nativeRights)
+                assertNull(png.plan.nativeTitleCaption)
+                assertEquals(tiffText, uncertainTiff.plan.nativeTitleCaption)
                 if (separateRights) {
                     val packet = requireNotNull(PrecisionPng16.readEmbeddedXmp(pngBytes.inputStream()))
                     assertEquals(pngRights, RegularCatalogXmp.readJpegRights(packet.inputStream(), includeCopyright = true))
+                    if (nativeText) assertNativeCatalogText(packet, null)
                 }
                 assertEquals(0, fixture.read(tiffUri).size)
 
@@ -2166,6 +2191,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val changed = if (separateRights) {
                     val item = requireNotNull(edited.item(itemId))
                     (edited.updateItem(item.id, item.version, item.metadata.copy(
+                        name = if (nativeText) "Later title" else item.metadata.name,
+                        description = if (nativeText) "Later caption" else item.metadata.description,
                         creditLine = "Later credit", copyrightNotice = "Later copyright"
                     )) as RegularCatalog.Update.Accepted).catalog
                 } else edited
@@ -2197,6 +2224,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 if (separateRights) {
                     val packet = requireNotNull(PrecisionTiff16Reader.readEmbeddedXmp(File(folder, "tiff-output.tif")))
                     assertEquals(tiffRights, RegularCatalogXmp.readJpegRights(packet.inputStream(), includeCopyright = true))
+                    if (nativeText) assertNativeCatalogText(packet, tiffText)
                 }
                 if (customTiff == null) assertNativeBatchTiff16Delivery(tiffBytes, colorSpace = tiffProfile)
                 else {
@@ -2714,6 +2742,27 @@ class AndroidRegularBatchOwnerAtScaleTest {
         assertEquals(0, xmp.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/rights/", "UsageTerms").length)
         assertEquals(0, xmp.getElementsByTagNameNS("http://ns.adobe.com/exif/1.0/", "GPSLatitude").length)
         return credit.item(0).textContent
+    }
+
+    private fun assertNativeCatalogText(packet: ByteArray, expected: RegularCatalogXmp.TitleCaption?) {
+        val parser = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isExpandEntityReferences = false
+        }.newDocumentBuilder()
+        parser.setEntityResolver { _, _ -> throw SAXException("Unexpected external resource") }
+        val document = parser.parse(packet.inputStream())
+        for ((tag, text) in listOf("title" to expected?.title, "description" to expected?.caption)) {
+            val property = document.getElementsByTagNameNS("http://purl.org/dc/elements/1.1/", tag)
+            assertEquals(if (text == null) 0 else 1, property.length)
+            if (text != null) {
+                val element = property.item(0) as org.w3c.dom.Element
+                val entries = element.getElementsByTagNameNS("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "li")
+                assertEquals(1, entries.length)
+                val entry = entries.item(0) as org.w3c.dom.Element
+                assertEquals("x-default", entry.getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang"))
+                assertEquals(text, entry.textContent)
+            }
+        }
     }
 
     private fun baselineJpegFrame(bytes: ByteArray, expectedLumaDcQuantizer: Int? = null): Pair<Int, Int> {
