@@ -1,6 +1,6 @@
 {
   "task": "P09 Visible rotated root donor above an isolated target Group",
-  "status": "STANDARD_PENDING",
+  "status": "MERGED_VERIFIED",
   "assignment": {
     "comment": 7574119961,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961",
@@ -459,10 +459,10 @@
     "handsetApk": "HELD"
   },
   "deferred": {
-    "maskedDonor": "Explicitly deferred by current assignment; retained NEXT.md at a4b00e7547b10b53065aa0aa28c1858c44596772"
+    "maskedDonor": "Separate next child activated by Astra7599752336 after #332 merge; Pro acknowledgment7599987410. No masked-donor implementation or runtime credit from this completed slice."
   },
   "standard": {
-    "status": "RUNNING",
+    "status": "PASS",
     "head": "334fa5aabaeea57db98f4327a1033e9a197aef2f",
     "tree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
     "base": "593da236c5df3e38db92cbbc4ce9254fc47a398b",
@@ -478,21 +478,39 @@
         "593da236c5df3e38db92cbbc4ce9254fc47a398b",
         "334fa5aabaeea57db98f4327a1033e9a197aef2f"
       ],
-      "verified": false,
+      "verified": true,
       "tree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
       "parents": [
         "593da236c5df3e38db92cbbc4ce9254fc47a398b",
         "334fa5aabaeea57db98f4327a1033e9a197aef2f"
       ],
       "availableCommitVerified": true,
-      "actualCheckoutVerified": false
+      "actualCheckoutVerified": true
     },
     "attempt": 1,
     "event": "pull_request",
     "verifyJob": 149493648031,
-    "manualAndroidJobs": "SKIPPED_AS_DESIGNED_ON_PULL_REQUEST; scoped API29/API35 proof retained"
+    "manualAndroidJobs": "SKIPPED_AS_DESIGNED_ON_PULL_REQUEST; scoped API29/API35 proof retained",
+    "actualMerge": {
+      "commit": "19f1ec11bc8b05513ccb9a33731c9b85b1616a4b",
+      "tree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
+      "parents": [
+        "593da236c5df3e38db92cbbc4ce9254fc47a398b",
+        "334fa5aabaeea57db98f4327a1033e9a197aef2f"
+      ],
+      "verified": true,
+      "solReceipt": 7599886926
+    },
+    "build": {
+      "tasks": 72,
+      "executed": 72,
+      "seconds": 259,
+      "jvm": true,
+      "assemblies": true,
+      "signing": true
+    }
   },
-  "next": "Verify the existing Standard gate for PR332 on exact synthetic checkout/tree. Preserve scoped receipts; Sol owns exact integration and merge.",
+  "next": "Completed #332 receipts retained. Continue separate hard geometric donor mask child from main19f1ec11bc8b05513ccb9a33731c9b85b1616a4b under Astra7599752336 and Pro7599987410.",
   "build": {
     "status": "PASS",
     "job": 149477879257,
@@ -735,5 +753,11 @@
       "independentReview": "CLEAR: rotated_source_audit independently verified actual330 merge, live main/feature refs, both ordered parent sets, full1056-leaf comparisons and exact two candidate Pro blobs",
       "refAdvanced": true
     }
-  ]
+  ],
+  "recovery": {
+    "source": "Replacement chat requested by Lance",
+    "verified": "Live PR, main, ordered parents, exact Standard checkout/tree and terminal jobs",
+    "priorScopedEvidence": "Persisted receipts retained; no redundant artifact download or test rerun",
+    "comment": 7599987410
+  }
 }

@@ -1,6 +1,6 @@
-# P09 rotated root donor — READY
+# P09 rotated root donor — MERGED AND VERIFIED
 
-This is the active private checkpoint for [Astra's assignment7574119961](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961). [Lane acknowledgment7598669949](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7598669949). The masked-donor proposal remains deferred.
+This is the active private checkpoint for [Astra's assignment7574119961](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961). [Lane acknowledgment7598669949](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7598669949). The separate masked-donor child was activated after this merge by Astra comment7599752336 and Pro acknowledgment7599987410.
 
 ## Status
 
@@ -12,7 +12,7 @@ This is the active private checkpoint for [Astra's assignment7574119961](https:/
 | Prepared check | `f121b25156c9d67f724d692c54ffab4fb404b3e8`; tree `309e56a1cec17dc9e24ca40164dd9905346a09b4` | [Run48637538041](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041) PASS, attempt1; signed receipts verified |
 | Android 10 / API29 | Eight selected methods; 256m heap | 8/8 PASS;168.883s; zero failures/errors/skips |
 | Android 15 / API35 | Same signed pair/eight methods; 192m heap | 8/8 PASS;185.250s; zero failures/errors/skips |
-| Standard / integration | [PR#332](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/332), [run48641964237](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48641964237) | Standard running; Sol owns merge |
+| Standard / integration | [PR#332](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/332), [run48641964237](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48641964237) | PASS; merged and verified by Sol at `19f1ec11bc8b05513ccb9a33731c9b85b1616a4b` |
 | Handset APK | Integrated qualification and owner gates remain open | Held |
 
 ## User workflow
@@ -55,7 +55,7 @@ The four rotation/scope controls preserve existing flat, grouped-child and neste
 
 ## Next action and boundaries
 
-The exact independent candidate/binding review and first scoped run are complete. All three downloaded archives passed exact size/SHA-256/CRC checks. Actual APK hashes, matching single v2 signing reports, source/tree/selectors/API/heap/install receipts, exact eight raw/JUnit starts/completions per tier and zero completion/capture proofs are verified. Android15's durable terminal is also zero. No failed attempt or rerun occurred. Current-base preparation is verified on #331. Astra assigned Pro the next slot, and PR#332 is open with Standard running. Verify that existing gate's actual synthetic checkout/tree and hand Sol the exact candidate for merge. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
+The exact independent candidate/binding review and first scoped run are complete. All three downloaded archives passed exact size/SHA-256/CRC checks. Actual APK hashes, matching single v2 signing reports, source/tree/selectors/API/heap/install receipts, exact eight raw/JUnit starts/completions per tier and zero completion/capture proofs are verified. Android15's durable terminal is also zero. No failed attempt or rerun occurred. Current-base preparation is verified on #331. Astra assigned Pro the next slot, and PR#332 completed Standard and was merged by Sol. Run48641964237's raw verify-job checkout is `195d6975bf42123ba6b7a329e7b1777d6e74fc87`; its tree `c661a4cc6319a475c4460abcfe82b71d1af7ebdb` exactly matches actual merge `19f1ec11bc8b05513ccb9a33731c9b85b1616a4b`. Both have ordered parents `593da236c5df3e38db92cbbc4ce9254fc47a398b`, `334fa5aabaeea57db98f4327a1033e9a197aef2f`. Standard executed JVM and both assemblies/signing, 72/72 tasks in 4m19s; its Android jobs were skipped as designed, with scoped8/8-per-tier evidence retained. Sol recorded [receipt7599886926](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599886926). The replacement Pro chat independently recovered and verified the terminal gate and live merge; it did not redownload or rerun the already verified scoped artifacts. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
 
 This bounded workflow does not close P09 or the full pre-Video program. Full integrated qualification, physicalB2/F03/providerRV5, capacity, usability/accessibility and owner acceptance remain open. Four explicit owner workspace locks precede Video. The handset APK stays held.
 
@@ -78,3 +78,7 @@ CI apksigner verified v2 for both; each has one signer and the same certificate 
 | API35 `16453705561` | 1,630,733 | `7fb8138252a89b065c88a0a2ec21c93caa12e71921d7eee87337698faede7e3b` |
 
 The complete machine-readable result is in [RECEIPTS.json](RECEIPTS.json). Installed package pair is`com.greenezone.gzphotoeditor.phonetest.v29` and its`.test` package. Android10 job`149482949156`; Android15 job`149482949263`. Both exact-method identity gates passed. The local receipt verifier exited0.
+
+## Continuation after chat recovery
+
+Lance requested continuation after the previous chat exhausted its context. The pending Standard status above is reconciled to the live completed outcome. The next separate child is Astra's [hard geometric donor mask assignment7599752336](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336), acknowledged in [7599987410](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599987410), starting from this actual #332 merge. The original independent plan at `a4b00e7547b10b53065aa0aa28c1858c44596772/docs/pro-work/p09-target-fx/NEXT.md` is retained. This completion does not qualify that new feature or close P09.
