@@ -576,5 +576,19 @@
     "signing": "PASS",
     "sourcePin": "PASS",
     "selectorModes": "PASS"
+  },
+  "inputIndependent": {
+    "status": "CLEAR",
+    "run": 48670534872,
+    "artifact": 16465779998,
+    "bytes": 211070062,
+    "digest": "5ef8bfbf44faf72d747adb329969c86ca41670c7f0c0f439dd86ba52a88dca1e",
+    "crc": "PASS",
+    "entries": 8,
+    "exactSourceAndSelectors": true,
+    "actualApkHashes": true,
+    "singleVerifiedV2Signer": "5c2ece6a806d01435819c73d5e1e669aa222ae9c091be30015fb6ec12ef0f859",
+    "selectorSha256": "e47b4a1cda66136c879324b4001c398ec4145f518e5080aa39e407bc12783ad2",
+    "runtime": "PENDING"
   }
 }
