@@ -706,6 +706,8 @@ class AndroidU1ProcessRecoveryTest {
     private data class RegularCheckpoint(val catalog: NativeWorkCatalog, val loaded: NativeWorkLoaded)
 
     private val standaloneReceipt: File get() = File(target.filesDir, "r12-standalone-process-receipt.json")
+    private val standaloneOriginal: File
+        get() = File(target.filesDir, "regular-hdr-v1/r12-standalone-original/source.png")
     private val originalRegular = EditDocument()
     private val horizontalRegular = originalRegular.copy(mirrored = true)
     private val bothFlipsRegular = horizontalRegular.copy(flipVertical = true)
@@ -715,7 +717,7 @@ class AndroidU1ProcessRecoveryTest {
         assertFalse("Standalone seed needs a fresh disposable app install", store.hasRecoveryRecord())
         assertFalse(standaloneReceipt.exists())
         val seedPid = Process.myPid()
-        val uri = createStandaloneSource()
+        val uri = createRegularProcessSource()
         var keepSource = false
         try {
             val sourceSha = bytesAt(uri)
@@ -775,7 +777,7 @@ class AndroidU1ProcessRecoveryTest {
         } finally {
             if (!keepSource) {
                 standaloneReceipt.delete()
-                target.contentResolver.delete(uri, null, null)
+                standaloneOriginal.delete()
             }
         }
     }
@@ -883,7 +885,7 @@ class AndroidU1ProcessRecoveryTest {
             throw failure
         } finally {
             try {
-                target.contentResolver.delete(uri, null, null)
+                check(standaloneOriginal.delete()) { "Could not remove the owned Regular fixture PNG." }
             } catch (cleanupFailure: Exception) {
                 val failure = reopenFailure ?: throw cleanupFailure
                 failure.addSuppressed(cleanupFailure)
@@ -1108,24 +1110,33 @@ class AndroidU1ProcessRecoveryTest {
         assertNull(regular.savedRef)
     }
 
+    private fun createRegularProcessSource(): Uri {
+        val source = standaloneOriginal
+        val directory = requireNotNull(source.parentFile)
+        check(directory.isDirectory || directory.mkdirs())
+        check(!source.exists())
+        try {
+            FileOutputStream(source).use { output ->
+                writeStandalonePixels(output)
+                output.fd.sync()
+            }
+            return FileProvider.getUriForFile(target, target.packageName + ".hdrmerge", source)
+        } catch (failure: Throwable) {
+            source.delete()
+            throw failure
+        }
+    }
+
     private fun createStandaloneSource(): Uri {
         val resolver = target.contentResolver
-        val width = STANDALONE_WIDTH
-        val height = STANDALONE_HEIGHT
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "gz-r12-standalone-" + System.nanoTime() + ".png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GzR12Process")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }))
-        val pixels = IntArray(width * height) { index ->
-            standaloneColors[(index / width / (height / 2)) * 2 + (index % width / (width / 2))]
-        }
-        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         try {
-            requireNotNull(resolver.openOutputStream(uri, "wt")).use {
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use(::writeStandalonePixels)
             assertEquals(1, resolver.update(uri, ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }, null, null))
@@ -1133,6 +1144,18 @@ class AndroidU1ProcessRecoveryTest {
         } catch (failure: Throwable) {
             resolver.delete(uri, null, null)
             throw failure
+        }
+    }
+
+    private fun writeStandalonePixels(output: OutputStream) {
+        val width = STANDALONE_WIDTH
+        val height = STANDALONE_HEIGHT
+        val pixels = IntArray(width * height) { index ->
+            standaloneColors[(index / width / (height / 2)) * 2 + (index % width / (width / 2))]
+        }
+        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        try {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
         } finally {
             bitmap.recycle()
         }
