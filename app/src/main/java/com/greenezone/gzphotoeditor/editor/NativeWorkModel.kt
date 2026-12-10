@@ -33,6 +33,17 @@ internal data class NativeDerivativeRef(
     val precisionPng16: ProPrecisionPngRef? = null
 )
 
+internal data class NativeRegularDrawState(
+    val color: Int,
+    val thickness: Float,
+    val opacity: Float,
+    val eraser: Boolean
+) {
+    init {
+        require(thickness.isFinite() && thickness > 0f && opacity in 0f..1f)
+    }
+}
+
 /** The settled viewing controls of a standalone Regular working draft. */
 internal data class NativeRegularViewport(
     val tool: String,
@@ -40,7 +51,8 @@ internal data class NativeRegularViewport(
     val panX: Float,
     val panY: Float,
     val selectedStickerId: UUID? = null,
-    val selectedObjectIndex: Int? = null
+    val selectedObjectIndex: Int? = null,
+    val draw: NativeRegularDrawState? = null
 ) {
     init {
         require(selectedObjectIndex == null || selectedObjectIndex >= 0)
