@@ -31,7 +31,6 @@ internal fun RegularStickerDeck(
     enabled: Boolean,
     onTool: (CreativeToolState) -> Unit,
     onAdd: () -> Unit,
-    onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
     onFinish: () -> Unit,
     onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit
@@ -61,7 +60,8 @@ internal fun RegularStickerDeck(
         document.copy(creative = document.creative.copy(stickers = layers))
     fun apply(next: StickerOverlay, slide: Boolean = false) {
         val revised = stickers.toMutableList().apply { this[index] = next }
-        if (slide) onSlide(changed(revised)) else onCommit(changed(revised))
+        val edit = changed(revised)
+        if (slide) onSlide(edit) else onCommitAndSelect(edit, tool.copy(stickerId = active.id))
     }
     fun reorder(destination: Int) {
         if (!enabled || destination !in stickers.indices || destination == index) return
