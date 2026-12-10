@@ -1,6 +1,6 @@
 # P09 Rectangle Feather donor — distinct replacement reviewed
 
-Status: **DISTINCT_DONOR_REVIEWED_PRE_DISPATCH**. Root and bounded independent helper cleared the new source and complete app/check binding. New runtime results are pending; no READY or Standard claim.
+Status: **DISTINCT_DONOR_SCOPED_CI_RUNNING**. [Run48662957247](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48662957247), first attempt, exact check f0e97148. Root and bounded independent helper cleared the new source and complete app/check binding. New runtime results are pending; no READY or Standard claim.
 
 ## Exact candidate
 
@@ -8,7 +8,7 @@ Status: **DISTINCT_DONOR_REVIEWED_PRE_DISPATCH**. Root and bounded independent h
 - Verified base #336 `a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4`, tree `ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e`.
 - Test blob `eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e`, SHA256 `7683f25426a175dfe0690de87b1f30be200fdbe6cfc22d5860d37708ba791baf`.
 - Production sampler remains `a22b839c6d49fa72acb750d44d3875b59a9ea819`: no production change from either failed scope.
-- Prepared check `f0e9714800042323337b5a696dc9796e72d87496`, tree `6d663533964600c7dfe25f4617cba7ba08b18032`, sole parent current application. Branch `gpt/check-feather-distinct-donor` not yet created.
+- Prepared check `f0e9714800042323337b5a696dc9796e72d87496`, tree `6d663533964600c7dfe25f4617cba7ba08b18032`, sole parent current application. Branch `gpt/check-feather-distinct-donor` created after both source/binding reviews cleared.
 - Exactly 1,056 application leaves and 1,062 check leaves. Two Pro paths above main, one test-only difference from app681db3, seven established CI paths above app. Six runners and eight method selectors unchanged. Wrapper differs checke7b13 only at lines1,5,12,13.
 
 ## Supported fixture correction

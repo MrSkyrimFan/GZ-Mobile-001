@@ -1,6 +1,6 @@
 {
   "task": "P09 Rectangle positive-Feather donor inside isolated Group",
-  "status": "DISTINCT_DONOR_REVIEWED_PRE_DISPATCH",
+  "status": "DISTINCT_DONOR_SCOPED_CI_RUNNING",
   "assignment": {
     "comment": 7600750982,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
@@ -103,7 +103,14 @@
       12,
       13
     ],
-    "dispatched": false
+    "dispatched": true,
+    "dispatchedAt": {
+      "current_time": "2026-12-10 22:29:49 UTC"
+    },
+    "run": 48662957247,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48662957247",
+    "attempt": 1,
+    "event": "push"
   },
   "prior": {
     "hardMask334": {
@@ -754,7 +761,7 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Dispatch one reviewed changed-input eight-method batch. Retain both previous failures and complete all Clone/Heal workflow tails before READY.",
+  "next": "Verify first attempt of run48662957247 with exact appB9/checkF0. Same8methods, strict complete raw/JUnit outcomes and custody required. Preserve prior failures; Sol owns serialStandard andmerge.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
