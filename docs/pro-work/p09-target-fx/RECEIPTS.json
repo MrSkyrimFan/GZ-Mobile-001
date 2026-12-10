@@ -158,7 +158,46 @@
     },
     "independentReview": "CLEAR",
     "refAdvanced": true,
-    "currentHead": "17c0238179f9133f92911d2e50031b2ec2845fc4"
+    "currentHead": "17c0238179f9133f92911d2e50031b2ec2845fc4",
+    "incoming327": {
+      "head": "0e221819ed6f84b465d992a0ab25bd8ec389e6a3",
+      "tree": "efd1e5266c850ee43869850aaffd29d23c93629c",
+      "base": "bb4d4e4bc982a75ac40f366d1da892989215369c",
+      "delta": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffImportTest.kt",
+          "before": "b9ca955d9977740cc68588dd0a5389f7fbf0d223",
+          "after": "a4d3a2ffaaabed4cf216fbab40dedfed6e531a4f",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16Reader.kt",
+          "before": "fddde0d37c7fc1a68c7cfcdd3e63a246ecaef157",
+          "after": "378feb547e0d5fb12aafbda308eb598a18b52919",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16ReaderTest.kt",
+          "before": "8d5839834b65c650f09a1f2ce7b74a84add1b93f",
+          "after": "068c4b965f4be344c47d32d95d8123c34899079a",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "before": "ccd31df87f135fa9dc7e03761f48c3b84facdd99",
+          "after": "e6a5e98ac835c5c57cde4182406934c4ccff107c",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "before": "dd53ee8745945c6907901df07a8f855a38f9df08",
+          "after": "995b4d6334ee6a00eedfbc7476cbf36f6938d88e",
+          "mode": "100644"
+        }
+      ],
+      "review": "CLEAR_CONDITIONAL_ON_EXACT_MERGE",
+      "merged": false
+    }
   },
   "build": {
     "status": "PASS",
@@ -182,7 +221,8 @@
     "binding": "CLEAR: p09_fx_source_review; exact sole parent, complete tree comparison, five binding lines and six frozen mode100644 runners",
     "currentBase": "CLEAR: p09_fx_source_review; all nine production diffs and actual Pro PNG decode/export boundaries checked; no selected input invalidated",
     "finalCurrentBase": "CLEAR: p09_fx_source_review independently verified final17c and complete1,056-leaf trees; #325/#326 only AGENTS and PARALLEL_HANDOFF changed; same three qualified Pro blobs and previously reviewed14 #324 leaves, plus2 docs.",
-    "nextBase": "PR#327 PackBits TIFF incoming review in progress; no scoped rerun or PR dispatch while its Standard slot is occupied."
+    "nextBase": "CLEAR conditional: p09_fx_source_review inspected all five PR327 leaves and exact PNG fixture source/decode/render/export boundaries. New PackBits branch only TIFF32773; the eight PNG methods never enter it. Await actual Sol merge and final combined-tree proof.",
+    "notes": "CLEAR: source reviewer cross-checked four documents, all scoped identities, eight selectors and outcomes, archive/APK/signature values and current Standard/merge status. Historical baseline wording and subsequently completed incoming327 review updated for the next checkpoint."
   },
   "selectors": [
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",

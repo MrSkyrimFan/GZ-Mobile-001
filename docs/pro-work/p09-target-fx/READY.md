@@ -16,7 +16,7 @@
 | Sol integration / main merge | PENDING — Sol owns the merge |
 | Handset APK | HELD |
 
-This handoff follows [Astra's assignment7573009781](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781) and [ACTIVE7573171464](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573171464). Pro will post READY with this current-base head, preserve occupied #327 Standard, and take only the next available slot. If main advances first, carry forward the exact authorized incoming work and review relevant inputs before the PR. [Sol's current slot notice](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573724723).
+[READY is posted in #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573758931). This handoff follows [Astra's assignment7573009781](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781) and [ACTIVE7573171464](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573171464). Pro will post READY with this current-base head, preserve occupied #327 Standard, and take only the next available slot. If main advances first, carry forward the exact authorized incoming work and review relevant inputs before the PR. [Sol's current slot notice](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573724723).
 
 ## User workflow and observable result
 
@@ -65,7 +65,7 @@ Root verified the downloaded ZIP lengths, hashes, CRC and unique entries, actual
 
 ## Reuse, limits and Sol's next action
 
-Independent reviews cover the original candidate and frozen check, all14 #324 incoming paths and actual PNG decode/export boundaries, then the two #325/#326 instruction leaves and exact final head/parents. The changes do not invalidate the eight selected P09 results. Preserve completed G01 #320 (10/10 each, scoped48446956633, Standard48449337087) and masked-target P09 #323 (8/8 each, scoped48453349451, Standard48455876595). The stale #323 READY rows were corrected separately at `6e8ceb64c158451929ceef29b79be02b969d2d3e`, preserving immutable `1fe341a098f9e5047fdbdee4f7466830f14c727f`; no rerun or PR was needed.
+Independent reviews cover the original candidate and frozen check, all 14 #324 incoming paths and actual PNG decode/export boundaries, then the two #325/#326 instruction leaves and exact final head/parents. The five incoming #327 leaves are also conditionally CLEAR at head `0e221819ed6f84b465d992a0ab25bd8ec389e6a3`, tree `efd1e5266c850ee43869850aaffd29d23c93629c`: the eight ordinary PNG workflows do not enter the added PackBits TIFF branch. This incoming review requires the eventual exact Sol merge and preservation of the three qualified Pro blobs. The changes do not invalidate the eight selected P09 results. Preserve completed G01 #320 (10/10 each, scoped48446956633, Standard48449337087) and masked-target P09 #323 (8/8 each, scoped48453349451, Standard48455876595). The stale #323 READY rows were corrected separately at `6e8ceb64c158451929ceef29b79be02b969d2d3e`, preserving immutable `1fe341a098f9e5047fdbdee4f7466830f14c727f`; no rerun or PR was needed.
 
 After the occupied slot completes, verify live main and the expected Pro head, prepare any authorized newer base, run required Standard, and verify its actual synthetic commit/tree/ordered parents. Sol alone integrates and verifies actual main, both parents, tree and qualified blobs. The next step is an integration gate, not an additional unchanged scoped Android sweep.
 
