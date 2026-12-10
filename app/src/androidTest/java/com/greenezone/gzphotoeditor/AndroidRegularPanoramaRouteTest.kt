@@ -1790,7 +1790,17 @@ class AndroidRegularPanoramaRouteTest {
 
                     val retained = artifacts()
                     openReblend(editor)
+                    if (excludeFirst) {
+                        touch("regular-panorama-adjust-shot", scroll = true)
+                        touch("regular-panorama-adjust-right", scroll = true)
+                    }
                     excludeShot()
+                    if (excludeFirst) {
+                        compose.onNodeWithText("X 41 px", substring = false).performScrollTo().assertIsDisplayed()
+                        compose.onNodeWithText("Reset all positions", substring = false).performScrollTo()
+                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        compose.onNodeWithText("X 42 px", substring = false).performScrollTo().assertIsDisplayed()
+                    }
                     previewExclusion()
                     val retiredAdopt = requireNotNull(compose.onNodeWithTag(adoptTag).assertIsEnabled()
                         .fetchSemanticsNode().config[SemanticsActions.OnClick].action)

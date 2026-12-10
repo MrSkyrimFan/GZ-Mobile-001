@@ -281,7 +281,7 @@ internal fun RegularPanoramaReblendDialog(
                     val recorded = previous.inputs[selected].position
                     TextButton(enabled = !working && selected in placements && updatePosition(selected, recorded) != null,
                         onClick = { setPlacements(updatePosition(selected, recorded)) }) { Text("Use recorded position") }
-                    if (placements.keys.count { it in retained } > 1) {
+                    if (retained.first in placements || placements.keys.count { it in retained } > 1) {
                         TextButton(enabled = !working,
                             onClick = { setPlacements(placements.filterKeys { it !in retained }) }
                         ) { Text("Reset all positions") }
