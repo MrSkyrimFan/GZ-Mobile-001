@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "project": "MrSkyrimFan/GZ-Mobile-001",
+  "scope": "G01 ordinary-video first-frame admission",
+  "authority": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571010728",
+  "status": "SOURCE_REVIEWED_CHECK_QUEUED",
+  "observed_at_utc": "2026-12-10T01:16:29Z",
+  "base": {
+    "commit": "0d542b78b8655abbb25c3b75ea77829345fe8f73",
+    "tree": "644a1c67af3ef12fd160f9fecd13bdba8db1ef06",
+    "merge_pr": 317
+  },
+  "application": {
+    "branch": "gpt/gif-first-frame",
+    "commit": "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+    "tree": "8d0e3b83a4299d930d68ca510a5114236d79d05b",
+    "changed_blobs": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "before": "e230561209c45cc9310a4c22c6f1bd0d2aa1046e",
+        "after": "abdfce6fe7f467dc76ade52f0a063e1888dcb6af",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifFramePreview.kt",
+        "before": "1d57d2458696b03054da2dd80bc7be5f36e421f0",
+        "after": "5c01b0e9120902812b8f2546fcc80231c954a256",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+        "before": "871cec14ded79ee9cb76d53e3e0210c068432bf8",
+        "after": "266cf225009cf7794d0e602e8dd592a49467d9d4",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt",
+        "before": "f877666dc361906aee87dfa230844e0caa625a7b",
+        "after": "902e9e3e0fc5e1b361231e46f503198c79f97dd2",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "after": "2ed08af7dfd1cf9fd1f73c2e67637462ed0e0a3e",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ]
+  },
+  "review": {
+    "reviewed": "d683377228c682d001fcb0efe118088e2db684fb",
+    "verdict": "CLEAR with final closeFinished completion witness; no other production or fixture blockers",
+    "final": "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+    "finalTree": "8d0e3b83a4299d930d68ca510a5114236d79d05b",
+    "finalDelta": "Only the reviewed completed-close witness, independently anticipated and exact root readback verified.",
+    "limits": "Source review only; no build or Android verdict."
+  },
+  "preserved_original_tests": [
+    "dirtyPhotoBackCancelsThenDiscardsOnlyTheUnsavedBranch",
+    "rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput",
+    "videoSegmentsKeepTheirOrderIdentityAndExactEncodedTimingThroughNamedOpen",
+    "dirtyVideoBackSavesCapturedRecipeBeforeOneDeparture",
+    "canceledReplacementPreservesEditsAndAnOldPickerCannotSatisfyTheNextRequest",
+    "emptyGifFrameKeepsOwner",
+    "invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+    "gifCodeWidthBoundariesOpenAndReopenExactFrames",
+    "invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+    "twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+    "eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+    "newPhotoSequenceUsesTheRealPickerAndPreservesOwnershipUntilValidation",
+    "legacyPhotoActionsPromoteOnceAndKeepTheEditedHoldThroughNamedReopen",
+    "individualHoldsAndPingPongReachNamedSaveAndExactGifControlWords",
+    "verifiedPhotoRelinksOnlyExactBytesAndKeepsTheSavedSequence",
+    "timedPhotoCaptionSplitsHoldsAndChangesOnlyItsEncodedTimeRange",
+    "captionAppearanceKeyMovesAndColorsTheSameSourceFrameThroughNamedOpenAndExport",
+    "timedVideoCaptionUsesBitmapPreviewAndTheSameOutputTimeBoundary",
+    "unchangedImportedGifCopiesExactlyAndTimedCaptionForcesEncodedWork",
+    "realVideoPingPongUsesExactReturnFramesInTheSavedGif",
+    "actualOrderedPreviewAndProviderCopyKeepOneVerifiedGifStage",
+    "sharedGrayscalePreservesEncodedPixelsAndTimingThroughProjectSaveAndProviderCopy",
+    "adaptiveSharedPhotoSequenceReopensAndSavesExactColors",
+    "adaptiveSharedDiffusionPhotoSequenceStagesAndReopens",
+    "discardingRecoveredNativeEditsDoesNotDeleteOrRestoreTheCapturedExport"
+  ],
+  "check": {
+    "branch": "gpt/check-gif-first-frame",
+    "commit": "4d489acef6063ac44bcaa1098578f6e6c32f4273",
+    "tree": "07140948eee0559e05b94d199896643697676c06",
+    "parent": "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+    "wrapper": "b6821d9e75b1ac615e1ac122983b45a95e496fa8",
+    "reference_wrapper": "3e6317b0b0d65da143c4a064e4df3f670cd9347a",
+    "changed_lines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "raw_provisioner": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#canceledReplacementPreservesEditsAndAnOldPickerCannotSatisfyTheNextRequest",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#mp4PlaysPausesAndSeeksThroughActualEditorControls",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editedVideoKeepsAdvancingAcrossReverseLookAndSpeedChanges"
+    ]
+  },
+  "run": {
+    "id": 48446956633,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48446956633",
+    "observed_status": "queued",
+    "attempt": 1,
+    "results_verified": false
+  },
+  "no_new_assets": true,
+  "shared_decoder_unchanged": "2e0582f830ae81c94649927e434b6986faca444f",
+  "source_metadata_unchanged": "65024c741e42bbd3936c0f118a3cb3e4cb43d307",
+  "comments": {
+    "active": 7571185032,
+    "check_started": 7571486478
+  },
+  "remaining": "Read and preserve both Android outcomes and signed artifacts. Diagnose any failure before a grouped correction. Then prepare exact current-base READY for Sol; Sol owns merge.",
+  "gates": [
+    "Handset APK held",
+    "Separate physical HDR/Main10, B2/F03 and provider/RV5 evidence open",
+    "Full integrated qualification, capacity, usability/accessibility and owner acceptance open",
+    "No formal workspace lock or publication authority"
+  ]
+}
