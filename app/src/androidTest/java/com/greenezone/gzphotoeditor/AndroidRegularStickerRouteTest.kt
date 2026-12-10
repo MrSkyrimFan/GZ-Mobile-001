@@ -46,6 +46,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -81,6 +82,7 @@ import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
 import com.greenezone.gzphotoeditor.editor.RegularStickerRef
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
+import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -219,6 +221,15 @@ class AndroidRegularStickerRouteTest {
                     .assertIsDisplayed().assertIsEnabled()
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
 
+                fun assertOnlySelectedStickerChanged(step: String, stickerId: UUID) {
+                    val expectedView = requireNotNull(three.viewport).copy(selectedStickerId = stickerId)
+                    val acknowledged = awaitRegular(fixture) {
+                        it.ownerId == start.ownerId && it.viewport?.selectedStickerId == stickerId
+                    }
+                    assertEquals("$step viewport", expectedView, acknowledged.viewport)
+                    assertEquals("$step saved photo", three.copy(viewport = expectedView), acknowledged)
+                }
+
                 val selectMiddle = selectStickerAction(2)
                 val staleSendBack = retainSendBack()
                 compose.runOnIdle {
@@ -226,7 +237,7 @@ class AndroidRegularStickerRouteTest {
                     assertTrue(staleSendBack())
                 }
                 compose.onNode(hasText("Sticker 2", substring = false)).assertIsSelected()
-                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+                assertOnlySelectedStickerChanged("After selecting Sticker 2", avocado.id)
 
                 layerList.performScrollToIndex(3)
                 tap("Sticker 3")
@@ -241,7 +252,7 @@ class AndroidRegularStickerRouteTest {
                 compose.runOnIdle { assertTrue(beforeCollapse()) }
                 layerList.performScrollToIndex(3)
                 compose.onNode(hasText("Sticker 3", substring = false)).assertIsSelected()
-                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+                assertOnlySelectedStickerChanged("After collapsing and expanding tools", marker.id)
 
                 val beforeHide = retainSendBack()
                 val photoCanvas = compose.onNodeWithContentDescription(
@@ -254,7 +265,7 @@ class AndroidRegularStickerRouteTest {
                 compose.runOnIdle { assertTrue(beforeHide()) }
                 layerList.performScrollToIndex(3)
                 compose.onNode(hasText("Sticker 3", substring = false)).assertIsSelected()
-                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+                assertOnlySelectedStickerChanged("After hiding and showing the dock", marker.id)
 
                 val sendBack = orderControl(8, "Send sticker to back")
                 sendBack.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
@@ -483,7 +494,10 @@ class AndroidRegularStickerRouteTest {
                     tap("+ Add sticker")
                     tap("Import PNG or WebP…")
                     waitText("Sticker 1")
-                    if (losslessWebp == null) verifyStickerMoveActions()
+                    if (losslessWebp == null) {
+                        verifyStickerMoveActions()
+                        verifyTileStickerDiscreteActions(fixture.storage, original.photos[1].id)
+                    }
                     tap("Done")
                     compose.waitUntil(25_000) {
                         shown.value.photos.getOrNull(1)?.edits?.creative?.stickers?.singleOrNull()?.artwork == sticker
@@ -925,6 +939,76 @@ class AndroidRegularStickerRouteTest {
         assertHorizontalPosition(50)
         pressHistory("Redo")
         assertHorizontalPosition(55)
+    }
+
+    private fun verifyTileStickerDiscreteActions(storage: Context, tileId: String) {
+        fun awaitTile(test: (CollageChildRecoveryStore.Draft) -> Boolean): CollageChildRecoveryStore.Draft {
+            var found: CollageChildRecoveryStore.Draft? = null
+            compose.waitUntil(20_000) {
+                found = CollageChildRecoveryStore.read(storage).draft?.takeIf { it.anchor.tileId == tileId && test(it) }
+                found != null
+            }
+            return requireNotNull(found)
+        }
+        fun flip(): SemanticsNodeInteraction {
+            val row = hasTestTag("regular-sticker-layer-actions")
+            compose.onNode(row).performScrollToIndex(2)
+            return compose.onNode(hasText("Flip horizontally", substring = false) and hasAnyAncestor(row))
+                .assertIsDisplayed().assertIsEnabled()
+        }
+        fun retained(node: SemanticsNodeInteraction): () -> Boolean =
+            requireNotNull(node.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+        val baseline = awaitTile { it.child.edits.creative.stickers.singleOrNull()?.x == .55f }.child
+        val first = baseline.edits.creative.stickers.single()
+        setProgress("Sticker rotation", 30f)
+        val rotated = first.copy(rotation = 30f)
+        val firstEdited = awaitTile { it.child.edits.creative.stickers == listOf(rotated) }.child
+        val retiredFlip = retained(flip())
+        val retiredReset = retained(compose.onNodeWithText("Reset", substring = false))
+
+        val layers = compose.onNodeWithTag("regular-sticker-layers")
+        layers.performScrollToIndex(0)
+        add("blueberries", "1fad0")
+        val pair = awaitTile { it.child.edits.creative.stickers.size == 2 }
+        val second = pair.child.edits.creative.stickers.last()
+        assertNotEquals(first.id, second.id)
+        assertEquals(listOf(rotated, second), pair.child.edits.creative.stickers)
+        compose.onNodeWithContentDescription("Collapse tools", substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Expand tools", substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+        layers.performScrollToIndex(2)
+        tap("Sticker 2")
+        compose.onNodeWithText("Sticker 2", substring = false).assertIsDisplayed().assertIsSelected()
+        val before = awaitTile { it.child.creative.stickerId == second.id && it.child.edits == pair.child.edits }
+        compose.runOnIdle {
+            retiredFlip()
+            retiredReset()
+        }
+        val unchanged = awaitTile { it.child.creative.stickerId == second.id && it.child.edits == before.child.edits }
+        assertEquals(before.anchor, unchanged.anchor)
+        assertEquals(before.child.editorOwner, unchanged.child.editorOwner)
+        assertEquals(before.child.revision, unchanged.child.revision)
+        assertEquals(before.child.history, unchanged.child.history)
+        compose.onNodeWithText("Sticker 2", substring = false).assertIsSelected()
+
+        flip().performTouchInput { click(center) }
+        val changed = second.copy(flipHorizontal = !second.flipHorizontal)
+        val fresh = awaitTile { it.child.edits.creative.stickers == listOf(rotated, changed) }.child
+        assertEquals(before.child.editorOwner, fresh.editorOwner)
+        assertEquals(second.id, fresh.creative.stickerId)
+        assertEquals(before.child.revision + 1, fresh.revision)
+        assertEquals(before.child.history.undo + before.child.edits, fresh.history.undo)
+        assertTrue(fresh.history.redo.isEmpty())
+
+        // Restore the qualified single-sticker artwork before the original Done and PNG assertions.
+        for (checkpoint in listOf(before.child, firstEdited, baseline)) {
+            pressHistory("Undo")
+            val undone = awaitTile { it.child.edits == checkpoint.edits }.child
+            assertEquals(checkpoint.editorOwner, undone.editorOwner)
+            assertEquals(checkpoint.history.undo, undone.history.undo)
+        }
     }
 
     private fun stickerCanvas(): SemanticsNodeInteraction {
