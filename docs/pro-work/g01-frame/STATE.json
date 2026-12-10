@@ -3,8 +3,8 @@
   "project": "MrSkyrimFan/GZ-Mobile-001",
   "scope": "G01 ordinary-video first-frame admission",
   "authority": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571010728",
-  "status": "SOURCE_REVIEWED_CHECK_QUEUED",
-  "observed_at_utc": "2026-12-10T01:16:29Z",
+  "status": "SCOPED_QUALIFIED_READY_FOR_STANDARD",
+  "observed_at_utc": "2026-12-10T01:31:31Z",
   "base": {
     "commit": "0d542b78b8655abbb25c3b75ea77829345fe8f73",
     "tree": "644a1c67af3ef12fd160f9fecd13bdba8db1ef06",
@@ -155,9 +155,13 @@
   "run": {
     "id": 48446956633,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48446956633",
-    "observed_status": "queued",
+    "observed_status": "completed",
     "attempt": 1,
-    "results_verified": false
+    "results_verified": true,
+    "conclusion": "success",
+    "input_job": 148813001155,
+    "api29_job": 148816550775,
+    "api35_job": 148816550770
   },
   "no_new_assets": true,
   "shared_decoder_unchanged": "2e0582f830ae81c94649927e434b6986faca444f",
@@ -166,11 +170,165 @@
     "active": 7571185032,
     "check_started": 7571486478
   },
-  "remaining": "Read and preserve both Android outcomes and signed artifacts. Diagnose any failure before a grouped correction. Then prepare exact current-base READY for Sol; Sol owns merge.",
+  "remaining": "Open the five-file app/test PR in Sol's reserved Standard slot and post exact READY evidence. Sol owns the merge. Scoped Android evidence belongs to e70c2d1; current-base f5f5133 retains the same five GIF blobs and newer #318/#319 unchanged. Full integrated/handset gates remain open.",
   "gates": [
     "Handset APK held",
     "Separate physical HDR/Main10, B2/F03 and provider/RV5 evidence open",
     "Full integrated qualification, capacity, usability/accessibility and owner acceptance open",
     "No formal workspace lock or publication authority"
-  ]
+  ],
+  "jvm": {
+    "executed_task": ":app:testDebugUnitTest",
+    "result": "passed",
+    "build": "BUILD SUCCESSFUL in 6m 30s",
+    "tasks_executed": 72,
+    "tasks_total": 72
+  },
+  "current_base": {
+    "verdict": "CLEAR",
+    "reviewer": "/root/g01_source_review",
+    "head": "f5f51335e550dce17d36c42a0fb221164c553d71",
+    "tree": "f828e78a35ae570ef8031bad805e101340551edb",
+    "main": "5048f00a0aca33c1aaff3194a8a6b7349cc375b6",
+    "main_tree": "80cfd1f05ef2d1313fdad5b3c703ae9bc86b8cef",
+    "parents": [
+      "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+      "5048f00a0aca33c1aaff3194a8a6b7349cc375b6"
+    ],
+    "exact_gif_blobs": true,
+    "final_fixture_delta": "Only closeFinished declaration, predicate and write after completed delegate close.",
+    "wrapper_changed_lines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "six_frozen_runners_match": true,
+    "dependency_review": "Later main changes do not alter selected ordinary H.264/GIF/PNG8 execution paths. GIF photo decode stays ImagePipeline/ImageDecoder. PrecisionPng16 changes are EXIF admission/read in PNG16/catalog; pixel decode and ordinary SDR gate remain unchanged.",
+    "limit": "Source/current-base reuse review; no Android or APK assertion for this combined head."
+  },
+  "newer_main_changes": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "before": "71e97889a3787ff5a194058e5d6500c2362af5f5",
+      "after": "200ae22bcae177bbe8480eb4e3e63422c99898a1",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+      "before": "d589766f1ce9aecc59bb8cc916f795febd077729",
+      "after": "579add9d03c2af606042a2e0ee6915db9e987ae2",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16.kt",
+      "before": "1ea76429284c227f05d95549bf2667ac5cee54d0",
+      "after": "283eb209f5db993306bc4fd5c2d49894a1967890",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+      "before": "0876ddd8b29e0ebc216b1f5da6319e3e65fd7f0f",
+      "after": "53359a9b89069ab22a5dfd16b8fd36e4a03c44b3",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularJpegMetadata.kt",
+      "before": "a0411425fdd289e6e4dfc546c95df23aede4f9eb",
+      "after": "2059c67ea8c0e575df070c478b0d732940109abb",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "before": "6c1aba4782404a7a829438b42cd718f2e29cd025",
+      "after": "d6db1f9eda1997b90946269cf8c2851133a0fb6d",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+      "before": "8a22209f1552076884043a048d18db02e68fd102",
+      "after": "aeb3d81aa6ead2082f4df41a7073b6420142b2c5",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16Test.kt",
+      "before": "83f4fc9b6e9cd3e4ee540b2629e6ea5826f7e1b8",
+      "after": "6e267e0e309fb79ed1e398be5c68c08ac61fbd72",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "before": "fe35d26a40163fb2e387b591c3e01006760019aa",
+      "after": "8464da6ebaca1f4bcda419f85dc8a02bc3f8137c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "before": "cd12fce55f8c075148be02ed819c6ff6998cf7e7",
+      "after": "5bcae1be6c97e863b68811a3baa759098c6e6511",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "android": {
+    "api29": {
+      "tests": 10,
+      "passed": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 97.007,
+      "heap": "256m"
+    },
+    "api35": {
+      "tests": 10,
+      "passed": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 114.153,
+      "heap": "192m"
+    }
+  },
+  "signed_inputs": {
+    "app": "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+    "tree": "8d0e3b83a4299d930d68ca510a5114236d79d05b",
+    "check": "4d489acef6063ac44bcaa1098578f6e6c32f4273",
+    "inputs": {
+      "id": 16354792463,
+      "sha256": "54d9d25b46db38d0a652926f8441ba6d3d64379550a5d8cf9594d18c20e45069",
+      "bytes": 210885812
+    },
+    "apks": {
+      "app": {
+        "bytes": 69394880,
+        "sha256": "b191376b347a5b29d6d10b247fdd3b11882739e917d9d72693830b5bcff64494"
+      },
+      "test": {
+        "bytes": 189063223,
+        "sha256": "adc8ae271c3d352f6ea36a9b8cd26a31426ed77f003df946dbe87687a33ff89b"
+      }
+    },
+    "signer": "939d7c346d595d06eb013f9011f48d2ea75801f9793a6427b96459ff29112d35",
+    "apis": []
+  },
+  "raw_verifier": {
+    "commit": "8f3d79d162a7867953b8aaf841f8605d2c2cb9db",
+    "path": "docs/pro-work/halt-1209/verify_receipts.py",
+    "blob": "6ec7c635850e64a09c6dbd4eea0d7c217f96d521",
+    "result": "passed"
+  },
+  "standard": {
+    "status": "not opened yet; Sol reserved next slot in issue #251 comment 7571654910"
+  }
 }

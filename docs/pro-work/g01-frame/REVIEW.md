@@ -29,6 +29,16 @@ The review traced the new UI-only admission helper, both picker controllers, pau
 
 [Run 48446956633](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48446956633) binds the exact application to check `4d489acef6063ac44bcaa1098578f6e6c32f4273` and wrapper `b6821d9e75b1ac615e1ac122983b45a95e496fa8`. The wrapper changes only its five binding lines from the established reference, with six frozen runners, JVM/build/signing, RAW provisioning, and API29/API35 heap and raw-receipt gates.
 
-Ten selected methods per tier comprise six new mounted methods and four existing controls: stale picker ownership, valid animated-GIF admission/reopen, ordinary play/pause/seek, and edited reverse/Look/speed preview. Exact selectors and every blob pin are in STATE.json. The run was queued at this record's first checkpoint. No passing claim is made.
+Ten selected methods per tier comprise six new mounted methods and four existing controls: stale picker ownership, valid animated-GIF admission/reopen, ordinary play/pause/seek, and edited reverse/Look/speed preview. Exact selectors and every blob pin are in STATE.json. The first attempt passed: API29 10/10 in 97.007 seconds and API35 10/10 in 114.153 seconds, with zero failures, errors or skips. Root verified the downloaded ZIP digests/CRC, actual APK bytes against manifests, matching single v2 signer, installed pair identity, exact source/selector/heap stamps, ten raw starts and completions per tier, and every launcher/capture/guest exit plus API35 terminal proof. The JVM task executed successfully; the build completed in 6m30 with all 72 tasks executed. Detailed receipts are in RECEIPTS.json.
 
 Sol retains integration and merge. The handset APK remains held, with physical HDR and the broader owner/device/integrated gates separate.
+
+## Current-base review
+
+Sol merged #318 and #319 while the scoped run was active. Verified main is `5048f00a0aca33c1aaff3194a8a6b7349cc375b6`, tree `80cfd1f05ef2d1313fdad5b3c703ae9bc86b8cef`. Feature `f5f51335e550dce17d36c42a0fb221164c553d71`, tree `f828e78a35ae570ef8031bad805e101340551edb`, has the qualified application and this main as its ordered parents.
+
+Independent follow-up review is CLEAR. Complete nontruncated tree/mode/type comparison confirms the feature is current main plus exactly the same five G01 blobs; all other 1,051 leaves retain main unchanged. The final completed-close fixture delta, five wrapper binding lines, ten selectors and six frozen runner blobs/modes were independently verified.
+
+The ten later main changes concern Regular Catalog PNG16 EXIF, Focus Stack and their tests/canonical docs. The potentially shared PrecisionPng16 change adds EXIF packet admission/read while retaining pixel decoding and ordinary SDR admission. Selected GIF PNG8 photos use the unchanged GifPhotoSource → ImagePipeline → ImageDecoder route; video controls use the unchanged ordinary H.264 asset and reader paths. No selected G01 input is invalidated. Source review supports reusing the passing scoped receipts rather than repeating them solely for these two merges.
+
+The Android APKs remain attributed to `e70c2d1ffae25c8ab5c543af5e8fee6fb6517966`; this review does not claim an instrumented APK built from the current-base head. Standard is still required before Sol's merge.
