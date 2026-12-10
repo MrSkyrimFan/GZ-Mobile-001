@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE_REVIEW_CLEAR_BINDING_PENDING",
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE_BINDING",
   "failedRun": 48655096152,
   "failedNotes": "0dc9b6dbb80cecdddcb599256565a0b1a02c56b2",
   "application": {
@@ -224,5 +224,6 @@
   "testSha256": "b105792c6905381a82f0252bfc87d58d654dfa260739726559fb2606555d4269",
   "sameEightSelectors": true,
   "frozenRunners": true,
-  "independentFixtureReview": "CLEAR: four hunks only, all other fixture bytes exact; one-level hardVisibleClone and two-level hardVisibleHeal propagated bound; exactBelow; unchanged semantic/soft/storage guards."
+  "independentFixtureReview": "CLEAR: four hunks only, all other fixture bytes exact; one-level hardVisibleClone and two-level hardVisibleHeal propagated bound; exactBelow; unchanged semantic/soft/storage guards.",
+  "independentBindingReview": "CLEAR: exact live feature, ordered parents, untruncated full trees, four allowed wrapper lines, identical eight unique selectors, six frozen scripts"
 }

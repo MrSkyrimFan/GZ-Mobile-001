@@ -1,12 +1,12 @@
 # P09 Rectangle Feather donor — bounded rounding correction
 
-Status: **CORRECTION_PREPARED_NOT_DISPATCHED**. First run48655096152 is retained as failed4/8 on both APIs. Its four inherited hard-mask methods passed; its four new methods stopped after real Feather0 at an exact real-valued pixel expectation. New source is not yet compiled or runtime-qualified.
+Status: **CHANGED_INPUT_SCOPED_CI_RUNNING**. [Run48658806193](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48658806193), firstattempt, exactchecke7b13. Source/tree and selector preflight passed; JVM/build/signing and Android results pending. First run48655096152 is retained as failed4/8 on both APIs. Its four inherited hard-mask methods passed; its four new methods stopped after real Feather0 at an exact real-valued pixel expectation. New source is not yet compiled or runtime-qualified.
 
 ## Reviewable changed input
 
 Application `681db3e15a82bf7013143a75ef40999e0f1f2963`, tree `72917981c98f6d47ed9ffde30e4239b5c563431b`, on verified #336 main `a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4`. Feature branch `gpt/pro-feather-donor` has exactly the sampler and fixture changes against main. The only difference from prepared383ff7a2 is test blob `f96a566d7c325f9ebc28d5a9667f6d0ce17dcff1`; production sampler remains `a22b839c6d49fa72acb750d44d3875b59a9ea819`.
 
-Prepared check `e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7`, tree `ea06b599dcfed916c8c34534c5ba249a4c911aeb`, sole parent current application. The check branch `gpt/check-feather-rounding` has not been created. Its wrapper differs firstcheck0fb only in name/branch/app/tree lines1,5,12,13. Eight method selectors and six frozen runner scripts are unchanged. Root verified complete1056-leaf application and1062-leaf check trees. Independent source review CLEAR; check binding review pending.
+Prepared check `e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7`, tree `ea06b599dcfed916c8c34534c5ba249a4c911aeb`, sole parent current application. The check branch `gpt/check-feather-rounding` was created only after root and independent binding reviews cleared. Its wrapper differs firstcheck0fb only in name/branch/app/tree lines1,5,12,13. Eight method selectors and six frozen runner scripts are unchanged. Root verified complete1056-leaf application and1062-leaf check trees. Independent source and exact check binding reviews CLEAR.
 
 ## Diagnosed assertion and bounded correction
 
