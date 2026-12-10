@@ -799,14 +799,17 @@ class AndroidU1ProcessRecoveryTest {
         }
         val start = SystemClock.elapsedRealtime()
         var coldHostMs = 0L
+        var reopenFailure: Throwable? = null
         try {
+            Log.i(STANDALONE_TAG, "reopen-start seedPid=$seedPid pid=$pid")
             val scenario = try {
                 ActivityScenario.launch(MainActivity::class.java).also { opened ->
                     try {
                         waitContent(REGULAR_CANVAS)
                         coldHostMs = SystemClock.elapsedRealtime() - start
                     } catch (failure: Throwable) {
-                        opened.close()
+                        Log.e(STANDALONE_TAG, "reopen did not mount the Regular canvas", failure)
+                        runCatching { opened.close() }.exceptionOrNull()?.let(failure::addSuppressed)
                         throw failure
                     }
                 }
@@ -869,9 +872,24 @@ class AndroidU1ProcessRecoveryTest {
                     "baselinesRetained=true undo=1 redo=1 postReopenEdits=2 generation=" + undone.loaded.ref.revision)
                 verifyUnavailableReplacementAndClose(activity, store, undone, uri, sourceSha)
             }
+        } catch (failure: Throwable) {
+            reopenFailure = failure
+            Log.e(STANDALONE_TAG, "reopen failed seedPid=$seedPid pid=$pid", failure)
+            try {
+                Log.i(STANDALONE_TAG, "reopen-failure originalHashMatches=" + (sha(bytesAt(uri)) == sourceSha))
+            } catch (probeFailure: Exception) {
+                Log.w(STANDALONE_TAG, "reopen-failure original read denied or unavailable", probeFailure)
+            }
+            throw failure
         } finally {
-            target.contentResolver.delete(uri, null, null)
-            standaloneReceipt.delete()
+            try {
+                target.contentResolver.delete(uri, null, null)
+            } catch (cleanupFailure: Exception) {
+                val failure = reopenFailure ?: throw cleanupFailure
+                failure.addSuppressed(cleanupFailure)
+            } finally {
+                standaloneReceipt.delete()
+            }
         }
     }
 
