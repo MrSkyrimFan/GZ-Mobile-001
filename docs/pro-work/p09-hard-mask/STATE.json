@@ -1,6 +1,6 @@
 {
   "task": "P09 hard geometric donor mask sampling inside an isolated Group",
-  "status": "SCOPED_CI_RUNNING",
+  "status": "READY_SCOPED_VERIFIED",
   "assignment": {
     "comment": 7599752336,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336"
@@ -17,9 +17,9 @@
     "branch": "gpt/pro-hard-mask",
     "commit": "057572d7d6262278ce0fee4682aeb279fe71cef7",
     "tree": "c044103567e06997132c8894f41fb8ef2147d54e",
-    "status": "COMBINED_CANDIDATE_SOURCE_REVIEWED",
+    "status": "SIGNED_SCOPE_QUALIFIED",
     "compiled": true,
-    "tested": false,
+    "tested": true,
     "ownedPaths": [
       "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
       "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
@@ -102,7 +102,7 @@
         "visibleHeal": 44
       }
     },
-    "status": "ROOT_REVIEW_CLEAR",
+    "status": "QUALIFIED_API29_API35",
     "controls": "All hard selection kinds/inversions, small positive Feather refusal, 32MiB scratch threshold, transparent neighborhood refusal and original-byte refusal with unchanged document/history.",
     "inheritedBodiesExact": true,
     "addedImports": [
@@ -134,7 +134,7 @@
     }
   },
   "check": {
-    "status": "RUNNING",
+    "status": "PASS",
     "apis": [
       29,
       35
@@ -213,7 +213,13 @@
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48645894002",
     "attempt": 1,
     "event": "push",
-    "inputJob": 149507795898
+    "inputJob": 149507795898,
+    "conclusion": "success",
+    "jobs": {
+      "inputs": 149507795898,
+      "api29": 149511712719,
+      "api35": 149511712495
+    }
   },
   "ownership": {
     "pro": "Two Pro source/test files plus private notes/check refs",
@@ -221,7 +227,7 @@
     "helpers": "One bounded fixture helper",
     "handsetApk": "HELD"
   },
-  "next": "Complete and verify first scoped Android run48645894002; preserve failures if any. Post READY for Sol with current-base head b3fbc7d7316d652df16895d34b51ec1d4fd33452 when both tiers and receipts pass.",
+  "next": "Post exact READY in #251; available serial Standard slot and feature PR under Sol integration ownership. Preserve original signed source attribution and all inherited receipts.",
   "review": {
     "root": "CLEAR: independent analytical pixel math, actual Invert/capture/opaque-area routes, intermediate and final named reopen, history selection ownership, source custody, old fixture byte preservation",
     "sourceAndCheckHelper": "CLEAR: exact source predicate, renderer scratch, complete application/check trees, frozen wrapper/scripts and nine unique selectors independently reviewed.",
@@ -321,20 +327,27 @@
         }
       ],
       "verified": true
+    },
+    "rawReceipts": "CLEAR: independent audit without VERIFIER.py; both tiers have 9 starts, 9 completions and 9 JUnit passes with exact selectors; 264.937s API29, 317.501s API35; original signed source/tree/check and actual APK hashes exact, matching single signer, all archive size/digest/CRC match; API35 durable terminal bytes exactly 0\\n.",
+    "rawReceiptRun": {
+      "id": 48645894002,
+      "attempt": 1,
+      "conclusion": "success"
     }
   },
   "runningComment": 7600273564,
   "verifier": {
     "path": "docs/pro-work/p09-hard-mask/VERIFIER.py",
-    "status": "INPUTS_VERIFIED_TIERS_PENDING",
+    "status": "INPUTS_AND_TIERS_VERIFIED",
     "method": "Exact ZIP size/GitHub digest/CRC, actual APK hashes, verified signer reports, source/tree/selectors, install/signature/guest receipts, raw method starts/completions, JUnit union and zero terminal/capture gates.",
-    "review": "CLEAR after one pre-execution correction: accept valid nonterminal status2 only for a started unfinished method; known valid and invalid protocol controls passed. Other archive/source/APK/signature/install/JUnit/terminal contracts independently clear."
+    "review": "CLEAR after one pre-execution correction: accept valid nonterminal status2 only for a started unfinished method; known valid and invalid protocol controls passed. Other archive/source/APK/signature/install/JUnit/terminal contracts independently clear.",
+    "localResult": "PASS"
   },
   "currentBasePreparation": {
     "branch": "gpt/pro-hard-mask",
     "commit": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
     "tree": "ee00973294177b1fb4d99fdca99435461e482bc4",
-    "status": "CURRENT_BASE_PREPARED_CI_PENDING",
+    "status": "READY_CURRENT_BASE",
     "testBlob": "939896d973cd9ef0d933736162277a8f474d8b61",
     "samplerBlob": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
     "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
@@ -410,5 +423,174 @@
       "singleMatchingV2Signer": "f6e274c01d32164c8624148af26732376fc4fc0cccfe2a0825c2a7fbae3fff85",
       "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
     }
+  },
+  "receipts": {
+    "run": 48645894002,
+    "application": "057572d7d6262278ce0fee4682aeb279fe71cef7",
+    "applicationTree": "c044103567e06997132c8894f41fb8ef2147d54e",
+    "check": "d7793628db87ca69233a3a0758b31e7faab1e936",
+    "archives": {
+      "inputs": {
+        "id": 16455862463,
+        "bytes": 210999456,
+        "sha256": "cf170b30b5603e37477edd7ff4e696fc86f34de55b57b057a788ba6d95fd92c3",
+        "entries": 8,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      },
+      "api29": {
+        "id": 16457096120,
+        "bytes": 480918,
+        "sha256": "5cac1ab5f5e9dc57916d8f7fd2dee3dd00628f556421faf4785e85e2affc5501",
+        "entries": 23,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      },
+      "api35": {
+        "id": 16456443567,
+        "bytes": 1883042,
+        "sha256": "f97505696c0fe884b780a01b12619a129b7773a7b1f01314a7a9dd9596e000f5",
+        "entries": 39,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      }
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "0fbce75b20a55a9d83875ecc339103dbd35852efc29daf8b275a2a8404d28d41",
+        "bytes": 69493184
+      },
+      "test.apk": {
+        "sha256": "62707529a6fae91ebcc9a1bbee8f5b8317cef9a736651b19b9e030594d40267f",
+        "bytes": 189288203
+      }
+    },
+    "singleMatchingV2Signer": "f6e274c01d32164c8624148af26732376fc4fc0cccfe2a0825c2a7fbae3fff85",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs",
+    "apis": {
+      "29": {
+        "passed": 9,
+        "total": 9,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "heap": "256m",
+        "seconds": 264.937,
+        "secondsSource": "RAW_RUNNER_SUMMARY",
+        "methods": [
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+            "seconds": null
+          }
+        ],
+        "rawStartsAndCompletions": "EXACT",
+        "sourceTreeSelectorsAndApks": "EXACT",
+        "completionAndCaptureProofs": "ZERO",
+        "durableGuestTerminal": "NOT_APPLICABLE",
+        "packages": [
+          "com.greenezone.gzphotoeditor.phonetest.v29",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+        ],
+        "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+        "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+      },
+      "35": {
+        "passed": 9,
+        "total": 9,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "heap": "192m",
+        "seconds": 317.501,
+        "secondsSource": "RAW_RUNNER_SUMMARY",
+        "methods": [
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxHealVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetFxCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+            "seconds": null
+          }
+        ],
+        "rawStartsAndCompletions": "EXACT",
+        "sourceTreeSelectorsAndApks": "EXACT",
+        "completionAndCaptureProofs": "ZERO",
+        "durableGuestTerminal": "ZERO",
+        "packages": [
+          "com.greenezone.gzphotoeditor.phonetest.v29",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+        ],
+        "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+        "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+      }
+    }
+  },
+  "standard": {
+    "status": "NOT_DISPATCHED",
+    "owner": "Sol",
+    "pr": null
   }
 }
