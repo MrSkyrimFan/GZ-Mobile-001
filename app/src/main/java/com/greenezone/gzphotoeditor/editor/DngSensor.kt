@@ -494,7 +494,7 @@ internal object DngSensor {
         val bitsPerSample = if (linearRaw) readLinearRawDepth(raw, compression) else raw.integer(258, SHORT)
         when (compression) {
             UNCOMPRESSED -> supported(supportedUncompressedDepth(bitsPerSample),
-                "Uncompressed DNG requires unsigned 10-, 12-, 14-, or 16-bit samples.")
+                "Uncompressed DNG requires unsigned 8- to 16-bit samples.")
             LOSSLESS_JPEG -> {
                 supported(version >= MIN_STANDARD_JPEG_DNG_VERSION,
                     "DNG versions before 1.1 require a different lossless JPEG decoder.")
@@ -551,7 +551,7 @@ internal object DngSensor {
             channels, rowInterleave.toInt(), columnInterleave.toInt(), subTileBlocks)
     }
 
-    private fun supportedUncompressedDepth(depth: Long): Boolean = depth in 10L..16L && depth % 2L == 0L
+    private fun supportedUncompressedDepth(depth: Long): Boolean = depth in 8L..16L
 
     private fun readLinearRawDepth(raw: Directory, compression: Long): Long {
         supported(compression == UNCOMPRESSED || compression == LOSSLESS_JPEG,
@@ -561,7 +561,7 @@ internal object DngSensor {
         supported((depth == 16L || compression == UNCOMPRESSED && supportedUncompressedDepth(depth)) &&
             planes.all { it == depth } &&
             (!raw.has(339) || raw.integers(339, 3, shortType).all { it == 1L }),
-            "LinearRaw DNG requires equal unsigned 10-, 12-, 14-, or 16-bit uncompressed planes, or 16-bit lossless JPEG planes.")
+            "LinearRaw DNG requires equal unsigned 8- to 16-bit uncompressed planes, or 16-bit lossless JPEG planes.")
         supported(intArrayOf(33_421, 33_422, 50_710, 50_711, LINEARIZATION_TABLE,
             BLACK_LEVEL_DELTA_H, BLACK_LEVEL_DELTA_V, OPCODE_LIST_1).none(raw::has),
             "LinearRaw DNG CFA records, linearization, black-level deltas and stage-one opcodes are unsupported.")
