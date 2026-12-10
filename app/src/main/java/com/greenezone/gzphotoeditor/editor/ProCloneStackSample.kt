@@ -173,7 +173,7 @@ internal class ProCloneStackSample private constructor(
             return left to top
         }
 
-        /** Each isolated ancestor composites its retained children before applying its own opacity. */
+        /** Each isolated ancestor masks its retained children before applying its own opacity. */
         private fun sampledGroupTree(
             document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling
         ): ProLayerTree? {
@@ -217,9 +217,8 @@ internal class ProCloneStackSample private constructor(
                             if (effects != null && (node.id in ancestors || effects.effects.any {
                                     it.isSpatial || !it.kind.supportsIsolatedGroupOutput()
                                 })) return null
-                            // A donor's composition mask is rendered into its immutable sampled pixels.
-                            // A masked target ancestor remains outside this native-grid contract.
-                            if (node.mask != null && node.id in ancestors) return null
+                            // Composition masks, including the target's ancestors, are rendered into
+                            // immutable sampled pixels. The original tree still owns the capture.
                             val children = visibleNodes(node.children, insideGroup = true) ?: return null
                             if (node.visible && node.opacity > 0f && children.isNotEmpty()) {
                                 participating += node.copy(children = children)
