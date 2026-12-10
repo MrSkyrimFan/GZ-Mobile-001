@@ -1320,10 +1320,10 @@ class ProMaskedDonorTest {
             swipe(center + Offset((fromX / EDGE - .5f) * edge, (y / EDGE - .5f) * edge),
                 center + Offset((toX / EDGE - .5f) * edge, (y / EDGE - .5f) * edge), durationMillis = 350)
         }
-        fun assertGray(expected: Int, actual: Int, label: String = "Gray pixel") {
+        fun assertGray(expected: Int, actual: Int, label: String = "Gray pixel", tolerance: Double = 1.0) {
             assertEquals(label, 255, Color.alpha(actual))
             for (channel in listOf(Color.red(actual), Color.green(actual), Color.blue(actual))) {
-                assertEquals(label, expected.toDouble(), channel.toDouble(), 1.0)
+                assertEquals(label, expected.toDouble(), channel.toDouble(), tolerance)
             }
         }
         fun hardPair(sampledBelow: Boolean = below, healed: Boolean = healing): Pair<Int, Int> =
@@ -1364,8 +1364,9 @@ class ProMaskedDonorTest {
             if (soft) assertSoftPair(pixels[16 * EDGE + 31], pixels[16 * EDGE + 32],
                 "Live Feather edge", sampledBelow = false, healed = false)
             else {
-                assertEquals(gray(176), pixels[16 * EDGE + 31])
-                assertEquals(gray(86), pixels[16 * EDGE + 32])
+                // A hard mask is binary, but this live field still includes the 8-bit Visible overlay.
+                assertGray(176, pixels[16 * EDGE + 31], "Live hard edge left")
+                assertGray(86, pixels[16 * EDGE + 32], "Live hard edge right")
             }
         }
         fun donorPixel(operation: ProCloneOperation, x: Int, y: Int): Int {
@@ -1387,8 +1388,13 @@ class ProMaskedDonorTest {
                 assertSoftPair(donorPixel(operation, 31, 16), donorPixel(operation, 32, 16), "Stored soft donor")
             } else {
                 val (left, right) = hardPair()
-                assertEquals("Exact hard donor left", gray(left), donorPixel(operation, 31, 16))
-                assertEquals("Exact hard donor right", gray(right), donorPixel(operation, 32, 16))
+                // Keep the independent ideal colors: 8-bit SRC_OVER can quantize one level.
+                // Heal subtracts a 5x5 mean, so its value and mean errors add to at most two.
+                // Below has no translucent overlay and remains exact. Rounding/clamping cannot
+                // enlarge these integral bounds; frozen arrays and reopen comparisons stay exact.
+                val hardTolerance = if (below) 0.0 else if (healing) 2.0 else 1.0
+                assertGray(left, donorPixel(operation, 31, 16), "Hard donor left", hardTolerance)
+                assertGray(right, donorPixel(operation, 32, 16), "Hard donor right", hardTolerance)
                 val stripeIn = if (below) 200 else 176
                 val stripeOut = if (below) 50 else 86
                 val fieldIn = if (below) 100 else 116
@@ -1407,7 +1413,8 @@ class ProMaskedDonorTest {
                             (5 - rows) * (columns * fieldIn + (5 - columns) * fieldOut)
                         Math.round(80.0 + value - total / 25.0).toInt().coerceIn(0, 255)
                     }
-                    assertGray(expected, pixels[row * region.width + column], "Fresh hard donor at $x,$y")
+                    assertGray(expected, pixels[row * region.width + column],
+                        "Fresh hard donor at $x,$y", hardTolerance)
                 }
             }
         }
