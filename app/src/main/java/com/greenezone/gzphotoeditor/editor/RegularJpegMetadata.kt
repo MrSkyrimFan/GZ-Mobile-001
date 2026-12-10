@@ -140,7 +140,19 @@ internal object RegularJpegMetadata {
         verifiedFile: File, source: Source, checkActive: () -> Unit
     ): Inspection {
         checkActive()
-        val metadata = ExifInterface(verifiedFile.path)
+        return inspectExif(ExifInterface(verifiedFile.path), source, checkActive)
+    }
+
+    internal fun inspectVerifiedPngExif(
+        verifiedFile: File, source: Source, checkActive: () -> Unit
+    ): Inspection {
+        val packet = verifiedFile.inputStream().buffered().use { PrecisionPng16.readEmbeddedExif(it, checkActive) }
+            ?: return Inspection(source, ExifInterface.ORIENTATION_UNDEFINED, emptyMap())
+        checkActive()
+        return inspectExif(ExifInterface(packet.inputStream()), source, checkActive)
+    }
+
+    private fun inspectExif(metadata: ExifInterface, source: Source, checkActive: () -> Unit): Inspection {
         val orientation = metadata.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
         val visible = Field.entries.mapNotNull { field ->
             val raw = metadata.getAttribute(field.tag)?.trim() ?: return@mapNotNull null
