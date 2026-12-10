@@ -1,0 +1,12 @@
+--- failed/ProMaskedDonorTest.kt
++++ corrected/ProMaskedDonorTest.kt
+@@ -2110,7 +2110,8 @@
+         val expectedNormal = beforeInvert.document.copy(layers = listOf(
+             lower, normalDonor, beforeInvert.document.layers[2], upper))
+         val uninverted = awaitCommit(beforeInvert) { it == expectedNormal }
+-        invertChip.assertIsNotSelected().assertIsEnabled()
++        // DockChip exposes Selected only while active; its idle state omits the key.
++        invertChip.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected)).assertIsEnabled()
+         assertEquals(.05f, slider.performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+             .config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+         assertTrue(ownedDocument(uninverted.document, normalDonor, 1))

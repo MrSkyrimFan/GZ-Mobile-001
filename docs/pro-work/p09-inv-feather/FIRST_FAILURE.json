@@ -1,0 +1,76 @@
+{
+  "run": 48670534872,
+  "application": "c32265a19184344d821f5b532138065dc0eb2ade",
+  "applicationTree": "0529247739026960431d44af3f8a4651f523214f",
+  "check": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+  "apis": {
+    "29": {
+      "archive": {
+        "id": 16467742030,
+        "bytes": 465592,
+        "sha256": "a29e494957e4d87ec21a1c692be0f1d0b864a801d566843e56ca3baa9bef9e07",
+        "entries": 23,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      },
+      "sourceTreeSelectorsApksSigner": "EXACT",
+      "freshInstall": "VERIFIED",
+      "completionCaptureGuest": "ZERO",
+      "durableTerminal": "N/A",
+      "heap": "256m",
+      "rawStartsAndEnds": "EXACT",
+      "passed": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+      ],
+      "failed": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible"
+      ],
+      "failures": 4,
+      "errors": 1,
+      "skips": 0,
+      "junitDiagnostic": "Successful runner summary does not match completed tests: []",
+      "seconds": 185.437,
+      "failure": "All four new methods fail assertIsNotSelected at line2113 after exact expected normal-mask commit. Selected key absent in node."
+    },
+    "35": {
+      "archive": {
+        "id": 16466534093,
+        "bytes": 1687344,
+        "sha256": "d1c94ea7ab7fae806060324aa4300db1799a7ce4459ed1ff4df3268cea402cff",
+        "entries": 39,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      },
+      "sourceTreeSelectorsApksSigner": "EXACT",
+      "freshInstall": "VERIFIED",
+      "completionCaptureGuest": "ZERO",
+      "durableTerminal": "ZERO",
+      "heap": "192m",
+      "rawStartsAndEnds": "EXACT",
+      "passed": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+      ],
+      "failed": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible"
+      ],
+      "failures": 4,
+      "errors": 1,
+      "skips": 0,
+      "junitDiagnostic": "Successful runner summary does not match completed tests: []",
+      "seconds": 181.678,
+      "failure": "All four new methods fail assertIsNotSelected at line2113 after exact expected normal-mask commit. Selected key absent in node."
+    }
+  }
+}

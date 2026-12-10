@@ -1,16 +1,16 @@
-name: Verify inverted Rectangle Feather donors
+name: Verify inverted donor idle semantics
 
 on:
   push:
-    branches: ["gpt/check-inv-feather"]
+    branches: ["gpt/check-inv-feather-semantics"]
 
 permissions:
   actions: read
   contents: read
 
 env:
-  PILOT_APP_COMMIT: c32265a19184344d821f5b532138065dc0eb2ade
-  EXPECTED_APPLICATION_TREE: 0529247739026960431d44af3f8a4651f523214f
+  PILOT_APP_COMMIT: 79bc20e2993a71987411e9a6b2a923bf7bc7875f
+  EXPECTED_APPLICATION_TREE: 9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c
   ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
 
 jobs:
@@ -97,7 +97,7 @@ jobs:
       - name: Select the exact affected mounted tests
         run: |
           mkdir -p pilot-input
-          printf '%s\n' 'com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible' > pilot-input/precheck-methods.csv
+          printf '%s\n' 'com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible' > pilot-input/precheck-methods.csv
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin

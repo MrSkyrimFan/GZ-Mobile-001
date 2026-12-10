@@ -1,0 +1,124 @@
+{
+  "status": "ROOT_REVIEW_CLEAR_INDEPENDENT_PENDING",
+  "failedRun": 48670534872,
+  "failedApplication": "c32265a19184344d821f5b532138065dc0eb2ade",
+  "failedCheck": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+  "newApplication": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
+  "newTree": "9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c",
+  "testBlob": "9c496ba9d1e0dcc7d50ae764412086e640224db2",
+  "testSha256": "97527f31f0548b0f2e105fa740043c363268c297f2ffbcac1a8814cd7accc7ba",
+  "production": "UNCHANGED",
+  "cause": "DockChip only writes SemanticsProperties.Selected when selected. The idle chip omits the key, so assertIsNotSelected incorrectly requires an explicit false value. Both tiers fail the same assertion after actual Invert off and exact expectedNormal commit.",
+  "change": "One new-helper assertion now requires Selected key absence; enabled assertion remains. No pixel/alpha bounds, mode witness, storage/history/source checks or production code changed.",
+  "affected": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible"
+  ],
+  "carried": {
+    "run": 48670534872,
+    "application": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "check": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+    "methods": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+    ],
+    "api29": "4/4 raw and JUnit",
+    "api35": "4/4 raw and JUnit",
+    "reason": "Only verifyInvertedFeather body changes. Positive verifyFeather, shared helpers, all production/input fixture/build assets are byte-identical. Earlier hard controls also unchanged."
+  },
+  "summaryError": "Retain XML errors=1 success-summary diagnostic separately from 4 actual method failures per API. Original run remains failed.",
+  "nextRun": "Only four affected inverted methods. Preserve Standard and exact-merge gates.",
+  "appDelta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "before": {
+        "sha": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "9c496ba9d1e0dcc7d50ae764412086e640224db2",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "checkDelta": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "after": {
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "after": {
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "after": {
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "after": {
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "after": {
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "before": {
+        "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "after": {
+        "sha": "2ff2d85406e3b7495ed418c7450f8fa9fe05b5d2",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "wrapperChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "rootFullLeaves": {
+    "app": 1056,
+    "check": 1062
+  }
+}
