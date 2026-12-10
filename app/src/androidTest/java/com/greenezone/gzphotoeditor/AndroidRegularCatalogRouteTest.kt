@@ -5220,7 +5220,7 @@ class AndroidRegularCatalogRouteTest {
         val original = catalogSrgbPng16(32_766, exif = exif)
         Fixture(context).use { fixture ->
             val source = fixture.createCatalogDownload("png-exif", original)
-            val output = fixture.createPrivateCatalogDocument("png-exif-output.png", byteArrayOf(1, 2, 3))
+            val output = fixture.createMedia(byteArrayOf(1, 2, 3))
             val pickers = PickerResults(expectedPhotoExportTitle = "GZEditorPro_16bit.png")
             ActivityScenario.launch(MainActivity::class.java).use { host ->
                 mount(host, fixture, pickers)
