@@ -8,11 +8,11 @@ This is the active private checkpoint for [Astra's assignment7574119961](https:/
 | --- | --- | --- |
 | Starting main | `a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08`; tree `7465fcde002430bea768160ec3865b429f4ad84d` | Verified #329; root instructions read |
 | Scoped application | `518dfaa81738899b26fdc3444d0945454ec102f1`; tree `5dac2c7be76b7476104e6007a5ca43d35c38c64d` | Source review, JVM/build/signing and scoped Android PASS |
-| Current-base feature head | `e8b61ba2a631a3e0bfafe815450252a6121d3389`; tree `009b4b1519c8b52f9d2b1ecb0579ff743bd70c12` | Prepared on verified #330; both Pro blobs exact |
+| Current-base feature head | `334fa5aabaeea57db98f4327a1033e9a197aef2f`; tree `c661a4cc6319a475c4460abcfe82b71d1af7ebdb` | Prepared on verified #331; both qualified Pro blobs exact |
 | Prepared check | `f121b25156c9d67f724d692c54ffab4fb404b3e8`; tree `309e56a1cec17dc9e24ca40164dd9905346a09b4` | [Run48637538041](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041) PASS, attempt1; signed receipts verified |
 | Android 10 / API29 | Eight selected methods; 256m heap | 8/8 PASS;168.883s; zero failures/errors/skips |
 | Android 15 / API35 | Same signed pair/eight methods; 192m heap | 8/8 PASS;185.250s; zero failures/errors/skips |
-| Standard / integration | Sol's serial queue and sole merge | READY for next slot; preserve occupied #331 |
+| Standard / integration | [PR#332](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/332), [run48641964237](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48641964237) | Standard running; Sol owns merge |
 | Handset APK | Integrated qualification and owner gates remain open | Held |
 
 ## User workflow
@@ -55,7 +55,7 @@ The four rotation/scope controls preserve existing flat, grouped-child and neste
 
 ## Next action and boundaries
 
-The exact independent candidate/binding review and first scoped run are complete. All three downloaded archives passed exact size/SHA-256/CRC checks. Actual APK hashes, matching single v2 signing reports, source/tree/selectors/API/heap/install receipts, exact eight raw/JUnit starts/completions per tier and zero completion/capture proofs are verified. Android15's durable terminal is also zero. No failed attempt or rerun occurred. Current-base preparation is verified on #330. Take the next available Standard slot after #331, verify and incorporate its actual relevant inputs first, then hand Sol the exact candidate; preserve any occupied Standard slot. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
+The exact independent candidate/binding review and first scoped run are complete. All three downloaded archives passed exact size/SHA-256/CRC checks. Actual APK hashes, matching single v2 signing reports, source/tree/selectors/API/heap/install receipts, exact eight raw/JUnit starts/completions per tier and zero completion/capture proofs are verified. Android15's durable terminal is also zero. No failed attempt or rerun occurred. Current-base preparation is verified on #331. Astra assigned Pro the next slot, and PR#332 is open with Standard running. Verify that existing gate's actual synthetic checkout/tree and hand Sol the exact candidate for merge. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
 
 This bounded workflow does not close P09 or the full pre-Video program. Full integrated qualification, physicalB2/F03/providerRV5, capacity, usability/accessibility and owner acceptance remain open. Four explicit owner workspace locks precede Video. The handset APK stays held.
 

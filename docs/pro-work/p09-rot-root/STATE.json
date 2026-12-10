@@ -1,6 +1,6 @@
 {
   "task": "P09 Visible rotated root donor above an isolated target Group",
-  "status": "SCOPED_PASS_READY",
+  "status": "STANDARD_PENDING",
   "assignment": {
     "comment": 7574119961,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961",
@@ -235,7 +235,7 @@
       "reason": "Seven Regular Panorama/test/doc-only changes; no selected Pro or build/CI inputs changed. Revalidate actual merge and preserve two qualified Pro blobs."
     },
     "incoming331": {
-      "status": "CONDITIONAL_CLEAR",
+      "status": "CLEAR_ACTUAL_MERGE_VERIFIED",
       "head": "a6f1eb170f07e836bc74c7185527fd444788e740",
       "tree": "ec405c86e1978fdb26e5357108b24559b3a95c63",
       "delta": [
@@ -284,7 +284,8 @@
       ],
       "reason": "Optional NativeRegularViewport and Regular-only encode/decode; NativeProState, Pro codec and ProStore unchanged. All8 selected fixtures mount ProWorkspaceScreenContent directly with unlinked Pro saves/ProHistory, outside PhotoEditorScreen's standalone Regular viewport/host checkpoint path. No relevant render/source/export/build input changes. Verify actual331 merge before carrying forward both qualified Pro blobs."
     },
-    "handoff": "CLEAR after three wording corrections: inherited #328 reuse rationales explicitly labeled historical, READY next-action state corrected; all exact sources, selectors, receipt/hash/signature/result objects and holds independently consistent."
+    "handoff": "CLEAR after three wording corrections: inherited #328 reuse rationales explicitly labeled historical, READY next-action state corrected; all exact sources, selectors, receipt/hash/signature/result objects and holds independently consistent.",
+    "finalCurrentBase": "CLEAR: rotated_source_audit independently verified actual331 merge, live final feature ref, full1056-leaf comparisons, exact two qualified Pro blobs and six incoming leaves, and PR332 synthetic tree/ordered parents."
   },
   "results": {
     "api29": {
@@ -461,13 +462,37 @@
     "maskedDonor": "Explicitly deferred by current assignment; retained NEXT.md at a4b00e7547b10b53065aa0aa28c1858c44596772"
   },
   "standard": {
-    "status": "WAITING_OCCUPIED_SLOT",
-    "occupiedPr": 331,
-    "head": "e8b61ba2a631a3e0bfafe815450252a6121d3389",
-    "tree": "009b4b1519c8b52f9d2b1ecb0579ff743bd70c12",
-    "base": "e35b0d50d81665d29618d14320e82d04df9421a9"
+    "status": "RUNNING",
+    "head": "334fa5aabaeea57db98f4327a1033e9a197aef2f",
+    "tree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
+    "base": "593da236c5df3e38db92cbbc4ce9254fc47a398b",
+    "priorOccupiedPr": 331,
+    "pr": 332,
+    "qualifiedScopedRun": 48637538041,
+    "run": 48641964237,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48641964237",
+    "synthetic": {
+      "commit": "195d6975bf42123ba6b7a329e7b1777d6e74fc87",
+      "expectedTree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
+      "expectedParents": [
+        "593da236c5df3e38db92cbbc4ce9254fc47a398b",
+        "334fa5aabaeea57db98f4327a1033e9a197aef2f"
+      ],
+      "verified": false,
+      "tree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
+      "parents": [
+        "593da236c5df3e38db92cbbc4ce9254fc47a398b",
+        "334fa5aabaeea57db98f4327a1033e9a197aef2f"
+      ],
+      "availableCommitVerified": true,
+      "actualCheckoutVerified": false
+    },
+    "attempt": 1,
+    "event": "pull_request",
+    "verifyJob": 149493648031,
+    "manualAndroidJobs": "SKIPPED_AS_DESIGNED_ON_PULL_REQUEST; scoped API29/API35 proof retained"
   },
-  "next": "READY was posted in #251 comment7599522393 with verified signed receipts. Preserve occupied #331 Standard. Confirm its actual reviewed merge, prepare the current-base feature head with both qualified Pro blobs intact, then take the next available Pro Standard slot. Verify its exact synthetic checkout/tree and hand Sol the exact revision; Sol alone merges.",
+  "next": "Verify the existing Standard gate for PR332 on exact synthetic checkout/tree. Preserve scoped receipts; Sol owns exact integration and merge.",
   "build": {
     "status": "PASS",
     "job": 149477879257,
@@ -499,32 +524,31 @@
     "actualCheckout": "f121b25156c9d67f724d692c54ffab4fb404b3e8"
   },
   "currentBasePreparation": {
-    "base": "e35b0d50d81665d29618d14320e82d04df9421a9",
-    "baseTree": "e97a91c09eabad71e8984319b2da11bbc582f633",
+    "base": "593da236c5df3e38db92cbbc4ce9254fc47a398b",
+    "baseTree": "ec405c86e1978fdb26e5357108b24559b3a95c63",
     "baseParents": [
-      "a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08",
-      "a2f22ef328e5a6a5d91c798e5904e274cb77d255"
+      "e35b0d50d81665d29618d14320e82d04df9421a9",
+      "a6f1eb170f07e836bc74c7185527fd444788e740"
     ],
-    "basePr": 330,
-    "baseStandard": 48637645328,
-    "commit": "e8b61ba2a631a3e0bfafe815450252a6121d3389",
-    "tree": "009b4b1519c8b52f9d2b1ecb0579ff743bd70c12",
+    "basePr": 331,
+    "baseStandard": 48640250879,
+    "commit": "334fa5aabaeea57db98f4327a1033e9a197aef2f",
+    "tree": "c661a4cc6319a475c4460abcfe82b71d1af7ebdb",
     "parents": [
-      "518dfaa81738899b26fdc3444d0945454ec102f1",
-      "e35b0d50d81665d29618d14320e82d04df9421a9"
+      "e8b61ba2a631a3e0bfafe815450252a6121d3389",
+      "593da236c5df3e38db92cbbc4ce9254fc47a398b"
     ],
     "all1056LeavesVerified": true,
-    "candidateProBlobsExact": true,
+    "qualifiedProBlobsExact": true,
     "incomingPaths": [
-      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
-      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
-      "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelopTest.kt",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
       "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
       "docs/WORK_LEDGER.md"
     ],
-    "independentReview": "CLEAR: rotated_source_audit independently verified actual330 merge, live main/feature refs, both ordered parent sets, full1056-leaf comparisons and exact two candidate Pro blobs",
+    "independentReview": "CLEAR: rotated_source_audit independently verified actual331 merge, live final feature ref, full1056-leaf comparisons, exact two qualified Pro blobs and six incoming leaves, and PR332 synthetic tree/ordered parents.",
     "refAdvanced": true
   },
   "receipts": {
@@ -680,5 +704,36 @@
       "verified": true
     }
   },
-  "readyComment": 7599522393
+  "readyComment": 7599522393,
+  "preparations": [
+    {
+      "base": "e35b0d50d81665d29618d14320e82d04df9421a9",
+      "baseTree": "e97a91c09eabad71e8984319b2da11bbc582f633",
+      "baseParents": [
+        "a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08",
+        "a2f22ef328e5a6a5d91c798e5904e274cb77d255"
+      ],
+      "basePr": 330,
+      "baseStandard": 48637645328,
+      "commit": "e8b61ba2a631a3e0bfafe815450252a6121d3389",
+      "tree": "009b4b1519c8b52f9d2b1ecb0579ff743bd70c12",
+      "parents": [
+        "518dfaa81738899b26fdc3444d0945454ec102f1",
+        "e35b0d50d81665d29618d14320e82d04df9421a9"
+      ],
+      "all1056LeavesVerified": true,
+      "candidateProBlobsExact": true,
+      "incomingPaths": [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+        "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelopTest.kt",
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/WORK_LEDGER.md"
+      ],
+      "independentReview": "CLEAR: rotated_source_audit independently verified actual330 merge, live main/feature refs, both ordered parent sets, full1056-leaf comparisons and exact two candidate Pro blobs",
+      "refAdvanced": true
+    }
+  ]
 }
