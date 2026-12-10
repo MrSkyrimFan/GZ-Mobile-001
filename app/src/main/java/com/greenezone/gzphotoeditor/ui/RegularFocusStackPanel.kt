@@ -101,7 +101,8 @@ private data class FocusRequest(
     val sources: List<Uri>,
     val reference: Int,
     val manualSelections: List<RegularFocusDevelop.VerifiedManualSelection>,
-    val exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>
+    val exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>,
+    val offsets: List<RegularHdrAlignment.Offset>?
 )
 
 private data class FocusPreparation(val staged: PreparedFocusStack, val proof: RegularFocusPreview?)
@@ -138,7 +139,8 @@ private suspend fun prepareFocus(
     manualSelections: List<RegularFocusDevelop.VerifiedManualSelection>,
     exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>,
     previewOnly: Boolean,
-    revision: FocusRevision? = null
+    revision: FocusRevision? = null,
+    manualOffsets: List<RegularHdrAlignment.Offset>? = null
 ): FocusPreparation {
     var unsubmitted: PreparedFocusStack? = null
     var transferred = false
@@ -176,7 +178,7 @@ private suspend fun prepareFocus(
                     RegularFocusDevelop.Slice(uri.toString(), source, exposure[uri])
                 }
                 val prepared = when (revision) {
-                    null -> RegularFocusDevelop.prepare(sources, reference, manualSelections, ::ensureActive)
+                    null -> RegularFocusDevelop.prepare(sources, reference, manualSelections, manualOffsets, ::ensureActive)
                     is FocusRevision.Regions ->
                         RegularFocusDevelop.reviseRegion(revision.retained, sources, revision.regions, ::ensureActive)
                     is FocusRevision.Exposure -> RegularFocusDevelop.reviseExposure(
@@ -258,6 +260,8 @@ internal fun RegularFocusStackPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedPhotos by remember { mutableStateOf(emptyList<ChosenFocusPhoto>()) }
+    var manualOffsets by remember { mutableStateOf<List<RegularHdrAlignment.Offset>?>(null) }
+    val zeroOffset = RegularHdrAlignment.Offset(0, 0)
     var manualSelections by remember { mutableStateOf(emptyList<RegularFocusDevelop.VerifiedManualSelection>()) }
     var editingRegion by remember { mutableStateOf<FocusCreationRegion?>(null) }
     var exposure by remember { mutableStateOf(emptyMap<Uri, RegularFocusDevelop.VerifiedExposure>()) }
@@ -279,7 +283,7 @@ internal fun RegularFocusStackPanel(
     fun currentRequest(): FocusRequest? {
         val owner = selection ?: return null
         if (selectedPhotos.size < 2 || reference !in selectedPhotos.indices) return null
-        return FocusRequest(owner, selectedPhotos.map { it.uri }, reference, manualSelections, exposure)
+        return FocusRequest(owner, selectedPhotos.map { it.uri }, reference, manualSelections, exposure, manualOffsets)
     }
 
     DisposableEffect(Unit) {
@@ -318,6 +322,7 @@ internal fun RegularFocusStackPanel(
                             }
                             if (selection == choice) {
                                 selectedPhotos = chosen
+                                manualOffsets = null
                                 manualSelections = emptyList()
                                 editingRegion = null
                                 exposure = emptyMap()
@@ -421,10 +426,13 @@ internal fun RegularFocusStackPanel(
         }
     }
 
-    fun submit(previewOnly: Boolean) {
+    fun submit(previewOnly: Boolean, displayedRequest: FocusRequest?, displayedPreview: FocusPreviewCandidate?) {
         if (working || pickPending || editingRegion != null || exposurePhoto != null) return
-        val request = currentRequest() ?: return
-        val retained = preview?.takeIf { it.request == request }
+        val request = displayedRequest ?: return
+        if (currentRequest() != request || preview !== displayedPreview ||
+            (displayedPreview != null && displayedPreview.request != request)
+        ) return
+        val retained = displayedPreview
         if (previewOnly && retained != null) return
         if (retained == null) clearPreview()
         working = true
@@ -443,7 +451,7 @@ internal fun RegularFocusStackPanel(
                     }
                 } else {
                     val prepared = prepareFocus(context, request.sources, request.reference, request.manualSelections,
-                        request.exposure, previewOnly)
+                        request.exposure, previewOnly, manualOffsets = request.offsets)
                     staged = prepared.staged
                     if (currentRequest() == request) {
                         if (previewOnly) {
@@ -483,13 +491,41 @@ internal fun RegularFocusStackPanel(
             ) {
                 Text("Use two to five same-size, opaque 16-bit PNG or TIFF photos tagged sRGB or Display P3. Match framing and white balance.")
                 Text("Choose a reference at the desired exposure. Its correction stays at 0 EV. Correct other photos by up to 2 EV when needed.")
-                Text("Small translations are aligned automatically. The stack crops to the common area and rejects unreliable alignment.")
+                Text("Automatic alignment corrects small shifts. The stack crops to the area covered by every photo.")
                 TextButton(enabled = !working && !pickPending, onClick = {
                     if (working || pickPending || editingRegion != null || exposurePhoto != null) return@TextButton
                     pickPending = true
                     pick.launch(arrayOf("image/png", "image/tiff", "image/x-tiff"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose focus photos…") }
 
+                val alignmentRequest = currentRequest()
+                if (alignmentRequest != null) {
+                    val canAlign = !working && !pickPending && editingRegion == null && exposurePhoto == null
+                    Text("Alignment")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DockChip("Automatic", manualOffsets == null, enabled = canAlign) {
+                            if (!working && !pickPending && editingRegion == null && exposurePhoto == null &&
+                                currentRequest() == alignmentRequest && manualOffsets != null
+                            ) {
+                                clearPreview()
+                                manualOffsets = null
+                                status = null
+                            }
+                        }
+                        DockChip("Manual", manualOffsets != null, enabled = canAlign) {
+                            if (!working && !pickPending && editingRegion == null && exposurePhoto == null &&
+                                currentRequest() == alignmentRequest && manualOffsets == null
+                            ) {
+                                clearPreview()
+                                manualOffsets = List(selectedPhotos.size) { zeroOffset }
+                                status = null
+                            }
+                        }
+                    }
+                    if (manualOffsets != null) {
+                        Text("Set each photo's offset from the reference. Positive values sample farther right or down.")
+                    }
+                }
                 selectedPhotos.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                         selected = reference == index, enabled = !working, role = Role.RadioButton,
@@ -498,7 +534,9 @@ internal fun RegularFocusStackPanel(
                                 selectedPhotos.getOrNull(index) == photo && reference != index) {
                                 clearPreview()
                                 reference = index
+                                if (manualOffsets != null) manualOffsets = List(selectedPhotos.size) { zeroOffset }
                                 exposure = exposure - photo.uri
+                                status = null
                             }
                         }
                     ), verticalAlignment = Alignment.CenterVertically) {
@@ -507,6 +545,25 @@ internal fun RegularFocusStackPanel(
                         if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)
                     }
                     if (reference != index) {
+                        val offsets = alignmentRequest?.offsets
+                        if (offsets != null) {
+                            val offset = offsets[index]
+                            val canAlign = !working && !pickPending && editingRegion == null && exposurePhoto == null
+                            fun applyOffset(value: RegularHdrAlignment.Offset) {
+                                if (working || pickPending || editingRegion != null || exposurePhoto != null ||
+                                    currentRequest() != alignmentRequest || value == offset
+                                ) return
+                                clearPreview()
+                                manualOffsets = offsets.toMutableList().also { it[index] = value }
+                                status = null
+                            }
+                            FocusAlignmentAxis("x", offset.dx, "regular-focus-create-$index", canAlign) {
+                                applyOffset(offset.copy(dx = it))
+                            }
+                            FocusAlignmentAxis("y", offset.dy, "regular-focus-create-$index", canAlign) {
+                                applyOffset(offset.copy(dy = it))
+                            }
+                        }
                         val stored = exposure[photo.uri]
                         TextButton(enabled = !working && !pickPending, onClick = {
                             if (!working && !pickPending && editingRegion == null && reference != index) exposurePhoto = photo
@@ -578,17 +635,26 @@ internal fun RegularFocusStackPanel(
                 }
             }
 
-            val canStack = !working && !pickPending && selectedPhotos.size >= 2
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (selectedPhotos.size >= 2 && preview == null) {
-                    TextButton(onClick = { submit(previewOnly = true) }, enabled = canStack,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-preview-build")) {
-                        Text("Preview stack")
+            val footerRequest = currentRequest()
+            val footerPreview = preview
+            val canStack = !working && !pickPending && footerRequest != null
+            key(footerRequest, footerPreview?.staged) {
+                val footerScope = rememberCoroutineScope()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (footerRequest != null && footerPreview == null) {
+                        TextButton(onClick = {
+                            if (footerScope.isActive) submit(true, footerRequest, footerPreview)
+                        }, enabled = canStack,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-preview-build")) {
+                            Text("Preview stack")
+                        }
                     }
-                }
-                Button(onClick = { submit(previewOnly = false) }, enabled = canStack,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-stack-submit")) {
-                    Text(if (preview != null) "Open previewed stack" else "Stack and open")
+                    Button(onClick = {
+                        if (footerScope.isActive) submit(false, footerRequest, footerPreview)
+                    }, enabled = canStack,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-stack-submit")) {
+                        Text(if (footerPreview != null) "Open previewed stack" else "Stack and open")
+                    }
                 }
             }
             status?.let {
@@ -787,14 +853,17 @@ private fun FocusAlignmentRevisionDialog(
 }
 
 @Composable
-private fun FocusAlignmentAxis(axis: String, value: Int, onChange: (Int) -> Unit) {
+private fun FocusAlignmentAxis(
+    axis: String, value: Int, tag: String = "regular-focus-alignment", enabled: Boolean = true,
+    onChange: (Int) -> Unit
+) {
     val limit = RegularHdrAlignment.MAX_SHIFT
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("${axis.uppercase()} offset: $value px", modifier = Modifier.weight(1f))
-        TextButton(onClick = { if (value > -limit) onChange(value - 1) }, enabled = value > -limit,
-            modifier = Modifier.testTag("regular-focus-alignment-$axis-minus")) { Text("−1 px") }
-        TextButton(onClick = { if (value < limit) onChange(value + 1) }, enabled = value < limit,
-            modifier = Modifier.testTag("regular-focus-alignment-$axis-plus")) { Text("+1 px") }
+        TextButton(onClick = { if (value > -limit) onChange(value - 1) }, enabled = enabled && value > -limit,
+            modifier = Modifier.testTag("$tag-$axis-minus")) { Text("−1 px") }
+        TextButton(onClick = { if (value < limit) onChange(value + 1) }, enabled = enabled && value < limit,
+            modifier = Modifier.testTag("$tag-$axis-plus")) { Text("+1 px") }
     }
 }
 

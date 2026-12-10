@@ -70,8 +70,17 @@ internal object RegularFocusDevelop {
     fun prepare(
         slices: List<Slice>, referenceIndex: Int, manualSelections: List<VerifiedManualSelection>,
         checkActive: () -> Unit = {}
+    ): Prepared = prepare(slices, referenceIndex, manualSelections, null, checkActive)
+
+    fun prepare(
+        slices: List<Slice>, referenceIndex: Int, manualSelections: List<VerifiedManualSelection>,
+        manualOffsets: List<RegularHdrAlignment.Offset>?, checkActive: () -> Unit
     ): Prepared {
         require(slices.size in 2..RegularFocusSource.MAX_INPUTS && referenceIndex in slices.indices)
+        val zeroOffset = RegularHdrAlignment.Offset(0, 0)
+        require(manualOffsets == null ||
+            (manualOffsets.size == slices.size && manualOffsets[referenceIndex] == zeroOffset)
+        ) { "The focus reference must stay at zero offset." }
         require(manualSelections.size <= RegularFocusStack.MAX_MANUAL_REGIONS)
         require(slices[referenceIndex].exposure == null) { "The focus reference defines zero exposure correction." }
         for (slice in slices) {
@@ -101,13 +110,15 @@ internal object RegularFocusDevelop {
         require(slices.map { it.source.identity.sha256 }.distinct().size == slices.size) {
             "Select distinct focus photos."
         }
-        val referencePlane = alignPlane(reference, exposure = 1f, checkActive = checkActive)
-        val offsets = slices.mapIndexed { index, slice ->
-            checkActive()
-            if (index == referenceIndex) RegularHdrAlignment.Offset(0, 0)
-            else {
-                val plane = alignPlane(slice.source, focusExposureGain(slice.exposureQuarterStops), checkActive)
-                RegularHdrAlignment.align(referencePlane, plane, checkActive)
+        val offsets = manualOffsets ?: run {
+            val referencePlane = alignPlane(reference, exposure = 1f, checkActive = checkActive)
+            slices.mapIndexed { index, slice ->
+                checkActive()
+                if (index == referenceIndex) zeroOffset
+                else {
+                    val plane = alignPlane(slice.source, focusExposureGain(slice.exposureQuarterStops), checkActive)
+                    RegularHdrAlignment.align(referencePlane, plane, checkActive)
+                }
             }
         }
         val crop = RegularHdrAlignment.commonCrop(width, height, offsets)
