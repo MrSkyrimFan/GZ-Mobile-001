@@ -453,6 +453,13 @@ internal class NativeWorkCodec(
         .put("history", history(state.history.undo, state.history.redo, REGULAR_HISTORY) { jsonRef(regular(it)) })
         .apply {
             state.savedRef?.let { put("saved", namedRef(it, ProjectKind.PHOTO)) }
+            state.viewport?.let {
+                put("viewport", JSONObject()
+                    .put("tool", it.tool)
+                    .put("zoom", it.zoom.toRawBits())
+                    .put("panX", it.panX.toRawBits())
+                    .put("panY", it.panY.toRawBits()))
+            }
             state.precision?.let { precision ->
                 val source = JSONObject().put("sha256", checkedSha(precision.sha256))
                     .put("bytes", precision.byteLength).put("width", precision.width).put("height", precision.height)
@@ -479,7 +486,16 @@ internal class NativeWorkCodec(
             EditHistory(history.first, history.second),
             json.optJSONObject("saved")?.let { namedRef(it, ProjectKind.PHOTO) },
             precision = precision,
-            precisionFormat = format
+            precisionFormat = format,
+            viewport = json.opt("viewport")?.let { value ->
+                val view = value as? JSONObject ?: throw IllegalArgumentException("Invalid Regular viewport.")
+                val tool = view.opt("tool") as? String ?: throw IllegalArgumentException("Invalid Regular viewport tool.")
+                fun component(key: String): Float {
+                    val bits = view.opt(key) as? Int ?: throw IllegalArgumentException("Invalid Regular viewport $key.")
+                    return Float.fromBits(bits)
+                }
+                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"))
+            }
         ).also {
             validateWorkingProfileUse(it)
             if (it.precision != null) validatePrecisionRegular(it)
