@@ -19,3 +19,11 @@ Application `518dfaa81738899b26fdc3444d0945454ec102f1`, tree`5dac2c7be76b7476104
 ## Exact check binding — CLEAR
 
 Prepared commit`f121b25156c9d67f724d692c54ffab4fb404b3e8`, tree`309e56a1cec17dc9e24ca40164dd9905346a09b4`, sole parent the application commit. Complete1,062-leaf tree differs from the1,056-leaf application only by the wrapper and six frozen runner entries. All are mode100644. Wrapper`7a01bc6a56c77f21e88990e7c87e9c70273f2613` differs from frozen`3e6317b0b0d65da143c4a064e4df3f670cd9347a` only at lines1,5,12,13,100 (title, branch, app, tree, selectors). Both tiers use the same signed pair and exact eight methods. JVM/assemblies/signing/source/exit/guest-terminal gates remain intact. Independent reviewer verified all eight selectors, the complete tree, each runner against #328 STATE and the five binding lines. The check branch was then created and run48637538041 started. No outcome is claimed yet.
+
+## Receipt verification utility — CLEAR
+
+Independent review aligned the local archive verifier with the frozen protocols before using the run artifacts: valid in-flight raw code2 remains allowed; exactly one start/success per method and no failure/skip/unknown status remain required. API35 dispatch transport is diagnostic while durable terminal and zero completion/capture proofs determine completion. Missing JUnit method times stay unknown rather than zero; raw aggregate time is labeled separately. JUnit containers, declared counts and disabled/error/failure/skipped fields are checked. Actual signed input ZIP/APK bytes and reports have passed; API receipts are pending.
+
+## Incoming #330 — conditional reuse CLEAR
+
+Reviewed head`a2f22ef328e5a6a5d91c798e5904e274cb77d255`, tree`e97a91c09eabad71e8984319b2da11bbc582f633`, synthetic`daa9976ab99ea188a9dc1ae34bf632acbab5556b` over the same main base. Root and independent reviewer examined all1,056 leaves and the seven actual incoming Regular Panorama/test/doc changes. No selected Pro sampler/render/capture/source/model/Group/store/open/export or mounted fixture input changes; build/CI/manifest/resources are unchanged. Reuse remains conditional on verifying the actual merge and preserving both candidate Pro blobs. This is not a claim of identical APK bytes or integrated qualification.

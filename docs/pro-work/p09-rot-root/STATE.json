@@ -40,7 +40,7 @@
     "readbackExact": true,
     "all1056LeavesVerified": true,
     "sourceReviewed": true,
-    "compiled": false,
+    "compiled": true,
     "tested": false
   },
   "check": {
@@ -119,7 +119,12 @@
       "current_time": "2026-12-10 20:14:09 UTC"
     },
     "run": 48637538041,
-    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041"
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041",
+    "inputJob": 149477879257,
+    "androidJobs": {
+      "api29": 149482949156,
+      "api35": 149482949263
+    }
   },
   "implementation": {
     "production": "Admit ordinary rotated root photos only for Visible sampling of a grouped native-grid target, using the existing full-artboard renderer.",
@@ -170,7 +175,65 @@
     "sourceAudit": "CLEAR: rotated_source_audit; renderer adds no bitmap for root rotation",
     "fixturePreflight": "CLEAR: independent geometry, Heal window, mounted Rotate Slider and named-Open contract",
     "candidate": "CLEAR: rotated_source_audit; exact two-file source, additive fixture preservation, public mounted routes, independent pixel oracle and retained budget/ownership guards",
-    "binding": "CLEAR: rotated_source_audit independently verified sole parents, complete1056/1062-leaf comparisons, eight selectors, five binding lines and six frozen100644 runners"
+    "binding": "CLEAR: rotated_source_audit independently verified sole parents, complete1056/1062-leaf comparisons, eight selectors, five binding lines and six frozen100644 runners",
+    "receiptVerifier": "CLEAR after independent contract review; exact raw/JUnit protocol, completion/capture gates and unknown timing preserved",
+    "incoming330": {
+      "status": "CONDITIONAL_CLEAR",
+      "head": "a2f22ef328e5a6a5d91c798e5904e274cb77d255",
+      "tree": "e97a91c09eabad71e8984319b2da11bbc582f633",
+      "delta": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+          "before": "d4ec6b85ffb153d644b404ab70051648ef7029c8",
+          "after": "a98481d3ce3b43b3e7e32a24d8337df86588992c",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+          "before": "cd2b3b4081bcd63996b01af198fd1e5f09c4675a",
+          "after": "448394984f910b7355748fb4d2767dbeb12b1ea8",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+          "before": "388064f5eb381d39e5d2677e86cb847eadc7a78b",
+          "after": "a07ce3a1c2c03f8268de608baaca59fb55a0edf8",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+          "before": "27d478e21de67dd24fdbbe4cef9c5193a09bda76",
+          "after": "87361070a72d212d99cf6390b9adafae9410897e",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelopTest.kt",
+          "before": "d33de42b3b5de07ac98bb46b57c646d5cc3183ef",
+          "after": "dded1e68b961ea505643efc89701dd4097a3cdf2",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "before": "9018177ad3c5912ed143b68fe35218e359bc297a",
+          "after": "c58430574e1432bc70f6b25839ebac4f8ad01c4d",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "before": "c61e77fcfc97e462ddd7fb599e72dff5bbd27731",
+          "after": "3103f75add3563e3946367db05724ef544a190cf",
+          "mode": "100644",
+          "type": "blob"
+        }
+      ],
+      "reason": "Seven Regular Panorama/test/doc-only changes; no selected Pro or build/CI inputs changed. Revalidate actual merge and preserve two qualified Pro blobs."
+    }
   },
   "results": {
     "api29": "NOT_RUN",
@@ -253,5 +316,35 @@
   "standard": {
     "status": "NOT_REQUESTED"
   },
-  "next": "Verify the existing first scoped run48637538041; do not restart it. Preserve outcomes, verify actual signed artifacts and raw/JUnit eight-method receipts, prepare current-base READY and hand exact revision to Sol."
+  "next": "Verify the existing first scoped run48637538041; do not restart it. Preserve outcomes, verify actual signed artifacts and raw/JUnit eight-method receipts, prepare current-base READY and hand exact revision to Sol.",
+  "build": {
+    "status": "PASS",
+    "job": 149477879257,
+    "jvmExecuted": true,
+    "appAndInstrumentationAssembled": true,
+    "signingGate": "PASS",
+    "artifact": {
+      "id": 16453470727,
+      "bytes": 210965491,
+      "sha256": "ecaf955d3c1fc5ed1e27f55ba543398c2d0556758a069a139190220d978f5ade"
+    },
+    "seconds": 381,
+    "executedTasks": 72,
+    "totalTasks": 72,
+    "verifiedSignedPair": {
+      "apks": {
+        "app.apk": {
+          "sha256": "c70e259a28d16d37f6fa1c8e515a2019e7febfda21a2abd6a5bf27e6d9e8f082",
+          "bytes": 69444032
+        },
+        "test.apk": {
+          "sha256": "546eec7b869019ff7acd3bbe073a8629ddd238341cd31c38dfaea7ce6c0eb472",
+          "bytes": 189230579
+        }
+      },
+      "singleMatchingV2Signer": "c42c0b90146f640703c4e70bd680d279a73c21883aebde52b8f0de86eee3e8be",
+      "signatureReports": "CI apksigner verified; actual APK bytes match"
+    },
+    "actualCheckout": "f121b25156c9d67f724d692c54ffab4fb404b3e8"
+  }
 }

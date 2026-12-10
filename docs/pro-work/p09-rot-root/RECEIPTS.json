@@ -1,0 +1,30 @@
+{
+  "run": 48637538041,
+  "application": "518dfaa81738899b26fdc3444d0945454ec102f1",
+  "check": "f121b25156c9d67f724d692c54ffab4fb404b3e8",
+  "applicationTree": "5dac2c7be76b7476104e6007a5ca43d35c38c64d",
+  "archives": {
+    "inputs": {
+      "id": 16453470727,
+      "bytes": 210965491,
+      "sha256": "ecaf955d3c1fc5ed1e27f55ba543398c2d0556758a069a139190220d978f5ade",
+      "entries": 8,
+      "crc": "PASS"
+    }
+  },
+  "apis": {},
+  "signedPair": {
+    "apks": {
+      "app.apk": {
+        "sha256": "c70e259a28d16d37f6fa1c8e515a2019e7febfda21a2abd6a5bf27e6d9e8f082",
+        "bytes": 69444032
+      },
+      "test.apk": {
+        "sha256": "546eec7b869019ff7acd3bbe073a8629ddd238341cd31c38dfaea7ce6c0eb472",
+        "bytes": 189230579
+      }
+    },
+    "singleMatchingV2Signer": "c42c0b90146f640703c4e70bd680d279a73c21883aebde52b8f0de86eee3e8be",
+    "signatureReports": "CI apksigner verified; actual APK bytes match"
+  }
+}
