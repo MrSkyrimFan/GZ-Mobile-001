@@ -1,0 +1,263 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE_BINDING",
+  "application": {
+    "branch": "gpt/pro-feather-donor",
+    "commit": "b9ae1585959621ab61ca382b720f546b684943ba",
+    "tree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+    "parent": "681db3e15a82bf7013143a75ef40999e0f1f2963",
+    "base": "a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4",
+    "baseTree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
+    "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+    "testBlob": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+    "status": "DISTINCT_DONOR_SOURCE_REVIEW",
+    "compiled": false,
+    "tested": false
+  },
+  "check": {
+    "branch": "gpt/check-feather-distinct-donor",
+    "commit": "f0e9714800042323337b5a696dc9796e72d87496",
+    "tree": "6d663533964600c7dfe25f4617cba7ba08b18032",
+    "wrapperBlob": "64a947fa8e904242e60406feb30afd6f21ec8a18",
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "changedLines": [
+      1,
+      5,
+      12,
+      13
+    ],
+    "dispatched": false
+  },
+  "previousRun": 48658806193,
+  "previousSource": "681db3e15a82bf7013143a75ef40999e0f1f2963",
+  "productionDelta": "NONE",
+  "testDelta": "Only verifyFeather helper: explicit same-coordinate refusal with unchanged document/history/frozen array, distinct replacement31.5,15.5, donorRow/donorY defaults preserve row16 existing paths.",
+  "geometry": {
+    "initialDonor": [
+      31.5,
+      16.5
+    ],
+    "replacementDonor": [
+      31.5,
+      15.5
+    ],
+    "destinationStart": [
+      26.5,
+      48.5
+    ],
+    "offsetBefore": [
+      5,
+      -32
+    ],
+    "offsetAfter": [
+      5,
+      -33
+    ],
+    "regionBefore": [
+      27,
+      12,
+      21,
+      9
+    ],
+    "regionAfter": [
+      27,
+      11,
+      21,
+      9
+    ],
+    "patchPixels": 189,
+    "png": [
+      [
+        26,
+        48,
+        31,
+        15
+      ],
+      [
+        27,
+        48,
+        32,
+        15
+      ]
+    ],
+    "hardBelow": [
+      200,
+      50
+    ],
+    "hardVisible": [
+      176,
+      86
+    ],
+    "visibleRounding": 1,
+    "heal": "Unchanged row16; no5x5 formula change"
+  },
+  "contract": {
+    "file": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+    "blob": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+    "unchanged": "Same donor or identicaloffset refuses before source pixels. Raw draft/verified stack retained for next distinct tap."
+  },
+  "testSha256": "7683f25426a175dfe0690de87b1f30be200fdbe6cfc22d5860d37708ba791baf",
+  "trees": {
+    "status": "CLEAR_ROOT_FULL_TREES",
+    "leaves": {
+      "base": 1056,
+      "previous": 1056,
+      "app": 1056,
+      "check": 1062
+    },
+    "againstPrevious": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": {
+          "sha": "f96a566d7c325f9ebc28d5a9667f6d0ce17dcff1",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ],
+    "againstBase": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": {
+          "sha": "939896d973cd9ef0d933736162277a8f474d8b61",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "before": {
+          "sha": "bd14e04646e5c8b0c9c6af7b9b4379ce1f390903",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ],
+    "checkDelta": [
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "before": {
+          "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
+          "mode": "100644",
+          "type": "blob"
+        },
+        "after": {
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "after": {
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "after": {
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "after": {
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "after": {
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "after": {
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "after": {
+          "sha": "64a947fa8e904242e60406feb30afd6f21ec8a18",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ]
+  },
+  "controls": "Same8methods; no waits increased, assertions removed, renderer/storage/ownership/budget changes.",
+  "independentReview": "CLEAR: exact file identities; all changes confined verifyFeather; Heal branch/final verification/outside helper byte-preserved; defaults unchanged; full app/check trees and ordered parents; four wrapper lines, same eight selectors and six frozen scripts."
+}

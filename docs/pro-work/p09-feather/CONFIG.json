@@ -1,8 +1,8 @@
 {
-  "run": 48658806193,
-  "application": "681db3e15a82bf7013143a75ef40999e0f1f2963",
-  "applicationTree": "72917981c98f6d47ed9ffde30e4239b5c563431b",
-  "check": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7",
+  "run": null,
+  "application": "b9ae1585959621ab61ca382b720f546b684943ba",
+  "applicationTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+  "check": "f0e9714800042323337b5a696dc9796e72d87496",
   "selectors": [
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
@@ -13,25 +13,5 @@
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
   ],
-  "artifacts": {
-    "inputs": {
-      "id": 16462572296,
-      "name": "pilot-signed-inputs-and-shard-plan",
-      "size_in_bytes": 211027707,
-      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16462572296",
-      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16462572296/zip",
-      "expired": false,
-      "created_at": "2026-12-10T22:13:36Z",
-      "expires_at": "2027-03-10T22:06:41Z",
-      "updated_at": "2026-12-10T22:13:36Z",
-      "digest": "sha256:3a47c93a6059050cd128c4e91dfc0f6321e327d8373df7b7ac72d485659fecb3",
-      "workflow_run": {
-        "id": 48658806193,
-        "repository_id": 1466079323,
-        "head_repository_id": 1466079323,
-        "head_branch": "gpt/check-feather-rounding",
-        "head_sha": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7"
-      }
-    }
-  }
+  "artifacts": {}
 }

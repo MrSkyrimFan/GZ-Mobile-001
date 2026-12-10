@@ -1,0 +1,36 @@
+{
+  "run": 48658806193,
+  "application": "681db3e15a82bf7013143a75ef40999e0f1f2963",
+  "applicationTree": "72917981c98f6d47ed9ffde30e4239b5c563431b",
+  "check": "e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+  ],
+  "archive": {
+    "id": 16462572296,
+    "bytes": 211027707,
+    "sha256": "3a47c93a6059050cd128c4e91dfc0f6321e327d8373df7b7ac72d485659fecb3",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "4b14d13dedf4f39e1cd9463782ee56ae78e3a6a0336de3db48542ef1fa9df188",
+      "bytes": 69509568
+    },
+    "test.apk": {
+      "sha256": "d2477ae0ca63982a712d5cfd17ba4652a4fa4dcade84ffab98b4ab8acc19041e",
+      "bytes": 189358307
+    }
+  },
+  "singleMatchingV2Signer": "22bd6dc6dfd9e38d55227887d8a78c5c497335d14ad47962ce15c571266610a7",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+}

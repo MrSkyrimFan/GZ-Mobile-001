@@ -40,3 +40,7 @@ Use the existing [mask action](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob
 ## Retained oracle correction from the normal-Rectangle run
 
 First normal-Rectangle scope48655096152 failed at an exact hard Visible176 expectation because8-bit alpha composition permits175. The corrected fixture681db3 retains independent ideal colors with hard VisibleClone1-level and VisibleHeal2-level bounds; Below is exact. See CORRECTION.json for the source-derived arithmetic. Do not copy the failed exact176 assumption into a later inverted fixture. Frozen-array, save/reopen and equality-of-stored-repair comparisons remain exact; soft sums/order/alpha bounds remain unchanged. This correction does not activate or qualify the future inverted scope.
+
+## Retained explicit replacement contract
+
+The second normal-Rectangle run48658806193 passed both Heal methods and four hard-mask controls; both Clone methods stopped at same-coordinate replacement. The resample planner deliberately rejects the old donor position. The distinct-donor fixtureb9ae1585 retains and asserts that refusal, then samples31.5,15.5 (one row above the original31.5,16.5), with explicit PNG/donor-row mapping. A future Clone fixture must choose a genuinely distinct donor point; it must not assume same-position refresh is supported. The frozen repair must still be verified through named reopen before explicit replacement.

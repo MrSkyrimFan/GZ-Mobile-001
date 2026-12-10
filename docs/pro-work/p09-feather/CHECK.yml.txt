@@ -1,16 +1,16 @@
-name: Verify Rectangle Feather donor rounding
+name: Verify Rectangle Feather distinct donor
 
 on:
   push:
-    branches: ["gpt/check-feather-rounding"]
+    branches: ["gpt/check-feather-distinct-donor"]
 
 permissions:
   actions: read
   contents: read
 
 env:
-  PILOT_APP_COMMIT: 681db3e15a82bf7013143a75ef40999e0f1f2963
-  EXPECTED_APPLICATION_TREE: 72917981c98f6d47ed9ffde30e4239b5c563431b
+  PILOT_APP_COMMIT: b9ae1585959621ab61ca382b720f546b684943ba
+  EXPECTED_APPLICATION_TREE: 9283ecfc141d7b1baefd0d5b1fd60a666753f013
   ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
 
 jobs:
