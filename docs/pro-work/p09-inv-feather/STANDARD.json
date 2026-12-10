@@ -1,0 +1,30 @@
+{
+  "status": "RUNNING",
+  "pr": 341,
+  "head": "0af92137e31f1991fec9f4e6d179a716dfd78f33",
+  "base": "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
+  "expectedSynthetic": "c859f63c308abfb229ceeba39250e2a10d4c7dcd",
+  "tree": "1e015b879f4b6e22952acd04d4b81931bdd90123",
+  "parents": [
+    "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
+    "0af92137e31f1991fec9f4e6d179a716dfd78f33"
+  ],
+  "actualCheckoutVerified": false,
+  "run": 48676293918,
+  "attempt": 1,
+  "event": "pull_request",
+  "jobs": [
+    {
+      "id": 149615093706,
+      "name": "verify"
+    },
+    {
+      "id": 149615096299,
+      "name": "android-emulator"
+    },
+    {
+      "id": 149615173515,
+      "name": "android-minimum-api29"
+    }
+  ]
+}

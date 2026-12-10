@@ -73,3 +73,7 @@ Assignment7603248020, evidence-reuse correction7603236919 and interaction-prefli
 Keep #338 (scope48662957247/Standard48666069620/merge322f8a8), #334 (scope48645894002/Standard48649383312/mergedbd98f0), #332 (scope48637538041/Standard48641964237/merge19f1ec1), and #328 (scope48460211222/Standard48464272380/mergea23f648) as separate completed receipts. Unaffected hard-mask controls carry their 4/4 per-tier results from48662957247.
 
 Sol owns the serial Standard gate and sole integration. Verify the actual final Standard checkout/tree/parents and actual merge. Any incoming source after 9cb9fe9 needs an applicability/current-base review. R09 source 69b0ff4 has a conditional source review only in INCOMING_R09.json; it is not part of this prepared head. Handset APK hold remains.
+
+## Standard gate progress
+
+[PR #341](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/341) is open on the exact prepared head. Sol acknowledged priority in #251 comment7604482941. [Standard48676293918](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48676293918), pull_request attempt1, is running. Expected synthetic checkout `c859f63c308abfb229ceeba39250e2a10d4c7dcd` has tree `1e015b879f4b6e22952acd04d4b81931bdd90123` and ordered parents [main9cb9fe9, head0af9213]. Raw build checkout verification and actual merge remain pending. The two Standard emulator jobs are skipped; scoped runtime credit remains the two evidence groups above.

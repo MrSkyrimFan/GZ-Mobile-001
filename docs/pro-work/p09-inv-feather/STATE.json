@@ -1,6 +1,6 @@
 {
   "task": "P09 inverted Rectangle positive-Feather donor inside isolated Group",
-  "status": "READY_FOR_SOL_STANDARD_AND_INTEGRATION",
+  "status": "PR341_STANDARD_RUNNING",
   "assignment": 7603248020,
   "evidenceReuseInstruction": 7603236919,
   "base": {
@@ -61,7 +61,7 @@
       "reason": "Only verifyInvertedFeather body changes. Positive verifyFeather, shared helpers, all production/input fixture/build assets are byte-identical. Earlier hard controls also unchanged."
     }
   },
-  "next": "Submit pinned READY/current-base pair in #251. Sol owns serial Standard and integration. Verify exact Standard checkout/tree/parents and actual merge; no additional scoped retry justified.",
+  "next": "Wait for Standard48676293918 terminal. Verify raw checkoutc859f63/tree1e015b8/ordered parents and JVM/build/signing, then Sol sole merge and actual merge verification. Pro source remains fixed.",
   "ownership": {
     "sol": "Shared paths/canonical docs/CI and sole integration. #340 merged; next Standard pending qualified current-base pair.",
     "pro": "Two Pro files/private notes/check refs",
@@ -1878,5 +1878,44 @@
     "actualMerge": null,
     "independentFullLeaves": 1056,
     "independent": true
+  },
+  "standard": {
+    "status": "RUNNING",
+    "pr": 341,
+    "head": "0af92137e31f1991fec9f4e6d179a716dfd78f33",
+    "base": "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
+    "expectedSynthetic": "c859f63c308abfb229ceeba39250e2a10d4c7dcd",
+    "tree": "1e015b879f4b6e22952acd04d4b81931bdd90123",
+    "parents": [
+      "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
+      "0af92137e31f1991fec9f4e6d179a716dfd78f33"
+    ],
+    "actualCheckoutVerified": false,
+    "run": 48676293918,
+    "attempt": 1,
+    "event": "pull_request",
+    "jobs": [
+      {
+        "id": 149615093706,
+        "name": "verify"
+      },
+      {
+        "id": 149615096299,
+        "name": "android-emulator"
+      },
+      {
+        "id": 149615173515,
+        "name": "android-minimum-api29"
+      }
+    ]
+  },
+  "pr": {
+    "number": 341,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/341",
+    "head": "0af92137e31f1991fec9f4e6d179a716dfd78f33",
+    "base": "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
+    "readyComment": 7604469958,
+    "notice": 7604484180,
+    "solAcknowledgment": 7604482941
   }
 }
