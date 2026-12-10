@@ -3,8 +3,8 @@
   "project": "MrSkyrimFan/GZ-Mobile-001",
   "scope": "G01 ordinary-video first-frame admission",
   "authority": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571010728",
-  "status": "SCOPED_QUALIFIED_READY_FOR_STANDARD",
-  "observed_at_utc": "2026-12-10T01:31:31Z",
+  "status": "READY_STANDARD_RUNNING",
+  "observed_at_utc": "2026-12-10T01:34:13Z",
   "base": {
     "commit": "0d542b78b8655abbb25c3b75ea77829345fe8f73",
     "tree": "644a1c67af3ef12fd160f9fecd13bdba8db1ef06",
@@ -168,9 +168,10 @@
   "source_metadata_unchanged": "65024c741e42bbd3936c0f118a3cb3e4cb43d307",
   "comments": {
     "active": 7571185032,
-    "check_started": 7571486478
+    "check_started": 7571486478,
+    "ready": 7571823832
   },
-  "remaining": "Open the five-file app/test PR in Sol's reserved Standard slot and post exact READY evidence. Sol owns the merge. Scoped Android evidence belongs to e70c2d1; current-base f5f5133 retains the same five GIF blobs and newer #318/#319 unchanged. Full integrated/handset gates remain open.",
+  "remaining": "Verify Standard for PR #320, preserve its exact checkout/result and update issue #251. Sol owns merge. No further Android rerun or source work is indicated by the passing scope and current-base review. Handset/integrated/owner gates remain held.",
   "gates": [
     "Handset APK held",
     "Separate physical HDR/Main10, B2/F03 and provider/RV5 evidence open",
@@ -329,6 +330,27 @@
     "result": "passed"
   },
   "standard": {
-    "status": "not opened yet; Sol reserved next slot in issue #251 comment 7571654910"
+    "id": 48449337087,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48449337087",
+    "status": "in_progress",
+    "conclusion": null,
+    "synthetic": {
+      "commit": "ced576b5d0d550ce1bb3f38fc6af4468b9fee2fe",
+      "tree": "f828e78a35ae570ef8031bad805e101340551edb",
+      "parents": [
+        "5048f00a0aca33c1aaff3194a8a6b7349cc375b6",
+        "f5f51335e550dce17d36c42a0fb221164c553d71"
+      ]
+    }
+  },
+  "pull_request": {
+    "number": 320,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/320",
+    "head": "f5f51335e550dce17d36c42a0fb221164c553d71",
+    "tree": "f828e78a35ae570ef8031bad805e101340551edb",
+    "base": "5048f00a0aca33c1aaff3194a8a6b7349cc375b6",
+    "changed_files": 5,
+    "state": "open",
+    "merged": false
   }
 }
