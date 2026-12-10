@@ -185,7 +185,7 @@ fun EditorDock(
                 onParagraphAlignment = onParagraphAlignment, onCommitAndSelect = onCommitAndSelect
             )
             EditTab.STICKERS -> RegularStickerDeck(document, creativeTool, !busy, onCreativeTool, onAddSticker,
-                onCommit, onSlide, onSlideFinished, onCommitAndSelect)
+                onSlide, onSlideFinished, onCommitAndSelect)
             EditTab.DRAW -> DrawDeck(
                 document, creativeTool, onCreativeTool, !busy, onCommit
             )
