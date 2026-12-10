@@ -2582,10 +2582,12 @@ class AndroidGifDepartureContractTest {
     private class VideoInputAttempt(val uri: String, val route: GifPreviewRoute) {
         @Volatile var acquired = false
         @Volatile var openFinished = false
+        @Volatile var closeFinished = false
         val frameCalls = AtomicInteger()
         val closeCalls = AtomicInteger()
         val frames = CopyOnWriteArrayList<VideoInputBitmap>()
-        fun closedAsExpected() = openFinished && closeCalls.get() == (if (acquired) 1 else 0)
+        fun closedAsExpected() = openFinished &&
+            if (acquired) closeCalls.get() == 1 && closeFinished else closeCalls.get() == 0
     }
 
     private data class VideoInputAdoption(
@@ -2651,6 +2653,7 @@ class AndroidGifDepartureContractTest {
                 override fun close() {
                     attempt.closeCalls.incrementAndGet()
                     reader.close()
+                    attempt.closeFinished = true
                 }
             }
         }
