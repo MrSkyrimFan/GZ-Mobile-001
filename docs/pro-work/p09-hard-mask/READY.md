@@ -12,7 +12,7 @@
 | Check | `d7793628db87ca69233a3a0758b31e7faab1e936`, tree `d978e5c9a460a7842989b92ff7c6b5dab98be9ef`, branch `gpt/check-hard-mask` |
 | Source and binding review | CLEAR: root reviewed the helper-authored fixture; helper independently reviewed root-authored admission, renderer memory accounting and exact check binding |
 | Scoped runtime | [Run 48645894002](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48645894002), attempt 1, PASS on the exact check commit. JVM, both APK assemblies and signing PASS. API29 9/9 in 264.937 s; API35 9/9 in 317.501 s; zero failures, errors or skips |
-| Standard / integration | Scoped READY on current base; no Standard result yet. Sol owns the serial gate and merge |
+| Standard / integration | [PR #334](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/334), [Standard 48649383312](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48649383312) running; Sol owns merge |
 | Handset APK | Held |
 
 ## User-visible change
@@ -54,7 +54,7 @@ The four new workflows and five relevant Group-mask/scope/point-effect controls 
 
 #332 is merged and verified; [reconciled checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0945a401b90d574883a090d2b19ab66689e59767/docs/pro-work/p09-rot-root/READY.md). Its signed scope 48637538041 passed 8/8 on both tiers and Standard 48641964237 passed on the exact merge tree. #328's scope 48460211222, 8/8 each, and Standard 48464272380 remain credited to their actual inputs. The original [independent plan](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/a4b00e7547b10b53065aa0aa28c1858c44596772/docs/pro-work/p09-target-fx/NEXT.md) remains preserved.
 
-Next: post this exact READY and current-base preparation in #251, then use the available serial Standard slot for the two-file feature PR. Sol is the sole integrator and owns shared paths, canonical docs and CI. VERIFIER.py passed independent contract review after its parser was aligned with the frozen runner's valid status-2 progress messages, before execution on Android archives. INPUTS.json, RECEIPTS.json and CONFIG.json preserve the verified source, signed bytes, exact method inventory and completion proofs. This bounded change does not close P09, the broader pre-Video program or handset acceptance.
+Next: verify Standard's raw checkout/result against the fixed #334 head, then return the gate proof to Sol for sole integration and verify the actual merge. Sol is the sole integrator and owns shared paths, canonical docs and CI. VERIFIER.py passed independent contract review after its parser was aligned with the frozen runner's valid status-2 progress messages, before execution on Android archives. INPUTS.json, RECEIPTS.json and CONFIG.json preserve the verified source, signed bytes, exact method inventory and completion proofs. This bounded change does not close P09, the broader pre-Video program or handset acceptance.
 
 ## Incoming #333 and verified signed inputs
 
@@ -74,3 +74,7 @@ NEXT.md holds a read-only future positive-Feather feasibility plan. It changes n
 Both ZIPs match their GitHub digests and sizes, have unique member names and pass CRC. Both installed the exact app/test pair recorded above on fresh guests. API29 records successful DEX verification for both packages; API35 records the installed runner's launch readiness. The raw and JUnit inventories each contain all nine selected methods exactly once. Ordinary completion, capture and guest exit proofs are zero. Keep these outcomes attributed to signed application `057572d7d6262278ce0fee4682aeb279fe71cef7`; the later current-base composition is covered by the specific #333 applicability review, pending Standard.
 
 A separate helper independently audited the raw archives without invoking VERIFIER.py and confirmed the same source, actual APK hashes, signer, exact nine starts/completions/JUnit cases per tier, durations, zero failures/skips and durable API35 terminal. No discrepancy or retry was required.
+
+## Standard handoff
+
+[READY comment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600685747) and [PR notice](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600697886) record the available serial slot and sole integration ownership. PR #334 contains exactly the two qualified Pro blobs. Standard run `48649383312`, attempt 1, is in progress on head `b3fbc7d7316d652df16895d34b51ec1d4fd33452`. The advertised synthetic merge `55c7335ba05be4cc1fd1a8471badbbdc4aa0030d` has the exact qualified composition tree `ee00973294177b1fb4d99fdca99435461e482bc4` and ordered parents `25338b88aa452c2aeaac8a5714b0b05c6269bf98`, `b3fbc7d7316d652df16895d34b51ec1d4fd33452`. Actual raw checkout and terminal build status remain pending. Standard's Android jobs are skipped by its established contract; the separate signed 9/9-per-tier receipts above provide the affected runtime qualification.

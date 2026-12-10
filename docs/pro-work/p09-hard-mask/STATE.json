@@ -1,6 +1,6 @@
 {
   "task": "P09 hard geometric donor mask sampling inside an isolated Group",
-  "status": "READY_SCOPED_VERIFIED",
+  "status": "STANDARD_RUNNING",
   "assignment": {
     "comment": 7599752336,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7599752336"
@@ -227,7 +227,7 @@
     "helpers": "One bounded fixture helper",
     "handsetApk": "HELD"
   },
-  "next": "Post exact READY in #251; available serial Standard slot and feature PR under Sol integration ownership. Preserve original signed source attribution and all inherited receipts.",
+  "next": "Preserve fixed PR #334 head while Standard 48649383312 completes. Verify raw checkout/tree/ordered parents, post gate proof for Sol, and verify Sol's actual merge. No merge by Pro.",
   "review": {
     "root": "CLEAR: independent analytical pixel math, actual Invert/capture/opaque-area routes, intermediate and final named reopen, history selection ownership, source custody, old fixture byte preservation",
     "sourceAndCheckHelper": "CLEAR: exact source predicate, renderer scratch, complete application/check trees, frozen wrapper/scripts and nine unique selectors independently reviewed.",
@@ -589,8 +589,26 @@
     }
   },
   "standard": {
-    "status": "NOT_DISPATCHED",
-    "owner": "Sol",
-    "pr": null
+    "run": 48649383312,
+    "attempt": 1,
+    "status": "RUNNING",
+    "head": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
+    "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+    "synthetic": "55c7335ba05be4cc1fd1a8471badbbdc4aa0030d",
+    "tree": "ee00973294177b1fb4d99fdca99435461e482bc4",
+    "parents": [
+      "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+      "b3fbc7d7316d652df16895d34b51ec1d4fd33452"
+    ],
+    "rawCheckoutVerified": false,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48649383312"
+  },
+  "readyComment": 7600685747,
+  "pr": {
+    "number": 334,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/334",
+    "head": "b3fbc7d7316d652df16895d34b51ec1d4fd33452",
+    "base": "25338b88aa452c2aeaac8a5714b0b05c6269bf98",
+    "changedFiles": 2
   }
 }
