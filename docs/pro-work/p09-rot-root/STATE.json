@@ -233,6 +233,56 @@
         }
       ],
       "reason": "Seven Regular Panorama/test/doc-only changes; no selected Pro or build/CI inputs changed. Revalidate actual merge and preserve two qualified Pro blobs."
+    },
+    "incoming331": {
+      "status": "CONDITIONAL_CLEAR",
+      "head": "a6f1eb170f07e836bc74c7185527fd444788e740",
+      "tree": "ec405c86e1978fdb26e5357108b24559b3a95c63",
+      "delta": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+          "before": "b79fbde75945bbc5aea3960901ae2235ce777da3",
+          "after": "d137632031f149dab94333aba47c752c009dd6a2",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "before": "a47f3faa8690a452292b2b7536cb7c43c2bdba58",
+          "after": "530e7b31c2e4956140de7e7b3bc4d0f9f48f3599",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "before": "356ece1cc7d84a4d8fc01c1222a8581bde6a9bee",
+          "after": "498181102559bb5d96dd83424f99960d8272bd24",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "before": "2a8753d07b8cd3dae6ac1d1a0265e084303aa5c2",
+          "after": "1aece7ee381f05d9ec16a31ddf68ffa7dc744944",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "before": "c58430574e1432bc70f6b25839ebac4f8ad01c4d",
+          "after": "025001dd73a2a3eb9c527d88d30f95ca20f70671",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "before": "3103f75add3563e3946367db05724ef544a190cf",
+          "after": "7f84b3900b5aff0a80644b8f2591a7819dea1798",
+          "mode": "100644",
+          "type": "blob"
+        }
+      ],
+      "reason": "Optional NativeRegularViewport and Regular-only encode/decode; NativeProState, Pro codec and ProStore unchanged. All8 selected fixtures mount ProWorkspaceScreenContent directly with unlinked Pro saves/ProHistory, outside PhotoEditorScreen's standalone Regular viewport/host checkpoint path. No relevant render/source/export/build input changes. Verify actual331 merge before carrying forward both qualified Pro blobs."
     }
   },
   "results": {
@@ -626,5 +676,6 @@
       ],
       "verified": true
     }
-  }
+  },
+  "readyComment": 7599522393
 }
