@@ -1,5 +1,5 @@
 {
-  "status": "ROOT_REVIEW_CLEAR_INDEPENDENT_PENDING",
+  "status": "CLEAR_ROOT_AND_INDEPENDENT",
   "failedRun": 48670534872,
   "failedApplication": "c32265a19184344d821f5b532138065dc0eb2ade",
   "failedCheck": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
@@ -120,5 +120,16 @@
   "rootFullLeaves": {
     "app": 1056,
     "check": 1062
+  },
+  "independent": {
+    "failureRawAndJUnit": true,
+    "sourceArchiveInstallSignatureProofs": true,
+    "api35DurableTerminal": "0\\n",
+    "apiAvailableInExactTestApk": true,
+    "oneAssertionInversePatch": true,
+    "fullAppLeaves": 1056,
+    "fullCheckLeaves": 1062,
+    "exactFourSelectors": true,
+    "runnerStatus": "ordinary=1 (test batch failed)"
   }
 }
