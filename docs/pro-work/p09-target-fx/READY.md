@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**Scoped qualification complete; current-base Standard running.** [PR #328](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/328) head is [`78635cb78e4875c0f0a5fb9d765429ae8caaa584`](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/78635cb78e4875c0f0a5fb9d765429ae8caaa584), tree `60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4`, on `gpt/pro-target-effects`. Ordered parents are prior prepared Pro `17c0238179f9133f92911d2e50031b2ec2845fc4` and actual #327 main `2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b` (tree `efd1e5266c850ee43869850aaffd29d23c93629c`). Current-base [Standard48464272380](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48464272380), attempt1, is running. Sol owns integration.
+**READY for Sol integration: scoped qualification and current-base Standard are complete.** [PR #328](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/328) head is [`78635cb78e4875c0f0a5fb9d765429ae8caaa584`](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/78635cb78e4875c0f0a5fb9d765429ae8caaa584), tree `60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4`, on `gpt/pro-target-effects`. Ordered parents are prior prepared Pro `17c0238179f9133f92911d2e50031b2ec2845fc4` and actual #327 main `2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b` (tree `efd1e5266c850ee43869850aaffd29d23c93629c`). Current-base [Standard48464272380](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48464272380), attempt1, passed; its actual checkout and terminal logs are verified. Sol owns integration.
 
 | Gate | Observed result |
 | --- | --- |
@@ -12,7 +12,7 @@
 | Android 15 / API35 | PASS, 8/8, 269.366s, 192m heap |
 | Downloaded raw and signed artifact verification | PASS, verifier exit 0 |
 | Current-base reuse review and complete tree proof | CLEAR through actual #327; same 3 qualified Pro blobs |
-| Required Standard PR gate | RUNNING — PR #328, run48464272380, attempt1 |
+| Required Standard PR gate | PASS — PR #328, run48464272380, attempt1; actual checkout and terminal logs verified |
 | Sol integration / main merge | PENDING — Sol owns the merge |
 | Handset APK | HELD |
 
@@ -61,12 +61,12 @@ Inputs job `148858378499`; API29 job `148861485740`; API35 job `148861485753`. B
 
 Application APK: 69,427,648 bytes, SHA-256 `cfb52e709b40a05702ed6cf633f5c93d2550162b7030c200932421dc10c6ff59`. Instrumentation APK: 189,164,175 bytes, SHA-256 `765a6b653641d29c3b652849c0a6cbd892e3984105c077dc20b7cffc4fa41a24`. Matching single v2 signer fingerprint: `f24c18c79791f0c3fa6f64f843a98d47319fa42fd1708c5bce80de909bf65894`.
 
-Root verified the downloaded ZIP lengths, hashes, CRC and unique entries, actual APK hashes, signature reports, application/check/tree/selectors, API/heap/install identities and complete terminal receipts. See [RECEIPTS.json](RECEIPTS.json), [STATE.json](STATE.json) and [REVIEW.md](REVIEW.md). These receipts describe the actual scoped application. The later combined application is not claimed to have identical APK bytes; current-base Standard remains required.
+Root verified the downloaded ZIP lengths, hashes, CRC and unique entries, actual APK hashes, signature reports, application/check/tree/selectors, API/heap/install identities and complete terminal receipts. See [RECEIPTS.json](RECEIPTS.json), [STATE.json](STATE.json) and [REVIEW.md](REVIEW.md). These receipts describe the actual scoped application. The later combined application is not claimed to have identical APK bytes; its separate current-base Standard is verified below.
 
 ## Reuse, limits and Sol's next action
 
 Independent reviews cover the original candidate and frozen check, all 14 #324 incoming paths and actual PNG decode/export boundaries, then the two #325/#326 instruction leaves and exact final head/parents. The five incoming #327 leaves were independently CLEAR at head `0e221819ed6f84b465d992a0ab25bd8ec389e6a3`, tree `efd1e5266c850ee43869850aaffd29d23c93629c`: the eight ordinary PNG workflows do not enter the added PackBits TIFF branch. Root verified that exact actual Sol merge and the three preserved qualified Pro blobs in the full combined tree. The changes do not invalidate the eight selected P09 results. Preserve completed G01 #320 (10/10 each, scoped48446956633, Standard48449337087) and masked-target P09 #323 (8/8 each, scoped48453349451, Standard48455876595). The stale #323 READY rows were corrected separately at `6e8ceb64c158451929ceef29b79be02b969d2d3e`, preserving immutable `1fe341a098f9e5047fdbdee4f7466830f14c727f`; no rerun or PR was needed.
 
-The available synthetic commit `95ffc0877611c4f1c0916b5b1f51d2fbb54a7c1f` is independently verified with the same current-head tree and ordered parents `[2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b, 78635cb78e4875c0f0a5fb9d765429ae8caaa584]`. Collect the existing current-base Standard48464272380 and verify its actual checkout, terminal executed JVM/build and signing. Before Sol merges, verify live main and the expected Pro head again. Sol alone integrates and verifies actual main, both parents, tree and qualified blobs. The next step is an integration gate, not an additional unchanged scoped Android sweep.
+The available synthetic commit `95ffc0877611c4f1c0916b5b1f51d2fbb54a7c1f` is independently verified with the same current-head tree and ordered parents `[2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b, 78635cb78e4875c0f0a5fb9d765429ae8caaa584]`. Standard48464272380 actually checked out that synthetic commit. Root verified executed JVM, application and instrumentation assembly, BUILD SUCCESSFUL in 4m33s, 72/72 executed tasks and a verified single v2 app signer. All verify steps passed. Artifact `16363003926`, ZIP35,052,664 bytes, SHA-256 `5cdfaaff7e33a3ebb1a7c05721c83855bddc7f2b013b7ee1c844a7ede3bc523b` matches the upload log and GitHub metadata; it was not promoted as a handset package. Before Sol merges, verify live main and the expected Pro head again. Sol alone integrates and verifies actual main, both parents, tree and qualified blobs. The next step is an integration gate, not an additional unchanged scoped Android sweep.
 
 Wider P09, full integrated qualification, physical B2/F03/provider/RV5 and capacity/accessibility/usability/owner acceptance remain open. Handset APK held. Four owner locks precede Video; all-five acceptance precedes final bilingual onboarding; the app and website precede Play Console; publication remains Lance's decision.

@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled child repairs through Group point effects",
-  "status": "PR328_STANDARD_PENDING",
+  "status": "READY_FOR_SOL_INTEGRATION",
   "run": {
     "id": 48460211222,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222",
@@ -317,7 +317,7 @@
   "failedOrUnverified": {
     "failedAttempts": [],
     "failedMethods": [],
-    "standardPrGate": "RUNNING_PR328",
+    "standardPrGate": "PASS",
     "mainMerge": "SOL_OWNED_PENDING",
     "widerP09": "OPEN",
     "physicalCapacity": "OPEN",
@@ -326,7 +326,7 @@
   },
   "handsetApk": "HELD",
   "standard": {
-    "status": "RUNNING",
+    "status": "PASS",
     "run": 48464272380,
     "pr": 328,
     "priorOccupiedPr": 327,
@@ -348,8 +348,27 @@
         "78635cb78e4875c0f0a5fb9d765429ae8caaa584"
       ],
       "availableCommitVerified": true,
-      "actualCheckoutVerified": false
-    }
+      "actualCheckoutVerified": true
+    },
+    "conclusion": "success",
+    "executedTasks": 72,
+    "totalTasks": 72,
+    "buildSeconds": 273,
+    "jvmExecuted": true,
+    "appAndInstrumentationAssembled": true,
+    "appV2SignatureVerified": true,
+    "appSignerCount": 1,
+    "artifact": {
+      "id": 16363003926,
+      "name": "gz-editor-pro-debug",
+      "bytes": 35052664,
+      "zipSha256": "5cdfaaff7e33a3ebb1a7c05721c83855bddc7f2b013b7ee1c844a7ede3bc523b",
+      "uploadLogMatchesMetadata": true,
+      "downloaded": false,
+      "promoted": false
+    },
+    "receiptVerification": "Exact actual checkout95ffc087...; expected synthetic tree/orderedparents; complete verify steps; executed JVM, both assemblies, 72/72 tasks; app v2 single signer; artifact metadata matches upload log.",
+    "failedAttempts": []
   },
   "preparations": [
     {

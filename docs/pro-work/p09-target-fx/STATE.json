@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled child repairs through Group point effects",
-  "status": "PR328_STANDARD_PENDING",
+  "status": "READY_FOR_SOL_INTEGRATION",
   "assignment": {
     "comment": 7573009781,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7573009781",
@@ -225,7 +225,7 @@
     "sol": "Regular R09/R10/R11; shared paths; canonical docs/CI; serial integration and merges",
     "handsetApk": "HELD"
   },
-  "next": "Collect existing PR328 Standard at expected head78635cb78e4875c0f0a5fb9d765429ae8caaa584. Verify actual synthetic checkout/tree/ordered parents and executed JVM/build/signing logs. Post exact ready result to Sol; Sol alone merges and verifies actual main. Preserve scoped receipts and handset APK hold.",
+  "next": "Sol owns integration: freshly verify main2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b and expected PR328 head78635cb78e4875c0f0a5fb9d765429ae8caaa584, then integrate under passing Standard48464272380 and verified synthetic95ffc0877611c4f1c0916b5b1f51d2fbb54a7c1f. Verify actual main/orderedparents/same tree and three qualified Pro blobs. Preserve scoped evidence, original branches/assets and handset APK hold. NEXT.md is preparatory audit only.",
   "build": {
     "status": "PASS",
     "job": 148858378499,
@@ -295,7 +295,7 @@
     "verification": "All three ZIP sizes/SHA-256/CRC/unique entries; actual APK bytes/hashes and matching single v2 reports; source/tree/selectors/API/heap/install pair; exact raw/JUnit 8 starts/completions per API; all zero exit proofs including API35 durable guest terminal."
   },
   "standard": {
-    "status": "RUNNING",
+    "status": "PASS",
     "run": 48464272380,
     "pr": 328,
     "priorOccupiedPr": 327,
@@ -317,11 +317,33 @@
         "78635cb78e4875c0f0a5fb9d765429ae8caaa584"
       ],
       "availableCommitVerified": true,
-      "actualCheckoutVerified": false
-    }
+      "actualCheckoutVerified": true
+    },
+    "conclusion": "success",
+    "executedTasks": 72,
+    "totalTasks": 72,
+    "buildSeconds": 273,
+    "jvmExecuted": true,
+    "appAndInstrumentationAssembled": true,
+    "appV2SignatureVerified": true,
+    "appSignerCount": 1,
+    "artifact": {
+      "id": 16363003926,
+      "name": "gz-editor-pro-debug",
+      "bytes": 35052664,
+      "zipSha256": "5cdfaaff7e33a3ebb1a7c05721c83855bddc7f2b013b7ee1c844a7ede3bc523b",
+      "uploadLogMatchesMetadata": true,
+      "downloaded": false,
+      "promoted": false
+    },
+    "receiptVerification": "Exact actual checkout95ffc087...; expected synthetic tree/orderedparents; complete verify steps; executed JVM, both assemblies, 72/72 tasks; app v2 single signer; artifact metadata matches upload log.",
+    "failedAttempts": []
   },
   "merge": {
-    "status": "SOL_OWNED_PENDING"
+    "status": "SOL_OWNED_PENDING",
+    "expectedBase": "2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b",
+    "expectedHead": "78635cb78e4875c0f0a5fb9d765429ae8caaa584",
+    "expectedTree": "60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4"
   },
   "readyComment": 7573758931,
   "preparations": [
