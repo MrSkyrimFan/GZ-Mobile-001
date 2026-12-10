@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
@@ -73,6 +74,8 @@ internal enum class CatalogMetadataOrigin(val title: String, val description: St
             this == ORIGINAL_IPTC && format == RegularPrecisionFormat.TIFF16 -> "IPTC from original TIFF"
             this == ORIGINAL_XMP && format == RegularPrecisionFormat.TIFF16 -> "XMP from original TIFF"
             this == ORIGINAL_XMP && format == RegularPrecisionFormat.PNG16 -> "XMP from original PNG"
+            this == ORIGINAL_IPTC && format == RegularPrecisionFormat.DNG -> "IPTC from original DNG"
+            this == ORIGINAL_XMP && format == RegularPrecisionFormat.DNG -> "XMP from original DNG"
             else -> title
         }
     }
@@ -168,7 +171,7 @@ internal fun RegularCatalogXmpDialog(
         try {
             val source = original ?: throw IOException("The catalog original is unavailable.")
             val supportsOriginal = when (source.precisionFormat) {
-                null, RegularPrecisionFormat.TIFF16 -> true
+                null, RegularPrecisionFormat.TIFF16, RegularPrecisionFormat.DNG -> true
                 RegularPrecisionFormat.PNG16 -> selection.origin == CatalogMetadataOrigin.ORIGINAL_XMP
                 else -> false
             }
@@ -178,12 +181,19 @@ internal fun RegularCatalogXmpDialog(
                 CatalogMediaIdentity(source.sha256, source.byteLength)) { stage, _, check ->
                 when (selection.origin) {
                     CatalogMetadataOrigin.ORIGINAL_IPTC -> {
-                        val tiff = source.precisionFormat == RegularPrecisionFormat.TIFF16
-                        val format = if (tiff) "TIFF" else "JPEG"
-                        val inspection = if (tiff) {
-                            val packet = PrecisionTiff16Reader.readEmbeddedIptc(stage, check)
-                            packet?.let { RegularJpegIptc.readDatasets(it, check) } ?: RegularJpegIptc.Inspection(null)
-                        } else stage.inputStream().use { RegularJpegIptc.read(it, check) }
+                        val format = when (source.precisionFormat) {
+                            RegularPrecisionFormat.TIFF16 -> "TIFF"
+                            RegularPrecisionFormat.DNG -> "DNG"
+                            else -> "JPEG"
+                        }
+                        val inspection = when (source.precisionFormat) {
+                            RegularPrecisionFormat.TIFF16 -> {
+                                val packet = PrecisionTiff16Reader.readEmbeddedIptc(stage, check)
+                                packet?.let { RegularJpegIptc.readDatasets(it, check) } ?: RegularJpegIptc.Inspection(null)
+                            }
+                            RegularPrecisionFormat.DNG -> DngSensor.readEmbeddedIptc(stage, check)
+                            else -> stage.inputStream().use { RegularJpegIptc.read(it, check) }
+                        }
                         inspection.patch to when {
                             inspection.keywordsUnavailable ->
                                 "The $format's IPTC keywords exceed Catalog limits or contain unsupported text."
@@ -195,6 +205,7 @@ internal fun RegularCatalogXmpDialog(
                     CatalogMetadataOrigin.ORIGINAL_XMP -> {
                         val (packet, format) = when (source.precisionFormat) {
                             RegularPrecisionFormat.TIFF16 -> PrecisionTiff16Reader.readEmbeddedXmp(stage, check) to "TIFF"
+                            RegularPrecisionFormat.DNG -> DngSensor.readEmbeddedXmp(stage, check) to "DNG"
                             RegularPrecisionFormat.PNG16 ->
                                 stage.inputStream().use { PrecisionPng16.readEmbeddedXmp(it, check) } to "PNG"
                             else -> stage.inputStream().use { RegularJpegXmp.read(it, check) } to "JPEG"
