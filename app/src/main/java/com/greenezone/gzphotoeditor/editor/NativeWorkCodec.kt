@@ -460,7 +460,10 @@ internal class NativeWorkCodec(
                     .put("zoom", view.zoom.toRawBits())
                     .put("panX", view.panX.toRawBits())
                     .put("panY", view.panY.toRawBits())
-                    .apply { view.selectedStickerId?.let { put("selectedSticker", it.toString()) } })
+                    .apply {
+                        view.selectedStickerId?.let { put("selectedSticker", it.toString()) }
+                        view.selectedObjectIndex?.let { put("selectedObject", it) }
+                    })
             }
             state.precision?.let { precision ->
                 val source = JSONObject().put("sha256", checkedSha(precision.sha256))
@@ -500,7 +503,10 @@ internal class NativeWorkCodec(
                     val id = value as? String ?: throw IllegalArgumentException("Invalid selected Regular sticker.")
                     UUID.fromString(id).also { require(it.toString() == id) }
                 }
-                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId)
+                val objectIndex = view.opt("selectedObject")?.let { value ->
+                    value as? Int ?: throw IllegalArgumentException("Invalid selected Regular object.")
+                }
+                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId, objectIndex)
             }
         ).also {
             validateWorkingProfileUse(it)

@@ -1511,7 +1511,25 @@ fun PhotoEditorScreen(
         val x = if (canvasViewportSize.width > 0) (panX / canvasViewportSize.width).coerceIn(-limit, limit) else 0f
         val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
         val stickerId = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document)?.id else null
-        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId)
+        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab))
+    }
+
+    fun regularObjectIndices(tab: EditTab): IntRange = when (tab) {
+        EditTab.TEXT -> document.creative.text.indices
+        EditTab.SHAPES -> document.creative.shapes.indices
+        EditTab.PRIVACY -> document.privacy.indices
+        else -> IntRange.EMPTY
+    }
+
+    fun currentRegularObjectIndex(tab: EditTab): Int? {
+        val indices = regularObjectIndices(tab)
+        if (indices.isEmpty()) return null
+        return when (tab) {
+            EditTab.TEXT -> creativeTools.textIndex.coerceIn(indices)
+            EditTab.SHAPES -> creativeTools.shapeIndex.coerceIn(indices)
+            EditTab.PRIVACY -> selectedPrivacy.takeIf { it in indices }
+            else -> null
+        }
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
@@ -1533,8 +1551,17 @@ fun PhotoEditorScreen(
         selectedTab = EditTab.entries.firstOrNull { it.name == view.tool } ?: EditTab.LOOKS
         zoom = view.zoom
         val stickerId = if (selectedTab == EditTab.STICKERS) presentRegularStickerId(view.selectedStickerId) else null
+        val objectIndex = view.selectedObjectIndex?.takeIf { it in regularObjectIndices(selectedTab) }
         creativeTools = creativeTools.copy(stickerId = stickerId)
-        val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId)
+        if (objectIndex != null) {
+            when (selectedTab) {
+                EditTab.TEXT -> creativeTools = creativeTools.copy(textIndex = objectIndex)
+                EditTab.SHAPES -> creativeTools = creativeTools.copy(shapeIndex = objectIndex)
+                EditTab.PRIVACY -> selectedPrivacy = objectIndex
+                else -> Unit
+            }
+        }
+        val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId, selectedObjectIndex = objectIndex)
         settledRegularViewport = restored
         pendingRestoredViewport = restored
         resizeRegularViewport(canvasViewportSize)
@@ -2658,7 +2685,12 @@ fun PhotoEditorScreen(
             precision = precisionSource?.identity,
             precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16,
             viewport = settledRegularViewport.takeIf { standaloneRegularRoot() != null }?.let { view ->
-                view.copy(selectedStickerId = presentRegularStickerId(view.selectedStickerId))
+                val tab = EditTab.entries.firstOrNull { it.name == view.tool }
+                // Rebind an ordinal against the exact recipe captured with this view.
+                view.copy(
+                    selectedStickerId = presentRegularStickerId(view.selectedStickerId),
+                    selectedObjectIndex = tab?.let(::currentRegularObjectIndex)
+                )
             }
         )
     }
