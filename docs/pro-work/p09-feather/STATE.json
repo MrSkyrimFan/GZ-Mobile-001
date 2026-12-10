@@ -1,6 +1,6 @@
 {
   "task": "P09 Rectangle positive-Feather donor inside isolated Group",
-  "status": "DISTINCT_DONOR_SCOPED_CI_RUNNING",
+  "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
   "assignment": {
     "comment": 7600750982,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
@@ -21,8 +21,8 @@
     "baseTree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
     "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
     "testBlob": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
-    "status": "DISTINCT_DONOR_SOURCE_REVIEW",
-    "compiled": false,
+    "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
+    "compiled": true,
     "tested": false
   },
   "scope": {
@@ -42,7 +42,7 @@
     "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
     "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
   ],
-  "compiled": false,
+  "compiled": true,
   "tested": false,
   "check": {
     "branch": "gpt/check-feather-distinct-donor",
@@ -815,7 +815,7 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Verify run48662957247 against B9/F0; source-pin and selector preflight PASS, JVM/build pending at latest poll. Preserve failed receipts and occupied #337 Standard. Match actual #337 merge to reviewed tree before any preparation.",
+  "next": "Both Android jobs are running. Verify the exact eight method raw/JUnit receipts, installed APK hashes and API35 durable completion. Scope source attribution remains B9/checkF0.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
@@ -2162,5 +2162,53 @@
   },
   "lastObserved": {
     "current_time": "2026-12-10 22:35:06 UTC"
+  },
+  "build": {
+    "status": "PASS",
+    "tasks": 72,
+    "duration": "4m52s",
+    "rawCheckout": "f0e9714800042323337b5a696dc9796e72d87496",
+    "sourcePin": "PASS",
+    "selectorPreflight": "PASS",
+    "jvm": "PASS",
+    "appAssembly": "PASS",
+    "testAssembly": "PASS",
+    "signing": "PASS"
+  },
+  "inputs": {
+    "run": 48662957247,
+    "application": "b9ae1585959621ab61ca382b720f546b684943ba",
+    "applicationTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+    "check": "f0e9714800042323337b5a696dc9796e72d87496",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "archive": {
+      "id": 16464251686,
+      "bytes": 211028014,
+      "sha256": "ff4341009e7e0340c060cefa27b1ddfa2a031533809448f8e664933f0f7eac62",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "8bc5702705336a028c10a761ac7a2756b93d6b20cad4c32f074dbb3e95bfdc90",
+        "bytes": 69509568
+      },
+      "test.apk": {
+        "sha256": "330644647249d56970cc75951f77e35856296983e82f9c414f3961df7b594313",
+        "bytes": 189358787
+      }
+    },
+    "singleMatchingV2Signer": "47f08fb0acbf65464239e8eba55c6507cad5ba976066963435b7c1ebab35ec72",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
   }
 }

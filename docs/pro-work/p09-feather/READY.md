@@ -1,6 +1,6 @@
 # P09 Rectangle Feather donor — distinct replacement reviewed
 
-Status: **DISTINCT_DONOR_SCOPED_CI_RUNNING**. [Run48662957247](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48662957247), first attempt, exact check f0e97148. Root and bounded independent helper cleared the new source and complete app/check binding. New runtime results are pending; no READY or Standard claim.
+Status: **SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING**. [Run48662957247](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48662957247), first attempt, exact check f0e97148. Root and bounded independent helper cleared the new source and complete app/check binding. JVM and both APK assemblies/signing passed (72 tasks, 4m52s). New Android runtime results are pending; no READY or Standard claim.
 
 ## Exact candidate
 
@@ -27,3 +27,13 @@ Optional donorRow/donorY helper defaults remain16/16.5, preserving initial and H
 After the next eight-method receipts pass, post exact READY/current-base identities in #251, preserve any occupied Standard slot and leave integration to Sol. Incoming Sol PR #337 head f10f7e2e35d924fddd07dac9eef9b4add1fa44b7, tree45f8bad76349f39c26fc8aa89507a47aaaba005f, is clear by root and independent full-tree review. Its four Kotlin blobs exactly match cleared c21930b2; only two documentation additions follow. Actual merge must have parents [a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4, f10f7e2e35d924fddd07dac9eef9b4add1fa44b7] and that exact tree before evidence reuse. Its serial Standard remains occupied. #334 hard masks, #332 rotated-root and #328 prior evidence remain complete. Handset APK held. NEXT.md is inactive and carries both discovered fixture constraints forward.
 
 Current run source-pin and selector preflight have passed. No Android result is claimed yet.
+
+## Current signed inputs
+
+Artifact16464251686, 211028014 bytes, GitHub/archive SHA256 ff4341009e7e0340c060cefa27b1ddfa2a031533809448f8e664933f0f7eac62. CRC, exact application/tree/check/selectors and actual APK bytes match.
+
+- app.apk: 8bc5702705336a028c10a761ac7a2756b93d6b20cad4c32f074dbb3e95bfdc90 (69509568 bytes).
+- test.apk: 330644647249d56970cc75951f77e35856296983e82f9c414f3961df7b594313 (189358787 bytes).
+- Both CI apksigner reports verify the same v2 signer: 47f08fb0acbf65464239e8eba55c6507cad5ba976066963435b7c1ebab35ec72. Local verification independently recomputed actual APK hashes and checked the linkage; it did not rerun apksigner.
+
+Android29 job149571928538 and Android35 job149571928530 are pending completion.
