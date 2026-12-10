@@ -118,7 +118,8 @@ internal class RegularBatchRunner(
         embedCatalogCopyright: Boolean = false,
         nativeCreditFormats: Set<ImageExportFormat>? = null,
         nativeCopyrightFormats: Set<ImageExportFormat>? = null,
-        embedCatalogTitleCaption: Boolean = false
+        embedCatalogTitleCaption: Boolean = false,
+        nativeTitleCaptionFormats: Set<ImageExportFormat>? = null
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
@@ -139,8 +140,10 @@ internal class RegularBatchRunner(
         val nativePrecision = nativePng16 || nativeTiff16Profile != null
         val creditFormats = nativeCreditFormats?.toSet()
         val copyrightFormats = nativeCopyrightFormats?.toSet()
+        val titleCaptionFormats = nativeTitleCaptionFormats?.toSet()
         require((creditFormats == null || nativePrecision && selectedFormats.containsAll(creditFormats)) &&
-            (copyrightFormats == null || nativePrecision && selectedFormats.containsAll(copyrightFormats))) {
+            (copyrightFormats == null || nativePrecision && selectedFormats.containsAll(copyrightFormats)) &&
+            (titleCaptionFormats == null || nativePrecision && selectedFormats.containsAll(titleCaptionFormats))) {
             "Catalog metadata choices must match the selected native outputs."
         }
         require(!embedCatalogCopyright || nativePrecision || ImageExportFormat.JPEG in selectedFormats) {
@@ -191,7 +194,8 @@ internal class RegularBatchRunner(
                             nativeTiff16Profile = nativeTiff16Profile.takeIf { options.format == ImageExportFormat.TIFF },
                             embedCatalogCopyright = copyrightFormats?.contains(options.format)
                                 ?: (embedCatalogCopyright && allowsRights),
-                            embedCatalogTitleCaption = embedCatalogTitleCaption && options.format == ImageExportFormat.JPEG
+                            embedCatalogTitleCaption = titleCaptionFormats?.contains(options.format)
+                                ?: (embedCatalogTitleCaption && options.format == ImageExportFormat.JPEG)
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
@@ -461,7 +465,10 @@ internal class RegularBatchRunner(
                 val tiffProfile = output.plan.nativeTiff16Profile
                 val colorSpace = tiffProfile ?: if (output.plan.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
                     else PrecisionTiff16.ColorSpace.SRGB
-                val xmpPacket = output.plan.nativeRights?.let(RegularCatalogXmp::writeJpegRights)
+                val rights = output.plan.nativeRights
+                val catalogText = output.plan.nativeTitleCaption
+                val xmpPacket = if (rights == null && catalogText == null) null
+                    else RegularCatalogXmp.writeJpegExportMetadata(rights, catalogText)
                 writtenSize = if (output.plan.settings.nativeDeliverySize() != null) {
                     val size = source.writeSizedNativeDelivery(destination, output.plan.settings, colorSpace,
                         recipe, context.cacheDir, xmpPacket) { active.ensureActive() }
