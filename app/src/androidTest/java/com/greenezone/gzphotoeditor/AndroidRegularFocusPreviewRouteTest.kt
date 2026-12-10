@@ -187,6 +187,87 @@ class AndroidRegularFocusPreviewRouteTest {
         }
     }
 
+    @Test fun manualFocusAlignmentRetiresAnOldPreviewAndReopensTheExactStack() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.applicationContext.filesDir, "regular-focus-v1")
+        fun stages() = folder.listFiles().orEmpty().filter { it.name.endsWith(".gzfocus") }.toSet()
+        val inherited = stages()
+        val owned = linkedSetOf<File>()
+        val firstBytes = source(true, 0, 0)
+        val secondBytes = source(false, 2, -1)
+        val project = "Manual focus alignment"
+        val protected = EditDocument(grade = Grade(exposure = .25f))
+        try {
+            RegularDngWorkspace(context).use { fixture ->
+                val first = fixture.png("focus-manual-left", firstBytes)
+                val second = fixture.png("focus-manual-right", secondBytes)
+                assertTrue(ProjectStore.save(fixture.storage, PREVIOUS, first, protected))
+                lateinit var named: NativeRegularState
+                lateinit var exact: ByteArray
+                mount(fixture) { pickers ->
+                    openNamed(PREVIOUS)
+                    val prior = awaitRegular(fixture.store) {
+                        it.uri == first && it.document == protected && it.savedRef != null
+                    }
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, listOf(first, second))
+                    touchText("Manual", scroll = true)
+                    compose.onNodeWithTag("regular-focus-create-0-x-plus").assertDoesNotExist()
+                    repeat(2) { touchTag("regular-focus-create-1-x-plus", scroll = true) }
+                    touchTag("regular-focus-create-1-y-minus", scroll = true)
+                    configureManualRegion()
+                    buildPreview()
+                    owned += (stages() - inherited).single()
+                    assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
+
+                    touchTag("regular-focus-create-1-x-plus", scroll = true)
+                    compose.onNodeWithTag("regular-focus-preview-ready").assertDoesNotExist()
+                    assertEquals(inherited, stages())
+                    touchTag("regular-focus-preview-build", scroll = true)
+                    waitText("Aligned focus preview · 61 × 63")
+                    val stage = (stages() - inherited).single()
+                    owned += stage
+                    exact = stage.readBytes()
+                    touchTag("regular-focus-stack-submit", scroll = true)
+                    val accepted = awaitRegular(fixture.store) {
+                        it.ownerId != prior.ownerId && it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT
+                    }
+                    assertArrayEquals(exact, fixture.read(accepted.uri))
+                    val focus = RegularFocusSource.open(exact.inputStream(), accepted.precision)
+                    assertEquals(RegularHdrAlignment.Crop(0, 1, 61, 63), focus.recipe.crop)
+                    assertEquals(sha(firstBytes), focus.recipe.referenceSha256)
+                    assertEquals(RegularHdrAlignment.Offset(3, -1),
+                        focus.recipe.inputs.single { it.identity.sha256 == sha(secondBytes) }.offset)
+                    assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(16, 21).decision)
+                    assertEquals(sha(secondBytes), focus.contribution(16, 21).source.identity.sha256)
+                    val row = FloatArray(61 * 3)
+                    focus.copyRow(21, row)
+                    assertEquals(scene(17, 22), row[16 * 3], .0002f)
+                    assertTrue(abs(scene(16, 22) - row[16 * 3]) > .005f)
+                    command("save")
+                    waitText("Save editable project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                    touchText("Save")
+                    waitText("Project saved on your phone")
+                    named = awaitRegular(fixture.store) { it.ownerId == accepted.ownerId && it.savedRef?.name == project }
+                }
+                mount(fixture) {
+                    openNamed(project)
+                    val reopened = awaitRegular(fixture.store) {
+                        it.ownerId != named.ownerId && it.savedRef == named.savedRef
+                    }
+                    assertEquals(named.precision, reopened.precision)
+                    assertArrayEquals(exact, fixture.read(reopened.uri))
+                    assertArrayEquals(firstBytes, fixture.read(first))
+                    assertArrayEquals(secondBytes, fixture.read(second))
+                }
+            }
+        } finally {
+            owned.forEach { it.delete() }
+        }
+    }
+
     @Test fun focusCreationCanChangeRegionPriorityWhileKeepingTheCurrentPhoto() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val folder = File(context.applicationContext.filesDir, "regular-focus-v1")
