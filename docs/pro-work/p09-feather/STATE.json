@@ -1,6 +1,6 @@
 {
   "task": "P09 Rectangle positive-Feather donor inside isolated Group",
-  "status": "STANDARD_RUNNING",
+  "status": "MERGED_VERIFIED",
   "assignment": {
     "comment": 7600750982,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
@@ -24,8 +24,8 @@
     "baseTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
     "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
     "testBlob": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
-    "status": "READY_SCOPED_EVIDENCE_REUSED_STANDARD_PENDING",
-    "compiled": false,
+    "status": "MERGED_VERIFIED",
+    "compiled": true,
     "tested": false,
     "signedEvidenceSource": "b9ae1585959621ab61ca382b720f546b684943ba",
     "signedEvidenceTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
@@ -48,7 +48,7 @@
     "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
     "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
   ],
-  "compiled": false,
+  "compiled": true,
   "tested": false,
   "check": {
     "branch": "gpt/check-feather-distinct-donor",
@@ -1126,7 +1126,7 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Verify completed Standard48666069620, including raw synthetic checkout716826f5 and exact tree/parents. Sol owns actual merge. Signed scope48662957247 remains B9/F0 with 8/8 on each API; source frozen.",
+  "next": "Post completed #338 handoff acknowledging evidence-reuse instruction; then activate inverted Rectangle Feather assignment from verified actual main with exact owned paths and eight affected methods.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
@@ -2535,7 +2535,7 @@
     "compiled": true,
     "tested": true
   },
-  "compilationScope": "Signed B9 JVM/APKs and exact Android scope passed; prepared da60 Standard remains pending.",
+  "compilationScope": "Standard passed exact synthetic tree equal to actual merge; signed Android credit remains B9/F0.",
   "runtime": {
     "run": 48662957247,
     "application": "b9ae1585959621ab61ca382b720f546b684943ba",
@@ -2699,7 +2699,7 @@
   "standard": {
     "run": 48666069620,
     "pr": 338,
-    "status": "IN_PROGRESS",
+    "status": "PASS_VERIFIED",
     "head": "da60ecee6e1e3371877dd1bdce59df466165b5c9",
     "base": "f08320fc5cecaffa924eba4dfffe068b8910e02c",
     "expectedTree": "c8fa46c59404c94293a057f3b78a6ae7b930ad25",
@@ -2714,7 +2714,18 @@
       "verified": true
     },
     "attempt": 1,
-    "event": "pull_request"
+    "event": "pull_request",
+    "job": 149579426280,
+    "rawCheckout": "716826f5c26d0c3307dbc059a3e5458b84ddd7f2",
+    "build": {
+      "tasks": 72,
+      "duration": "6m17s",
+      "jvm": "PASS",
+      "appAssembly": "PASS",
+      "testAssembly": "PASS",
+      "appV2Signature": "PASS"
+    },
+    "androidJobs": "SKIPPED; independent signed scope is 48662957247"
   },
   "pr": {
     "number": 338,
@@ -2733,5 +2744,34 @@
     ]
   },
   "readyComment": 7603115401,
-  "prNotice": 7603127746
+  "prNotice": 7603127746,
+  "merge": {
+    "commit": "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+    "tree": "c8fa46c59404c94293a057f3b78a6ae7b930ad25",
+    "parents": [
+      "f08320fc5cecaffa924eba4dfffe068b8910e02c",
+      "da60ecee6e1e3371877dd1bdce59df466165b5c9"
+    ],
+    "leaves": 1056,
+    "exactPreparedTree": true,
+    "exactQualifiedBlobs": true,
+    "solComment": 7603318870
+  },
+  "nextAssignment": {
+    "comment": 7603248020,
+    "status": "QUEUED_AFTER_338_HANDOFF",
+    "scope": "Inverted Rectangle Feather donors inside isolated Group; Clone/Heal x Below/Visible; actual Invert; independent reversed edge; frozen earlier repair through donor edit/named reopen; distinct Clone resample or Heal rearm",
+    "checks": "4 new inverted cases + 4 positive Feather cases with superseded inversion refusal; carry hard-mask receipts",
+    "ownedPaths": [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+    ],
+    "handset": "HELD",
+    "start": "Actual verified merged main after #338 integration receipt",
+    "standard": "Sol owns; Draw queued independently"
+  },
+  "evidenceReuse": {
+    "comment": 7603236919,
+    "rule": "Before any fixture correction retry identify changed method inputs and prior carried passes. Scope retry to affected methods and specifically invalidated/required controls. Candidate and exact-merge gates remain. No additional run for #338."
+  }
 }

@@ -1,0 +1,13 @@
+{
+  "comment": 7603248020,
+  "status": "QUEUED_AFTER_338_HANDOFF",
+  "scope": "Inverted Rectangle Feather donors inside isolated Group; Clone/Heal x Below/Visible; actual Invert; independent reversed edge; frozen earlier repair through donor edit/named reopen; distinct Clone resample or Heal rearm",
+  "checks": "4 new inverted cases + 4 positive Feather cases with superseded inversion refusal; carry hard-mask receipts",
+  "ownedPaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+  ],
+  "handset": "HELD",
+  "start": "Actual verified merged main after #338 integration receipt",
+  "standard": "Sol owns; Draw queued independently"
+}

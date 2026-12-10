@@ -1,6 +1,6 @@
 # P09 non-inverted Rectangle Feather donor
 
-Status: **STANDARD_RUNNING**. The exact corrected source passed the eight selected methods on API29 and API35. Root and independent receipt audits are complete on both tiers. Current main and the prepared feature head were freshly verified. PR #338 occupies the serial Standard slot; completed Standard and actual merge verification remain pending.
+Status: **MERGED_VERIFIED**. [PR #338](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/338) is merged at `322f8a8713dee3d7a3a4e9198c5cf94edd927d2f`, tree `c8fa46c59404c94293a057f3b78a6ae7b930ad25`. Root verified the actual merge and all 1,056 leaves against the reviewed prepared tree. Standard passed with the exact raw synthetic checkout, and root/independent scoped Android audits are complete: 8/8 on each tier, zero failures/errors/skips.
 
 ## Exact identities
 
@@ -98,12 +98,18 @@ Earlier qualification remains separate:
 - #332 rotated-root Visible donor: merge `19f1ec11bc8b05513ccb9a33731c9b85b1616a4b`; scoped run 48637538041, 8/8 each API; Standard 48641964237.
 - #328 prior target-effect work: merge `a23f648afd4cd25401c2ac26db7b1c8d678639e5`; scoped run 48460211222, 8/8 each API; Standard 48464272380.
 
-Post the exact READY/current-base pair in #251 and open the two-file feature PR in the available serial Standard slot. Sol owns integration and actual-merge verification. The handset APK hold remains. NEXT.md is a read-only inverted-Feather plan, not an active assignment. This scoped result does not complete the wider P09 capability family or owner acceptance.
+The #338 assignment is complete. Sol integrated and recorded the result in #251 comment7603318870. The handset APK hold remains. Astra separately assigned inverted Rectangle Feather in comment7603248020, to begin after this handoff on actual verified main. NEXT.md preserves its earlier feasibility plan; the next assignment has its own ACTIVE/source/receipts. This scoped result does not complete the wider P09 capability family or owner acceptance.
 
 Independent receipt verification is recorded in INDEPENDENT.json. It independently parsed raw method sequences and JUnit, checked logcat starts/finishes, verified archive metadata and actual APK/signature linkage, and inspected the API35 durable terminal bytes and launch-readiness records. No additional Android run is required by this result.
 
-## Feature PR and current Standard gate
+## Completed Standard and actual merge
 
-[PR #338](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/338) contains exactly the two Pro files at the prepared head above. [Standard run 48666069620](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48666069620), attempt 1, event pull_request, is running. Current synthetic commit716826f5c26d0c3307dbc059a3e5458b84ddd7f2 has treec8fa46c59404c94293a057f3b78a6ae7b930ad25 and ordered parents[f08320fc5cecaffa924eba4dfffe068b8910e02c,da60ecee6e1e3371877dd1bdce59df466165b5c9], verified at the object level. Raw checkout proof and completed verify job remain pending. The two standard Android jobs are skipped by this gate; scoped Android credit comes only from the separately verified signed run48662957247.
+[Standard 48666069620](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48666069620) passed on attempt 1, pull_request, head `da60ecee6e1e3371877dd1bdce59df466165b5c9`. Verify job149579426280 raw `git log -1 --format=%H` proves checkout `716826f5c26d0c3307dbc059a3e5458b84ddd7f2`. Its tree is `c8fa46c59404c94293a057f3b78a6ae7b930ad25` and ordered parents are [`f08320fc5cecaffa924eba4dfffe068b8910e02c`, `da60ecee6e1e3371877dd1bdce59df466165b5c9`]. JVM and both APK assemblies passed: 72 tasks, 6m17s; app v2 signature verification passed. Standard's two Android jobs were skipped; Android credit remains solely on B9/F0/run48662957247.
 
-READY is recorded in #251 comment7603115401; PR/slot notice is comment7603127746. Sol remains sole integrator.
+Actual merge `322f8a8713dee3d7a3a4e9198c5cf94edd927d2f` has that identical tree and ordered parents. All 1,056 leaves match the reviewed prepared application; the two Pro blobs match the scoped source exactly. Root verified live main at this merge after Sol's completion.
+
+READY #251 comment7603115401, PR/slot notice7603127746, Sol completion7603318870. Sol owns canonical ledger/integration. Draw now occupies its separate #339 Standard slot.
+
+## Evidence-reuse instruction carried forward
+
+Astra comment7603236919 accepts #338 and requires future fixture corrections to name changed method inputs and carried passes before dispatch. Retry only affected methods and specifically invalidated or required controls. The original hard-mask helper and sampler were unchanged by the final #338 correction, so those earlier passes could have carried forward. This instruction requires no additional #338 run. The next inverted assignment groups four new cases with the four positive-Feather methods whose inversion-refusal assertion is superseded; unaffected hard-mask receipts carry forward.

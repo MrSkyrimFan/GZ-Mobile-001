@@ -1,0 +1,12 @@
+{
+  "commit": "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+  "tree": "c8fa46c59404c94293a057f3b78a6ae7b930ad25",
+  "parents": [
+    "f08320fc5cecaffa924eba4dfffe068b8910e02c",
+    "da60ecee6e1e3371877dd1bdce59df466165b5c9"
+  ],
+  "leaves": 1056,
+  "exactPreparedTree": true,
+  "exactQualifiedBlobs": true,
+  "solComment": 7603318870
+}

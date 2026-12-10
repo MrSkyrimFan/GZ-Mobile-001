@@ -1,0 +1,4 @@
+{
+  "comment": 7603236919,
+  "rule": "Before any fixture correction retry identify changed method inputs and prior carried passes. Scope retry to affected methods and specifically invalidated/required controls. Candidate and exact-merge gates remain. No additional run for #338."
+}
