@@ -1,15 +1,25 @@
-# P09 inverted Rectangle Feather — fixture correction pending qualification
+# P09 inverted Rectangle Feather — scoped check running
 
-Status: **CORRECTED_SOURCE_BINDING_CLEAR**. This is not READY for integration.
+**Status: FOUR_AFFECTED_METHODS_RUNNING. Not READY for integration.**
 
-Assignment #251 comment7603248020. Evidence reuse instruction7603236919 applies.
+Assignment7603248020; evidence reuse instruction7603236919 acknowledged.
 
-First scope48670534872 remains failed: exactly four positive Feather methods passed on each API; all four new inversion methods failed the same incorrect idle semantics assertion at line2113. JUnit errors=1 is a separate success-summary diagnostic, retained. Full exact-source/signature/installation/completion provenance and raw outcomes are in FIRST_FAILURE.json; original configs and input proof retained.
+## Current corrected source and scope
 
-Corrected application `79bc20e2993a71987411e9a6b2a923bf7bc7875f`, tree `9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c`, sole parentc32265a19184344d821f5b532138065dc0eb2ade. Only one assertion plus its explanatory comment changed. DockChip omits Selected in its idle state; the test now asserts that absence after a physical Invert action and exact expected normal-mask commit.
+- Application: `79bc20e2993a71987411e9a6b2a923bf7bc7875f`
+- Tree: `9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c`
+- Base: actual #339 main `dd24998aac1896dfe90863c7aab6973956d19ef9`
+- Check: `15ff67a437e72cecd61cf7c591b8f3cb01dd6459`, sole parent corrected application
+- [Run48673554936](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48673554936), push attempt1
+- Exact selectors: invertedFeatherCloneBelow, invertedFeatherCloneVisible, invertedFeatherHealBelow, invertedFeatherHealVisible.
+- Root and independent correction/full-tree/check binding review CLEAR. Source pin/selector preflight passed; JVM and APK assembly are running.
 
-Private check `15ff67a437e72cecd61cf7c591b8f3cb01dd6459`, tree `bfb3088be19e2a8ba61b2642f0ccf60206928645`, sole parent corrected app. It selects only the four invertedFeather methods. Six runners unchanged. Not dispatched yet. Root and independent full-tree/selector/binding review CLEAR.
+## Retained failed first batch and carried passes
 
-Carry four positive Feather method passes from48670534872 at appc322/checkF0b5. Their helper and all inputs/production bytes are unchanged. Keep hard-mask and prior #338/#334/#332/#328 evidence separately. No pixel, memory, ownership or lifecycle bound changed.
+Run48670534872 remains failed: 4 passed / 4 failed on each API. Raw/JUnit exact inventories and source/signing/install/completion proof are verified by root and independent audit. XML errors=1 is the missing-success-summary diagnostic, not a fifth failed method.
 
-Sol integrates after scoped qualification and the serial Standard/exact-merge gates. Handset APK remains held.
+All four new inversion methods failed one incorrect idle semantics assertion after actual Invert off and the exact document commit. One assertion plus comment now checks DockChip's actual absence of Selected when idle. API availability independently verified in the signed test APK. All other source bytes, bounds, ownership and persistence assertions are unchanged.
+
+Carry the four complete positive `feather*` method passes at appc32265a19184344d821f5b532138065dc0eb2ade/checkf0b5dd37fca8ed4882fe0d006cb435e5b32c92a4. See FIRST_CONFIG.json, FIRST_INPUTS.json, FIRST_FAILURE.json, CORRECTION.json and SEMANTICS.patch. Do not describe these carried passes as results of the new run. Hard-mask receipts and #338/#334/#332/#328 remain separate.
+
+Sol owns serial Standard and integration. The new run does not claim Standard. Handset APK held.

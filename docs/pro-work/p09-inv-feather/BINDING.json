@@ -1,50 +1,53 @@
 {
-  "status": "CLEAR_ROOT_AND_INDEPENDENT_FULL_BINDING",
-  "baseLeaves": 1056,
-  "appLeaves": 1056,
-  "checkLeaves": 1062,
+  "status": "CLEAR_ROOT_AND_INDEPENDENT",
+  "failedRun": 48670534872,
+  "failedApplication": "c32265a19184344d821f5b532138065dc0eb2ade",
+  "failedCheck": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+  "newApplication": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
+  "newTree": "9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c",
+  "testBlob": "9c496ba9d1e0dcc7d50ae764412086e640224db2",
+  "testSha256": "97527f31f0548b0f2e105fa740043c363268c297f2ffbcac1a8814cd7accc7ba",
+  "production": "UNCHANGED",
+  "cause": "DockChip only writes SemanticsProperties.Selected when selected. The idle chip omits the key, so assertIsNotSelected incorrectly requires an explicit false value. Both tiers fail the same assertion after actual Invert off and exact expectedNormal commit.",
+  "change": "One new-helper assertion now requires Selected key absence; enabled assertion remains. No pixel/alpha bounds, mode witness, storage/history/source checks or production code changed.",
+  "affected": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible"
+  ],
+  "carried": {
+    "run": 48670534872,
+    "application": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "check": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+    "methods": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+    ],
+    "api29": "4/4 raw and JUnit",
+    "api35": "4/4 raw and JUnit",
+    "reason": "Only verifyInvertedFeather body changes. Positive verifyFeather, shared helpers, all production/input fixture/build assets are byte-identical. Earlier hard controls also unchanged."
+  },
+  "summaryError": "Retain XML errors=1 success-summary diagnostic separately from 4 actual method failures per API. Original run remains failed.",
+  "nextRun": "Only four affected inverted methods. Preserve Standard and exact-merge gates.",
   "appDelta": [
     {
       "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
       "before": {
-        "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
-        "type": "blob",
-        "mode": "100644"
-      },
-      "after": {
         "sha": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
         "mode": "100644",
         "type": "blob"
-      }
-    },
-    {
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
-      "before": {
-        "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
-        "type": "blob",
-        "mode": "100644"
       },
       "after": {
-        "sha": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+        "sha": "9c496ba9d1e0dcc7d50ae764412086e640224db2",
         "mode": "100644",
         "type": "blob"
       }
     }
   ],
   "checkDelta": [
-    {
-      "path": ".github/scripts/android-test-with-receipts.sh",
-      "before": {
-        "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
-        "mode": "100644",
-        "type": "blob"
-      },
-      "after": {
-        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
-        "mode": "100644",
-        "type": "blob"
-      }
-    },
     {
       "path": ".github/scripts/android-attach-logcat-timings.py",
       "after": {
@@ -86,99 +89,27 @@
       }
     },
     {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "before": {
+        "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
       "path": ".github/workflows/android-sharded-pilot.yml",
       "after": {
-        "sha": "eb6e6c56114c472899013475e4dbff547494e43a",
+        "sha": "2ff2d85406e3b7495ed418c7450f8fa9fe05b5d2",
         "mode": "100644",
         "type": "blob"
       }
     }
   ],
-  "preparedFromInitial": [
-    {
-      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
-      "before": {
-        "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
-        "type": "blob",
-        "mode": "100644"
-      },
-      "after": {
-        "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b",
-        "mode": "100644",
-        "type": "blob"
-      }
-    },
-    {
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
-      "before": {
-        "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
-        "type": "blob",
-        "mode": "100644"
-      },
-      "after": {
-        "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648",
-        "mode": "100644",
-        "type": "blob"
-      }
-    },
-    {
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
-      "before": {
-        "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
-        "type": "blob",
-        "mode": "100644"
-      },
-      "after": {
-        "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae",
-        "mode": "100644",
-        "type": "blob"
-      }
-    },
-    {
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
-      "before": {
-        "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
-        "type": "blob",
-        "mode": "100644"
-      },
-      "after": {
-        "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a",
-        "mode": "100644",
-        "type": "blob"
-      }
-    },
-    {
-      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
-      "before": {
-        "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
-        "type": "blob",
-        "mode": "100644"
-      },
-      "after": {
-        "sha": "a3ea0c5dcb4b2ebfe6ae251846598b926fdc55bc",
-        "mode": "100644",
-        "type": "blob"
-      }
-    },
-    {
-      "path": "docs/WORK_LEDGER.md",
-      "before": {
-        "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
-        "type": "blob",
-        "mode": "100644"
-      },
-      "after": {
-        "sha": "d0b3ae17c74b7fb31b1391c31c1ff67971f7457f",
-        "mode": "100644",
-        "type": "blob"
-      }
-    }
-  ],
-  "applicationParents": [
-    "84c401dd18ebb9331da0ee75d49bfe6df6c46c27",
-    "dd24998aac1896dfe90863c7aab6973956d19ef9"
-  ],
-  "checkParent": "c32265a19184344d821f5b532138065dc0eb2ade",
   "wrapperChangedLines": [
     1,
     5,
@@ -186,5 +117,19 @@
     13,
     100
   ],
-  "independent": true
+  "rootFullLeaves": {
+    "app": 1056,
+    "check": 1062
+  },
+  "independent": {
+    "failureRawAndJUnit": true,
+    "sourceArchiveInstallSignatureProofs": true,
+    "api35DurableTerminal": "0\\n",
+    "apiAvailableInExactTestApk": true,
+    "oneAssertionInversePatch": true,
+    "fullAppLeaves": 1056,
+    "fullCheckLeaves": 1062,
+    "exactFourSelectors": true,
+    "runnerStatus": "ordinary=1 (test batch failed)"
+  }
 }

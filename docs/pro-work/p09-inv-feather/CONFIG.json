@@ -1,37 +1,13 @@
 {
-  "run": 48670534872,
-  "application": "c32265a19184344d821f5b532138065dc0eb2ade",
-  "applicationTree": "0529247739026960431d44af3f8a4651f523214f",
-  "check": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+  "run": 48673554936,
+  "application": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
+  "applicationTree": "9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c",
+  "check": "15ff67a437e72cecd61cf7c591b8f3cb01dd6459",
   "selectors": [
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
-    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
-    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
-    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
-    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
-    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible"
   ],
-  "artifacts": {
-    "inputs": {
-      "id": 16465779998,
-      "name": "pilot-signed-inputs-and-shard-plan",
-      "size_in_bytes": 211070062,
-      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16465779998",
-      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16465779998/zip",
-      "expired": false,
-      "created_at": "2026-12-10T23:21:14Z",
-      "expires_at": "2027-03-10T23:15:11Z",
-      "updated_at": "2026-12-10T23:21:14Z",
-      "digest": "sha256:5ef8bfbf44faf72d747adb329969c86ca41670c7f0c0f439dd86ba52a88dca1e",
-      "workflow_run": {
-        "id": 48670534872,
-        "repository_id": 1466079323,
-        "head_repository_id": 1466079323,
-        "head_branch": "gpt/check-inv-feather",
-        "head_sha": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4"
-      }
-    }
-  }
+  "artifacts": {}
 }

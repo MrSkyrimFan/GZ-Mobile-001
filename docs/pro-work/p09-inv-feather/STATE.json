@@ -1,6 +1,6 @@
 {
   "task": "P09 inverted Rectangle positive-Feather donor inside isolated Group",
-  "status": "CORRECTED_SOURCE_BINDING_CLEAR",
+  "status": "FOUR_AFFECTED_METHODS_RUNNING",
   "assignment": 7603248020,
   "evidenceReuseInstruction": 7603236919,
   "base": {
@@ -61,7 +61,7 @@
       "reason": "Only verifyInvertedFeather body changes. Positive verifyFeather, shared helpers, all production/input fixture/build assets are byte-identical. Earlier hard controls also unchanged."
     }
   },
-  "next": "Dispatch one scoped run with the four affected inverted methods. Positive method passes stay attributed to first-run signed appc322.",
+  "next": "Verify new signed inputs and four affected method results from48673554936. Carry four positive methods from48670534872; preserve failed original batch and separate signed identities.",
   "ownership": {
     "sol": "Shared paths/canonical docs/CI and sole integration. #339 merged; next Standard slot serial.",
     "pro": "Two Pro files/private notes/check refs",
@@ -79,7 +79,7 @@
     "testSha256": "97527f31f0548b0f2e105fa740043c363268c297f2ffbcac1a8814cd7accc7ba",
     "compiled": false,
     "tested": false,
-    "status": "CORRECTED_SOURCE_BINDING_CLEAR",
+    "status": "FOUR_AFFECTED_METHODS_RUNNING",
     "parents": [
       "c32265a19184344d821f5b532138065dc0eb2ade"
     ]
@@ -267,8 +267,15 @@
       13,
       100
     ],
-    "dispatched": false,
-    "status": "BINDING_CLEAR"
+    "dispatched": true,
+    "status": "SCOPED_CI_RUNNING",
+    "dispatchedAt": {
+      "current_time": "2026-12-10 23:33:43 UTC"
+    },
+    "run": 48673554936,
+    "attempt": 1,
+    "event": "push",
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48673554936"
   },
   "bindingReview": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT_FULL_BINDING",

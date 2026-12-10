@@ -1,0 +1,190 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_FULL_BINDING",
+  "baseLeaves": 1056,
+  "appLeaves": 1056,
+  "checkLeaves": 1062,
+  "appDelta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "before": {
+        "sha": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "before": {
+        "sha": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "checkDelta": [
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "before": {
+        "sha": "22aaa461f530542121ac0f7d9842e514ba09df00",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "after": {
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "after": {
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "after": {
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "after": {
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "after": {
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "after": {
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "after": {
+        "sha": "eb6e6c56114c472899013475e4dbff547494e43a",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "preparedFromInitial": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "before": {
+        "sha": "7a72686e281d6b6cd60b8b7a499a60a0f1d8b2ed",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "a6d7d549e957f24052e0fc48ff9a0afe96dd211b",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "before": {
+        "sha": "74c7355fad01c3afcfb0fe9236b4cafbb088d8c8",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "fc2cb6dbaba1ff84bc523f5324f57441260e7648",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "before": {
+        "sha": "2b1a608f8fad54c3695e137ae858bd997837ecbd",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "fbcee7eada4a889c1686ec9728b1c61526bf1fae",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "before": {
+        "sha": "2dcbf900d62702a84ae8b86527133733c679caa4",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "9604b060b4de6f1e0eab774dcfb483e5a393795a",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "before": {
+        "sha": "9b3b51da00fc785a4c4fafbbbc5b527bd6daa286",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "a3ea0c5dcb4b2ebfe6ae251846598b926fdc55bc",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "before": {
+        "sha": "b4deaa4d9249dc3d6e329515f88f62f336d13bde",
+        "type": "blob",
+        "mode": "100644"
+      },
+      "after": {
+        "sha": "d0b3ae17c74b7fb31b1391c31c1ff67971f7457f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "applicationParents": [
+    "84c401dd18ebb9331da0ee75d49bfe6df6c46c27",
+    "dd24998aac1896dfe90863c7aab6973956d19ef9"
+  ],
+  "checkParent": "c32265a19184344d821f5b532138065dc0eb2ade",
+  "wrapperChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "independent": true
+}
