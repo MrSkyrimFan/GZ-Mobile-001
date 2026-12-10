@@ -283,7 +283,8 @@
         }
       ],
       "reason": "Optional NativeRegularViewport and Regular-only encode/decode; NativeProState, Pro codec and ProStore unchanged. All8 selected fixtures mount ProWorkspaceScreenContent directly with unlinked Pro saves/ProHistory, outside PhotoEditorScreen's standalone Regular viewport/host checkpoint path. No relevant render/source/export/build input changes. Verify actual331 merge before carrying forward both qualified Pro blobs."
-    }
+    },
+    "handoff": "CLEAR after three wording corrections: inherited #328 reuse rationales explicitly labeled historical, READY next-action state corrected; all exact sources, selectors, receipt/hash/signature/result objects and holds independently consistent."
   },
   "results": {
     "api29": {
@@ -428,7 +429,8 @@
             "sha": "abdfce6fe7f467dc76ade52f0a063e1888dcb6af"
           }
         ],
-        "reason": "Exactly three Pro-only paths change; GIF implementation/test and relevant shared/build inputs remain as verified main. Existing G01 scoped and Standard evidence retains its actual build source; no routine rerun."
+        "reason": "Historical #328 rationale: Exactly three Pro-only paths change; GIF implementation/test and relevant shared/build inputs remain as verified main. Existing G01 scoped and Standard evidence retains its actual build source; no routine rerun.",
+        "context": "Historical #328 reuse assessment from immutable notes a4b00e7547b10b53065aa0aa28c1858c44596772; this describes the earlier Group point-effect batch, not the current rotated-root delta."
       }
     },
     "p09Mask": {
@@ -445,7 +447,8 @@
       "reuse": {
         "priorFourMountedMethodsAndHelperByteIdentical": true,
         "pointEffectCloneControlAndSharedHarnessByteIdentical": true,
-        "reason": "Production change admits only previously refused point-effect target ancestors. Existing no-effect target-mask behavior is unchanged. Two related guard controls are deliberately updated and rerun in this new batch; remaining completed #323 evidence is preserved."
+        "reason": "Historical #328 rationale: Production change admits only previously refused point-effect target ancestors. Existing no-effect target-mask behavior is unchanged. Two related guard controls are deliberately updated and rerun in this new batch; remaining completed #323 evidence is preserved.",
+        "context": "Historical #328 reuse assessment from immutable notes a4b00e7547b10b53065aa0aa28c1858c44596772; this describes the earlier Group point-effect batch, not the current rotated-root delta."
       }
     }
   },
@@ -464,7 +467,7 @@
     "tree": "009b4b1519c8b52f9d2b1ecb0579ff743bd70c12",
     "base": "e35b0d50d81665d29618d14320e82d04df9421a9"
   },
-  "next": "Post READY with current-base e8b61ba2a631a3e0bfafe815450252a6121d3389 and exact verified signed receipts. Preserve occupied331 Standard; review actual331/shared inputs, prepare if needed, then use next available Pro slot. Sol alone merges.",
+  "next": "READY was posted in #251 comment7599522393 with verified signed receipts. Preserve occupied #331 Standard. Confirm its actual reviewed merge, prepare the current-base feature head with both qualified Pro blobs intact, then take the next available Pro Standard slot. Verify its exact synthetic checkout/tree and hand Sol the exact revision; Sol alone merges.",
   "build": {
     "status": "PASS",
     "job": 149477879257,
