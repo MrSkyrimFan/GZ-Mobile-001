@@ -32,6 +32,44 @@
         "head_branch": "gpt/check-feather-distinct-donor",
         "head_sha": "f0e9714800042323337b5a696dc9796e72d87496"
       }
+    },
+    "api29": {
+      "id": 16464921019,
+      "name": "pilot-precheck-api-29",
+      "size_in_bytes": 448821,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16464921019",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16464921019/zip",
+      "expired": false,
+      "created_at": "2026-12-10T22:41:51Z",
+      "expires_at": "2027-03-10T22:29:52Z",
+      "updated_at": "2026-12-10T22:41:51Z",
+      "digest": "sha256:2a8a56a77068140fc81bd9f67be63bb6d81f6512eefabd83a6f109114742b82d",
+      "workflow_run": {
+        "id": 48662957247,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-distinct-donor",
+        "head_sha": "f0e9714800042323337b5a696dc9796e72d87496"
+      }
+    },
+    "api35": {
+      "id": 16465040777,
+      "name": "pilot-precheck-api-35",
+      "size_in_bytes": 1778460,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16465040777",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16465040777/zip",
+      "expired": false,
+      "created_at": "2026-12-10T22:42:56Z",
+      "expires_at": "2027-03-10T22:29:52Z",
+      "updated_at": "2026-12-10T22:42:56Z",
+      "digest": "sha256:85c2a639524ae5ad40ad94d350eeb76fcbb768f37f778b52698523031a4a0dae",
+      "workflow_run": {
+        "id": 48662957247,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-distinct-donor",
+        "head_sha": "f0e9714800042323337b5a696dc9796e72d87496"
+      }
     }
   }
 }

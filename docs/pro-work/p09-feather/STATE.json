@@ -1,6 +1,6 @@
 {
   "task": "P09 Rectangle positive-Feather donor inside isolated Group",
-  "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
+  "status": "READY_CURRENT_MAIN_STANDARD_PENDING",
   "assignment": {
     "comment": 7600750982,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
@@ -24,11 +24,12 @@
     "baseTree": "45f8bad76349f39c26fc8aa89507a47aaaba005f",
     "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
     "testBlob": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
-    "status": "CURRENT_MAIN_PREPARED_STANDARD_PENDING",
+    "status": "READY_SCOPED_EVIDENCE_REUSED_STANDARD_PENDING",
     "compiled": false,
     "tested": false,
     "signedEvidenceSource": "b9ae1585959621ab61ca382b720f546b684943ba",
-    "signedEvidenceTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013"
+    "signedEvidenceTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+    "scopedEvidenceApplicable": true
   },
   "scope": {
     "positiveMask": {
@@ -1009,6 +1010,58 @@
       "rootDeltaReview": true,
       "reason": "Optional NativeRegularDrawState is encoded/decoded only inside Regular viewport state. Capture/restoration limited to Regular DRAW in PhotoEditorScreen. New standalone U1 recovery phases are not among the eight exact Pro methods. Pro data types, codec branches, named storage, sampler, renderer, donor resampling, history, test fixture, build and assets unchanged.",
       "actualMerge": null
+    },
+    "receipts": {
+      "status": "CLEAR_ROOT_AND_INDEPENDENT_BOTH_TIERS",
+      "api29": {
+        "status": "CLEAR",
+        "tests": "8/8",
+        "seconds": 211.095,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "rawAndJUnit": true,
+        "independentParser": true,
+        "logcatStartsAndFinishes": 8,
+        "archiveDigestAndCRC": true,
+        "exactSourceAndSelectors": true,
+        "actualApkHashes": true,
+        "signatureReportsByteIdentical": true,
+        "singleVerifiedV2Signer": "47f08fb0acbf65464239e8eba55c6507cad5ba976066963435b7c1ebab35ec72",
+        "api": 29,
+        "heap": "256m",
+        "freshInstall": true,
+        "completionCaptureGuest": "ZERO",
+        "scope": "Signed B9/F0 only"
+      },
+      "api35": {
+        "status": "CLEAR",
+        "tests": "8/8",
+        "seconds": 287.133,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "rawAndJUnit": true,
+        "independentParser": true,
+        "logcatStartsAndFinishes": 8,
+        "archiveDigestAndCRC": true,
+        "exactSourceAndSelectors": true,
+        "api": 35,
+        "heap": "192m",
+        "freshInstall": true,
+        "installedApksMatchSigned": true,
+        "signatureReportsByteIdentical": true,
+        "durableTerminalHex": "30 0a",
+        "terminalBytes": "0\n",
+        "ordinaryGuestDispatchCaptureExit": "0\n",
+        "emptyStderrFiles": 6,
+        "launchReadiness": "Stock Home twice; user0 shell/ActivityManager samples three; legacy probe; setsid/am present",
+        "selectorSha256": "658a6cfc06752a5a6d3bd57cf12a100a594157430b8aa8df9e33c0234cb3559f"
+      },
+      "signedApplication": "b9ae1585959621ab61ca382b720f546b684943ba",
+      "check": "f0e9714800042323337b5a696dc9796e72d87496",
+      "run": 48662957247,
+      "attribution": "Prepared da60 is not relabeled as signed source. Failed attempts retained."
     }
   },
   "witness": {
@@ -1073,7 +1126,7 @@
     },
     "toleranceSetBeforeRuntime": true
   },
-  "next": "Await exact B9/F0 Android receipts. Current-main da60/treec8fa contains only the same two Pro blobs above actual #337 f083. Post READY only after raw results verify; Sol owns Standard and merge.",
+  "next": "Post exact READY/current-base pair; available Standard slot is clear in latest #251 and open PR list. Open two-file feature PR, verify exact Standard synthetic checkout and preserve Sol sole integration.",
   "ownership": {
     "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
     "pro": "Two Pro files, private notes/check refs",
@@ -2478,9 +2531,170 @@
     "baseTree": "ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e",
     "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
     "testBlob": "eacaa1a3d657b51e660c0b01b61c5dc11ab2fd3e",
-    "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
+    "status": "SCOPED_API29_API35_PASSED",
     "compiled": true,
-    "tested": false
+    "tested": true
   },
-  "compilationScope": "Signed B9 JVM/APKs passed; prepared da60 Standard has not run."
+  "compilationScope": "Signed B9 JVM/APKs and exact Android scope passed; prepared da60 Standard remains pending.",
+  "runtime": {
+    "run": 48662957247,
+    "application": "b9ae1585959621ab61ca382b720f546b684943ba",
+    "applicationTree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+    "check": "f0e9714800042323337b5a696dc9796e72d87496",
+    "archives": {
+      "inputs": {
+        "id": 16464251686,
+        "bytes": 211028014,
+        "sha256": "ff4341009e7e0340c060cefa27b1ddfa2a031533809448f8e664933f0f7eac62",
+        "entries": 8,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      },
+      "api29": {
+        "id": 16464921019,
+        "bytes": 448821,
+        "sha256": "2a8a56a77068140fc81bd9f67be63bb6d81f6512eefabd83a6f109114742b82d",
+        "entries": 23,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      },
+      "api35": {
+        "id": 16465040777,
+        "bytes": 1778460,
+        "sha256": "85c2a639524ae5ad40ad94d350eeb76fcbb768f37f778b52698523031a4a0dae",
+        "entries": 39,
+        "crc": "PASS",
+        "githubDigestMatched": true
+      }
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "8bc5702705336a028c10a761ac7a2756b93d6b20cad4c32f074dbb3e95bfdc90",
+        "bytes": 69509568
+      },
+      "test.apk": {
+        "sha256": "330644647249d56970cc75951f77e35856296983e82f9c414f3961df7b594313",
+        "bytes": 189358787
+      }
+    },
+    "singleMatchingV2Signer": "47f08fb0acbf65464239e8eba55c6507cad5ba976066963435b7c1ebab35ec72",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs",
+    "apis": {
+      "29": {
+        "passed": 8,
+        "total": 8,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "heap": "256m",
+        "seconds": 211.095,
+        "secondsSource": "RAW_RUNNER_SUMMARY",
+        "methods": [
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+            "seconds": null
+          }
+        ],
+        "rawStartsAndCompletions": "EXACT",
+        "sourceTreeSelectorsAndApks": "EXACT",
+        "completionAndCaptureProofs": "ZERO",
+        "durableGuestTerminal": "NOT_APPLICABLE",
+        "packages": [
+          "com.greenezone.gzphotoeditor.phonetest.v29",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+        ],
+        "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+        "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+      },
+      "35": {
+        "passed": 8,
+        "total": 8,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "heap": "192m",
+        "seconds": 287.133,
+        "secondsSource": "RAW_RUNNER_SUMMARY",
+        "methods": [
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+            "seconds": null
+          },
+          {
+            "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+            "seconds": null
+          }
+        ],
+        "rawStartsAndCompletions": "EXACT",
+        "sourceTreeSelectorsAndApks": "EXACT",
+        "completionAndCaptureProofs": "ZERO",
+        "durableGuestTerminal": "ZERO",
+        "packages": [
+          "com.greenezone.gzphotoeditor.phonetest.v29",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+        ],
+        "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+        "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+      }
+    }
+  },
+  "signedTested": true,
+  "currentMainVerifiedAt": {
+    "current_time": "2026-12-10 22:47:20 UTC"
+  },
+  "standard": "PENDING"
 }
