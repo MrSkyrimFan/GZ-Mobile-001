@@ -1,84 +1,26 @@
-# P09 Rectangle Feather donor — reviewed candidate
+# P09 Rectangle Feather donor — scoped failure retained
 
-[Astra assignment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982) · [ACTIVE](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600969522)
+Status: **SCOPED_FAILURE_UNDER_REVIEW**. First scope 48655096152 executed all eight selected methods on API29 and API35: four inherited hard-mask controls passed and four new Feather methods failed on each tier. No READY, Standard, or integration qualification is claimed.
 
-## Exact starting state
+## Exact identities
 
-Verified main `dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc`, tree `ee00973294177b1fb4d99fdca99435461e482bc4`, is #334's actual merge. Exact parents, Standard checkout/tree and both qualified Pro blobs were [recorded](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/91057332cc9672ff3dc5781568981d2965e93774/docs/pro-work/p09-hard-mask/READY.md) before activation. Current repository instructions are unchanged.
+- Signed application: `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`.
+- Check: `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, tree `be2780c5cbe50164a6b571b489f4d980525e8373`.
+- Prepared application branch: `383ff7a2c4d75bafae0c3516b0a975a8f146e2c3`, tree `de07c7fd7cc4f1f279586cc8a12ff0e4a4885e0e`, on actual #336 main `a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4`.
+- Prepared head has ordered parents signed application, then actual #336 main. All1056 leaves independently verified: only two owned Pro changes against main, exactly the six reviewed #336 changes against signed source. Signed attribution remains original c88; it is not relabeled as prepared383.
 
-Combined feature `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`, branch `gpt/pro-feather-donor`, includes verified #335 main `94dbd33ee66bacafc61a02c8c8be6fc5292dfce9`. Exactly two Pro files differ from that base: sampler blob `a22b839c6d49fa72acb750d44d3875b59a9ea819` and test blob `9e7ecde870f8ed5e2ed6811a88a99a327a0c8b26`. Compilation and Android execution remain pending.
+## Verified build and signed inputs
 
-Prepared check `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, tree `be2780c5cbe50164a6b571b489f4d980525e8373`, has that application as its sole parent. Root and the independent helper verified complete 1,056-leaf application and 1,062-leaf check trees. The check changes only the six frozen runner scripts and scoped wrapper. Wrapper blob `cc96365f1430de6e0f104e4f234bda6cc8d5b73e` changes only name, branch, app commit, app tree and selectors versus the passing hard-mask scope. [Run 48655096152](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48655096152), attempt 1, is running on that exact check commit. Input job149540600964 is assembling the shared signed pair; runtime outcomes remain pending.
+Source/tree/selector preflight, JVM tests, both APK assemblies and signing passed, 72/72 tasks in6m38s. INPUTS.json retains actual archive and APK SHA256s, byte counts and matching verified CI signer. Archive16460171353 size211021834 and digest6217ec827996b69eb3d5f62974c4fe115f9d6f821ab4ccb3fb715cd5dd408236 were independently checked. APK cryptographic verification is the CI apksigner report; local verification recomputes actual bytes and matches that report.
 
-## Bounded admission
+## Exact failure
 
-| Combination | Candidate |
-| --- | --- |
-| Positive-Feather Rectangle, non-inverted, unrotated photo inside participating isolated Group | Admitted within existing source/geometry/memory guards |
-| Unrotated mask anchor without precision, or absent anchor | Admitted for the Rectangle case |
-| Positive-Feather Ellipse/Freehand, inverted selection, rotated photo/anchor, anchor precision | Refused in grouped sampling |
-| Positive-Feather root photo while a Group participates | Refused |
-| Hard geometric masks and flat sampling | Existing behavior unchanged |
-| Selected target with any mask | Refused |
+All four new methods stop at `assertField`, test line1367 called at1544, after the mounted Feather slider changes .05 to0. Expected gray176; actual gray175. All four hard-mask controls pass. Both raw/JUnit inventories have8 executed,4 failures,0 errors/skips. Raw archives have verified sizes/digests/CRC/unique members; ordinary completion/capture proofs arezero; API35 durable terminal iszero. Terminal0 is process evidence and does not erase assertion failures.
 
-Only the grouped-participant mask predicate changes. Source/graph ownership, normal blend, painted/compound/attached/subject mask exclusions, unsupported effects/precision, integral native placement and opaque-neighborhood rules remain. ProMath.valid retains finite Feather in 0..0.2.
+The initial soft-edge capture, independent alpha/pair witnesses, source/opacity refusals and first Undo/Redo ran before this assertion. Later frozen named-reopen and explicit resample/rearm remain unqualified. FAILURE.json preserves IDs, source, artifacts and exact failure. Root and independent helper are tracing Canvas opacity quantization and every subsequent hard-donor oracle before any changed-input correction. No observed RGB value is substituted as a golden.
 
-## Renderer and capacity
+## Scope and ownership
 
-The ARGB Feather bitmap and isolated photo surface coexist with every live ancestor Group. Masks disable cropped-Group optimization; metadata admission and actual rendering keep the same 32 MiB scratch cap. One 1024² Group plus two Feather surfaces uses 12,582,912 bytes and fits; one 1700² Group plus two surfaces uses 34,680,000 bytes and is refused. Both examples fit the separate 3 MP source/artboard and 12 MP participant caps, isolating scratch capacity. The 65,536 per-patch and 196,608 document donor-pixel limits remain.
+Only non-inverted Rectangle positive Feather on unrotated donors/anchors inside a participating isolated Group is admitted; existing target/source/opaque and32MiB scratch limits persist. Production renderer/storage are unchanged. Sol owns shared paths, Standard and integration. Handset APK remains held. No feature PR is open.
 
-## Independent witnesses fixed before runtime
-
-Use the saved 64×64 fixture, an opaque fallback, half-height masked donor, unmasked gray-80 target and 40% upper overlay. A left-half Rectangle with Feather .05 gives radius 3.2. Donor point (31.5,16.5) straddles the edge at x32.
-
-A donor-only transparent render checks intermediate alpha and complementary pairs 29/34, 30/33 and 31/32 over rows 14..18: sum 255 ±1. This supplies an independent symmetry condition without copying a platform blur kernel.
-
-| Pair at columns31/32, row16 | Below | Visible |
-| --- | --- | --- |
-| Soft Clone sum | 250 ±4 | 262 ±4 |
-| Soft Heal sum | 140 ±8 | 148 ±8 |
-| Hard Clone after Feather→0 | 200, 50 | 176, 86 |
-| Hard Heal after Feather→0 | 140, 0 | 116, 32 |
-
-Soft values must be strictly inside the hard endpoints and left greater than right. Clone tolerances cover 8-bit premultiplication/composition and optional upper-overlay rounding under the alpha complement bound. Heal adds the bounded local mean and final rounding. These tolerances were agreed by root and the independent fixture author before any runtime observation.
-
-Let coverage be t(x) and its five-column average m(x). At the stripe, Below Heal is 20+150t−50m; Visible is 44+90t−30m. Complementary pairs give sums 140/148. Hard t31=1,t32=0,m31=.6,m32=.4 gives the exact endpoint answers. Expected blur pixels are not generated by the production renderer.
-
-ProCloneStroke uses a constant offset from the first destination point. Stroke start (26.5,48.5) maps exported pixels (26,48)/(27,48) to donor (31,16)/(32,16). Second Heal start (44.5,56.5) maps (44,56)/(45,56) to that same pair.
-
-## Actual controls, persistence and next action
-
-Four methods cover Clone/Heal × Below/Visible. The real enabled Adjust Feather slider and completion callback change .05→0 in one owned history entry. Verify graph retirement with the same tree, full frozen donor arrays, exact Undo/Redo, and named save/reopen before explicit Clone resample or Heal rearm. Resample uses the same donor point. Final named reopen, independently decoded PNG, operation/source ownership and original bytes complete the workflow.
-
-Preserve hard-mask methods except superseding the old Rectangle Feather refusal with an unsupported Ellipse control. Retain hard-mask and memory evidence. Finish and independently review the fixture, then select one targeted signed API29/256m and API35/192m batch for related changes and affected controls. Record first results before any changed-input correction.
-
-Sol owns R10, shared paths, canonical docs/CI, serial Standard and all merges. One bounded helper authors tests; root owns admission, independent review and exact binding. Handset APK remains held. This child does not close broader P09 or owner/device acceptance.
-
-## Completed independent source review
-
-Root independently reviewed the helper-authored fixture, including actual slider and original-pointer-down routes, hard-pixel arithmetic, predeclared soft-edge tolerances, full frozen-array/persistence checks and valid memory controls. The helper independently reviewed root-authored sampler admission and exact check binding. Only the old small-Feather refusal changes to Ellipse; every other inherited fixture byte is preserved. Test SHA-256: `1b8a8d4262d78e345ab28d12f71bba46d6fd507c902ae46c7300bc3b7c02d020`.
-
-The actual #335 merge has ordered parents `dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc`, `49bd631594f50f3ea19088efe657af53fe1c9f99`. Root and helper reviewed its four paths: Regular Catalog selection and fixture plus two canonical documents. The selected Pro class directly mounts ProWorkspaceScreenContent; relevant Pro rendering, storage, history, source, Gradle and CI inputs are unchanged. The signed application above already includes #335.
-
-## Exact selected methods
-
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow`
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible`
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow`
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible`
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow`
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible`
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow`
-- `com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible`
-
-These eight methods run on one signed input pair across API29/256m and API35/192m. Preserve signature, source/tree, exact inventory, zero failure/skip/completion/capture and API35 durable-terminal gates. VERIFIER.py is the unchanged generic receipt verifier already independently reviewed for #334; CONFIG.json will pin this run's actual artifacts. Prior #334 9/9-per-tier and #332/#328 8/8-per-tier receipts remain separately credited.
-
-## Running scope and occupied integration slot
-
-The first eight-method batch is run `48655096152`, check `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, actual application `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`. Build, signing and Android results are pending at this checkpoint. Sol's #336 Standard slot is occupied and remains undisturbed. Its Regular selected-sticker recovery changes will be reviewed against the exact Pro inputs before any later base preparation; no reuse conclusion for #336 is claimed yet.
-
-## Incoming #336 applicability review
-
-Root and the independent helper reviewed all six paths at head `0e46c9dcb2931dce3eb74a9662408906ca2390e3`, tree `ec8f32e063d2c2dd78d8746ecc8fb619d67d4a2e`. Shared changes are confined to optional Regular viewport sticker UUID encoding/decoding and the Regular view model/UI. Pro codec fields, version selection, history and custody are unchanged. These direct Pro fixtures use null saveCapturedProject and unchanged ProStore.saveNamed/reopen payload, with no Regular viewport. Added Regular process phases are unselected and recovery is disabled in this scope. Reuse is CLEAR conditional on the actual merge matching the reviewed tree; no actual #336 merge is credited yet.
-
-Source-pin and selector-mode preflight passed. JVM/build/signing and Android outcomes remain pending. NEXT.md records a read-only inverted Rectangle Feather feasibility plan; it changes no active source or scope.
+#334 merge `dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc` with scope48645894002(9/9 per API) and Standard48649383312 remains credited. #332 rotated-root and #328 prior receipts remain separate and complete. The read-only inversion plan in NEXT.md is not active.

@@ -1,0 +1,161 @@
+{
+  "run": 48655096152,
+  "check": "0fb1895c01429b88bf1bdccc8b6e51e140498eba",
+  "application": {
+    "branch": "gpt/pro-feather-donor",
+    "commit": "c88acf2b8c37dd3969dc298332df50fc61d4f19d",
+    "tree": "e16e10ba951b3f1060685489bd861e36e80db2c2",
+    "base": "94dbd33ee66bacafc61a02c8c8be6fc5292dfce9",
+    "baseTree": "a8ba7228fb3931e38a892209234d640ec69c1ae4",
+    "samplerBlob": "a22b839c6d49fa72acb750d44d3875b59a9ea819",
+    "testBlob": "9e7ecde870f8ed5e2ed6811a88a99a327a0c8b26",
+    "status": "COMBINED_SOURCE_REVIEWED",
+    "compiled": false,
+    "tested": false
+  },
+  "status": "FAILED_RETAINED_NO_RETRY",
+  "build": {
+    "status": "PASS",
+    "tasks": 72,
+    "duration": "6m38s",
+    "sourcePin": "PASS",
+    "selectorPreflight": "PASS"
+  },
+  "inputs": {
+    "run": 48655096152,
+    "application": "c88acf2b8c37dd3969dc298332df50fc61d4f19d",
+    "applicationTree": "e16e10ba951b3f1060685489bd861e36e80db2c2",
+    "check": "0fb1895c01429b88bf1bdccc8b6e51e140498eba",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible"
+    ],
+    "archive": {
+      "id": 16460171353,
+      "bytes": 211021834,
+      "sha256": "6217ec827996b69eb3d5f62974c4fe115f9d6f821ab4ccb3fb715cd5dd408236",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "7d2a024db27193a39a98936b488507d9d2de0b4ed15c0d40197e6161b8265c43",
+        "bytes": 69509568
+      },
+      "test.apk": {
+        "sha256": "e301fce2695b836d3b704428d95bfe03b9176f6146351e4b143075dc4daceb29",
+        "bytes": 189342823
+      }
+    },
+    "singleMatchingV2Signer": "de63767719f32333c2261aebb5ea51925b0fb547cd17082d10b8c1f30c540141",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+  },
+  "apis": {
+    "29": {
+      "executed": 8,
+      "passed": 4,
+      "failed": 4,
+      "failedMethods": [
+        "featherCloneBelow",
+        "featherCloneVisible",
+        "featherHealBelow",
+        "featherHealVisible"
+      ],
+      "passedMethods": [
+        "leafMaskCloneBelow",
+        "leafMaskCloneVisible",
+        "leafMaskHealBelow",
+        "leafMaskHealVisible"
+      ],
+      "cause": "Same exact assertField hard live edge test line1367 after Feather0 edit at1544: expected gray176, actual gray175",
+      "terminal": "ZERO"
+    },
+    "35": {
+      "executed": 8,
+      "passed": 4,
+      "failed": 4,
+      "failedMethods": [
+        "featherCloneBelow",
+        "featherCloneVisible",
+        "featherHealBelow",
+        "featherHealVisible"
+      ],
+      "passedMethods": [
+        "leafMaskCloneBelow",
+        "leafMaskCloneVisible",
+        "leafMaskHealBelow",
+        "leafMaskHealVisible"
+      ],
+      "cause": "Same exact assertField hard live edge test line1367 after Feather0 edit at1544: expected gray176, actual gray175",
+      "durableTerminal": "ZERO"
+    }
+  },
+  "archives": [
+    {
+      "id": 16461935552,
+      "name": "pilot-precheck-api-29",
+      "size_in_bytes": 467877,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16461935552",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16461935552/zip",
+      "expired": false,
+      "created_at": "2026-12-10T22:00:15Z",
+      "expires_at": "2027-03-10T21:46:24Z",
+      "updated_at": "2026-12-10T22:00:15Z",
+      "digest": "sha256:1c236dc4265024386aa8e893b0a38b1f78118e73b7ffc6b6f2ff00a85bf2dab4",
+      "workflow_run": {
+        "id": 48655096152,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-donor",
+        "head_sha": "0fb1895c01429b88bf1bdccc8b6e51e140498eba"
+      }
+    },
+    {
+      "id": 16460946722,
+      "name": "pilot-precheck-api-35",
+      "size_in_bytes": 1694602,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16460946722",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16460946722/zip",
+      "expired": false,
+      "created_at": "2026-12-10T21:59:53Z",
+      "expires_at": "2027-03-10T21:46:24Z",
+      "updated_at": "2026-12-10T21:59:53Z",
+      "digest": "sha256:bb50948217c564f4f795828f4bcef18a5dd5d2315d26e8b0fad31957b4b7553d",
+      "workflow_run": {
+        "id": 48655096152,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-donor",
+        "head_sha": "0fb1895c01429b88bf1bdccc8b6e51e140498eba"
+      }
+    },
+    {
+      "id": 16460171353,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 211021834,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16460171353",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16460171353/zip",
+      "expired": false,
+      "created_at": "2026-12-10T21:53:54Z",
+      "expires_at": "2027-03-10T21:46:24Z",
+      "updated_at": "2026-12-10T21:53:54Z",
+      "digest": "sha256:6217ec827996b69eb3d5f62974c4fe115f9d6f821ab4ccb3fb715cd5dd408236",
+      "workflow_run": {
+        "id": 48655096152,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-feather-donor",
+        "head_sha": "0fb1895c01429b88bf1bdccc8b6e51e140498eba"
+      }
+    }
+  ],
+  "rawArchiveIntegrity": "All size/digest/CRC/unique-member checks PASS",
+  "next": "Independent quantization/root-cause review before any changed-input correction; later workflow remains unqualified."
+}
