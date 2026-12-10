@@ -55,3 +55,13 @@ Independent **BINDING CLEAR** from the same source reviewer separately confirmed
 ## Build milestone
 
 Input job `148834882727` passed with executed `:app:testDebugUnitTest`, application/instrumentation compilation and signing commands. Its decoded log records `BUILD SUCCESSFUL in 4m 5s` and `72 actionable tasks: 72 executed`. Input artifact `16356509731` is 210,919,652 bytes with GitHub ZIP digest `c75a5c7f378d871ebb3ff02c0fae8f84b488159ac3877a1bd0adb3816a136e1c`; independent download/byte/signature receipt verification remains pending. API29 job `148837350371` and API35 job `148837350348` have verified the exact shared APK pair and are running the selected workflows. No Android verdict is claimed at this milestone.
+
+## Scoped result and signed/raw verification
+
+Run `48453349451` completed successfully on its first attempt. API29 passed **8/8**, 163.597 seconds; API35 passed **8/8**, 212.088 seconds. Each has zero failures/errors/skips, exactly eight expected raw starts and completions, matching JUnit identities, and all required zero exit proofs. API35's durable guest terminal is also zero.
+
+Root downloaded all three archives and verified their exact byte counts/SHA-256, ZIP CRC and unique entries; independently hashed the actual app and instrumentation APK bytes against their manifest; checked the matching single v2 signature reports; and matched each tier's source/tree/selectors/API/heap/install records to that same signed pair. Exact IDs, ZIP/APK hashes, signer digest, per-method outcomes and timings are in RECEIPTS.json. No application or fixture failure occurred in this batch.
+
+## Current-base preparation
+
+Sol merged #322 during the scoped run. Its verified main commit is `fb4f5e0ab25ff27ad534256d89852bd971a82723`, tree `b3bfed5aa884ec58b871f3f2c13e8b14ab2262df`, with the original P09 base as first parent. The seven later changed paths are confined to the five Regular Batch source/test paths plus its two canonical receipts. Root prepared `c8011dd95065344861057d96628cabd39d0183e1`, tree `7cce704c716d5adbc7ecdd4d322d74aec6e390b4`, on `gpt/pro-target-mask`, with the qualified app and current main as ordered parents. Every one of 1,056 leaves preserves current main except the identical three qualified Pro blobs, including unchanged modes/types. This preserves both lanes' history and source. A bounded independent review of the later Regular changes and P09 evidence reuse is pending. Standard PR qualification and Sol's merge remain required; the scoped receipts stay bound to their actual immutable build source.

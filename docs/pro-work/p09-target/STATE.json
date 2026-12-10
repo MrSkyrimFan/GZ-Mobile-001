@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled Clone/Heal for target inside eligible masked Group",
-  "status": "ANDROID_RUNNING",
+  "status": "SCOPED_QUALIFIED_CURRENT_BASE_REVIEW_PENDING",
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571944616",
   "active": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572102540",
   "base": {
@@ -10,8 +10,8 @@
   },
   "application": {
     "branch": "gpt/pro-target-mask",
-    "commit": "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
-    "tree": "c7ccf2386d22846d925c6f770e19109b53b13a73",
+    "commit": "c8011dd95065344861057d96628cabd39d0183e1",
+    "tree": "7cce704c716d5adbc7ecdd4d322d74aec6e390b4",
     "paths": [
       {
         "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProContinuousCloneGestureTest.kt",
@@ -33,7 +33,15 @@
       }
     ],
     "readbackExact": true,
-    "sourceReviewed": true
+    "sourceReviewed": true,
+    "qualifiedSource": {
+      "commit": "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+      "tree": "c7ccf2386d22846d925c6f770e19109b53b13a73"
+    },
+    "parents": [
+      "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+      "fb4f5e0ab25ff27ad534256d89852bd971a82723"
+    ]
   },
   "check": {
     "branch": "gpt/check-target-mask",
@@ -192,7 +200,7 @@
     "reviewer": "/root/p09_source_review",
     "independentVerdict": "CLEAR",
     "compilation": "PASS",
-    "android": "RUNNING",
+    "android": "PASS_8_OF_8_PER_API",
     "sourceReview": {
       "verdict": "CLEAR",
       "reviewer": "/root/p09_source_review",
@@ -223,7 +231,8 @@
       "corrections": []
     },
     "jvm": "PASS_EXECUTED",
-    "signing": "JOB_PASS_INDEPENDENT_ARTIFACT_VERIFICATION_PENDING"
+    "signing": "PASS_ARTIFACT_BYTES_AND_REPORTS_VERIFIED",
+    "currentBase": "PENDING"
   },
   "priorCompleted": {
     "task": "G01 first-frame admission",
@@ -240,7 +249,7 @@
     "integrationAndMerge": "Sol",
     "handsetApk": "HELD"
   },
-  "next": "Collect this existing run's complete outcomes and signed/raw receipts. Preserve any failures before one grouped diagnosed correction; do not restart unchanged checks. Prepare current base and post READY only after qualification. Sol owns integration/merge; handset APK held.",
+  "next": "Finish the independent current-base reuse review for #322, post exact READY and receipts to Sol, then use Sol's available Standard slot for the ready PR. Sol alone merges. No scoped rerun is justified unless a relevant input changes.",
   "build": {
     "run": 48453349451,
     "job": 148834882727,
@@ -273,5 +282,79 @@
         "head_sha": "7cda7a825781e110937e489d5fad5209c4e791a4"
       }
     }
+  },
+  "currentBasePreparation": {
+    "branch": "gpt/pro-target-mask",
+    "commit": "c8011dd95065344861057d96628cabd39d0183e1",
+    "tree": "7cce704c716d5adbc7ecdd4d322d74aec6e390b4",
+    "parents": [
+      "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+      "fb4f5e0ab25ff27ad534256d89852bd971a82723"
+    ],
+    "main": "fb4f5e0ab25ff27ad534256d89852bd971a82723",
+    "mainTree": "b3bfed5aa884ec58b871f3f2c13e8b14ab2262df",
+    "laterMainChanges": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+        "before": "1b42c54cab1eae8f244196ed02dee7493777f789",
+        "after": "9f908db863529242bc50d5a2902186d88b6239b2",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+        "before": "8a2c518b2ea9d36a732abeec7adf30bf9d286640",
+        "after": "58fc3c7d204143056fa592d93ae7c7ee75ad9828",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt",
+        "before": "ad76a9242af74a97a4741fd67895a81adb4def8f",
+        "after": "8f24a5a67e36675f8263babcf5f6a8e3af45eabb",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+        "before": "3d1916ef0214511b4ed1f4ec58cca4430639b5c8",
+        "after": "831781bd4f5456236981f297246d4cd523940e07",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+        "before": "820d5a8ac95e99416a19c19fc22f7bc3985a1eca",
+        "after": "f426a829a554b0eae323ead9c517528060c4fe46",
+        "mode": "100644"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "before": "27e442a94feb1c96b09a23514d277187db85b1b2",
+        "after": "fe2a4050f4873bd27b1a315b6976605eb03e1f72",
+        "mode": "100644"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "before": "c6bcf71e0e6390e4277ae5b03b55b918718b468f",
+        "after": "20f175e8e00b42166f635d0dcfe52c091daa2c76",
+        "mode": "100644"
+      }
+    ],
+    "all1056LeavesPreserved": true,
+    "qualifiedProBlobsUnchanged": true,
+    "independentReuseReview": "PENDING"
+  },
+  "receipts": "RECEIPTS.json",
+  "results": {
+    "api29": {
+      "passed": 8,
+      "total": 8,
+      "seconds": 163.597
+    },
+    "api35": {
+      "passed": 8,
+      "total": 8,
+      "seconds": 212.088
+    },
+    "failures": 0,
+    "errors": 0,
+    "skips": 0
   }
 }

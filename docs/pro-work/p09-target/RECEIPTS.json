@@ -1,0 +1,279 @@
+{
+  "task": "P09 sampled repairs in masked target Groups",
+  "status": "SCOPED_QUALIFIED_CURRENT_BASE_REVIEW_PENDING",
+  "run": {
+    "id": 48453349451,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48453349451",
+    "attempt": 1,
+    "event": "push",
+    "conclusion": "success",
+    "check": "7cda7a825781e110937e489d5fad5209c4e791a4",
+    "checkTree": "d95b073beaf5e52e568f229313f06d6726439dc1",
+    "wrapperBlob": "9273079c80123fd7dfae7a3576e9aa301bf6e4b7"
+  },
+  "qualifiedApplication": {
+    "commit": "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+    "tree": "c7ccf2386d22846d925c6f770e19109b53b13a73",
+    "base": "b3965b82e76a78527454c65d478a7b120319010e",
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProContinuousCloneGestureTest.kt",
+        "before": "3fd01bc46c9da1a374871a60d600f2c036ef8b6b",
+        "after": "bffbf0df6419ed54b00f154982a205f252c2b61e",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": "704334d12e6fc1c796f027f76bc900a522b7020a",
+        "after": "da775e62b2d5f3da5562a05880d7b740bc5810bc",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "before": "63da88bba66087ca2f64be81a9e20affeb946eb9",
+        "after": "4fbde4ccf7174c9bb359b3715d7764007e586f06",
+        "mode": "100644"
+      }
+    ]
+  },
+  "currentBasePreparation": {
+    "branch": "gpt/pro-target-mask",
+    "commit": "c8011dd95065344861057d96628cabd39d0183e1",
+    "tree": "7cce704c716d5adbc7ecdd4d322d74aec6e390b4",
+    "parents": [
+      "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+      "fb4f5e0ab25ff27ad534256d89852bd971a82723"
+    ],
+    "main": "fb4f5e0ab25ff27ad534256d89852bd971a82723",
+    "mainTree": "b3bfed5aa884ec58b871f3f2c13e8b14ab2262df",
+    "laterMainChanges": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+        "before": "1b42c54cab1eae8f244196ed02dee7493777f789",
+        "after": "9f908db863529242bc50d5a2902186d88b6239b2",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+        "before": "8a2c518b2ea9d36a732abeec7adf30bf9d286640",
+        "after": "58fc3c7d204143056fa592d93ae7c7ee75ad9828",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt",
+        "before": "ad76a9242af74a97a4741fd67895a81adb4def8f",
+        "after": "8f24a5a67e36675f8263babcf5f6a8e3af45eabb",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+        "before": "3d1916ef0214511b4ed1f4ec58cca4430639b5c8",
+        "after": "831781bd4f5456236981f297246d4cd523940e07",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+        "before": "820d5a8ac95e99416a19c19fc22f7bc3985a1eca",
+        "after": "f426a829a554b0eae323ead9c517528060c4fe46",
+        "mode": "100644"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "before": "27e442a94feb1c96b09a23514d277187db85b1b2",
+        "after": "fe2a4050f4873bd27b1a315b6976605eb03e1f72",
+        "mode": "100644"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "before": "c6bcf71e0e6390e4277ae5b03b55b918718b468f",
+        "after": "20f175e8e00b42166f635d0dcfe52c091daa2c76",
+        "mode": "100644"
+      }
+    ],
+    "all1056LeavesPreserved": true,
+    "qualifiedProBlobsUnchanged": true,
+    "independentReuseReview": "PENDING"
+  },
+  "sourceReview": {
+    "verdict": "CLEAR",
+    "reviewer": "/root/p09_source_review",
+    "commit": "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+    "scope": "complete three-path production and mounted-fixture diff; source/graph/opaque/geometry/budgets retained; pixel oracle independently checked; two superseded guards deliberate; UI/history/named source custody consistent",
+    "runtimeClaimed": false,
+    "blockers": []
+  },
+  "bindingReview": {
+    "verdict": "CLEAR",
+    "reviewer": "/root/p09_source_review",
+    "check": "7cda7a825781e110937e489d5fad5209c4e791a4",
+    "tree": "d95b073beaf5e52e568f229313f06d6726439dc1",
+    "wrapper": "9273079c80123fd7dfae7a3576e9aa301bf6e4b7",
+    "changedWrapperLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "selectors": 8,
+    "apis": [
+      29,
+      35
+    ],
+    "frozenRunnersExact": true,
+    "corrections": []
+  },
+  "build": {
+    "run": 48453349451,
+    "job": 148834882727,
+    "conclusion": "success",
+    "build": "BUILD SUCCESSFUL in 4m 5s",
+    "tasks": {
+      "total": 72,
+      "executed": 72
+    },
+    "jvmTaskExecuted": true,
+    "appAndInstrumentationCompiled": true,
+    "signingJobPassed": true,
+    "signedArtifactIndependentVerification": "PASS",
+    "inputsArtifact": {
+      "id": 16356509731,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 210919652,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16356509731",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16356509731/zip",
+      "expired": false,
+      "created_at": "2026-12-10T02:08:18Z",
+      "expires_at": "2027-03-10T02:02:59Z",
+      "updated_at": "2026-12-10T02:08:18Z",
+      "digest": "sha256:c75a5c7f378d871ebb3ff02c0fae8f84b488159ac3877a1bd0adb3816a136e1c",
+      "workflow_run": {
+        "id": 48453349451,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-target-mask",
+        "head_sha": "7cda7a825781e110937e489d5fad5209c4e791a4"
+      }
+    }
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen"
+  ],
+  "signedAndRawVerification": {
+    "app": "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+    "tree": "c7ccf2386d22846d925c6f770e19109b53b13a73",
+    "check": "7cda7a825781e110937e489d5fad5209c4e791a4",
+    "inputs": {
+      "id": 16356509731,
+      "sha256": "c75a5c7f378d871ebb3ff02c0fae8f84b488159ac3877a1bd0adb3816a136e1c",
+      "bytes": 210919652
+    },
+    "apks": {
+      "app": {
+        "bytes": 69427648,
+        "sha256": "74bd398f7188efef318449100a17d45bee872c986f1245dc0f1184ebc4df81b1"
+      },
+      "test": {
+        "bytes": 189120223,
+        "sha256": "5d11fb9803ca84be5766d38f4ced5facbb467120cf63966082adca079dbd67a6"
+      }
+    },
+    "signer": "f53ade05dc4b83835fe5e2ad46375bd4a839c924c56853be8e3dd19dbc3d61ba",
+    "apis": [
+      {
+        "api": 29,
+        "artifact": 16357909759,
+        "zipBytes": 448803,
+        "zipSha256": "02fae17d2be9ed608b3c832a77791dd8aaa5657adc58f3865b86b6526bfa2c21",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "8",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "163.597"
+        ],
+        "starts": 8,
+        "completed": 8,
+        "passed": [
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneBelow",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealBelow",
+          "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      },
+      {
+        "api": 35,
+        "artifact": 16357264269,
+        "zipBytes": 1766571,
+        "zipSha256": "d3be2c3b8621783182f6b4b6c8f26e22d5e3065419e965eacd1369de5d9fb681",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "8",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "212.088"
+        ],
+        "starts": 8,
+        "completed": 8,
+        "passed": [
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneBelow",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealVisible",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+          "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealBelow",
+          "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      }
+    ]
+  },
+  "jobs": {
+    "inputs": 148834882727,
+    "api29": 148837350371,
+    "api35": 148837350348
+  },
+  "integrity": {
+    "artifactByteCountsAndSha256Verified": true,
+    "zipCrcAndUniqueEntries": true,
+    "actualApkByteCountsAndSha256AgainstManifest": true,
+    "v2SignatureReportsBothSingleMatchingSigner": true,
+    "exactSourceSelectorsApisHeaps": true,
+    "exactInstalledApkPair": true,
+    "allExpectedJUnitCasesAndRawStartsCompletions": true,
+    "noFailuresErrorsSkips": true,
+    "allThreeExitProofsZero": true,
+    "api35GuestTerminalZero": true
+  },
+  "failedOrUnverified": {
+    "failedMethods": [],
+    "failedAttempts": [],
+    "standardPrGate": "NOT_STARTED",
+    "mainMerge": "SOL_OWNED_PENDING",
+    "physicalCapacity": "OPEN",
+    "fullIntegratedQualification": "OPEN",
+    "ownerAcceptance": "OPEN"
+  },
+  "handsetApk": "HELD"
+}
