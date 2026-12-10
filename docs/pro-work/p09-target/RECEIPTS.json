@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled repairs in masked target Groups",
-  "status": "READY_FOR_SOL_STANDARD_AND_MERGE",
+  "status": "READY_STANDARD_RUNNING_SOL_MERGE_PENDING",
   "run": {
     "id": 48453349451,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48453349451",
@@ -279,11 +279,36 @@
   "failedOrUnverified": {
     "failedMethods": [],
     "failedAttempts": [],
-    "standardPrGate": "NOT_STARTED",
+    "standardPrGate": "IN_PROGRESS",
     "mainMerge": "SOL_OWNED_PENDING",
     "physicalCapacity": "OPEN",
     "fullIntegratedQualification": "OPEN",
     "ownerAcceptance": "OPEN"
   },
-  "handsetApk": "HELD"
+  "handsetApk": "HELD",
+  "standard": {
+    "run": 48455876595,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595",
+    "status": "IN_PROGRESS",
+    "attempt": 1,
+    "event": "pull_request",
+    "pr": 323,
+    "base": "fb4f5e0ab25ff27ad534256d89852bd971a82723",
+    "head": "c8011dd95065344861057d96628cabd39d0183e1",
+    "synthetic": {
+      "commit": "80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f",
+      "tree": "7cce704c716d5adbc7ecdd4d322d74aec6e390b4",
+      "parents": [
+        "fb4f5e0ab25ff27ad534256d89852bd971a82723",
+        "c8011dd95065344861057d96628cabd39d0183e1"
+      ]
+    },
+    "verifyJob": 148843694682,
+    "fullAndroidJobs": "SKIPPED_AS_WORKFLOW_DISPATCH_ONLY",
+    "fullAndroidJobIds": [
+      148843696522,
+      148843762817
+    ],
+    "scopedEvidence": 48453349451
+  }
 }

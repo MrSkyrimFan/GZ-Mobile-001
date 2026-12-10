@@ -35,8 +35,8 @@ Only the specific target-ancestor-mask refusal is removed. Existing original-tre
 | Android 10 / API29, 256m | **8/8**, 163.597 s; no failures/errors/skips |
 | Android 15 / API35, 192m | **8/8**, 212.088 s; no failures/errors/skips |
 | Independent current-base reuse review | CLEAR |
-| Standard PR CI | Required, not yet started at this checkpoint |
-| Main merge | Sol-owned, pending |
+| Standard PR CI | Running: [48455876595](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595), attempt 1 |
+| Main merge | Sol-owned, pending in [PR #323](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/323) |
 
 The eight methods are four new target-mask workflows plus four existing masked-donor, nested-graph, budget/source-refusal and original-target-Heal-tone controls. All exact selectors and per-method raw outcomes are in [RECEIPTS.json](RECEIPTS.json). The new four use independently calculated donor/output pixels, actual mask inversion, outside-repair fields, entire frozen donor arrays, explicit resample/rearm, precise history/revision/save-target assertions, real named reopen and exact originals. Source and review reasoning are in [REVIEW.md](REVIEW.md).
 
@@ -67,3 +67,9 @@ Matching signer SHA-256: `f53ade05dc4b83835fe5e2ad46375bd4a839c924c56853be8e3dd1
 Use the ready feature in Sol's available Standard slot. Verify the live main/base, feature head, synthetic checkout and tree before merging; preserve both parents and all three qualified Pro blobs. Required Standard app/JVM/build/signing checks still apply. Do not repeat the scoped batch solely for the reviewed disjoint #322 changes. Sol updates canonical evidence and performs the merge.
 
 This completes the assigned masked-target-Group workflow, not the whole wider P09 family. Physical sampled-repair capacity, full integrated qualification, usability/accessibility, provider/RV5/B2/F03 and owner acceptance remain open. Preserve the completed G01 #320 evidence, prior Pro receipts, failed historical runs, original assets and halt branches. Four explicit workspace locks precede Video; all-five acceptance precedes final bilingual onboarding; working app and website precede Play Console; publication remains Lance's decision.
+
+## Standard PR gate started
+
+[PR #323](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/323) uses the next available Pro-priority Standard slot explicitly confirmed by Sol in #251 comment 7572637293. Root verified no open PRs and freshly checked both base and feature refs before creating the PR. The PR has exactly three changed paths, head `c8011dd95065344861057d96628cabd39d0183e1`, base `fb4f5e0ab25ff27ad534256d89852bd971a82723`, and no conflicts. READY is posted in [#251 comment 7572742735](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572742735).
+
+[Standard 48455876595](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48455876595) is in progress, attempt 1, pull_request event. Verify job `148843694682` is building/testing. The synthetic commit `80a4951d0b0a35b6a8bc448c4bfd2d7d989f874f` has prepared tree `7cce704c716d5adbc7ecdd4d322d74aec6e390b4` and current-base/feature parents in that order. The two full Android jobs are skipped under their unchanged workflow_dispatch-only conditions; they are not additional Android qualification. The verified scoped run above supplies the eight-case per-tier proof. Sol owns the merge after Standard/exact-source verification.
