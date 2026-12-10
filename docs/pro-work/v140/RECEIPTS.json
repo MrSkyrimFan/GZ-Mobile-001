@@ -1,0 +1,201 @@
+{
+  "status": "SCOPED_VERIFIED",
+  "verified_at_utc": "2026-12-10T00:35:21Z",
+  "feature_head_at_verification": "bea2b3b2c15e38c54fb92d4a2a9f78834b05128a",
+  "feature_tree_at_verification": "015fc96723ad11620cf3ba900e25289e73dfc656",
+  "integration_base": "88f6dfbbd80d7a541909b0d93732adf9dbd029ba",
+  "ready_comment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7570724838",
+  "raw": {
+    "app": "5e8fc2b7cd91a71a31409b65aaa8bafc81d21979",
+    "tree": "8f4acdecaf23037dd590db03979f3aa9ab2a5648",
+    "check": "9d0d511f888c87f4f3bb7a43e1e1fd1a25dcddda",
+    "inputs": {
+      "id": 16291720317,
+      "sha256": "b38cddd914edafee90093a0915bbd4bd84e58d7b2ba6e2959a523a66a6a1cb95",
+      "bytes": 210846433
+    },
+    "apks": {
+      "app": {
+        "bytes": 69345728,
+        "sha256": "8fc3a4daffe44b369c728c9f3d0934ed0aabade979d8b850f4838e8e495dec12"
+      },
+      "test": {
+        "bytes": 188981051,
+        "sha256": "02b76648bf10b8f589dd6acee145008be29a8cccbc1587c211933aa751cb7405"
+      }
+    },
+    "signer": "99af18d5fcad854ddc0ff137796c620dfccf564c1eb3d4981fbf99679e7f6c15",
+    "apis": [
+      {
+        "api": 29,
+        "artifact": 16292761016,
+        "zipBytes": 668942,
+        "zipSha256": "08a03fb412523a29195e04d601fd9fdfb5ce3681d8574bee5bcbf222cdd72e66",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "22",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "557.186"
+        ],
+        "starts": 22,
+        "completed": 22,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedProjectedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedProjectedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedFreehandWithOpacityOnceAndIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedProjectedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedRectangleFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedProjectedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedEllipseFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandAndKeepsItsProjectedMask",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#nestedPrecisionGroupsRetainMaskOpacityAndEditableChildrenThroughBring",
+          "com.greenezone.gzphotoeditor.RegularProGroupTest#refinedEffectSelectionKeepsEditableProWorkWhenPrecisionBringIsUnavailable"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      },
+      {
+        "api": 35,
+        "artifact": 16293500289,
+        "zipBytes": 3091128,
+        "zipSha256": "97b7d137a9d003f2abf3c81c18de29b9fb1eb64c3710624d19b57f96f81dff34",
+        "suite": {
+          "name": "Android ordinary shard",
+          "tests": "22",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "elapsed": [
+          "540.648"
+        ],
+        "starts": 22,
+        "completed": 22,
+        "passed": [
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedProjectedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedProjectedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedFreehandWithOpacityOnceAndIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedProjectedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedRectangleFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedProjectedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedEllipseFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandAndKeepsItsProjectedMask",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandWithIndependentChildren",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedFreehandFeatherWithIndependentAlpha",
+          "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#nestedPrecisionGroupsRetainMaskOpacityAndEditableChildrenThroughBring",
+          "com.greenezone.gzphotoeditor.RegularProGroupTest#refinedEffectSelectionKeepsEditableProWorkWhenPrecisionBringIsUnavailable"
+        ],
+        "failed": [],
+        "suiteErrors": []
+      }
+    ]
+  },
+  "input_build": {
+    "job": 148338194712,
+    "run": 48313947089,
+    "jvmTaskExecuted": true,
+    "buildSuccess": true,
+    "all72executed": true
+  },
+  "selected_methods": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedProjectedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAParentMaskedProjectedFreehandWithIndependentChildren",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedParentMaskedFreehandWithIndependentChildren",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesANestedProjectedFreehandWithIndependentChildren",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedNestedFreehandWithIndependentChildren",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedProjectedFreehandWithIndependentChildren",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedMaskedNestedFreehandWithIndependentChildren",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesARootProjectedFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedRootFreehandFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAGroupedFreehandWithOpacityOnceAndIndependentChildren",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedFreehandAndKeepsItsProjectedMask",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAMaskedNestedRectangleFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeEnlargesAConcealedGroupedEllipseFeatherWithIndependentAlpha",
+    "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#nestedPrecisionGroupsRetainMaskOpacityAndEditableChildrenThroughBring",
+    "com.greenezone.gzphotoeditor.RegularProGroupTest#refinedEffectSelectionKeepsEditableProWorkWhenPrecisionBringIsUnavailable"
+  ],
+  "source_review": "CLEAR; retained source/fixture review 7552718810 and wrapper review in immutable halt handoff",
+  "current_base_review": {
+    "reviewer": "/root/v140_merge_review",
+    "verdict": "CLEAR",
+    "head": "bea2b3b2c15e38c54fb92d4a2a9f78834b05128a",
+    "tree": "015fc96723ad11620cf3ba900e25289e73dfc656",
+    "base": "88f6dfbbd80d7a541909b0d93732adf9dbd029ba",
+    "leaf_count": 1055,
+    "private_blobs": 4,
+    "shared_pins": 6,
+    "new_base_delta": "Seven disjoint Regular DNG/docs leaves; existing 22-method scope inputs remain applicable."
+  },
+  "shared_pins": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+      "sha": "565c9a5eddcc5e7b2783839f483515aa2b978e0f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularProGroupTest.kt",
+      "sha": "afa8528472b8ebabea108c702255b50daa25beda",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "a47f3faa8690a452292b2b7536cb7c43c2bdba58",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+      "sha": "224410ba48fc098f9fbddf610336100f9b9bcc60",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularProSwitch.kt",
+      "sha": "f7c472e32e6ec490ffe0feab341d198270e2e8cd",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+      "sha": "57771506da7690df300c86fec0bd4970f0f807e1",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "scope_limits": "22 selected methods each on API29/API35. No full integrated, physical/device, broader P04 completion or APK promotion claim. Sol owns Standard and merge."
+}
