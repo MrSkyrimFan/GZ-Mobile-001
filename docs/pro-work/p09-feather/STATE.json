@@ -1,0 +1,143 @@
+{
+  "task": "P09 Rectangle positive-Feather donor inside isolated Group",
+  "status": "PRODUCTION_SAVED_FIXTURE_IN_PROGRESS",
+  "assignment": {
+    "comment": 7600750982,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7600750982"
+  },
+  "activeComment": 7600969522,
+  "base": {
+    "commit": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+    "tree": "ee00973294177b1fb4d99fdca99435461e482bc4",
+    "assignment": 7600750982,
+    "activeComment": 7600969522
+  },
+  "application": {
+    "branch": "gpt/pro-feather-donor",
+    "commit": "ee63efba18ead60b4e54286eaeaf374b7f6b38c2",
+    "tree": "e0756624f90742ef3fa941ea1e736eeeb31252f3",
+    "status": "PRODUCTION_ONLY_TEST_PENDING",
+    "base": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+    "baseTree": "ee00973294177b1fb4d99fdca99435461e482bc4"
+  },
+  "scope": {
+    "positiveMask": {
+      "kind": "RECTANGLE",
+      "inverted": false,
+      "photoRotation": 0,
+      "anchorRotation": 0,
+      "anchorPrecision": null,
+      "location": "Inside participating isolated Group"
+    },
+    "hardMask": "Unchanged all three kinds and inverted states",
+    "flat": "Unchanged",
+    "memoryBytes": 33554432
+  },
+  "ownedPaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+  ],
+  "compiled": false,
+  "tested": false,
+  "check": null,
+  "prior": {
+    "hardMask334": {
+      "merge": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+      "scope": 48645894002,
+      "api29": "9/9",
+      "api35": "9/9",
+      "standard": 48649383312,
+      "notes": "91057332cc9672ff3dc5781568981d2965e93774",
+      "status": "MERGED_VERIFIED"
+    },
+    "rotatedRoot332": {
+      "merge": "19f1ec11bc8b05513ccb9a33731c9b85b1616a4b",
+      "scope": 48637538041,
+      "api29": "8/8",
+      "api35": "8/8",
+      "standard": 48641964237,
+      "status": "MERGED_VERIFIED"
+    },
+    "targetFx328": {
+      "merge": "a23f648afd4cd25401c2ac26db7b1c8d678639e5",
+      "scope": 48460211222,
+      "api29": "8/8",
+      "api35": "8/8",
+      "standard": 48464272380,
+      "status": "MERGED_VERIFIED"
+    }
+  },
+  "review": {
+    "productionDiff": "Exact substitution only in grouped participant mask predicate",
+    "renderer": "Existing ARGB Feather bitmap plus isolated photo surface; full Group scratch charged before rendering; no renderer change",
+    "fixture": "One bounded helper authoring four mounted methods; root independently reviews pixel math and source/CI"
+  },
+  "witness": {
+    "donor": {
+      "x": 31.5,
+      "y": 16.5
+    },
+    "softClonePairSum": {
+      "below": 250,
+      "visible": 262,
+      "tolerance": 4
+    },
+    "softHealPairSum": {
+      "below": 140,
+      "visible": 148,
+      "tolerance": 8
+    },
+    "alphaMirror": {
+      "pairs": [
+        [
+          29,
+          34
+        ],
+        [
+          30,
+          33
+        ],
+        [
+          31,
+          32
+        ]
+      ],
+      "rows": [
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "sum": 255,
+      "tolerance": 1
+    },
+    "hardClone": {
+      "below": [
+        200,
+        50
+      ],
+      "visible": [
+        176,
+        86
+      ]
+    },
+    "hardHeal": {
+      "below": [
+        140,
+        0
+      ],
+      "visible": [
+        116,
+        32
+      ]
+    },
+    "toleranceSetBeforeRuntime": true
+  },
+  "next": "Finish owned mounted fixture and independent review; record exact combined application/check inputs before one targeted signed API29/API35 batch.",
+  "ownership": {
+    "sol": "R10, shared files, canonical documents/CI, serial Standard and sole merge",
+    "pro": "Two Pro files, private notes/check refs",
+    "handsetApk": "HELD"
+  }
+}
