@@ -157,5 +157,12 @@
     }
   ],
   "rawArchiveIntegrity": "All size/digest/CRC/unique-member checks PASS",
-  "next": "Independent quantization/root-cause review before any changed-input correction; later workflow remains unqualified."
+  "next": "Independent quantization/root-cause review before any changed-input correction; later workflow remains unqualified.",
+  "rawCustody": {
+    "status": "PASS_BEFORE_ASSERTION",
+    "sourceTreeSelectors": "EXACT",
+    "apksAndSigner": "EXACT",
+    "freshInstallHeapAndTerminal": "PASS",
+    "verifierStoppedAt": "Nonpassing raw method status: com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow = -2"
+  }
 }

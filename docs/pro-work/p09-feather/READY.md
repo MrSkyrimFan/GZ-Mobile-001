@@ -1,26 +1,21 @@
-# P09 Rectangle Feather donor — scoped failure retained
+# P09 Rectangle Feather donor — bounded rounding correction
 
-Status: **SCOPED_FAILURE_UNDER_REVIEW**. First scope 48655096152 executed all eight selected methods on API29 and API35: four inherited hard-mask controls passed and four new Feather methods failed on each tier. No READY, Standard, or integration qualification is claimed.
+Status: **CORRECTION_PREPARED_NOT_DISPATCHED**. First run48655096152 is retained as failed4/8 on both APIs. Its four inherited hard-mask methods passed; its four new methods stopped after real Feather0 at an exact real-valued pixel expectation. New source is not yet compiled or runtime-qualified.
 
-## Exact identities
+## Reviewable changed input
 
-- Signed application: `c88acf2b8c37dd3969dc298332df50fc61d4f19d`, tree `e16e10ba951b3f1060685489bd861e36e80db2c2`.
-- Check: `0fb1895c01429b88bf1bdccc8b6e51e140498eba`, tree `be2780c5cbe50164a6b571b489f4d980525e8373`.
-- Prepared application branch: `383ff7a2c4d75bafae0c3516b0a975a8f146e2c3`, tree `de07c7fd7cc4f1f279586cc8a12ff0e4a4885e0e`, on actual #336 main `a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4`.
-- Prepared head has ordered parents signed application, then actual #336 main. All1056 leaves independently verified: only two owned Pro changes against main, exactly the six reviewed #336 changes against signed source. Signed attribution remains original c88; it is not relabeled as prepared383.
+Application `681db3e15a82bf7013143a75ef40999e0f1f2963`, tree `72917981c98f6d47ed9ffde30e4239b5c563431b`, on verified #336 main `a60a1d514a9caf6f8e3b57e0c06af6dca12d38c4`. Feature branch `gpt/pro-feather-donor` has exactly the sampler and fixture changes against main. The only difference from prepared383ff7a2 is test blob `f96a566d7c325f9ebc28d5a9667f6d0ce17dcff1`; production sampler remains `a22b839c6d49fa72acb750d44d3875b59a9ea819`.
 
-## Verified build and signed inputs
+Prepared check `e7b13bc40a08f22cf4abaa2aca3a609a0ee6f9f7`, tree `ea06b599dcfed916c8c34534c5ba249a4c911aeb`, sole parent current application. The check branch `gpt/check-feather-rounding` has not been created. Its wrapper differs firstcheck0fb only in name/branch/app/tree lines1,5,12,13. Eight method selectors and six frozen runner scripts are unchanged. Root verified complete1056-leaf application and1062-leaf check trees. Independent source review CLEAR; check binding review pending.
 
-Source/tree/selector preflight, JVM tests, both APK assemblies and signing passed, 72/72 tasks in6m38s. INPUTS.json retains actual archive and APK SHA256s, byte counts and matching verified CI signer. Archive16460171353 size211021834 and digest6217ec827996b69eb3d5f62974c4fe115f9d6f821ab4ccb3fb715cd5dd408236 were independently checked. APK cryptographic verification is the CI apksigner report; local verification recomputes actual bytes and matches that report.
+## Diagnosed assertion and bounded correction
 
-## Exact failure
+Paint alpha is round(.4×255)=102. Skia's documented8-bit opaque bitmap interpolation uses weights103 and153 with an8-bit shift. At overlay140 over200 this yields175, while the ideal formula yields176; bases50/100 yield86/116. This source-derived quantization explains the observed one-level mismatch without changing the expected colors to observed output. [Primary implementation](https://skia.googlesource.com/skia.git/+/d2b9e48baf1697760afc1dc8ea3ad40110b8cacc/src/core/SkColorData.h).
 
-All four new methods stop at `assertField`, test line1367 called at1544, after the mounted Feather slider changes .05 to0. Expected gray176; actual gray175. All four hard-mask controls pass. Both raw/JUnit inventories have8 executed,4 failures,0 errors/skips. Raw archives have verified sizes/digests/CRC/unique members; ordinary completion/capture proofs arezero; API35 durable terminal iszero. Terminal0 is process evidence and does not erase assertion failures.
+Only four fixture hunks change. Hard live Visible edge uses the existing one-level gray check. Stored hard Below remains exact(0); hard VisibleClone allows1. Heal subtracts a25pixel mean: one-level pixel error plus one-level average error bounds the result by2; integer rounding/clamping preserves that integral bound. Entire fresh hard donor arrays receive the same bound. Original ideal colors, independent soft sums/order/alpha, opaque/source refusals, memory admission, full frozen arrays, Undo/Redo, named reopen and decoded PNG replay are unchanged. CORRECTION.json records the exact derivation and identities.
 
-The initial soft-edge capture, independent alpha/pair witnesses, source/opacity refusals and first Undo/Redo ran before this assertion. Later frozen named-reopen and explicit resample/rearm remain unqualified. FAILURE.json preserves IDs, source, artifacts and exact failure. Root and independent helper are tracing Canvas opacity quantization and every subsequent hard-donor oracle before any changed-input correction. No observed RGB value is substituted as a golden.
+## Retained failure and completed work
 
-## Scope and ownership
+FAILURE.json and INPUTS.json retain firstscope48655096152 with appc88/check0fb, build/signingPASS, both installed signed APKs exact, raw/JUnit8executed4failed, raw archive digest/CRC, freshguest/API/heap proof and API35 terminal0. The frozen named-reopen and explicit resample/rearm tail did not execute past the failed oracle and is not credited.
 
-Only non-inverted Rectangle positive Feather on unrotated donors/anchors inside a participating isolated Group is admitted; existing target/source/opaque and32MiB scratch limits persist. Production renderer/storage are unchanged. Sol owns shared paths, Standard and integration. Handset APK remains held. No feature PR is open.
-
-#334 merge `dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc` with scope48645894002(9/9 per API) and Standard48649383312 remains credited. #332 rotated-root and #328 prior receipts remain separate and complete. The read-only inversion plan in NEXT.md is not active.
+#334 hard masks are merged and verified atdbd98f0d with scope48645894002(9/9 perAPI), Standard48649383312. #332 rotated-root and #328 prior receipts remain credited separately. Sol owns shared paths, Standard and sole integration. Handset APK held. Future invertedFeather plan in NEXT.md remains inactive.
