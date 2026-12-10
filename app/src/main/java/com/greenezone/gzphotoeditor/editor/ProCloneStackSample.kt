@@ -143,7 +143,7 @@ internal class ProCloneStackSample private constructor(
                     val mask = participant.mask
                     if (mask != null && mask.feather != 0f) {
                         // Keep soft donors on the qualified unrotated Rectangle path inside a Group.
-                        if (mask.kind != ProSelectionKind.RECTANGLE || mask.inverted ||
+                        if (mask.kind != ProSelectionKind.RECTANGLE ||
                             participant.rotationDegrees != 0f || (mask.anchor?.rotation ?: 0f) != 0f ||
                             mask.anchor?.precision != null || scopedTree.roots.any { it.id == participant.layerId }) return null
                     }
