@@ -1,0 +1,33 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE_ACTUAL_MERGE_PENDING",
+  "source": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
+  "tree": "f85c34367b1b5ccbda31c74b92a1f66be339c9d3",
+  "parent": "6377dba5dbc40f6ce8a3520f3c0e1dea09425334",
+  "base": "dd24998aac1896dfe90863c7aab6973956d19ef9",
+  "mergeBase": "b7020245b0ccc0d0e21ed03dc837e0c5036700ac",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
+      "sha": "026b7c2dea4d447ae87d4a725dca4245ab33e90c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "4717aa3fe77a5e8c44d33783814ebf4165e082fe"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularStickerDeck.kt",
+      "sha": "fb0a00bba61cf59d7b823842973c765502fed590"
+    }
+  ],
+  "reason": "EditorDock removes the generic onCommit argument only in EditTab.STICKERS. RegularStickerDeck routes discrete sticker apply through its existing onCommitAndSelect guard with active sticker UUID; continuous slides unchanged. New Regular/Collage fixture helper is outside the eight selected Pro methods. Direct ProWorkspaceScreen has no EditorDock or RegularStickerDeck call; Pro mask/repair host, renderer, storage and history paths unchanged.",
+  "rootDirectSourceChars": 611933,
+  "actualMerge": null,
+  "leaves": 1056,
+  "independent": true,
+  "ancestry": {
+    "parent": "6377dba5dbc40f6ce8a3520f3c0e1dea09425334",
+    "grandparent": "b7020245b0ccc0d0e21ed03dc837e0c5036700ac",
+    "baseTreeMatchesActualMain": "f955f7df014f04d6bdb1c674c0c8f3820c8536f7"
+  },
+  "sharedTrace": "All 837 EditorDock lines compared: only Regular STICKERS call line188 changes. DockChip overloads and SingleAdjustment are byte-identical. Direct Pro path is ProWorkspaceScreenContent -> ProAnalyticMaskPanel -> DockChip(Invert mask)/SingleAdjustment(Feather), not top-level EditorDock."
+}

@@ -28,3 +28,7 @@ DESIGN.md records the actual Invert workflow, independent soft-edge and mode wit
 ## Current run
 
 [Run 48670534872](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48670534872), attempt1, push, exact head `f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4`. Source-pin and selector-mode preflight passed. Input job149595080534 is running JVM and both APK assemblies. No Android result is claimed. The source is fixed.
+
+## Incoming shared-dock review
+
+Sol C03/R17 source6bd04c2678ccbb2dde53f2a0c06074aef065c94b (treef85c34367b1b5ccbda31c74b92a1f66be339c9d3) has root and independent conditional source clearance. Exactly three paths differ from the identical #339 base tree. EditorDock changes only the Regular STICKERS call; shared DockChip and SingleAdjustment bodies are byte-identical, and the direct Pro fixture never calls top-level EditorDock. RegularStickerDeck routes discrete changes through its existing selected-sticker callback. The new fixture is outside the eight Pro methods. Actual future PR/merge matching is still required; no result for either lane is inferred from this source review.
