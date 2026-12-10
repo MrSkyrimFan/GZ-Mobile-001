@@ -2318,6 +2318,13 @@ fun PhotoEditorScreen(
         task.start()
     }
 
+    fun reconcileRegularCatalogSelection(catalog: RegularCatalog?) {
+        val selected = catalogSelectedItem ?: return
+        if (catalog == null || catalog.query(catalogFilters.query(catalogSelectedCollection)).none { it.id == selected }) {
+            catalogSelectedItem = null
+        }
+    }
+
     fun mutateRegularCatalog(
         success: String,
         selectAfter: UUID? = null,
@@ -2367,6 +2374,8 @@ fun PhotoEditorScreen(
             if (maySelect && selectAfter != null) {
                 catalogSelectedItem = selectAfter
                 selectRegularCatalogCollection(null)
+            } else {
+                reconcileRegularCatalogSelection(snapshot?.catalog)
             }
             if (maySelect && selectCollectionAfter != null) {
                 catalogSelectedItem = null
@@ -4547,9 +4556,7 @@ fun PhotoEditorScreen(
             },
             onFilterChange = { catalog, filters ->
                 catalogFilters = filters
-                if (catalog.query(filters.query(catalogSelectedCollection)).none { it.id == catalogSelectedItem }) {
-                    catalogSelectedItem = null
-                }
+                reconcileRegularCatalogSelection(catalog)
             },
             onSortChange = { order ->
                 if (showCatalog && pendingDeparture == null && !showRegularBatch && regularCatalogBackup == null &&
