@@ -63,7 +63,7 @@
   },
   "next": "Verify new signed inputs and four affected method results from48673554936. Carry four positive methods from48670534872; preserve failed original batch and separate signed identities.",
   "ownership": {
-    "sol": "Shared paths/canonical docs/CI and sole integration. #339 merged; next Standard slot serial.",
+    "sol": "Shared paths/canonical docs/CI and sole integration. Standard occupied by #340.",
     "pro": "Two Pro files/private notes/check refs",
     "handset": "HELD"
   },
@@ -468,7 +468,7 @@
     "independent": true
   },
   "incomingSticker": {
-    "status": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE_ACTUAL_MERGE_PENDING",
+    "status": "CLEAR_ROOT_AND_INDEPENDENT_PR_HEAD_ACTUAL_MERGE_PENDING",
     "source": "0202d55d52e3f4245999036b1c02114f6ac2f457",
     "tree": "8fe22b00aa2c2ce183b62b022076b3a5f16e86a4",
     "parent": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
@@ -488,7 +488,7 @@
         "sha": "fb0a00bba61cf59d7b823842973c765502fed590"
       }
     ],
-    "reason": "EditorDock removes the generic onCommit argument only in EditTab.STICKERS. RegularStickerDeck routes discrete sticker apply through its existing onCommitAndSelect guard with active sticker UUID; continuous slides unchanged. New Regular/Collage fixture helper is outside the eight selected Pro methods. Direct ProWorkspaceScreen has no EditorDock or RegularStickerDeck call; Pro mask/repair host, renderer, storage and history paths unchanged.",
+    "reason": "EditorDock removes the generic onCommit argument only in EditTab.STICKERS. RegularStickerDeck routes discrete sticker apply through its existing onCommitAndSelect guard with active sticker UUID; continuous slides unchanged. New Regular/Collage fixture helper is outside the eight selected Pro methods. Direct ProWorkspaceScreen has no EditorDock or RegularStickerDeck call; Pro mask/repair host, renderer, storage and history paths unchanged. Exact PR340 changes only the three reviewed qualifying paths and two evidence docs. DockChip still omits Selected when idle; current inversion correction remains applicable.",
     "rootDirectSourceChars": 611933,
     "actualMerge": null,
     "leaves": 1056,
@@ -504,7 +504,82 @@
       "status": "ROOT_CLEAR_TEST_ONLY",
       "independentProductionReviewAt": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
       "reason": "Only Regular sticker fixture full-state expectations change: awaited intended UUID, other viewport fields exact, then full saved state. No production source or Pro fixture changed; this class is excluded from exact Pro selectors."
-    }
+    },
+    "pr": 340,
+    "head": "7051f4bef93de7babd27450b0332af6501532d08",
+    "headTree": "8d5cea25e52034db7c5994334dcdca6f4e3a2db3",
+    "headParent": "0202d55d52e3f4245999036b1c02114f6ac2f457",
+    "delta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
+        "before": {
+          "sha": "13fdc7d489d2f37d6db8b402331d53555296a5ac",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "0752cef2941b84b75ecde9d9ebf93d27f120e37a",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+        "before": {
+          "sha": "231619d6d1e11e5cb1615bf9bb1ddacd9533c061",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "4717aa3fe77a5e8c44d33783814ebf4165e082fe",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularStickerDeck.kt",
+        "before": {
+          "sha": "31af23320e9f6240bd8946e857a8d2d832c446dc",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "fb0a00bba61cf59d7b823842973c765502fed590",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "before": {
+          "sha": "a3ea0c5dcb4b2ebfe6ae251846598b926fdc55bc",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "32cccb38e98e939e2a18d5bf47c0d5100b8a905d",
+          "mode": "100644",
+          "type": "blob"
+        }
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "before": {
+          "sha": "d0b3ae17c74b7fb31b1391c31c1ff67971f7457f",
+          "type": "blob",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "f032907696a0168458cf98b12923aace59b742cc",
+          "mode": "100644",
+          "type": "blob"
+        }
+      }
+    ],
+    "slot": "Occupied by Sol #340",
+    "currentProSignedCandidate": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
+    "carriedPositiveSource": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "independentHeadReview": true
   },
   "firstAttempt": {
     "application": {
