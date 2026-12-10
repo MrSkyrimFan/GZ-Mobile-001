@@ -5146,6 +5146,67 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun originalDngExifReadsTheVerifiedCameraMakerWithoutChangingCatalogEdits() =
+        verifyNativeOriginalExif(dng = true)
+
+    @Test fun originalTiffExifReadsTheVerifiedArtistWithoutChangingCatalogEdits() =
+        verifyNativeOriginalExif(dng = false)
+
+    private fun verifyNativeOriginalExif(dng: Boolean) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val label = if (dng) "RAW" else "TIFF"
+        val field = if (dng) "Camera maker" else "Artist"
+        val value = if (dng) "Bay Lens Works" else "Studio TIFF artist"
+        val packet = (value + "\u0000").toByteArray(Charsets.US_ASCII)
+        val pixels = if (dng) RegularDngTestBytes.linearRaw() else catalogSrgbTiff16(.5f)
+        val bytes = catalogTiffWithMetadata(packet, if (dng) 271 else 315, pixels, fieldType = 2)
+        val changed = bytes.copyOf().apply { this[size - packet.size] = 'X'.code.toByte() }
+        Fixture(context).use { fixture ->
+            val uri = if (dng) fixture.createPrivateCatalogDocument("catalog-exif.dng", bytes)
+                else fixture.createCatalogDownload("catalog-exif", bytes, extension = "tiff", mime = "image/tiff")
+            val picker = PickerResults(expectBayerDng = dng)
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, picker)
+                openCatalog()
+                val importTag = if (dng) Tags.IMPORT_DNG else Tags.IMPORT
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(if (dng) Tags.IMPORT_DNG else "import")
+                panelAction(importTag)
+                deliver(picker, ActivityResultContracts.OpenDocument::class.java, uri)
+                awaitText("Photo added to the catalog.")
+                val catalog = fixture.catalog()
+                val item = catalog.query().single()
+                val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                assertEquals(uri.toString(), source.uri)
+                assertEquals(if (dng) RegularPrecisionFormat.DNG else RegularPrecisionFormat.TIFF16,
+                    source.precisionFormat)
+                assertEquals(sha256(bytes), source.sha256)
+
+                select(item.id)
+                panelAction(Tags.EXIF_ORIGINAL)
+                awaitText("Original $label EXIF")
+                awaitText("$field · $value")
+                tap("Close details")
+                assertEquals(item, fixture.catalog().item(item.id))
+                assertArrayEquals(bytes, fixture.read(uri))
+
+                try {
+                    fixture.replace(uri, changed)
+                    panelAction(Tags.EXIF_ORIGINAL)
+                    awaitText("The catalog original changed or its $label EXIF could not be read.")
+                    compose.onNodeWithText("$field · $value").assertDoesNotExist()
+                    tap("Close details")
+                    assertArrayEquals(changed, fixture.read(uri))
+                    val retained = fixture.catalog()
+                    assertEquals(item, retained.item(item.id))
+                    assertEquals(source, retained.sourceAsset(item.sourceAssetId))
+                } finally {
+                    fixture.replace(uri, bytes)
+                }
+            }
+            assertArrayEquals(bytes, fixture.read(uri))
+        }
+    }
+
     @Test fun originalTiffXmpAppliesOnlySelectedMetadataAndKeepsTheNamedSource() =
         verifyOriginalTypedXmp(RegularPrecisionFormat.TIFF16)
 
@@ -5299,8 +5360,9 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
-    private fun catalogTiffWithMetadata(packet: ByteArray, tag: Int): ByteArray {
-        val original = catalogSrgbTiff16(.5f)
+    private fun catalogTiffWithMetadata(
+        packet: ByteArray, tag: Int, original: ByteArray = catalogSrgbTiff16(.5f), fieldType: Int = 1
+    ): ByteArray {
         val header = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
         val oldIfd = header.getInt(4)
         val count = header.getShort(oldIfd).toInt()
@@ -5314,7 +5376,7 @@ class AndroidRegularCatalogRouteTest {
             tiff.position(newIfd)
             tiff.putShort((count + 1).toShort())
             tiff.put(original, firstEntry, insertion * 12)
-            tiff.putShort(tag.toShort()).putShort(1).putInt(packet.size).putInt(packetOffset)
+            tiff.putShort(tag.toShort()).putShort(fieldType.toShort()).putInt(packet.size).putInt(packetOffset)
             tiff.put(original, firstEntry + insertion * 12, (count - insertion) * 12).putInt(0)
             tiff.put(packet)
         }
