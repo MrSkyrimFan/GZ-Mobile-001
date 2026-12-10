@@ -1,6 +1,6 @@
 {
   "task": "P09 inverted Rectangle positive-Feather donor inside isolated Group",
-  "status": "SCOPED_CI_RUNNING",
+  "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
   "assignment": 7603248020,
   "evidenceReuseInstruction": 7603236919,
   "base": {
@@ -67,9 +67,9 @@
     "samplerBlob": "31f570db14a2e8a468d37e472d96b8c7861955bf",
     "testBlob": "3a374e4cb7cba6eb8c721a4779d3530210230cdf",
     "testSha256": "23a8e16947e70ec51399353eccecbfd92be8b44f01f448f1a2fd5405b14b2b6f",
-    "compiled": false,
+    "compiled": true,
     "tested": false,
-    "status": "SOURCE_AND_BINDING_CLEAR_RUNTIME_PENDING",
+    "status": "SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
     "parents": [
       "84c401dd18ebb9331da0ee75d49bfe6df6c46c27",
       "dd24998aac1896dfe90863c7aab6973956d19ef9"
@@ -292,6 +292,11 @@
     "preflight": {
       "sourcePin": "PASS",
       "selectorModes": "PASS"
+    },
+    "jobs": {
+      "inputs": 149595080534,
+      "api29": 149598562179,
+      "api35": 149598562256
     }
   },
   "bindingReview": {
@@ -486,15 +491,15 @@
   },
   "incomingSticker": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE_ACTUAL_MERGE_PENDING",
-    "source": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
-    "tree": "f85c34367b1b5ccbda31c74b92a1f66be339c9d3",
-    "parent": "6377dba5dbc40f6ce8a3520f3c0e1dea09425334",
+    "source": "0202d55d52e3f4245999036b1c02114f6ac2f457",
+    "tree": "8fe22b00aa2c2ce183b62b022076b3a5f16e86a4",
+    "parent": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
     "base": "dd24998aac1896dfe90863c7aab6973956d19ef9",
     "mergeBase": "b7020245b0ccc0d0e21ed03dc837e0c5036700ac",
     "paths": [
       {
         "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
-        "sha": "026b7c2dea4d447ae87d4a725dca4245ab33e90c"
+        "sha": "0752cef2941b84b75ecde9d9ebf93d27f120e37a"
       },
       {
         "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
@@ -515,6 +520,61 @@
       "grandparent": "b7020245b0ccc0d0e21ed03dc837e0c5036700ac",
       "baseTreeMatchesActualMain": "f955f7df014f04d6bdb1c674c0c8f3820c8536f7"
     },
-    "sharedTrace": "All 837 EditorDock lines compared: only Regular STICKERS call line188 changes. DockChip overloads and SingleAdjustment are byte-identical. Direct Pro path is ProWorkspaceScreenContent -> ProAnalyticMaskPanel -> DockChip(Invert mask)/SingleAdjustment(Feather), not top-level EditorDock."
+    "sharedTrace": "All 837 EditorDock lines compared: only Regular STICKERS call line188 changes. DockChip overloads and SingleAdjustment are byte-identical. Direct Pro path is ProWorkspaceScreenContent -> ProAnalyticMaskPanel -> DockChip(Invert mask)/SingleAdjustment(Feather), not top-level EditorDock.",
+    "previousSource": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
+    "correctionReview": {
+      "status": "ROOT_CLEAR_TEST_ONLY",
+      "independentProductionReviewAt": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
+      "reason": "Only Regular sticker fixture full-state expectations change: awaited intended UUID, other viewport fields exact, then full saved state. No production source or Pro fixture changed; this class is excluded from exact Pro selectors."
+    }
+  },
+  "inputs": {
+    "run": 48670534872,
+    "application": "c32265a19184344d821f5b532138065dc0eb2ade",
+    "applicationTree": "0529247739026960431d44af3f8a4651f523214f",
+    "check": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible"
+    ],
+    "archive": {
+      "id": 16465779998,
+      "bytes": 211070062,
+      "sha256": "5ef8bfbf44faf72d747adb329969c86ca41670c7f0c0f439dd86ba52a88dca1e",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "6ac7d5fb6ff628163df1181a2268ba3cf92d638f1ae12e8f9d051b67a83a89a9",
+        "bytes": 69525952
+      },
+      "test.apk": {
+        "sha256": "8b172829504183ea0c30831a9bd5b0da8468486a9c8dcaf87af417ecf3684ec7",
+        "bytes": 189449231
+      }
+    },
+    "singleMatchingV2Signer": "5c2ece6a806d01435819c73d5e1e669aa222ae9c091be30015fb6ec12ef0f859",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+  },
+  "build": {
+    "status": "PASS",
+    "job": 149595080534,
+    "rawCheckout": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+    "tasks": 72,
+    "duration": "5m1s",
+    "jvm": "PASS",
+    "appAssembly": "PASS",
+    "testAssembly": "PASS",
+    "signing": "PASS",
+    "sourcePin": "PASS",
+    "selectorModes": "PASS"
   }
 }

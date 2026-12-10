@@ -1,6 +1,6 @@
 # P09 inverted Rectangle Feather donor
 
-Status: **SCOPED_CI_RUNNING**. No compilation or Android result is claimed.
+Status: **SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING**. JVM, both APK builds and signing passed. Android results remain pending.
 
 - Actual prepared base: `dd24998aac1896dfe90863c7aab6973956d19ef9`, tree `f955f7df014f04d6bdb1c674c0c8f3820c8536f7` (#339).
 - Application object: `c32265a19184344d821f5b532138065dc0eb2ade`, tree `0529247739026960431d44af3f8a4651f523214f`, ordered parents [`84c401dd18ebb9331da0ee75d49bfe6df6c46c27`, `dd24998aac1896dfe90863c7aab6973956d19ef9`].
@@ -32,3 +32,15 @@ DESIGN.md records the actual Invert workflow, independent soft-edge and mode wit
 ## Incoming shared-dock review
 
 Sol C03/R17 source6bd04c2678ccbb2dde53f2a0c06074aef065c94b (treef85c34367b1b5ccbda31c74b92a1f66be339c9d3) has root and independent conditional source clearance. Exactly three paths differ from the identical #339 base tree. EditorDock changes only the Regular STICKERS call; shared DockChip and SingleAdjustment bodies are byte-identical, and the direct Pro fixture never calls top-level EditorDock. RegularStickerDeck routes discrete changes through its existing selected-sticker callback. The new fixture is outside the eight Pro methods. Actual future PR/merge matching is still required; no result for either lane is inferred from this source review.
+
+## Verified signed inputs
+
+Input artifact16465779998:211070062 bytes, archive/GitHub SHA2565ef8bfbf44faf72d747adb329969c86ca41670c7f0c0f439dd86ba52a88dca1e. Exact source/tree/check/selectors and archive CRC verified. JVM/build:72 tasks,5m1s, raw checkoutf0b5dd37fca8ed4882fe0d006cb435e5b32c92a4.
+
+- app.apk: `6ac7d5fb6ff628163df1181a2268ba3cf92d638f1ae12e8f9d051b67a83a89a9` (69525952 bytes).
+- test.apk: `8b172829504183ea0c30831a9bd5b0da8468486a9c8dcaf87af417ecf3684ec7` (189449231 bytes).
+- Both CI apksigner reports verify the same single v2 signer `5c2ece6a806d01435819c73d5e1e669aa222ae9c091be30015fb6ec12ef0f859`. Local verification recomputed actual APK hashes and their report linkage; it did not rerun apksigner.
+
+Android29 job149598562179 and Android35 job149598562256 are still pending results.
+
+The later incoming Sticker source0202d55d52e3f4245999036b1c02114f6ac2f457 (tree8fe22b00aa2c2ce183b62b022076b3a5f16e86a4) changes only AndroidRegularStickerRouteTest.kt over reviewed6bd04c2. Root reviewed its exact intended-UUID/full-view expectation correction. The independently reviewed production/EditorDock delta is unchanged, and this test class is outside the selected Pro scope. Actual future integration remains pending.
