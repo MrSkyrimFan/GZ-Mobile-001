@@ -44,7 +44,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private data class PanoramaReblendRequest(
-    val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seams: Map<Int, Int>
+    val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seams: Map<Int, Int>,
+    val excludeLastShot: Boolean
 )
 
 @Composable
@@ -62,6 +63,8 @@ internal fun RegularPanoramaReblendDialog(
     var seams by remember(source.identity) { mutableStateOf(originalSeams) }
     var selectedSeamPair by remember(source.identity) { mutableIntStateOf(originalSeams.keys.firstOrNull() ?: 0) }
     var selectedShot by remember(source.identity) { mutableStateOf<Int?>(null) }
+    var excludeLastShot by remember(source.identity) { mutableStateOf(false) }
+    val includedShotCount = previous.inputs.size - if (excludeLastShot) 1 else 0
     var placements by remember(source.identity) { mutableStateOf<Map<Int, RegularPanoramaSource.Position>>(emptyMap()) }
     var preview by remember(source.identity) { mutableStateOf<PanoramaPreparation?>(null) }
     var working by remember(source.identity) { mutableStateOf(false) }
@@ -73,15 +76,16 @@ internal fun RegularPanoramaReblendDialog(
     fun request(): PanoramaReblendRequest? {
         val feather = text.toIntOrNull()?.takeIf { it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS }
             ?: return null
-        return PanoramaReblendRequest(feather, changesIn(placements), seams)
-            .takeIf { feather != previous.feather || it.placements.isNotEmpty() || seams != originalSeams }
+        return PanoramaReblendRequest(feather, changesIn(placements), seams, excludeLastShot)
+            .takeIf { feather != previous.feather || it.placements.isNotEmpty() || seams != originalSeams || excludeLastShot }
     }
 
     fun updatePosition(index: Int, position: RegularPanoramaSource.Position): Map<Int, RegularPanoramaSource.Position>? {
         val next = if (position == previous.inputs[index].position) placements - index
             else placements + (index to position)
         return try {
-            RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, changesIn(next))
+            RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, changesIn(next),
+                excludeLastShot = excludeLastShot)
             next
         } catch (_: IllegalArgumentException) {
             null
@@ -120,7 +124,7 @@ internal fun RegularPanoramaReblendDialog(
             var staged: PanoramaPreparation? = null
             try {
                 staged = preparePanoramaReblend(
-                    context, source, reblend.feather, reblend.placements, reblend.seams
+                    context, source, reblend.feather, reblend.placements, reblend.seams, reblend.excludeLastShot
                 )
                 currentCoroutineContext().ensureActive()
                 if (request() == reblend) {
@@ -148,7 +152,28 @@ internal fun RegularPanoramaReblendDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Adjust the seam feather or move shots. Opening the revised copy keeps the current panorama in working drafts.")
                 if (previous.inputs.size > 2) {
-                    for (index in 0 until previous.inputs.lastIndex) {
+                    val displayedExclusion = excludeLastShot
+                    FilterChip(
+                        selected = displayedExclusion, enabled = !working,
+                        onClick = {
+                            if (!working && excludeLastShot == displayedExclusion) {
+                                focus.clearFocus()
+                                clearPreview()
+                                status = null
+                                if (!displayedExclusion) {
+                                    val lastSurvivor = previous.inputs.lastIndex - 1
+                                    selectedShot = selectedShot?.coerceAtMost(lastSurvivor)
+                                    selectedSeamPair = selectedSeamPair.coerceAtMost(lastSurvivor - 1)
+                                }
+                                excludeLastShot = !displayedExclusion
+                            }
+                        },
+                        label = { Text("Exclude last shot") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-exclude-last")
+                    )
+                }
+                if (includedShotCount > 2) {
+                    for (index in 0 until includedShotCount - 1) {
                         FilterChip(selected = selectedSeamPair == index, enabled = !working, onClick = {
                             if (!working && selectedSeamPair != index) {
                                 selectedSeamPair = index
@@ -226,7 +251,7 @@ internal fun RegularPanoramaReblendDialog(
                     val position = placements[selected] ?: previous.inputs[selected].position
                     Text("Shot 1 stays fixed. Other shots must keep their neighboring overlaps.")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (index in 1 until previous.inputs.size) {
+                        for (index in 1 until includedShotCount) {
                             FilterChip(selected = selected == index, enabled = !working,
                                 onClick = { if (!working) selectedShot = index },
                                 label = { Text(if (index in placements) "Shot ${index + 1} · adjusted" else "Shot ${index + 1}") },
@@ -250,8 +275,10 @@ internal fun RegularPanoramaReblendDialog(
                     val recorded = previous.inputs[selected].position
                     TextButton(enabled = !working && selected in placements && updatePosition(selected, recorded) != null,
                         onClick = { setPlacements(updatePosition(selected, recorded)) }) { Text("Use recorded position") }
-                    if (placements.size > 1) {
-                        TextButton(enabled = !working, onClick = { setPlacements(emptyMap()) }) { Text("Reset all positions") }
+                    if (placements.keys.count { it < includedShotCount } > 1) {
+                        TextButton(enabled = !working,
+                            onClick = { setPlacements(placements.filterKeys { it >= includedShotCount }) }
+                        ) { Text("Reset all positions") }
                     }
                 }
                 if (working) Text("Verifying and reblending retained shots…")

@@ -81,8 +81,8 @@ internal fun RegularCatalogSyncDialog(
                             "Choose PNG16 or TIFF16 photos with matching source and working profiles. " +
                                 "Edit Lens, Crop and Privacy on each photo."
                         } else {
-                            "Choose RAW photos to copy selected Develop adjustments. " +
-                                "Edit White balance, Lens, Crop and Privacy on each photo."
+                            "Choose RAW photos to copy selected Develop adjustments. Each photo keeps its capture " +
+                                "calibration. Edit Lens, Crop and Privacy on each photo."
                         }, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -183,6 +183,8 @@ private fun adjustmentScopeLabel(
 ): String =
     when {
         sourceAsset.isRaw && scope == RegularCatalogAdjustments.Scope.LIGHT -> "Exposure"
+        sourceAsset.isRaw && scope == RegularCatalogAdjustments.Scope.WHITE_BALANCE ->
+            "White balance · Relative warmth and tint"
         sourceAsset.precisionFormat == null -> scope.label
         else -> when (scope) {
             RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
