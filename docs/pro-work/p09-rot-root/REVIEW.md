@@ -12,10 +12,10 @@ The nearest passing mounted Transform Slider route is AndroidProInlineDockTest.c
 
 Named Open resets the local mounted session in this harness. Test the mounted Undo/Redo contract before cold named Open, then the saved record/selection/frozen patch/source bytes/PNG after Open. Do not claim cold Undo history restoration.
 
-## Exact candidate — pending
+## Exact candidate — CLEAR
 
-Application `518dfaa81738899b26fdc3444d0945454ec102f1`, tree`5dac2c7be76b7476104e6007a5ca43d35c38c64d`, sole parent`a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08`. Root readback/full-leaf comparison is exact. Source reviewer is checking the actual two files before dispatch.
+Application `518dfaa81738899b26fdc3444d0945454ec102f1`, tree`5dac2c7be76b7476104e6007a5ca43d35c38c64d`, sole parent`a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08`. Root readback/full-leaf comparison is exact. Independent reviewer fetched both exact files and complete trees, verified all older test bytes are preserved, and found no source or compile-sensitive correction. Actual compilation and Android results remain separate gates.
 
-## Exact check binding — root verified; independent review pending
+## Exact check binding — CLEAR
 
-Prepared commit`f121b25156c9d67f724d692c54ffab4fb404b3e8`, tree`309e56a1cec17dc9e24ca40164dd9905346a09b4`, sole parent the application commit. Complete1,062-leaf tree differs from the1,056-leaf application only by the wrapper and six frozen runner entries. All are mode100644. Wrapper`7a01bc6a56c77f21e88990e7c87e9c70273f2613` differs from frozen`3e6317b0b0d65da143c4a064e4df3f670cd9347a` only at lines1,5,12,13,100 (title, branch, app, tree, selectors). Both tiers use the same signed pair and exact eight methods. JVM/assemblies/signing/source/exit/guest-terminal gates remain intact. No check branch or run exists at this checkpoint.
+Prepared commit`f121b25156c9d67f724d692c54ffab4fb404b3e8`, tree`309e56a1cec17dc9e24ca40164dd9905346a09b4`, sole parent the application commit. Complete1,062-leaf tree differs from the1,056-leaf application only by the wrapper and six frozen runner entries. All are mode100644. Wrapper`7a01bc6a56c77f21e88990e7c87e9c70273f2613` differs from frozen`3e6317b0b0d65da143c4a064e4df3f670cd9347a` only at lines1,5,12,13,100 (title, branch, app, tree, selectors). Both tiers use the same signed pair and exact eight methods. JVM/assemblies/signing/source/exit/guest-terminal gates remain intact. Independent reviewer verified all eight selectors, the complete tree, each runner against #328 STATE and the five binding lines. The check branch was then created and run48637538041 started. No outcome is claimed yet.

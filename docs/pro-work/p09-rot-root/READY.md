@@ -7,10 +7,10 @@ This is the active private checkpoint for [Astra's assignment7574119961](https:/
 | Gate | Exact identity | Status |
 | --- | --- | --- |
 | Starting main | `a52628e444d8c4d75f9bb5d0d5aaf555e4a40e08`; tree `7465fcde002430bea768160ec3865b429f4ad84d` | Verified #329; root instructions read |
-| Application | `518dfaa81738899b26fdc3444d0945454ec102f1`; tree `5dac2c7be76b7476104e6007a5ca43d35c38c64d` | Saved, source review pending; not compiled/tested |
-| Prepared check | `f121b25156c9d67f724d692c54ffab4fb404b3e8`; tree `309e56a1cec17dc9e24ca40164dd9905346a09b4` | Exact tree/readback verified; not dispatched |
-| Android 10 / API29 | Eight selected methods; 256m heap | Not run |
-| Android 15 / API35 | Same signed pair/eight methods; 192m heap | Not run |
+| Application | `518dfaa81738899b26fdc3444d0945454ec102f1`; tree `5dac2c7be76b7476104e6007a5ca43d35c38c64d` | Independent source review CLEAR; build/Android pending |
+| Prepared check | `f121b25156c9d67f724d692c54ffab4fb404b3e8`; tree `309e56a1cec17dc9e24ca40164dd9905346a09b4` | Independent binding CLEAR; [run48637538041](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041) started |
+| Android 10 / API29 | Eight selected methods; 256m heap | Running batch; result pending |
+| Android 15 / API35 | Same signed pair/eight methods; 192m heap | Running batch; result pending |
 | Standard / integration | Sol's serial queue and sole merge | Not requested |
 | Handset APK | Integrated qualification and owner gates remain open | Held |
 
@@ -54,6 +54,6 @@ The four rotation/scope controls preserve existing flat, grouped-child and neste
 
 ## Next action and boundaries
 
-Obtain exact independent candidate/binding review, then dispatch this one targeted check ref. Preserve every failure before a grouped correction. Verify actual signed artifacts, all eight raw/JUnit identities and exits on each tier. Post a current-base READY and exact revision for Sol's integration; preserve any occupied Standard slot. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
+The exact independent candidate and binding review is CLEAR. The first targeted check is running; inspect that run rather than dispatching another. Preserve every failure before a grouped correction. Verify actual signed artifacts, all eight raw/JUnit identities and exits on each tier. Post a current-base READY and exact revision for Sol's integration; preserve any occupied Standard slot. Sol owns shared S03/recovery work, Regular, Collage, canonical docs/CI and merges.
 
 This bounded workflow does not close P09 or the full pre-Video program. Full integrated qualification, physicalB2/F03/providerRV5, capacity, usability/accessibility and owner acceptance remain open. Four explicit owner workspace locks precede Video. The handset APK stays held.

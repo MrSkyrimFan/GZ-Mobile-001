@@ -1,6 +1,6 @@
 {
   "task": "P09 Visible rotated root donor above an isolated target Group",
-  "status": "CANDIDATE_REVIEW_PENDING",
+  "status": "SCOPED_RUNNING",
   "assignment": {
     "comment": 7574119961,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7574119961",
@@ -39,7 +39,7 @@
     ],
     "readbackExact": true,
     "all1056LeavesVerified": true,
-    "sourceReviewed": false,
+    "sourceReviewed": true,
     "compiled": false,
     "tested": false
   },
@@ -114,7 +114,12 @@
       "192m"
     ],
     "fullTreeBindingVerified": true,
-    "dispatched": false
+    "dispatched": true,
+    "dispatchedAt": {
+      "current_time": "2026-12-10 20:14:09 UTC"
+    },
+    "run": 48637538041,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48637538041"
   },
   "implementation": {
     "production": "Admit ordinary rotated root photos only for Visible sampling of a grouped native-grid target, using the existing full-artboard renderer.",
@@ -164,8 +169,8 @@
   "review": {
     "sourceAudit": "CLEAR: rotated_source_audit; renderer adds no bitmap for root rotation",
     "fixturePreflight": "CLEAR: independent geometry, Heal window, mounted Rotate Slider and named-Open contract",
-    "candidate": "PENDING",
-    "binding": "PENDING"
+    "candidate": "CLEAR: rotated_source_audit; exact two-file source, additive fixture preservation, public mounted routes, independent pixel oracle and retained budget/ownership guards",
+    "binding": "CLEAR: rotated_source_audit independently verified sole parents, complete1056/1062-leaf comparisons, eight selectors, five binding lines and six frozen100644 runners"
   },
   "results": {
     "api29": "NOT_RUN",
@@ -248,5 +253,5 @@
   "standard": {
     "status": "NOT_REQUESTED"
   },
-  "next": "Obtain exact candidate and binding review; then create the dedicated check ref for one targeted signed API29/API35 batch. Preserve all outcomes. Verify raw receipts, prepare current-base READY and hand exact head to Sol; Sol alone merges."
+  "next": "Verify the existing first scoped run48637538041; do not restart it. Preserve outcomes, verify actual signed artifacts and raw/JUnit eight-method receipts, prepare current-base READY and hand exact revision to Sol."
 }
