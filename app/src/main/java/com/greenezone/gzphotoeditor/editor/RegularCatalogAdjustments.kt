@@ -57,7 +57,9 @@ internal object RegularCatalogAdjustments {
     }
 
     fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> = when {
-        source.isRaw -> listOf(Scope.LIGHT, Scope.RAW_TONE, Scope.COLOR, Scope.CURVES, Scope.DETAIL)
+        source.isRaw -> listOf(
+            Scope.LIGHT, Scope.RAW_TONE, Scope.WHITE_BALANCE, Scope.COLOR, Scope.CURVES, Scope.DETAIL
+        )
         source.managedProfile != null -> Scope.entries.filterNot { it == Scope.RAW_TONE }
         else -> lookScopes
     }

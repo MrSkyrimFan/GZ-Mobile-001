@@ -2638,6 +2638,7 @@ class AndroidRegularCatalogRouteTest {
                 val originalUri = document("Sync Bayer original.dng", bytes)
                 val output = document("sync-bayer-output.png", byteArrayOf(17, 26, 39))
                 val toneOutput = document("sync-bayer-tone.png", byteArrayOf(3, 7, 11))
+                val whiteOutput = document("sync-bayer-white.png", byteArrayOf(4, 9, 13))
                 val developOutput = document("sync-bayer-develop.png", byteArrayOf(5, 8, 13))
                 val importPickers = PickerResults(expectBayerDng = true)
                 lateinit var original: RegularCatalog.Item
@@ -2656,8 +2657,9 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(sha256(bytes), before.sha256)
                 val tone = RegularPrecisionToneEdits(shadowsEv = .5f, contrast = .5f)
                 val donorGrade = RegularPrecisionColorGradeEdits(midtones = RegularPrecisionGradeRgb(red = .2f))
+                val donorWhite = RegularWhiteBalanceEdits(warmth = .75f, tint = -.4f)
                 val edits = EditDocument(grade = Grade(exposure = -1f),
-                    precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .2f),
+                    precisionWhiteBalance = donorWhite,
                     precisionTone = tone.copy(colorGrade = donorGrade))
                 val sourceId = UUID.randomUUID()
                 fixture.changeCatalog { catalog ->
@@ -2668,9 +2670,12 @@ class AndroidRegularCatalogRouteTest {
                 val sourceAnchor = RegularCatalogAdjustments.Anchor.of(sourceItem)
                 val target = RegularCatalogAdjustments.Destination(
                     RegularCatalogAdjustments.Anchor.of(original), UUID.randomUUID())
-                assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE),
-                    RegularCatalogAdjustments.sync(snapshot, sourceAnchor, listOf(target),
-                        setOf(RegularCatalogAdjustments.Scope.LIGHT, RegularCatalogAdjustments.Scope.WHITE_BALANCE)))
+                val copied = requireNotNull(RegularCatalogAdjustments.copy(snapshot, sourceAnchor))
+                val pasted = RegularCatalogAdjustments.paste(snapshot, copied, target,
+                    setOf(RegularCatalogAdjustments.Scope.WHITE_BALANCE)) as RegularCatalog.Update.Accepted
+                assertEquals(original.head.document().copy(precisionWhiteBalance = donorWhite),
+                    pasted.catalog.item(original.id)?.head?.document())
+                assertEquals(sourceItem, pasted.catalog.item(sourceId))
                 assertEquals(original, fixture.catalog().item(original.id))
 
                 val exportPickers = PickerResults(expectedPhotoExportTitle = "GZEditorPro_16bit.png")
@@ -2680,9 +2685,11 @@ class AndroidRegularCatalogRouteTest {
                     select(sourceId)
                     panelAction(Tags.SYNC)
                     val exposure = CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.LIGHT)
+                    val whiteScope = CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.WHITE_BALANCE)
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(whiteScope)
+                    compose.onNodeWithTag(whiteScope).assertIsOff()
                     compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(exposure)
                     compose.onNodeWithTag(exposure).assertTextContains("Exposure")
-                    compose.onNodeWithTag(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.WHITE_BALANCE)).assertDoesNotExist()
                     panelAction(exposure)
                     val targetRow = CatalogSyncTags.item(original.id)
                     compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(targetRow)
@@ -2812,6 +2819,50 @@ class AndroidRegularCatalogRouteTest {
                     val developedPixel = independentCatalogPng16Rows(fixture.read(developOutput))[1]
                     // Decode the independent tone witness to linear sRGB, apply luminance, then encode to 16-bit.
                     for (channel in 3..5) assertEquals(32_902.0, developedPixel[channel].toDouble(), 3.0)
+                    assertArrayEquals(bytes, fixture.read(originalUri))
+
+                    // Use the retained Exposure recipe to isolate the white-balance output reference.
+                    fixture.changeCatalog {
+                        it.edit(original.id, developed.version, UUID.randomUUID(), expected)
+                    }
+                    val whiteTarget = requireNotNull(fixture.catalog().item(original.id))
+
+                    openCatalog()
+                    select(sourceId)
+                    panelAction(Tags.SYNC)
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(whiteScope)
+                    compose.onNodeWithTag(whiteScope)
+                        .assertTextContains("White balance · Relative warmth and tint", substring = true)
+                        .assertIsOff()
+                    panelAction(whiteScope)
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(targetRow)
+                    panelAction(targetRow)
+                    panelAction(CatalogSyncTags.APPLY)
+                    awaitText("Adjustments synced.")
+
+                    val balanced = requireNotNull(fixture.catalog().item(original.id))
+                    val expectedWhite = expected.copy(precisionWhiteBalance = donorWhite)
+                    assertEquals(expectedWhite, balanced.head.document())
+                    assertEquals(whiteTarget.undo + whiteTarget.head, balanced.undo)
+                    assertEquals(developDonor, fixture.catalog().item(sourceId))
+                    assertEquals(before, fixture.catalog().sourceAsset(original.sourceAssetId))
+
+                    select(original.id)
+                    panelAction(Tags.OPEN_EDITS)
+                    val afterWhite = awaitNative(fixture) { it.uri == originalUri && it.document == expectedWhite }
+                    assertEquals(before.precisionIdentity(), afterWhite.precision)
+                    tap("Options")
+                    panelAction("workspace-command-export")
+                    deliver(exportPickers, ActivityResultContracts.StartActivityForResult::class.java, whiteOutput)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty() && fixture.pendingExport() == null
+                    }
+                    val balancedPixel = independentCatalogPng16Rows(fixture.read(whiteOutput))[1]
+                    // Decode the -1 EV RGB reference, adapt D65 to (.3290, .3482), then encode RGB16.
+                    intArrayOf(29_109, 30_587, 33_573).forEachIndexed { channel, sample ->
+                        assertEquals(sample.toDouble(), balancedPixel[channel + 3].toDouble(), 3.0)
+                    }
                     assertArrayEquals(bytes, fixture.read(originalUri))
                 }
             }
@@ -3149,7 +3200,7 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(format, asset.precisionFormat)
                         assertEquals(native, asset.precisionIdentity())
                         select(originalItem.id)
-                        compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
+                        if (!dng) compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                         tap("Batch export…")
                         awaitText(when {
                             dng -> "Choose 16-bit PNG or TIFF for DNG photos."
@@ -5292,10 +5343,26 @@ class AndroidRegularCatalogRouteTest {
     @Test fun originalTiffIptcAppliesOnlySelectedFieldsAndKeepsTheNamedSource() =
         verifyOriginalTypedXmp(RegularPrecisionFormat.TIFF16, iptc = true)
 
-    private fun verifyOriginalTypedXmp(format: RegularPrecisionFormat, iptc: Boolean = false) {
+    @Test fun originalDngXmpAppliesOnlySelectedMetadataAndKeepsTheNamedSource() =
+        verifyOriginalTypedXmp(RegularPrecisionFormat.DNG)
+
+    @Test fun originalDngIptcAppliesOnlySelectedFieldsAndKeepsTheNamedSource() =
+        verifyOriginalTypedXmp(RegularPrecisionFormat.DNG, iptc = true)
+
+    @Test fun originalDngLongIptcRetainsFieldsInReversedTiffWords() =
+        verifyOriginalTypedXmp(RegularPrecisionFormat.DNG, iptc = true, longIptc = true)
+
+    private fun verifyOriginalTypedXmp(
+        format: RegularPrecisionFormat, iptc: Boolean = false, longIptc: Boolean = false
+    ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val tiff = format == RegularPrecisionFormat.TIFF16
-        val label = if (tiff) "TIFF" else "PNG"
+        val dng = format == RegularPrecisionFormat.DNG
+        val label = when {
+            tiff -> "TIFF"
+            dng -> "DNG"
+            else -> "PNG"
+        }
         val metadataKind = if (iptc) "IPTC" else "XMP"
         val project = "Named $label $metadataKind"
         val byLines = listOf("Zoe Frost", "Adrian Rivera")
@@ -5304,8 +5371,8 @@ class AndroidRegularCatalogRouteTest {
             ByteArrayOutputStream().also { buffer ->
                 DataOutputStream(buffer).use { output ->
                     val fields = byLines.map { 80 to it } + listOf(
-                        5 to "Embedded TIFF title", 105 to "Embedded TIFF headline",
-                        110 to "Embedded TIFF credit", 116 to copyright)
+                        5 to "Embedded $label title", 105 to "Embedded $label headline",
+                        110 to "Embedded $label credit", 116 to copyright)
                     for ((dataset, text) in fields) {
                         val bytes = text.toByteArray(Charsets.US_ASCII)
                         output.writeByte(0x1c)
@@ -5324,11 +5391,23 @@ class AndroidRegularCatalogRouteTest {
                 </rdf:Description>
             </rdf:RDF>
         """.trimIndent().encodeToByteArray()
-        val original = if (tiff) catalogTiffWithMetadata(packet, if (iptc) 33_723 else 700)
-            else catalogSrgbPng16(32_766, xmp = packet)
+        val tag = if (iptc) 33_723 else 700
+        val original = when {
+            longIptc -> {
+                val padded = packet.copyOf((packet.size + 3) and -4)
+                val reversed = ByteArray(padded.size) { index -> padded[index xor 3] }
+                catalogTiffWithMetadata(reversed, tag, RegularDngTestBytes.linearRaw(), fieldType = 4)
+            }
+            dng -> catalogTiffWithMetadata(packet, tag, RegularDngTestBytes.linearRaw(), fieldType = if (iptc) 7 else 1)
+            tiff -> catalogTiffWithMetadata(packet, tag)
+            else -> catalogSrgbPng16(32_766, xmp = packet)
+        }
         Fixture(context).use { fixture ->
-            val uri = if (tiff) fixture.createCatalogDownload("catalog-xmp", original, extension = "tiff", mime = "image/tiff")
-                else fixture.createCatalogDownload("catalog-xmp", original)
+            val uri = when {
+                dng -> fixture.createPrecisionCatalogDocument("catalog-xmp.dng", original)
+                tiff -> fixture.createCatalogDownload("catalog-xmp", original, extension = "tiff", mime = "image/tiff")
+                else -> fixture.createCatalogDownload("catalog-xmp", original)
+            }
             val siblingBytes = png(8, 61)
             val siblingUri = fixture.createPrivateCatalogDocument("xmp-sibling.png", siblingBytes)
             val siblingSource = RegularCatalog.SourceAsset(UUID.randomUUID(), siblingUri.toString(),
@@ -5339,29 +5418,33 @@ class AndroidRegularCatalogRouteTest {
             }
             val sibling = requireNotNull(fixture.catalog().item(siblingId))
             ActivityScenario.launch(MainActivity::class.java).use { host ->
-                val pickers = PickerResults()
+                val pickers = PickerResults(expectBayerDng = dng)
                 mount(host, fixture, pickers)
                 openCatalog()
-                compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
-                panelAction(Tags.IMPORT)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(if (dng) Tags.IMPORT_DNG else "import")
+                panelAction(if (dng) Tags.IMPORT_DNG else Tags.IMPORT)
                 deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
                 awaitText("Photo added to the catalog.")
                 val catalog = fixture.catalog()
                 val item = catalog.query().single { catalog.sourceAsset(it.sourceAssetId)?.uri == uri.toString() }
                 val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
-                val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 2)
+                val identity = if (dng) {
+                    RegularDngTestBytes.linearRawIdentity.copy(sha256 = sha256(original), byteLength = original.size.toLong())
+                } else {
+                    RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 2)
+                }
                 assertEquals(identity, source.precisionIdentity())
                 assertEquals(format, source.precisionFormat)
                 if (tiff) assertEquals(RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB), source.tiff16)
                 assertNull(item.metadata.creditLine)
 
                 select(item.id)
-                if (!tiff) compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
+                if (!tiff && !dng) compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                 fun review() {
                     panelAction(if (iptc) Tags.IPTC_ORIGINAL else Tags.XMP_ORIGINAL)
                     awaitText("$metadataKind from original $label")
                     awaitText("Title · Embedded $label title")
-                    if (iptc) awaitText("Headline · Embedded TIFF headline")
+                    if (iptc) awaitText("Headline · Embedded $label headline")
                     awaitText("Credit · Embedded $label credit")
                     if (iptc) {
                         awaitText("Creators\n" + byLines.joinToString("\n"))
@@ -5393,11 +5476,12 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(CatalogXmpTags.APPLY)
                 awaitText(if (iptc) "IPTC metadata imported." else "Original XMP metadata imported.")
                 val updated = item.copy(version = item.version + 1,
-                    metadata = item.metadata.copy(name = if (iptc) "Embedded TIFF title" else item.metadata.name,
+                    metadata = item.metadata.copy(name = if (iptc) "Embedded $label title" else item.metadata.name,
                         creditLine = "Embedded $label credit",
                         copyrightNotice = copyright.takeIf { iptc }, creators = byLines.takeIf { iptc }))
                 assertEquals(updated, fixture.catalog().item(item.id))
                 assertEquals(sibling, fixture.catalog().item(siblingId))
+                assertArrayEquals(original, fixture.read(uri))
 
                 select(item.id)
                 panelAction(Tags.OPEN_EDITS)
@@ -5452,7 +5536,8 @@ class AndroidRegularCatalogRouteTest {
             tiff.position(newIfd)
             tiff.putShort((count + 1).toShort())
             tiff.put(original, firstEntry, insertion * 12)
-            tiff.putShort(tag.toShort()).putShort(fieldType.toShort()).putInt(packet.size).putInt(packetOffset)
+            val fieldCount = if (fieldType == 4) packet.size / 4 else packet.size
+            tiff.putShort(tag.toShort()).putShort(fieldType.toShort()).putInt(fieldCount).putInt(packetOffset)
             tiff.put(original, firstEntry + insertion * 12, (count - insertion) * 12).putInt(0)
             tiff.put(packet)
         }
@@ -6291,6 +6376,7 @@ class AndroidRegularCatalogRouteTest {
         private val preferences = Collections.synchronizedSet(mutableSetOf<String>())
         private val owned = ArrayList<Uri>()
         private var privateCatalogDocuments: File? = null
+        private var precisionCatalogDocuments: File? = null
         private val resolver = target.contentResolver
         private val storage = contextFor(target)
         private val nativeStore = NativeWorkStore(storage)
@@ -6326,6 +6412,17 @@ class AndroidRegularCatalogRouteTest {
             }
             val file = File(directory, name).apply { writeBytes(bytes) }
             return FileProvider.getUriForFile(target, "${target.packageName}.nativework", file)
+        }
+
+        fun createPrecisionCatalogDocument(name: String, bytes: ByteArray): Uri {
+            val directory = precisionCatalogDocuments ?: run {
+                val providerRoot = File(target.filesDir, "regular-hdr-v1")
+                check(providerRoot.mkdirs() || providerRoot.isDirectory)
+                Files.createTempDirectory(providerRoot.toPath(), "catalog-precision-").toFile()
+                    .also { precisionCatalogDocuments = it }
+            }
+            val file = File(directory, name).apply { writeBytes(bytes) }
+            return FileProvider.getUriForFile(target, "${target.packageName}.hdrmerge", file)
         }
 
         fun createCatalogDownload(
@@ -6403,6 +6500,7 @@ class AndroidRegularCatalogRouteTest {
 
         override fun close() {
             privateCatalogDocuments?.let { check(it.deleteRecursively()) }
+            precisionCatalogDocuments?.let { check(it.deleteRecursively()) }
             owned.forEach { resolver.delete(it, null, null) }
             synchronized(preferences) { preferences.forEach { target.deleteSharedPreferences(it) } }
             root.deleteRecursively()

@@ -1710,6 +1710,146 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
+    @Test fun savedPanoramaExcludesItsLastShotInASeparateEditableCopy() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val nativeRoot = File(context.filesDir, "regular-panorama-v1")
+        fun artifacts() = nativeRoot.listFiles()?.filter { it.extension == "gzpano" }?.toSet().orEmpty()
+        val inherited = artifacts()
+        val excludeTag = "regular-panorama-exclude-last"
+        val previewTag = "regular-panorama-reblend-preview"
+        val renderTag = "regular-panorama-reblend-render"
+        val adoptTag = "regular-panorama-reblend-adopt"
+
+        fun touch(tag: String, scroll: Boolean = false) {
+            val enabled = hasTestTag(tag) and isEnabled()
+            compose.waitUntil(15_000) { compose.onAllNodes(enabled).fetchSemanticsNodes().isNotEmpty() }
+            val node = compose.onNode(enabled)
+            if (scroll) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun excludeLast() {
+            touch(excludeTag, scroll = true)
+            val selected = compose.onNodeWithTag(excludeTag).fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.Selected)
+            assertEquals(true, selected)
+        }
+
+        fun previewExclusion() {
+            touch(renderTag)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag(previewTag).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag(previewTag).performScrollTo().assertIsDisplayed()
+        }
+
+        fun openReblend(editor: RegularDngEditor) {
+            editor.openMountedPhotoOption("Panorama placement")
+            touch("regular-panorama-reblend-open", scroll = true)
+        }
+
+        try {
+            RegularDngWorkspace(context).use { workspace ->
+                val originals = listOf(source(0, 0), source(42, -3), source(84, 0, redOffset = .045f))
+                val uris = originals.mapIndexed { index, bytes -> workspace.png("exclude-shot-$index", bytes) }
+                val sentinel = byteArrayOf(21, 62, 79)
+                val output = workspace.pngInDownloads("two-shot-copy-export", sentinel)
+                val baselineName = "Panorama three-shot base"
+                val copyName = "Panorama two-shot copy"
+                lateinit var baseline: NativeRegularState
+                lateinit var revised: NativeRegularState
+                lateinit var originalBytes: ByteArray
+                lateinit var revisedBytes: ByteArray
+
+                workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    editor.choosePanoramaShots(uris)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithTag("regular-panorama-move-up-2").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    touch("regular-panorama-stitch-submit")
+                    val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                    editor.waitText("Panorama · Planar stitch")
+                    editor.saveProject(baselineName, scrollToCommand = true)
+                    val baselineRef = requireNotNull(ProjectStore.loadNamed(workspace.storage, baselineName)).project
+                    baseline = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == baselineRef }
+                    originalBytes = workspace.read(baseline.uri)
+                    val original = RegularPanoramaSource.open(originalBytes.inputStream(), baseline.precision)
+                    assertEquals(RegularPanoramaMerge.Bounds(0, -3, 156, 63), original.recipe.bounds)
+                    assertEquals(originals.map(::sha), original.recipe.inputs.map { it.identity.sha256 })
+
+                    val retained = artifacts()
+                    openReblend(editor)
+                    excludeLast()
+                    previewExclusion()
+                    val retiredAdopt = requireNotNull(compose.onNodeWithTag(adoptTag).assertIsEnabled()
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    assertEquals(1, (artifacts() - retained).size)
+                    touch(excludeTag, scroll = true)
+                    compose.waitUntil(15_000) { artifacts() == retained }
+                    compose.onNodeWithTag(adoptTag).assertDoesNotExist()
+                    compose.runOnIdle { retiredAdopt() }
+                    compose.onNodeWithTag(adoptTag).assertDoesNotExist()
+                    assertEquals(retained, artifacts())
+                    assertEquals(baseline, editor.awaitRegular { it.ownerId == baseline.ownerId })
+                    assertArrayEquals(originalBytes, workspace.read(baseline.uri))
+
+                    excludeLast()
+                    previewExclusion()
+                    val approved = (artifacts() - retained).single().readBytes()
+                    touch(adoptTag)
+                    val adopted = editor.awaitRegular {
+                        it.ownerId != baseline.ownerId && it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT
+                    }
+                    editor.waitText("Revised panorama opened. Previous panorama kept in working drafts.")
+                    assertNull(adopted.savedRef)
+                    assertEquals(baseline.document, adopted.document)
+                    revisedBytes = workspace.read(adopted.uri)
+                    assertArrayEquals(approved, revisedBytes)
+                    val copy = RegularPanoramaSource.open(revisedBytes.inputStream(), adopted.precision)
+                    assertEquals(RegularPanoramaMerge.Bounds(0, -3, 114, 63), copy.recipe.bounds)
+                    assertEquals(original.recipe.inputs.take(2), copy.recipe.inputs)
+                    assertEquals(original.recipe.feather, copy.recipe.feather)
+                    val parked = (runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value.drafts.single().ref
+                    assertEquals(baseline,
+                        (runBlocking { workspace.store.load(parked) } as NativeWorkResult.Ok).value.state.regular)
+                    assertEquals(baselineRef, ProjectStore.loadNamed(workspace.storage, baselineName)?.project)
+                    assertArrayEquals(originalBytes, workspace.read(baseline.uri))
+
+                    editor.saveProject(copyName, scrollToCommand = true)
+                    val copyRef = requireNotNull(ProjectStore.loadNamed(workspace.storage, copyName)).project
+                    revised = editor.awaitRegular { it.ownerId == adopted.ownerId && it.savedRef == copyRef }
+                }, afterRecreate = { editor ->
+                    editor.awaitRecreatedPrecisionPhoto()
+                    assertEquals(revised, editor.awaitRegular { it.ownerId == revised.ownerId && it.savedRef == revised.savedRef })
+                    editor.openProject(baselineName, restoredPhoto = true)
+                    val old = editor.awaitRegular { it.savedRef == baseline.savedRef && it.precision == baseline.precision }
+                    assertArrayEquals(originalBytes, workspace.read(old.uri))
+                    editor.openProject(copyName, restoredPhoto = true)
+                    val reopened = editor.awaitRegular { it.savedRef == revised.savedRef && it.precision == revised.precision }
+                    assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
+
+                    editor.openMountedPhotoOption("Export image…")
+                    editor.deliverPngExport(output) { assertArrayEquals(sentinel, workspace.read(output)) }
+                    editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
+                    val width = 114
+                    val rows = independentRgba16(workspace.read(output), width, 63)
+                    fun sample(x: Int, y: Int, channel: Int): Int {
+                        val offset = y * (1 + width * 8) + 1 + x * 8 + channel * 2
+                        return ((rows[offset].toInt() and 255) shl 8) or (rows[offset + 1].toInt() and 255)
+                    }
+                    // World (100, 20) is covered by the second shot and previously also the excluded third shot.
+                    val expectedRed = (1.055 * scene(100, 20).toDouble().pow(1.0 / 2.4) - .055) * 65535
+                    assertEquals(expectedRed, sample(100, 23, 0).toDouble(), 2.0)
+                    assertEquals(65535, sample(100, 23, 3))
+                    assertEquals(0, sample(0, 0, 3))
+                })
+                for ((index, uri) in uris.withIndex()) assertArrayEquals(originals[index], workspace.read(uri))
+            }
+        } finally {
+            (artifacts() - inherited).forEach { it.delete() }
+        }
+    }
+
     @Test fun threeShotPanoramaReblendsOnlyTheChosenSeamAndReopensItExactly() =
         verifyThreeShotPanoramaSeams(multiple = false)
 

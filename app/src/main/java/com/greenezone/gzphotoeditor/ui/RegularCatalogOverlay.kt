@@ -120,7 +120,8 @@ internal fun RegularCatalogOverlay(
     val exifKind = selectedSource?.originalExifKind()
     val canReadOriginalExif = exifKind != null
     val originalMetadataFormat = selectedSource?.precisionFormat
-    val canReadOriginalIptc = canReadOriginalJpeg || originalMetadataFormat == RegularPrecisionFormat.TIFF16
+    val canReadOriginalIptc = canReadOriginalJpeg ||
+        originalMetadataFormat == RegularPrecisionFormat.TIFF16 || originalMetadataFormat == RegularPrecisionFormat.DNG
     val canReadOriginalXmp = canReadOriginalIptc || originalMetadataFormat == RegularPrecisionFormat.PNG16
     val mayOpenExif by rememberUpdatedState(canReadOriginalExif && !operationInProgress &&
         backupRequest == null && xmpSelection == null && duplicateReport == null && !showBatch)

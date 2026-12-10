@@ -144,8 +144,13 @@ internal object RegularPanoramaDevelop {
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
         seamPositions: Map<Int, Int>, checkActive: () -> Unit
-    ): Prepared = renderRetained(retained, shots, revisedRecipe(retained.recipe, featherPixels, placements, seamPositions),
-        checkActive)
+    ): Prepared = reblend(retained, shots, featherPixels, placements, seamPositions, false, checkActive)
+
+    fun reblend(
+        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
+        seamPositions: Map<Int, Int>, excludeLastShot: Boolean, checkActive: () -> Unit
+    ): Prepared = renderRetained(retained, shots,
+        revisedRecipe(retained.recipe, featherPixels, placements, seamPositions, excludeLastShot), checkActive)
 
     private fun renderRetained(
         retained: RegularPanoramaSource, shots: List<Shot>, recipe: RegularPanoramaSource.Recipe, checkActive: () -> Unit
@@ -155,7 +160,7 @@ internal object RegularPanoramaDevelop {
             recipe.seamPositions() != previous.seamPositions()) {
             "Change a shot position or seam setting before previewing."
         }
-        require(shots.size == previous.inputs.size && shots.zip(previous.inputs).all { (shot, recorded) ->
+        require(shots.size == recipe.inputs.size && shots.zip(recipe.inputs).all { (shot, recorded) ->
             shot.uri == recorded.uri && recorded.matches(shot.source)
         }) { "A retained panorama shot no longer matches its recorded source." }
         val rasters = shots.map { unpack(it.source, checkActive, estimateAlignment = false) }
@@ -174,23 +179,28 @@ internal object RegularPanoramaDevelop {
 
     fun revisedRecipe(
         previous: RegularPanoramaSource.Recipe, featherPixels: Int, placements: List<Placement>,
-        seamPositions: Map<Int, Int> = previous.seamPositions()
+        seamPositions: Map<Int, Int> = previous.seamPositions(), excludeLastShot: Boolean = false
     ): RegularPanoramaSource.Recipe {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
-        if (placements.isEmpty()) return RegularPanoramaSource.Recipe(
+        require(!excludeLastShot || previous.inputs.size > 2) { "Keep at least two panorama shots." }
+        if (placements.isEmpty() && !excludeLastShot) return RegularPanoramaSource.Recipe(
             previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs, seamPositions
         ).also { it.seamPositions() }
         require(placements.size < previous.inputs.size && placements.map { it.shotIndex }.distinct().size == placements.size) {
             "Use one position per panorama shot."
         }
         val edge = RegularPanoramaSource.MAX_EDGE
-        val inputs = previous.inputs.toMutableList()
+        val inputs = previous.inputs.take(if (excludeLastShot) previous.inputs.lastIndex else previous.inputs.size)
+            .toMutableList()
+        val retainedSeams = if (excludeLastShot) seamPositions - (previous.inputs.lastIndex - 1) else seamPositions
         for (placement in placements) {
             require(placement.shotIndex in 1 until previous.inputs.size) { "The reference shot stays fixed." }
             require(placement.position.x in -edge..edge && placement.position.y in -edge..edge) {
                 "That shot position exceeds the panorama edge limit."
             }
-            inputs[placement.shotIndex] = inputs[placement.shotIndex].copy(position = placement.position)
+            if (placement.shotIndex < inputs.size) {
+                inputs[placement.shotIndex] = inputs[placement.shotIndex].copy(position = placement.position)
+            }
         }
         val first = inputs.first().identity
         require(inputs.zipWithNext().all { (a, b) ->
@@ -199,7 +209,7 @@ internal object RegularPanoramaDevelop {
         }) { "Keep enough overlap between neighboring panorama shots." }
         return RegularPanoramaSource.Recipe(
             previous.direction, previous.overlapGuide, RegularPanoramaSource.measure(inputs), featherPixels, inputs,
-            seamPositions
+            retainedSeams
         ).also { it.seamPositions() }
     }
 
