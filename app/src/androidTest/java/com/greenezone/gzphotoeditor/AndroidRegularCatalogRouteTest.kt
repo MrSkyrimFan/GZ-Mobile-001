@@ -5480,8 +5480,8 @@ class AndroidRegularCatalogRouteTest {
             tiff.position(newIfd)
             tiff.putShort((count + 1).toShort())
             tiff.put(original, firstEntry, insertion * 12)
-            val count = if (fieldType == 4) packet.size / 4 else packet.size
-            tiff.putShort(tag.toShort()).putShort(fieldType.toShort()).putInt(count).putInt(packetOffset)
+            val fieldCount = if (fieldType == 4) packet.size / 4 else packet.size
+            tiff.putShort(tag.toShort()).putShort(fieldType.toShort()).putInt(fieldCount).putInt(packetOffset)
             tiff.put(original, firstEntry + insertion * 12, (count - insertion) * 12).putInt(0)
             tiff.put(packet)
         }
