@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled child repairs through Group point effects",
-  "status": "READY_FOR_SOL_INTEGRATION",
+  "status": "MERGED_VERIFIED",
   "run": {
     "id": 48460211222,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48460211222",
@@ -318,7 +318,7 @@
     "failedAttempts": [],
     "failedMethods": [],
     "standardPrGate": "PASS",
-    "mainMerge": "SOL_OWNED_PENDING",
+    "mainMerge": "SOL_MERGED_ROOT_VERIFIED",
     "widerP09": "OPEN",
     "physicalCapacity": "OPEN",
     "fullIntegratedQualification": "OPEN",
@@ -454,5 +454,19 @@
         "merged": false
       }
     }
-  ]
+  ],
+  "merge": {
+    "status": "SOL_MERGED_ROOT_VERIFIED",
+    "pr": 328,
+    "commit": "a23f648afd4cd25401c2ac26db7b1c8d678639e5",
+    "tree": "60a5a0f277079b4ff5a26d9a70ab5a77f82c21a4",
+    "parents": [
+      "2d1a6563b4bbaa12da6cb1216946f3e6f3e5265b",
+      "78635cb78e4875c0f0a5fb9d765429ae8caaa584"
+    ],
+    "solComment": 7574062249,
+    "all1056LeavesBoundToVerifiedTree": true,
+    "threeQualifiedProBlobsExact": true,
+    "g01FiveBlobsAndCanonicalInstructionsCiExact": true
+  }
 }
