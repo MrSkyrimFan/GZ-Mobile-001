@@ -638,16 +638,23 @@ internal fun RegularFocusStackPanel(
             val footerRequest = currentRequest()
             val footerPreview = preview
             val canStack = !working && !pickPending && footerRequest != null
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (footerRequest != null && footerPreview == null) {
-                    TextButton(onClick = { submit(true, footerRequest, footerPreview) }, enabled = canStack,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-preview-build")) {
-                        Text("Preview stack")
+            key(footerRequest, footerPreview?.staged) {
+                val footerScope = rememberCoroutineScope()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (footerRequest != null && footerPreview == null) {
+                        TextButton(onClick = {
+                            if (footerScope.isActive) submit(true, footerRequest, footerPreview)
+                        }, enabled = canStack,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-preview-build")) {
+                            Text("Preview stack")
+                        }
                     }
-                }
-                Button(onClick = { submit(false, footerRequest, footerPreview) }, enabled = canStack,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-stack-submit")) {
-                    Text(if (footerPreview != null) "Open previewed stack" else "Stack and open")
+                    Button(onClick = {
+                        if (footerScope.isActive) submit(false, footerRequest, footerPreview)
+                    }, enabled = canStack,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-stack-submit")) {
+                        Text(if (footerPreview != null) "Open previewed stack" else "Stack and open")
+                    }
                 }
             }
             status?.let {
