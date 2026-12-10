@@ -1,6 +1,6 @@
 {
   "task": "P09 sampled Clone/Heal for target inside eligible masked Group",
-  "status": "SOURCE_REVIEW_PENDING_NOT_COMPILED_OR_TESTED",
+  "status": "SOURCE_REVIEW_CLEAR_SCOPED_RUNNING",
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571944616",
   "active": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572102540",
   "base": {
@@ -32,12 +32,13 @@
         "mode": "100644"
       }
     ],
-    "readbackExact": true
+    "readbackExact": true,
+    "sourceReviewed": true
   },
   "check": {
     "branch": "gpt/check-target-mask",
-    "commit": null,
-    "run": null,
+    "commit": "7cda7a825781e110937e489d5fad5209c4e791a4",
+    "run": 48453349451,
     "selectors": [
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneBelow",
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneVisible",
@@ -94,7 +95,13 @@
         "type": "blob",
         "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
       }
-    ]
+    ],
+    "tree": "d95b073beaf5e52e568f229313f06d6726439dc1",
+    "wrapperBlob": "9273079c80123fd7dfae7a3576e9aa301bf6e4b7",
+    "attempt": 1,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48453349451",
+    "inputJob": 148834882727,
+    "dispatched": "2026-12-10 02:02:57 UTC"
   },
   "implementation": {
     "baseline": "b3965b82e76a78527454c65d478a7b120319010e",
@@ -172,16 +179,45 @@
         "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen"
       ]
     },
-    "status": "COMBINED_CANDIDATE_SAVED_INDEPENDENT_REVIEW_PENDING",
+    "status": "COMBINED_CANDIDATE_SOURCE_REVIEW_CLEAR",
     "serialization": "ProStore already independently encodes/decodes Group masks and authored repair sampling. Clone stack version 75 and Heal stack version 78 retain source/placement/unique-ID and document donor-pixel checks. ProMath validHierarchy and validMaskBudgets admit Group composition masks with photo repairs; native wire unchanged."
   },
   "review": {
     "fixtureAuthor": "/root/p09_fixture_plan",
     "fixtureTransferVerified": true,
     "reviewer": "/root/p09_source_review",
-    "independentVerdict": "PENDING",
-    "compilation": "NOT_RUN",
-    "android": "NOT_RUN"
+    "independentVerdict": "CLEAR",
+    "compilation": "IN_PROGRESS",
+    "android": "PENDING_INPUT_BUILD",
+    "sourceReview": {
+      "verdict": "CLEAR",
+      "reviewer": "/root/p09_source_review",
+      "commit": "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+      "scope": "complete three-path production and mounted-fixture diff; source/graph/opaque/geometry/budgets retained; pixel oracle independently checked; two superseded guards deliberate; UI/history/named source custody consistent",
+      "runtimeClaimed": false,
+      "blockers": []
+    },
+    "bindingReview": {
+      "verdict": "CLEAR",
+      "reviewer": "/root/p09_source_review",
+      "check": "7cda7a825781e110937e489d5fad5209c4e791a4",
+      "tree": "d95b073beaf5e52e568f229313f06d6726439dc1",
+      "wrapper": "9273079c80123fd7dfae7a3576e9aa301bf6e4b7",
+      "changedWrapperLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "selectors": 8,
+      "apis": [
+        29,
+        35
+      ],
+      "frozenRunnersExact": true,
+      "corrections": []
+    }
   },
   "priorCompleted": {
     "task": "G01 first-frame admission",
@@ -198,5 +234,5 @@
     "integrationAndMerge": "Sol",
     "handsetApk": "HELD"
   },
-  "next": "Resolve independent source/fixture review findings together, bind the frozen wrapper and runners to the exact application, run one 8-method batch on API29/35, verify raw and signed artifacts, prepare current base and post READY to Sol. Preserve failures and earlier passes. No unchanged reruns."
+  "next": "Collect this existing run's complete outcomes and signed/raw receipts. Preserve any failures before one grouped diagnosed correction; do not restart unchanged checks. Prepare current base and post READY only after qualification. Sol owns integration/merge; handset APK held."
 }
