@@ -77,6 +77,8 @@ class AndroidU1ProcessRecoveryTest {
             "standalone-text-reopen" -> reopenStandaloneOrdinal(StandaloneOrdinal.TEXT)
             "standalone-privacy-seed" -> seedStandaloneOrdinal(StandaloneOrdinal.PRIVACY)
             "standalone-privacy-reopen" -> reopenStandaloneOrdinal(StandaloneOrdinal.PRIVACY)
+            "standalone-draw-seed" -> seedStandaloneDraw()
+            "standalone-draw-reopen" -> reopenStandaloneDraw()
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -1264,6 +1266,206 @@ class AndroidU1ProcessRecoveryTest {
             }
         } finally {
             phaseReceipt.delete()
+            standaloneOriginal.delete()
+        }
+    }
+
+    private val standaloneDrawReceipt: File
+        get() = File(target.filesDir, "r12-standalone-draw-receipt.json")
+
+    private fun standaloneDrawView(eraser: Boolean) = NativeRegularViewport(
+        "DRAW", 1f, 0f, 0f,
+        draw = NativeRegularDrawState(color = 0xFFFF4F5A.toInt(), thickness = .075f, opacity = .65f, eraser = eraser)
+    )
+
+    private fun standaloneDrawPoint(width: Int, height: Int, x: Float, y: Float): Offset {
+        val scale = minOf(width / STANDALONE_WIDTH.toFloat(), height / STANDALONE_HEIGHT.toFloat())
+        val fittedWidth = STANDALONE_WIDTH * scale
+        val fittedHeight = STANDALONE_HEIGHT * scale
+        return Offset((width - fittedWidth) / 2f + fittedWidth * x, (height - fittedHeight) / 2f + fittedHeight * y)
+    }
+
+    private fun sampleStandaloneDraw(
+        canvas: SemanticsNodeInteraction, matches: (List<Int>) -> Boolean
+    ): List<Int> {
+        var observed = emptyList<Int>()
+        compose.waitUntil(15_000) {
+            val image = canvas.captureToImage().asAndroidBitmap()
+            try {
+                observed = listOf(.25f, .65f, .80f).map { x ->
+                    val point = standaloneDrawPoint(image.width, image.height, x, .35f)
+                    image.getPixel(point.x.toInt(), point.y.toInt())
+                }
+                matches(observed)
+            } finally {
+                image.recycle()
+            }
+        }
+        return observed
+    }
+
+    private fun seedStandaloneDraw() {
+        val store = NativeWorkStore(target)
+        assertFalse("Draw seed needs a fresh disposable app install", store.hasRecoveryRecord())
+        assertFalse(standaloneDrawReceipt.exists())
+        val seedPid = Process.myPid()
+        val uri = createRegularProcessSource()
+        var keepSource = false
+        try {
+            val sourceSha = bytesAt(uri)
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Choose Options → New Photo to begin.")
+                importStandalonePhoto(uri)
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Draw", substring = false))
+                tapText("Draw")
+                val penView = standaloneDrawView(eraser = false)
+                val pen = requireNotNull(penView.draw)
+                tapText("Red")
+                compose.onNodeWithContentDescription("Adjust Brush thickness", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(pen.thickness)) }
+                val actions = compose.onNodeWithTag("regular-draw-actions")
+                actions.performScrollToNode(hasText("Opacity", substring = false))
+                tapText("Opacity")
+                compose.onNodeWithContentDescription("Adjust Brush opacity", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(pen.opacity)) }
+                assertEquals(penView, mountedStandaloneViewport())
+
+                val canvas = compose.onNodeWithContentDescription(REGULAR_CANVAS, substring = false)
+                canvas.performSemanticsAction(SemanticsActions.OnClick)
+                compose.onNodeWithTag("photo-tools").assertDoesNotExist()
+                canvas.performTouchInput {
+                    down(standaloneDrawPoint(width, height, .15f, .35f))
+                    for (step in 1..24) {
+                        moveTo(standaloneDrawPoint(width, height, .15f + .71f * step / 24f, .35f))
+                    }
+                    up()
+                }
+                val drawn = awaitMountedRegularCheckpoint(store) {
+                    val regular = it.loaded.state.regular
+                    regular != null && regular.document.creative.strokes.size == 1 && regular.viewport == penView
+                }
+                val before = requireNotNull(drawn.loaded.state.regular)
+                val stroke = before.document.creative.strokes.single()
+                assertFalse(stroke.erase)
+                assertEquals(pen.color, stroke.color)
+                assertEquals(pen.thickness, stroke.thickness, 0f)
+                assertEquals(pen.opacity, stroke.opacity, 0f)
+                assertRegularCheckpoint(drawn, uri, before.document, listOf(originalRegular), emptyList())
+
+                canvas.performSemanticsAction(SemanticsActions.OnClick)
+                actions.performScrollToNode(hasText("Eraser", substring = false))
+                tapText("Eraser")
+                compose.onNodeWithText("Eraser", substring = false).assertIsDisplayed().assertIsSelected()
+                val eraserView = standaloneDrawView(eraser = true)
+                assertEquals(eraserView, mountedStandaloneViewport())
+                val selected = awaitMountedRegularCheckpoint(store) {
+                    it.loaded.ref.revision > drawn.loaded.ref.revision && it.loaded.state.regular?.viewport == eraserView
+                }
+                assertEquals(drawn.loaded.ref.id, selected.loaded.ref.id)
+                assertEquals(before.copy(viewport = eraserView), selected.loaded.state.regular)
+                assertStandaloneSource(uri, sourceSha)
+                val expected = JSONObject().put("seedPid", seedPid).put("active", refJson(selected.loaded.ref))
+                    .put("fingerprint", fingerprint(selected.loaded.state)).put("sourceUri", uri.toString())
+                    .put("sourceSha", sourceSha)
+                FileOutputStream(standaloneDrawReceipt).use { output ->
+                    output.write(expected.toString().toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                }
+                Log.i(STANDALONE_TAG, "draw-seed pid=$seedPid generation=" + selected.loaded.ref.revision +
+                    " contentRevision=${before.contentRevision} draw=${eraserView.draw}")
+            }
+            keepSource = true
+        } finally {
+            if (!keepSource) {
+                standaloneDrawReceipt.delete()
+                standaloneOriginal.delete()
+            }
+        }
+    }
+
+    private fun reopenStandaloneDraw() {
+        assertTrue("Run standalone-draw-seed before the external force-stop", standaloneDrawReceipt.isFile)
+        try {
+            val expected = JSONObject(standaloneDrawReceipt.readText(Charsets.UTF_8))
+            val seedPid = expected.getInt("seedPid")
+            val pid = Process.myPid()
+            assertNotEquals("Standalone Draw recovery must use a new process", seedPid, pid)
+            val uri = Uri.parse(expected.getString("sourceUri"))
+            val sourceSha = expected.getString("sourceSha")
+            val view = standaloneDrawView(eraser = true)
+            val start = SystemClock.elapsedRealtime()
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitContent(REGULAR_CANVAS)
+                val coldHostMs = SystemClock.elapsedRealtime() - start
+                assertTrue("Standalone Draw recovery exceeded 10 seconds: $coldHostMs", coldHostMs <= 10_000)
+                val store = NativeWorkStore(target)
+                val restored = requireNotNull(readRegularCheckpoint(store))
+                assertEquals(refFrom(expected.getJSONObject("active")), restored.loaded.ref)
+                assertEquals(expected.getString("fingerprint"), fingerprint(restored.loaded.state))
+                val before = requireNotNull(restored.loaded.state.regular)
+                assertEquals(view, before.viewport)
+                val eraser = requireNotNull(view.draw)
+                val actions = compose.onNodeWithTag("regular-draw-actions")
+                actions.performScrollToNode(hasText("Eraser", substring = false))
+                compose.onNodeWithText("Eraser", substring = false).assertIsDisplayed().assertIsSelected()
+                assertEquals(view, mountedStandaloneViewport())
+                assertStandaloneSource(uri, sourceSha)
+                Log.i(STANDALONE_TAG, "draw-reopen seedPid=$seedPid pid=$pid coldHostMs=$coldHostMs" +
+                    " generation=${restored.loaded.ref.revision} draw=$eraser")
+
+                val canvas = compose.onNodeWithContentDescription(REGULAR_CANVAS, substring = false)
+                canvas.performSemanticsAction(SemanticsActions.OnClick)
+                compose.onNodeWithTag("photo-tools").assertDoesNotExist()
+                fun distance(first: Int, second: Int) = abs(Color.red(first) - Color.red(second)) +
+                    abs(Color.green(first) - Color.green(second)) + abs(Color.blue(first) - Color.blue(second))
+                val sourcePixels = listOf(standaloneColors[0], standaloneColors[1], standaloneColors[1])
+                val ink = sampleStandaloneDraw(canvas) { pixels ->
+                    pixels.indices.all { distance(pixels[it], sourcePixels[it]) > 25 }
+                }
+                canvas.performTouchInput {
+                    down(standaloneDrawPoint(width, height, .65f, .22f))
+                    for (step in 1..16) {
+                        moveTo(standaloneDrawPoint(width, height, .65f, .22f + .27f * step / 16f))
+                    }
+                    up()
+                }
+                val erased = awaitMountedRegularCheckpoint(store) {
+                    val current = it.loaded.state.regular
+                    current != null && it.loaded.ref.revision > restored.loaded.ref.revision &&
+                        current.document != before.document &&
+                        current.history.undo == before.history.undo + before.document && current.history.redo.isEmpty()
+                }
+                val after = requireNotNull(erased.loaded.state.regular)
+                assertEquals(restored.loaded.ref.id, erased.loaded.ref.id)
+                assertEquals(before.ownerId, after.ownerId)
+                assertEquals(before.sourceId, after.sourceId)
+                assertEquals(before.sourceRevision, after.sourceRevision)
+                assertEquals(before.contentRevision + 1, after.contentRevision)
+                assertRegularCheckpoint(erased, uri, after.document, before.history.undo + before.document, emptyList())
+                val strokes = after.document.creative.strokes
+                assertTrue(strokes.isNotEmpty())
+                assertTrue(strokes.all {
+                    !it.erase && it.color == eraser.color && it.thickness == eraser.thickness && it.opacity == eraser.opacity
+                })
+                val lineY = before.document.creative.strokes.single().points.first().y
+                assertTrue("Erasing must not leave any new vertical paint",
+                    strokes.all { stroke -> stroke.points.all { abs(it.y - lineY) <= .002f } })
+                assertEquals(before.document.copy(creative = before.document.creative.copy(strokes = strokes)),
+                    after.document)
+                sampleStandaloneDraw(canvas) { pixels ->
+                    distance(pixels[1], sourcePixels[1]) <= 16 &&
+                        distance(pixels[0], ink[0]) <= 16 && distance(pixels[2], ink[2]) <= 16
+                }
+                assertStandaloneSource(uri, sourceSha)
+                Log.i(STANDALONE_TAG, "draw-proof pid=$pid erasedCenter=true lateralInkRetained=true" +
+                    " historyAdvancedOnce=true originalRetained=true")
+            }
+        } finally {
+            standaloneDrawReceipt.delete()
             standaloneOriginal.delete()
         }
     }

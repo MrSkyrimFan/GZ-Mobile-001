@@ -463,6 +463,13 @@ internal class NativeWorkCodec(
                     .apply {
                         view.selectedStickerId?.let { put("selectedSticker", it.toString()) }
                         view.selectedObjectIndex?.let { put("selectedObject", it) }
+                        view.draw?.let { draw ->
+                            put("draw", JSONObject()
+                                .put("color", draw.color)
+                                .put("thickness", draw.thickness.toRawBits())
+                                .put("opacity", draw.opacity.toRawBits())
+                                .put("eraser", draw.eraser))
+                        }
                     })
             }
             state.precision?.let { precision ->
@@ -495,8 +502,8 @@ internal class NativeWorkCodec(
             viewport = json.opt("viewport")?.let { value ->
                 val view = value as? JSONObject ?: throw IllegalArgumentException("Invalid Regular viewport.")
                 val tool = view.opt("tool") as? String ?: throw IllegalArgumentException("Invalid Regular viewport tool.")
-                fun component(key: String): Float {
-                    val bits = view.opt(key) as? Int ?: throw IllegalArgumentException("Invalid Regular viewport $key.")
+                fun component(key: String, source: JSONObject = view): Float {
+                    val bits = source.opt(key) as? Int ?: throw IllegalArgumentException("Invalid Regular viewport $key.")
                     return Float.fromBits(bits)
                 }
                 val stickerId = view.opt("selectedSticker")?.let { value ->
@@ -506,7 +513,13 @@ internal class NativeWorkCodec(
                 val objectIndex = view.opt("selectedObject")?.let { value ->
                     value as? Int ?: throw IllegalArgumentException("Invalid selected Regular object.")
                 }
-                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId, objectIndex)
+                val draw = view.opt("draw")?.let { value ->
+                    val settings = value as? JSONObject ?: throw IllegalArgumentException("Invalid Regular Draw settings.")
+                    val color = settings.opt("color") as? Int ?: throw IllegalArgumentException("Invalid Regular ink color.")
+                    val eraser = settings.opt("eraser") as? Boolean ?: throw IllegalArgumentException("Invalid Regular eraser state.")
+                    NativeRegularDrawState(color, component("thickness", settings), component("opacity", settings), eraser)
+                }
+                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId, objectIndex, draw)
             }
         ).also {
             validateWorkingProfileUse(it)

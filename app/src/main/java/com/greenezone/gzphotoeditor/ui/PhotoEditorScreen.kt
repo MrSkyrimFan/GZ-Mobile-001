@@ -164,6 +164,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
 import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeRegularDrawState
 import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeProState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
@@ -1531,7 +1532,10 @@ fun PhotoEditorScreen(
         val x = if (canvasViewportSize.width > 0) (panX / canvasViewportSize.width).coerceIn(-limit, limit) else 0f
         val y = if (canvasViewportSize.height > 0) (panY / canvasViewportSize.height).coerceIn(-limit, limit) else 0f
         val stickerId = if (selectedTab == EditTab.STICKERS) creativeTools.selectedSticker(document)?.id else null
-        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab))
+        val draw = creativeTools.takeIf { selectedTab == EditTab.DRAW }?.let {
+            NativeRegularDrawState(it.inkColor, it.inkThickness, it.inkOpacity, it.erase)
+        }
+        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab), draw)
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
@@ -1563,7 +1567,13 @@ fun PhotoEditorScreen(
                 else -> Unit
             }
         }
-        val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId, selectedObjectIndex = objectIndex)
+        val draw = view.draw.takeIf { selectedTab == EditTab.DRAW }
+        if (draw != null) {
+            creativeTools = creativeTools.copy(inkColor = draw.color, inkThickness = draw.thickness,
+                inkOpacity = draw.opacity, erase = draw.eraser)
+        }
+        val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId,
+            selectedObjectIndex = objectIndex, draw = draw)
         settledRegularViewport = RegularViewportCheckpoint(restored, restoredRevision.takeIf { objectIndex != null })
         pendingRestoredViewport = restored
         resizeRegularViewport(canvasViewportSize)
