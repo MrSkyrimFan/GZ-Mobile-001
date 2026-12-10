@@ -107,7 +107,8 @@ private sealed interface BatchFolderRequest {
         val embedCatalogCopyright: Boolean,
         val nativeCreditFormats: Set<ImageExportFormat>?,
         val nativeCopyrightFormats: Set<ImageExportFormat>?,
-        val embedCatalogTitleCaption: Boolean
+        val embedCatalogTitleCaption: Boolean,
+        val nativeTitleCaptionFormats: Set<ImageExportFormat>?
     ) : BatchFolderRequest
     class Fresh(val displayed: RegularBatchRunner.State, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -144,6 +145,7 @@ internal fun RegularBatchCatalogPanel(
     var embedCatalogTitleCaption by remember { mutableStateOf(false) }
     var nativeCredit by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
     var nativeCopyright by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
+    var nativeTitleCaption by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
     var displayP3Png by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
     var showNames by remember { mutableStateOf(false) }
@@ -259,13 +261,16 @@ internal fun RegularBatchCatalogPanel(
                                 embedCatalogCopyright = request.embedCatalogCopyright,
                                 nativeCreditFormats = request.nativeCreditFormats,
                                 nativeCopyrightFormats = request.nativeCopyrightFormats,
-                                embedCatalogTitleCaption = request.embedCatalogTitleCaption
+                                embedCatalogTitleCaption = request.embedCatalogTitleCaption,
+                                nativeTitleCaptionFormats = request.nativeTitleCaptionFormats
                             )
                             report(started)
                             embedCatalogCredit = false
                             embedCatalogCopyright = false
                             nativeCredit = null
                             nativeCopyright = null
+                            nativeTitleCaption = null
+                            embedCatalogTitleCaption = false
                             displayP3Png = false
                             newPlan = false
                             runner.run(started.job.jobId, ::reportProgress)
@@ -354,6 +359,8 @@ internal fun RegularBatchCatalogPanel(
                 val displayedNames = numberedNames
                 fun creditFormats() = nativeCredit?.takeIf { it.first == format }?.second.orEmpty()
                 fun copyrightFormats() = nativeCopyright?.takeIf { it.first == format }?.second.orEmpty()
+                fun titleCaptionFormats() = nativeTitleCaption?.takeIf { it.first == format }?.second.orEmpty()
+                val displayedNativeTitleCaptionFormats = titleCaptionFormats()
                 val displayedCreditFormats = creditFormats()
                 val displayedCopyrightFormats = copyrightFormats()
                 val displayedCredit = embedCatalogCredit
@@ -417,6 +424,20 @@ internal fun RegularBatchCatalogPanel(
                             label = { Text("Embed catalog copyright") },
                             modifier = Modifier.testTag(if (nativePrecision) "regular-batch-embed-native-copyright"
                                 else "regular-batch-embed-jpeg-copyright"),
+                            enabled = !busy
+                        )
+                    }
+                    if (nativePrecision && !pairedNative) {
+                        val output = displayedFormat.formats.single()
+                        FilterChip(
+                            selected = output in displayedNativeTitleCaptionFormats,
+                            onClick = {
+                                if (canChangeRights()) {
+                                    nativeTitleCaption = toggleRights(titleCaptionFormats(), output)
+                                }
+                            },
+                            label = { Text("Embed Catalog title and caption") },
+                            modifier = Modifier.testTag("regular-batch-embed-native-title-${output.name}"),
                             enabled = !busy
                         )
                     }
@@ -513,6 +534,18 @@ internal fun RegularBatchCatalogPanel(
                                     .testTag("regular-batch-embed-native-copyright-${output.name}"),
                                 enabled = !busy
                             )
+                            FilterChip(
+                                selected = output in displayedNativeTitleCaptionFormats,
+                                onClick = {
+                                    if (canChangeRights()) {
+                                        nativeTitleCaption = toggleRights(titleCaptionFormats(), output)
+                                    }
+                                },
+                                label = { Text("$label title and caption") },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .testTag("regular-batch-embed-native-title-${output.name}"),
+                                enabled = !busy
+                            )
                         }
                     }
                 }
@@ -593,7 +626,7 @@ internal fun RegularBatchCatalogPanel(
                 if (!validDimensions) Text("Adjust the custom output dimensions for this format in Output sizes.")
                 // Recreate the chooser action when its output settings or consent change.
                 key(outputSettings, displayedCredit, displayedCopyright, displayedCreditFormats, displayedCopyrightFormats,
-                    displayedTitleCaption) {
+                    displayedTitleCaption, displayedNativeTitleCaptionFormats) {
                     Button(
                         enabled = !busy && selectedShown > 0 && compatible && validDimensions,
                         onClick = chooseOutputFolder@{
@@ -604,7 +637,9 @@ internal fun RegularBatchCatalogPanel(
                                 numberedNames != displayedNames ||
                                 embedCatalogCredit != displayedCredit || embedCatalogCopyright != displayedCopyright ||
                                 creditFormats() != displayedCreditFormats || copyrightFormats() != displayedCopyrightFormats ||
-                                embedCatalogTitleCaption != displayedTitleCaption || displayP3Png != displayedP3 ||
+                                embedCatalogTitleCaption != displayedTitleCaption ||
+                                titleCaptionFormats() != displayedNativeTitleCaptionFormats ||
+                                displayP3Png != displayedP3 ||
                                 selectedItems.isEmpty() || !compatible || !validDimensions) return@chooseOutputFolder
                             val targets = selectedItems.map {
                                 RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
@@ -618,7 +653,8 @@ internal fun RegularBatchCatalogPanel(
                                 embedCatalogCopyright = displayedCopyright && !nativePrecision && canEmbedRights,
                                 nativeCreditFormats = displayedCreditFormats.takeIf { nativePrecision },
                                 nativeCopyrightFormats = displayedCopyrightFormats.takeIf { nativePrecision },
-                                embedCatalogTitleCaption = jpegOutput && !nativePrecision && displayedTitleCaption
+                                embedCatalogTitleCaption = jpegOutput && !nativePrecision && displayedTitleCaption,
+                                nativeTitleCaptionFormats = displayedNativeTitleCaptionFormats.takeIf { nativePrecision }
                             )
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
@@ -694,8 +730,9 @@ internal fun RegularBatchCatalogPanel(
                                 Text("Copyright · $it", style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            output.plan.jpegTitleCaption?.let {
-                                Text("JPEG title · ${it.title}", style = MaterialTheme.typography.bodySmall,
+                            output.plan.titleCaption?.let {
+                                val label = if (output.plan.nativePrecision) "Title" else "JPEG title"
+                                Text("$label · ${it.title}", style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             val profileLabel = when {

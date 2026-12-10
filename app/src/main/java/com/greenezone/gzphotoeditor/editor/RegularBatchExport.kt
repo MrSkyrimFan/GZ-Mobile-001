@@ -43,9 +43,11 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null,
         val jpegCopyrightNotice: String? = null,
         val nativeRights: RegularJpegRights? = null,
-        val jpegTitleCaption: RegularCatalogXmp.TitleCaption? = null
+        val jpegTitleCaption: RegularCatalogXmp.TitleCaption? = null,
+        val nativeTitleCaption: RegularCatalogXmp.TitleCaption? = null
     ) {
         val nativePrecision: Boolean get() = nativePng16 || nativeTiff16Profile != null
+        val titleCaption: RegularCatalogXmp.TitleCaption? get() = nativeTitleCaption ?: jpegTitleCaption
         internal val requiresSizeReceipt: Boolean get() = nativePrecision || settings.customSize != null ||
             settings.format == ImageExportFormat.BMP || settings.format == ImageExportFormat.TIFF ||
             settings.format == ImageExportFormat.PDF
@@ -338,7 +340,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     }
                     val nativeRights = if (native && (credit != null || copyright != null))
                         RegularJpegRights(creditLine = credit, copyrightNotice = copyright) else null
-                    val titleCaption = if (it.embedCatalogTitleCaption && !native && it.settings.format == ImageExportFormat.JPEG)
+                    val titleCaption = if (it.embedCatalogTitleCaption && usesRights)
                         RegularCatalogXmp.TitleCaption(item.metadata.name, item.metadata.description) else null
                     Output(OutputPlan(
                         it.id, stem, scope, it.settings, numbered = numberedNames != null,
@@ -346,7 +348,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         displayP3Png = it.displayP3Png, nativePng16 = it.nativePng16,
                         nativeTiff16Profile = it.nativeTiff16Profile,
                         jpegCopyrightNotice = if (native) null else copyright, nativeRights = nativeRights,
-                        jpegTitleCaption = titleCaption
+                        jpegTitleCaption = titleCaption.takeUnless { native },
+                        nativeTitleCaption = titleCaption.takeIf { native }
                     ))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
@@ -439,6 +442,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         RegularJpegRights.validCopyright(copyright))) { "Invalid frozen JPEG copyright." }
                     require(plan.jpegTitleCaption == null || (!plan.nativePrecision && plan.settings.format == ImageExportFormat.JPEG)) {
                         "Catalog title and caption require an ordinary JPEG output."
+                    }
+                    require(plan.nativeTitleCaption == null || plan.nativePrecision) {
+                        "Invalid frozen 16-bit output title or caption."
                     }
                     require(plan.nativeRights == null || (plan.nativePrecision && plan.nativeRights.usageTerms == null)) {
                         "Invalid frozen 16-bit output rights."
