@@ -11,6 +11,8 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
@@ -24,10 +26,19 @@ class AndroidRegularTiffImportTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Test fun opensManagedTiffExportsExactPngAndReopensTheProtectedNamedSource() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
         val input = Base64.decode(P3_SOURCE, Base64.DEFAULT)
-        assertEquals(IDENTITY.sha256, MessageDigest.getInstance("SHA-256").digest(input)
-            .joinToString("") { "%02x".format(it.toInt() and 255) })
+        assertEquals(IDENTITY.sha256, sha256(input))
+        verifyManagedTiff(input, IDENTITY, "Managed TIFF")
+    }
+
+    @Test fun opensPackBitsTiffAndKeepsExactHighBitSamplesThroughNamedReopen() {
+        val input = packBitsFixture(Base64.decode(P3_SOURCE, Base64.DEFAULT))
+        val identity = RegularPrecisionSource.Identity(sha256(input), input.size.toLong(), 2, 2)
+        verifyManagedTiff(input, identity, "Managed PackBits TIFF")
+    }
+
+    private fun verifyManagedTiff(input: ByteArray, identity: RegularPrecisionSource.Identity, name: String) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         RegularDngWorkspace(context).use { fixture ->
             val source = fixture.tiff("p3-source", input)
             val invalid = fixture.tiff("unsupported", input.copyOf(32))
@@ -38,7 +49,7 @@ class AndroidRegularTiffImportTest {
             fixture.withEditor(compose) { editor ->
                 editor.openTiff(source)
                 editor.exposureValue("+0.00")
-                val opened = editor.awaitRegular { it.uri == source && it.precision == IDENTITY }
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
                 assertEquals(RegularPrecisionFormat.TIFF16, opened.precisionFormat)
 
                 editor.setExposure(-1f, "-1.00")
@@ -47,7 +58,7 @@ class AndroidRegularTiffImportTest {
                     val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
                     val recovered = requireNotNull(PhotoExportRequest.decode(pending))
                     assertEquals(RegularPrecisionFormat.TIFF16, recovered.precisionFormat)
-                    assertEquals(IDENTITY, recovered.precision)
+                    assertEquals(identity, recovered.precision)
                     assertEquals("image/png", pending.mime)
                     assertEquals(-1f, recovered.edits.grade.exposure, 0f)
                 }
@@ -55,9 +66,9 @@ class AndroidRegularTiffImportTest {
                 assertSrgbPng(fixture.read(output))
                 assertNull(journal.read(ExportWorkspace.PHOTO))
 
-                editor.saveProject("Managed TIFF")
-                val saved = editor.awaitRegular { it.savedRef?.name == "Managed TIFF" }
-                assertEquals(IDENTITY, saved.precision)
+                editor.saveProject(name)
+                val saved = editor.awaitRegular { it.savedRef?.name == name }
+                assertEquals(identity, saved.precision)
                 editor.openTiff(invalid)
                 editor.waitText("This TIFF is unsupported or unreadable. Your current work is unchanged.")
                 assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
@@ -66,9 +77,9 @@ class AndroidRegularTiffImportTest {
 
                 editor.openOrdinary(ordinary)
                 editor.awaitRegular { it.uri == ordinary && it.precision == null }
-                editor.openProject("Managed TIFF")
+                editor.openProject(name)
                 val reopened = editor.awaitRegular { it.uri == source && it.savedRef == saved.savedRef }
-                assertEquals(IDENTITY, reopened.precision)
+                assertEquals(identity, reopened.precision)
                 assertEquals(RegularPrecisionFormat.TIFF16, reopened.precisionFormat)
                 assertEquals(saved.document, reopened.document)
                 editor.exposureValue("-1.00")
@@ -77,6 +88,39 @@ class AndroidRegularTiffImportTest {
             }
         }
     }
+
+    private fun packBitsFixture(original: ByteArray): ByteArray {
+        val before = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val ifd = before.getInt(4)
+        val count = before.getShort(ifd).toInt()
+        fun value(tag: Int): Int {
+            val entry = (0 until count).map { ifd + 2 + 12 * it }
+                .single { before.getShort(it).toInt() and 65_535 == tag }
+            return entry + 8
+        }
+        val strip = before.getInt(value(273))
+        val length = before.getInt(value(279))
+        check(length == 32)
+        val rowBytes = 16
+        val packet = ByteArrayOutputStream().use { packed ->
+            for (offset in strip until strip + length step rowBytes) {
+                packed.write(128) // A PackBits no-op before each row.
+                packed.write(rowBytes - 1)
+                packed.write(original, offset, rowBytes)
+            }
+            packed.toByteArray()
+        }
+        return original.copyOf(original.size + packet.size).also { bytes ->
+            val after = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            after.putShort(value(259), 32_773.toShort())
+            after.putInt(value(273), original.size)
+            after.putInt(value(279), packet.size)
+            packet.copyInto(bytes, original.size)
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private fun assertSrgbPng(bytes: ByteArray) {
         val encodedRows = ByteArrayOutputStream()
