@@ -1,5 +1,4 @@
 {
-  "status": "PENDING",
   "run": 48673554936,
   "application": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
   "applicationTree": "9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c",
@@ -10,5 +9,24 @@
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible"
   ],
-  "artifacts": {}
+  "archive": {
+    "id": 16468449100,
+    "bytes": 211069983,
+    "sha256": "f9bfebac77212808e78dd016e79ffb6ebfbba20a085cee0fc9fb81b0987d9700",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "d89a607b284635c5014caab20b31d28b3acca2fe0e1b33008864addd65f118db",
+      "bytes": 69525952
+    },
+    "test.apk": {
+      "sha256": "bc51f9e23966053285f91e5e0c38bde7095652b4481b32e1cbc42cb691b6157a",
+      "bytes": 189449279
+    }
+  },
+  "singleMatchingV2Signer": "98db83052f505dc4a160b343ad63adea32777700975902aef47f6da485637785",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
 }

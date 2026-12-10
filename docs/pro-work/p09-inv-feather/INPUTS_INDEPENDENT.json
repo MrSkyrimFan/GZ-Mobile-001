@@ -1,14 +1,14 @@
 {
   "status": "CLEAR",
-  "run": 48670534872,
-  "artifact": 16465779998,
-  "bytes": 211070062,
-  "digest": "5ef8bfbf44faf72d747adb329969c86ca41670c7f0c0f439dd86ba52a88dca1e",
+  "run": 48673554936,
+  "artifact": 16468449100,
+  "bytes": 211069983,
+  "sha256": "f9bfebac77212808e78dd016e79ffb6ebfbba20a085cee0fc9fb81b0987d9700",
   "crc": "PASS",
   "entries": 8,
-  "exactSourceAndSelectors": true,
   "actualApkHashes": true,
-  "singleVerifiedV2Signer": "5c2ece6a806d01435819c73d5e1e669aa222ae9c091be30015fb6ec12ef0f859",
-  "selectorSha256": "e47b4a1cda66136c879324b4001c398ec4145f518e5080aa39e407bc12783ad2",
+  "exactSourceAndFourSelectors": true,
+  "singleMatchingVerifiedV2Signer": "98db83052f505dc4a160b343ad63adea32777700975902aef47f6da485637785",
+  "selectorSha256": "ecd6a1a614e7951edcb6f442621effe5b0eee5a609a83b93c8e24be2ee627187",
   "runtime": "PENDING"
 }

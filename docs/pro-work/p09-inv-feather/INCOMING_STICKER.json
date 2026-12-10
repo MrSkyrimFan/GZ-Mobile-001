@@ -1,5 +1,5 @@
 {
-  "status": "CLEAR_ROOT_AND_INDEPENDENT_PR_HEAD_ACTUAL_MERGE_PENDING",
+  "status": "CLEAR_ACTUAL_MERGE_VERIFIED",
   "source": "0202d55d52e3f4245999036b1c02114f6ac2f457",
   "tree": "8fe22b00aa2c2ce183b62b022076b3a5f16e86a4",
   "parent": "6bd04c2678ccbb2dde53f2a0c06074aef065c94b",
@@ -21,7 +21,7 @@
   ],
   "reason": "EditorDock removes the generic onCommit argument only in EditTab.STICKERS. RegularStickerDeck routes discrete sticker apply through its existing onCommitAndSelect guard with active sticker UUID; continuous slides unchanged. New Regular/Collage fixture helper is outside the eight selected Pro methods. Direct ProWorkspaceScreen has no EditorDock or RegularStickerDeck call; Pro mask/repair host, renderer, storage and history paths unchanged. Exact PR340 changes only the three reviewed qualifying paths and two evidence docs. DockChip still omits Selected when idle; current inversion correction remains applicable.",
   "rootDirectSourceChars": 611933,
-  "actualMerge": null,
+  "actualMerge": "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
   "leaves": 1056,
   "independent": true,
   "ancestry": {
@@ -107,8 +107,13 @@
       }
     }
   ],
-  "slot": "Occupied by Sol #340",
+  "slot": "Sol #340 merged; next Standard decision pending current READY",
   "currentProSignedCandidate": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
   "carriedPositiveSource": "c32265a19184344d821f5b532138065dc0eb2ade",
-  "independentHeadReview": true
+  "independentHeadReview": true,
+  "actualTree": "8d5cea25e52034db7c5994334dcdca6f4e3a2db3",
+  "actualParents": [
+    "dd24998aac1896dfe90863c7aab6973956d19ef9",
+    "7051f4bef93de7babd27450b0332af6501532d08"
+  ]
 }

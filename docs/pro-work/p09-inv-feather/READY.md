@@ -1,25 +1,29 @@
-# P09 inverted Rectangle Feather — scoped check running
+# P09 inverted Rectangle Feather — corrected signed inputs verified
 
-**Status: FOUR_AFFECTED_METHODS_RUNNING. Not READY for integration.**
+**Status: CORRECTED_SIGNED_INPUTS_VERIFIED_ANDROID_PENDING. Not READY for integration.**
 
-Assignment7603248020; evidence reuse instruction7603236919 acknowledged.
+## Source identity and current base
 
-## Current corrected source and scope
+- Actual scoped application: `79bc20e2993a71987411e9a6b2a923bf7bc7875f`
+- Scoped app tree: `9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c`
+- Check: `15ff67a437e72cecd61cf7c591b8f3cb01dd6459`
+- [Scoped run48673554936](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48673554936), push attempt1, four invertedFeather methods only
+- Prepared current-base head: `0af92137e31f1991fec9f4e6d179a716dfd78f33`
+- Prepared tree: `1e015b879f4b6e22952acd04d4b81931bdd90123`
+- Actual #340 main: `9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2`, tree `8d5cea25e52034db7c5994334dcdca6f4e3a2db3`
 
-- Application: `79bc20e2993a71987411e9a6b2a923bf7bc7875f`
-- Tree: `9535cf5ed3343bb6598ba5d93abe2b2f3bc7da9c`
-- Base: actual #339 main `dd24998aac1896dfe90863c7aab6973956d19ef9`
-- Check: `15ff67a437e72cecd61cf7c591b8f3cb01dd6459`, sole parent corrected application
-- [Run48673554936](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48673554936), push attempt1
-- Exact selectors: invertedFeatherCloneBelow, invertedFeatherCloneVisible, invertedFeatherHealBelow, invertedFeatherHealVisible.
-- Root and independent correction/full-tree/check binding review CLEAR. Source pin/selector preflight passed; JVM and APK assembly are running.
+Root and independent whole-tree review confirmed the prepared head contains exactly the two Pro blobs beyond actual main. The only changes beyond scoped app79bc are the five reviewed #340 paths. Actual merge tree/ordered parents match the reviewed #340 head. See PREPARED.json and INCOMING_STICKER.json. This does not change the signed runtime identity.
 
-## Retained failed first batch and carried passes
+## Current build and inputs
 
-Run48670534872 remains failed: 4 passed / 4 failed on each API. Raw/JUnit exact inventories and source/signing/install/completion proof are verified by root and independent audit. XML errors=1 is the missing-success-summary diagnostic, not a fifth failed method.
+JVM, app/test assembly and signing passed: 72 tasks,6m37s, exact check15ff. Root verified artifact16468449100 (211,069,983 bytes; CRC and GitHub digest exact), actual APK hashes and paired single v2 signer. See CONFIG.json, INPUTS.json and STATE.json. Android result verification remains pending.
 
-All four new inversion methods failed one incorrect idle semantics assertion after actual Invert off and the exact document commit. One assertion plus comment now checks DockChip's actual absence of Selected when idle. API availability independently verified in the signed test APK. All other source bytes, bounds, ownership and persistence assertions are unchanged.
+## Retained first batch and carried positives
 
-Carry the four complete positive `feather*` method passes at appc32265a19184344d821f5b532138065dc0eb2ade/checkf0b5dd37fca8ed4882fe0d006cb435e5b32c92a4. See FIRST_CONFIG.json, FIRST_INPUTS.json, FIRST_FAILURE.json, CORRECTION.json and SEMANTICS.patch. Do not describe these carried passes as results of the new run. Hard-mask receipts and #338/#334/#332/#328 remain separate.
+Run48670534872 remains failed: four positive Feather passes and four new inversion failures per API. All failures were the incorrect idle Selected=false assertion at line2113 after physical Invert off and the exact document/history commit. XML errors=1 is retained as a separate success-summary diagnostic.
 
-Sol owns serial Standard and integration. The new run does not claim Standard. Handset APK held.
+The correction changes only that assertion plus its comment to require absence of Selected, matching unchanged DockChip. Reversing the patch reconstructs the first test blob exactly. Root and independent review plus exact test-APK API inspection passed. No pixels/tolerances, production code, ownership, storage or memory changed in the correction.
+
+Carry the four positive `feather*` method passes at **appc322 / checkF0b5 / run48670534872**. Original config, signed inputs, raw outcomes, correction and selector analysis are saved as FIRST_* and CORRECTION.json. Unaffected hard-mask and #338/#334/#332/#328 evidence remain separately attributed.
+
+Assignment7603248020 and evidence-reuse instruction7603236919 apply. Sol owns serial Standard/integration. Handset APK held.
