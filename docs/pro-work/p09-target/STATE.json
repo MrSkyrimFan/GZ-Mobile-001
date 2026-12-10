@@ -1,0 +1,202 @@
+{
+  "task": "P09 sampled Clone/Heal for target inside eligible masked Group",
+  "status": "SOURCE_REVIEW_PENDING_NOT_COMPILED_OR_TESTED",
+  "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571944616",
+  "active": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572102540",
+  "base": {
+    "commit": "b3965b82e76a78527454c65d478a7b120319010e",
+    "tree": "dbee2eef145d8d154630253468808ac8025ec0cd",
+    "mainVerifiedBeforePublish": true
+  },
+  "application": {
+    "branch": "gpt/pro-target-mask",
+    "commit": "93ba4c6f20e67e5c9e80196c70fda04f0096ff29",
+    "tree": "c7ccf2386d22846d925c6f770e19109b53b13a73",
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProContinuousCloneGestureTest.kt",
+        "before": "3fd01bc46c9da1a374871a60d600f2c036ef8b6b",
+        "after": "bffbf0df6419ed54b00f154982a205f252c2b61e",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "before": "704334d12e6fc1c796f027f76bc900a522b7020a",
+        "after": "da775e62b2d5f3da5562a05880d7b740bc5810bc",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "before": "63da88bba66087ca2f64be81a9e20affeb946eb9",
+        "after": "4fbde4ccf7174c9bb359b3715d7764007e586f06",
+        "mode": "100644"
+      }
+    ],
+    "readbackExact": true
+  },
+  "check": {
+    "branch": "gpt/check-target-mask",
+    "commit": null,
+    "run": null,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealBelow",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealVisible",
+      "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen"
+    ],
+    "apis": [
+      29,
+      35
+    ],
+    "heaps": [
+      "256m",
+      "192m"
+    ],
+    "frozenWrapper": "3e6317b0b0d65da143c4a064e4df3f670cd9347a",
+    "frozenRunners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ]
+  },
+  "implementation": {
+    "baseline": "b3965b82e76a78527454c65d478a7b120319010e",
+    "tree": "dbee2eef145d8d154630253468808ac8025ec0cd",
+    "productionPath": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "beforeBlob": "63da88bba66087ca2f64be81a9e20affeb946eb9",
+    "confirmedGap": "sampledGroupTree returns null for node.mask != null on a selected target ancestor",
+    "implementation": "Remove only that rejection; update group-mask composition comments. Keep prefix filtering, original sourceTree owner, reprepare, bound original identities, read alpha guard, target geometry, ancestor effect/clipping/unsupported nested donor refusals and all budgets.",
+    "renderer": "ProRaster.renderGroups renders retained children, applies Group composition mask, composites Group opacity. No renderer edits.",
+    "heal": "ProWorkspaceScreen passes original target pixels to ProSampledHealing.capture readTarget and composed stack to readDonor; existing dual-source capture preserved.",
+    "checks": {
+      "nativeSourceCap": 3000000,
+      "participantCap": 12000000,
+      "patchCap": 65536,
+      "documentPatchCap": 196608,
+      "groupScratchMiB": 32,
+      "existingDocumentMaskBudgetRetained": true,
+      "fullyOpaqueSampleReadRetained": true
+    },
+    "supersededGuards": [
+      {
+        "path": "AndroidProContinuousCloneGestureTest.kt",
+        "old": "target mask member in unsupported ancestors list",
+        "replacement": "Both modes and both repair kinds admit a verified masked nested target, retain the mask, own only the masked graph; all other negative cases and verifyNestedSamplingLimits remain."
+      },
+      {
+        "path": "ProMaskedDonorTest.kt",
+        "old": "inside target ancestor mask assertNull",
+        "replacement": "assertNotNull for both repair kinds; ancestor effects, Pass Through, clipping, spatial effects and paint budgets retain original expectations."
+      }
+    ],
+    "fixturePlan": {
+      "helper": "verifyTargetMask",
+      "count": 4,
+      "defaultBrush": {
+        "radius": 0.04,
+        "hardness": 1,
+        "strength": 255
+      },
+      "scope": "native 64x64 photo target in isolated Group with 0.4 opacity and actual half-mask inversion",
+      "arithmetic": [
+        {
+          "scope": "CURRENT_AND_BELOW",
+          "stripe": 233,
+          "field": 193,
+          "centerMean": 217,
+          "offMean": 209,
+          "clone": 233,
+          "heal": 96,
+          "healOff": 64,
+          "cloneOutput": 246,
+          "healOutput": 191
+        },
+        {
+          "scope": "VISIBLE",
+          "stripe": 199,
+          "field": 209,
+          "centerMean": 203,
+          "offMean": 205,
+          "clone": 199,
+          "heal": 76,
+          "healOff": 84,
+          "cloneOutput": 233,
+          "healOutput": 183
+        }
+      ],
+      "controls": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#targetMaskHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#maskedGroupDonorIsFrozenUntilResampleAndReopens",
+        "com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#maskedGroupHealKeepsFrozenPixelsAfterMaskEditAndReopens",
+        "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+        "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#sampledHealUsesStackTextureAndKeepsTheOriginalTargetToneAfterNamedReopen"
+      ]
+    },
+    "status": "COMBINED_CANDIDATE_SAVED_INDEPENDENT_REVIEW_PENDING",
+    "serialization": "ProStore already independently encodes/decodes Group masks and authored repair sampling. Clone stack version 75 and Heal stack version 78 retain source/placement/unique-ID and document donor-pixel checks. ProMath validHierarchy and validMaskBudgets admit Group composition masks with photo repairs; native wire unchanged."
+  },
+  "review": {
+    "fixtureAuthor": "/root/p09_fixture_plan",
+    "fixtureTransferVerified": true,
+    "reviewer": "/root/p09_source_review",
+    "independentVerdict": "PENDING",
+    "compilation": "NOT_RUN",
+    "android": "NOT_RUN"
+  },
+  "priorCompleted": {
+    "task": "G01 first-frame admission",
+    "pr": 320,
+    "merge": "ccafc6513b63b2f0c24bea91301aaf7ac4b6edf6",
+    "scopedRun": 48446956633,
+    "standardRun": 48449337087,
+    "resultsPerApi": "10/10",
+    "checkpoint": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ca93e82b15fa452fb376f226ffac68e3620cc17a/docs/pro-work/g01-frame/READY.md"
+  },
+  "ownership": {
+    "lane": "GPT Pro",
+    "shared": "Sol",
+    "integrationAndMerge": "Sol",
+    "handsetApk": "HELD"
+  },
+  "next": "Resolve independent source/fixture review findings together, bind the frozen wrapper and runners to the exact application, run one 8-method batch on API29/35, verify raw and signed artifacts, prepare current base and post READY to Sol. Preserve failures and earlier passes. No unchanged reruns."
+}

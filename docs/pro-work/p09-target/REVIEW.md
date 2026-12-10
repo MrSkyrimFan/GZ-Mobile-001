@@ -1,0 +1,45 @@
+# P09 masked target Group review
+
+Status: combined source candidate saved; independent review pending. No compile or Android result is claimed.
+
+## Exact source
+
+Assignment: [Astra in #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7571944616). ACTIVE: [7572102540](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7572102540).
+
+Base main after Sol's #321: `b3965b82e76a78527454c65d478a7b120319010e`, tree `dbee2eef145d8d154630253468808ac8025ec0cd`. Candidate on `gpt/pro-target-mask`: [`93ba4c6f20e67e5c9e80196c70fda04f0096ff29`](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/93ba4c6f20e67e5c9e80196c70fda04f0096ff29), tree `c7ccf2386d22846d925c6f770e19109b53b13a73`.
+
+The complete nontruncated tree comparison has exactly the three claimed Pro paths changed among 1,056 leaves. All three source texts read back exactly. Root AGENTS `74f451e080f4fe964e7be28a1f99fd8b6723a4a0` is the only applicable AGENTS file. No source checkout or local copy was created. All earlier halt branches, originals and G01 evidence are retained.
+
+## Behavior and source trace
+
+The selected photo can use Current and below or Visible sampling while inside an otherwise eligible isolated Group with a composition mask. The only production admission change removes the specific target-ancestor mask refusal from `ProCloneStackSample.sampledGroupTree` and updates its comments. The target remains on its integral native grid.
+
+The unchanged `ProRaster` renders retained children, applies their Group composition mask, then composites Group opacity. Captured donor pixels therefore include that mask and opacity. A repair remains an immutable stored patch; a later mask edit changes the live composition and invalidates the armed original tree, but does not rewrite stored pixels. Explicit Clone resampling replaces the chosen patch. Heal re-arming captures new texture while preserving the original target tone.
+
+The original `sourceTree` equality and re-preparation in `ownsGraph`, bound source SHA/byte/size verification, fully opaque sampled-area read, 3-million-pixel native source/artboard cap, 12-million participant cap, 65,536-pixel patch cap, 196,608-pixel document repair cap, 32 MiB Group scratch cap and existing document paint/vector/sample budgets remain unchanged. Target masks, target transforms, Pass Through, target-ancestor effects, clipping and unrelated nested donor restrictions retain their existing checks.
+
+The native store already encodes Group masks and sampled repair records separately, with existing Clone sampling version 75 and Heal sampling version 78 semantics. Source/placement identities, unique operation IDs and document donor limits remain validated. No renderer, storage, shared-path or format change is included.
+
+## Deliberately superseded expectations
+
+The old `ProMaskedDonorTest` assertion refusing a masked target ancestor now requires admission for both repair kinds and sampling scopes. Its separate ancestor effect, Pass Through, clipping, spatial-effect and paint-budget checks are preserved.
+
+The old nested Clone helper removes only the masked-ancestor item from its unsupported list. Positive verification now covers both scopes and both repair kinds, retained mask, ownership of the masked graph and rejection of the prior unmasked graph. Lock, visibility, opacity, effects, clipping, unrelated nested donors, participant and scratch limits are preserved.
+
+## Independent fixture oracle
+
+Four new mounted methods share one helper: Clone and Heal, each with Current and below and Visible. The 64 by 64 white artboard has one isolated Group at 0.4 opacity and a mask exposing its left half. Lower source rows 15–17 are gray 200, otherwise 100. The selected target is transparent above row 32 and gray 80 below. An upper 64 by 32 sibling is gray 115 in the stripe, otherwise 140.
+
+The donor is (8.5, 16.5). A horizontal repair from (26.5, 48.5) to (38.5, 48.5) crosses the mask boundary while its donor support stays inside the exposed half. Current and below captures composed 233/193; Visible captures 199/209. Independent five-pixel means yield Heal stripe/surround values 96/64 and 76/84. Final repair centers after Group opacity are Clone 246/233 and Heal 191/183. The original target field is 185. Fixed source/mask edge bands and brush bounds are declared without calling the production sampler for expected pixels.
+
+An actual Mask → Invert action reveals the old repair on the right while hiding its donor. The entire copied donor array must remain unchanged and the old armed graph must become invalid. Clone previews and applies a different donor point at (10.5, 16.5), now wholly white; the preview must not change document or history. Heal re-arms and draws a disjoint stroke whose zero texture residual produces stored gray 80 and unchanged output. The fixtures check source and target identity, unchanged siblings and Group tree, single-step history/revisions/save target/selection, Undo/Redo, real named reopen, decoded PNG pixels and exact original bytes.
+
+## Finite batch
+
+The four new methods and four existing masked-donor/nested/Heal-tone controls are pinned in STATE.json. One batch on API 29 (256m heap) and API 35 (192m heap) will use the frozen scoped wrapper and six runner blobs. JVM, build and matching signed app/instrumentation checks remain required. No runtime verdict exists yet.
+
+## Review ownership and next action
+
+The bounded fixture author `/root/p09_fixture_plan` completed the common fixture and its exact transfer. Root verified the four chunks and complete file by UTF-16 FNV and exact readback, traced the production and history paths, and authored the small admission and nested-guard changes. A different helper, `/root/p09_source_review`, is reviewing the whole candidate before dispatch. Its independent verdict will be appended here.
+
+Sol owns shared changes, Standard integration and merge. The handset APK remains held. This bounded workflow does not close the wider P09 family, physical capacity, full integrated qualification or owner gates.
