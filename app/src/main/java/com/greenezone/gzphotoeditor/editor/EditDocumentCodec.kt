@@ -40,6 +40,14 @@ object EditDocumentCodec {
     private const val PRECISION_COLOR_MIXER_VERSION = "22"
     private const val PRECISION_COLOR_MIXER_KEY = "precision.colorMixer"
     private const val TEXT_VERTICAL_ALIGNMENT_VERSION = "23"
+    private const val ORDINARY_UPRIGHT_VERSION = "24"
+    private const val ORDINARY_UPRIGHT_LAYOUT_KEY = "upright.layout"
+    private const val UPRIGHT_KEY = "upright.vertical"
+    private val ordinaryUprightLayouts = setOf(
+        LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
+        TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION, BUNDLED_TEXT_FONT_VERSION,
+        TEXT_BACKDROP_VERSION, TEXT_VERTICAL_ALIGNMENT_VERSION
+    )
     private const val CALIBRATED_LENS_KEY = "precision.lensCalibration"
     private const val CALIBRATED_VIGNETTE_KEY = "precision.calibratedVignette"
     private const val CALIBRATED_FRINGE_KEY = "precision.calibratedFringe"
@@ -127,7 +135,7 @@ object EditDocumentCodec {
         val saturationEdited = !document.precisionSaturation.isNeutral
         val componentCurvesEdited = !document.precisionComponentCurves.isNeutral
         val colorMixed = !document.precisionColorMixer.isNeutral
-        fields["version"] = when {
+        val layout = when {
             photoFrame != null || stickers.isNotEmpty() || styledText.isNotEmpty() -> {
                 require(document.precisionProfile.isNeutral && document.precisionDetail.isNeutral &&
                     document.precisionLens.isNeutral && document.precisionPerspective.isNeutral &&
@@ -219,6 +227,18 @@ object EditDocumentCodec {
             privacy.any { it.authoringGeometry != null } -> ANCHORED_PRIVACY_VERSION
             else -> LEGACY_VERSION
         }
+        val hasUpright = document.verticalUpright != 0f || privacy.any {
+            (it.authoringGeometry?.verticalUpright ?: 0f) != 0f
+        }
+        fields["version"] = if (hasUpright) ORDINARY_UPRIGHT_VERSION else layout
+        if (hasUpright) {
+            require(layout in ordinaryUprightLayouts) { "Ordinary Upright needs an ordinary photo recipe." }
+            fields[ORDINARY_UPRIGHT_LAYOUT_KEY] = layout
+            if (document.verticalUpright != 0f) {
+                require(document.verticalUpright in -1f..1f) { "Invalid ordinary Upright value." }
+                fields[UPRIGHT_KEY] = document.verticalUpright.toString()
+            }
+        }
         ControlCatalog.all.forEach { control ->
             fields["control." + control.name] = control.read(document.grade).toString()
         }
@@ -272,6 +292,10 @@ object EditDocumentCodec {
                 fields[anchor + "cropX"] = geometry.cropCenterX.toString()
                 fields[anchor + "cropY"] = geometry.cropCenterY.toString()
                 fields[anchor + "straighten"] = geometry.straightenDegrees.toString()
+                if (geometry.verticalUpright != 0f) {
+                    require(geometry.verticalUpright in -1f..1f) { "Invalid authored Upright value." }
+                    fields[anchor + UPRIGHT_KEY] = geometry.verticalUpright.toString()
+                }
                 geometry.cropFrame?.let { frame ->
                     fields[anchor + "frame"] = listOf(frame.left, frame.top, frame.right, frame.bottom)
                         .joinToString(",")
@@ -503,7 +527,19 @@ object EditDocumentCodec {
             return count
         }
 
-        val version = fields["version"]
+        val uprightVersion = fields["version"] == ORDINARY_UPRIGHT_VERSION
+        val version = if (uprightVersion) {
+            fields[ORDINARY_UPRIGHT_LAYOUT_KEY]?.takeIf { it in ordinaryUprightLayouts } ?: return null
+        } else {
+            if (fields.keys.any { it == UPRIGHT_KEY || it == ORDINARY_UPRIGHT_LAYOUT_KEY || it.endsWith(".$UPRIGHT_KEY") })
+                return null
+            fields["version"]
+        }
+        fun readUpright(key: String): Float? {
+            val value = fields[key] ?: return 0f
+            return value.toFloatOrNull()?.takeIf { it != 0f && it in -1f..1f && it.toString() == value }
+        }
+        val ordinaryUpright = readUpright(UPRIGHT_KEY) ?: return null
         val arcKeys = fields.keys.filter { it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_ARC_SUFFIX) }.toSet()
         val paragraphKeys = fields.keys.filter {
             it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_PARAGRAPH_SUFFIX)
@@ -735,8 +771,9 @@ object EditDocumentCodec {
             val centerY = numeric(anchor + "cropY", Float.NaN, 0f, 1f)
             val straighten = numeric(anchor + "straighten", Float.NaN, -15f, 15f)
             if (!centerX.isFinite() || !centerY.isFinite() || !straighten.isFinite()) return null
+            val upright = readUpright(anchor + UPRIGHT_KEY) ?: return null
             return PhotoGeometry(rotation, flipX, flipY, crop, centerX, centerY, straighten, frame,
-                frame != null && fields[anchor + "frame.locked"] == "true")
+                frame != null && fields[anchor + "frame.locked"] == "true", upright)
         }
         val privacy = ArrayList<PrivacyEdit>()
         for (i in 0 until count("privacy.count", PrivacyRaster.MAX_EDITS)) {
@@ -897,13 +934,14 @@ object EditDocumentCodec {
             precisionCurve = curve,
             precisionSaturation = saturation,
             precisionComponentCurves = componentCurves,
-            precisionColorMixer = mixer
+            precisionColorMixer = mixer,
+            verticalUpright = ordinaryUpright
         ).takeIf {
             (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral &&
                 whiteBalance.isNeutral && tone.isNeutral && curve.isNeutral && saturation.isNeutral &&
                 componentCurves.isNeutral && mixer.isNeutral) || it.supportsPrecisionRecipe()
         }?.takeIf {
-            if (!verticalAlignmentVersion && version != PRECISION_PROFILE_VERSION && !perspectiveVersion &&
+            if (!uprightVersion && !verticalAlignmentVersion && version != PRECISION_PROFILE_VERSION && !perspectiveVersion &&
                 !whiteBalanceVersion && !toneVersion && !curveVersion && !saturationVersion &&
                 !componentCurvesVersion && !colorMixerVersion) true else {
                 val canonical = encode(it)
