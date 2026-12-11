@@ -12,7 +12,16 @@
     "pr": 352,
     "head": "900c1ad4d09f28eac925100119d3bdff199dbbe1",
     "tree": "b003160c26148a2c1a64cfb0d9e4a4f9316189b9",
-    "stateAtReview": "OPEN"
+    "stateAtReview": "OPEN",
+    "actualMerge": {
+      "commit": "7e4008c5a6e1215892c0928d9a1c47803b47f3b7",
+      "tree": "b003160c26148a2c1a64cfb0d9e4a4f9316189b9",
+      "parents": [
+        "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+        "900c1ad4d09f28eac925100119d3bdff199dbbe1"
+      ],
+      "verified": "MATCH_REVIEWED_HEAD"
+    }
   },
   "leavesEach": 1056,
   "mergedChangedPaths": 12,
