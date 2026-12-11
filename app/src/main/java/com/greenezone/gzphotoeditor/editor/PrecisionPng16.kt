@@ -461,16 +461,36 @@ internal object PrecisionPng16 {
     }
 
     /** Converts a finished 8-bit SDR sRGB raster to an ICC-tagged 8-bit Display P3 delivery. */
+    internal fun writeSrgbSdr8(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        xmpPacket: ByteArray, cancelCheck: () -> Unit, readSrgbArgbRow: (Int, IntArray) -> Unit
+    ) {
+        require(width in 1..ImagePipeline.EXPORT_MAX_EDGE && height in 1..ImagePipeline.EXPORT_MAX_EDGE &&
+            width.toLong() * height <= ExportPixelSize.MAX_PIXELS)
+        val source = IntArray(width)
+        val info = Info(width, height, hasAlpha, renderingIntent = 0, colorSpace = PrecisionTiff16.ColorSpace.SRGB)
+        encode(info, destination, cancelCheck, bitDepth = 8, xmpPacket = xmpPacket) { y, row ->
+            readSrgbArgbRow(y, source)
+            var offset = 1
+            for (pixel in source) {
+                row[offset++] = (pixel ushr 16).toByte()
+                row[offset++] = (pixel ushr 8).toByte()
+                row[offset++] = pixel.toByte()
+                if (hasAlpha) row[offset++] = (pixel ushr 24).toByte()
+            }
+        }
+    }
+
     internal fun writeDisplayP3Sdr8(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
-        cancelCheck: () -> Unit, readSrgbArgbRow: (Int, IntArray) -> Unit
+        cancelCheck: () -> Unit, xmpPacket: ByteArray? = null, readSrgbArgbRow: (Int, IntArray) -> Unit
     ) {
         require(width in 1..ImagePipeline.EXPORT_MAX_EDGE && height in 1..ImagePipeline.EXPORT_MAX_EDGE &&
             width.toLong() * height <= ExportPixelSize.MAX_PIXELS)
         val source = IntArray(width)
         val linear = FloatArray(width * 3)
         val info = Info(width, height, hasAlpha, renderingIntent = 0, colorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3)
-        encode(info, destination, cancelCheck, bitDepth = 8) { y, row ->
+        encode(info, destination, cancelCheck, bitDepth = 8, xmpPacket = xmpPacket) { y, row ->
             readSrgbArgbRow(y, source)
             for (x in 0 until width) {
                 val pixel = source[x]

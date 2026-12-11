@@ -57,7 +57,7 @@ import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
-import com.greenezone.gzphotoeditor.editor.RegularBatchTiffCatalogOptions
+import com.greenezone.gzphotoeditor.editor.RegularBatchCatalogMetadataOptions
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
@@ -110,7 +110,8 @@ private sealed interface BatchFolderRequest {
         val nativeCopyrightFormats: Set<ImageExportFormat>?,
         val embedCatalogTitleCaption: Boolean,
         val nativeTitleCaptionFormats: Set<ImageExportFormat>?,
-        val ordinaryTiffCatalogOptions: RegularBatchTiffCatalogOptions?
+        val ordinaryTiffCatalogOptions: RegularBatchCatalogMetadataOptions?,
+        val ordinaryPngCatalogOptions: RegularBatchCatalogMetadataOptions?
     ) : BatchFolderRequest
     class Fresh(val displayed: RegularBatchRunner.State, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -145,7 +146,8 @@ internal fun RegularBatchCatalogPanel(
     var embedCatalogCredit by remember { mutableStateOf(false) }
     var embedCatalogCopyright by remember { mutableStateOf(false) }
     var embedCatalogTitleCaption by remember { mutableStateOf(false) }
-    var ordinaryTiffOptions by remember { mutableStateOf(RegularBatchTiffCatalogOptions()) }
+    var ordinaryTiffOptions by remember { mutableStateOf(RegularBatchCatalogMetadataOptions()) }
+    var ordinaryPngOptions by remember { mutableStateOf(RegularBatchCatalogMetadataOptions()) }
     var nativeCredit by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
     var nativeCopyright by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
     var nativeTitleCaption by remember { mutableStateOf<Pair<BatchFormatChoice, Set<ImageExportFormat>>?>(null) }
@@ -266,7 +268,8 @@ internal fun RegularBatchCatalogPanel(
                                 nativeCopyrightFormats = request.nativeCopyrightFormats,
                                 embedCatalogTitleCaption = request.embedCatalogTitleCaption,
                                 nativeTitleCaptionFormats = request.nativeTitleCaptionFormats,
-                                ordinaryTiffCatalogOptions = request.ordinaryTiffCatalogOptions
+                                ordinaryTiffCatalogOptions = request.ordinaryTiffCatalogOptions,
+                                ordinaryPngCatalogOptions = request.ordinaryPngCatalogOptions
                             )
                             report(started)
                             embedCatalogCredit = false
@@ -275,7 +278,8 @@ internal fun RegularBatchCatalogPanel(
                             nativeCopyright = null
                             nativeTitleCaption = null
                             embedCatalogTitleCaption = false
-                            ordinaryTiffOptions = RegularBatchTiffCatalogOptions()
+                            ordinaryTiffOptions = RegularBatchCatalogMetadataOptions()
+                            ordinaryPngOptions = RegularBatchCatalogMetadataOptions()
                             displayP3Png = false
                             newPlan = false
                             runner.run(started.job.jobId, ::reportProgress)
@@ -374,6 +378,8 @@ internal fun RegularBatchCatalogPanel(
                 val jpegOutput = ImageExportFormat.JPEG in displayedFormat.formats
                 val ordinaryTiffOutput = displayedFormat == BatchFormatChoice.TIFF
                 val displayedTiffOptions = ordinaryTiffOptions
+                val ordinaryPngOutput = !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats
+                val displayedPngOptions = ordinaryPngOptions
                 val canEmbedRights = nativePrecision || jpegOutput
                 val pairedNative = nativePrecision && displayedFormat.formats.size == 2
                 val displayedP3 = displayP3Png
@@ -461,38 +467,34 @@ internal fun RegularBatchCatalogPanel(
                             enabled = !busy
                         )
                     }
-                    if (ordinaryTiffOutput) {
+                    if (ordinaryTiffOutput || ordinaryPngOutput) {
+                        val outputTag = if (ordinaryPngOutput) "png" else "tiff"
+                        val displayedOptions = if (ordinaryPngOutput) displayedPngOptions else displayedTiffOptions
+                        fun updateOptions(options: RegularBatchCatalogMetadataOptions) {
+                            val currentOptions = if (ordinaryPngOutput) ordinaryPngOptions else ordinaryTiffOptions
+                            if (canChangeRights() && currentOptions == displayedOptions) {
+                                if (ordinaryPngOutput) ordinaryPngOptions = options else ordinaryTiffOptions = options
+                            }
+                        }
                         FilterChip(
-                            selected = displayedTiffOptions.includeCredit,
-                            onClick = {
-                                if (canChangeRights() && ordinaryTiffOptions == displayedTiffOptions) {
-                                    ordinaryTiffOptions = displayedTiffOptions.copy(includeCredit = !displayedTiffOptions.includeCredit)
-                                }
-                            },
-                            label = { Text("Embed catalog credit") },
-                            modifier = Modifier.testTag("regular-batch-tiff-credit"),
+                            selected = displayedOptions.includeCredit,
+                            onClick = { updateOptions(displayedOptions.copy(includeCredit = !displayedOptions.includeCredit)) },
+                            label = { Text(if (ordinaryPngOutput) "Embed PNG catalog credit" else "Embed catalog credit") },
+                            modifier = Modifier.testTag("regular-batch-$outputTag-credit"),
                             enabled = !busy
                         )
                         FilterChip(
-                            selected = displayedTiffOptions.includeCopyright,
-                            onClick = {
-                                if (canChangeRights() && ordinaryTiffOptions == displayedTiffOptions) {
-                                    ordinaryTiffOptions = displayedTiffOptions.copy(includeCopyright = !displayedTiffOptions.includeCopyright)
-                                }
-                            },
-                            label = { Text("Embed catalog copyright") },
-                            modifier = Modifier.testTag("regular-batch-tiff-copyright"),
+                            selected = displayedOptions.includeCopyright,
+                            onClick = { updateOptions(displayedOptions.copy(includeCopyright = !displayedOptions.includeCopyright)) },
+                            label = { Text(if (ordinaryPngOutput) "Embed PNG catalog copyright" else "Embed catalog copyright") },
+                            modifier = Modifier.testTag("regular-batch-$outputTag-copyright"),
                             enabled = !busy
                         )
                         FilterChip(
-                            selected = displayedTiffOptions.includeTitleCaption,
-                            onClick = {
-                                if (canChangeRights() && ordinaryTiffOptions == displayedTiffOptions) {
-                                    ordinaryTiffOptions = displayedTiffOptions.copy(includeTitleCaption = !displayedTiffOptions.includeTitleCaption)
-                                }
-                            },
-                            label = { Text("Embed Catalog title and caption") },
-                            modifier = Modifier.testTag("regular-batch-tiff-title"),
+                            selected = displayedOptions.includeTitleCaption,
+                            onClick = { updateOptions(displayedOptions.copy(includeTitleCaption = !displayedOptions.includeTitleCaption)) },
+                            label = { Text(if (ordinaryPngOutput) "Embed PNG title and caption" else "Embed Catalog title and caption") },
+                            modifier = Modifier.testTag("regular-batch-$outputTag-title"),
                             enabled = !busy
                         )
                     }
@@ -668,7 +670,7 @@ internal fun RegularBatchCatalogPanel(
                 if (!validDimensions) Text("Adjust the custom output dimensions for this format in Output sizes.")
                 // Recreate the chooser action when its output settings or consent change.
                 key(outputSettings, displayedCredit, displayedCopyright, displayedCreditFormats, displayedCopyrightFormats,
-                    displayedTitleCaption, displayedNativeTitleCaptionFormats, displayedTiffOptions) {
+                    displayedTitleCaption, displayedNativeTitleCaptionFormats, displayedTiffOptions, displayedPngOptions) {
                     Button(
                         enabled = !busy && selectedShown > 0 && compatible && validDimensions,
                         onClick = chooseOutputFolder@{
@@ -681,7 +683,7 @@ internal fun RegularBatchCatalogPanel(
                                 creditFormats() != displayedCreditFormats || copyrightFormats() != displayedCopyrightFormats ||
                                 embedCatalogTitleCaption != displayedTitleCaption ||
                                 titleCaptionFormats() != displayedNativeTitleCaptionFormats ||
-                                ordinaryTiffOptions != displayedTiffOptions ||
+                                ordinaryTiffOptions != displayedTiffOptions || ordinaryPngOptions != displayedPngOptions ||
                                 displayP3Png != displayedP3 ||
                                 selectedItems.isEmpty() || !compatible || !validDimensions) return@chooseOutputFolder
                             val targets = selectedItems.map {
@@ -698,7 +700,8 @@ internal fun RegularBatchCatalogPanel(
                                 nativeCopyrightFormats = displayedCopyrightFormats.takeIf { nativePrecision },
                                 embedCatalogTitleCaption = jpegOutput && !nativePrecision && displayedTitleCaption,
                                 nativeTitleCaptionFormats = displayedNativeTitleCaptionFormats.takeIf { nativePrecision },
-                                ordinaryTiffCatalogOptions = displayedTiffOptions.takeIf { ordinaryTiffOutput }
+                                ordinaryTiffCatalogOptions = displayedTiffOptions.takeIf { ordinaryTiffOutput },
+                                ordinaryPngCatalogOptions = displayedPngOptions.takeIf { ordinaryPngOutput }
                             )
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
@@ -767,18 +770,18 @@ internal fun RegularBatchCatalogPanel(
                         val creationUnresolved = output.plan.id in displayed.unresolvedCreations
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val tiffMetadata = output.plan.ordinaryTiffCatalogMetadata
-                            (tiffMetadata?.rights?.creditLine ?: output.plan.nativeRights?.creditLine
+                            val ordinaryMetadata = output.plan.ordinaryCatalogMetadata
+                            (ordinaryMetadata?.rights?.creditLine ?: output.plan.nativeRights?.creditLine
                                 ?: output.plan.jpegCreditLine)?.let {
                                 Text("Credit · $it", style = MaterialTheme.typography.bodySmall)
                             }
-                            (tiffMetadata?.rights?.copyrightNotice ?: output.plan.nativeRights?.copyrightNotice
+                            (ordinaryMetadata?.rights?.copyrightNotice ?: output.plan.nativeRights?.copyrightNotice
                                 ?: output.plan.jpegCopyrightNotice)?.let {
                                 Text("Copyright · $it", style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            (tiffMetadata?.titleCaption ?: output.plan.titleCaption)?.let {
-                                val label = if (output.plan.nativePrecision || tiffMetadata != null) "Title" else "JPEG title"
+                            (ordinaryMetadata?.titleCaption ?: output.plan.titleCaption)?.let {
+                                val label = if (output.plan.nativePrecision || ordinaryMetadata != null) "Title" else "JPEG title"
                                 Text("$label · ${it.title}", style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }

@@ -124,7 +124,7 @@ object ImageExportWriter {
     }
 
     internal fun writeTiffWithCatalogMetadata(
-        bitmap: Bitmap, out: OutputStream, metadata: RegularBatchTiffCatalogMetadata
+        bitmap: Bitmap, out: OutputStream, metadata: RegularBatchCatalogMetadata
     ): Boolean {
         val xmpPacket = RegularCatalogXmp.writeJpegExportMetadata(metadata.rights, metadata.titleCaption)
         writeTiff(bitmap, out, xmpPacket)

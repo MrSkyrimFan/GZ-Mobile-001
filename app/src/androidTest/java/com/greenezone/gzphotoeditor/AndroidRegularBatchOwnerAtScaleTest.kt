@@ -1180,7 +1180,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertEquals(Failure.LOW_STORAGE, pending.failure)
             assertNull(pending.stage)
             assertTrue(pending.attempts.isEmpty())
-            val frozen = requireNotNull(pending.plan.ordinaryTiffCatalogMetadata)
+            val frozen = requireNotNull(pending.plan.ordinaryCatalogMetadata)
+            assertEquals(paused.snapshot, assertBatchJournalVersion(fixture, paused.jobId, 24).snapshot)
             assertEquals(RegularCatalogXmp.TitleCaption(title, caption), frozen.titleCaption)
             assertEquals(RegularJpegRights(copyrightNotice = copyright), frozen.rights)
             assertEquals(0, documents.createCalls)
@@ -1261,6 +1262,259 @@ class AndroidRegularBatchOwnerAtScaleTest {
         val entryCount = buffer.getShort(directory).toInt() and 0xffff
         return (0 until entryCount).map { directory + 2 + 12 * it }
             .firstOrNull { (buffer.getShort(it).toInt() and 0xffff) == tag }
+    }
+
+    @Test fun catalogP3Png8FreezesSelectedFieldsWithoutChangingJpegAcrossColdRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val input = seedPng8MetadataCatalog(fixture)
+            val metadata = input.metadata
+            val lowSpace = AtomicBoolean(true)
+            val documents = MediaDocuments(fixture)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path -> if (lowSpace.get()) 0L else path.usableSpace }
+            }
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                touchTag("regular-batch-display-p3-png")
+                compose.onNodeWithTag("regular-batch-display-p3-png").assertIsSelected()
+                val credit = compose.onNodeWithTag("regular-batch-png-credit")
+                val copyright = compose.onNodeWithTag("regular-batch-png-copyright")
+                val title = compose.onNodeWithTag("regular-batch-png-title")
+                credit.performScrollTo().assertIsNotSelected()
+                copyright.performScrollTo().assertIsNotSelected()
+                title.performScrollTo().assertIsNotSelected()
+                touchTag("regular-batch-png-copyright")
+                touchTag("regular-batch-png-title")
+                credit.performScrollTo().assertIsNotSelected()
+                copyright.performScrollTo().assertIsSelected()
+                title.performScrollTo().assertIsSelected()
+                compose.onNodeWithTag("regular-batch-embed-jpeg-title").performScrollTo().assertIsNotSelected()
+                tap("Choose output folder…")
+                deliver(picker, Uri.parse("content://media/tree/batch"))
+                await("Retry storage and resume", 60_000).assertIsDisplayed().assertIsEnabled()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+
+            val originalItem = paused.items.single()
+            assertEquals(input.source, originalItem.source)
+            val (pendingPng, pendingJpeg) = originalItem.outputs
+            assertEquals(ImageExportFormat.PNG, pendingPng.plan.settings.format)
+            assertTrue(pendingPng.plan.displayP3Png)
+            assertFalse(pendingPng.plan.nativePrecision)
+            assertEquals(Phase.FAILED, pendingPng.phase)
+            assertEquals(Failure.LOW_STORAGE, pendingPng.failure)
+            assertNull(pendingPng.stage)
+            assertTrue(pendingPng.attempts.isEmpty())
+            val frozen = requireNotNull(pendingPng.plan.ordinaryCatalogMetadata)
+            assertEquals(RegularJpegRights(copyrightNotice = metadata.copyrightNotice), frozen.rights)
+            val frozenText = RegularCatalogXmp.TitleCaption(metadata.name, metadata.description)
+            assertEquals(frozenText, frozen.titleCaption)
+            assertEquals(ImageExportFormat.JPEG, pendingJpeg.plan.settings.format)
+            assertEquals(Phase.PLANNED, pendingJpeg.phase)
+            assertNull(pendingJpeg.plan.ordinaryCatalogMetadata)
+            assertNull(pendingJpeg.plan.jpegCreditLine)
+            assertNull(pendingJpeg.plan.jpegCopyrightNotice)
+            assertNull(pendingJpeg.plan.jpegTitleCaption)
+            assertEquals(0, documents.createCalls)
+            val savedJob = assertBatchJournalVersion(fixture, paused.jobId, 25)
+            assertEquals(paused.snapshot, savedJob.snapshot)
+
+            val current = snapshot(fixture.catalogStore)
+            val item = requireNotNull(current.catalog.item(input.itemId))
+            val changed = (current.catalog.updateItem(item.id, item.version, item.metadata.copy(
+                name = "Changed PNG title", description = "Changed PNG caption",
+                creditLine = "Changed PNG credit", copyrightNotice = "Changed PNG copyright"
+            )) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(current.identity, changed) is RegularCatalogStore.Result.Ok)
+            val finished = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("Retry storage and resume").assertIsDisplayed().assertIsEnabled()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+
+            assertEquals(paused.jobId, finished.jobId)
+            val (png, jpeg) = finished.items.single().outputs
+            assertEquals(pendingPng.plan, png.plan)
+            assertEquals(pendingJpeg.plan, jpeg.plan)
+            assertEquals(Phase.VERIFIED, png.phase)
+            assertEquals(Phase.VERIFIED, jpeg.phase)
+            val pngReceipt = requireNotNull(png.publication)
+            val pngBytes = fixture.read(Uri.parse(pngReceipt.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(pngBytes), pngBytes.size.toLong()), pngReceipt.independentlyRead)
+            val (plainPng, packet) = separatePng8CatalogMetadata(pngBytes)
+            assertDisplayP3BatchPng(plainPng)
+            assertNativeCatalogText(packet, frozenText)
+            val observed = RegularCatalogXmp.read(packet.inputStream())
+            assertEquals(metadata.copyrightNotice, observed.copyrightNotice)
+            assertNull(observed.creditLine)
+            assertNull(observed.tags)
+            assertNull(observed.rating)
+
+            val jpegReceipt = requireNotNull(jpeg.publication)
+            assertNotEquals(pngReceipt.destination.uri, jpegReceipt.destination.uri)
+            val jpegBytes = fixture.read(Uri.parse(jpegReceipt.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(jpegBytes), jpegBytes.size.toLong()), jpegReceipt.independentlyRead)
+            assertEquals(3 to 2, baselineJpegFrame(jpegBytes))
+            assertNull(RegularJpegXmp.read(jpegBytes.inputStream()))
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertEquals("Changed PNG caption", snapshot(fixture.catalogStore).catalog.item(input.itemId)?.metadata?.description)
+            assertArrayEquals(input.bytes, fixture.read(Uri.parse(input.source.uri)))
+        }
+    }
+
+    @Test fun catalogSrgbPng8WritesOnlySelectedCreditAndKeepsRgba8() = runBlocking {
+        Fixture().use { fixture ->
+            val input = seedPng8MetadataCatalog(fixture)
+            val documents = MediaDocuments(fixture)
+            val makeRunner: (Context) -> RegularBatchRunner = { context -> RegularBatchRunner(context, documents) }
+            val finished = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG")
+                tap("Select all shown")
+                compose.onNodeWithTag("regular-batch-display-p3-png").performScrollTo().assertIsNotSelected()
+                touchTag("regular-batch-png-credit")
+                compose.onNodeWithTag("regular-batch-png-credit").assertIsSelected()
+                compose.onNodeWithTag("regular-batch-png-copyright").performScrollTo().assertIsNotSelected()
+                compose.onNodeWithTag("regular-batch-png-title").performScrollTo().assertIsNotSelected()
+                tap("Choose output folder…")
+                deliver(picker, Uri.parse("content://media/tree/batch"))
+                await("1 of 1 verified", 60_000).assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            val output = finished.items.single().outputs.single()
+            assertEquals(ImageExportFormat.PNG, output.plan.settings.format)
+            assertFalse(output.plan.displayP3Png)
+            assertFalse(output.plan.nativePrecision)
+            val frozen = requireNotNull(output.plan.ordinaryCatalogMetadata)
+            assertEquals(RegularJpegRights(creditLine = input.metadata.creditLine), frozen.rights)
+            assertNull(frozen.titleCaption)
+            assertEquals(Phase.VERIFIED, output.phase)
+            assertEquals(finished.snapshot, assertBatchJournalVersion(fixture, finished.jobId, 25).snapshot)
+            val receipt = requireNotNull(output.publication)
+            val bytes = fixture.read(Uri.parse(receipt.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), receipt.independentlyRead)
+            val (plainPng, packet) = separatePng8CatalogMetadata(bytes)
+            val header = ByteBuffer.wrap(plainPng).order(ByteOrder.BIG_ENDIAN)
+            assertEquals(3, header.getInt(16))
+            assertEquals(2, header.getInt(20))
+            assertEquals(8, header.get(24).toInt())
+            assertEquals(6, header.get(25).toInt())
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(plainPng, 0, plainPng.size))
+            try {
+                assertTrue(decoded.colorSpace?.isSrgb == true)
+                val expected = intArrayOf(Color.RED, 0xadff0000.toInt(), Color.BLACK)
+                val row = IntArray(3)
+                repeat(2) { y ->
+                    decoded.getPixels(row, 0, 3, 0, y, 3, 1)
+                    assertArrayEquals(expected, row)
+                }
+            } finally {
+                decoded.recycle()
+            }
+            assertNativeCatalogText(packet, null)
+            val observed = RegularCatalogXmp.read(packet.inputStream())
+            assertEquals(input.metadata.creditLine, observed.creditLine)
+            assertNull(observed.copyrightNotice)
+            assertNull(observed.tags)
+            assertNull(observed.rating)
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+            assertArrayEquals(input.bytes, fixture.read(Uri.parse(input.source.uri)))
+        }
+    }
+
+    private data class Png8CatalogInput(
+        val itemId: UUID,
+        val source: RegularCatalog.SourceAsset,
+        val metadata: RegularCatalog.Metadata,
+        val bytes: ByteArray
+    )
+
+    private suspend fun seedPng8MetadataCatalog(fixture: Fixture): Png8CatalogInput {
+        val sourceBytes = ByteArrayOutputStream().also { out ->
+            val image = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888)
+            try {
+                val pixels = intArrayOf(Color.RED, 0xadff0000.toInt(), Color.BLACK)
+                repeat(2) { y -> image.setPixels(pixels, 0, 3, 0, y, 3, 1) }
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, out))
+            } finally {
+                image.recycle()
+            }
+        }.toByteArray()
+        val uri = fixture.media("batch-png-meta-" + UUID.randomUUID() + ".png", sourceBytes)
+        val source = RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(sourceBytes),
+            sourceBytes.size.toLong())
+        val id = UUID.randomUUID()
+        val original = (RegularCatalog.empty().importOriginal(
+            source, id, UUID.randomUUID(), "Café & river", EditDocument()
+        ) as RegularCatalog.Update.Accepted).catalog
+        val item = requireNotNull(original.item(id))
+        val metadata = item.metadata.copy(description = "Water <at dusk>\nCafé reunion.",
+            creditLine = "GZ Catalog credit", copyrightNotice = "© GZ Catalog", tags = setOf("Catalog only"), rating = 4)
+        val catalog = (original.updateItem(id, item.version, metadata) as RegularCatalog.Update.Accepted).catalog
+        assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+        return Png8CatalogInput(id, source, metadata, sourceBytes)
+    }
+
+    private fun assertBatchJournalVersion(fixture: Fixture, jobId: UUID, expected: Int): RegularBatchExport {
+        val root = File(fixture.storage.filesDir, RegularBatchExportStore.DIRECTORY_NAME)
+        val journal = File(File(root, jobId.toString()), RegularBatchExportStore.PUBLISHED_FILE_NAME)
+        DataInputStream(journal.inputStream()).use { header ->
+            assertEquals(0x475a424a, header.readInt())
+            assertEquals(expected, header.readUnsignedShort())
+        }
+        return journal.inputStream().use { RegularBatchExportCodec.read(it).job }
+    }
+
+    private fun separatePng8CatalogMetadata(bytes: ByteArray): Pair<ByteArray, ByteArray> {
+        val image = ByteArrayOutputStream()
+        val xmpHeader = "XML:com.adobe.xmp".toByteArray(Charsets.US_ASCII) + ByteArray(5)
+        var packet: ByteArray? = null
+        DataInputStream(bytes.inputStream()).use { input ->
+            DataOutputStream(image).use { output ->
+                val signature = input.readLong()
+                assertEquals(0x89504E470D0A1A0AUL.toLong(), signature)
+                output.writeLong(signature)
+                while (true) {
+                    val count = input.readInt()
+                    assertTrue(count in 0..(input.available() - 8))
+                    val type = ByteArray(4).also(input::readFully)
+                    val data = ByteArray(count).also(input::readFully)
+                    val crc = input.readInt()
+                    assertEquals(CRC32().apply { update(type); update(data) }.value.toInt(), crc)
+                    val kind = type.toString(Charsets.US_ASCII)
+                    if (kind == "iTXt") {
+                        assertNull(packet)
+                        assertTrue(data.size > xmpHeader.size)
+                        assertArrayEquals(xmpHeader, data.copyOfRange(0, xmpHeader.size))
+                        packet = data.copyOfRange(xmpHeader.size, data.size)
+                    } else {
+                        output.writeInt(count)
+                        output.write(type)
+                        output.write(data)
+                        output.writeInt(crc)
+                    }
+                    if (kind == "IEND") {
+                        assertEquals(0, count)
+                        assertEquals(-1, input.read())
+                        break
+                    }
+                }
+            }
+        }
+        return image.toByteArray() to requireNotNull(packet)
     }
 
     @Test fun catalogWebPVariantsPreserveAlphaAndReopenFrozenDelivery() = runBlocking {

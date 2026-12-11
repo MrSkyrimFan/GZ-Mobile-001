@@ -1232,6 +1232,115 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun emptyManualCollectionCanBeCreatedWithoutASelectedPhotoAndReopened() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val original = png(8, 27)
+            val uri = fixture.createMedia(original)
+            val itemId = UUID.randomUUID()
+            val smartId = UUID.randomUUID()
+            val source = RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(original),
+                original.size.toLong())
+            fixture.changeCatalog { initial ->
+                val photo = (initial.importOriginal(source, itemId, UUID.randomUUID(), "Portfolio original")
+                    as RegularCatalog.Update.Accepted).catalog
+                photo.createSmartCollection(smartId, "Only five-star photos", RegularCatalog.SmartRule(minimumRating = 5))
+            }
+            val initial = fixture.catalog().dehydrate()
+            val name = "Empty portfolio"
+            lateinit var dirty: NativeRegularState
+            lateinit var collection: RegularCatalog.Collection
+            lateinit var withEmpty: RegularCatalog.Snapshot
+
+            fun showCollection(id: UUID?) {
+                val list = compose.onNodeWithTag(Tags.LIST)
+                list.performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                list.performScrollToKey(Tags.collection(id))
+                panelAction(Tags.collection(id))
+            }
+
+            val nameField = compose.onNodeWithTag(Tags.NAME)
+            val create = compose.onNodeWithTag(Tags.SUBMIT_NAME)
+            val cancel = compose.onNodeWithTag(Tags.CANCEL_NAME)
+            fun openEmptyCollectionForm() {
+                val tag = "regular-catalog-create-empty-collection"
+                compose.onNodeWithTag(Tags.LIST).performScrollToNode(hasTestTag(tag))
+                compose.onNodeWithTag(tag).assertTextContains("New collection…")
+                panelAction(tag)
+                awaitText("New collection")
+                compose.onNode(hasAnyAncestor(isDialog()) and hasText("Collection name", substring = false))
+                    .assertIsDisplayed()
+                create.assertTextContains("Create").assertIsNotEnabled()
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(itemId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == uri }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                openCatalog()
+                showCollection(smartId)
+                awaitText("No photos in this collection.")
+                compose.onNodeWithTag(Tags.item(itemId)).assertDoesNotExist()
+                compose.onNodeWithTag(Tags.ADD_MEMBERSHIP).assertDoesNotExist()
+                openEmptyCollectionForm()
+                nameField.performTextReplacement("Canceled collection")
+                cancel.assertIsDisplayed().assertIsEnabled().performClick()
+                nameField.assertDoesNotExist()
+                assertEquals(initial, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                openEmptyCollectionForm()
+                nameField.performTextReplacement(name)
+                create.assertIsDisplayed().assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { fixture.catalog().collections().any { it.name == name } }
+                collection = fixture.catalog().collections().single { it.name == name }
+                assertNull(collection.rule)
+                assertTrue(collection.itemIds.isEmpty())
+                withEmpty = initial.copy(collections = initial.collections + collection,
+                    allocatedIds = initial.allocatedIds + collection.id)
+                assertEquals(withEmpty, fixture.catalog().dehydrate())
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FILTER)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(hasTestTag(Tags.FILTER) and hasText(name, substring = false))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                awaitText("No photos in this collection.")
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(original, fixture.read(uri))
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                showCollection(collection.id)
+                awaitText("No photos in this collection.")
+                assertEquals(withEmpty, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                showCollection(null)
+                select(itemId)
+                panelAction(Tags.ADD_MEMBERSHIP)
+                awaitText("Add to collection")
+                panelAction(Tags.membershipCollection(collection.id))
+                awaitText("Photo added to the collection.")
+                val member = requireNotNull(fixture.catalog().collection(collection.id))
+                assertEquals(collection.copy(version = collection.version + 1, itemIds = setOf(itemId)), member)
+                assertEquals(withEmpty.copy(collections = withEmpty.collections.map {
+                    if (it.id == collection.id) member else it
+                }), fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(original, fixture.read(uri))
+            }
+        }
+    }
+
     @Test fun manualCollectionRenameAndRemovalKeepTheCatalogPhotosAndEditsAcrossReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
