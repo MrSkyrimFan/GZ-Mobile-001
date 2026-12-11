@@ -189,11 +189,32 @@ internal object RegularFocusDevelop {
         return revised.takeIf { canAdoptRevision(retained, it) }
     }
 
+    fun excludingDonor(retained: RegularFocusSource.Recipe, sourceSha256: String): RegularFocusSource.Recipe? {
+        if (!canReviseRegion(retained) || retained.inputs.size <= 2 || sourceSha256 == retained.referenceSha256 ||
+            retained.manualRegions.any { it.sourceSha256 == sourceSha256 }) return null
+        val remaining = retained.inputs.filterNot { it.identity.sha256 == sourceSha256 }
+        if (remaining.size != retained.inputs.size - 1) return null
+        return RegularFocusSource.Recipe(retained.crop, retained.referenceSha256, remaining, retained.manualRegions)
+    }
+
+    fun reviseExclusion(
+        retained: RegularFocusSource.Recipe, revised: RegularFocusSource.Recipe, slices: List<Slice>,
+        checkActive: () -> Unit
+    ): Prepared {
+        require(revised.inputs.size == retained.inputs.size - 1 && canAdoptRevision(retained, revised)) {
+            "Choose a non-reference focus photo that has no manual region."
+        }
+        return plan(revised, slices, checkActive)
+    }
+
     fun canAdoptRevision(retained: RegularFocusSource.Recipe, revised: RegularFocusSource.Recipe): Boolean {
         if (!canReviseRegion(retained) || revised.crop != retained.crop ||
             revised.referenceSha256 != retained.referenceSha256) return false
         if (revised.manualRegions != retained.manualRegions) return revised.inputs == retained.inputs
-        if (revised.inputs.size != retained.inputs.size) return false
+        if (revised.inputs.size != retained.inputs.size) {
+            val removed = retained.inputs.singleOrNull { it !in revised.inputs } ?: return false
+            return revised.inputs == excludingDonor(retained, removed.identity.sha256)?.inputs
+        }
         val changes = retained.inputs.zip(revised.inputs).filter { (before, after) -> before != after }
         if (changes.any { (before, _) -> before.identity.sha256 == retained.referenceSha256 }) return false
         if (changes.any { (before, after) -> before.offset != after.offset }) {

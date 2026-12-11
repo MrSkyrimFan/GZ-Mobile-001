@@ -124,6 +124,10 @@ private sealed interface FocusRevision {
     data class Alignment(
         override val retained: RegularFocusSource.Recipe, val offsets: Map<String, RegularHdrAlignment.Offset>
     ) : FocusRevision
+
+    data class Exclusion(
+        override val retained: RegularFocusSource.Recipe, val revised: RegularFocusSource.Recipe
+    ) : FocusRevision
 }
 
 private val focusWriter = Mutex()
@@ -187,6 +191,9 @@ private suspend fun prepareFocus(
                     is FocusRevision.Alignment -> RegularFocusDevelop.reviseAlignment(
                         revision.retained, sources, revision.offsets, ::ensureActive
                     )
+                    is FocusRevision.Exclusion -> RegularFocusDevelop.reviseExclusion(
+                        revision.retained, revision.revised, sources, ::ensureActive
+                    )
                 }
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzfocus")
@@ -226,7 +233,7 @@ private suspend fun prepareFocus(
 }
 
 private suspend fun prepareFocusRevision(context: Context, revision: FocusRevision): FocusPreparation {
-    val recipe = revision.retained
+    val recipe = if (revision is FocusRevision.Exclusion) revision.revised else revision.retained
     return prepareFocus(context, recipe.inputs.map { Uri.parse(it.uri) },
         recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 },
         manualSelections = emptyList(), exposure = emptyMap(), previewOnly = true, revision = revision)
@@ -676,7 +683,8 @@ internal fun RegularFocusStackPanel(
     }
 }
 
-private class FocusInputRevisionTarget(val index: Int, val alignment: Boolean)
+private enum class FocusInputRevisionKind { EXPOSURE, ALIGNMENT, EXCLUSION }
+private class FocusInputRevisionTarget(val index: Int, val kind: FocusInputRevisionKind)
 
 @Composable
 internal fun RegularFocusMapDialog(
@@ -697,8 +705,22 @@ internal fun RegularFocusMapDialog(
         key(target) {
             fun adopt(stage: PreparedFocusStack) = inputTarget === target && onAdoptRevision(stage)
             fun dismiss() { if (inputTarget === target) inputTarget = null }
-            if (target.alignment) FocusAlignmentRevisionDialog(source, target.index, ::adopt, ::dismiss)
-            else FocusExposureRevisionDialog(source, target.index, ::adopt, ::dismiss)
+            when (target.kind) {
+                FocusInputRevisionKind.ALIGNMENT -> FocusAlignmentRevisionDialog(source, target.index, ::adopt, ::dismiss)
+                FocusInputRevisionKind.EXPOSURE -> FocusExposureRevisionDialog(source, target.index, ::adopt, ::dismiss)
+                FocusInputRevisionKind.EXCLUSION -> {
+                    val donor = source.recipe.inputs[target.index]
+                    val revised = remember(source, target) {
+                        checkNotNull(RegularFocusDevelop.excludingDonor(source.recipe, donor.identity.sha256))
+                    }
+                    FocusInputRevisionPreview(
+                        FocusRevision.Exclusion(source.recipe, revised),
+                        "Revised focus photos", "regular-focus-exclusion-revision",
+                        "Exclude Focus photo ${target.index + 1}. The original stack stays available.",
+                        ::adopt, ::dismiss
+                    )
+                }
+            }
         }
         return
     }
@@ -741,16 +763,28 @@ internal fun RegularFocusMapDialog(
             }
             if (canRevise && !isReference) {
                 TextButton(
-                    onClick = { if (!revising && inputTarget == null) inputTarget = FocusInputRevisionTarget(index, alignment = false) },
+                    onClick = { if (!revising && inputTarget == null) inputTarget = FocusInputRevisionTarget(index, FocusInputRevisionKind.EXPOSURE) },
                     modifier = Modifier.testTag("regular-focus-exposure-revise-$index")
                 ) {
                     Text("Revise exposure for photo ${index + 1}…")
                 }
                 TextButton(
-                    onClick = { if (!revising && inputTarget == null) inputTarget = FocusInputRevisionTarget(index, alignment = true) },
+                    onClick = { if (!revising && inputTarget == null) inputTarget = FocusInputRevisionTarget(index, FocusInputRevisionKind.ALIGNMENT) },
                     modifier = Modifier.testTag("regular-focus-alignment-revise-$index")
                 ) {
                     Text("Revise alignment for photo ${index + 1}…")
+                }
+                if (RegularFocusDevelop.excludingDonor(source.recipe, input.identity.sha256) != null) {
+                    TextButton(
+                        onClick = {
+                            if (!revising && inputTarget == null)
+                                inputTarget = FocusInputRevisionTarget(index, FocusInputRevisionKind.EXCLUSION)
+                        },
+                        modifier = Modifier.testTag("regular-focus-exclusion-revise-$index")
+                    ) { Text("Exclude photo ${index + 1}…") }
+                } else if (source.recipe.inputs.size > 2 &&
+                    manualRegions.any { it.sourceSha256 == input.identity.sha256 }) {
+                    Text("Remove this photo’s manual regions before excluding it.")
                 }
             }
         }
