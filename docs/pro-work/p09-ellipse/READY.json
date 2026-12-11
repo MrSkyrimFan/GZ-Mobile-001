@@ -1,0 +1,28 @@
+{
+  "branch": "gpt/pro-ellipse-ready",
+  "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+  "tree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+  "base": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+  "baseTree": "56c60e85fd543106137ad0022c6a9a94b743a80b",
+  "testedApplication": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+  "testedTree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
+  "check": "69f16d966db1d984fb14df4af615408922abce68",
+  "run": 48704932771,
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3"
+    }
+  ],
+  "status": "READY_FOR_SOL_STANDARD",
+  "leafCount": 1056,
+  "branchPublished": true
+}

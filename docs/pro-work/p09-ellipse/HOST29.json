@@ -1,0 +1,106 @@
+{
+  "run": 48704932771,
+  "api": "29",
+  "receipts": {
+    "api-level.txt": {
+      "bytes": 3,
+      "sha256": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+      "text": "29\n"
+    },
+    "apks.sha256": {
+      "bytes": 173,
+      "sha256": "8e421f1dc35ed1aac14ff2b8eff9f69333bddef3d8ed283541a337e947883db2",
+      "text": "6f306195a501955e60cd0e6bf1eabc1586415f3274f050bc4306a2370bcc5f69  pilot-input/app.apk\n624b54d54b9084f04b9d38f8a13336f7d232c31b07d4fb9806bdfbd6915bb413  pilot-input/test.apk\n"
+    },
+    "app-install.txt": {
+      "bytes": 36,
+      "sha256": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+      "text": "Performing Streamed Install\nSuccess\n"
+    },
+    "app-signature.txt": {
+      "bytes": 955,
+      "sha256": "0babdbc96965c631d9b649ba178f803b464608a6c8498270d452cf5ba4620e86",
+      "text": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 94099cc27389aafc8cf37859e19e83be533429e0027058d21fa7f1447b31a9e5\nSigner #1 certificate SHA-1 digest: dbe3b62af1bbe512fe439dd2bf84123890cafd90\nSigner #1 certificate MD5 digest: f91e8ae1f823902058dd704008fbaf47\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: f3d9f46330b57d6cf078d2606f9d509d8d6d7d806012ca584f6e211d15cbdb2b\nSigner #1 public key SHA-1 digest: 60ed7846ae1037ad678c8c934737675c35708038\nSigner #1 public key MD5 digest: d46612cb2cffa0abf9d27d127881a665\n"
+    },
+    "application-tree.txt": {
+      "bytes": 41,
+      "sha256": "74e667b5fcfe8891655f80fa146233bb25bf8dabca2842fa3a9c95223e51d567",
+      "text": "a3774d0b5879847740cb6329c159bc3f3175c96d\n"
+    },
+    "checkout.txt": {
+      "bytes": 41,
+      "sha256": "120db6f7f1c4e5eff4dd51369a2070d6ab2ccffe7da15c66a6c423d4ccb3c0a7",
+      "text": "69f16d966db1d984fb14df4af615408922abce68\n"
+    },
+    "guest-setup.txt": {
+      "bytes": 1623,
+      "sha256": "0744108846bc20f2000d552a3d2a012e3232816c838c557e1945b91681c8808b",
+      "text": "restarting adbd as root\ninitial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1662 secondary=1663 system_server=1908\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=4112 secondary=4113 system_server=4158 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=4112 secondary=4113 system_server=4158 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=4112 secondary=4113 system_server=4158 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=4158 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n"
+    },
+    "heap.txt": {
+      "bytes": 5,
+      "sha256": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d",
+      "text": "256m\n"
+    },
+    "methods.csv": {
+      "bytes": 1454,
+      "sha256": "7c17721779356421d6918b13a1b0f70c9a89bee997b27502489c197d38c192d0",
+      "text": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow,com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible\n"
+    },
+    "ordinary.capture-exit-code.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "text": "0\n"
+    },
+    "ordinary.exit-code.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "text": "0\n"
+    },
+    "ordinary.guest-exit-proof.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "text": "0\n"
+    },
+    "ordinary.launch.stderr.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "text": ""
+    },
+    "ordinary.logcat.stderr.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "text": ""
+    },
+    "packages.txt": {
+      "bytes": 179,
+      "sha256": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+      "text": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n"
+    },
+    "pre-instrumentation-dex-verification.txt": {
+      "bytes": 143,
+      "sha256": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006",
+      "text": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n"
+    },
+    "preinstall-package-absence.txt": {
+      "bytes": 162,
+      "sha256": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+      "text": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n"
+    },
+    "runner-status.txt": {
+      "bytes": 34,
+      "sha256": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+      "text": "ordinary=0\nrecovery=not-requested\n"
+    },
+    "test-install.txt": {
+      "bytes": 36,
+      "sha256": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+      "text": "Performing Streamed Install\nSuccess\n"
+    },
+    "test-signature.txt": {
+      "bytes": 955,
+      "sha256": "0babdbc96965c631d9b649ba178f803b464608a6c8498270d452cf5ba4620e86",
+      "text": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 94099cc27389aafc8cf37859e19e83be533429e0027058d21fa7f1447b31a9e5\nSigner #1 certificate SHA-1 digest: dbe3b62af1bbe512fe439dd2bf84123890cafd90\nSigner #1 certificate MD5 digest: f91e8ae1f823902058dd704008fbaf47\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: f3d9f46330b57d6cf078d2606f9d509d8d6d7d806012ca584f6e211d15cbdb2b\nSigner #1 public key SHA-1 digest: 60ed7846ae1037ad678c8c934737675c35708038\nSigner #1 public key MD5 digest: d46612cb2cffa0abf9d27d127881a665\n"
+    }
+  }
+}

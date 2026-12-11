@@ -1,0 +1,36 @@
+{
+  "verdict": "CLEAR",
+  "run": 48704932771,
+  "attempt": 1,
+  "application": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+  "applicationTree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
+  "check": "69f16d966db1d984fb14df4af615408922abce68",
+  "apis": {
+    "29": {
+      "starts": 20,
+      "completions": 20,
+      "junit": 20,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 501.847,
+      "heap": "256m"
+    },
+    "35": {
+      "starts": 20,
+      "completions": 20,
+      "junit": 20,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 874.687,
+      "heap": "192m"
+    }
+  },
+  "raw": "Each exact method starts/completes once in matching order; selectors and JUnit sets exact, OK(20 tests), terminal instrumentation code-1.",
+  "archives": "Both size/hash/CRC exact; unique entries.",
+  "installation": "Verified installer-input hashes match previously audited APK pair; fresh package absence foruser0 followed by successful app/test installs under frozen runner. No independently pulled device-APK hash is present or claimed.",
+  "signers": "Both tier reports byte-identical to inputs; verified v2 and matching actual certificate94099cc27389aafc8cf37859e19e83be533429e0027058d21fa7f1447b31a9e5.",
+  "completion": "All ordinary exit/capture/guestproof zero; runner ordinary=0; all recorded stderr empty.",
+  "api35": "One gueststart+oneguestexit0; durableterminal exact0\\n; dispatch/capture/retrieval zero; exact frozen script withsingleclaim+atomicterminal; verifiedselectortransfer7c17721779356421d6918b13a1b0f70c9a89bee997b27502489c197d38c192d0; user0/readiness/Home proof."
+}

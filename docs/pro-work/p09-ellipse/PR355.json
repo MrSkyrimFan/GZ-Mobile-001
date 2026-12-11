@@ -28,5 +28,14 @@
   ],
   "r11Application": "e878a8b5125f82dfc301a7b61058167650081620",
   "stateAtReview": "UNMERGED",
-  "boundary": "Source review applies to exact head; actual merge and required Standard remain Sol-owned."
+  "boundary": "Source review applies to exact head; actual merge and required Standard remain Sol-owned.",
+  "actualMerge": {
+    "commit": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+    "tree": "56c60e85fd543106137ad0022c6a9a94b743a80b",
+    "parents": [
+      "67ee5ad89b1a90c453bc7c1da4fb76ad66c6e941",
+      "ef91496e4cdba42cf4b084899a391c1c40f5bcac"
+    ],
+    "verdict": "MATCH"
+  }
 }

@@ -4,12 +4,11 @@
   "head": "69f16d966db1d984fb14df4af615408922abce68",
   "event": "push",
   "attempt": 1,
-  "status": "in_progress",
-  "created": "2026-12-11T03:19:38Z",
+  "status": "completed",
+  "conclusion": "success",
   "application": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
   "applicationTree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
   "check": "69f16d966db1d984fb14df4af615408922abce68",
-  "checkTree": "922861b933132b8647bda31e98778f007944233b",
   "selectors": [
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible",
@@ -31,5 +30,25 @@
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible"
+  ],
+  "jobs": [
+    {
+      "id": 149713597495,
+      "name": "inputs",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 149716689729,
+      "name": "exact-repair-precheck (29)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 149716689831,
+      "name": "exact-repair-precheck (35)",
+      "status": "completed",
+      "conclusion": "success"
+    }
   ]
 }

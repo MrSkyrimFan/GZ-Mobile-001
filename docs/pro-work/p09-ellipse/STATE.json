@@ -1,5 +1,5 @@
 {
-  "status": "API29_VERIFIED_API35_PENDING",
+  "status": "READY_FOR_SOL_STANDARD",
   "scope": "P09 feathered Ellipse-masked donor for Clone and Heal",
   "base": "bde83ab235b947052661458f1c2b7d7228e092d4",
   "baseTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
@@ -29,7 +29,7 @@
   "branch": "gpt/pro-ellipse-donor",
   "checkBranch": "gpt/check-ellipse-donor",
   "handset": "HELD",
-  "next": "Collect and verify API35 terminal proof, then independently audit both complete receipts and prepare exact current-base READY.",
+  "next": "Post exact READY in#251; Sol assigns serial Standard/integration. Open app-only PR in available recorded slot, verify synthetic checkout/tree and actual merge. Keep signed revision and carried receipts attributed separately.",
   "application": {
     "commit": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
     "tree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
@@ -214,7 +214,109 @@
       "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
       "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
     },
-    "api35": "PENDING"
+    "api35": {
+      "passed": 20,
+      "total": 20,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 874.687,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "ZERO",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    }
   },
   "run": {
     "id": 48704932771,
@@ -222,12 +324,11 @@
     "head": "69f16d966db1d984fb14df4af615408922abce68",
     "event": "push",
     "attempt": 1,
-    "status": "in_progress",
-    "created": "2026-12-11T03:19:38Z",
+    "status": "completed",
+    "conclusion": "success",
     "application": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
     "applicationTree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
     "check": "69f16d966db1d984fb14df4af615408922abce68",
-    "checkTree": "922861b933132b8647bda31e98778f007944233b",
     "selectors": [
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow",
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible",
@@ -249,6 +350,26 @@
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
       "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible"
+    ],
+    "jobs": [
+      {
+        "id": 149713597495,
+        "name": "inputs",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 149716689729,
+        "name": "exact-repair-precheck (29)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 149716689831,
+        "name": "exact-repair-precheck (35)",
+        "status": "completed",
+        "conclusion": "success"
+      }
     ]
   },
   "branchesPublished": true,
@@ -275,5 +396,36 @@
       "status": "in_progress",
       "conclusion": null
     }
-  ]
+  ],
+  "ready": {
+    "branch": "gpt/pro-ellipse-ready",
+    "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+    "tree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+    "base": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+    "baseTree": "56c60e85fd543106137ad0022c6a9a94b743a80b",
+    "testedApplication": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+    "testedTree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
+    "check": "69f16d966db1d984fb14df4af615408922abce68",
+    "run": 48704932771,
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3"
+      }
+    ],
+    "status": "READY_FOR_SOL_STANDARD",
+    "leafCount": 1056,
+    "branchPublished": true
+  },
+  "currentBase": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+  "receiptVerification": "ROOT_AND_INDEPENDENT_CLEAR",
+  "currentBaseReview": "ROOT_AND_INDEPENDENT_CLEAR"
 }

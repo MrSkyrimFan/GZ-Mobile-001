@@ -1,0 +1,70 @@
+{
+  "verdict": "INDEPENDENT_CLEAR",
+  "readyHead": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+  "readyTree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+  "base": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+  "baseTree": "56c60e85fd543106137ad0022c6a9a94b743a80b",
+  "leaves": 1056,
+  "featureDelta": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3"
+    }
+  ],
+  "sourceApplicability": "Independently applied exact reviewed incoming #352/#353/#354/#355 leaf changes in order to signed P09 app; every old blob matched and all1056resulting leaves exactly reconstructed READY.",
+  "incomingAppTestDifferences": 17,
+  "incomingMarkdownDifferences": 58,
+  "buildWorkflowDifferences": 0,
+  "actualMerges": [
+    {
+      "commit": "7e4008c5a6e1215892c0928d9a1c47803b47f3b7",
+      "tree": "b003160c26148a2c1a64cfb0d9e4a4f9316189b9",
+      "parents": [
+        "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+        "900c1ad4d09f28eac925100119d3bdff199dbbe1"
+      ],
+      "verified": "MATCH_REVIEWED_HEAD"
+    },
+    {
+      "verdict": "CLEAR",
+      "merge": "0554be77dc44d577bcd8f0d4e876ce64dad08f5a",
+      "tree": "d14337e679f32861751e0240e2b8950871eaddf5",
+      "parents": [
+        "7e4008c5a6e1215892c0928d9a1c47803b47f3b7",
+        "234b44d789c6286faf8879bee63100dbcf093569"
+      ],
+      "changedPaths": 58,
+      "scope": "All modified existing Markdown; no additions/deletions/mode/type/app/build/workflow changes.",
+      "instruction": "Full changed texts reviewed. Two primary workspaces clarified; source remains GitHub only; current authority/queue route unchanged; all qualification and handset gates retained. No P09 ownership/scope/stop change.",
+      "parallelGuideBlob": "35e925c43fc968c80b828bda88d4e593ee90e046",
+      "leaves": 1056
+    },
+    {
+      "commit": "67ee5ad89b1a90c453bc7c1da4fb76ad66c6e941",
+      "tree": "2be9d50f535a72cf5a4d4db1d4d7af05f429893e",
+      "parents": [
+        "0554be77dc44d577bcd8f0d4e876ce64dad08f5a",
+        "f40948e1ce2d076541999cc744db128d0093aad3"
+      ],
+      "verdict": "MATCH_REVIEWED_HEAD"
+    },
+    {
+      "commit": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+      "tree": "56c60e85fd543106137ad0022c6a9a94b743a80b",
+      "parents": [
+        "67ee5ad89b1a90c453bc7c1da4fb76ad66c6e941",
+        "ef91496e4cdba42cf4b084899a391c1c40f5bcac"
+      ],
+      "verdict": "MATCH"
+    }
+  ],
+  "evidenceBoundary": "Runtime belongs to app8365ff56/check69f16d96. READY has reviewed incoming changes; no identical APK or runtime-on-READY claim. Standard/synthetic/actual merge remain required."
+}
