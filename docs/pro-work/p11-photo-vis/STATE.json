@@ -1,5 +1,5 @@
 {
-  "status": "IMPLEMENTED_PREFLIGHT_COMPLETE_BINDING_REVIEW_PENDING",
+  "status": "SCOPED_CI_DISPATCHED",
   "base": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
   "tree": "1e015b879f4b6e22952acd04d4b81931bdd90123",
   "assignment": 7604533136,
@@ -108,12 +108,17 @@
       13,
       100
     ],
-    "dispatched": false
+    "dispatched": true,
+    "status": "DISPATCHED",
+    "dispatchedAt": {
+      "current_time": "2026-12-11 00:13:43 UTC"
+    }
   },
   "rootReview": "CLEAR",
   "independentSourceReview": "CLEAR",
-  "runtime": "NOT_DISPATCHED",
+  "runtime": "PENDING",
   "handset": "HELD",
   "notesBranch": "gpt/pro-photo-vis-notes",
-  "notesFolder": "docs/pro-work/p11-photo-vis"
+  "notesFolder": "docs/pro-work/p11-photo-vis",
+  "bindingReview": "CLEAR_ROOT_AND_INDEPENDENT"
 }
