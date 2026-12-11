@@ -1,0 +1,18 @@
+{
+  "main": "4d415fca365010129bf35ecfe089fb0fd098483a",
+  "AGENTS": "158ee2e4a40eed25059d694a0f619df56c4c3370",
+  "parallel": "e7e0fca03a2f9ab2d3d2f9176c5b4ea187c8b99b",
+  "newRules": "Sol direct updates and Astra audit each ten minutes. Sol alone owns direct contact obligation. Pro coordinates here and ends same browser interval after active handoff.",
+  "onlyChangedFromEllipse": [
+    {
+      "path": "AGENTS.md",
+      "old": "91ac470589a6cb28d907312bfa25ac37c4f368a1",
+      "new": "158ee2e4a40eed25059d694a0f619df56c4c3370"
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "old": "35e925c43fc968c80b828bda88d4e593ee90e046",
+      "new": "e7e0fca03a2f9ab2d3d2f9176c5b4ea187c8b99b"
+    }
+  ]
+}

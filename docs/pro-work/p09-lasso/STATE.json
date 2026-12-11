@@ -1,0 +1,28 @@
+{
+  "status": "NATIVE_AND_FIXTURE_REVIEW",
+  "assignmentComment": 7609494046,
+  "activeComment": 7609608459,
+  "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
+  "sourcePaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+  ],
+  "sourceBranch": "gpt/pro-lasso-donor",
+  "checkBranch": "gpt/check-lasso-donor",
+  "notesBranch": "gpt/pro-lasso-notes",
+  "application": null,
+  "check": null,
+  "run": null,
+  "scope": "Both polarities, Clone and Heal, Current and below and Visible, unrotated native photo inside eligible isolated Group",
+  "standardOwner": "Sol",
+  "handset": "HELD",
+  "interval": {
+    "startedUtc": "2026-12-11T02:50:04Z",
+    "acknowledgedLassoUtc": "2026-12-11T04:17:00Z",
+    "newAssignmentCutoffUtc": "2026-12-11T04:38:00Z",
+    "approximateTurnBoundaryUtc": "2026-12-11T04:51:00Z",
+    "sameInterval": true,
+    "finishCurrentHandoffNormally": true,
+    "finalReplyRequired": true
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "commit": "4d415fca365010129bf35ecfe089fb0fd098483a",
+  "tree": "48ef0b30938dd1482da4937275a97de6982d70b4",
+  "leaves": 1056,
+  "parents": [
+    "d0295e99320b021cc6e41916f228c692596462b4",
+    "930b41ca9374057e3dfd5b2a4a2416e029a0811e"
+  ],
+  "instructionDelta": [
+    {
+      "path": "AGENTS.md",
+      "old": "91ac470589a6cb28d907312bfa25ac37c4f368a1",
+      "new": "158ee2e4a40eed25059d694a0f619df56c4c3370"
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "old": "35e925c43fc968c80b828bda88d4e593ee90e046",
+      "new": "e7e0fca03a2f9ab2d3d2f9176c5b4ea187c8b99b"
+    }
+  ]
+}

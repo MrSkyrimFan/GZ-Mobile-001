@@ -1,0 +1,9 @@
+{
+  "startedUtc": "2026-12-11T02:50:04Z",
+  "acknowledgedLassoUtc": "2026-12-11T04:17:00Z",
+  "newAssignmentCutoffUtc": "2026-12-11T04:38:00Z",
+  "approximateTurnBoundaryUtc": "2026-12-11T04:51:00Z",
+  "sameInterval": true,
+  "finishCurrentHandoffNormally": true,
+  "finalReplyRequired": true
+}
