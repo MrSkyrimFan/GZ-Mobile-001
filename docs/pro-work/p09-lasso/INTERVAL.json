@@ -7,7 +7,10 @@
   "finalReplyRequired": true,
   "activeComment": 7609608459,
   "acknowledgedLassoUtc": "2026-12-11T04:14:48Z",
-  "newAssignmentIntake": "CLOSED_AT_RECORDED_0438_CUTOFF",
+  "newAssignmentIntake": "CLOSED",
   "activeAssignment": "P09 Freehand qualification/READY/integration handoff",
-  "astraCutoffAcknowledgment": 7610025539
+  "astraCutoffAcknowledgment": 7610025539,
+  "status": "COMPLETE_WITH_READY_HANDOFF",
+  "completedUtc": "2026-12-11 05:00:50 UTC",
+  "nextProWork": "Requires a fresh Lance relay; no monitoring or helpers continue after final reply."
 }

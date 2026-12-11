@@ -1,0 +1,128 @@
+{
+  "verdict": "CLEAR",
+  "head": "24cf52b4850514e1d276f53e586a8974762a9811",
+  "tree": "8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62",
+  "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+  "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+  "leafCount": 1056,
+  "delta": [
+    {
+      "before": {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "579add9d03c2af606042a2e0ee6915db9e987ae2"
+      },
+      "after": {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d1efb737284dae7431cec6856aea2daf90ae1e7a"
+      }
+    },
+    {
+      "before": {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "53359a9b89069ab22a5dfd16b8fd36e4a03c44b3"
+      },
+      "after": {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74cf788e84e264bde885aa0812b5d60a0f158fe4"
+      }
+    },
+    {
+      "before": {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "aeb3d81aa6ead2082f4df41a7073b6420142b2c5"
+      },
+      "after": {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f4a249c8beb05517c94c188521fd03e30829ca21"
+      }
+    },
+    {
+      "before": {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2788e8993589018d136711d7b2cc456e94ebcc1b"
+      },
+      "after": {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "17d97d3fd2b2d7d7cb5a044e247c52e42db464dc"
+      }
+    },
+    {
+      "before": {
+        "path": "docs/WORK_LEDGER.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "166fef68ecac033a351f6eba241e323772d638b0"
+      },
+      "after": {
+        "path": "docs/WORK_LEDGER.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5fd8124b566f14dfdc9ecc51681accd1601f0e2"
+      }
+    }
+  ],
+  "documents": [
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "removed": "",
+      "added": "A reopened Focus Stack can exclude one unassigned non-reference donor into a verified named copy. Both Android tiers proved the removed donor contributed originally, checked exact fixed crop, surviving order, placement, manual region and source identity, reopened both names and checked independent PNG16 samples and all originals. [Signed scope 48713014342](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48713014342). "
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "removed": [],
+      "added": [
+        "**R09 saved Focus Stack donor exclusion.** A reopened Focus Stack can exclude one unassigned non-reference donor into a verified named copy. Both Android tiers proved the removed donor contributed originally, checked exact fixed crop, surviving order, placement, manual region and source identity, reopened both names and checked independent PNG16 samples and all originals. [Signed scope 48713014342](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48713014342). Exact signed application `154470977e429906a08fcfd6220bb5e87c23600a`. Remaining modes and alignment/physical requirements stay open.",
+        ""
+      ]
+    }
+  ],
+  "sourceApplicability": {
+    "verdict": "CONDITIONAL_APPLICABILITY_CLEAR",
+    "reviewer": "pr332_recovery",
+    "candidate": "154470977e429906a08fcfd6220bb5e87c23600a",
+    "tree": "bcf033f15077e20bec97b5e7eeb9a70a2485bcf6",
+    "parent": "4d415fca365010129bf35ecfe089fb0fd098483a",
+    "leaves": 1056,
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74cf788e84e264bde885aa0812b5d60a0f158fe4"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f4a249c8beb05517c94c188521fd03e30829ca21"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d1efb737284dae7431cec6856aea2daf90ae1e7a"
+      }
+    ],
+    "change": "Explicit exclusion of one eligible retained Regular Focus donor. Recipe guard preserves reference/crop/manualregions. Private FocusRevision.Exclusion branch only, existing staged .gzfocus flow.",
+    "fixture": "One new148-line method, no inherited fixture/rule changes, outsideP09selectors.",
+    "applicability": "Neutral ordinary-PNG P09 fixture mounts ProWorkspaceScreenContent directly; never enters Focus recipe/revision paths. Complete tree confirms Pro sampler/renderer/masks/Clone/Heal/store/nativecodec/commonPNG unchanged. No build/CI changes.",
+    "condition": "Actual future PR/merge must match reviewed source blobs and full overlay. Runtime attribution stays app47bd/checkd4e6/run48712496839; no Sol runtime reviewed."
+  },
+  "boundary": "Prospective incoming candidate only; actual Standard/merge remains owned by Sol. No runtime on current READY or incoming overlay claimed."
+}

@@ -1,5 +1,5 @@
 {
-  "status": "READY_FOR_SOL_AFTER_CORRECTIVE_BASE_BINDING",
+  "status": "READY_HANDOFF_COMPLETE_SERIAL_INTEGRATION_PENDING",
   "assignmentComment": 7609494046,
   "activeComment": 7609608459,
   "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
@@ -91,96 +91,227 @@
   },
   "run": {
     "id": 48712496839,
-    "attempt": 1,
-    "head": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
-    "branch": "gpt/check-lasso-donor",
+    "name": "Verify Pro feathered Freehand donors",
+    "node_id": "WFR_kwLOV2KYW88AAAALV322xw",
+    "head_branch": "gpt/check-lasso-donor",
+    "head_sha": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
     "path": ".github/workflows/android-sharded-pilot.yml",
+    "display_title": "Bind exact Freehand donor source and 28 mounted workflows",
+    "run_number": 744,
     "event": "push",
-    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839",
-    "application": {
-      "commit": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
-      "tree": "3b5e5e9dab8739bcd61cbfbc61202178bd66604e",
-      "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
-      "branch": "gpt/pro-lasso-donor",
-      "paths": [
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
-        },
-        {
-          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
-        }
-      ]
+    "status": "completed",
+    "conclusion": "success",
+    "workflow_id": 435313715,
+    "check_suite_id": 131686199789,
+    "check_suite_node_id": "CS_kwDOV2KYW88AAAAeqRvx7Q",
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839",
+    "pull_requests": [],
+    "created_at": "2026-12-11T04:20:33Z",
+    "updated_at": "2026-12-11T04:46:38Z",
+    "actor": {
+      "login": "MrSkyrimFan",
+      "id": 221766395,
+      "node_id": "U_kgDODTfi-w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/MrSkyrimFan",
+      "html_url": "https://github.com/MrSkyrimFan",
+      "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+      "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+      "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+      "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+      "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+      "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
     },
-    "check": {
-      "commit": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
-      "tree": "d6988aa687b34162879e8bbbc5e4d7b005a6e7f0",
-      "parent": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
-      "branch": "gpt/check-lasso-donor",
-      "wrapperBlob": "5f3a34cd7ba2666130690cc022d9691978b94448",
-      "wrapperChangedLines": [
-        1,
-        5,
-        12,
-        13,
-        100
-      ],
-      "paths": [
-        {
-          "path": ".github/scripts/android-attach-logcat-timings.py",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
-        },
-        {
-          "path": ".github/scripts/android-instrumentation-receipt.py",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
-        },
-        {
-          "path": ".github/scripts/android-process-recovery.sh",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
-        },
-        {
-          "path": ".github/scripts/android-shard-inventory.py",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
-        },
-        {
-          "path": ".github/scripts/android-shard-runner.sh",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
-        },
-        {
-          "path": ".github/scripts/android-test-with-receipts.sh",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
-        },
-        {
-          "path": ".github/workflows/android-sharded-pilot.yml",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "5f3a34cd7ba2666130690cc022d9691978b94448"
-        }
-      ],
-      "published": true
+    "run_attempt": 1,
+    "referenced_workflows": [],
+    "run_started_at": "2026-12-11T04:20:33Z",
+    "triggering_actor": {
+      "login": "MrSkyrimFan",
+      "id": 221766395,
+      "node_id": "U_kgDODTfi-w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/MrSkyrimFan",
+      "html_url": "https://github.com/MrSkyrimFan",
+      "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+      "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+      "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+      "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+      "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+      "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
     },
-    "dispatch": {
-      "current_time": "2026-12-11 04:20:31 UTC"
+    "jobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839/jobs",
+    "logs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839/logs",
+    "check_suite_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/check-suites/131686199789",
+    "artifacts_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839/artifacts",
+    "cancel_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839/cancel",
+    "rerun_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48712496839/rerun",
+    "previous_attempt_url": null,
+    "workflow_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/workflows/435313715",
+    "head_commit": {
+      "id": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
+      "tree_id": "d6988aa687b34162879e8bbbc5e4d7b005a6e7f0",
+      "message": "Bind exact Freehand donor source and 28 mounted workflows",
+      "timestamp": "2026-12-11T04:19:13Z",
+      "author": {
+        "name": "MrSkyrimFan",
+        "email": "lancekirby16912@gmail.com"
+      },
+      "committer": {
+        "name": "MrSkyrimFan",
+        "email": "lancekirby16912@gmail.com"
+      }
     },
-    "status": "in_progress",
-    "owner": "GPT-6 PRO"
+    "repository": {
+      "id": 1466079323,
+      "node_id": "R_kgDOV2KYWw",
+      "name": "GZ-Mobile-001",
+      "full_name": "MrSkyrimFan/GZ-Mobile-001",
+      "private": false,
+      "owner": {
+        "login": "MrSkyrimFan",
+        "id": 221766395,
+        "node_id": "U_kgDODTfi-w",
+        "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/MrSkyrimFan",
+        "html_url": "https://github.com/MrSkyrimFan",
+        "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+        "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+        "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+        "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+        "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+        "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001",
+      "description": null,
+      "fork": false,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+      "forks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/forks",
+      "keys_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/keys{/key_id}",
+      "collaborators_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/collaborators{/collaborator}",
+      "teams_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/teams",
+      "hooks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/hooks",
+      "issue_events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/events{/number}",
+      "events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/events",
+      "assignees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/assignees{/user}",
+      "branches_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/branches{/branch}",
+      "tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/tags",
+      "blobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs{/sha}",
+      "git_tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/tags{/sha}",
+      "git_refs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs{/sha}",
+      "trees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees{/sha}",
+      "statuses_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/statuses/{sha}",
+      "languages_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/languages",
+      "stargazers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/stargazers",
+      "contributors_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contributors",
+      "subscribers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscribers",
+      "subscription_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscription",
+      "commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/commits{/sha}",
+      "git_commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits{/sha}",
+      "comments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/comments{/number}",
+      "issue_comment_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/comments{/number}",
+      "contents_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contents/{+path}",
+      "compare_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/compare/{base}...{head}",
+      "merges_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/merges",
+      "archive_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/{archive_format}{/ref}",
+      "downloads_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/downloads",
+      "issues_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues{/number}",
+      "pulls_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/pulls{/number}",
+      "milestones_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/milestones{/number}",
+      "notifications_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/notifications{?since,all,participating}",
+      "labels_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/labels{/name}",
+      "releases_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/releases{/id}",
+      "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
+    },
+    "head_repository": {
+      "id": 1466079323,
+      "node_id": "R_kgDOV2KYWw",
+      "name": "GZ-Mobile-001",
+      "full_name": "MrSkyrimFan/GZ-Mobile-001",
+      "private": false,
+      "owner": {
+        "login": "MrSkyrimFan",
+        "id": 221766395,
+        "node_id": "U_kgDODTfi-w",
+        "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/MrSkyrimFan",
+        "html_url": "https://github.com/MrSkyrimFan",
+        "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+        "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+        "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+        "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+        "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+        "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001",
+      "description": null,
+      "fork": false,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+      "forks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/forks",
+      "keys_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/keys{/key_id}",
+      "collaborators_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/collaborators{/collaborator}",
+      "teams_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/teams",
+      "hooks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/hooks",
+      "issue_events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/events{/number}",
+      "events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/events",
+      "assignees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/assignees{/user}",
+      "branches_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/branches{/branch}",
+      "tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/tags",
+      "blobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs{/sha}",
+      "git_tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/tags{/sha}",
+      "git_refs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs{/sha}",
+      "trees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees{/sha}",
+      "statuses_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/statuses/{sha}",
+      "languages_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/languages",
+      "stargazers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/stargazers",
+      "contributors_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contributors",
+      "subscribers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscribers",
+      "subscription_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscription",
+      "commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/commits{/sha}",
+      "git_commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits{/sha}",
+      "comments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/comments{/number}",
+      "issue_comment_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/comments{/number}",
+      "contents_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contents/{+path}",
+      "compare_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/compare/{base}...{head}",
+      "merges_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/merges",
+      "archive_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/{archive_format}{/ref}",
+      "downloads_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/downloads",
+      "issues_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues{/number}",
+      "pulls_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/pulls{/number}",
+      "milestones_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/milestones{/number}",
+      "notifications_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/notifications{?since,all,participating}",
+      "labels_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/labels{/name}",
+      "releases_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/releases{/id}",
+      "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
+    }
   },
   "scope": "Both polarities, Clone and Heal, Current and below and Visible, unrotated native photo inside eligible isolated Group",
   "standardOwner": "Sol",
@@ -194,14 +325,17 @@
     "finalReplyRequired": true,
     "activeComment": 7609608459,
     "acknowledgedLassoUtc": "2026-12-11T04:14:48Z",
-    "newAssignmentIntake": "CLOSED_AT_RECORDED_0438_CUTOFF",
+    "newAssignmentIntake": "CLOSED",
     "activeAssignment": "P09 Freehand qualification/READY/integration handoff",
-    "astraCutoffAcknowledgment": 7610025539
+    "astraCutoffAcknowledgment": 7610025539,
+    "status": "COMPLETE_WITH_READY_HANDOFF",
+    "completedUtc": "2026-12-11 05:00:50 UTC",
+    "nextProWork": "Requires a fresh Lance relay; no monitoring or helpers continue after final reply."
   },
   "inputArtifact": 16487241555,
   "sharedRequest": 7609927519,
-  "currentMain": "ccfda24888ebaaf37ca017cbe651983ef338744f",
-  "incomingGuard": "ASTRA_PRIORITY_CORRECTION_PENDING",
+  "currentMain": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+  "incomingGuard": "MERGED_AND_VERIFIED",
   "runtime": {
     "run": 48712496839,
     "status": "completed",
@@ -233,7 +367,7 @@
     "actualBase": null
   },
   "ready": {
-    "status": "READY_FOR_SOL_AFTER_CORRECTIVE_BASE_BINDING",
+    "status": "READY_HANDOFF_COMPLETE_SERIAL_INTEGRATION_PENDING",
     "tested": {
       "commit": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
       "tree": "3b5e5e9dab8739bcd61cbfbc61202178bd66604e",
@@ -636,13 +770,19 @@
     },
     "dependency": {
       "pr": 359,
-      "head": "01198bf232c95e7854d08ee65653f23ecd058d05",
+      "merge": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
       "tree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
-      "state": "STANDARD_OCCUPIED_AT_LAST_READ_ACTUAL_MERGE_PENDING",
-      "owner": "Sol",
-      "correctivePriority": 7610045812
+      "status": "MERGED_AND_VERIFIED",
+      "directRuntimeCoverage": "Neutral basis and nonzero target/donor JVM coverage under Sol Standard; retained-record consequence is source reasoning through unchanged belongsTo delegation, not a directly executed new record-ownership test."
     },
-    "next": "Verify actual #359 gate and merge/tree/parents, create currentbase Pro head with exactly two tested paths, open Pro PR in next available serial slot. Preserve all signed attributions.",
+    "next": [
+      "Keep #360's occupied Standard slot. Pro has the immediately following eligible slot.",
+      "At the available slot, reconcile all new #251 comments and open PRs. Verify actual main and actual #360 head/tree/ordered merge parents. The reviewed #360 tree is 8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62.",
+      "If the actual incoming tree matches the reviewed candidate, refresh the READY branch from that actual main with exactly the two qualified Pro blobs. Expected combined feature tree is eeee8bd55a155810a6cf2d1cf9b00734b20bd3d7 before any separately reviewed canonical evidence additions.",
+      "Use PR_BODY.md for the next serial PR/Standard. Preserve signed runtime attribution to 47bd3fe0/d4e6aa65/run48712496839. Record exact refreshed head, synthetic checkout, Standard result, and actual merge tree/ordered parents in #251.",
+      "If incoming inputs differ, review only the changed inputs for applicability before integration; do not claim signed runtime on an untested refreshed head.",
+      "Keep the handset APK held. No new Pro assignment or monitoring in this ended turn."
+    ],
     "handset": "HELD",
     "interval": {
       "startedUtc": "2026-12-11T02:50:04Z",
@@ -653,9 +793,147 @@
       "finalReplyRequired": true,
       "activeComment": 7609608459,
       "acknowledgedLassoUtc": "2026-12-11T04:14:48Z",
-      "newAssignmentIntake": "CLOSED_AT_RECORDED_0438_CUTOFF",
+      "newAssignmentIntake": "CLOSED",
       "activeAssignment": "P09 Freehand qualification/READY/integration handoff",
-      "astraCutoffAcknowledgment": 7610025539
+      "astraCutoffAcknowledgment": 7610025539,
+      "status": "COMPLETE_WITH_READY_HANDOFF",
+      "completedUtc": "2026-12-11 05:00:50 UTC",
+      "nextProWork": "Requires a fresh Lance relay; no monitoring or helpers continue after final reply."
+    },
+    "currentReady": {
+      "branch": "gpt/pro-lasso-ready",
+      "commit": "0d01cf6c0348ebd32dad49d81db389e59455b892",
+      "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+      "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+      "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+      "paths": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+        }
+      ]
+    },
+    "currentBaseBinding": {
+      "verdict": "CLEAR",
+      "reviewer": "group_visibility_audit",
+      "ready": {
+        "branch": "gpt/pro-lasso-ready",
+        "commit": "0d01cf6c0348ebd32dad49d81db389e59455b892",
+        "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+        "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+        "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+        "paths": [
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+          }
+        ]
+      },
+      "actualGuard": {
+        "commit": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+        "tree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+        "parents": [
+          "ccfda24888ebaaf37ca017cbe651983ef338744f",
+          "01198bf232c95e7854d08ee65653f23ecd058d05"
+        ]
+      },
+      "fullTreeProof": {
+        "verdict": "CLEAR",
+        "reviewer": "group_visibility_audit",
+        "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+        "baseHead": "01198bf232c95e7854d08ee65653f23ecd058d05",
+        "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+        "leafCount": 1056,
+        "delta": [
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+          }
+        ],
+        "reconstruction": "Independently applied #358 then #359 changes to signedapptree3b5e5e9: everyoldblobmatched, resulting1056leafmapexactly591c7d. Signed-to-prospective14reviewedpaths:9Vertical+guard+unit+3docs. Build/runner/signingconfiguration unchanged.",
+        "neutralApplicability": "ZeroUpright keepsbasis/geometry/codec; ownershipconsequencebyunchangeddelegation source reasoning, notdirectlyexecutednewretained-recordtest.",
+        "boundary": "Prospective treeonly. Actual#359mergeandREADYcommit/parentpending. Runtimeattributedto47bd/d4e6."
+      },
+      "runtimeBoundary": "Runtime stays attributed to signed app47bd/checkd4e6; exact reviewed overlay, not new runtime or same APK claim."
+    },
+    "occupiedSlot": {
+      "pr": 360,
+      "head": "24cf52b4850514e1d276f53e586a8974762a9811",
+      "tree": "8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62",
+      "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+      "status": "OCCUPIED_AT_HANDOFF",
+      "solAcknowledgment": 7610324754,
+      "astraAcknowledgment": 7610367766
+    },
+    "after360Prospective": {
+      "tree": "eeee8bd55a155810a6cf2d1cf9b00734b20bd3d7",
+      "baseHead": "24cf52b4850514e1d276f53e586a8974762a9811",
+      "baseTree": "8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62",
+      "paths": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+        }
+      ],
+      "actualMerge": null,
+      "commit": null,
+      "verification": "Complete untruncated 1056-leaf tree exactly equals reviewed #360 candidate plus two qualified Pro blobs.",
+      "verified": true
     }
-  }
+  },
+  "currentReady": {
+    "branch": "gpt/pro-lasso-ready",
+    "commit": "0d01cf6c0348ebd32dad49d81db389e59455b892",
+    "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+    "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+    "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+      }
+    ]
+  },
+  "nextOwner": "Sol, serial integration",
+  "workContinuesAfterTurn": false
 }

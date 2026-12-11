@@ -1,5 +1,5 @@
 {
-  "status": "READY_FOR_SOL_AFTER_CORRECTIVE_BASE_BINDING",
+  "status": "READY_HANDOFF_COMPLETE_SERIAL_INTEGRATION_PENDING",
   "tested": {
     "commit": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
     "tree": "3b5e5e9dab8739bcd61cbfbc61202178bd66604e",
@@ -402,13 +402,19 @@
   },
   "dependency": {
     "pr": 359,
-    "head": "01198bf232c95e7854d08ee65653f23ecd058d05",
+    "merge": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
     "tree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
-    "state": "STANDARD_OCCUPIED_AT_LAST_READ_ACTUAL_MERGE_PENDING",
-    "owner": "Sol",
-    "correctivePriority": 7610045812
+    "status": "MERGED_AND_VERIFIED",
+    "directRuntimeCoverage": "Neutral basis and nonzero target/donor JVM coverage under Sol Standard; retained-record consequence is source reasoning through unchanged belongsTo delegation, not a directly executed new record-ownership test."
   },
-  "next": "Verify actual #359 gate and merge/tree/parents, create currentbase Pro head with exactly two tested paths, open Pro PR in next available serial slot. Preserve all signed attributions.",
+  "next": [
+    "Keep #360's occupied Standard slot. Pro has the immediately following eligible slot.",
+    "At the available slot, reconcile all new #251 comments and open PRs. Verify actual main and actual #360 head/tree/ordered merge parents. The reviewed #360 tree is 8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62.",
+    "If the actual incoming tree matches the reviewed candidate, refresh the READY branch from that actual main with exactly the two qualified Pro blobs. Expected combined feature tree is eeee8bd55a155810a6cf2d1cf9b00734b20bd3d7 before any separately reviewed canonical evidence additions.",
+    "Use PR_BODY.md for the next serial PR/Standard. Preserve signed runtime attribution to 47bd3fe0/d4e6aa65/run48712496839. Record exact refreshed head, synthetic checkout, Standard result, and actual merge tree/ordered parents in #251.",
+    "If incoming inputs differ, review only the changed inputs for applicability before integration; do not claim signed runtime on an untested refreshed head.",
+    "Keep the handset APK held. No new Pro assignment or monitoring in this ended turn."
+  ],
   "handset": "HELD",
   "interval": {
     "startedUtc": "2026-12-11T02:50:04Z",
@@ -419,8 +425,123 @@
     "finalReplyRequired": true,
     "activeComment": 7609608459,
     "acknowledgedLassoUtc": "2026-12-11T04:14:48Z",
-    "newAssignmentIntake": "CLOSED_AT_RECORDED_0438_CUTOFF",
+    "newAssignmentIntake": "CLOSED",
     "activeAssignment": "P09 Freehand qualification/READY/integration handoff",
-    "astraCutoffAcknowledgment": 7610025539
+    "astraCutoffAcknowledgment": 7610025539,
+    "status": "COMPLETE_WITH_READY_HANDOFF",
+    "completedUtc": "2026-12-11 05:00:50 UTC",
+    "nextProWork": "Requires a fresh Lance relay; no monitoring or helpers continue after final reply."
+  },
+  "currentReady": {
+    "branch": "gpt/pro-lasso-ready",
+    "commit": "0d01cf6c0348ebd32dad49d81db389e59455b892",
+    "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+    "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+    "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+      }
+    ]
+  },
+  "currentBaseBinding": {
+    "verdict": "CLEAR",
+    "reviewer": "group_visibility_audit",
+    "ready": {
+      "branch": "gpt/pro-lasso-ready",
+      "commit": "0d01cf6c0348ebd32dad49d81db389e59455b892",
+      "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+      "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+      "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+      "paths": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+        }
+      ]
+    },
+    "actualGuard": {
+      "commit": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+      "tree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+      "parents": [
+        "ccfda24888ebaaf37ca017cbe651983ef338744f",
+        "01198bf232c95e7854d08ee65653f23ecd058d05"
+      ]
+    },
+    "fullTreeProof": {
+      "verdict": "CLEAR",
+      "reviewer": "group_visibility_audit",
+      "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+      "baseHead": "01198bf232c95e7854d08ee65653f23ecd058d05",
+      "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+      "leafCount": 1056,
+      "delta": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+        }
+      ],
+      "reconstruction": "Independently applied #358 then #359 changes to signedapptree3b5e5e9: everyoldblobmatched, resulting1056leafmapexactly591c7d. Signed-to-prospective14reviewedpaths:9Vertical+guard+unit+3docs. Build/runner/signingconfiguration unchanged.",
+      "neutralApplicability": "ZeroUpright keepsbasis/geometry/codec; ownershipconsequencebyunchangeddelegation source reasoning, notdirectlyexecutednewretained-recordtest.",
+      "boundary": "Prospective treeonly. Actual#359mergeandREADYcommit/parentpending. Runtimeattributedto47bd/d4e6."
+    },
+    "runtimeBoundary": "Runtime stays attributed to signed app47bd/checkd4e6; exact reviewed overlay, not new runtime or same APK claim."
+  },
+  "occupiedSlot": {
+    "pr": 360,
+    "head": "24cf52b4850514e1d276f53e586a8974762a9811",
+    "tree": "8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62",
+    "base": "d9b69cf08918b2a0ea2f612d5912d50044496cb3",
+    "status": "OCCUPIED_AT_HANDOFF",
+    "solAcknowledgment": 7610324754,
+    "astraAcknowledgment": 7610367766
+  },
+  "after360Prospective": {
+    "tree": "eeee8bd55a155810a6cf2d1cf9b00734b20bd3d7",
+    "baseHead": "24cf52b4850514e1d276f53e586a8974762a9811",
+    "baseTree": "8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+      }
+    ],
+    "actualMerge": null,
+    "commit": null,
+    "verification": "Complete untruncated 1056-leaf tree exactly equals reviewed #360 candidate plus two qualified Pro blobs.",
+    "verified": true
   }
 }

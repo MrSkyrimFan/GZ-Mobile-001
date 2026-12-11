@@ -1,0 +1,23 @@
+{
+  "tree": "eeee8bd55a155810a6cf2d1cf9b00734b20bd3d7",
+  "baseHead": "24cf52b4850514e1d276f53e586a8974762a9811",
+  "baseTree": "8a3c6a3f4f3b64af56ad70f8eec2b29b68c8bc62",
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+    }
+  ],
+  "actualMerge": null,
+  "commit": null,
+  "verification": "Complete untruncated 1056-leaf tree exactly equals reviewed #360 candidate plus two qualified Pro blobs.",
+  "verified": true
+}
