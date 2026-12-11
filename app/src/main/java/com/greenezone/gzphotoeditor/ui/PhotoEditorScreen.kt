@@ -736,6 +736,7 @@ fun PhotoEditorScreen(
     val exporting by photoExport.inProgress
     var loadingToken by remember { mutableIntStateOf(0) }
     var creativeTools by remember { mutableStateOf(CreativeToolState()) }
+    var collageMixerTarget by remember { mutableStateOf<MixerTarget?>(null) }
     var currentInk by remember { mutableStateOf<InkStroke?>(null) }
     var previousInkErasePoint by remember { mutableStateOf<BrushPoint?>(null) }
     var inkMove by remember { mutableStateOf<InkMath.StrokeMove?>(null) }
@@ -931,6 +932,7 @@ fun PhotoEditorScreen(
         selectedPrivacy = 0
         selectedTab = EditTab.LOOKS
         creativeTools = CreativeToolState()
+        collageMixerTarget = null
         currentInk = null
         previousInkErasePoint = null
         inkMove = null
@@ -1281,6 +1283,7 @@ fun PhotoEditorScreen(
         replacementAfterSave = false
         selectedProject = null
         creativeTools = CreativeToolState()
+        collageMixerTarget = null
     }
 
     fun requestTileBack() {
@@ -2681,7 +2684,8 @@ fun PhotoEditorScreen(
                 creative = creativeTools, chromeVisible = chromeVisible, zoom = zoom, panX = panX, panY = panY,
                 savedOriginalUri = restoredCollageChild?.takeIf {
                     it.editorOwner == photoOwnerId && it.saved == activePhotoProject && it.uri == opened.toString()
-                }?.savedOriginalUri
+                }?.savedOriginalUri,
+                mixerTarget = collageMixerTarget.takeIf { selectedTab == EditTab.MIXER }
             )
         } else null
         SideEffect { onCollageChildCheckpoint(child) }
@@ -3937,6 +3941,7 @@ fun PhotoEditorScreen(
                     activeLook = child.activeLook
                     selectedPrivacy = child.selectedPrivacy
                     creativeTools = child.creative
+                    collageMixerTarget = child.mixerTarget.takeIf { selectedTab == EditTab.MIXER }
                     chromeVisible = child.chromeVisible
                     zoom = child.zoom
                     panX = child.panX
@@ -5322,7 +5327,8 @@ fun PhotoEditorScreen(
                         creativeTool = creativeTools,
                         cropSize = cropImageSize,
                         lookSource = sourceUri,
-                        frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null
+                        frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null,
+                        mixerTarget = collageMixerTarget
                     ),
                     actions = RegularDockActions(
                         onTab = {
@@ -5339,6 +5345,7 @@ fun PhotoEditorScreen(
                             if (selectedTab != it && (selectedTab == EditTab.PRIVACY || it == EditTab.PRIVACY)) {
                                 privacyToolGeneration += 1
                             }
+                            if (selectedTab == EditTab.MIXER && it != EditTab.MIXER) collageMixerTarget = null
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
                                 it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
@@ -5380,6 +5387,7 @@ fun PhotoEditorScreen(
                             current
                         },
                         ownsDevelopReset = if (onDoneCollagePhoto != null) ::ownsDockTarget else null,
+                        onMixerTarget = onCollageChildCheckpoint?.let { { target: MixerTarget -> collageMixerTarget = target } },
                         onSelectLook = { key, grade ->
                             if (onDoneCollagePhoto == null || ownsDockTarget()) applyLook(key, grade)
                         },
