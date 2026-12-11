@@ -88,6 +88,10 @@ internal data class ProPhotoBlendActionPattern(val blend: ProBlend) : ProActionP
     override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
 }
 
+internal data class ProPhotoVisibilityActionPattern(val visible: Boolean) : ProActionPattern {
+    override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
+}
+
 internal sealed interface ProOpacityActionPattern : ProActionPattern {
     val opacity: Float
 }
@@ -185,6 +189,15 @@ internal data class ProBlendActionTarget(
     override val changes: Boolean get() = existingBlend != resultingBlend
 }
 
+internal data class ProPhotoVisibilityActionTarget(
+    override val id: String,
+    override val name: String,
+    val existingVisibility: Boolean,
+    val resultingVisibility: Boolean
+) : ProActionTarget {
+    override val changes: Boolean get() = existingVisibility != resultingVisibility
+}
+
 internal data class ProPhotoAppearanceTarget(
     val effectTarget: ProEffectActionTarget,
     val blend: ProBlendActionTarget,
@@ -261,6 +274,13 @@ internal object ProEffectActions {
         return ProPhotoBlendActionPattern(layer.blend)
     }
 
+    fun capturePhotoVisibility(document: ProDocument, id: String): ProPhotoVisibilityActionPattern? {
+        val layer = document.layers.firstOrNull { it.layerId == id } ?: return null
+        if (layer.kind != ProLayerKind.IMAGE || document.layerTree?.canEdit(id) == false ||
+            sourceProblem(layer) != null) return null
+        return ProPhotoVisibilityActionPattern(layer.visible)
+    }
+
     fun capturePhotoOpacity(document: ProDocument, id: String): ProPhotoOpacityActionPattern? {
         val layer = document.layers.firstOrNull { it.layerId == id } ?: return null
         if (layer.kind != ProLayerKind.IMAGE || document.layerTree?.canEdit(id) == false ||
@@ -296,6 +316,8 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("Select compatible native layers before reviewing this action.")
         }
         val pattern = when (val value = action.pattern) {
+            is ProPhotoVisibilityActionPattern ->
+                return preflightPhotoVisibility(document, selectedIds, action, value, mode, exportSize)
             is ProGroupOpacityActionPattern ->
                 return preflightGroupOpacity(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoOpacityActionPattern ->
@@ -411,6 +433,35 @@ internal object ProEffectActions {
         val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
         val result = apply(plan, document)
         if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        return ProActionPreflight.Ready(plan)
+    }
+
+    private fun preflightPhotoVisibility(
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProPhotoVisibilityActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
+    ): ProActionPreflight {
+        if (mode != ProEffectActionMode.REPLACE) {
+            return ProActionPreflight.Declined("This action sets photo visibility to a single value.")
+        }
+        val photos = document.layers.filter { it.layerId?.let(selectedIds::contains) == true }
+        if (photos.size != selectedIds.size || photos.any { it.kind != ProLayerKind.IMAGE }) {
+            return ProActionPreflight.Declined("This visibility action needs only native photo layers.")
+        }
+        val tree = document.layerTree
+        if (tree != null && tree.owningSiblings(selectedIds) == null) {
+            return ProActionPreflight.Declined("This visibility action needs sibling photos. Select photos at the same level.")
+        }
+        val targets = photos.map { layer ->
+            val id = requireNotNull(layer.layerId)
+            if (tree?.canEdit(id) == false) return ProActionPreflight.Declined("${layer.name} is locked.")
+            sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
+            ProPhotoVisibilityActionTarget(id, layer.name, layer.visible, pattern.visible)
+        }
+        val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        if (plan.changedCount > 0) {
+            val result = apply(plan, document)
+            if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        }
         return ProActionPreflight.Ready(plan)
     }
 
@@ -536,6 +587,7 @@ internal object ProEffectActions {
         val changing = plan.targets.filter { it.changes }.mapTo(mutableSetOf()) { it.id }
         if (changing.isEmpty()) return ProActionApplication.Unchanged
         val pattern = when (val value = plan.action.pattern) {
+            is ProPhotoVisibilityActionPattern -> return applyPhotoVisibility(plan, current, value)
             is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value, plan.exportSize)
             is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value, plan.exportSize)
             is ProPhotoAppearanceActionPattern -> return applyPhotoAppearance(plan, current, changing, value, newEffectId)
@@ -621,6 +673,39 @@ internal object ProEffectActions {
         })
         if (!ProMath.valid(next) || !supportsActionComposition(next, plan.exportSize)) {
             return ProActionApplication.Declined("The resulting photo appearance does not fit this Pro project.")
+        }
+        return ProActionApplication.Applied(next)
+    }
+
+    private fun applyPhotoVisibility(
+        plan: ProEffectActionPlan, current: ProDocument, pattern: ProPhotoVisibilityActionPattern
+    ): ProActionApplication {
+        // Retain unchanged members: the native multi-selection command needs the full reviewed set.
+        val selected = plan.targets.mapTo(mutableSetOf()) { it.id }
+        val photos = current.layers.filter { it.layerId?.let(selected::contains) == true }
+        val tree = current.layerTree
+        val incompatible = "The selected photos changed. Review the visibility action again."
+        if (photos.size != selected.size || photos.any { it.kind != ProLayerKind.IMAGE || sourceProblem(it) != null } ||
+            tree != null && (tree.owningSiblings(selected) == null || selected.any { !tree.canEdit(it) })) {
+            return ProActionApplication.Declined(incompatible)
+        }
+        val next = if (tree != null && selected.size >= 2) {
+            current.withSelectedVisibility(selected, pattern.visible)
+                ?: return ProActionApplication.Declined(incompatible)
+        } else {
+            // Flat photos are implicit root siblings. A single target uses the same leaf edit,
+            // preserving the original tree and every unselected identity.
+            current.copy(layers = current.layers.map { layer ->
+                if (layer.layerId?.let(selected::contains) == true && layer.visible != pattern.visible) {
+                    layer.copy(visible = pattern.visible)
+                } else layer
+            })
+        }
+        if (!ProMath.valid(next)) {
+            return ProActionApplication.Declined("The resulting photo visibility does not fit this Pro project.")
+        }
+        if (!supportsActionComposition(next, plan.exportSize)) {
+            return ProActionApplication.Declined("The resulting photo visibility exceeds the group rendering budget.")
         }
         return ProActionApplication.Applied(next)
     }

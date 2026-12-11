@@ -4393,10 +4393,14 @@ internal fun ProWorkspaceScreenContent(
         val appearanceCapture = if (hierarchy == null && group == null) {
             ProEffectActions.capturePhotoAppearance(document, ids.single(), capture)
         } else null
+        val visibilityCapture = if (hierarchy == null && group == null) {
+            ProEffectActions.capturePhotoVisibility(document, ids.single())
+        } else null
         val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
         val initial = ProEffectActionDialogModel(
             capture = capture, opacityCapture = opacityCapture, blendCapture = blendCapture,
-            appearanceCapture = appearanceCapture, targetNames = names, groupTarget = groupTargets
+            appearanceCapture = appearanceCapture, visibilityCapture = visibilityCapture,
+            targetNames = names, groupTarget = groupTargets
         )
         val state = ProEffectActionState(target, initial)
         effectActionState = state
@@ -4450,7 +4454,8 @@ internal fun ProWorkspaceScreenContent(
                 val capture = (dialog.capture as? ProActionCapture.Ready)?.pattern
                 if (dialog.saveDraft != null || dialog.removal != null ||
                     (event.pattern !== capture && event.pattern !== dialog.opacityCapture &&
-                        event.pattern !== dialog.blendCapture && event.pattern !== dialog.appearanceCapture) ||
+                        event.pattern !== dialog.blendCapture && event.pattern !== dialog.appearanceCapture &&
+                        event.pattern !== dialog.visibilityCapture) ||
                     dialog.entries.size >= ProActionLibrary.MAX_ACTIONS) return
                 update(dialog.copy(saveDraft = ProActionSaveDraft(event.pattern), error = null))
             }

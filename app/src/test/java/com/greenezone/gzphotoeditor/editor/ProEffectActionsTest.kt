@@ -184,6 +184,184 @@ class ProEffectActionsTest {
         assertNull(available.effectStack)
     }
 
+    @Test
+    fun photoVisibilityCapturesBothValuesAndChangesOnlyIndependentSelectedPhotos() {
+        for (visible in listOf(false, true)) {
+            val source = photo(1, "Source", "content://fixture/source").copy(visible = visible)
+            val training = document(source)
+            val pattern = requireNotNull(ProEffectActions.capturePhotoVisibility(training, id(1)))
+            assertEquals(ProPhotoVisibilityActionPattern(visible), pattern)
+            assertEquals(ProEffectScope.LAYER_CONTENT, pattern.scope)
+            val action = ProEffectAction(id(99), "Photo visibility", pattern)
+            val backdrop = withEffects(photo(4, "Backdrop", "content://fixture/backdrop"),
+                listOf(ProEffectInstance(id(14), ProPixelEffect.GRAYSCALE, .25f)))
+            val first = withEffects(photo(2, "First destination", "content://fixture/first").copy(
+                visible = !visible, opacity = .7f, blend = ProBlend.MULTIPLY,
+                edits = EditDocument(quarterTurns = 1)),
+                listOf(ProEffectInstance(id(12), ProPixelEffect.INVERT, enabled = false)))
+            val second = photo(3, "Second destination", "content://fixture/second").copy(visible = !visible)
+            val tree = ProLayerTree(listOf(ProLayerNode.Layer(id(4)),
+                ProLayerNode.Layer(id(2), clippingBase = id(4)), ProLayerNode.Layer(id(3), clippingBase = id(4))))
+            val before = document(backdrop, first, second).copy(layerTree = tree)
+            assertTrue(ProMath.valid(before))
+            val plan = (ProEffectActions.preflight(before, setOf(id(3), id(2)), action) as ProActionPreflight.Ready).plan
+            assertEquals(listOf(
+                ProPhotoVisibilityActionTarget(id(2), first.name, !visible, visible),
+                ProPhotoVisibilityActionTarget(id(3), second.name, !visible, visible)), plan.targets)
+            assertEquals(2, plan.changedCount)
+            val result = (ProEffectActions.apply(plan, before) {
+                error("Visibility must not allocate effect identities.")
+            } as ProActionApplication.Applied).document
+            assertEquals(before.copy(layers = listOf(backdrop, first.copy(visible = visible),
+                second.copy(visible = visible))), result)
+            assertSame(tree, result.layerTree)
+            assertSame(backdrop, result.layers.first())
+            assertSame(first.effectStack, result.layers[1].effectStack)
+            assertEquals(before.layers.map { it.uri to it.nativePlacementId },
+                result.layers.map { it.uri to it.nativePlacementId })
+            assertSame(source, training.layers.single())
+            assertEquals(visible, training.layers.single().visible)
+            assertEquals(ProPhotoVisibilityActionPattern(visible), action.pattern)
+        }
+    }
+
+    @Test
+    fun photoVisibilityKeepsTheWholeMixedSelectionAndDoesNotRepeatAnUnchangedEdit() {
+        val first = photo(2, "Hidden destination", "content://fixture/first").copy(visible = false)
+        val second = photo(3, "Shown destination", "content://fixture/second")
+        val backdrop = photo(4, "Unselected", "content://fixture/backdrop").copy(visible = false)
+        val tree = ProLayerTree(listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3)), ProLayerNode.Layer(id(4))))
+        val before = document(first, second, backdrop).copy(layerTree = tree)
+        val action = ProEffectAction(id(99), "Show photos", ProPhotoVisibilityActionPattern(true))
+        val selected = setOf(id(2), id(3))
+        val plan = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(2, plan.targets.size)
+        assertEquals(1, plan.changedCount)
+        val result = (ProEffectActions.apply(plan, before) as ProActionApplication.Applied).document
+        assertEquals(before.copy(layers = listOf(first.copy(visible = true), second, backdrop)), result)
+        assertSame(second, result.layers[1])
+        assertSame(backdrop, result.layers[2])
+        assertSame(tree, result.layerTree)
+        val repeated = (ProEffectActions.preflight(result, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(0, repeated.changedCount)
+        assertSame(ProActionApplication.Unchanged, ProEffectActions.apply(repeated, result) {
+            error("Unchanged visibility must not allocate identities.")
+        })
+        assertTrue(ProEffectActions.apply(plan, before.copy()) is ProActionApplication.Declined)
+        assertTrue(ProEffectActions.apply(plan, result) is ProActionApplication.Declined)
+        assertFalse(before.layers.first().visible)
+    }
+
+    @Test
+    fun photoVisibilitySupportsFlatAndSingleTargetsWithoutCreatingAHierarchy() {
+        val first = photo(2, "First", "content://fixture/first")
+        val second = photo(3, "Second", "content://fixture/second")
+        val backdrop = photo(4, "Backdrop", "content://fixture/backdrop")
+        val action = ProEffectAction(id(99), "Hide photos", ProPhotoVisibilityActionPattern(false))
+        for (withTree in listOf(false, true)) {
+            val tree = if (withTree) ProLayerTree(listOf(ProLayerNode.Layer(id(2)),
+                ProLayerNode.Layer(id(3)), ProLayerNode.Layer(id(4)))) else null
+            val before = document(first, second, backdrop).copy(layerTree = tree)
+            for (selected in listOf(setOf(id(2)), setOf(id(2), id(3)))) {
+                val plan = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+                val result = (ProEffectActions.apply(plan, before) as ProActionApplication.Applied).document
+                assertEquals(selected.size, plan.changedCount)
+                assertEquals(listOf(false, id(3) !in selected, true), result.layers.map { it.visible })
+                assertEquals(before.layers.map { it.layerId }, result.layers.map { it.layerId })
+                assertSame(tree, result.layerTree)
+                assertSame(backdrop, result.layers.last())
+                assertEquals(before, result.copy(layers = result.layers.mapIndexed { index, layer ->
+                    layer.copy(visible = before.layers[index].visible)
+                }))
+            }
+        }
+    }
+
+    @Test
+    fun photoVisibilityRefusesIncompatibleLockedUnboundAndCrossParentSelectionsAtomically() {
+        val first = photo(2, "First", "content://fixture/first")
+        val second = photo(3, "Second", "content://fixture/second")
+        val action = ProEffectAction(id(99), "Hide photos", ProPhotoVisibilityActionPattern(false))
+        val selected = setOf(id(2), id(3))
+        val flat = document(first, second)
+        assertEquals(ProActionPreflight.Declined("This action sets photo visibility to a single value."),
+            ProEffectActions.preflight(flat, selected, action, ProEffectActionMode.APPEND))
+        rejected(flat, emptySet(), action, "Select compatible native layers")
+        rejected(flat, setOf("not-an-id"), action, "Select compatible native layers")
+        rejected(flat, setOf(id(2), id(8)), action, "only native photo layers")
+
+        val lockedLeaf = flat.copy(layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(2)),
+            ProLayerNode.Layer(id(3), locked = true))))
+        assertNull(ProEffectActions.capturePhotoVisibility(lockedLeaf, id(3)))
+        rejected(lockedLeaf, selected, action, "Second is locked")
+        val lockedParent = ProLayerNode.Group(id(40), "Locked parent",
+            listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3))), locked = true)
+        val ancestor = flat.copy(layerTree = ProLayerTree(listOf(lockedParent)))
+        assertNull(ProEffectActions.capturePhotoVisibility(ancestor, id(2)))
+        rejected(ancestor, selected, action, "First is locked")
+
+        val left = ProLayerNode.Group(id(40), "Left parent", listOf(ProLayerNode.Layer(id(2))))
+        val right = ProLayerNode.Group(id(41), "Right parent", listOf(ProLayerNode.Layer(id(3))))
+        val separated = flat.copy(layerTree = ProLayerTree(listOf(left, right)))
+        rejected(separated, selected, action, "sibling photos")
+        rejected(separated, setOf(left.id), action, "only native photo layers")
+        assertNull(ProEffectActions.capturePhotoVisibility(separated, left.id))
+
+        val adjustment = ProLayer("", name = "Grade", kind = ProLayerKind.ADJUSTMENT, layerId = id(7))
+        val mixed = document(first, adjustment)
+        rejected(mixed, setOf(id(2), id(7)), action, "only native photo layers")
+        assertNull(ProEffectActions.capturePhotoVisibility(mixed, id(7)))
+        val legacy = ProLayer("content://fixture/legacy", name = "Legacy", layerId = id(8))
+        val unbound = document(first, legacy)
+        rejected(unbound, setOf(id(2), id(8)), action, "identified native photo source")
+        assertNull(ProEffectActions.capturePhotoVisibility(unbound, id(8)))
+        assertNull(ProEffectActions.capturePhotoVisibility(flat, id(8)))
+
+        val forged = ProEffectActionPlan(lockedLeaf, action, ProEffectActionMode.REPLACE, listOf(
+            ProPhotoVisibilityActionTarget(id(2), first.name, true, false),
+            ProPhotoVisibilityActionTarget(id(3), second.name, true, false)))
+        assertTrue(ProEffectActions.apply(forged, lockedLeaf) is ProActionApplication.Declined)
+        for (unchanged in listOf(flat, lockedLeaf, ancestor, separated)) {
+            assertSame(first, unchanged.layers[0])
+            assertSame(second, unchanged.layers[1])
+            assertTrue(unchanged.layers.all { it.visible })
+        }
+    }
+
+    @Test
+    fun showingPhotosChecksTheNewNativeAndExportGroupScratchBeforeApplying() {
+        val feathered = photo(2, "Hidden Feather", "content://fixture/first").copy(visible = false,
+            mask = ProSelection(ProSelectionKind.RECTANGLE, feather = .05f))
+        val other = photo(3, "Hidden sibling", "content://fixture/second").copy(visible = false)
+        // A partial pass-through parent needs a backdrop surface. Showing Feather adds its
+        // ARGB mask and isolated photo surface: 3 * width * height * 4, with no bitmap allocation here.
+        val parent = ProLayerNode.Group(id(40), "Half parent",
+            listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3))), opacity = .5f,
+            compositing = ProGroupCompositing.PASS_THROUGH)
+        val before = document(feathered, other).copy(canvasSize = ProPixelSize(1024, 1024),
+            layerTree = ProLayerTree(listOf(parent)))
+        val action = ProEffectAction(id(99), "Show photos", ProPhotoVisibilityActionPattern(true))
+        val selected = setOf(id(2), id(3))
+        assertTrue(ProMath.valid(before))
+        val ready = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        val shown = (ProEffectActions.apply(ready, before) as ProActionApplication.Applied).document
+        assertTrue(ProRaster.supportsGroupComposition(shown, ProPixelSize(1024, 1024)))
+        assertFalse(ProRaster.supportsGroupComposition(shown, ProPixelSize(1700, 1700)))
+        val reason = "The resulting photo visibility exceeds the group rendering budget."
+        assertEquals(ProActionPreflight.Declined(reason), ProEffectActions.preflight(
+            before, selected, action, exportSize = ProPixelSize(1700, 1700)))
+        val larger = before.copy(canvasSize = ProPixelSize(1700, 1700))
+        assertTrue(ProMath.valid(larger))
+        assertTrue(ProRaster.supportsGroupComposition(larger, requireNotNull(larger.canvasSize)))
+        assertEquals(ProActionPreflight.Declined(reason), ProEffectActions.preflight(larger, selected, action))
+        val forged = ProEffectActionPlan(before, action, ProEffectActionMode.REPLACE, ready.targets,
+            ProPixelSize(1700, 1700))
+        assertEquals(ProActionApplication.Declined(reason), ProEffectActions.apply(forged, before))
+        assertSame(feathered, before.layers[0])
+        assertSame(other, before.layers[1])
+        assertFalse(before.layers.any { it.visible })
+    }
+
     private fun rejected(document: ProDocument, ids: Set<String>, action: ProEffectAction, reason: String) {
         val result = ProEffectActions.preflight(document, ids, action)
         assertTrue(result is ProActionPreflight.Declined)
