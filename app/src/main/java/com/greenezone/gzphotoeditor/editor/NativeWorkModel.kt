@@ -48,6 +48,22 @@ internal data class NativeRegularDrawState(
     }
 }
 
+internal sealed interface NativeRegularDevelopTarget {
+    data class Slider(val name: String) : NativeRegularDevelopTarget
+
+    data class Mixer(val band: ColorBand, val axis: Int) : NativeRegularDevelopTarget {
+        init {
+            require(axis in 0..2)
+        }
+    }
+
+    data class Curve(val channel: CurveChannel, val knot: Int) : NativeRegularDevelopTarget {
+        init {
+            require(knot in CurveMath.identity.values.indices)
+        }
+    }
+}
+
 /** The settled viewing controls of a standalone Regular working draft. */
 internal data class NativeRegularViewport(
     val tool: String,
@@ -56,7 +72,8 @@ internal data class NativeRegularViewport(
     val panY: Float,
     val selectedStickerId: UUID? = null,
     val selectedObjectIndex: Int? = null,
-    val draw: NativeRegularDrawState? = null
+    val draw: NativeRegularDrawState? = null,
+    val developTarget: NativeRegularDevelopTarget? = null
 ) {
     init {
         require(selectedObjectIndex == null || selectedObjectIndex >= 0)
