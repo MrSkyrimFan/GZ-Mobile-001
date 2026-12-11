@@ -1,5 +1,5 @@
 {
-  "status": "NATIVE_AND_FIXTURE_REVIEW",
+  "status": "SOURCE_REVIEW_CLEAR_BINDING_REVIEW_PENDING",
   "assignmentComment": 7609494046,
   "activeComment": 7609608459,
   "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
@@ -10,19 +10,96 @@
   "sourceBranch": "gpt/pro-lasso-donor",
   "checkBranch": "gpt/check-lasso-donor",
   "notesBranch": "gpt/pro-lasso-notes",
-  "application": null,
-  "check": null,
+  "application": {
+    "commit": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
+    "tree": "3b5e5e9dab8739bcd61cbfbc61202178bd66604e",
+    "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
+    "branch": "gpt/pro-lasso-donor",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+      }
+    ]
+  },
+  "check": {
+    "commit": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
+    "tree": "d6988aa687b34162879e8bbbc5e4d7b005a6e7f0",
+    "parent": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
+    "branch": "gpt/check-lasso-donor",
+    "wrapperBlob": "5f3a34cd7ba2666130690cc022d9691978b94448",
+    "wrapperChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5f3a34cd7ba2666130690cc022d9691978b94448"
+      }
+    ],
+    "published": false
+  },
   "run": null,
   "scope": "Both polarities, Clone and Heal, Current and below and Visible, unrotated native photo inside eligible isolated Group",
   "standardOwner": "Sol",
   "handset": "HELD",
   "interval": {
     "startedUtc": "2026-12-11T02:50:04Z",
-    "acknowledgedLassoUtc": "2026-12-11T04:17:00Z",
     "newAssignmentCutoffUtc": "2026-12-11T04:38:00Z",
     "approximateTurnBoundaryUtc": "2026-12-11T04:51:00Z",
     "sameInterval": true,
     "finishCurrentHandoffNormally": true,
-    "finalReplyRequired": true
+    "finalReplyRequired": true,
+    "activeComment": 7609608459
   }
 }

@@ -1,0 +1,29 @@
+{
+  "verdict": "CLEAR",
+  "baseBlob": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3",
+  "candidateBlob": "8d4f90565b4397d25cc0655cb4c8cedbee70278f",
+  "newMethods": 8,
+  "totalMethods": 40,
+  "selected": 28,
+  "newInsertionLines": 659,
+  "newInsertionCharacters": 41618,
+  "inheritedReconstruction": "EXACT",
+  "supersession": {
+    "leaf": "Identical valid smallLasso admission now assertNotNull; explanatory comment corrected.",
+    "others": [
+      {
+        "fn": "verifyFeather",
+        "verdict": "EXACT_ORIGINAL_RECONSTRUCTION"
+      },
+      {
+        "fn": "verifyInvertedFeather",
+        "verdict": "EXACT_ORIGINAL_RECONSTRUCTION"
+      },
+      {
+        "fn": "verifyEllipseFeather",
+        "verdict": "EXACT_ORIGINAL_RECONSTRUCTION"
+      }
+    ]
+  },
+  "review": "Read all new source lines2904..3560. Literal asymmetric Path/native blur oracle independent of production, exact geometry and RGB/Heal formula, guarded source/destination footprint, both polarities/modes, source mutation cancellation, opaque refusal, actual Freehand/Invert control, named reopen then explicit resample/rearm, Undo/Redo and exact originals; no removed guards or relaxed tolerances."
+}

@@ -1,0 +1,14 @@
+{
+  "status": "SOURCE_CLEAR_RUNTIME_PENDING",
+  "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
+  "samplerBase": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c",
+  "samplerCandidate": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55",
+  "source": {
+    "tools": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+    "raster": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6"
+  },
+  "native": "All three ProSelectionKind shapes use projected Path. LASSO closes finite normalized authored points; valid count3..450. FeatherMaskDrawing uses ARGB8888 and native BlurMaskFilter; inverse uses WHITE plus DST_OUT. Layer mask clips the placed photo through DST_IN. Exact fixture uses four binary-exact normalized points and native1:1 placement.",
+  "budget": "No renderer/storage/allocation edits. Existing scratch computes two full surfaces for positive feather plus each live Group surface;32MiB cap.1024^2*12=12582912 admitted;1700^2*12=34680000 refused. Existing target/source,4096edge,3MPsource,12MPparticipant,patch and document donor budgets unchanged.",
+  "guards": "Explicit RECTANGLE/ELLIPSE/LASSO whitelist; source and anchor rotation0, anchor precision null, masked donor not Group root, native integral fully-contained placement, unmasked target, source identity/opaque region, all existing tree/edit/precision guards retained.",
+  "runtime": "Eight new modes/polarities plus20 inherited metadata-affected selectors. Prior API35 total1060s; 8Ellipse comparable346.035s; planning estimate1406.035s within1500s frozen job limit, not runtime evidence."
+}

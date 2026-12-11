@@ -1,0 +1,9 @@
+{
+  "reviewer": "group_visibility_audit",
+  "status": "SOURCE_AND_FIXTURE_CLEAR",
+  "sampler": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55",
+  "fixture": "8d4f90565b4397d25cc0655cb4c8cedbee70278f",
+  "sourceDelta": "Explicit LASSO whitelist term plus comment only. All other guards byte-identical.",
+  "fixtureDelta": "Removed659-line insertion and reversed four approved metadata sites to reconstruct b5794ce1367118c2bec2c05bfa80dd87b7cf27d3 exactly. Newhelper differs from reviewed Ellipse only geometry/point-clearing analytic controls/literal Path+bbox/hard18/22/Freehand header/diagnostic names.",
+  "conclusion": "No renderer, scratch, geometry, ownership or workflow blocker. Forty total methods, twenty-eight affected."
+}

@@ -1,0 +1,102 @@
+{
+  "canvas": [
+    64,
+    64
+  ],
+  "donor": [
+    64,
+    32
+  ],
+  "maskVertices": [
+    [
+      8.5,
+      2.5
+    ],
+    [
+      57.5,
+      5.5
+    ],
+    [
+      40.5,
+      31
+    ],
+    [
+      12.5,
+      25.5
+    ]
+  ],
+  "normalizedDivisor": 64,
+  "feather": 0.015625,
+  "polygon": "Strictly convex/simple asymmetric contour; native winding semantics preserved for supported model",
+  "bbox": [
+    8.5,
+    2.5,
+    57.5,
+    31
+  ],
+  "edgeEquation": "3x+2y=183.5",
+  "hardInsidePixel": [
+    47,
+    18
+  ],
+  "hardOutsidePixel": [
+    47,
+    22
+  ],
+  "partialPixel": [
+    47,
+    20
+  ],
+  "offAxisBBoxOnlyPixel": [
+    54,
+    20
+  ],
+  "modePixel": [
+    55,
+    20
+  ],
+  "wholeCellProof": "Inside max182<183.5; outside min185>183.5; curve center=183.5",
+  "offAxisCenterDistance": 5.824352060364906,
+  "oracle": "Literal platform Path and bbox alternative,64x64 native BlurMaskFilter radius1, normal/inverse independently, actual donor observation clipped y<32. No production path/raster to generate expected alpha.",
+  "colors": {
+    "lower": "gray50 rows19..21 else200",
+    "donor": "gray200 rows19..21 else100",
+    "target": "transparent y<32 elsegray80",
+    "upper": "gray140 opacity.4 on64x32 at y=.25"
+  },
+  "sampleModes": "Below = fallback+(texture-fallback)*alpha; Visible=.6*Below+56; Heal=80+center-mean5x5; fixedClone3/Heal6, disjoint mode and bbox prediction intervals.",
+  "brush": {
+    "radius": 0.04,
+    "hardness": 1,
+    "strength": 255,
+    "first": [
+      [
+        20.5,
+        48.5
+      ],
+      [
+        30.5,
+        48.5
+      ]
+    ],
+    "secondHeal": [
+      [
+        40.5,
+        56.5
+      ],
+      [
+        50.5,
+        56.5
+      ]
+    ],
+    "initialDonor": [
+      47.5,
+      20.5
+    ],
+    "replacementClone": [
+      47.5,
+      21.5
+    ]
+  },
+  "support": "Initial capture x43..61,y16..24; expanded Heal x41..63,y14..26; replacementClone y17..25. Target first expanded support x14..37,y42..55; second x34..57,y50..63."
+}
