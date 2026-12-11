@@ -55,7 +55,7 @@ data class ProAuthoredClone(val source: ProMaskSourceRef, val recipe: ProCloneRe
             val geometry = PhotoGeometry.from(layer.edits)
             if (geometry.quarterTurns != 0 || geometry.mirrored || geometry.flipVertical ||
                 geometry.straightenDegrees != 0f || geometry.crop != CropRatio.ORIGINAL ||
-                geometry.cropFrame != null) return null
+                geometry.cropFrame != null || geometry.verticalUpright != 0f) return null
             return ProCloneTarget(identity, placement.id, SOURCE_FRAME, size)
         }
 
