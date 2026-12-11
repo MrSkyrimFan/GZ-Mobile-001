@@ -1,5 +1,5 @@
 {
-  "status": "SCOPED_RUN_ACTIVE",
+  "status": "ANDROID_ACTIVE_INPUTS_VERIFIED",
   "assignmentComment": 7609494046,
   "activeComment": 7609608459,
   "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
@@ -192,7 +192,8 @@
     "sameInterval": true,
     "finishCurrentHandoffNormally": true,
     "finalReplyRequired": true,
-    "activeComment": 7609608459,
-    "acknowledgedLassoUtc": "2026-12-11T04:14:48Z"
-  }
+    "activeComment": 7609608459
+  },
+  "inputArtifact": 16487241555,
+  "sharedRequest": 7609927519
 }

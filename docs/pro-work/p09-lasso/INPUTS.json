@@ -1,0 +1,56 @@
+{
+  "run": 48712496839,
+  "application": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
+  "applicationTree": "3b5e5e9dab8739bcd61cbfbc61202178bd66604e",
+  "check": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#lassoFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#lassoFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#lassoFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#lassoFeatherHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedLassoFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedLassoFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedLassoFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedLassoFeatherHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible"
+  ],
+  "archive": {
+    "id": 16487241555,
+    "bytes": 211263266,
+    "sha256": "fbc166af4d9aa94bc096db2b56b9f36efe2e66747d30cccfd61cef59ef7b934d",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "39417ce30612e00befb48945402b2eac02ed3d7f957e628a7a97de97644bdc14",
+      "bytes": 69673408
+    },
+    "test.apk": {
+      "sha256": "57a435ecd3367373d8cdebb0180052cd9ea4f093360a486fd18cff52dfdb5bc1",
+      "bytes": 189901787
+    }
+  },
+  "singleMatchingV2Signer": "fc28911a15f04463e5fa1379fe0a202119c0e37f1d47ed6a4dcc3d1b9f20056f",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+}

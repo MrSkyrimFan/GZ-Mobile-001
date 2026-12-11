@@ -1,0 +1,27 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "pr332_recovery",
+  "artifact": {
+    "id": 16487241555,
+    "bytes": 211263266,
+    "sha256": "fbc166af4d9aa94bc096db2b56b9f36efe2e66747d30cccfd61cef59ef7b934d",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "39417ce30612e00befb48945402b2eac02ed3d7f957e628a7a97de97644bdc14",
+      "bytes": 69673408
+    },
+    "test.apk": {
+      "sha256": "57a435ecd3367373d8cdebb0180052cd9ea4f093360a486fd18cff52dfdb5bc1",
+      "bytes": 189901787
+    }
+  },
+  "certificateSha256": "fc28911a15f04463e5fa1379fe0a202119c0e37f1d47ed6a4dcc3d1b9f20056f",
+  "spkiSha256": "a5fca2d6e6329d822f43f7a95a6d1a69abe21dd1680619886ee3f21ff4467c74",
+  "v2": "Exactly one signer and one certificate in each actual APK; matching embedded cert/SPKI and CI reports. RSA2048 algorithm0x0103 PKCS1 SHA256 signatures independently verified over complete signed-data.",
+  "contentDigest": "Full chunked APK content digest is CI apksigner verification evidence, not independently recomputed.",
+  "binding": "Exact28selectors/order, actual archive eight unique entries/CRC, actual APK hashes, app tree and check verified independently."
+}
