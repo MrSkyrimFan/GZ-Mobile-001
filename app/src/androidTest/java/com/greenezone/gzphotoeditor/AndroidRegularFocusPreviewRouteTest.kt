@@ -1320,6 +1320,154 @@ class AndroidRegularFocusPreviewRouteTest {
         }
     }
 
+    @Test fun savedFocusCanExcludeOneUnassignedDonorAndReopenBothNamedStacks() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val nativeRoot = File(context.filesDir, "regular-focus-v1")
+        fun stages() = nativeRoot.listFiles().orEmpty().filter { it.extension == "gzfocus" }.toSet()
+        val inherited = stages()
+        val originalName = "Focus before exclusion"
+        val copyName = "Focus without one donor"
+        val previewTag = "regular-focus-exclusion-revision"
+        val sentinel = byteArrayOf(43, 19, 75)
+
+        fun save(name: String) {
+            command("save")
+            waitText("Save editable project")
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            touchText("Save")
+            waitText("Project saved on your phone")
+        }
+
+        fun source(dx: Int, dy: Int, bias: Float = 0f, sharpBand: Boolean = false) =
+            ByteArrayOutputStream().also { bytes ->
+                PrecisionPng16.writeLinearSrgb(64, 64, bytes) { y, row ->
+                    for (x in 0 until 64) {
+                        val sx = x - dx
+                        val sy = y - dy
+                        val detail = if (!sharpBand || sx !in 24..43) 0f else if ((sx + sy) % 2 == 0) .07f else -.07f
+                        val pixel = scene(sx, sy) + bias + detail
+                        repeat(3) { row[x * 3 + it] = pixel }
+                    }
+                }
+            }.toByteArray()
+
+        val originals = listOf(source(0, 0), source(2, -1, bias = .025f), source(1, -1, sharpBand = true))
+        val (referenceHash, retainedHash, excludedHash) = originals.map(::sha)
+        val region = RegularFocusStack.ManualRegion(retainedHash, RegularFocusStack.Region(0, 0, 25, 63))
+        val offsets = mapOf(
+            referenceHash to RegularHdrAlignment.Offset(0, 0),
+            retainedHash to RegularHdrAlignment.Offset(2, -1),
+            excludedHash to RegularHdrAlignment.Offset(1, -1)
+        )
+
+        try {
+            RegularDngWorkspace(context).use { fixture ->
+                val uris = originals.mapIndexed { index, bytes -> fixture.png("focus-exclusion-$index", bytes) }
+                val output = fixture.png("focus-exclusion-output", sentinel)
+                lateinit var original: NativeRegularState
+                lateinit var savedCopy: NativeRegularState
+                lateinit var copyBytes: ByteArray
+                mount(fixture) { pickers ->
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, uris)
+                    touchText("Manual", scroll = true)
+                    repeat(2) { touchTag("regular-focus-create-1-x-plus", scroll = true) }
+                    touchTag("regular-focus-create-1-y-minus", scroll = true)
+                    touchTag("regular-focus-create-2-x-plus", scroll = true)
+                    touchTag("regular-focus-create-2-y-minus", scroll = true)
+                    configureManualRegion()
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 62 × 63")
+                    touchTag("regular-focus-stack-submit")
+                    val accepted = awaitRegular(fixture.store) { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
+                    waitText("Focus stack · Source map retained")
+                    save(originalName)
+                    original = awaitRegular(fixture.store) {
+                        it.ownerId == accepted.ownerId && it.savedRef?.name == originalName
+                    }
+                }
+
+                val originalBytes = fixture.read(original.uri)
+                val stack = RegularFocusSource.open(originalBytes.inputStream(), original.precision)
+                val recipe = stack.recipe
+                assertEquals(RegularHdrAlignment.Crop(0, 1, 62, 63), recipe.crop)
+                assertEquals(referenceHash, recipe.referenceSha256)
+                assertEquals(listOf(region), recipe.manualRegions)
+                assertEquals(offsets, recipe.inputs.associate { it.identity.sha256 to it.offset })
+                val originalDonor = stack.contribution(26, 21)
+                assertEquals(RegularFocusStack.Decision.SHARPEST, originalDonor.decision)
+                assertEquals(excludedHash, originalDonor.source.identity.sha256)
+                val originalRow = FloatArray(recipe.crop.width * 3)
+                stack.copyRow(21, originalRow)
+                assertEquals(scene(26, 22) + .07f, originalRow[26 * 3], .0002f)
+
+                mount(fixture) {
+                    openNamed(originalName)
+                    val reopened = awaitRegular(fixture.store) {
+                        it.ownerId != original.ownerId && it.savedRef == original.savedRef && it.uri == original.uri
+                    }
+                    assertArrayEquals(originalBytes, fixture.read(reopened.uri))
+                    val existingStages = stages()
+                    command("focus_map")
+                    fun excludeTag(hash: String) =
+                        "regular-focus-exclusion-revise-${recipe.inputs.indexOfFirst { it.identity.sha256 == hash }}"
+                    compose.onNodeWithTag(excludeTag(referenceHash)).assertDoesNotExist()
+                    compose.onNodeWithTag(excludeTag(retainedHash)).assertDoesNotExist()
+                    touchTag(excludeTag(excludedHash), scroll = true)
+                    compose.onNodeWithTag(previewTag).assertIsDisplayed()
+                    waitText("Aligned focus preview · 62 × 63")
+                    compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
+                    assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+                    assertArrayEquals(originalBytes, fixture.read(reopened.uri))
+                    val staged = (stages() - existingStages).single().readBytes()
+                    touchTag("$previewTag-adopt", scroll = true)
+                    waitText("Revised focus copy opened. Previous focus stack kept in working drafts.")
+                    val copy = awaitRegular(fixture.store) { it.ownerId != reopened.ownerId && it.uri != reopened.uri }
+                    assertEquals(reopened.document, copy.document)
+                    assertEquals(null, copy.savedRef)
+                    copyBytes = fixture.read(copy.uri)
+                    assertArrayEquals(staged, copyBytes)
+                    val revised = RegularFocusSource.open(copyBytes.inputStream(), copy.precision)
+                    assertEquals(recipe.crop, revised.recipe.crop)
+                    assertEquals(referenceHash, revised.recipe.referenceSha256)
+                    assertEquals(listOf(region), revised.recipe.manualRegions)
+                    assertEquals(recipe.inputs.filterNot { it.identity.sha256 == excludedHash }, revised.recipe.inputs)
+                    val protected = revised.contribution(16, 21)
+                    assertEquals(RegularFocusStack.Decision.MANUAL, protected.decision)
+                    assertEquals(retainedHash, protected.source.identity.sha256)
+                    assertEquals(referenceHash, revised.contribution(26, 21).source.identity.sha256)
+                    assertArrayEquals(originalBytes, fixture.read(original.uri))
+                    save(copyName)
+                    savedCopy = awaitRegular(fixture.store) {
+                        it.ownerId == copy.ownerId && it.savedRef?.name == copyName
+                    }
+                }
+
+                mount(fixture) { pickers ->
+                    openNamed(copyName)
+                    val copied = awaitRegular(fixture.store) {
+                        it.ownerId != savedCopy.ownerId && it.savedRef == savedCopy.savedRef && it.uri == savedCopy.uri
+                    }
+                    assertArrayEquals(copyBytes, fixture.read(copied.uri))
+                    command("export")
+                    assertArrayEquals(sentinel, fixture.read(output))
+                    deliver(pickers, Pick.PNG, output)
+                    waitText("Saved 62 × 63 · 16-bit PNG", substring = true)
+                    val samples = pngSamples(fixture.read(output))
+                    val expected = listOf(scene(16, 22) + .025f, scene(26, 22)).map { srgb(it, 65_535) }
+                    assertTrue(expected.zip(samples).all { (value, actual) -> abs(value - actual) <= 1 })
+                    openNamed(originalName)
+                    val previous = awaitRegular(fixture.store) { it.savedRef == original.savedRef && it.uri == original.uri }
+                    assertArrayEquals(originalBytes, fixture.read(previous.uri))
+                }
+                for ((bytes, uri) in originals.zip(uris)) assertArrayEquals(bytes, fixture.read(uri))
+            }
+        } finally {
+            (stages() - inherited).forEach { it.delete() }
+        }
+    }
+
     private fun assertTwoRegionNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
         assertEquals(4, bytes[5].toInt())
         val focus = RegularFocusSource.open(bytes.inputStream(), state.precision)
