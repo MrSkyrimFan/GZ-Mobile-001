@@ -1,0 +1,22 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE",
+  "base": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+  "scope": "Four Pro-only production files and two owned test files",
+  "core": "Only the new pattern/target/capture/preflight/apply and v14 codec branches; existing action handlers unchanged.",
+  "ownership": "Exact photo membership, native metadata, sibling list, leaf/ancestor locks, Replace-only, stale document reference and owned draft/plan callback guards remain.",
+  "selection": "Native tree helper receives all reviewed IDs, including unchanged selections; guarded flat/single fallback preserves null/tree and unselected fields.",
+  "budget": "Resulting native and configured export composition checked before apply. JVM uses metadata accounting: 3 surfaces * 1024^2 * 4=12,582,912 allowed; 3 * 1700^2 *4=34,680,000 refused at32MiB. No large image or peak-memory measurement.",
+  "ui": "Physical Effects→Effect stack→Saved actions capture remains reachable for hidden source. Exact draft identity allowlist extended. Replace/no-op enabled state and actual destination transitions rendered.",
+  "newTests": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged"
+  ],
+  "controls": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+  ],
+  "fixture": "Full Hidden two-photo and Shown mixed one-change; independent named destinations; actual loaded-reference identity; no-op, one history, Undo/Redo, fresh composition named reopen, independent 64x64 decoded RGB, old v1/v5/future15 bytes and originals, retained stale Apply across incompatible/current-different owner.",
+  "unchangedFixture": "Original Android test and helper content reconstructed byte-for-byte after removing only appended new block.",
+  "runtime": "NOT_RUN"
+}

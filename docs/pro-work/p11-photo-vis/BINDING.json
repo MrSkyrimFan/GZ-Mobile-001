@@ -1,0 +1,26 @@
+{
+  "status": "ROOT_VERIFIED",
+  "application": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+  "applicationTree": "f04d6f1af6415dcdfb80ff5b6bffa4e95e3319d3",
+  "check": "202fc767131f4e0cb38866bdb598694024eeb1e0",
+  "checkTree": "935b167bdd30ca4e5720fa4a8e625b06d070ed25",
+  "featureChanges": 6,
+  "checkChanges": 7,
+  "featureLeaves": 1056,
+  "checkLeaves": 1062,
+  "wrapperChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "runners": "SIX_FROZEN_FROM_VERIFIED_PREVIOUS_SCOPE",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+  ]
+}

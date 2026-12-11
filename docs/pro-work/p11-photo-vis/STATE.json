@@ -1,0 +1,119 @@
+{
+  "status": "IMPLEMENTED_PREFLIGHT_COMPLETE_BINDING_REVIEW_PENDING",
+  "base": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+  "tree": "1e015b879f4b6e22952acd04d4b81931bdd90123",
+  "assignment": 7604533136,
+  "active": 7604831530,
+  "edited": true,
+  "dispatched": false,
+  "feature": {
+    "branch": "gpt/pro-photo-vis",
+    "commit": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+    "tree": "f04d6f1af6415dcdfb80ff5b6bffa4e95e3319d3",
+    "parent": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+    "entries": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6bb0a4318383c3e4f945bbefede3519af3757483"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c35f1a46267b1621511ae1b856ba86d39ed07e10"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9e9d33b244d91b67a2cfbcd10043bcb62b80d315"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8b80f015b991549531e983421c2784ba95f9ee9b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fb05f0cf72c6637dacaa6c574967ac7221d234d5"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d5dddaaa01d04ec1b6f7272ffe5b50d033803aab"
+      }
+    ]
+  },
+  "check": {
+    "branch": "gpt/check-photo-vis",
+    "commit": "202fc767131f4e0cb38866bdb598694024eeb1e0",
+    "tree": "935b167bdd30ca4e5720fa4a8e625b06d070ed25",
+    "parent": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+    "wrapperBlob": "c7a2140ca2f14dc2d682d612c141e6770e4b4df3",
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+    ],
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "dispatched": false
+  },
+  "rootReview": "CLEAR",
+  "independentSourceReview": "CLEAR",
+  "runtime": "NOT_DISPATCHED",
+  "handset": "HELD",
+  "notesBranch": "gpt/pro-photo-vis-notes",
+  "notesFolder": "docs/pro-work/p11-photo-vis"
+}

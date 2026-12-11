@@ -1,0 +1,15 @@
+{
+  "status": "CLEAR",
+  "reviewer": "pr332_recovery",
+  "sourceBlobs": {
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt": "6bb0a4318383c3e4f945bbefede3519af3757483",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt": "c35f1a46267b1621511ae1b856ba86d39ed07e10",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt": "9e9d33b244d91b67a2cfbcd10043bcb62b80d315",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt": "8b80f015b991549531e983421c2784ba95f9ee9b",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt": "fb05f0cf72c6637dacaa6c574967ac7221d234d5",
+    "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt": "d5dddaaa01d04ec1b6f7272ffe5b50d033803aab"
+  },
+  "scope": "Combined source and mounted fixture preflight",
+  "findings": "Exact hidden-source capture route and owned allowlist, actual destination review, native full-set visibility, one commit/no-op, stale Apply closures across incompatible and different valid owner, independent interior PNG colors and backdrop, fresh named reopen, strict Boolean codec and old v1/v5/future15 bytes reviewed. No correction found. Existing Blend/Appearance bodies and controls retained.",
+  "runtime": "NOT_RUN"
+}
