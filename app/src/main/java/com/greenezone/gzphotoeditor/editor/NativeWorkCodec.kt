@@ -468,7 +468,8 @@ internal class NativeWorkCodec(
                                 .put("color", draw.color)
                                 .put("thickness", draw.thickness.toRawBits())
                                 .put("opacity", draw.opacity.toRawBits())
-                                .put("eraser", draw.eraser))
+                                .put("eraser", draw.eraser)
+                                .apply { draw.strokeMode?.let { put("strokeMode", it.name) } })
                         }
                     })
             }
@@ -517,7 +518,12 @@ internal class NativeWorkCodec(
                     val settings = value as? JSONObject ?: throw IllegalArgumentException("Invalid Regular Draw settings.")
                     val color = settings.opt("color") as? Int ?: throw IllegalArgumentException("Invalid Regular ink color.")
                     val eraser = settings.opt("eraser") as? Boolean ?: throw IllegalArgumentException("Invalid Regular eraser state.")
-                    NativeRegularDrawState(color, component("thickness", settings), component("opacity", settings), eraser)
+                    val strokeMode = settings.opt("strokeMode")?.let { value ->
+                        val name = value as? String ?: throw IllegalArgumentException("Invalid Regular stroke mode.")
+                        NativeRegularStrokeMode.valueOf(name)
+                    }
+                    NativeRegularDrawState(color, component("thickness", settings), component("opacity", settings),
+                        eraser, strokeMode)
                 }
                 NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId, objectIndex, draw)
             }
