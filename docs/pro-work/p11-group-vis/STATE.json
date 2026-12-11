@@ -306,7 +306,7 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Await JVM/build/signing and both scoped Android outcomes; verify actual signed inputs and all5 raw method receipts before READY.",
+  "next": "Complete current signed scope and exact receipts; after actual348merge matches reviewed source, prepare six qualified Pro paths on current main for READY.",
   "instructions": {
     "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
     "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
@@ -314,5 +314,68 @@
   },
   "lastObserved": {
     "current_time": "2026-12-11 02:02:31 UTC"
+  },
+  "incoming348": {
+    "status": "CONDITIONAL_CLEAR_ROOT_AND_INDEPENDENT",
+    "pr": 348,
+    "head": "ad3c5ae64485f2b27c615d72b3efc6b2edf8e1f9",
+    "tree": "83783c6999dcc44dc7185a6c0e199c8fb1a7b190",
+    "parent": "e32d857bbaf9832a216c34553fe20ecdd4dd7fe9",
+    "signedApp": "02ebe827669bfee1c5c44c612e9dbd6104877d19",
+    "signedTree": "77dc0bc754612f66a68c83c573e14212f2eaac86",
+    "priorReviewedSource": "a66bec0303dfa8976ae6bab0ca3bd2ef6c88875f",
+    "sourceBlobs": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+        "sha": "61ca23ce37751c3db39f57f92078a8116bb4d5c6"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "sha": "160dfedd05e81421c9f30c442429d734422c5ea8"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "sha": "d2cde9075d8b096ca062fc666ddaa2aa102641f0"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "445450476b940d5c3f6225a7cc6030aff575562f"
+      }
+    ],
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+        "sha": "61ca23ce37751c3db39f57f92078a8116bb4d5c6"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "sha": "160dfedd05e81421c9f30c442429d734422c5ea8"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "sha": "d2cde9075d8b096ca062fc666ddaa2aa102641f0"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "445450476b940d5c3f6225a7cc6030aff575562f"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "e867d02728996c23b824b4b81d87642c379d5d3f"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "db9ec18b03061cf00b7312d40d09ffcd943b90ae"
+      }
+    ],
+    "root": "Exact PR/commit and six-file delta:4previouslyreviewedblobs+2canonical docs. No Pro implementation/test/asset/build changes.",
+    "independent": {
+      "reviewer": "/root/pr332_recovery",
+      "fullLeaves": 1056,
+      "trace": "Five selected workflows mount ProWorkspaceScreenContent directly; ProStore document/named save/load and common named/finish codec helpers unchanged. Codec outside encode/decodeRegularState remains identical. NativeProState unchanged. v15ProActionCodec separate."
+    },
+    "condition": "Actual348merge mustmatch head/tree/orderedbaseparents and preserve six qualified Problobs inpreparedcandidate. Original runtime attribution remains9fdc5e44/b04cdbca/run48694818672.",
+    "actualMerged": false,
+    "actualMerge": null
   }
 }
