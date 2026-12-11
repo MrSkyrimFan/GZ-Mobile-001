@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.RegularFrame
 
-private enum class RegularFrameControl(val label: String) {
+enum class RegularFrameControl(val label: String) {
     WIDTH("Width"), INSET("Inset"), CORNERS("Corners"), OPACITY("Opacity"), COLOR("Color")
 }
 
@@ -32,13 +32,15 @@ internal fun RegularFrameDeck(
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
     onControlTargetChange: (() -> Boolean)?,
-    frameOwnerRevision: Pair<String, Long>?
+    frameOwnerRevision: Pair<String, Long>?,
+    restoredControl: RegularFrameControl?,
+    onSelectControl: ((RegularFrameControl) -> Unit)?
 ) {
     val frame = document.creative.frame
     fun withFrame(next: RegularFrame?) = document.copy(creative = document.creative.copy(frame = next))
-    var control by remember { mutableStateOf(RegularFrameControl.WIDTH) }
+    var localControl by remember { mutableStateOf(RegularFrameControl.WIDTH) }
     var controlRevision by remember { mutableIntStateOf(0) }
-    val displayedControl = control
+    val displayedControl = restoredControl ?: localControl
     val displayedRevision = controlRevision
     val mounted = remember(frameOwnerRevision) { mutableStateOf(true) }
     DisposableEffect(mounted) {
@@ -65,7 +67,7 @@ internal fun RegularFrameDeck(
                     DockChip(item.label, displayedControl == item, enabled) {
                         if (item != displayedControl && ownsControl() && onControlTargetChange?.invoke() != false) {
                             controlRevision += 1
-                            control = item
+                            if (onSelectControl == null) localControl = item else onSelectControl(item)
                         }
                     }
                 }
