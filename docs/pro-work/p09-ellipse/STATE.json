@@ -1,0 +1,33 @@
+{
+  "status": "FIXTURE_DESIGN",
+  "scope": "P09 feathered Ellipse-masked donor for Clone and Heal",
+  "base": "bde83ab235b947052661458f1c2b7d7228e092d4",
+  "baseTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+  "ownedPaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+  ],
+  "activeComment": 7608078690,
+  "interval": {
+    "startUtc": "2026-12-11 02:49:44 UTC",
+    "aroundTwoHoursUtc": "2026-12-11 04:49:44 UTC",
+    "instruction": "Around two hours stop next-assignment intake; finish then-current assignment through normal handoff, post receipt, reply to Lance and end turn. No retained background activity after closing.",
+    "activeComment": 7608078690
+  },
+  "source": {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "baselineBlob": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+    "candidateBlob": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c",
+    "delta": "Only the comment and positive-feather scoped-Group shape predicate change: Rectangle or Ellipse. All other bytes identical.",
+    "productionPaths": 1
+  },
+  "plannedScope": {
+    "newEllipseMethods": 8,
+    "changedInheritedMethods": 12,
+    "total": 20
+  },
+  "branch": "gpt/pro-ellipse-donor",
+  "checkBranch": "gpt/check-ellipse-donor",
+  "handset": "HELD",
+  "next": "Review actual fixture geometry/oracles/actions, group all inherited expectation corrections, independently review combined candidate before one signed scope."
+}

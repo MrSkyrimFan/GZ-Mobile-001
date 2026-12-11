@@ -1,0 +1,49 @@
+{
+  "status": "CLEAR_NATIVE_LIMITS",
+  "reviewer": "/root/group_visibility_audit",
+  "base": "bde83ab235b947052661458f1c2b7d7228e092d4",
+  "bothPolarities": true,
+  "hardEllipseAlreadyAdmitted": true,
+  "change": "Extend only positive-feather scoped-Group shape predicate to Rectangle or Ellipse",
+  "rendering": "ProToolMath.path addOval; native BlurMaskFilter.NORMAL; inverted white minus blurred oval via DST_OUT; photo coverage applied DST_IN; no renderer/allocation changes",
+  "guards": [
+    "unmasked unrotated editable target",
+    "neutral Heal target",
+    "unrotated in-Group feathered donor",
+    "anchor rotation0 and no precision",
+    "isolated Group topology and existing nested/clip restrictions",
+    "integral source-sized fully contained placement",
+    "advanced precision/painted/compound/effect exclusions",
+    "opaque captured region and Heal neighborhood",
+    "source identities and frozen graph ownership"
+  ],
+  "limits": {
+    "scratchBytes": 33554432,
+    "oneAncestorBytesPerPixel": 12,
+    "twoAncestorBytesPerPixel": 16,
+    "sourceAndArtboardPixels": 3000000,
+    "participantPixels": 12000000,
+    "artboardEdge": 4096,
+    "patchPixels": 65536,
+    "documentDonorPixels": 196608,
+    "healPlanePixels": 262144,
+    "healRadiusRange": [
+      2,
+      12
+    ]
+  },
+  "budgetWitnesses": {
+    "allowed1024Squared": 12582912,
+    "refused1700Squared": 34680000,
+    "kind": "metadata-only admission; no large-image rendering or peak-memory measurement"
+  },
+  "oracle": "No guessed exact Skia feather byte. Geometric hard/soft, normal/inverted and off-axis witnesses constrain donor-only coverage, then source-color/local-mean predictions check distinct sampling modes.",
+  "sourceFiles": [
+    "ProCloneStackSample.kt",
+    "ProTools.kt",
+    "ProRaster.kt",
+    "ProAuthoredClone.kt",
+    "ProSampledHealing.kt",
+    "ProWorkspaceScreen.kt"
+  ]
+}

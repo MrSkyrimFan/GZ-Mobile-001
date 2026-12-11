@@ -1,0 +1,53 @@
+{
+  "hard": {
+    "pr": 334,
+    "merge": "bd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+    "app": "057572d7d6262278ce0fee4682aeb279fe71cef7",
+    "tree": "c044103567e06997132c8894f41fb8ef2147d54e",
+    "check": "d7793628db87ca69233a3a0758b31e7faab1e936",
+    "run": 48645894002,
+    "api29": 9,
+    "api35": 9
+  },
+  "rectangle": {
+    "pr": 338,
+    "merge": "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+    "app": "b9ae1585959621ab61ca382b720f546b684943ba",
+    "tree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+    "check": "f0e9714800042323337b5a696dc9796e72d87496",
+    "run": 48662957247,
+    "api29": 8,
+    "api35": 8,
+    "retainedFailures": [
+      {
+        "run": 48655096152,
+        "result": "4/8 each",
+        "cause": "Source-derived 8-bit pixel rounding correction"
+      },
+      {
+        "run": 48658806193,
+        "result": "6/8 each",
+        "cause": "Fixture attempted unsupported same-location Clone donor replacement"
+      }
+    ],
+    "productionBytesAcrossAttempts": "UNCHANGED"
+  },
+  "invertedRectangle": {
+    "pr": 341,
+    "merge": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+    "app": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
+    "check": "15ff67a437e72cecd61cf7c591b8f3cb01dd6459",
+    "run": 48673554936,
+    "api29": 4,
+    "api35": 4,
+    "original": {
+      "app": "c32265a19184344d821f5b532138065dc0eb2ade",
+      "check": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+      "run": 48670534872,
+      "passes": "4 unchanged positive-feather methods per tier",
+      "failures": "4 then-new inverted methods per tier; idle DockChip omitted Selected key, fixture wrongly required explicit false. Only assertion/comment corrected; raw failures and XML diagnostic retained."
+    },
+    "completedNotes": "931db0ec2dd806f3633d57735f6fdddf4691d53f"
+  },
+  "currentApplicability": "Prior result attribution retained. Three inherited Ellipse-refusal metadata sites are explicitly superseded by this assignment; their twelve affected full methods will run with the eight new Ellipse cases. No carried result counted as a current run result. Other earlier P09 receipts stay separate."
+}

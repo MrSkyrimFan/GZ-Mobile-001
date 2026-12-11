@@ -1,0 +1,7 @@
+{
+  "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+  "baselineBlob": "31f570db14a2e8a468d37e472d96b8c7861955bf",
+  "candidateBlob": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c",
+  "delta": "Only the comment and positive-feather scoped-Group shape predicate change: Rectangle or Ellipse. All other bytes identical.",
+  "productionPaths": 1
+}

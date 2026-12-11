@@ -1,0 +1,18 @@
+{
+  "commit": "bde83ab235b947052661458f1c2b7d7228e092d4",
+  "tree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+  "originalPaths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "sha": "31f570db14a2e8a468d37e472d96b8c7861955bf"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "sha": "9c496ba9d1e0dcc7d50ae764412086e640224db2"
+    }
+  ],
+  "instructions": {
+    "AGENTS.md": "b260c7a5e2311e9e2724d578a3e42995edde9498",
+    "docs/PARALLEL_HANDOFF.md": "139a225d062b72be36f7a9fe7889fd3cc89bf177"
+  }
+}
