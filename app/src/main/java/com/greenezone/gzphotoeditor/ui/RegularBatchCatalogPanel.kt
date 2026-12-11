@@ -770,18 +770,18 @@ internal fun RegularBatchCatalogPanel(
                         val creationUnresolved = output.plan.id in displayed.unresolvedCreations
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val tiffMetadata = output.plan.ordinaryTiffCatalogMetadata
-                            (tiffMetadata?.rights?.creditLine ?: output.plan.nativeRights?.creditLine
+                            val ordinaryMetadata = output.plan.ordinaryCatalogMetadata
+                            (ordinaryMetadata?.rights?.creditLine ?: output.plan.nativeRights?.creditLine
                                 ?: output.plan.jpegCreditLine)?.let {
                                 Text("Credit · $it", style = MaterialTheme.typography.bodySmall)
                             }
-                            (tiffMetadata?.rights?.copyrightNotice ?: output.plan.nativeRights?.copyrightNotice
+                            (ordinaryMetadata?.rights?.copyrightNotice ?: output.plan.nativeRights?.copyrightNotice
                                 ?: output.plan.jpegCopyrightNotice)?.let {
                                 Text("Copyright · $it", style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            (tiffMetadata?.titleCaption ?: output.plan.titleCaption)?.let {
-                                val label = if (output.plan.nativePrecision || tiffMetadata != null) "Title" else "JPEG title"
+                            (ordinaryMetadata?.titleCaption ?: output.plan.titleCaption)?.let {
+                                val label = if (output.plan.nativePrecision || ordinaryMetadata != null) "Title" else "JPEG title"
                                 Text("$label · ${it.title}", style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
