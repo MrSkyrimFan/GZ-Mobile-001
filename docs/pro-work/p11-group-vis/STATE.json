@@ -314,7 +314,7 @@
     "onlyApplicableAgents": "AGENTS.md"
   },
   "lastObserved": {
-    "current_time": "2026-12-11 02:41:42 UTC"
+    "current_time": "2026-12-11 02:44:08 UTC"
   },
   "incoming348": {
     "status": "ACTUAL_348_CLEAR_ROOT_AND_INDEPENDENT",
@@ -590,7 +590,17 @@
     "nextAssignment": null,
     "helpers": "Both independent helper tasks completed; no active Pro helper or pending helper work",
     "polling": "Finished with this completed handoff; no background timer, watcher or automation retained",
-    "restart": "Only a fresh prompt relayed by Lance starts the next Pro/GIF interval. Repo comments, CI, PR merges and scheduler ticks do not restart Pro."
+    "restart": "Only a fresh prompt relayed by Lance starts the next Pro/GIF interval. Repo comments, CI, PR merges and scheduler ticks do not restart Pro.",
+    "helperStatusVerified": {
+      "current_time": "2026-12-11 02:44:08 UTC"
+    },
+    "helperStatuses": {
+      "group_visibility_audit": "completed",
+      "pr332_recovery": "completed"
+    },
+    "activeProHelpers": 0,
+    "retainedPollers": 0,
+    "retainedTimers": 0
   },
   "final": {
     "status": "COMPLETED_VERIFIED_ROOT_AND_SOL",
@@ -718,8 +728,12 @@
     "independentInputs": "CLEAR",
     "completedAt": {
       "current_time": "2026-12-11 02:41:42 UTC"
-    }
+    },
+    "completionComment": 7607922224,
+    "completionEvidenceCommit": "abd950795b686f98225984932bbab1ae17f93bc8"
   },
   "scopeComplete": true,
-  "broaderP11Complete": false
+  "broaderP11Complete": false,
+  "completionComment": 7607922224,
+  "completionEvidenceCommit": "abd950795b686f98225984932bbab1ae17f93bc8"
 }

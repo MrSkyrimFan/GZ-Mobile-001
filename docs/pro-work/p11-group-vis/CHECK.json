@@ -59,7 +59,7 @@
     100
   ],
   "dispatched": true,
-  "status": "in_progress",
+  "status": "completed",
   "dispatchedAt": {
     "current_time": "2026-12-11 02:01:16 UTC"
   },
@@ -72,5 +72,6 @@
     "sourcePin": "PASS",
     "selectorModes": "PASS",
     "selectedMethods": 5
-  }
+  },
+  "conclusion": "success"
 }

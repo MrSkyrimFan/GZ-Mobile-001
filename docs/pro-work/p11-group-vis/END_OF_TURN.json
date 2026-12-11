@@ -9,5 +9,15 @@
   "nextAssignment": null,
   "helpers": "Both independent helper tasks completed; no active Pro helper or pending helper work",
   "polling": "Finished with this completed handoff; no background timer, watcher or automation retained",
-  "restart": "Only a fresh prompt relayed by Lance starts the next Pro/GIF interval. Repo comments, CI, PR merges and scheduler ticks do not restart Pro."
+  "restart": "Only a fresh prompt relayed by Lance starts the next Pro/GIF interval. Repo comments, CI, PR merges and scheduler ticks do not restart Pro.",
+  "helperStatusVerified": {
+    "current_time": "2026-12-11 02:44:08 UTC"
+  },
+  "helperStatuses": {
+    "group_visibility_audit": "completed",
+    "pr332_recovery": "completed"
+  },
+  "activeProHelpers": 0,
+  "retainedPollers": 0,
+  "retainedTimers": 0
 }
