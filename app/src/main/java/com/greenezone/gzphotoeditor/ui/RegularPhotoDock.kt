@@ -29,7 +29,8 @@ internal class RegularDockState(
     val cropSize: Pair<Int, Int>?,
     val lookSource: Uri? = null,
     val frameOwnerRevision: Pair<String, Long>? = null,
-    val mixerTarget: MixerTarget? = null
+    val mixerTarget: MixerTarget? = null,
+    val developTarget: DevelopDockTarget? = null
 )
 
 internal class RegularDockActions(
@@ -60,7 +61,8 @@ internal class RegularDockActions(
     val onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     val ownsDevelopReset: (() -> Boolean)? = null,
     val onDevelopControlTargetChange: (() -> Boolean)? = null,
-    val onMixerTarget: ((MixerTarget) -> Unit)? = null
+    val onMixerTarget: ((MixerTarget) -> Unit)? = null,
+    val onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null
 )
 
 @Composable
@@ -115,6 +117,8 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onDevelopControlTargetChange = actions.onDevelopControlTargetChange,
         frameOwnerRevision = state.frameOwnerRevision,
         mixerTarget = state.mixerTarget,
-        onMixerTarget = actions.onMixerTarget
+        onMixerTarget = actions.onMixerTarget,
+        developTarget = state.developTarget,
+        onDevelopTarget = actions.onDevelopTarget
     )
 }

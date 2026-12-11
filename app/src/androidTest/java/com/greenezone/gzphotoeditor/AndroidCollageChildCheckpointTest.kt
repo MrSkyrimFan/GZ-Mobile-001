@@ -34,6 +34,7 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.ColorBand
+import com.greenezone.gzphotoeditor.editor.CurveChannel
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.Looks
@@ -45,6 +46,8 @@ import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageChildPhotoState
 import com.greenezone.gzphotoeditor.ui.CreativeToolState
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
+import com.greenezone.gzphotoeditor.ui.DevelopDockTarget
+import com.greenezone.gzphotoeditor.ui.EditTab
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.MixerTarget
@@ -403,6 +406,166 @@ class AndroidCollageChildCheckpointTest {
                 activeLook = "custom", history = EditHistory(pending.child.history.undo + prior, emptyList())), advanced.child)
             rule.runOnIdle { assertEquals(parent, work.value) }
             assertNull(CollageTileRecoveryStore.read(storage).draft)
+
+            tap("Done")
+            val applied = parent.copy(photos = listOf(parent.photos[0], parent.photos[1].copy(edits = adjusted)))
+            rule.waitUntil(30_000) { work.value == applied }
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(parent.photos[1].id, completed.selectedTileId)
+            assertEquals(applied, completed.document)
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            assertEquals(named, CollageStore.loadNamed(storage, name))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(applied, work.value) }
+            assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            source?.let { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test fun unfinishedTileResumesBothDevelopTargetsBeforeApplyingOnlyThatTile() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-child-dev-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val resolver = activity.contentResolver
+        val mounted = mutableStateOf(true)
+        val epoch = mutableIntStateOf(0)
+        val work = mutableStateOf(CollageDocument())
+        val originalPixels = pixels(Color.rgb(110, 82, 45))
+        val golden = Looks.all.single { it.name == "Golden" }.grade
+        val name = "Pending tile Develop base"
+        var source: Uri? = null
+
+        fun awaitChild(predicate: (CollageChildRecoveryStore.Draft) -> Boolean): CollageChildRecoveryStore.Snapshot {
+            var found: CollageChildRecoveryStore.Snapshot? = null
+            rule.waitUntil(30_000) {
+                val checkpoint = CollageChildRecoveryStore.read(storage)
+                if (checkpoint.draft?.let(predicate) == true) found = checkpoint
+                found != null
+            }
+            return requireNotNull(found)
+        }
+
+        try {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-develop-" + UUID.randomUUID() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                })).also { source = it }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalPixels) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalPixels),
+                originalPixels.size.toLong(), ProPixelSize(48, 48))
+            val parent = CollageDocument(List(2) { CollagePhoto(uri.toString(), sourceIdentity = identity) })
+            assertTrue(CollageStore.save(storage, name, parent))
+            val named = requireNotNull(CollageStore.loadNamed(storage, name))
+
+            rule.setContent {
+                if (mounted.value) key(epoch.intValue) {
+                    val document = remember { mutableStateOf(CollageDocument()) }
+                    val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(document.value, {
+                            document.value = it
+                            work.value = it
+                        }, {}, {}, session.value, { session.value = it })
+                    }
+                }
+            }
+            option("Open project…")
+            waitText(name)
+            tap(name)
+            dialog("Open")
+            waitText("Saved collage opened")
+            choose("collage-sections", "Photos")
+            tap("Photo 2")
+            choose("collage-tile-actions", "Edit selected")
+            waitText("Golden")
+            tap("Golden")
+            awaitChild { it.anchor.tileId == parent.photos[1].id && it.child.edits.grade == golden }
+            fun resumeTile() {
+                rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
+                option("Resume tile editing…")
+                waitText("Tile draft resumed")
+            }
+
+            fun assertPending(draft: CollageChildRecoveryStore.Draft) {
+                rule.runOnIdle { assertEquals(parent, work.value) }
+                assertEquals(parent, draft.parent.document)
+                assertEquals(draft, CollageChildRecoveryStore.read(storage).draft)
+                assertNull(CollageTileRecoveryStore.read(storage).draft)
+            }
+
+            choose("photo-tools", "Light")
+            val light = awaitChild { it.child.tool == EditTab.LIGHT.name }
+            val lightDraft = requireNotNull(light.draft)
+            val contrastTarget = DevelopDockTarget.Slider(EditTab.LIGHT, "Contrast")
+            tap("Contrast")
+            val contrastSelection = awaitChild { it.child.developTarget == contrastTarget }
+            val contrastDraft = requireNotNull(contrastSelection.draft)
+            assertNotEquals(light.version, contrastSelection.version)
+            assertEquals(lightDraft.copy(child = lightDraft.child.copy(developTarget = contrastTarget)), contrastDraft)
+
+            resumeTile()
+            rule.onNode(hasText("Contrast", substring = false) and isSelected())
+                .assertIsDisplayed().assertIsSelected()
+            rule.onNodeWithContentDescription("Adjust Exposure", substring = false).assertDoesNotExist()
+            val contrast = rule.onNodeWithContentDescription("Adjust Contrast", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+            assertPending(contrastDraft)
+
+            val first = contrastDraft.child.edits
+            val contrasted = first.copy(grade = first.grade.copy(contrast = .5f))
+            assertNotEquals(first, contrasted)
+            contrast.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+            val contrastEdit = requireNotNull(awaitChild { it.child.edits == contrasted }.draft)
+            assertEquals(contrastDraft.copy(child = contrastDraft.child.copy(
+                revision = contrastDraft.child.revision + 1, edits = contrasted, activeLook = "custom",
+                history = EditHistory(contrastDraft.child.history.undo + first, emptyList())
+            )), contrastEdit)
+            assertPending(contrastEdit)
+
+            choose("photo-tools", "Curves")
+            val curves = awaitChild { it.child.tool == EditTab.CURVES.name }
+            val curvesDraft = requireNotNull(curves.draft)
+            val curveTarget = DevelopDockTarget.Curve(CurveChannel.GREEN, 3)
+            tap("Green")
+            tap("Highlights")
+            val curveSelection = awaitChild { it.child.developTarget == curveTarget }
+            val curveDraft = requireNotNull(curveSelection.draft)
+            assertNotEquals(curves.version, curveSelection.version)
+            assertEquals(curvesDraft.copy(child = curvesDraft.child.copy(developTarget = curveTarget)), curveDraft)
+
+            resumeTile()
+            rule.onNode(hasText("Green", substring = false) and isSelected())
+                .assertIsDisplayed().assertIsSelected()
+            rule.onNode(hasText("Highlights", substring = false) and isSelected())
+                .assertIsDisplayed().assertIsSelected()
+            rule.onNodeWithContentDescription("Adjust RGB • Mid", substring = false).assertDoesNotExist()
+            val green = rule.onNodeWithContentDescription("Adjust Green • Highlights", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+            assertPending(curveDraft)
+
+            val beforeCurve = curveDraft.child.edits
+            val adjusted = beforeCurve.copy(grade = beforeCurve.grade.copy(
+                greenCurve = beforeCurve.grade.greenCurve.change(3, .875f)
+            ))
+            assertNotEquals(beforeCurve, adjusted)
+            green.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.875f)) }
+            val curveEdit = requireNotNull(awaitChild { it.child.edits == adjusted }.draft)
+            assertEquals(curveDraft.copy(child = curveDraft.child.copy(
+                revision = curveDraft.child.revision + 1, edits = adjusted, activeLook = "custom",
+                history = EditHistory(curveDraft.child.history.undo + beforeCurve, emptyList())
+            )), curveEdit)
+            assertPending(curveEdit)
 
             tap("Done")
             val applied = parent.copy(photos = listOf(parent.photos[0], parent.photos[1].copy(edits = adjusted)))
