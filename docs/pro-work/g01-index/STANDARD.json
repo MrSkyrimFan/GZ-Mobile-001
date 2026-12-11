@@ -1,0 +1,57 @@
+{
+  "status": "RUNNING",
+  "run": 48690602478,
+  "event": "pull_request",
+  "attempt": 1,
+  "workflow": ".github/workflows/android-ci.yml",
+  "pr": 346,
+  "slotAcknowledgment": 7606517859,
+  "expectedHead": "00d0aee8d6840aac82e814828447b711494b700e",
+  "expectedBase": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+  "synthetic": "4e494f855a6442b441319c8b17048adcc5f35097",
+  "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+  "orderedParents": [
+    "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+    "00d0aee8d6840aac82e814828447b711494b700e"
+  ],
+  "verifyJob": 149664723915,
+  "androidJobs": "SKIPPED_STANDARD_RUNTIME_CREDIT_IS_SEPARATE_SCOPE",
+  "rawCheckout": "PENDING",
+  "root": "Live PR/run identity and synthetic tree/ordered parents verified.",
+  "independent": {
+    "reviewer": "/root/pr332_recovery",
+    "status": "CLEAR",
+    "fullLeaves": 1056,
+    "changedBlobs": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/VideoGifSource.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "64580fc40ce38982f3cce319148d216df3e59c01"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "226baed59653ab95e758019c842ec602407f647e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943"
+      }
+    ],
+    "result": "Live PR exact; untruncated full-tree delta exactly3qualifiedblobs, no add/delete/mode/CI/private notes."
+  },
+  "signedScope": 48687185855,
+  "application": "00d0aee8d6840aac82e814828447b711494b700e",
+  "check": "1d8fcd7f61183325480748a618a15b605333234e",
+  "api29": "4/4",
+  "api35": "4/4",
+  "limits": [
+    "No terminal Standard result yet",
+    "Actual merge pending; Sol integrates",
+    "APK held"
+  ]
+}
