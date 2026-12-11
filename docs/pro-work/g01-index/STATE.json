@@ -85,7 +85,7 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Read current #251 and canonical ledger for the next owned confirmed gap. No subsequent named Pro/GIF assignment was in the final inspected snapshot; preserve Sol's queued C03 and Regular Develop work.",
+  "next": "G01 is completed. Follow-on Group visibility assignment is ACTIVE; continue at the separately pinned P11 checkpoint and current #251.",
   "binding": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT",
     "application": "00d0aee8d6840aac82e814828447b711494b700e",
@@ -483,5 +483,16 @@
       "current_time": "2026-12-11 01:41:04 UTC"
     },
     "apk": "HELD"
+  },
+  "followOn": {
+    "assignment": 7606761495,
+    "active": 7606832764,
+    "scope": "P11 Saved Actions sibling Group visibility",
+    "application": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+    "check": "b04cdbcaa9cb711a83371bbbde338ebbd304ac3c",
+    "run": 48694818672,
+    "checkpoint": "5647def0bbd6b3c3c3cfe8315dff688e797170b1",
+    "notes": "docs/pro-work/p11-group-vis",
+    "runningComment": 7607194256
   }
 }
