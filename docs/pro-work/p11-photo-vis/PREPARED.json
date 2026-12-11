@@ -1,11 +1,11 @@
 {
-  "head": "aff59312365634a834e2f4188d25bb406e8edce2",
-  "tree": "7a9c7736b198aa82809795536f10afc21398c708",
-  "base": "d3eb576f10204274ef2b5a997d28756bb4e4e51f",
-  "baseTree": "e60f977b652d029e98d48aec0161722dfc5827fc",
+  "head": "21d7a0ad78a1c9f08042958aa135ac5b5cc97ff7",
+  "tree": "df3425cb177e6c91b30dba6eb8f1236e4953b4e6",
+  "base": "d07a918d8f7435becd8a333aa8fe65392b046403",
+  "baseTree": "7abcd2ff74c68c8632ddd2cc5ba6386aa1602ca3",
   "parents": [
-    "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
-    "d3eb576f10204274ef2b5a997d28756bb4e4e51f"
+    "aff59312365634a834e2f4188d25bb406e8edce2",
+    "d07a918d8f7435becd8a333aa8fe65392b046403"
   ],
   "branch": "gpt/pro-photo-vis",
   "signedApplication": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
@@ -50,6 +50,8 @@
       "sha": "d5dddaaa01d04ec1b6f7272ffe5b50d033803aab"
     }
   ],
-  "applicability": "Root and independent incoming Draw review; exact actual342matched; application feature6blobs unchanged; original signedsource attribution retained.",
-  "independent": "CLEAR_ALL1056_LEAVES_AND_ORDERED_PARENTS"
+  "applicability": "Incoming Draw and Panorama root/independent source review clear; both actual merges match. Exactly six unchanged qualified Pro blobs beyond verified #343 main. Signed runtime remains application9c3d8f0e/check202fc767/run48679677976.",
+  "independent": "CLEAR_ALL1056_LEAVES_ORDERED_PARENTS_LIVE_BRANCH",
+  "previousPrepared": "aff59312365634a834e2f4188d25bb406e8edce2",
+  "independentReviewer": "/root/pr332_recovery"
 }

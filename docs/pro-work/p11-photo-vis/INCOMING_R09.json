@@ -1,0 +1,68 @@
+{
+  "status": "CLEAR_ACTUAL_MERGE_MATCHED",
+  "pr": 343,
+  "head": "ab182485b4fd7c1e6fb0466d8a36a2e237483bc4",
+  "tree": "7abcd2ff74c68c8632ddd2cc5ba6386aa1602ca3",
+  "base": "d3eb576f10204274ef2b5a997d28756bb4e4e51f",
+  "changed": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPanoramaRouteTest.kt",
+      "sha": "f07881631b67aaa5cade2306615812a2c1b4cbbe",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelop.kt",
+      "sha": "51ae5f86ee466b06ebde908577ade475a7212898",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaReblendDialog.kt",
+      "sha": "c51f1e52cddcaa4b4dfb6c32ce2e00eeeded32b3",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPanoramaStitchPanel.kt",
+      "sha": "c49288cf922a45b47b2bd9fde87c676a89c97b8c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularPanoramaDevelopTest.kt",
+      "sha": "03a3db025ea583467c7f2690a7d47f11b01cc950",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "48da15ca43b40acbcad42adafa126e42cb9617cf",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "fb5695dff3b2172836a4b81e41959755f4c158e1",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "fullTreeLeaves": 1056,
+  "trace": "Exactly three Regular Panorama production files, its unit/Android fixtures and two canonical docs. Source logic generalizes eligible retained-shot exclusion and seam remapping. Direct Pro Saved Actions, native visibility, renderer, ProStore, history, ordinary PNG fixtures, shared dock and CI inputs unchanged.",
+  "conditional": "Actual merge must match. No Sol runtime credit asserted. Original R09 failed/cancelled outcomes remain with Sol's separate evidence.",
+  "independent": {
+    "status": "CLEAR",
+    "reviewer": "/root/pr332_recovery",
+    "leafCount": 1056,
+    "conclusion": "Exact seven-path PR change; three production and JVM blobs match reviewed 69b0ff47. Corrected Android fixture matches b4955cc8 and only readiness/Overlap targeting changes. P11 directly mounted Pro, Saved Actions, native codec/ProStore/history/rendering/build inputs unchanged; actual merge must match."
+  },
+  "actualMerge": "d07a918d8f7435becd8a333aa8fe65392b046403",
+  "actualTree": "7abcd2ff74c68c8632ddd2cc5ba6386aa1602ca3",
+  "actualParents": [
+    "d3eb576f10204274ef2b5a997d28756bb4e4e51f",
+    "ab182485b4fd7c1e6fb0466d8a36a2e237483bc4"
+  ],
+  "actualLeafCount": 1056,
+  "solReceipt": 7605463784
+}

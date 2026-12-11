@@ -1,0 +1,16 @@
+{
+  "status": "PENDING",
+  "pr": 344,
+  "runs": [
+    {
+      "id": 48683270285,
+      "name": "GZ Editor Pro Android CI",
+      "status": "in_progress",
+      "conclusion": null,
+      "run_number": 750,
+      "jobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48683270285/jobs",
+      "logs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48683270285/logs",
+      "workflow_id": 426309927
+    }
+  ]
+}
