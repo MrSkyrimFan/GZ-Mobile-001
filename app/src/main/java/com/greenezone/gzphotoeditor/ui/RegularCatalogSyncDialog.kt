@@ -31,6 +31,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+private const val PER_PHOTO_ADJUSTMENTS_NOTE = "Crop and Privacy stay with each photo. Edit them separately."
+
 internal object CatalogSyncTags {
     const val LIST = "regular-catalog-sync-list"
     const val APPLY = "regular-catalog-sync-apply"
@@ -84,6 +86,10 @@ internal fun RegularCatalogSyncDialog(
                             "Choose RAW photos to copy selected Develop adjustments. Each photo keeps its capture " +
                                 "calibration. Edit Lens, Crop and Privacy on each photo."
                         }, style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else {
+                    item(key = "sync-per-photo-adj") {
+                        Text(PER_PHOTO_ADJUSTMENTS_NOTE, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 items(availableScopes, key = { CatalogSyncTags.scope(it) }) { scope ->
@@ -153,6 +159,9 @@ internal fun RegularCatalogPasteDialog(
                     Text("From “${copied.name}” to “$targetName”.", style = MaterialTheme.typography.bodyMedium)
                 }
                 if (compatible) {
+                    item(key = "paste-per-photo-adj") {
+                        Text(PER_PHOTO_ADJUSTMENTS_NOTE, style = MaterialTheme.typography.bodyMedium)
+                    }
                     items(available, key = { CatalogPasteTags.scope(it) }) { scope ->
                         SyncChoice(adjustmentScopeLabel(copied.asset, scope), scope in scopes,
                             enabled, CatalogPasteTags.scope(scope)) { checked ->
