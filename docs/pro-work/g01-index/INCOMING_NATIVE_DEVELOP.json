@@ -1,0 +1,47 @@
+{
+  "status": "CONDITIONAL_CLEAR_ROOT_AND_INDEPENDENT",
+  "source": "a66bec0303dfa8976ae6bab0ca3bd2ef6c88875f",
+  "tree": "2efbe644673f3de1ba808efecc5565a7dd2da590",
+  "immediateParent": "31c9a6ac142863b8ae430ab6159c4df3068fe511",
+  "productionParent": "31c9a6ac142863b8ae430ab6159c4df3068fe511",
+  "productionTree": "a016d944878a10737ba55252110aa3685e3abe9b",
+  "reviewBase": "9851eb9d8faab9b8ac7014e3f1333ee119f3e1e5",
+  "reviewBaseTree": "bf179d3073748ad3e59e1c765ecb7be0bed82c25",
+  "ancestry": "a66bec0 adds Regular process fixture on 31c9a6a production commit; 31c9a6a has sole parent9851eb9. a66bec0 does not directly parent9851eb9.",
+  "fullLeaves": 1056,
+  "changes": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "61ca23ce37751c3db39f57f92078a8116bb4d5c6",
+      "previous": "d0a72c4f8f623d4e0da3a3a34bdc78442380a3ca",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "160dfedd05e81421c9f30c442429d734422c5ea8",
+      "previous": "613acf2fa3801d5a91fcbdd1a78f6da5e764ca14",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "d2cde9075d8b096ca062fc666ddaa2aa102641f0",
+      "previous": "e1142ba0895dffe21a15556302615fa88fa0e03f",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "445450476b940d5c3f6225a7cc6030aff575562f",
+      "previous": "e3b6d32de0a464be55a80f9e851fb81148a3c1b1",
+      "mode": "100644"
+    }
+  ],
+  "trace": "Optional NativeRegularDevelopTarget is in NativeRegularViewport; codec changes confined to encodeRegularState and decodeRegularState. NativeWork modes REGULAR/PRO, no GIF mode. PhotoEditorScreen supplies target for pending Collage child or standalone Regular only. GIF source inspect/cancel/readers/mutex/first-frame/Look/playback/history/store and selected test/assets remain unchanged.",
+  "rootReview": "Complete production patches and untruncated trees independently read; exactly four modified leaves, no add/delete/mode/CI changes. Prior grouped shared Grade/Global/Curve applicability remains as separately recorded.",
+  "independent": {
+    "reviewer": "/root/pr332_recovery",
+    "status": "CLEAR",
+    "details": "Complete codec outside encodeRegularState/decodeRegularState byte-identical; four added Regular external phases leave G01/#320 fixtures and helpers unchanged. Full1056-leaf comparison agrees."
+  },
+  "evidence": "G01four retain app00d0aee8/check1d8fcd7f/run48687185855; #320ten retain separate e70c2d1f/check4d489ace/run48446956633. No Sol CI/runtime result asserted.",
+  "condition": "Any actual incoming PR/merge must match reviewed source (plus reviewed docs/current-base prep) and preserve qualified GIF blobs before evidence reuse."
+}
