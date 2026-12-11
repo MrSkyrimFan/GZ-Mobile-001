@@ -24,6 +24,9 @@ internal data class GifVideoReaderRequest(
 
 internal fun interface GifVideoReaders {
     fun open(context: Context, request: GifVideoReaderRequest, checkActive: () -> Unit): GifFrameReader
+
+    fun inspect(context: Context, uri: Uri, checkActive: () -> Unit): GifDocument =
+        VideoGifSource.document(context, uri, checkActive)
 }
 
 internal val DefaultGifVideoReaders = GifVideoReaders { context, request, checkActive ->
@@ -39,8 +42,8 @@ internal val DefaultGifVideoReaders = GifVideoReaders { context, request, checkA
     }
 }
 
-// Admission and preview use the same immutable reader policy. Fixtures can scope
-// controlled reader outcomes to one incoming URI without replacing metadata inspection.
+// Admission and preview use the same immutable reader policy. The default
+// inspection reads real source metadata and forwards its cancellation checks.
 internal val LocalGifVideoReaders = staticCompositionLocalOf { DefaultGifVideoReaders }
 
 internal fun GifDocument.canTryFirstVideoCodec(playing: Boolean, time: Long): Boolean {
@@ -59,7 +62,7 @@ internal fun openGifVideoInput(
     readers: GifVideoReaders,
     checkActive: () -> Unit
 ): GifDocument {
-    val fresh = VideoGifSource.document(context, uri, checkActive)
+    val fresh = readers.inspect(context, uri, checkActive)
     val clip = requireNotNull(fresh.video)
     checkActive()
     if (clip.isGif) return fresh

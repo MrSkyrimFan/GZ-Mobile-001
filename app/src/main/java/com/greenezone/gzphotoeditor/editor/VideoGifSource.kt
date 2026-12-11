@@ -395,7 +395,7 @@ object VideoGifSource {
                 val display = displaySize(context, uri, format, trackWidth, trackHeight, sideways)
                     .takeUnless { it == coded }
                 GifVideoClip(uri.toString(), duration, width = coded.first, height = coded.second,
-                    sourceTimesMs = sampleTimes(extractor, duration),
+                    sourceTimesMs = sampleTimes(extractor, duration, checkActive),
                     displayWidth = display?.first, displayHeight = display?.second)
             }
             require(GifVideoMath.valid(clip)) { "Video dimensions or duration are unsupported" }
@@ -520,14 +520,16 @@ object VideoGifSource {
         } finally { extractor.release() }
     }
 
-    private fun sampleTimes(extractor: MediaExtractor, duration: Long): List<Long> {
+    private fun sampleTimes(extractor: MediaExtractor, duration: Long, checkActive: () -> Unit): List<Long> {
         val times = ArrayList<Long>()
         while (extractor.sampleTime >= 0L) {
+            checkActive()
             val time = (extractor.sampleTime + 500L) / 1000L
             if (time < duration) times.add(time)
             require(times.size <= GifVideoMath.MAX_OUTPUT_FRAMES) { "Source exceeds 150,000 frames" }
             if (!extractor.advance()) break
         }
+        checkActive()
         require(times.isNotEmpty()) { "The video has no readable frames" }
         // Encoded packet order may differ from presentation order with B frames.
         times.sort()
