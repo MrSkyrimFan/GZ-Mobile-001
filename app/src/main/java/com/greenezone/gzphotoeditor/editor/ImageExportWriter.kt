@@ -123,17 +123,29 @@ object ImageExportWriter {
         }
     }
 
-    private fun writeTiff(bitmap: Bitmap, out: OutputStream) {
+    internal fun writeTiffWithCatalogMetadata(
+        bitmap: Bitmap, out: OutputStream, metadata: RegularBatchTiffCatalogMetadata
+    ): Boolean {
+        val xmpPacket = RegularCatalogXmp.writeJpegExportMetadata(metadata.rights, metadata.titleCaption)
+        writeTiff(bitmap, out, xmpPacket)
+        return true
+    }
+
+    private fun writeTiff(bitmap: Bitmap, out: OutputStream, xmpPacket: ByteArray? = null) {
         val w = bitmap.width
         val h = bitmap.height
         require(w > 0 && h > 0 && w.toLong() * h <= 30_000_000)
         // Baseline TIFF: RGB, 8 bits/channel, one uncompressed strip, little endian.
-        val tags = 14
+        require(xmpPacket == null || xmpPacket.size in 5..RegularCatalogXmp.MAX_BYTES)
+        val tags = if (xmpPacket == null) 14 else 15
         val extra = 8 + 2 + tags * 12 + 4
         val bitsOffset = extra
         val xResOffset = bitsOffset + 6
         val yResOffset = xResOffset + 8
-        val pixelsOffset = yResOffset + 8
+        val xmpOffset = yResOffset + 8
+        val xmpSize = xmpPacket?.size ?: 0
+        val xmpPadding = xmpSize % 2
+        val pixelsOffset = xmpOffset + xmpSize + xmpPadding
         val byteCount = w * h * 3
         out.write('I'.code); out.write('I'.code)
         out.u16(42); out.u32(8)
@@ -155,10 +167,15 @@ object ImageExportWriter {
         tag(283, 5, 1, yResOffset)
         tag(284, 3, 1, 1)
         tag(296, 3, 1, 2)
+        if (xmpPacket != null) tag(700, 1, xmpSize, xmpOffset)
         out.u32(0)
         out.u16(8); out.u16(8); out.u16(8)
         out.u32(72); out.u32(1)
         out.u32(72); out.u32(1)
+        if (xmpPacket != null) {
+            out.write(xmpPacket)
+            if (xmpPadding != 0) out.write(0)
+        }
         val pixels = IntArray(w)
         val row = ByteArray(w * 3)
         for (y in 0 until h) {
