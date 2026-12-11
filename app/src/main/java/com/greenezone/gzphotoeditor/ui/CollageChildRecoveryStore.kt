@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
+import com.greenezone.gzphotoeditor.editor.ColorBand
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.EditHistory
@@ -53,7 +54,8 @@ data class CollageChildPhotoState(
     val zoom: Float,
     val panX: Float,
     val panY: Float,
-    val savedOriginalUri: String? = null
+    val savedOriginalUri: String? = null,
+    val mixerTarget: MixerTarget? = null
 )
 
 internal object CollageChildRecoveryStore {
@@ -387,6 +389,9 @@ internal object CollageChildRecoveryStore {
                     if (s.creative.moveInk) put("moveInk", true)
                     if (s.creative.transformInk) put("transformInk", true)
                 })
+        s.mixerTarget?.let {
+            result.put("mixer", JSONObject().put("band", it.band.name).put("index", it.index))
+        }
         s.saved?.let {
             val named = JSONObject().put("id", it.id).put("name", it.name).put("version", it.version)
             s.savedOriginalUri?.let { uri -> named.put("originalUri", uri) }
@@ -492,7 +497,11 @@ internal object CollageChildRecoveryStore {
                     moveInk = c.optBoolean("moveInk"), transformInk = c.optBoolean("transformInk")),
                 chromeVisible = obj.getBoolean("visible"), zoom = obj.getDouble("zoom").toFloat(),
                 panX = obj.getDouble("panX").toFloat(), panY = obj.getDouble("panY").toFloat(),
-                savedOriginalUri = namedOriginal
+                savedOriginalUri = namedOriginal,
+                mixerTarget = obj.opt("mixer")?.let { value ->
+                    val target = value as? JSONObject ?: throw IllegalArgumentException("Invalid saved mixer target.")
+                    MixerTarget(ColorBand.valueOf(target.getString("band")), target.getInt("index"))
+                }
             ),
             relink
         )

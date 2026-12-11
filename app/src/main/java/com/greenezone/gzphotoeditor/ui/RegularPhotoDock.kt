@@ -28,7 +28,8 @@ internal class RegularDockState(
     val creativeTool: CreativeToolState,
     val cropSize: Pair<Int, Int>?,
     val lookSource: Uri? = null,
-    val frameOwnerRevision: Pair<String, Long>? = null
+    val frameOwnerRevision: Pair<String, Long>? = null,
+    val mixerTarget: MixerTarget? = null
 )
 
 internal class RegularDockActions(
@@ -58,7 +59,8 @@ internal class RegularDockActions(
     val onSavedLooksChanged: () -> Unit = {},
     val onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     val ownsDevelopReset: (() -> Boolean)? = null,
-    val onDevelopControlTargetChange: (() -> Boolean)? = null
+    val onDevelopControlTargetChange: (() -> Boolean)? = null,
+    val onMixerTarget: ((MixerTarget) -> Unit)? = null
 )
 
 @Composable
@@ -111,6 +113,8 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onSavedLookFiles = { showLookFiles = true },
         ownsDevelopReset = actions.ownsDevelopReset,
         onDevelopControlTargetChange = actions.onDevelopControlTargetChange,
-        frameOwnerRevision = state.frameOwnerRevision
+        frameOwnerRevision = state.frameOwnerRevision,
+        mixerTarget = state.mixerTarget,
+        onMixerTarget = actions.onMixerTarget
     )
 }
