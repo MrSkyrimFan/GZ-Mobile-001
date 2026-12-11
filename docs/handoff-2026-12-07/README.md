@@ -1,6 +1,6 @@
 # GZ Editor Pro handoff to GPT-6 Pro
 
-> **Historical intake checkpoint, superseded by the [GPT-6 Pro return](RETURN.md).** PR #228 cleared the compiler blocker and qualified the scoped batch. Use RETURN.md and the active ledger for the current source, receipts and Sol continuation. The original intake below is retained as history.
+> **Historical December 7 intake.** The [GPT-6 Pro return](RETURN.md) records how PR #228 cleared the compiler blocker and qualified its scoped batch. The original intake below retains its dated instructions and evidence. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. Check the [work ledger](../WORK_LEDGER.md#current-engineering-qualification) for qualification.
 
 Lance requested a temporary transfer on **December 7, 2026**. This is the controlling checkpoint for picking up the existing pre-Video program. The immediate work is the compilation blocker on the staged Pro and Regular batch. The live app baseline is PR #226. The owner package and phone assignment remain pending.
 

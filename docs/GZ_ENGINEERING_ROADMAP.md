@@ -1,6 +1,6 @@
 # GZ Editor Pro — complete product roadmap
 
-> **Engineering active.** Lance resumed the pre-Video program on December 6. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
+> **Current project status.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 <a id="current-sequence--exact-u1-qualification-then-remaining-r12"></a>
 

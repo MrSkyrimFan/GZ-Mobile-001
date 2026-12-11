@@ -1,6 +1,8 @@
 # GZ Editor Pro
 
-> **Engineering active.** Lance resumed the pre-Video program on December 6. [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
+> **Current project status.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
+
+The team’s two primary workspaces are GitHub for engineering and Lance’s OneDrive-backed **Google Play App Development** folder for operating instructions and project materials. See the [workspace agreement](AGENTS.md).
 
 **Greenezone Software LLC** · Android photo editing · **US $3.99 one-time** purchase
 
@@ -78,7 +80,7 @@ The emulator job produces `gz-editor-pro-phone-test`. This versioned debug insta
 - All creative layers are composited in preview/export after privacy redaction; no branding, timestamp or watermark added to the exported photo.
 
 ## Limits and safeguards
-- Android 10+ (API29), JDK17, Kotlin/Compose, Gradle9.6, compile/target API36. The production application ID is `com.greenezone.gzphotoeditor`; versioned phone-test builds use a separate suffix, currently `com.greenezone.gzphotoeditor.phonetest.v27`. Their local project storage is separate.
+- Android 10+ (API29), JDK17, Kotlin/Compose, Gradle9.6, compile/target API36. The production application ID is `com.greenezone.gzphotoeditor`. Phone-test builds append `.phonetest.v<versionCode>` using the version code in [Gradle](app/build.gradle.kts). Their local project storage is separate.
 - Renderer uses 8-bit sRGB, not a RAW/16-bit managed photo pipeline. New TIFF is uncompressed 8-bit RGB, not 16-bit.
 - Social dimensions are practical composition presets, **not guarantees of platform acceptance**, safe-area rules or uploaded file size. Platforms may change their policies.
 - Export presets may upscale lower-resolution source photos; this cannot recover missing detail. Fit can add margins; Fill can crop. The user selects explicitly.

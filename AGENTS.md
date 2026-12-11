@@ -22,7 +22,9 @@ The supplied GIF and v28 Pro functional phone passes keep their stated scope. PR
 
 ## Repository and instruction alignment
 
-Work only in **MrSkyrimFan/GZ-Mobile-001**. The repository is the primary workspace; do not clone/mirror/check out source to the owner's SSD/OneDrive. New engineering documents, review briefs, handoffs, evidence and continuation records belong in this repository. Do not create local handoff copies. Preserve original intake and delivered APKs as evidence.
+GZ uses two primary project workspaces. **MrSkyrimFan/GZ-Mobile-001** is the engineering workspace for canonical application source, new engineering documents and handoffs, review and qualification evidence, CI, integration, and live coordination in issue #251. Use the GitHub connector for repository work.
+
+Lance’s OneDrive-backed **Google Play App Development** folder is the primary local workspace for team operating instructions in `For Codex/AGENTS.md`, owner and project materials, original intake, preserved handoffs and delivered artifacts. Use the guide for the assigned role. Keep application source in GitHub without a local clone, checkout or mirror. Keep new engineering handoffs in the repository and preserve the existing local originals and deliveries.
 
 Before editing application code, compare live main with the handoff's exact documentation/app refs and preserve newer authorized work. Inspect every applicable project AGENTS.md and active project-local blueprint/task instruction available in the actual Codex environment. Reconcile stale project instructions to these committed contracts, recording paths and exact refs in the ledger. Do not revive old Yes/No/Delete-reset instructions from a cached task plan. If a task note is only a cache, replace its active directions with repository references, not a second plan. Do not claim unseen files were changed.
 

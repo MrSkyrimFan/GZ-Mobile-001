@@ -1,14 +1,14 @@
 # GZ Editor Pro engineering and release gates
 
-> **Engineering active.** Lance resumed the pre-Video program on December 6. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
+> **Current project status.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 ## Current exact application gate
 
 The ledger records the actual signed build source, JVM, build, signing, Android and independent recovery evidence. An unchanged integration promotes the tested artifact after source and build-input provenance verify. Material changes require the affected checks. Integrated pre-Video readiness and the later owner, workspace and publication gates remain open. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
-## Current Pro gate — PRO-01 and the full professional scope
+## Pro engineering and workspace gates
 
-[November 28 owner findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) make Pro the immediate priority. [PRO_WORKSPACE_BLUEPRINT](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) defines the complete first-batch exits.
+The completed PRO-01 first batch has its own engineering acceptance evidence. The complete P01–P16 professional program and formal Pro workspace acceptance remain open. [November 28 owner findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) · [PRO-01 engineering acceptance](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
 
 - [x] Supplied focused v27 GIF functional phone check credited from the owner's report. No numerical timing, PR #64 recovery, wider device or formal workspace acceptance is inferred.
 - [x] PRO-01 direct New Photo/flat supported source commands with correct existing owners, guarded departure and no duplicate command IDs.
@@ -25,7 +25,7 @@ The checked PRO-01 items apply to their exact engineering run and demonstrated b
 
 ## Current complete pre-Video gate
 
-The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and [blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) define the remaining engineering scope. The [current ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion) records December 4 resumption and dispatch. The integrated acceptance package requires these exits:
+The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and [blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) define the remaining engineering scope. December 4 resumption and dispatch are [historical evidence](WORK_LEDGER.md#next-engineering-action--pre-video-completion). See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and the [work ledger](WORK_LEDGER.md#current-engineering-qualification) for qualification. The integrated acceptance package requires these exits:
 
 - [ ] Pro actually uses Regular's inline tool/deck pattern, with one canonical property home, explicit targets and actual full-panel pointer/accessibility evidence.
 - [ ] All required P01–P16 and R01–R18 children, remaining shared S01–S08 and G01–G08/C01–C04 outcomes are implemented and engineering-qualified; any essential unavailable external evidence is explicit, not a false completion.
@@ -110,7 +110,7 @@ Exact candidate and app merge `4114238397a2bb8c27a302082b68aec35eb0bdae` passed 
 
 ## Prior engineering qualification — PR #46 / 0.12.14 Test
 
-The earlier U1 candidate and same-tree app merge passed JVM/build/signing, the full API29/API35 suites and separate true new-process recovery on both APIs. This checkpoint retains its engineering credit. [PR #46 qualification receipt](WORK_LEDGER.md#completed-u1--coherent-workspace-workflow).
+The earlier U1 candidate and same-tree app merge passed JVM/build/signing, the full API29/API35 suites and separate true new-process recovery on both APIs. This checkpoint retains its engineering credit. [PR #46 qualification receipt](WORK_LEDGER.md#qualified-u1-workflow).
 
 ## Retained R1.1 and RV4 qualification — PR #43 / 0.12.13 Test
 
