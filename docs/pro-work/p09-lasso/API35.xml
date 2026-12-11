@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="28" errors="0" failures="0" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedLassoFeatherHealBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedFeatherHealBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="ellipseFeatherCloneBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedLassoFeatherHealVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="lassoFeatherHealBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="featherCloneBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedLassoFeatherCloneBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedLassoFeatherCloneVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedEllipseFeatherHealVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="lassoFeatherCloneBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedEllipseFeatherCloneVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedFeatherCloneBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedEllipseFeatherHealBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="lassoFeatherHealVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="leafMaskCloneBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="featherCloneVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedEllipseFeatherCloneBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="featherHealBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedFeatherHealVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="leafMaskHealBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="lassoFeatherCloneVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="ellipseFeatherHealBelow" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="featherHealVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="invertedFeatherCloneVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="ellipseFeatherHealVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="leafMaskCloneVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="ellipseFeatherCloneVisible" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProMaskedDonorTest" name="leafMaskHealVisible" />
+</testsuite>

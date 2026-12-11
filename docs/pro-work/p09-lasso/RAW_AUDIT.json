@@ -1,0 +1,74 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "pr332_recovery",
+  "run": 48712496839,
+  "attempt": 1,
+  "event": "push",
+  "conclusion": "success",
+  "application": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
+  "applicationTree": "3b5e5e9dab8739bcd61cbfbc61202178bd66604e",
+  "check": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
+  "apis": {
+    "29": {
+      "starts": 28,
+      "completions": 28,
+      "junit": 28,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 906.774,
+      "heap": "256m"
+    },
+    "35": {
+      "starts": 28,
+      "completions": 28,
+      "junit": 28,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 974.722,
+      "heap": "192m"
+    }
+  },
+  "raw": "One start and one successful completion per selector; exactorder/set/JUnit28; OK(28tests), terminalinstrumentation-1.",
+  "archives": {
+    "inputs": {
+      "id": 16487241555,
+      "bytes": 211263266,
+      "sha256": "fbc166af4d9aa94bc096db2b56b9f36efe2e66747d30cccfd61cef59ef7b934d",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api29": {
+      "id": 16487342716,
+      "bytes": 585322,
+      "sha256": "340031625f2c1d07ae1bba4d4a91e13ea73a17552d83d0801f9625d24b21b411",
+      "entries": 23,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api35": {
+      "id": 16487896589,
+      "bytes": 2948198,
+      "sha256": "518777f78e7fa15316838fd9da2369bb721c31f9120b200cbed11feb208ec098",
+      "entries": 39,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    }
+  },
+  "installation": "Fresh-package absence user0; successful app/testinstall; installer-input hashes match actualauditedAPKs; no independently pulleddeviceAPKhashes.",
+  "signers": "Both tiers signingreports byte-identicaltoinputs, matchingv2certfc28911a15f04463e5fa1379fe0a202119c0e37f1d47ed6a4dcc3d1b9f20056f.",
+  "completion": "Ordinaryexit,captureexit,guestexit allzero; recordedstderr empty.",
+  "api35": {
+    "guestStarts": 1,
+    "guestExits": 1,
+    "durableTerminal": "0\\n (30 0a)",
+    "dispatch": "ZERO",
+    "captureRetrieval": "ZERO",
+    "guestScript": "Exact frozen script withsingle-claim guard andatomicterminal publication",
+    "selectorSha256": "46410c89a409ec37ab3d48562b66abcdf72dbc486e19ac685d056c980c86c327",
+    "readiness": "User0 shell/AM/instrumentation readiness successful; one permitted stock NexusLauncher ANR recovery before instrumentation, then stable identicalHomefocus samples4 and5",
+    "retryBoundary": "First workflowattempt; each apptestexecutedonce. Launcher readiness recovery is disclosed andnotanapptest retry."
+  }
+}

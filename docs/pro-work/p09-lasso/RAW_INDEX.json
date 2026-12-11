@@ -1,0 +1,254 @@
+{
+  "api29": [
+    {
+      "name": "api-level.txt",
+      "bytes": 3
+    },
+    {
+      "name": "apks.sha256",
+      "bytes": 173
+    },
+    {
+      "name": "app-install.txt",
+      "bytes": 36
+    },
+    {
+      "name": "app-signature.txt",
+      "bytes": 955
+    },
+    {
+      "name": "application-tree.txt",
+      "bytes": 41
+    },
+    {
+      "name": "checkout.txt",
+      "bytes": 41
+    },
+    {
+      "name": "guest-setup.txt",
+      "bytes": 1623
+    },
+    {
+      "name": "heap.txt",
+      "bytes": 5
+    },
+    {
+      "name": "methods.csv",
+      "bytes": 2058
+    },
+    {
+      "name": "ordinary/TEST-android-shard.xml",
+      "bytes": 3150
+    },
+    {
+      "name": "ordinary.capture-exit-code.txt",
+      "bytes": 2
+    },
+    {
+      "name": "ordinary.exit-code.txt",
+      "bytes": 2
+    },
+    {
+      "name": "ordinary.guest-exit-proof.txt",
+      "bytes": 2
+    },
+    {
+      "name": "ordinary.instrumentation.txt",
+      "bytes": 17648
+    },
+    {
+      "name": "ordinary.launch.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "ordinary.logcat.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "ordinary.logcat.txt",
+      "bytes": 4297740
+    },
+    {
+      "name": "packages.txt",
+      "bytes": 179
+    },
+    {
+      "name": "pre-instrumentation-dex-verification.txt",
+      "bytes": 143
+    },
+    {
+      "name": "preinstall-package-absence.txt",
+      "bytes": 162
+    },
+    {
+      "name": "runner-status.txt",
+      "bytes": 34
+    },
+    {
+      "name": "test-install.txt",
+      "bytes": 36
+    },
+    {
+      "name": "test-signature.txt",
+      "bytes": 955
+    }
+  ],
+  "api35": [
+    {
+      "name": "api-level.txt",
+      "bytes": 3
+    },
+    {
+      "name": "apks.sha256",
+      "bytes": 173
+    },
+    {
+      "name": "app-install.txt",
+      "bytes": 36
+    },
+    {
+      "name": "app-signature.txt",
+      "bytes": 955
+    },
+    {
+      "name": "application-tree.txt",
+      "bytes": 41
+    },
+    {
+      "name": "checkout.txt",
+      "bytes": 41
+    },
+    {
+      "name": "guest-capture-status.txt",
+      "bytes": 55
+    },
+    {
+      "name": "guest-dispatch.exit-code.txt",
+      "bytes": 2
+    },
+    {
+      "name": "guest-dispatch.txt",
+      "bytes": 0
+    },
+    {
+      "name": "guest-instrumentation.sh",
+      "bytes": 593
+    },
+    {
+      "name": "guest-launch-readiness.txt",
+      "bytes": 34
+    },
+    {
+      "name": "guest-launcher.txt",
+      "bytes": 0
+    },
+    {
+      "name": "guest-script-push.txt",
+      "bytes": 98
+    },
+    {
+      "name": "guest-stderr-retrieval.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "guest-stdout-retrieval.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "guest-terminal-retrieval.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "guest-terminal.txt",
+      "bytes": 2
+    },
+    {
+      "name": "heap.txt",
+      "bytes": 5
+    },
+    {
+      "name": "home-readiness.txt",
+      "bytes": 1191
+    },
+    {
+      "name": "launch-readiness.txt",
+      "bytes": 407
+    },
+    {
+      "name": "methods.csv",
+      "bytes": 2058
+    },
+    {
+      "name": "ordinary/TEST-android-shard.xml",
+      "bytes": 3150
+    },
+    {
+      "name": "ordinary-legacy-shell-readiness.txt",
+      "bytes": 39
+    },
+    {
+      "name": "ordinary-shell-readiness.txt",
+      "bytes": 153
+    },
+    {
+      "name": "ordinary.capture-exit-code.txt",
+      "bytes": 2
+    },
+    {
+      "name": "ordinary.exit-code.txt",
+      "bytes": 2
+    },
+    {
+      "name": "ordinary.guest-exit-proof.txt",
+      "bytes": 2
+    },
+    {
+      "name": "ordinary.instrumentation.txt",
+      "bytes": 17712
+    },
+    {
+      "name": "ordinary.launch.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "ordinary.logcat-tail.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "ordinary.logcat-tail.txt",
+      "bytes": 1379677
+    },
+    {
+      "name": "ordinary.logcat.stderr.txt",
+      "bytes": 0
+    },
+    {
+      "name": "ordinary.logcat.txt",
+      "bytes": 54044233
+    },
+    {
+      "name": "ordinary.selector-transfer.txt",
+      "bytes": 83
+    },
+    {
+      "name": "packages.txt",
+      "bytes": 179
+    },
+    {
+      "name": "preinstall-package-absence.txt",
+      "bytes": 162
+    },
+    {
+      "name": "runner-status.txt",
+      "bytes": 34
+    },
+    {
+      "name": "test-install.txt",
+      "bytes": 36
+    },
+    {
+      "name": "test-signature.txt",
+      "bytes": 955
+    }
+  ]
+}

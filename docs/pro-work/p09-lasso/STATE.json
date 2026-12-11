@@ -1,5 +1,5 @@
 {
-  "status": "ANDROID_ACTIVE_INPUTS_VERIFIED",
+  "status": "QUALIFIED_WAITING_CORRECTIVE_BASE",
   "assignmentComment": 7609494046,
   "activeComment": 7609608459,
   "base": "4d415fca365010129bf35ecfe089fb0fd098483a",
@@ -201,5 +201,35 @@
   "inputArtifact": 16487241555,
   "sharedRequest": 7609927519,
   "currentMain": "ccfda24888ebaaf37ca017cbe651983ef338744f",
-  "incomingGuard": "ASTRA_PRIORITY_CORRECTION_PENDING"
+  "incomingGuard": "ASTRA_PRIORITY_CORRECTION_PENDING",
+  "runtime": {
+    "run": 48712496839,
+    "status": "completed",
+    "conclusion": "success",
+    "attempt": 1,
+    "api29": "28/28,0FES",
+    "api35": "28/28,0FES"
+  },
+  "prospective": {
+    "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+    "prospectiveBaseHead": "01198bf232c95e7854d08ee65653f23ecd058d05",
+    "prospectiveBaseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+    "source": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+      }
+    ],
+    "commit": null,
+    "actualBase": null
+  }
 }

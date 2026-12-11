@@ -1,0 +1,25 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "group_visibility_audit",
+  "tree": "591c7d8646a3fd03c59225b202e72c487b331453",
+  "baseHead": "01198bf232c95e7854d08ee65653f23ecd058d05",
+  "baseTree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+  "leafCount": 1056,
+  "delta": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d4f90565b4397d25cc0655cb4c8cedbee70278f"
+    }
+  ],
+  "reconstruction": "Independently applied #358 then #359 changes to signedapptree3b5e5e9: everyoldblobmatched, resulting1056leafmapexactly591c7d. Signed-to-prospective14reviewedpaths:9Vertical+guard+unit+3docs. Build/runner/signingconfiguration unchanged.",
+  "neutralApplicability": "ZeroUpright keepsbasis/geometry/codec; ownershipconsequencebyunchangeddelegation source reasoning, notdirectlyexecutednewretained-recordtest.",
+  "boundary": "Prospective treeonly. Actual#359mergeandREADYcommit/parentpending. Runtimeattributedto47bd/d4e6."
+}
