@@ -1,5 +1,5 @@
 {
-  "status": "PR_OPEN_STANDARD_PENDING",
+  "status": "STANDARD_RUNNING",
   "base": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
   "tree": "1e015b879f4b6e22952acd04d4b81931bdd90123",
   "assignment": 7604533136,
@@ -205,21 +205,48 @@
     "independentReviewer": "/root/pr332_recovery"
   },
   "standard": {
-    "status": "PENDING",
+    "status": "IN_PROGRESS",
+    "run": 48683270285,
+    "attempt": 1,
+    "event": "pull_request",
+    "head": "21d7a0ad78a1c9f08042958aa135ac5b5cc97ff7",
+    "synthetic": "3eb1826fb2361f47cc9539e16322720be6ce1656",
+    "tree": "df3425cb177e6c91b30dba6eb8f1236e4953b4e6",
+    "parents": [
+      "d07a918d8f7435becd8a333aa8fe65392b046403",
+      "21d7a0ad78a1c9f08042958aa135ac5b5cc97ff7"
+    ],
     "pr": 344,
-    "runs": [
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48683270285",
+    "checkoutLog": "PENDING",
+    "jobs": [
       {
-        "id": 48683270285,
-        "name": "GZ Editor Pro Android CI",
+        "id": 149639388143,
+        "name": "verify",
         "status": "in_progress",
-        "conclusion": null,
-        "run_number": 750,
-        "jobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48683270285/jobs",
-        "logs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/48683270285/logs",
-        "workflow_id": 426309927
+        "conclusion": null
+      },
+      {
+        "id": 149639390194,
+        "name": "android-emulator",
+        "status": "completed",
+        "conclusion": "skipped"
+      },
+      {
+        "id": 149639472352,
+        "name": "android-minimum-api29",
+        "status": "completed",
+        "conclusion": "skipped"
       }
-    ]
+    ],
+    "observedAt": {
+      "current_time": "2026-12-11 00:42:02 UTC"
+    },
+    "buildStep": "Test and assemble in progress",
+    "applicability": "Scoped5/5perAPI already verified; Standard's Android jobs intentionally not requested."
   },
   "pr": 344,
-  "slotAcknowledgment": 7605463784
+  "slotAcknowledgment": 7605463784,
+  "prComment": 7605529031,
+  "next": "Read terminal Standard job and raw checkout; Sol merges expected head; verify actual merge and save final receipt."
 }
