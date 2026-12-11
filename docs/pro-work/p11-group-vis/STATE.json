@@ -314,7 +314,7 @@
     "onlyApplicableAgents": "AGENTS.md"
   },
   "lastObserved": {
-    "current_time": "2026-12-11 02:18:53 UTC"
+    "current_time": "2026-12-11 02:20:51 UTC"
   },
   "incoming348": {
     "status": "ACTUAL_348_CLEAR_ROOT_AND_INDEPENDENT",
@@ -503,5 +503,14 @@
     "inputs": "VERIFIED",
     "independentInputs": "CLEAR",
     "independentRuntime": "CLEAR"
+  },
+  "readyComment": 7607489482,
+  "readyEvidenceCommit": "e32b5fd0ead8b4fcef3f71d74e6cd1e6bf115643",
+  "preparedPr": {
+    "title": "Pro: save and replay sibling Group visibility actions",
+    "head": "gpt/pro-group-vis",
+    "base": "main",
+    "bodyPath": "docs/pro-work/p11-group-vis/PR_DRAFT.md",
+    "opened": false
   }
 }
