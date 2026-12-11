@@ -12,5 +12,48 @@
   "fullTree": "1056 leaves; exactly four modified paths, no additions/deletions/mode changes.",
   "scope": "Optional Regular Draw Move/Transform viewport field; encodeRegularState/decodeRegularState only; NativeProState and Pro codec branches unchanged. Four standalone Regular cold-recovery phase dispatches.",
   "applicability": "P11 directly mounts ProWorkspaceScreenContent. Pro action/native visibility, ProStore, history, rendering, PNG export, source custody, all five selected fixtures, Gradle and scoped runners unchanged.",
-  "condition": "Verify actual incoming PR/head/merge matches before current-base preparation. No Sol runtime credit asserted."
+  "condition": "Verify actual incoming PR/head/merge matches before current-base preparation. No Sol runtime credit asserted.",
+  "pr": 342,
+  "prHead": "11ee70c92110dd0bef72f93a290e05348f30e053",
+  "prTree": "e60f977b652d029e98d48aec0161722dfc5827fc",
+  "prBase": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+  "rootPrReview": "Full1056-leaf PR tree differs by only exact four reviewed source blobs plus two canonical receipt docs. Actual merge still pending.",
+  "prDiff": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "d0a72c4f8f623d4e0da3a3a34bdc78442380a3ca",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "613acf2fa3801d5a91fcbdd1a78f6da5e764ca14",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "e1142ba0895dffe21a15556302615fa88fa0e03f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "3e8630e85c6ded081caa37b4bbec1c98ffeaa1cb",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "468626aa57f8488c03d95f4ad9636ead1916d2ed",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "beed1d48dabab54fe72db4906b42cf39a5b8dcd1",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ]
 }
