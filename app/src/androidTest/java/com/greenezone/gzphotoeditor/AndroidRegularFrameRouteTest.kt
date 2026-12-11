@@ -204,6 +204,12 @@ class AndroidRegularFrameRouteTest {
 
                 selectTool("Crop")
                 awaitCropPreview()
+                val ratios = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText(CropRatio.ORIGINAL.label, substring = false))
+                compose.waitUntil(15_000) { compose.onAllNodes(ratios).fetchSemanticsNodes().size == 1 }
+                compose.onNode(ratios).performSemanticsAction(SemanticsActions.ScrollToIndex) { scroll ->
+                    assertTrue(scroll(CropRatio.FREE.ordinal))
+                }
                 tapCropControl(CropRatio.FREE.label)
                 val free = editor.awaitRegular { it.document.crop == CropRatio.FREE }
                 awaitCropPreview()
