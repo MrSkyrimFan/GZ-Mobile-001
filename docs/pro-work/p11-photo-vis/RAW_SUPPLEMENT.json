@@ -1,0 +1,26 @@
+{
+  "29": {
+    "selectorSha256": "621e255f070ce6f4f435f41461a10b71f06244cba811278ce9043b9ca158ea53",
+    "exactCompletionBytes": "0 newline",
+    "runnerStatus": "ordinary=0; recovery=not-requested",
+    "selectorTransfer": "NOT_APPLICABLE_NON_DURABLE_API29"
+  },
+  "35": {
+    "selectorSha256": "621e255f070ce6f4f435f41461a10b71f06244cba811278ce9043b9ca158ea53",
+    "exactCompletionBytes": "0 newline",
+    "runnerStatus": "ordinary=0; recovery=not-requested",
+    "selectorTransfer": "EXACT_API35_DURABLE",
+    "durableTerminalHex": "300a",
+    "guestStarts": 1,
+    "guestExit": 0,
+    "dispatch": 0,
+    "capture": {
+      "stdout_adb": "0",
+      "stdout_tee": "0",
+      "stderr_adb": "0",
+      "terminal_zero": "0"
+    },
+    "atomicTerminalPublication": "VERIFIED",
+    "stderr": "EMPTY"
+  }
+}

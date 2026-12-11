@@ -1,5 +1,5 @@
 {
-  "status": "CLEAR_ROOT_AND_INDEPENDENT_CONDITIONAL",
+  "status": "CLEAR_ACTUAL_MERGE_MATCHED",
   "source": "8a7cf41df3518938acf378c56203a481592765d2",
   "tree": "2195b1d899b976f4013173fca0b3a5b688436b32",
   "parent": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
@@ -55,5 +55,12 @@
       "mode": "100644",
       "type": "blob"
     }
-  ]
+  ],
+  "merge": "d3eb576f10204274ef2b5a997d28756bb4e4e51f",
+  "actualTree": "e60f977b652d029e98d48aec0161722dfc5827fc",
+  "actualParents": [
+    "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+    "11ee70c92110dd0bef72f93a290e05348f30e053"
+  ],
+  "solReceipt": 7605278424
 }

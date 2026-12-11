@@ -1,5 +1,5 @@
 {
-  "status": "SCOPED_CI_DISPATCHED",
+  "status": "READY_WAITING_SERIAL_STANDARD",
   "base": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
   "tree": "1e015b879f4b6e22952acd04d4b81931bdd90123",
   "assignment": 7604533136,
@@ -109,20 +109,101 @@
       100
     ],
     "dispatched": true,
-    "status": "in_progress",
+    "status": "COMPLETED_SUCCESS",
     "dispatchedAt": {
       "current_time": "2026-12-11 00:13:43 UTC"
     },
     "run": 48679677976,
     "event": "push",
     "attempt": 1,
-    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48679677976"
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48679677976",
+    "inputJob": 149626908719,
+    "preflight": {
+      "sourcePin": "PASS",
+      "selectorModes": "PASS"
+    },
+    "jobs": {
+      "inputs": 149626908719,
+      "api29": 149630772828,
+      "api35": 149630772848
+    },
+    "build": "JVM_ASSEMBLIES_SIGNING_PASS",
+    "api29": "5/5_ROOT_VERIFIED",
+    "api35": "5/5_ROOT_VERIFIED"
   },
   "rootReview": "CLEAR",
   "independentSourceReview": "CLEAR",
-  "runtime": "RUNNING",
+  "runtime": {
+    "status": "CLEAR_ROOT_AND_INDEPENDENT",
+    "run": 48679677976,
+    "api29": "5/5",
+    "api35": "5/5",
+    "failures": 0,
+    "errors": 0,
+    "skips": 0
+  },
   "handset": "HELD",
   "notesBranch": "gpt/pro-photo-vis-notes",
   "notesFolder": "docs/pro-work/p11-photo-vis",
-  "bindingReview": "CLEAR_ROOT_AND_INDEPENDENT"
+  "bindingReview": "CLEAR_ROOT_AND_INDEPENDENT",
+  "currentMain": "d3eb576f10204274ef2b5a997d28756bb4e4e51f",
+  "prepared": {
+    "head": "aff59312365634a834e2f4188d25bb406e8edce2",
+    "tree": "7a9c7736b198aa82809795536f10afc21398c708",
+    "base": "d3eb576f10204274ef2b5a997d28756bb4e4e51f",
+    "baseTree": "e60f977b652d029e98d48aec0161722dfc5827fc",
+    "parents": [
+      "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+      "d3eb576f10204274ef2b5a997d28756bb4e4e51f"
+    ],
+    "branch": "gpt/pro-photo-vis",
+    "signedApplication": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+    "signedTree": "f04d6f1af6415dcdfb80ff5b6bffa4e95e3319d3",
+    "run": 48679677976,
+    "fullTreeLeaves": 1056,
+    "qualifiedBlobs": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6bb0a4318383c3e4f945bbefede3519af3757483"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c35f1a46267b1621511ae1b856ba86d39ed07e10"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9e9d33b244d91b67a2cfbcd10043bcb62b80d315"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8b80f015b991549531e983421c2784ba95f9ee9b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fb05f0cf72c6637dacaa6c574967ac7221d234d5"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d5dddaaa01d04ec1b6f7272ffe5b50d033803aab"
+      }
+    ],
+    "applicability": "Root and independent incoming Draw review; exact actual342matched; application feature6blobs unchanged; original signedsource attribution retained.",
+    "independent": "CLEAR_ALL1056_LEAVES_AND_ORDERED_PARENTS"
+  },
+  "standard": {
+    "status": "WAITING",
+    "occupiedBy": 343
+  }
 }

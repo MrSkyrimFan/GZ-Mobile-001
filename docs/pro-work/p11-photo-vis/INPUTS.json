@@ -1,0 +1,33 @@
+{
+  "run": 48679677976,
+  "application": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+  "applicationTree": "f04d6f1af6415dcdfb80ff5b6bffa4e95e3319d3",
+  "check": "202fc767131f4e0cb38866bdb598694024eeb1e0",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+  ],
+  "archive": {
+    "id": 16471748886,
+    "bytes": 211095652,
+    "sha256": "169dbd9a14fb52fdbe24b660065f598e356298c98a70eaf3cc772a1410fbd280",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "546599c7ca94591e07cb0b4fde951cd4f2f7b850ae145b9d2165591a2066e23c",
+      "bytes": 69525952
+    },
+    "test.apk": {
+      "sha256": "d2eef9dfdd0d3cc29551325923c8fb263d785cf059c3c4f13c3aeeb1d8e57af5",
+      "bytes": 189505227
+    }
+  },
+  "singleMatchingV2Signer": "0e1874edd0297112c87a4f5e6dab0952d5c5c8ba88ef74bb94da4f4529b147e6",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+}

@@ -1,0 +1,132 @@
+{
+  "run": 48679677976,
+  "application": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+  "applicationTree": "f04d6f1af6415dcdfb80ff5b6bffa4e95e3319d3",
+  "check": "202fc767131f4e0cb38866bdb598694024eeb1e0",
+  "archives": {
+    "inputs": {
+      "id": 16471748886,
+      "bytes": 211095652,
+      "sha256": "169dbd9a14fb52fdbe24b660065f598e356298c98a70eaf3cc772a1410fbd280",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api29": {
+      "id": 16471488344,
+      "bytes": 436856,
+      "sha256": "95658dda9d9f8474cca089c35166197dd75589120ff2c5df05c59f7f1f434155",
+      "entries": 23,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api35": {
+      "id": 16470694955,
+      "bytes": 1647323,
+      "sha256": "81be92d8747fd8faefa9c8e2a5bd12c342fa4082a54b767ea457b871a3a2acfe",
+      "entries": 39,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    }
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "546599c7ca94591e07cb0b4fde951cd4f2f7b850ae145b9d2165591a2066e23c",
+      "bytes": 69525952
+    },
+    "test.apk": {
+      "sha256": "d2eef9dfdd0d3cc29551325923c8fb263d785cf059c3c4f13c3aeeb1d8e57af5",
+      "bytes": 189505227
+    }
+  },
+  "singleMatchingV2Signer": "0e1874edd0297112c87a4f5e6dab0952d5c5c8ba88ef74bb94da4f4529b147e6",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs",
+  "apis": {
+    "29": {
+      "passed": 5,
+      "total": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "256m",
+      "seconds": 50.47,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "NOT_APPLICABLE",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    },
+    "35": {
+      "passed": 5,
+      "total": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 92.17,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "ZERO",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    }
+  }
+}

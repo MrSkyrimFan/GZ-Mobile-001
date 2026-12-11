@@ -10,5 +10,63 @@
     "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples",
     "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
   ],
-  "artifacts": {}
+  "artifacts": {
+    "inputs": {
+      "id": 16471748886,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 211095652,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16471748886",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16471748886/zip",
+      "expired": false,
+      "created_at": "2026-12-11T00:21:06Z",
+      "expires_at": "2027-03-11T00:13:45Z",
+      "updated_at": "2026-12-11T00:21:06Z",
+      "digest": "sha256:169dbd9a14fb52fdbe24b660065f598e356298c98a70eaf3cc772a1410fbd280",
+      "workflow_run": {
+        "id": 48679677976,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-photo-vis",
+        "head_sha": "202fc767131f4e0cb38866bdb598694024eeb1e0"
+      }
+    },
+    "api29": {
+      "id": 16471488344,
+      "name": "pilot-precheck-api-29",
+      "size_in_bytes": 436856,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16471488344",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16471488344/zip",
+      "expired": false,
+      "created_at": "2026-12-11T00:24:12Z",
+      "expires_at": "2027-03-11T00:13:45Z",
+      "updated_at": "2026-12-11T00:24:12Z",
+      "digest": "sha256:95658dda9d9f8474cca089c35166197dd75589120ff2c5df05c59f7f1f434155",
+      "workflow_run": {
+        "id": 48679677976,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-photo-vis",
+        "head_sha": "202fc767131f4e0cb38866bdb598694024eeb1e0"
+      }
+    },
+    "api35": {
+      "id": 16470694955,
+      "name": "pilot-precheck-api-35",
+      "size_in_bytes": 1647323,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16470694955",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16470694955/zip",
+      "expired": false,
+      "created_at": "2026-12-11T00:25:12Z",
+      "expires_at": "2027-03-11T00:13:45Z",
+      "updated_at": "2026-12-11T00:25:12Z",
+      "digest": "sha256:81be92d8747fd8faefa9c8e2a5bd12c342fa4082a54b767ea457b871a3a2acfe",
+      "workflow_run": {
+        "id": 48679677976,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-photo-vis",
+        "head_sha": "202fc767131f4e0cb38866bdb598694024eeb1e0"
+      }
+    }
+  }
 }

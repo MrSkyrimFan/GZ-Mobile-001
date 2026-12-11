@@ -1,0 +1,59 @@
+{
+  "status": "CLEAR",
+  "reviewer": "pr332_recovery",
+  "run": 48679677976,
+  "application": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+  "applicationTree": "f04d6f1af6415dcdfb80ff5b6bffa4e95e3319d3",
+  "check": "202fc767131f4e0cb38866bdb598694024eeb1e0",
+  "archiveDigestsAndCrc": "ALL_THREE_VERIFIED",
+  "actualApks": {
+    "app.apk": {
+      "sha256": "546599c7ca94591e07cb0b4fde951cd4f2f7b850ae145b9d2165591a2066e23c",
+      "bytes": 69525952
+    },
+    "test.apk": {
+      "sha256": "d2eef9dfdd0d3cc29551325923c8fb263d785cf059c3c4f13c3aeeb1d8e57af5",
+      "bytes": 189505227
+    }
+  },
+  "signer": "0e1874edd0297112c87a4f5e6dab0952d5c5c8ba88ef74bb94da4f4529b147e6",
+  "apis": {
+    "29": {
+      "starts": 5,
+      "completions": 5,
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 50.47,
+      "heap": "256m"
+    },
+    "35": {
+      "starts": 5,
+      "completions": 5,
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 92.17,
+      "heap": "192m"
+    }
+  },
+  "exactInventory": "Five expected methods each once in raw and XML; sequential indices/numtests5; unique OK5 and terminal−1; no failure,error,skip,system-error XML.",
+  "custody": "Exact checkout/tree/selectors and signature reports; actual APK hashes match; fresh package absence, installs, runner registration; API29 DEX verification.",
+  "api35": {
+    "durableTerminalHex": "300a",
+    "guestStarts": 1,
+    "guestExit": 0,
+    "dispatch": 0,
+    "capture": "ALL_ZERO",
+    "atomicPublication": "VERIFIED",
+    "claimedLaunch": "VERIFIED",
+    "readiness": "setsid/AM, three user0 observations, legacy shell, installed runner and stock Home",
+    "stderr": "EMPTY",
+    "guestScriptBytes": 593,
+    "guestScriptSha256": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+    "selectorSha256": "621e255f070ce6f4f435f41461a10b71f06244cba811278ce9043b9ca158ea53"
+  },
+  "execution": "No local APK execution, CI action or retry."
+}
