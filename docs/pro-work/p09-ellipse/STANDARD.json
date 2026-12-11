@@ -1,0 +1,36 @@
+{
+  "run": 48709386558,
+  "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48709386558",
+  "attempt": 1,
+  "conclusion": "success",
+  "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+  "verifyJob": 149728545541,
+  "actualCheckout": "a0037a12e7d6530aeb1570c35e436758c12987d4",
+  "tree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+  "parents": [
+    "456ced26e8a1095675bf877f3697f40f516a8a3b",
+    "93f63dedfe793801fe2fbe8eeeaabaadf282e000"
+  ],
+  "checkoutLines": [
+    "2026-12-11T03:55:36.5174994Z [command]/usr/bin/git log -1 --format=%H",
+    "2026-12-11T03:55:36.5200908Z a0037a12e7d6530aeb1570c35e436758c12987d4"
+  ],
+  "taskLines": [
+    "2026-12-11T04:01:12.5433995Z > Task :app:testDebugUnitTest",
+    "2026-12-11T04:00:37.0463503Z > Task :app:assembleDebug",
+    "2026-12-11T04:02:35.0483352Z > Task :app:assembleDebugAndroidTest"
+  ],
+  "buildLine": "2026-12-11T04:02:35.1299928Z BUILD SUCCESSFUL in 6m 29s",
+  "v2VerificationLines": [
+    "2026-12-11T04:02:36.0891220Z Verified using v2 scheme (APK Signature Scheme v2): true",
+    "2026-12-11T04:02:36.1137147Z Verified using v2 scheme (APK Signature Scheme v2): true"
+  ],
+  "artifact": {
+    "id": 16485526376,
+    "name": "gz-editor-pro-debug",
+    "bytes": 35127869,
+    "digest": "sha256:83c3a1161ec45568337b232f353942b32c9454dfaccb22799da2d04aeb9c54bd",
+    "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000"
+  },
+  "android": "INTENTIONALLY_SKIPPED_STANDARD; exact20/20each in48704932771 retained."
+}
