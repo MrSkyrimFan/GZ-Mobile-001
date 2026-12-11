@@ -1,0 +1,60 @@
+{
+  "verdict": "SOURCE_APPLICABILITY_CLEAR_STANDARD_PENDING",
+  "head": "01198bf232c95e7854d08ee65653f23ecd058d05",
+  "tree": "c83c9cf3bdcb9271bfea1ba3869955840d5c6671",
+  "parent": "ccfda24888ebaaf37ca017cbe651983ef338744f",
+  "delta": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredClone.kt",
+      "old": {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredClone.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8a4c9395d4d227fab0333538039c590aebbb65a3"
+      },
+      "new": {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredClone.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ba4b1954420bee46541df9fb6d4ea76926ed41ec"
+      }
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProCloneRetouchTest.kt",
+      "old": {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProCloneRetouchTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e1e3d38d8aecaf659bc6f369328ad3ac4002bdc8"
+      },
+      "new": {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProCloneRetouchTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d8624b23566d73c993efd56c366f21203eb31021"
+      }
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "old": {
+        "path": "docs/PARALLEL_HANDOFF.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e7e0fca03a2f9ab2d3d2f9176c5b4ea187c8b99b"
+      },
+      "new": {
+        "path": "docs/PARALLEL_HANDOFF.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2433be63290026bccf7233cef822e0d897a4448f"
+      }
+    }
+  ],
+  "guard": "Only adds geometry.verticalUpright !=0f to prior basis rejection, before target creation; neutral exact basis retained.",
+  "newJvmCoverage": "Neutral target and donor basis checks; positive Vertical target and negative Vertical donor refusal; production stack calls for Below/Visible and Heal donor.",
+  "ownershipBoundary": "No new direct retained-record belongsTo assertion. Ownership consequence follows unchanged belongsTo delegation to basisFor by source reasoning only; do not credit an executed retained-record regression.",
+  "governance": "Full new #251 comments, including mixed updates, must be reconciled for blocking dependencies at actual merge decision. Confirmed blockers cause Astra draft hold with state verification; Sol restores readiness after correction.",
+  "p09": "The two Lasso blobs are not in this head yet. All base Pro sampler/fixture/render/mask/store/build inputs are preserved; incoming neutral verticaldefault0 makes newpredicatefalse and leaves qualified sourcebehavior unchanged.",
+  "independent": "CLEAR on production/exactbinding/neutralapplicability; newretained-record regression notexecuted and notcredited.",
+  "clearComment": 7610182668
+}

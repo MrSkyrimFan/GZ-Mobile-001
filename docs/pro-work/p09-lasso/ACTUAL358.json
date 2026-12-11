@@ -1,0 +1,10 @@
+{
+  "commit": "ccfda24888ebaaf37ca017cbe651983ef338744f",
+  "tree": "a3709cf0387366bd642d1f2ba564d4559ddcd32d",
+  "parents": [
+    "4d415fca365010129bf35ecfe089fb0fd098483a",
+    "e1c855f452e08b0ca95bae22bb499b501d548532"
+  ],
+  "overlay": "Independent complete1056leaf reconstruction exact;9reviewedVerticalblobs+2evidencedocs",
+  "gap": "Still present atthismerge; correctedbyfuture#359onlyafteractualgate/mergebinding"
+}

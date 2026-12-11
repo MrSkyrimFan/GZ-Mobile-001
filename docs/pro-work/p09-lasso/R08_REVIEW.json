@@ -96,7 +96,8 @@
     "integrationState": "PRESENT_ON_MAIN_AFTER_358_MERGE_DURING_HOLD",
     "actualMergeReported": "ccfda24888ebaaf37ca017cbe651983ef338744f",
     "astraHold": 7610025539,
-    "astraCorrectivePriority": 7610045812
+    "astraCorrectivePriority": 7610045812,
+    "guardCandidate": "01198bf232c95e7854d08ee65653f23ecd058d05"
   },
   "temporaryOwner": {
     "owner": "Sol",
@@ -105,7 +106,10 @@
       "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProCloneRetouchTest.kt"
     ],
     "scope": "Only guard and focused admission/retained-basis tests on exactR08 dependency",
-    "acknowledgment": "PENDING",
+    "acknowledgment": {
+      "comment": 7610072158,
+      "status": "ACKNOWLEDGED_ACTIVE"
+    },
     "end": "Corrected R08 receipt"
   }
 }
