@@ -1,0 +1,15 @@
+{
+  "verdict": "CLEAR_SOURCE_APPLICABILITY",
+  "pr": 354,
+  "head": "f40948e1ce2d076541999cc744db128d0093aad3",
+  "tree": "2be9d50f535a72cf5a4d4db1d4d7af05f429893e",
+  "parent": "0554be77dc44d577bcd8f0d4e876ce64dad08f5a",
+  "stateAtReview": "OPEN",
+  "changedPaths": 12,
+  "appTestPaths": "Exact7R12 +3R10 blobs from the separate source audit",
+  "docs": {
+    "docs/PRE_VIDEO_CHILD_EVIDENCE.md": "a9e52523ab88efe424722074ed805909811d8a94",
+    "docs/WORK_LEDGER.md": "4bcbd410e1c990beb4e39c2b73bf28f0063e9203"
+  },
+  "boundary": "Actual merge must still match reviewed head/tree/parents. Signed P09 receipt remains attributed to app8365ff56."
+}

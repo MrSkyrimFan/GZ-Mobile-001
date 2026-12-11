@@ -1,0 +1,33 @@
+{
+  "verdict": "CLEAR",
+  "run": 48704932771,
+  "artifact": 16483551401,
+  "zip": {
+    "bytes": 211209715,
+    "sha256": "ede6655d471069f32d3241dea32bf0a893e572975d7518d6c40d126d03eace25",
+    "uniqueEntries": 8,
+    "crc": "PASS"
+  },
+  "sourceStamps": "EXACT",
+  "selectors": "20 unique in exact expected order",
+  "apks": {
+    "app.apk": {
+      "sha256": "6f306195a501955e60cd0e6bf1eabc1586415f3274f050bc4306a2370bcc5f69",
+      "bytes": 69624256
+    },
+    "test.apk": {
+      "sha256": "624b54d54b9084f04b9d38f8a13336f7d232c31b07d4fb9806bdfbd6915bb413",
+      "bytes": 189781203
+    }
+  },
+  "actualV2SignerCountEach": 1,
+  "actualCertificateCountEach": 1,
+  "certificateSha256": "94099cc27389aafc8cf37859e19e83be533429e0027058d21fa7f1447b31a9e5",
+  "publicKeySha256": "f3d9f46330b57d6cf078d2606f9d509d8d6d7d806012ca584f6e211d15cbdb2b",
+  "certificate": "C=US, O=Android, CN=Android Debug",
+  "rsaBits": 2048,
+  "spki": "Embedded public keys match certificates",
+  "actualSignedDataSignature": "RSA PKCS1 SHA256 signature over complete v2 signed-data bytes independently verified for each APK",
+  "fullContentDigest": "CI apksigner cryptographic verification; v2 chunked APK content digest not independently recomputed",
+  "runtime": "PENDING"
+}

@@ -1,0 +1,40 @@
+{
+  "verdict": "CLEAR_SOURCE_APPLICABILITY",
+  "p09": {
+    "commit": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+    "tree": "a3774d0b5879847740cb6329c159bc3f3175c96d"
+  },
+  "r12": {
+    "commit": "934ea85921b73bceed6e2c5337236d2264ec7e80",
+    "tree": "0047b7e1ef46ba3527fe08de161ba01c1260e449",
+    "parent": "f8db21414a6f858a6afd3ebec24c42e080fd2201",
+    "base": "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImageExportWriter.kt": "40433139cab307aae9667cd207123ea235c0ee6e",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16.kt": "b265ebc86d2e1a2c1d0594a8f6d6735cee0ea902",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt": "32bcac29860b18b4551e64502e1d12491eb23776",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt": "0247c776bc6404d95465dc6005098fef7e2a990a",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt": "1afd20814f73bf1e263b60f04c5408477f9e1dd9",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt": "37a6d5bd37e56ca1081634b23fa0bfe01f8550b3",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt": "5b986fb78cca6f8794bbbc945f0dbc1829981bfe"
+    }
+  },
+  "r10": {
+    "commit": "60f6ee2c50c2d8b495fc4b487b0888007d99ef6d",
+    "tree": "714e7fa96097213d5ef24db0912ae2effffc1629",
+    "parent": "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt": "3f317bae12089e790a945d8139a3a1f4d5239913",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogPanel.kt": "64a8f2aa7ee93d73fe9a0da26ceaa005ee479ef7",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt": "f5d7383dbcdf04448186a4509dae50f9a4015c07"
+    }
+  },
+  "findings": [
+    "ImageExportWriter differs solely by TIFF metadata type rename; its ordinary PNG bitmap.compress branch is byte-identical.",
+    "PrecisionPng16 adds metadata-bearing SDR8 output and default-null P3 XMP forwarding. Removing precisely these changes reconstructs previous blob; readers, common encoder body and existing color math remain unchanged.",
+    "ProWorkspaceScreen ordinary PNG route uses ProRaster.renderOutput, ExportSizing.layout, ImageExportWriter.write; no PrecisionPng16 invocation.",
+    "R10 adds independently owned empty collection UI and test only.",
+    "All relevant Pro sampling, mask math, renderer, storage/history, export recipe and workspace blobs unchanged. All reviewed trees1056leaves, no mode/build/manifest/dependency/workflow change."
+  ],
+  "boundary": "Source applicability only at reviewed exact refs; signed runtime remains attributed to actual P09 app. Verify any combined integration and actual merge before reuse."
+}

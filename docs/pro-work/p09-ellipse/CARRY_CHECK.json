@@ -1,0 +1,26 @@
+[
+  {
+    "pr": 334,
+    "merge": "MATCH_LIVE_PR_RECORD",
+    "identityLengths": "40_HEX",
+    "applicationInPr": true,
+    "checkInPr": true,
+    "runInPr": true
+  },
+  {
+    "pr": 338,
+    "merge": "MATCH_LIVE_PR_RECORD",
+    "identityLengths": "40_HEX",
+    "applicationInPr": true,
+    "checkInPr": true,
+    "runInPr": true
+  },
+  {
+    "pr": 341,
+    "merge": "MATCH_LIVE_PR_RECORD",
+    "identityLengths": "40_HEX",
+    "applicationInPr": true,
+    "checkInPr": true,
+    "runInPr": true
+  }
+]

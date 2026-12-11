@@ -1,5 +1,5 @@
 {
-  "status": "SCOPED_RUNNING",
+  "status": "ANDROID_RUNNING_INPUTS_VERIFIED",
   "scope": "P09 feathered Ellipse-masked donor for Clone and Heal",
   "base": "bde83ab235b947052661458f1c2b7d7228e092d4",
   "baseTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
@@ -29,7 +29,7 @@
   "branch": "gpt/pro-ellipse-donor",
   "checkBranch": "gpt/check-ellipse-donor",
   "handset": "HELD",
-  "next": "Verify one signed APK pair, exact20 raw/JUnit methods per API29/API35, source stamps, fresh-user installation and Android15 durable completion. Preserve all outcomes before any grouped correction.",
+  "next": "Verify both20-method Android receipts, exact installed APKs and API35 durable completion; preserve all outcomes before any grouped correction.",
   "application": {
     "commit": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
     "tree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
@@ -147,5 +147,28 @@
     ]
   },
   "branchesPublished": true,
-  "binding": "INDEPENDENT_CLEAR"
+  "binding": "INDEPENDENT_CLEAR",
+  "inputArtifact": 16483551401,
+  "inputVerification": "ROOT_AND_INDEPENDENT_CLEAR",
+  "lastObserved": "2026-12-11 03:29:53 UTC",
+  "jobs": [
+    {
+      "id": 149713597495,
+      "name": "inputs",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 149716689729,
+      "name": "exact-repair-precheck (29)",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 149716689831,
+      "name": "exact-repair-precheck (35)",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
 }

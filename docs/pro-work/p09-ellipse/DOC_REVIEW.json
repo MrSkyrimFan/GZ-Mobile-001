@@ -1,0 +1,14 @@
+{
+  "verdict": "CLEAR",
+  "merge": "0554be77dc44d577bcd8f0d4e876ce64dad08f5a",
+  "tree": "d14337e679f32861751e0240e2b8950871eaddf5",
+  "parents": [
+    "7e4008c5a6e1215892c0928d9a1c47803b47f3b7",
+    "234b44d789c6286faf8879bee63100dbcf093569"
+  ],
+  "changedPaths": 58,
+  "scope": "All modified existing Markdown; no additions/deletions/mode/type/app/build/workflow changes.",
+  "instruction": "Full changed texts reviewed. Two primary workspaces clarified; source remains GitHub only; current authority/queue route unchanged; all qualification and handset gates retained. No P09 ownership/scope/stop change.",
+  "parallelGuideBlob": "35e925c43fc968c80b828bda88d4e593ee90e046",
+  "leaves": 1056
+}
