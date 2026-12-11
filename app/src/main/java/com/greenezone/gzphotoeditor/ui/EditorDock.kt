@@ -101,6 +101,12 @@ enum class EditTab(val title: String) {
     FRAMES("Frames")
 }
 
+data class MixerTarget(val band: ColorBand = ColorBand.RED, val index: Int = 0) {
+    init {
+        require(index in 0..2)
+    }
+}
+
 /**
  * One active tool at a time. The editor is a canvas with a shallow bottom dock,
  * not a vertically scrolling list of fifty-six controls.
@@ -148,7 +154,9 @@ fun EditorDock(
     onSavedLookFiles: (() -> Unit)? = null,
     ownsDevelopReset: (() -> Boolean)? = null,
     onDevelopControlTargetChange: (() -> Boolean)? = null,
-    frameOwnerRevision: Pair<String, Long>? = null
+    frameOwnerRevision: Pair<String, Long>? = null,
+    mixerTarget: MixerTarget? = null,
+    onMixerTarget: ((MixerTarget) -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -169,7 +177,8 @@ fun EditorDock(
                     ownsDevelopReset, onDevelopControlTargetChange)
             }
             EditTab.MIXER -> MixerDeck(
-                document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset, onDevelopControlTargetChange
+                document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset, onDevelopControlTargetChange,
+                mixerTarget, onMixerTarget
             )
             EditTab.CURVES -> CurveDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange
@@ -502,10 +511,12 @@ private fun MixerDeck(
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
     ownsReset: (() -> Boolean)? = null,
-    onControlTargetChange: (() -> Boolean)? = null
+    onControlTargetChange: (() -> Boolean)? = null,
+    selectedTarget: MixerTarget? = null,
+    onTargetChange: ((MixerTarget) -> Unit)? = null
 ) {
-    var band by remember { mutableStateOf(ColorBand.RED) }
-    var index by remember { mutableIntStateOf(0) }
+    var localTarget by remember { mutableStateOf(MixerTarget()) }
+    val target = selectedTarget ?: localTarget
     var controlGeneration by remember { mutableIntStateOf(0) }
     val displayedGeneration = controlGeneration
     val controlMount = if (onControlTargetChange != null || ownsReset != null) {
@@ -516,21 +527,20 @@ private fun MixerDeck(
     fun ownsControl(): Boolean =
         controlMount == null || (controlMount.value && displayedGeneration == controlGeneration)
 
-    fun selectControl(change: () -> Unit) {
-        if (!ownsControl() || onControlTargetChange?.invoke() == false) return
+    fun selectControl(next: MixerTarget) {
+        if (next == target || !ownsControl() || onControlTargetChange?.invoke() == false) return
         if (controlMount != null) controlGeneration += 1
-        change()
+        if (onTargetChange == null) localTarget = next else onTargetChange(next)
     }
 
-    val controls = ControlCatalog.mixer.getValue(band)
-    val control = controls[index.coerceIn(0, 2)]
+    val control = ControlCatalog.mixer.getValue(target.band)[target.index]
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ColorBand.entries.forEach { item ->
-            DockChip(item.label, band == item, enabled) {
-                if (item != band) selectControl { band = item }
+            DockChip(item.label, target.band == item, enabled) {
+                selectControl(target.copy(band = item))
             }
         }
     }
@@ -539,8 +549,8 @@ private fun MixerDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         listOf("Hue", "Saturation", "Luminance").forEachIndexed { i, name ->
-            DockChip(name, index == i, enabled) {
-                if (i != index) selectControl { index = i }
+            DockChip(name, target.index == i, enabled) {
+                selectControl(target.copy(index = i))
             }
         }
     }
