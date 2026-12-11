@@ -7,12 +7,15 @@ import java.util.Collections
 import java.util.Locale
 import java.util.UUID
 
+internal val ImageExportFormat.supportsOrdinaryBatchCatalogMetadata: Boolean
+    get() = this == ImageExportFormat.PNG || this == ImageExportFormat.TIFF
+
 internal val ImageExportFormat.isOrdinaryRegularBatchOutput: Boolean
     get() = this == ImageExportFormat.PNG || this == ImageExportFormat.JPEG ||
         this == ImageExportFormat.WEBP || this == ImageExportFormat.WEBP_LOSSLESS ||
         this == ImageExportFormat.BMP || this == ImageExportFormat.TIFF || this == ImageExportFormat.PDF
 
-internal data class RegularBatchTiffCatalogOptions(
+internal data class RegularBatchCatalogMetadataOptions(
     val includeCredit: Boolean = false,
     val includeCopyright: Boolean = false,
     val includeTitleCaption: Boolean = false
@@ -20,7 +23,7 @@ internal data class RegularBatchTiffCatalogOptions(
     val hasSelection: Boolean get() = includeCredit || includeCopyright || includeTitleCaption
 }
 
-internal data class RegularBatchTiffCatalogMetadata(
+internal data class RegularBatchCatalogMetadata(
     val rights: RegularJpegRights?,
     val titleCaption: RegularCatalogXmp.TitleCaption?
 ) {
@@ -52,7 +55,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val nativePng16: Boolean = false, val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null,
         val embedCatalogCopyright: Boolean = false,
         val embedCatalogTitleCaption: Boolean = false,
-        val ordinaryTiffCatalogOptions: RegularBatchTiffCatalogOptions? = null
+        val ordinaryCatalogOptions: RegularBatchCatalogMetadataOptions? = null
     )
 
     data class OutputPlan internal constructor(
@@ -64,7 +67,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val nativeRights: RegularJpegRights? = null,
         val jpegTitleCaption: RegularCatalogXmp.TitleCaption? = null,
         val nativeTitleCaption: RegularCatalogXmp.TitleCaption? = null,
-        val ordinaryTiffCatalogMetadata: RegularBatchTiffCatalogMetadata? = null
+        val ordinaryCatalogMetadata: RegularBatchCatalogMetadata? = null
     ) {
         val nativePrecision: Boolean get() = nativePng16 || nativeTiff16Profile != null
         val titleCaption: RegularCatalogXmp.TitleCaption? get() = nativeTitleCaption ?: jpegTitleCaption
@@ -362,23 +365,23 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         RegularJpegRights(creditLine = credit, copyrightNotice = copyright) else null
                     val titleCaption = if (it.embedCatalogTitleCaption && usesRights)
                         RegularCatalogXmp.TitleCaption(item.metadata.name, item.metadata.description) else null
-                    val tiffCatalogMetadata = it.ordinaryTiffCatalogOptions?.takeIf { options -> options.hasSelection }
+                    val catalogMetadata = it.ordinaryCatalogOptions?.takeIf { options -> options.hasSelection }
                         ?.let { options ->
                             require(!native && source.precisionFormat == null &&
-                                it.settings.format == ImageExportFormat.TIFF) {
-                                "Catalog TIFF metadata requires an ordinary 8-bit TIFF output."
+                                it.settings.format.supportsOrdinaryBatchCatalogMetadata) {
+                                "Catalog metadata requires an ordinary 8-bit PNG or TIFF output."
                             }
-                            val tiffCredit = item.metadata.creditLine?.takeIf { line ->
+                            val selectedCredit = item.metadata.creditLine?.takeIf { line ->
                                 options.includeCredit && line.isNotEmpty()
                             }
-                            val tiffCopyright = item.metadata.copyrightNotice?.takeIf { notice ->
+                            val selectedCopyright = item.metadata.copyrightNotice?.takeIf { notice ->
                                 options.includeCopyright && notice.isNotEmpty()
                             }
-                            val tiffRights = if (tiffCredit != null || tiffCopyright != null)
-                                RegularJpegRights(creditLine = tiffCredit, copyrightNotice = tiffCopyright) else null
-                            val tiffText = if (options.includeTitleCaption)
+                            val selectedRights = if (selectedCredit != null || selectedCopyright != null)
+                                RegularJpegRights(creditLine = selectedCredit, copyrightNotice = selectedCopyright) else null
+                            val selectedText = if (options.includeTitleCaption)
                                 RegularCatalogXmp.TitleCaption(item.metadata.name, item.metadata.description) else null
-                            if (tiffRights != null || tiffText != null) RegularBatchTiffCatalogMetadata(tiffRights, tiffText)
+                            if (selectedRights != null || selectedText != null) RegularBatchCatalogMetadata(selectedRights, selectedText)
                             else null
                         }
                     Output(OutputPlan(
@@ -389,7 +392,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         jpegCopyrightNotice = if (native) null else copyright, nativeRights = nativeRights,
                         jpegTitleCaption = titleCaption.takeUnless { native },
                         nativeTitleCaption = titleCaption.takeIf { native },
-                        ordinaryTiffCatalogMetadata = tiffCatalogMetadata
+                        ordinaryCatalogMetadata = catalogMetadata
                     ))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
@@ -489,9 +492,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     require(plan.nativeRights == null || (plan.nativePrecision && plan.nativeRights.usageTerms == null)) {
                         "Invalid frozen 16-bit output rights."
                     }
-                    require(plan.ordinaryTiffCatalogMetadata == null ||
-                        (!nativePrecision && !plan.nativePrecision && plan.settings.format == ImageExportFormat.TIFF)) {
-                        "Invalid frozen ordinary TIFF Catalog metadata."
+                    require(plan.ordinaryCatalogMetadata == null ||
+                        (!nativePrecision && !plan.nativePrecision && plan.settings.format.supportsOrdinaryBatchCatalogMetadata)) {
+                        "Invalid frozen ordinary Catalog metadata."
                     }
                     require(!plan.displayP3Png || plan.settings.format == ImageExportFormat.PNG) {
                         "Display P3 batch output requires PNG."
