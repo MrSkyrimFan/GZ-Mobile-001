@@ -33,7 +33,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Update
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
-import com.greenezone.gzphotoeditor.editor.RegularBatchTiffCatalogOptions
+import com.greenezone.gzphotoeditor.editor.RegularBatchCatalogMetadataOptions
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
@@ -121,7 +121,8 @@ internal class RegularBatchRunner(
         nativeCopyrightFormats: Set<ImageExportFormat>? = null,
         embedCatalogTitleCaption: Boolean = false,
         nativeTitleCaptionFormats: Set<ImageExportFormat>? = null,
-        ordinaryTiffCatalogOptions: RegularBatchTiffCatalogOptions? = null
+        ordinaryTiffCatalogOptions: RegularBatchCatalogMetadataOptions? = null,
+        ordinaryPngCatalogOptions: RegularBatchCatalogMetadataOptions? = null
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
@@ -140,9 +141,13 @@ internal class RegularBatchRunner(
             }
         }
         val nativePrecision = nativePng16 || nativeTiff16Profile != null
-        val tiffCatalogOptions = ordinaryTiffCatalogOptions?.takeIf { it.hasSelection }
-        require(tiffCatalogOptions == null || (!nativePrecision && ImageExportFormat.TIFF in selectedFormats)) {
-            "Catalog TIFF metadata requires an ordinary 8-bit TIFF output."
+        val ordinaryMetadataOptions = mapOf(
+            ImageExportFormat.TIFF to ordinaryTiffCatalogOptions,
+            ImageExportFormat.PNG to ordinaryPngCatalogOptions
+        ).filterValues { it?.hasSelection == true }
+        require(ordinaryMetadataOptions.isEmpty() ||
+            (!nativePrecision && selectedFormats.containsAll(ordinaryMetadataOptions.keys))) {
+            "Catalog metadata requires a selected ordinary 8-bit PNG or TIFF output."
         }
         val creditFormats = nativeCreditFormats?.toSet()
         val copyrightFormats = nativeCopyrightFormats?.toSet()
@@ -202,7 +207,7 @@ internal class RegularBatchRunner(
                                 ?: (embedCatalogCopyright && allowsRights),
                             embedCatalogTitleCaption = titleCaptionFormats?.contains(options.format)
                                 ?: (embedCatalogTitleCaption && options.format == ImageExportFormat.JPEG),
-                            ordinaryTiffCatalogOptions = tiffCatalogOptions.takeIf { options.format == ImageExportFormat.TIFF }
+                            ordinaryCatalogOptions = ordinaryMetadataOptions[options.format]
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
@@ -416,13 +421,22 @@ internal class RegularBatchRunner(
                 val credit = output.plan.jpegCreditLine
                 val copyright = output.plan.jpegCopyrightNotice
                 val catalogText = output.plan.jpegTitleCaption
-                val tiffCatalogMetadata = output.plan.ordinaryTiffCatalogMetadata
-                if (tiffCatalogMetadata != null) {
-                    ImageExportWriter.writeTiffWithCatalogMetadata(laidOut, stream, tiffCatalogMetadata)
-                } else if (output.plan.displayP3Png) {
-                    PrecisionPng16.writeDisplayP3Sdr8(laidOut.width, laidOut.height, stream, laidOut.hasAlpha(),
-                        { coroutine.ensureActive() }) { y, row ->
+                val ordinaryMetadata = output.plan.ordinaryCatalogMetadata
+                if (ordinaryMetadata != null && output.plan.settings.format == ImageExportFormat.TIFF) {
+                    ImageExportWriter.writeTiffWithCatalogMetadata(laidOut, stream, ordinaryMetadata)
+                } else if (output.plan.displayP3Png || ordinaryMetadata != null) {
+                    val xmpPacket = ordinaryMetadata?.let {
+                        RegularCatalogXmp.writeJpegExportMetadata(it.rights, it.titleCaption)
+                    }
+                    val readRow: (Int, IntArray) -> Unit = { y, row ->
                         laidOut.getPixels(row, 0, laidOut.width, 0, y, laidOut.width, 1)
+                    }
+                    if (output.plan.displayP3Png) {
+                        PrecisionPng16.writeDisplayP3Sdr8(laidOut.width, laidOut.height, stream, laidOut.hasAlpha(),
+                            { coroutine.ensureActive() }, xmpPacket, readRow)
+                    } else {
+                        PrecisionPng16.writeSrgbSdr8(laidOut.width, laidOut.height, stream, laidOut.hasAlpha(),
+                            requireNotNull(xmpPacket), { coroutine.ensureActive() }, readRow)
                     }
                     true
                 } else if (credit == null && copyright == null && catalogText == null) {
