@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -28,14 +29,18 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
+import com.greenezone.gzphotoeditor.editor.CropRatio
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.PhotoGeometry
+import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -45,6 +50,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +109,178 @@ class AndroidRegularFrameRouteTest {
                 tap("Remove frame")
                 val removed = editor.awaitRegular { it.ownerId == reopened.ownerId && it.document.creative.frame == null }
                 assertEquals(reopened.document, removed.history.undo.last())
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    @Test fun ordinaryVerticalUprightRetainsCropPrivacyAndOriginalAcrossNamedReopen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val width = 201
+        val height = 125
+        val background = Color.rgb(112, 131, 152)
+        val upper = Color.rgb(226, 63, 145)
+        val lower = Color.rgb(43, 206, 104)
+        val middle = Color.rgb(58, 175, 230)
+        val pixels = IntArray(width * height) { i ->
+            val x = i % width
+            val y = i / width
+            when {
+                x in 47..53 && y in 4..11 -> upper
+                x in 137..143 && y in 103..106 -> lower
+                x in 97..103 && y in 59..65 -> middle
+                else -> background
+            }
+        }
+        val original = ByteArrayOutputStream().also { bytes ->
+            val source = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            try {
+                assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally {
+                source.recycle()
+            }
+        }.toByteArray()
+        val sentinel = byteArrayOf(28, 92, 51)
+        val name = "Upright photo fixture"
+
+        fun selectTool(label: String) {
+            compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(label, substring = false))
+            tap(label)
+        }
+
+        fun setAdjustment(label: String, value: Float) {
+            compose.onNodeWithContentDescription("Adjust $label", substring = false).assertIsDisplayed()
+                .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(value)) }
+        }
+
+        fun awaitCropPreview() {
+            compose.waitUntil(15_000) { compose.onNodeWithTag("crop-frame").isDisplayed() }
+        }
+
+        RegularDngWorkspace(target).use { fixture ->
+            val uri = fixture.png("upright-source", original)
+            val output = fixture.png("upright-output", sentinel)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openOrdinary(uri)
+                val opened = editor.awaitRegular { it.uri == uri }
+                assertNull(opened.precision)
+
+                selectTool("Blur & cover")
+                val addBar = hasText("+ Black bar", substring = false)
+                compose.onNodeWithTag("privacy-edits").performScrollToNode(addBar)
+                tap("+ Black bar")
+                editor.awaitRegular { it.document.privacy.singleOrNull()?.kind == PrivacyKind.BLACK_BAR }
+                val privacyControls = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText("Width", substring = false))
+                compose.onNode(privacyControls).performScrollToNode(hasText("Position Y", substring = false))
+                tap("Position Y")
+                setAdjustment("Position Y", .18f)
+                val authored = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.privacy.singleOrNull()?.centerY == .18f
+                }
+                val bar = authored.document.privacy.single()
+                assertEquals(.5f, bar.centerX, 0f)
+                assertEquals(.45f, bar.width, 0f)
+                assertEquals(.16f, bar.height, 0f)
+
+                selectTool("Crop")
+                awaitCropPreview()
+                tap(CropRatio.FREE.label)
+                val free = editor.awaitRegular { it.document.crop == CropRatio.FREE }
+                awaitCropPreview()
+                val crop = compose.onNodeWithTag("crop-frame")
+                val size = crop.fetchSemanticsNode().size
+                val inset = 16f * target.resources.displayMetrics.density
+                val fittedWidth = minOf((size.width - 2 * inset) / width, (size.height - 2 * inset) / height) * width
+                crop.performTouchInput {
+                    down(center)
+                    moveTo(center + Offset(fittedWidth * .05f, 0f))
+                    up()
+                }
+                val cropped = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.cropFrame != free.document.cropFrame &&
+                        (it.document.cropFrame?.left ?: 0f) > .10f
+                }
+                assertEquals(bar.copy(authoringGeometry = PhotoGeometry.from(authored.document)),
+                    cropped.document.privacy.single())
+
+                val uprightChip = hasText("Vertical Upright", substring = false)
+                compose.onNodeWithTag("crop-transforms").performScrollToNode(uprightChip)
+                tap("Vertical Upright")
+                setAdjustment("Vertical Upright", 100f)
+                val corrected = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.verticalUpright == 1f
+                }
+                assertEquals(cropped.document.copy(verticalUpright = 1f), corrected.document)
+            val authoredUpright = PhotoGeometry.from(corrected.document)
+            val uprightAnchorOnly = corrected.document.copy(
+                verticalUpright = 0f,
+                privacy = corrected.document.privacy.map { it.copy(authoringGeometry = authoredUpright) }
+            )
+            assertEquals(uprightAnchorOnly, EditDocumentCodec.decode(EditDocumentCodec.encode(uprightAnchorOnly)))
+                assertEquals(cropped.history.undo + cropped.document, corrected.history.undo)
+                assertTrue(corrected.history.redo.isEmpty())
+                // The crop overlay is present only for the matching edited preview, never for Before.
+                awaitCropPreview()
+                tap("Before")
+                compose.onNodeWithTag("crop-frame").assertDoesNotExist()
+                tap("Edited")
+                awaitCropPreview()
+
+                editor.undo()
+                val undone = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == cropped.document &&
+                        it.history.redo.lastOrNull() == corrected.document
+                }
+                assertEquals(cropped.history.undo, undone.history.undo)
+                editor.redo()
+                editor.awaitRegular { it.document == corrected.document && it.history == corrected.history }
+                editor.saveProject(name)
+                val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(corrected.document, project.content.document)
+                saved = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == uri && it.savedRef == project.project &&
+                        it.document == corrected.document && it.clean == corrected.document
+                }
+            }
+            fixture.withEditor(compose) { editor ->
+                val current = editor.awaitRegular { it.uri == uri && it.savedRef == saved.savedRef }
+                editor.openProject(name)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != current.ownerId && it.uri == uri && it.savedRef == saved.savedRef &&
+                        it.document == saved.document && it.clean == saved.document
+                }
+                val frame = requireNotNull(reopened.document.cropFrame)
+                val left = (frame.left * width).roundToInt()
+                val top = (frame.top * height).roundToInt()
+                val croppedWidth = (frame.right * width).roundToInt() - left
+                val croppedHeight = (frame.bottom * height).roundToInt() - top
+                assertTrue("Crop must move off center", left > width - left - croppedWidth)
+                assertTrue("All fixed sample points must remain inside the crop",
+                    left <= 32 && top <= 11 && left + croppedWidth > 148 && top + croppedHeight > 112)
+
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                val complete = "Saved $croppedWidth × $croppedHeight • Original unchanged"
+                compose.waitUntil(45_000) { compose.onNodeWithText(complete, substring = false).isDisplayed() }
+                val bytes = fixture.read(output)
+                val options = BitmapFactory.Options()
+                val png = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+                try {
+                    assertEquals("image/png", options.outMimeType)
+                    assertEquals(croppedWidth, png.width)
+                    assertEquals(croppedHeight, png.height)
+                    fun sample(x: Int, y: Int) = png.getPixel(x - left, y - top)
+                    // Independent inverse landmarks at +100: (59,17) <- (50,7.12), (148,112) <- (140,103.67).
+                    assertEquals("Upper landmark, which crop-first or no warp misses", upper, sample(59, 17))
+                    assertEquals("Lower landmark", lower, sample(148, 112))
+                    assertEquals("Fixed center", middle, sample(100, 62))
+                    assertEquals("Uncovered edge", 0, Color.alpha(sample(32, 11)))
+                    assertEquals("Warped point stays covered by its authored black bar", Color.BLACK, sample(100, 34))
+                    assertEquals("Point outside the warped bar stays visible", background, sample(100, 16))
+                } finally {
+                    png.recycle()
+                }
             }
             assertArrayEquals(original, fixture.read(uri))
         }
