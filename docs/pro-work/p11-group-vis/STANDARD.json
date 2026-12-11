@@ -1,8 +1,8 @@
 {
   "run": 48698218547,
   "workflow": 426309927,
-  "status": "in_progress",
-  "conclusion": null,
+  "status": "completed",
+  "conclusion": "success",
   "event": "pull_request",
   "attempt": 1,
   "pr": 349,
@@ -20,8 +20,8 @@
     {
       "id": 149690821515,
       "name": "verify",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 149690823336,
@@ -37,6 +37,8 @@
     }
   ],
   "observed": {
-    "current_time": "2026-12-11 02:28:14 UTC"
-  }
+    "current_time": "2026-12-11 02:35:34 UTC"
+  },
+  "gateEvidenceOwner": "Sol",
+  "verificationStatus": "TERMINAL_PASS_PENDING_SOL_RAW_CHECKOUT_AND_MERGE_RECEIPT"
 }

@@ -1,5 +1,5 @@
 {
-  "status": "STANDARD_RUNNING",
+  "status": "STANDARD_PASS_WAITING_SOL_MERGE",
   "scope": "P11 Saved Actions sibling Group visibility",
   "assignment": 7606761495,
   "active": 7606832764,
@@ -307,14 +307,14 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Finish exact Standard/raw checkout and Sol merge receipt for#349, save completed state in#251, then end Pro turn with helpers/polling finished. No next assignment intake.",
+  "next": "Consume Sol's exact Standard/raw-checkout and merge receipt. Verify actual merged tree/ordered parents/live main and six qualified blobs, save final handoff, then end Pro turn.",
   "instructions": {
     "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
     "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
     "onlyApplicableAgents": "AGENTS.md"
   },
   "lastObserved": {
-    "current_time": "2026-12-11 02:28:14 UTC"
+    "current_time": "2026-12-11 02:35:34 UTC"
   },
   "incoming348": {
     "status": "ACTUAL_348_CLEAR_ROOT_AND_INDEPENDENT",
@@ -519,8 +519,8 @@
   "standard": {
     "run": 48698218547,
     "workflow": 426309927,
-    "status": "in_progress",
-    "conclusion": null,
+    "status": "completed",
+    "conclusion": "success",
     "event": "pull_request",
     "attempt": 1,
     "pr": 349,
@@ -538,8 +538,8 @@
       {
         "id": 149690821515,
         "name": "verify",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 149690823336,
@@ -555,8 +555,10 @@
       }
     ],
     "observed": {
-      "current_time": "2026-12-11 02:28:14 UTC"
-    }
+      "current_time": "2026-12-11 02:35:34 UTC"
+    },
+    "gateEvidenceOwner": "Sol",
+    "verificationStatus": "TERMINAL_PASS_PENDING_SOL_RAW_CHECKOUT_AND_MERGE_RECEIPT"
   },
   "endOfTurn": {
     "comment": 7607601984,
