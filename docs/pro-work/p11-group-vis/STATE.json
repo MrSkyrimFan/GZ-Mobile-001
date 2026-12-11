@@ -1,5 +1,5 @@
 {
-  "status": "STANDARD_PASS_WAITING_SOL_MERGE",
+  "status": "COMPLETED_PAUSED",
   "scope": "P11 Saved Actions sibling Group visibility",
   "assignment": 7606761495,
   "active": 7606832764,
@@ -307,14 +307,14 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Consume Sol's exact Standard/raw-checkout and merge receipt. Verify actual merged tree/ordered parents/live main and six qualified blobs, save final handoff, then end Pro turn.",
+  "next": "Await Lance's fresh prompt. Current P11 Group visibility assignment is complete; do not start or self-assign another Pro/GIF slice. On a fresh prompt, verify live main and #251 because Sol continues independently.",
   "instructions": {
     "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
     "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
     "onlyApplicableAgents": "AGENTS.md"
   },
   "lastObserved": {
-    "current_time": "2026-12-11 02:35:34 UTC"
+    "current_time": "2026-12-11 02:41:42 UTC"
   },
   "incoming348": {
     "status": "ACTUAL_348_CLEAR_ROOT_AND_INDEPENDENT",
@@ -533,7 +533,7 @@
       "ae7cf70a96139cbbbd953d9e84b5b6233d00b194"
     ],
     "syntheticGitBinding": "PASS",
-    "rawCheckoutVerified": false,
+    "rawCheckoutVerified": true,
     "jobs": [
       {
         "id": 149690821515,
@@ -555,15 +555,171 @@
       }
     ],
     "observed": {
-      "current_time": "2026-12-11 02:35:34 UTC"
+      "current_time": "2026-12-11 02:41:42 UTC"
     },
     "gateEvidenceOwner": "Sol",
-    "verificationStatus": "TERMINAL_PASS_PENDING_SOL_RAW_CHECKOUT_AND_MERGE_RECEIPT"
+    "verificationStatus": "PASS",
+    "rawCheckoutVerification": {
+      "owner": "Sol",
+      "receipt": 7607870211,
+      "commit": "ea4a4e067d383590c26cf3ffc6fa19c7f6ee9394",
+      "tree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+      "orderedParents": [
+        "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+        "ae7cf70a96139cbbbd953d9e84b5b6233d00b194"
+      ],
+      "status": "PASS"
+    },
+    "gateChecks": {
+      "jvm": "PASS",
+      "appAndTestAssembly": "PASS",
+      "signatures": "PASS",
+      "appIdentity": "PASS",
+      "source": "Sol exact gate receipt7607870211; root directly checked terminal run/head/attempt and synthetic Git binding"
+    },
+    "androidInStandard": "INTENTIONALLY_SKIPPED; signed scope48694818672 is the Android qualification"
   },
   "endOfTurn": {
     "comment": 7607601984,
     "solAcknowledgement": 7607614795,
     "instruction": "Finish current P11 Group visibility handoff through normal Sol integration. At completion save final receipt in#251, provide final reply and end turn. Pro takes a break; no next assignment or independent Pro/GIF intake. Finish helpers and polling. If genuine blocker, report exact saved state.",
-    "followedAfterCurrentHandoff": true
-  }
+    "followedAfterCurrentHandoff": true,
+    "currentHandoffComplete": true,
+    "standingInstruction": 7607871380,
+    "solCompletion": 7607870211,
+    "nextAssignment": null,
+    "helpers": "Both independent helper tasks completed; no active Pro helper or pending helper work",
+    "polling": "Finished with this completed handoff; no background timer, watcher or automation retained",
+    "restart": "Only a fresh prompt relayed by Lance starts the next Pro/GIF interval. Repo comments, CI, PR merges and scheduler ticks do not restart Pro."
+  },
+  "final": {
+    "status": "COMPLETED_VERIFIED_ROOT_AND_SOL",
+    "pr": 349,
+    "merge": "bde83ab235b947052661458f1c2b7d7228e092d4",
+    "tree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+    "orderedParents": [
+      "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+      "ae7cf70a96139cbbbd953d9e84b5b6233d00b194"
+    ],
+    "liveMain": "bde83ab235b947052661458f1c2b7d7228e092d4",
+    "qualifiedHead": "ae7cf70a96139cbbbd953d9e84b5b6233d00b194",
+    "fullLeaves": 1056,
+    "exactSixQualifiedChanges": true,
+    "qualifiedPaths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "049ce449bb795e451feddcea2f6bcf6590243271"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "95044d62248f75b22a4ae819cb99531bbbac5556"
+      }
+    ],
+    "otherPathsAndModesUnchanged": true,
+    "scopedRun": 48694818672,
+    "signedApp": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+    "standardRun": 48698218547,
+    "observed": {
+      "current_time": "2026-12-11 02:39:49 UTC"
+    },
+    "solReceipt": 7607870211,
+    "standard": {
+      "run": 48698218547,
+      "workflow": 426309927,
+      "status": "completed",
+      "conclusion": "success",
+      "event": "pull_request",
+      "attempt": 1,
+      "pr": 349,
+      "head": "ae7cf70a96139cbbbd953d9e84b5b6233d00b194",
+      "base": "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+      "expectedSynthetic": "ea4a4e067d383590c26cf3ffc6fa19c7f6ee9394",
+      "syntheticTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+      "orderedParents": [
+        "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+        "ae7cf70a96139cbbbd953d9e84b5b6233d00b194"
+      ],
+      "syntheticGitBinding": "PASS",
+      "rawCheckoutVerified": true,
+      "jobs": [
+        {
+          "id": 149690821515,
+          "name": "verify",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 149690823336,
+          "name": "android-minimum-api29",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 149690823364,
+          "name": "android-emulator",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ],
+      "observed": {
+        "current_time": "2026-12-11 02:41:42 UTC"
+      },
+      "gateEvidenceOwner": "Sol",
+      "verificationStatus": "PASS",
+      "rawCheckoutVerification": {
+        "owner": "Sol",
+        "receipt": 7607870211,
+        "commit": "ea4a4e067d383590c26cf3ffc6fa19c7f6ee9394",
+        "tree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+        "orderedParents": [
+          "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+          "ae7cf70a96139cbbbd953d9e84b5b6233d00b194"
+        ],
+        "status": "PASS"
+      },
+      "gateChecks": {
+        "jvm": "PASS",
+        "appAndTestAssembly": "PASS",
+        "signatures": "PASS",
+        "appIdentity": "PASS",
+        "source": "Sol exact gate receipt7607870211; root directly checked terminal run/head/attempt and synthetic Git binding"
+      },
+      "androidInStandard": "INTENTIONALLY_SKIPPED; signed scope48694818672 is the Android qualification"
+    },
+    "independentRuntime": "CLEAR",
+    "independentInputs": "CLEAR",
+    "completedAt": {
+      "current_time": "2026-12-11 02:41:42 UTC"
+    }
+  },
+  "scopeComplete": true,
+  "broaderP11Complete": false
 }

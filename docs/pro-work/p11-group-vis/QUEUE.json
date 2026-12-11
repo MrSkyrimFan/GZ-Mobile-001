@@ -1,0 +1,16 @@
+{
+  "current": {
+    "scope": "P11 sibling Group visibility",
+    "status": "COMPLETED",
+    "pr": 349,
+    "merge": "bde83ab235b947052661458f1c2b7d7228e092d4"
+  },
+  "nextAssignment": null,
+  "pro": "PAUSED_PENDING_LANCE_FRESH_PROMPT",
+  "authorityComments": [
+    7607601984,
+    7607871380
+  ],
+  "solContinuesIndependently": true,
+  "handset": "HELD"
+}
