@@ -109,14 +109,18 @@
       100
     ],
     "dispatched": true,
-    "status": "DISPATCHED",
+    "status": "in_progress",
     "dispatchedAt": {
       "current_time": "2026-12-11 00:13:43 UTC"
-    }
+    },
+    "run": 48679677976,
+    "event": "push",
+    "attempt": 1,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48679677976"
   },
   "rootReview": "CLEAR",
   "independentSourceReview": "CLEAR",
-  "runtime": "PENDING",
+  "runtime": "RUNNING",
   "handset": "HELD",
   "notesBranch": "gpt/pro-photo-vis-notes",
   "notesFolder": "docs/pro-work/p11-photo-vis",
