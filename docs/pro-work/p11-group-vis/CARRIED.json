@@ -1,0 +1,38 @@
+{
+  "photoVisibility": {
+    "pr": 344,
+    "merge": "c53227a61d2606c68c63025bde6ecdfa87e0206b",
+    "application": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+    "check": "202fc767131f4e0cb38866bdb598694024eeb1e0",
+    "run": 48679677976,
+    "countPerApi": 5,
+    "checkpoint": "f2c57fd17a2e6cb9ddafd79f212d101b569264f8",
+    "newScopeControl": "savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo",
+    "carryOnly": [
+      "savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos",
+      "savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged"
+    ],
+    "applicability": "All inherited Android methods/helpers are byte-identical; photo capture/preflight/apply and v14 codec block unchanged. Null Group capture emits no extra photo control. Selected Shown method rechecks codec/record compatibility in current batch."
+  },
+  "groupOpacity": {
+    "pr": 272,
+    "source": "PR272 body and canonical WORK_LEDGER accepted receipts, read at intake; no fresh raw-byte audit of old artifacts",
+    "original": {
+      "application": "1be059aa925b3aabca546113a07605a486d077d8",
+      "check": "9772dc46d68128b8b8a5b50a26efb0a54f1bf5b3",
+      "run": 48025375243,
+      "result": "Three controls passed per tier; original new mounted fixture failed before mount at FileProvider root. Preserve original failure."
+    },
+    "correctedMounted": {
+      "application": "47e855e1123fdb3576020212a365665ebf413e11",
+      "check": "ef806b8e791694d28418c88c7f4e06a449961a94",
+      "run": 48028564451,
+      "method": "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo",
+      "countPerApi": 1
+    },
+    "unchangedPassFixtureBlob": "1f603727d7a0e16a874a5dbfece80267c5fe9423",
+    "newScopeControl": "savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+    "applicability": "Existing opacity model/capture/preflight/apply/compatibility and v4/v5/v13 codec bodies unchanged by candidate. Original Pass fixture blob still exact. New Group Save affordance motivates existing mounted Isolated control in this batch; retained other scopes stay attributed to their old signed inputs."
+  },
+  "qualification": "Do not sum carried outcomes into the new five-method run or relabel old inputs. Whole P11 and handset/physical gates remain open."
+}

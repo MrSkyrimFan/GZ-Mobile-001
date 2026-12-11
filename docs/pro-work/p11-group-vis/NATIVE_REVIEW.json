@@ -1,0 +1,18 @@
+{
+  "status": "CLEAR_ADAPTER_DESIGN",
+  "reviewer": "/root/group_visibility_audit",
+  "base": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+  "pattern": "Boolean-only Group visibility; mixed isolated/pass-through eligible",
+  "capture": "Own group.visible after tree.canEdit; hidden ancestors remain editable, own/ancestor locks refuse.",
+  "apply": "Full reviewed selection (including unchanged members) to withSelectedVisibility for>=2; groupVisibility+copy for single. Preserve descendant flags, properties and topology.",
+  "guard": "Validate resulting document and existing supportsActionComposition at native and actual output sizes in preflight and apply. Hidden subtrees consume no scratch before reveal;32MiB limit unchanged.",
+  "ownership": "Keep document/history/work-token, displayed-plan and current selected-hierarchy ownership; one commit for Applied.",
+  "risks": [
+    "Onechangedof2 selected",
+    "Mixed compositing",
+    "Hidden versus locked ancestors",
+    "Native/export reveal budget",
+    "Hidden nested descendants"
+  ],
+  "noMutation": true
+}

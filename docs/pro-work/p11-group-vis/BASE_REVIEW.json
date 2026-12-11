@@ -1,0 +1,50 @@
+{
+  "status": "ACTUAL_347_MATCHES_REVIEWED_SOURCE",
+  "merge": "e32d857bbaf9832a216c34553fe20ecdd4dd7fe9",
+  "tree": "4c48e61a01f34b8052ee26764d55c3be61425c15",
+  "orderedParents": [
+    "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+    "207ed43ef4ffc0e0f4c7a52d84c483e28ddcd14b"
+  ],
+  "fullLeaves": 1056,
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "sha": "a167c96afe7111e402b9b44b957550d3621652e7",
+      "old": "f27b5b84cfb4199b69264cd4785c7175805cd88a"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "8eaaac067e7a240916a2866ed0ee788b7f9168ab",
+      "old": "e8d7a35532690487f061bbed3b3c9fd4c6aebde2"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "b58d985da28050759a6f1186c64bae144a5738cb",
+      "old": "891384db56a6d04021d5a832fd9395bc1dbece9d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "e3b6d32de0a464be55a80f9e851fb81148a3c1b1",
+      "old": "1c8baf3a8fa42a487691bbe163e69f5d91f2fb89"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "b0203f86cacc7d3e2d359c2c66759f88e0f10f97",
+      "old": "6aadc6b3711642bb2181f4f6041bcb258e671e76"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "2789eb5055147a2b9764556eee0a9bdb98300208",
+      "old": "2c8e3d4fd8623b4ee7f650f6cb1155b770b93977"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "4ba40a82396ddbb515e8406f0ae98ef0a4f2a4cb",
+      "old": "b1d15de849b829f3170b1d6c170fa7b549081f5f"
+    }
+  ],
+  "claimedSixOriginalBlobsUnchanged": true,
+  "applicability": "Exactly five previously reviewed corrected Collage Develop paths plus2canonical evidence docs. Pro action model/dialog/controllers/renderer/native store/history/tests unchanged. Shared Grade/Global/Curve edits are outside Saved Actions; DockChip/SingleAdjustment and common action ownership unchanged.",
+  "candidateBase": "Use actual#347 tree for combined six-file candidate, preserving all incoming work."
+}

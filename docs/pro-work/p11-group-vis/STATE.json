@@ -1,0 +1,301 @@
+{
+  "status": "PRE_DISPATCH_CLEARED",
+  "scope": "P11 Saved Actions sibling Group visibility",
+  "assignment": 7606761495,
+  "active": 7606832764,
+  "intakeBase": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+  "application": {
+    "commit": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+    "tree": "3dd8846e6188533d958dd9b80f23d3c925daf309",
+    "base": "e32d857bbaf9832a216c34553fe20ecdd4dd7fe9",
+    "baseTree": "4c48e61a01f34b8052ee26764d55c3be61425c15",
+    "entries": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "049ce449bb795e451feddcea2f6bcf6590243271"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "95044d62248f75b22a4ae819cb99531bbbac5556"
+      }
+    ],
+    "branch": "gpt/pro-group-vis"
+  },
+  "check": {
+    "branch": "gpt/check-group-vis",
+    "commit": "b04cdbcaa9cb711a83371bbbde338ebbd304ac3c",
+    "tree": "34227aa7bd4058c0a80e1af83e01f261dfe6686a",
+    "parent": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+    "wrapperPath": ".github/workflows/android-sharded-pilot.yml",
+    "wrapperBlob": "9bf61948bf4ccb2924359744bb27a9da7b305d8c",
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenGroupVisibilityReplaysAcrossNamedSiblingGroups",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownGroupVisibilityKeepsHiddenChildrenThroughOneUndo",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo"
+    ],
+    "referenceCheck": "1d8fcd7f61183325480748a618a15b605333234e",
+    "changedWrapperLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "dispatched": false
+  },
+  "binding": {
+    "status": "CLEAR_ROOT_AND_INDEPENDENT",
+    "application": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+    "applicationTree": "3dd8846e6188533d958dd9b80f23d3c925daf309",
+    "check": "b04cdbcaa9cb711a83371bbbde338ebbd304ac3c",
+    "checkTree": "34227aa7bd4058c0a80e1af83e01f261dfe6686a",
+    "applicationLeaves": 1056,
+    "checkLeaves": 1062,
+    "applicationChanges": 6,
+    "checkChanges": 7,
+    "changedWrapperLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenGroupVisibilityReplaysAcrossNamedSiblingGroups",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownGroupVisibilityKeepsHiddenChildrenThroughOneUndo",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo"
+    ],
+    "frozenRunners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "independentReviewer": "/root/group_visibility_audit",
+    "unitCorrectionClosed": true
+  },
+  "sourceReview": {
+    "status": "CLEAR_SOURCE_ONLY",
+    "reviewer": "/root/group_visibility_audit",
+    "base": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+    "entries": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+      }
+    ],
+    "verified": [
+      "Boolean-only Group own-visibility capture/target",
+      "Sibling/editability/REPLACE and complete reviewed set",
+      "Single native path; mixed isolated/pass-through",
+      "Result native+actual output rendering budget",
+      "Strict v15 setGroupVisibility Boolean-only one-step packet",
+      "Actual Group Save/draft/review/capture-identity binding",
+      "Existing stale/work-token/history commit unchanged"
+    ],
+    "unchangedOldBodies": [
+      "capturePhotoVisibility",
+      "preflightPhotoVisibility",
+      "applyPhotoVisibility",
+      "captureGroupOpacity",
+      "preflightGroupOpacity",
+      "applyGroupOpacity",
+      "groupOpacityProblem",
+      "supportsActionComposition",
+      "ownsEffectAction",
+      "actionLibraryOperation",
+      "commit",
+      "v14 photo visibility decode",
+      "v4/v5/v13 opacity decode"
+    ],
+    "boundary": "Production fourblobs only. No test candidate, compile or runtime result. Repository search index incomplete; required compilation must verify exhaustive consumers."
+  },
+  "fixtureReviewStatus": "CLEAR_AFTER_PRE_DISPATCH_EXPECTATION_CORRECTION",
+  "baseReview": {
+    "status": "ACTUAL_347_MATCHES_REVIEWED_SOURCE",
+    "merge": "e32d857bbaf9832a216c34553fe20ecdd4dd7fe9",
+    "tree": "4c48e61a01f34b8052ee26764d55c3be61425c15",
+    "orderedParents": [
+      "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+      "207ed43ef4ffc0e0f4c7a52d84c483e28ddcd14b"
+    ],
+    "fullLeaves": 1056,
+    "delta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+        "sha": "a167c96afe7111e402b9b44b957550d3621652e7",
+        "old": "f27b5b84cfb4199b69264cd4785c7175805cd88a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+        "sha": "8eaaac067e7a240916a2866ed0ee788b7f9168ab",
+        "old": "e8d7a35532690487f061bbed3b3c9fd4c6aebde2"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+        "sha": "b58d985da28050759a6f1186c64bae144a5738cb",
+        "old": "891384db56a6d04021d5a832fd9395bc1dbece9d"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "e3b6d32de0a464be55a80f9e851fb81148a3c1b1",
+        "old": "1c8baf3a8fa42a487691bbe163e69f5d91f2fb89"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+        "sha": "b0203f86cacc7d3e2d359c2c66759f88e0f10f97",
+        "old": "6aadc6b3711642bb2181f4f6041bcb258e671e76"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "2789eb5055147a2b9764556eee0a9bdb98300208",
+        "old": "2c8e3d4fd8623b4ee7f650f6cb1155b770b93977"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "4ba40a82396ddbb515e8406f0ae98ef0a4f2a4cb",
+        "old": "b1d15de849b829f3170b1d6c170fa7b549081f5f"
+      }
+    ],
+    "claimedSixOriginalBlobsUnchanged": true,
+    "applicability": "Exactly five previously reviewed corrected Collage Develop paths plus2canonical evidence docs. Pro action model/dialog/controllers/renderer/native store/history/tests unchanged. Shared Grade/Global/Curve edits are outside Saved Actions; DockChip/SingleAdjustment and common action ownership unchanged.",
+    "candidateBase": "Use actual#347 tree for combined six-file candidate, preserving all incoming work."
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenGroupVisibilityReplaysAcrossNamedSiblingGroups",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownGroupVisibilityKeepsHiddenChildrenThroughOneUndo",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo"
+  ],
+  "dispatched": false,
+  "handset": "HELD",
+  "next": "Create private check branch at bound check commit; record resulting run ID and review exact signed receipts. Preserve Sol serial Standard queue.",
+  "instructions": {
+    "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
+    "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
+    "onlyApplicableAgents": "AGENTS.md"
+  }
+}

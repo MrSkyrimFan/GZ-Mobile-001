@@ -1,0 +1,62 @@
+{
+  "branch": "gpt/check-group-vis",
+  "commit": "b04cdbcaa9cb711a83371bbbde338ebbd304ac3c",
+  "tree": "34227aa7bd4058c0a80e1af83e01f261dfe6686a",
+  "parent": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+  "wrapperPath": ".github/workflows/android-sharded-pilot.yml",
+  "wrapperBlob": "9bf61948bf4ccb2924359744bb27a9da7b305d8c",
+  "runners": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenGroupVisibilityReplaysAcrossNamedSiblingGroups",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownGroupVisibilityKeepsHiddenChildrenThroughOneUndo",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo"
+  ],
+  "referenceCheck": "1d8fcd7f61183325480748a618a15b605333234e",
+  "changedWrapperLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "dispatched": false
+}

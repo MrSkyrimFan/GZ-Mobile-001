@@ -1,0 +1,50 @@
+{
+  "status": "CLEAR_AFTER_PRE_DISPATCH_EXPECTATION_CORRECTION",
+  "reviewer": "/root/group_visibility_audit",
+  "android": {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+    "mode": "100644",
+    "type": "blob",
+    "sha": "95044d62248f75b22a4ae819cb99531bbbac5556"
+  },
+  "jvm": "Five new units: both values/modes capture, native records/masks/child custody, nested hidden parent, single Group, locks/types/parents/invalid/stale/forged; metadata-only exact32MiB native/output boundary.",
+  "rootExactCustody": [
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+      "originalBlob": "d5dddaaa01d04ec1b6f7272ffe5b50d033803aab",
+      "candidateBlob": "049ce449bb795e451feddcea2f6bcf6590243271",
+      "removedCharacters": 0,
+      "addedCharacters": 15858,
+      "addedLines": 221,
+      "oldTestCount": 10,
+      "newTestCount": 15,
+      "insertionLine": 365,
+      "exactOriginalReconstructed": true
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+      "originalBlob": "6bb0a4318383c3e4f945bbefede3519af3757483",
+      "candidateBlob": "95044d62248f75b22a4ae819cb99531bbbac5556",
+      "removedCharacters": 0,
+      "addedCharacters": 22696,
+      "addedLines": 352,
+      "oldTestCount": 16,
+      "newTestCount": 19,
+      "insertionLine": 2681,
+      "exactOriginalReconstructed": true
+    }
+  ],
+  "correction": {
+    "stage": "PRE_DISPATCH_SOURCE_REVIEW",
+    "initialUnitBlob": "5d2d803e8194464524d180f992ee1d7c3310fd39",
+    "correctedUnitBlob": "049ce449bb795e451feddcea2f6bcf6590243271",
+    "cause": "One assertion treated capture as whole-document validity checking. Existing capture contract reads the editable Group own flag; preflight rejects invalid destination.",
+    "fix": "Expected own=true flag; retained invalid ProMath and preflight refusal, plus explanatory comment.",
+    "rootExactDeltaVerified": true,
+    "inheritedBaselineExact": true,
+    "productionChanged": false,
+    "androidChanged": false,
+    "ciDispatched": false
+  },
+  "mount": "Own flag opposite donor child; mixed isolated/pass-through siblings; one-of2 Show/two-of2 Hide; unselected blue Group and hidden locked yellow child; named target review, one Undo/Redo, no-op, fresh named reopen, independent PNG and originals/action records; stale/incompatible held Apply refused."
+}

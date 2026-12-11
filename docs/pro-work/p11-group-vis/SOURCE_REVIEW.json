@@ -1,0 +1,56 @@
+{
+  "status": "CLEAR_SOURCE_ONLY",
+  "reviewer": "/root/group_visibility_audit",
+  "base": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+  "entries": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+    }
+  ],
+  "verified": [
+    "Boolean-only Group own-visibility capture/target",
+    "Sibling/editability/REPLACE and complete reviewed set",
+    "Single native path; mixed isolated/pass-through",
+    "Result native+actual output rendering budget",
+    "Strict v15 setGroupVisibility Boolean-only one-step packet",
+    "Actual Group Save/draft/review/capture-identity binding",
+    "Existing stale/work-token/history commit unchanged"
+  ],
+  "unchangedOldBodies": [
+    "capturePhotoVisibility",
+    "preflightPhotoVisibility",
+    "applyPhotoVisibility",
+    "captureGroupOpacity",
+    "preflightGroupOpacity",
+    "applyGroupOpacity",
+    "groupOpacityProblem",
+    "supportsActionComposition",
+    "ownsEffectAction",
+    "actionLibraryOperation",
+    "commit",
+    "v14 photo visibility decode",
+    "v4/v5/v13 opacity decode"
+  ],
+  "boundary": "Production fourblobs only. No test candidate, compile or runtime result. Repository search index incomplete; required compilation must verify exhaustive consumers."
+}
