@@ -1,0 +1,40 @@
+{
+  "merge": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+  "tree": "e92d7d9004e2fd54d69cd5553f78544bf9428c14",
+  "parents": [
+    "c53227a61d2606c68c63025bde6ecdfa87e0206b",
+    "879044e559c46073c4b99369bf2741ff9d1267b1"
+  ],
+  "changes": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "sha": "f27b5b84cfb4199b69264cd4785c7175805cd88a"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "e8d7a35532690487f061bbed3b3c9fd4c6aebde2"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "891384db56a6d04021d5a832fd9395bc1dbece9d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "1c8baf3a8fa42a487691bbe163e69f5d91f2fb89"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "6aadc6b3711642bb2181f4f6041bcb258e671e76"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "2c8e3d4fd8623b4ee7f650f6cb1155b770b93977"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "b1d15de849b829f3170b1d6c170fa7b549081f5f"
+    }
+  ],
+  "status": "VERIFIED_ACTUAL345_MATCHES_REVIEWED_MIX",
+  "gifInputs": "All GIF source, fixtures and assets unchanged from #344 intake; Mix additions affect separate Regular/Collage routes."
+}

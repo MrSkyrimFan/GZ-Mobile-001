@@ -1,0 +1,151 @@
+{
+  "checkpoint": "ea1f5b662d77667978c2226a79d2b840f18926f2",
+  "path": "docs/pro-work/g01-frame/RECEIPTS.json",
+  "receipts": {
+    "schema": 1,
+    "scope": "G01 first-frame admission",
+    "run": {
+      "id": 48446956633,
+      "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48446956633",
+      "attempt": 1,
+      "event": "push",
+      "check": "4d489acef6063ac44bcaa1098578f6e6c32f4273",
+      "conclusion": "success",
+      "input_job": 148813001155,
+      "api29_job": 148816550775,
+      "api35_job": 148816550770
+    },
+    "validation": {
+      "artifact_sizes_sha256_crc_and_unique_entries": true,
+      "actual_apk_bytes_match_manifest": true,
+      "single_matching_v2_signer": true,
+      "exact_application_tree_checkout_and_ten_selectors": true,
+      "same_signed_pair_installed_on_both_apis": true,
+      "expected_api_and_heap": true,
+      "ten_unique_raw_starts_and_completions_per_api": true,
+      "zero_failures_errors_skips": true,
+      "all_launcher_capture_guest_exit_records_zero": true,
+      "api35_terminal_zero": true
+    },
+    "jvm": {
+      "executed_task": ":app:testDebugUnitTest",
+      "result": "passed",
+      "build": "BUILD SUCCESSFUL in 6m 30s",
+      "tasks_executed": 72,
+      "tasks_total": 72
+    },
+    "verified": {
+      "app": "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+      "tree": "8d0e3b83a4299d930d68ca510a5114236d79d05b",
+      "check": "4d489acef6063ac44bcaa1098578f6e6c32f4273",
+      "inputs": {
+        "id": 16354792463,
+        "sha256": "54d9d25b46db38d0a652926f8441ba6d3d64379550a5d8cf9594d18c20e45069",
+        "bytes": 210885812
+      },
+      "apks": {
+        "app": {
+          "bytes": 69394880,
+          "sha256": "b191376b347a5b29d6d10b247fdd3b11882739e917d9d72693830b5bcff64494"
+        },
+        "test": {
+          "bytes": 189063223,
+          "sha256": "adc8ae271c3d352f6ea36a9b8cd26a31426ed77f003df946dbe87687a33ff89b"
+        }
+      },
+      "signer": "939d7c346d595d06eb013f9011f48d2ea75801f9793a6427b96459ff29112d35",
+      "apis": [
+        {
+          "api": 29,
+          "artifact": 16354329369,
+          "zipBytes": 477825,
+          "zipSha256": "d1f52f7ad2e6ebd5704f0f7d2de8ae5b1860b922e24a17aa91f9d5241bc89cf2",
+          "suite": {
+            "name": "Android ordinary shard",
+            "tests": "10",
+            "errors": "0",
+            "failures": "0",
+            "skipped": "0"
+          },
+          "elapsed": [
+            "97.007"
+          ],
+          "starts": 10,
+          "completed": 10,
+          "passed": [
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#canceledReplacementPreservesEditsAndAnOldPickerCannotSatisfyTheNextRequest",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+            "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editedVideoKeepsAdvancingAcrossReverseLookAndSpeedChanges",
+            "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#mp4PlaysPausesAndSeeksThroughActualEditorControls"
+          ],
+          "failed": [],
+          "suiteErrors": []
+        },
+        {
+          "api": 35,
+          "artifact": 16355678163,
+          "zipBytes": 1761223,
+          "zipSha256": "8be30e0c0ea59ff7cd8ee86950da227d76b734b81e796325ebe4f81e809818b3",
+          "suite": {
+            "name": "Android ordinary shard",
+            "tests": "10",
+            "errors": "0",
+            "failures": "0",
+            "skipped": "0"
+          },
+          "elapsed": [
+            "114.153"
+          ],
+          "starts": 10,
+          "completed": 10,
+          "passed": [
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#canceledReplacementPreservesEditsAndAnOldPickerCannotSatisfyTheNextRequest",
+            "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+            "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editedVideoKeepsAdvancingAcrossReverseLookAndSpeedChanges",
+            "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#mp4PlaysPausesAndSeeksThroughActualEditorControls"
+          ],
+          "failed": [],
+          "suiteErrors": []
+        }
+      ]
+    },
+    "current_base": {
+      "verdict": "CLEAR",
+      "reviewer": "/root/g01_source_review",
+      "head": "f5f51335e550dce17d36c42a0fb221164c553d71",
+      "tree": "f828e78a35ae570ef8031bad805e101340551edb",
+      "main": "5048f00a0aca33c1aaff3194a8a6b7349cc375b6",
+      "main_tree": "80cfd1f05ef2d1313fdad5b3c703ae9bc86b8cef",
+      "parents": [
+        "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+        "5048f00a0aca33c1aaff3194a8a6b7349cc375b6"
+      ],
+      "exact_gif_blobs": true,
+      "final_fixture_delta": "Only closeFinished declaration, predicate and write after completed delegate close.",
+      "wrapper_changed_lines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "six_frozen_runners_match": true,
+      "dependency_review": "Later main changes do not alter selected ordinary H.264/GIF/PNG8 execution paths. GIF photo decode stays ImagePipeline/ImageDecoder. PrecisionPng16 changes are EXIF admission/read in PNG16/catalog; pixel decode and ordinary SDR gate remain unchanged.",
+      "limit": "Source/current-base reuse review; no Android or APK assertion for this combined head."
+    },
+    "limits": "The instrumented APKs were built from the pinned scoped application e70c2d1ffae25c8ab5c543af5e8fee6fb6517966. Current-base preparation f5f51335e550dce17d36c42a0fb221164c553d71 preserves all five GIF blobs and reviewed newer main changes; it still requires Standard before Sol merges. This is not full integrated or handset qualification."
+  },
+  "qualification": "Persisted prior verified receipts; final patch applicability pending. No artifact re-audit or rerun claimed."
+}

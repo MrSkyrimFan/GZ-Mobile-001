@@ -1,0 +1,75 @@
+{
+  "status": "SOURCE_REVIEW",
+  "scope": "G01 ordinary-video timestamp-index cancellation",
+  "assignment": 7605578015,
+  "active": 7605870414,
+  "base": {
+    "commit": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+    "tree": "e92d7d9004e2fd54d69cd5553f78544bf9428c14"
+  },
+  "application": {
+    "branch": "gpt/gif-index-cancel",
+    "commit": "00d0aee8d6840aac82e814828447b711494b700e",
+    "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "parent": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+    "entries": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/VideoGifSource.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "64580fc40ce38982f3cce319148d216df3e59c01"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "226baed59653ab95e758019c842ec602407f647e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943"
+      }
+    ]
+  },
+  "sourceReview": {
+    "status": "CLEAR_CANDIDATE_READBACK",
+    "production": "sampleTimes gains per-packet and post-loop checks; original rounding, filtering, max150000, sorting,distinct and finally release intact. GifVideoReaders gets default inspect delegation; existing controllers/callback/mutex ownership unchanged.",
+    "testCustody": "Exact inherited Android fixture reconstructed by removing three new methods/new helpers/imports and reverting only optional inputReaders forwarding in videoInputOwner;31original methods unchanged.",
+    "witness": "Ordinal5 = entry1 plus fourth loop head;3processed real packets, remaining packet present; held callback forwards actual mounted job cancellation and records actual CancellationException; independent native packet inventory; second real source adoption.",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+      "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+    ],
+    "oldEvidence": {
+      "run": 48446956633,
+      "app": "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+      "check": "4d489acef6063ac44bcaa1098578f6e6c32f4273",
+      "countPerApi": 10,
+      "notes": "ea1f5b662d77667978c2226a79d2b840f18926f2",
+      "audit": "Read persisted exact receipts, not re-downloaded or recredited as new tests."
+    },
+    "limits": [
+      "Cooperative cancellation between native packet operations, not interruption inside one blocked native call",
+      "16-packet controlled witness and120-packet positive fixture; no handset elapsed-time/long-video performance claim",
+      "APK held"
+    ],
+    "head": "00d0aee8d6840aac82e814828447b711494b700e",
+    "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "fullLeaves": 1056,
+    "exactChangedPaths": 3
+  },
+  "independent": "PENDING",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+    "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+  ],
+  "dispatched": false,
+  "handset": "HELD",
+  "next": "Complete independent source/fixture review; verify inert check binding; dispatch one targeted signed four-method API29/API35 batch."
+}
