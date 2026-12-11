@@ -1,0 +1,13 @@
+{
+  "verdict": "CLEAR_SOURCE_APPLICABILITY",
+  "application": "e878a8b5125f82dfc301a7b61058167650081620",
+  "tree": "ac1cb2c6f19457c9717bf2b40fb31e89abc3014c",
+  "parent": "f40948e1ce2d076541999cc744db128d0093aad3",
+  "parentTree": "2be9d50f535a72cf5a4d4db1d4d7af05f429893e",
+  "paths": {
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogSyncDialog.kt": "2260170b0b84d2252a66b775ea582a1c1d9271ae",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt": "20988ac22754b0ec81190f46b8dda1384fe6da89"
+  },
+  "findings": "Private note +2Text items in Sync/Paste; two existing tests strengthened for note/recipient geometry. No callback/scope/apply/ownership/render/storage/export/Pro/build change. Parent fixture is exact reviewed R10 blob.",
+  "boundary": "Future actual merge still requires binding verification; not credited as P09 signed runtime."
+}

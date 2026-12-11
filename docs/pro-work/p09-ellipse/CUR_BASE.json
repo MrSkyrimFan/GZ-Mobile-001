@@ -1,0 +1,309 @@
+{
+  "base": "67ee5ad89b1a90c453bc7c1da4fb76ad66c6e941",
+  "tree": "2be9d50f535a72cf5a4d4db1d4d7af05f429893e",
+  "leafCount": 1056,
+  "sourceDeltaBeyondOwned": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "sha": "a35c7e74d3dc2095906ad08362e3bcec529ce9f9"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+      "sha": "5b986fb78cca6f8794bbbc945f0dbc1829981bfe"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "sha": "f5d7383dbcdf04448186a4509dae50f9a4015c07"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImageExportWriter.kt",
+      "sha": "40433139cab307aae9667cd207123ea235c0ee6e"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16.kt",
+      "sha": "b265ebc86d2e1a2c1d0594a8f6d6735cee0ea902"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+      "sha": "32bcac29860b18b4551e64502e1d12491eb23776"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt",
+      "sha": "0247c776bc6404d95465dc6005098fef7e2a990a"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "10b159708c500f49c847ab962fa11124e5c45d50"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "7fe952a8f719694c2c568089de433ff73cd0a488"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "708e759c988681260dc0e70ee431247a721b1e6a"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+      "sha": "1afd20814f73bf1e263b60f04c5408477f9e1dd9"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+      "sha": "37a6d5bd37e56ca1081634b23fa0bfe01f8550b3"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "sha": "3f317bae12089e790a945d8139a3a1f4d5239913"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogPanel.kt",
+      "sha": "64a8f2aa7ee93d73fe9a0da26ceaa005ee479ef7"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFrameDeck.kt",
+      "sha": "41ac556d06dbda59e582cb872021eb9b7288ca54"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "654ef02b1e944024cef5a0d662c41cfa4fa30cf5"
+    }
+  ],
+  "docDelta": [
+    {
+      "path": "AGENTS.md",
+      "sha": "91ac470589a6cb28d907312bfa25ac37c4f368a1"
+    },
+    {
+      "path": "README.md",
+      "sha": "13d82ee9438162cb979e34a02df087a66772c1fc"
+    },
+    {
+      "path": "docs/AAA_RELEASE_AUDIT_013.md",
+      "sha": "4438b339d5a526022f1bced9445d8e4659ae09f4"
+    },
+    {
+      "path": "docs/AUDIT_2_REPAIR_VERIFICATION.md",
+      "sha": "35f9405c2437952d24f05abbcfcb6e192869ab81"
+    },
+    {
+      "path": "docs/B1_WORKSPACE_VERIFICATION.md",
+      "sha": "d0aa912036dc3e37cba57183b7433a129ed7803f"
+    },
+    {
+      "path": "docs/CAPABILITY_MATRIX.md",
+      "sha": "a4e690fdf1957bea47b9f75f959966a56efa1f3a"
+    },
+    {
+      "path": "docs/CODEX_ALIGNMENT_HANDOFF_2026-11-24.md",
+      "sha": "7a6bb7ded479d69248147977221b96aedf4b43f7"
+    },
+    {
+      "path": "docs/CONTINUITY.md",
+      "sha": "590c3f411e63b3e804d9f68a46e017576c09184b"
+    },
+    {
+      "path": "docs/ERASER_REPAIR_VERIFICATION.md",
+      "sha": "c61eb9f7043ef20a22cc5a3eade94388010df4bf"
+    },
+    {
+      "path": "docs/GZ_ENGINEERING_ROADMAP.md",
+      "sha": "bd4da020ee3cc092b56e123f9ccb9c9a86363a66"
+    },
+    {
+      "path": "docs/NEW_CHAT_HANDOFF_2026-11-24.md",
+      "sha": "b15bbf571014a66b4b6926182589a9f7075fd2ea"
+    },
+    {
+      "path": "docs/NEW_CHAT_HANDOFF_2026-11-25.md",
+      "sha": "a5dc6ae25739759dec5d76d1d32b5dd708099e00"
+    },
+    {
+      "path": "docs/PHONE_QA_014.md",
+      "sha": "a9619d7e52d779c77247c40d061bbe2d66d44748"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE2.md",
+      "sha": "12f98cb8843d877c0c7a893f547c5dc4e9ada9e4"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE3.md",
+      "sha": "77cd08aa656774027d559ecbf45e29d0db3b4ef9"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE4.md",
+      "sha": "c5e02333440c7b1aa096243cd4c11e6ced774b25"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE5.md",
+      "sha": "e030ffc095d565bf989c58b884a81414d0c1eec5"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE6.md",
+      "sha": "60b0ab749684f5c2f290e61933a1a8469d4abe4c"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE7.md",
+      "sha": "3bf620614a624b99ae108d7935ed39ab569ffd35"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE8.md",
+      "sha": "7e6d0017be6cb706c04323df12a58f3bde090e6e"
+    },
+    {
+      "path": "docs/PHONE_TEST_WAVE9.md",
+      "sha": "f7096f28f421524a1b4725aeb7b01d60d2e83345"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "a9e52523ab88efe424722074ed805909811d8a94"
+    },
+    {
+      "path": "docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md",
+      "sha": "7544ad0626541b22b29cdb241b57978df407529f"
+    },
+    {
+      "path": "docs/PRODUCTION_REBUILD_010.md",
+      "sha": "bd53fe8b4f3292eb21658de6f79e2ad0bb593b56"
+    },
+    {
+      "path": "docs/PRODUCT_SPEC.md",
+      "sha": "daa0e94b7a74bb92dd9f35dd7017b328cbbbba0b"
+    },
+    {
+      "path": "docs/PROFESSIONAL_ENGINEERING_ROADMAP.md",
+      "sha": "df805e81a0ba379f4dfc9d719e878f52a423f3be"
+    },
+    {
+      "path": "docs/PRO_GIF_REBUILD_011.md",
+      "sha": "c9023e38bfdd053d12d3c3d2ab1fad5f33ada69f"
+    },
+    {
+      "path": "docs/RELEASE_GATE.md",
+      "sha": "9dfec0b10d82372b8fd51aa1161284c307796a51"
+    },
+    {
+      "path": "docs/UNIFIED_PRODUCT_SCOPE_09.md",
+      "sha": "2c3b730ec1d659ba702990d044ee1a56ec602693"
+    },
+    {
+      "path": "docs/W0_NAVIGATION_001.md",
+      "sha": "abc062373d1e3d3f5833f06bdd12f42ea1af5100"
+    },
+    {
+      "path": "docs/WORKSPACE_UX_BLUEPRINT.md",
+      "sha": "d6584cf3783e2c935c764de7a6c16f40593d0c41"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "4bcbd410e1c990beb4e39c2b73bf28f0063e9203"
+    },
+    {
+      "path": "docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md",
+      "sha": "35773d887942e4289bf3d8a53c5a143d9d55c254"
+    },
+    {
+      "path": "docs/coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md",
+      "sha": "2fb6e44b70f67bc63afbc7872dcce08ae7e20dab"
+    },
+    {
+      "path": "docs/coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md",
+      "sha": "f8f64b9aff2637c83b5eef11aec0826b6c468797"
+    },
+    {
+      "path": "docs/coordination/CODEX_QUESTIONS_50_2026-11-24.md",
+      "sha": "7d79522b2a1e6a7dc1efc42cc6eed8fb2f58afe7"
+    },
+    {
+      "path": "docs/coordination/CODEX_RESPONSE_TO_25_2026-11-24.md",
+      "sha": "a6349a83299ffe492e20a61cfdd4f0530653241a"
+    },
+    {
+      "path": "docs/coordination/CODEX_U1_FOLLOWUP_2026-11-26.md",
+      "sha": "b3c744d4df8be06441e53d33fae8b6f2b3b7c0ed"
+    },
+    {
+      "path": "docs/coordination/CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md",
+      "sha": "0a7a3be61ffb791a785b1bc26d9335e07334ab7e"
+    },
+    {
+      "path": "docs/coordination/ENGINEERING_RESUME_2026-11-24.md",
+      "sha": "e72a331c02f8976321b1617d67018997601c69d6"
+    },
+    {
+      "path": "docs/coordination/GPT_6_PRO_R11_SELECTED_OPEN_REVIEW_HANDOFF_2026-11-27.md",
+      "sha": "5790cbd80c03b7e14624bfb48d97113702636415"
+    },
+    {
+      "path": "docs/coordination/GPT_6_PRO_REVIEW_BRIEF_2026-11-25.md",
+      "sha": "9455612d78c577852401331b2de055550eec2c60"
+    },
+    {
+      "path": "docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md",
+      "sha": "38eadd577f25b7ae6008ffa3e34f4023be4c9a60"
+    },
+    {
+      "path": "docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_HANDOFF_2026-11-26.md",
+      "sha": "316b6acc3e9c26da7403b71178164b2e99dbbb14"
+    },
+    {
+      "path": "docs/coordination/GPT_6_PRO_U1_GIF_SEEK_QUALIFICATION_HANDOFF_2026-11-27.md",
+      "sha": "e7bd9c5c137f29b098e3835b2277318c9ae24295"
+    },
+    {
+      "path": "docs/coordination/GPT_6_PRO_U1_IMPLEMENTATION_HANDOFF_2026-11-25.md",
+      "sha": "33002ef2275241213c0712d48b738e527de86a07"
+    },
+    {
+      "path": "docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md",
+      "sha": "38ee0b6896e03070c2b20e752500aa963936858f"
+    },
+    {
+      "path": "docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md",
+      "sha": "c575679ccd6d4c6e9a2af5fd08ac64f5757be79d"
+    },
+    {
+      "path": "docs/coordination/gpt6pro-live-review-2026-12-03/START_HERE.md",
+      "sha": "1e8db39d536e218ec73c6fe253c0a4f11458e8f1"
+    },
+    {
+      "path": "docs/gz-editor-pro-audit-2-20261123/00_REPOSITORY_START_HERE.md",
+      "sha": "e1d79ca58fa0e834004bafc6a8189fbb192ff70b"
+    },
+    {
+      "path": "docs/gz-editor-pro-audit-2-20261123/CODEX_EXECUTION_PROMPT.md",
+      "sha": "4aa04030dc5dd016f56b20fafb60b326bf11a0d2"
+    },
+    {
+      "path": "docs/gz-editor-pro-field-guide/00_START_HERE.md",
+      "sha": "1093d70b045a7f09ad87deca047c7ba9e738cf4a"
+    },
+    {
+      "path": "docs/gz-editor-pro-field-guide/README.md",
+      "sha": "e47ef641018a23d5ffa87c308a59deb52a9cb4b3"
+    },
+    {
+      "path": "docs/handoff-2026-12-07/README.md",
+      "sha": "9c423ff97d53641c3594c42376ed1a49047dbc48"
+    },
+    {
+      "path": "docs/handoff-2026-12-07/RETURN.md",
+      "sha": "7187bb9aa1c66ccb45f83405faa9671d64f2253c"
+    },
+    {
+      "path": "docs/review-handoff-2026-11-23/ENGINEERING_EVIDENCE.md",
+      "sha": "9a50584a5255678cc3d1d1ce9faebc343691fcaa"
+    },
+    {
+      "path": "docs/review-handoff-2026-11-23/GPT_PRO_REVIEW_PROMPT.md",
+      "sha": "dd3f2425a76b70aa080a31f760b192fed55d6135"
+    },
+    {
+      "path": "docs/review-handoff-2026-11-23/README.md",
+      "sha": "f5d788694f21ca859cdc4062260d9c8cf114dcb4"
+    }
+  ],
+  "ownPaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt"
+  ]
+}

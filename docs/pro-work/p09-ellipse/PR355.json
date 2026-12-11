@@ -1,0 +1,32 @@
+{
+  "verdict": "CLEAR_SOURCE_BINDING",
+  "pr": 355,
+  "head": "ef91496e4cdba42cf4b084899a391c1c40f5bcac",
+  "tree": "56c60e85fd543106137ad0022c6a9a94b743a80b",
+  "parent": "67ee5ad89b1a90c453bc7c1da4fb76ad66c6e941",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "sha": "20988ac22754b0ec81190f46b8dda1384fe6da89",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogSyncDialog.kt",
+      "sha": "2260170b0b84d2252a66b775ea582a1c1d9271ae",
+      "mode": "100644"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "f3c379e4092d9dab0669737573457d919d4a0b05",
+      "mode": "100644"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "ca50712706c682321aea3cd9014a1750517a6599",
+      "mode": "100644"
+    }
+  ],
+  "r11Application": "e878a8b5125f82dfc301a7b61058167650081620",
+  "stateAtReview": "UNMERGED",
+  "boundary": "Source review applies to exact head; actual merge and required Standard remain Sol-owned."
+}

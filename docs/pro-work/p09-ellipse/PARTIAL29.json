@@ -1,0 +1,115 @@
+{
+  "run": 48704932771,
+  "api": "29",
+  "archive": {
+    "id": 16483884280,
+    "bytes": 528315,
+    "sha256": "6916a2db43b9b59c3c14aafba728926e36b757b3d698e9f7e99bc248f6199d8d",
+    "entries": 23,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "receipt": {
+    "passed": 20,
+    "total": 20,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "heap": "256m",
+    "seconds": 501.847,
+    "secondsSource": "RAW_RUNNER_SUMMARY",
+    "methods": [
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealBelow",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible",
+        "seconds": null
+      },
+      {
+        "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+        "seconds": null
+      }
+    ],
+    "rawStartsAndCompletions": "EXACT",
+    "sourceTreeSelectorsAndApks": "EXACT",
+    "completionAndCaptureProofs": "ZERO",
+    "durableGuestTerminal": "NOT_APPLICABLE",
+    "packages": [
+      "com.greenezone.gzphotoeditor.phonetest.v29",
+      "com.greenezone.gzphotoeditor.phonetest.v29.test",
+      "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+    ],
+    "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+    "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+  }
+}
