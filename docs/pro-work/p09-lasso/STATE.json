@@ -192,8 +192,14 @@
     "sameInterval": true,
     "finishCurrentHandoffNormally": true,
     "finalReplyRequired": true,
-    "activeComment": 7609608459
+    "activeComment": 7609608459,
+    "acknowledgedLassoUtc": "2026-12-11T04:14:48Z",
+    "newAssignmentIntake": "CLOSED_AT_RECORDED_0438_CUTOFF",
+    "activeAssignment": "P09 Freehand qualification/READY/integration handoff",
+    "astraCutoffAcknowledgment": 7610025539
   },
   "inputArtifact": 16487241555,
-  "sharedRequest": 7609927519
+  "sharedRequest": 7609927519,
+  "currentMain": "ccfda24888ebaaf37ca017cbe651983ef338744f",
+  "incomingGuard": "ASTRA_PRIORITY_CORRECTION_PENDING"
 }

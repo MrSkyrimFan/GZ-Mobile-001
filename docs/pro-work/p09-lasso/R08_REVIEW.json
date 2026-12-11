@@ -92,7 +92,11 @@
     "description": "Ordinary Bring copies nonzeroUpright whole recipe; unchanged dimensions pass nativebasis. basisFor omitsnewfield, applies totargetanddonors; belongsTo alsousesbasis.",
     "minimumGuard": "geometry.verticalUpright != 0f in existing basisFor rejection",
     "wrongPixelClaim": false,
-    "coordinationComment": 7609927519
+    "coordinationComment": 7609927519,
+    "integrationState": "PRESENT_ON_MAIN_AFTER_358_MERGE_DURING_HOLD",
+    "actualMergeReported": "ccfda24888ebaaf37ca017cbe651983ef338744f",
+    "astraHold": 7610025539,
+    "astraCorrectivePriority": 7610045812
   },
   "temporaryOwner": {
     "owner": "Sol",

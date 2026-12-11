@@ -6,5 +6,8 @@
   "finishCurrentHandoffNormally": true,
   "finalReplyRequired": true,
   "activeComment": 7609608459,
-  "acknowledgedLassoUtc": "2026-12-11T04:14:48Z"
+  "acknowledgedLassoUtc": "2026-12-11T04:14:48Z",
+  "newAssignmentIntake": "CLOSED_AT_RECORDED_0438_CUTOFF",
+  "activeAssignment": "P09 Freehand qualification/READY/integration handoff",
+  "astraCutoffAcknowledgment": 7610025539
 }

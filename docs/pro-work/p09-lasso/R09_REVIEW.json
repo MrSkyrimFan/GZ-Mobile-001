@@ -1,0 +1,32 @@
+{
+  "verdict": "CONDITIONAL_APPLICABILITY_CLEAR",
+  "reviewer": "pr332_recovery",
+  "candidate": "154470977e429906a08fcfd6220bb5e87c23600a",
+  "tree": "bcf033f15077e20bec97b5e7eeb9a70a2485bcf6",
+  "parent": "4d415fca365010129bf35ecfe089fb0fd098483a",
+  "leaves": 1056,
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "74cf788e84e264bde885aa0812b5d60a0f158fe4"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f4a249c8beb05517c94c188521fd03e30829ca21"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d1efb737284dae7431cec6856aea2daf90ae1e7a"
+    }
+  ],
+  "change": "Explicit exclusion of one eligible retained Regular Focus donor. Recipe guard preserves reference/crop/manualregions. Private FocusRevision.Exclusion branch only, existing staged .gzfocus flow.",
+  "fixture": "One new148-line method, no inherited fixture/rule changes, outsideP09selectors.",
+  "applicability": "Neutral ordinary-PNG P09 fixture mounts ProWorkspaceScreenContent directly; never enters Focus recipe/revision paths. Complete tree confirms Pro sampler/renderer/masks/Clone/Heal/store/nativecodec/commonPNG unchanged. No build/CI changes.",
+  "condition": "Actual future PR/merge must match reviewed source blobs and full overlay. Runtime attribution stays app47bd/checkd4e6/run48712496839; no Sol runtime reviewed."
+}

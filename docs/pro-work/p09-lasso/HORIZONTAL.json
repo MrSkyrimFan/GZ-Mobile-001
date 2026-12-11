@@ -1,0 +1,50 @@
+{
+  "verdict": "NEUTRAL_SOURCE_APPLICABILITY_CLEAR_NONNEUTRAL_GUARD_REQUIRED",
+  "reviewer": "group_visibility_audit",
+  "app": "9e7485e8385af892f538255f54b50cbc32f8759a",
+  "tree": "a11e642c2df2cc3d9d025e1908b7f91c0d55e534",
+  "parent": "e1c855f452e08b0ca95bae22bb499b501d548532",
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/EditModel.kt",
+      "sha": "6ea95f5a5689faffd132c5f3ab6374ad8cbfca3a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PhotoGeometryPlan.kt",
+      "sha": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt",
+      "sha": "da44e71813465a85c52148e4e96293e11e35c749",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOpticsDevelop.kt",
+      "sha": "fcd7c52d395f1ec0b9a62bdb82d08d69e71c8bab",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "3cbc7295b8d3cde3d5ecceff24417e9a4ccba81d",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFrameRouteTest.kt",
+      "sha": "05459115473cee4e822978f1a546dda0e9c5156f",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "neutral": "Bothaxisdefaults0; bothzero keeps previous translation and identityUpright, no new bitmapallocation. Codec priorlayout retained for documentandprivacyanchorsbothzero; missingkeysdecode0; emptyprivacy bypassesnewprojection.",
+  "gap": "Same ordinaryBring copiesfullrecipe; unchangedbasisFor omitsbothaxes. Guard needs verticalUpright!=0 OR horizontalUpright!=0 whenbothfieldsexist; eachaxis+combinedretained-basis tests.",
+  "coordinationComment": 7610005126,
+  "unchangedBasis": "8a4c9395d4d227fab0333538039c590aebbb65a3",
+  "unchangedJvm": "e1e3d38d8aecaf659bc6f369328ad3ac4002bdc8"
+}
