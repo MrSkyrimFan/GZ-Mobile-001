@@ -1,5 +1,5 @@
 {
-  "status": "PR_OPEN_STANDARD_RUNNING",
+  "status": "STANDARD_PASS_WAITING_SOL_MERGE",
   "scope": "G01 ordinary-video timestamp-index cancellation",
   "assignment": 7605578015,
   "active": 7605870414,
@@ -85,7 +85,7 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Await required Standard terminal; verify raw synthetic checkout and JVM/assemblies/signing. Sol then merges expected head; verify actual main tree/ordered parents/qualified blobs.",
+  "next": "Sol merges exact expected PR346head; verify actual main/PR state/tree/ordered parents and all3qualifiedblobs, then completed handoff.",
   "binding": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT",
     "application": "00d0aee8d6840aac82e814828447b711494b700e",
@@ -271,7 +271,7 @@
   },
   "incomingDevelop": "ROOT_AND_INDEPENDENT_CLEAR_ACTUAL_PENDING",
   "lastObserved": {
-    "current_time": "2026-12-11 01:30:08 UTC"
+    "current_time": "2026-12-11 01:37:24 UTC"
   },
   "currentMain": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
   "prepared": {
@@ -320,7 +320,7 @@
     "firstAttempt": true
   },
   "standard": {
-    "status": "RUNNING",
+    "status": "PASS_RAW_CHECKOUT_VERIFIED",
     "run": 48690602478,
     "event": "pull_request",
     "attempt": 1,
@@ -337,7 +337,7 @@
     ],
     "verifyJob": 149664723915,
     "androidJobs": "SKIPPED_STANDARD_RUNTIME_CREDIT_IS_SEPARATE_SCOPE",
-    "rawCheckout": "PENDING",
+    "rawCheckout": "4e494f855a6442b441319c8b17048adcc5f35097",
     "root": "Live PR/run identity and synthetic tree/ordered parents verified.",
     "independent": {
       "reviewer": "/root/pr332_recovery",
@@ -371,10 +371,40 @@
     "api29": "4/4",
     "api35": "4/4",
     "limits": [
-      "No terminal Standard result yet",
+      "Standard device jobs intentionally skipped; runtime remains original4/4each signed scope",
       "Actual merge pending; Sol integrates",
       "APK held"
-    ]
+    ],
+    "conclusion": "success",
+    "rawCheckoutLog": [
+      "2026-12-11T01:29:59.1637624Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-11T01:29:59.1664612Z 4e494f855a6442b441319c8b17048adcc5f35097"
+    ],
+    "build": "BUILD SUCCESSFUL in 6m 2s",
+    "tasks": "72 actionable tasks: 72 executed",
+    "requiredSteps": [
+      {
+        "name": "Verify brand and no forbidden permissions",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 8
+      },
+      {
+        "name": "Test and assemble",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 9
+      },
+      {
+        "name": "Verify testing package",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 10
+      }
+    ],
+    "appSignature": "Verifies; APK Signature Scheme v2 true; Number of signers1",
+    "jobUrl": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48690602478/job/149664723915",
+    "rawLogLines": 2166
   },
   "incomingNativeDevelop": "CONDITIONAL_CLEAR_ROOT_AND_INDEPENDENT",
   "recovery": "Confirmed READY checkpoint8d9e7ff, unchanged main217d097 and feature00d0aee after interruption; no source/test or receipt loss.",
