@@ -107,6 +107,36 @@ data class MixerTarget(val band: ColorBand = ColorBand.RED, val index: Int = 0) 
     }
 }
 
+sealed interface DevelopDockTarget {
+    val tab: EditTab
+
+    data class Slider(override val tab: EditTab, val name: String) : DevelopDockTarget {
+        init {
+            require(globalSliderControls(tab)?.any { it.name == name } == true)
+        }
+    }
+
+    data class Curve(val channel: CurveChannel, val knot: Int) : DevelopDockTarget {
+        override val tab = EditTab.CURVES
+
+        init {
+            require(knot in CurveMath.identity.values.indices)
+        }
+    }
+}
+
+private fun globalSliderControls(tab: EditTab): List<Control>? {
+    val panel = when (tab) {
+        EditTab.LIGHT -> Panel.LIGHT
+        EditTab.COLOR -> Panel.COLOR
+        EditTab.DETAIL -> Panel.DETAIL
+        EditTab.EFFECTS -> Panel.FILM
+        EditTab.GRADE -> Panel.GRADE
+        else -> return null
+    }
+    return ControlCatalog.groups.getValue(panel)
+}
+
 /**
  * One active tool at a time. The editor is a canvas with a shallow bottom dock,
  * not a vertically scrolling list of fifty-six controls.
@@ -156,7 +186,9 @@ fun EditorDock(
     onDevelopControlTargetChange: (() -> Boolean)? = null,
     frameOwnerRevision: Pair<String, Long>? = null,
     mixerTarget: MixerTarget? = null,
-    onMixerTarget: ((MixerTarget) -> Unit)? = null
+    onMixerTarget: ((MixerTarget) -> Unit)? = null,
+    developTarget: DevelopDockTarget? = null,
+    onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -174,14 +206,15 @@ fun EditorDock(
                 if (tab == EditTab.LIGHT) AutoAdjustmentButton("Auto tone", !busy, onAutoTone)
                 if (tab == EditTab.COLOR) AutoAdjustmentButton("Auto white balance", !busy, onAutoWB)
                 GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished,
-                    ownsDevelopReset, onDevelopControlTargetChange)
+                    ownsDevelopReset, onDevelopControlTargetChange, developTarget as? DevelopDockTarget.Slider, onDevelopTarget)
             }
             EditTab.MIXER -> MixerDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset, onDevelopControlTargetChange,
                 mixerTarget, onMixerTarget
             )
             EditTab.CURVES -> CurveDeck(
-                document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange
+                document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange,
+                developTarget as? DevelopDockTarget.Curve, onDevelopTarget
             )
             EditTab.PRIVACY -> PrivacyDeck(
                 document, selectedPrivacyIndex, !busy, onSelectPrivacy, onAddPrivacy,
@@ -442,16 +475,11 @@ private fun GlobalDeck(
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
     ownsReset: (() -> Boolean)? = null,
-    onControlTargetChange: (() -> Boolean)? = null
+    onControlTargetChange: (() -> Boolean)? = null,
+    selectedTarget: DevelopDockTarget.Slider? = null,
+    onTargetChange: ((DevelopDockTarget) -> Unit)? = null
 ) {
-    val panel = when (tab) {
-        EditTab.LIGHT -> Panel.LIGHT
-        EditTab.COLOR -> Panel.COLOR
-        EditTab.DETAIL -> Panel.DETAIL
-        EditTab.EFFECTS -> Panel.FILM
-        else -> Panel.GRADE
-    }
-    val controls = ControlCatalog.groups.getValue(panel)
+    val controls = globalSliderControls(tab) ?: ControlCatalog.groups.getValue(Panel.GRADE)
     var selected by remember(tab) { mutableIntStateOf(0) }
     var controlGeneration by remember(tab) { mutableIntStateOf(0) }
     val displayedGeneration = controlGeneration
@@ -463,7 +491,9 @@ private fun GlobalDeck(
     fun ownsControl(): Boolean =
         controlMount == null || (controlMount.value && displayedGeneration == controlGeneration)
 
-    val index = selected.coerceIn(0, controls.lastIndex)
+    val savedName = selectedTarget?.takeIf { it.tab == tab }?.name
+    val index = controls.indexOfFirst { it.name == savedName }.takeIf { it >= 0 }
+        ?: selected.coerceIn(0, controls.lastIndex)
     val control = controls[index]
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -476,9 +506,9 @@ private fun GlobalDeck(
                 selected = index == i,
                 enabled = enabled,
                 onClick = {
-                    if (i != selected && ownsControl() && onControlTargetChange?.invoke() != false) {
+                    if (i != index && ownsControl() && onControlTargetChange?.invoke() != false) {
                         if (controlMount != null) controlGeneration += 1
-                        selected = i
+                        if (onTargetChange == null) selected = i else onTargetChange(DevelopDockTarget.Slider(tab, item.name))
                     }
                 }
             )
@@ -576,27 +606,28 @@ internal fun CurveDeck(
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
-    onControlTargetChange: (() -> Boolean)? = null
+    onControlTargetChange: (() -> Boolean)? = null,
+    selectedTarget: DevelopDockTarget.Curve? = null,
+    onTargetChange: ((DevelopDockTarget) -> Unit)? = null
 ) {
-    var channel by remember { mutableStateOf(CurveChannel.MASTER) }
-    var knot by remember { mutableIntStateOf(2) }
+    var localTarget by remember { mutableStateOf(DevelopDockTarget.Curve(CurveChannel.MASTER, 2)) }
+    val target = selectedTarget ?: localTarget
     val mounted = remember { mutableStateOf(true) }
     DisposableEffect(mounted) {
         onDispose { mounted.value = false }
     }
     var controlRevision by remember { mutableIntStateOf(0) }
     val capturedRevision = controlRevision
-    val activeChannel = channel
-    val activeKnot = knot
+    val activeChannel = target.channel
+    val activeKnot = target.knot
     val points = CurveMath.get(document.grade, activeChannel)
 
     fun ownsControl(): Boolean = mounted.value && capturedRevision == controlRevision
 
-    fun selectControl(change: () -> Unit) {
-        if (ownsControl() && onControlTargetChange?.invoke() != false) {
-            controlRevision += 1
-            change()
-        }
+    fun selectControl(next: DevelopDockTarget.Curve) {
+        if (next == target || !ownsControl() || onControlTargetChange?.invoke() == false) return
+        controlRevision += 1
+        if (onTargetChange == null) localTarget = next else onTargetChange(next)
     }
 
     Row(
@@ -605,8 +636,8 @@ internal fun CurveDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         CurveChannel.entries.forEach { item ->
-            DockChip(item.title, channel == item, enabled) {
-                if (item != channel) selectControl { channel = item }
+            DockChip(item.title, activeChannel == item, enabled) {
+                selectControl(target.copy(channel = item))
             }
         }
         key(capturedRevision) {
@@ -621,8 +652,8 @@ internal fun CurveDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         listOf("Black", "Shadows", "Midtone", "Highlights", "White").forEachIndexed { i, name ->
-            DockChip(name, knot == i, enabled) {
-                if (i != knot) selectControl { knot = i }
+            DockChip(name, activeKnot == i, enabled) {
+                selectControl(target.copy(knot = i))
             }
         }
     }
