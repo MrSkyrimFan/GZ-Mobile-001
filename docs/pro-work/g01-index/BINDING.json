@@ -1,0 +1,26 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT",
+  "application": "00d0aee8d6840aac82e814828447b711494b700e",
+  "applicationTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+  "check": "1d8fcd7f61183325480748a618a15b605333234e",
+  "checkTree": "73b3b6fcb5970e52b6781e8367caa81933bebe97",
+  "featureChanges": 3,
+  "checkChanges": 7,
+  "featureLeaves": 1056,
+  "checkLeaves": 1062,
+  "wrapperChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "runners": "Six frozen from verified P11 check202fc767131f4e0cb38866bdb598694024eeb1e0",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+    "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+  ],
+  "independent": "Exact app1056/check1062 trees,soleparent,pins,7.githubchanges,6frozenrunners/modes,wrapper5lines,fourunique@Testmethods;noCI/sourceauditrepeated."
+}

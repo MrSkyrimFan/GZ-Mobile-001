@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE_REVIEW",
+  "status": "READY_TO_DISPATCH",
   "scope": "G01 ordinary-video timestamp-index cancellation",
   "assignment": 7605578015,
   "active": 7605870414,
@@ -62,7 +62,21 @@
     "fullLeaves": 1056,
     "exactChangedPaths": 3
   },
-  "independent": "PENDING",
+  "independent": {
+    "status": "CLEAR",
+    "reviewer": "/root/pr332_recovery",
+    "application": "00d0aee8d6840aac82e814828447b711494b700e",
+    "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "base": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+    "fullTreeLeaves": 1056,
+    "changedPaths": 3,
+    "production": "One abstract open plus concrete real inspect is valid SAM; scoped delegation retains reader behavior. Per-packet and post-loop cancellation checks preserve all timestamp and finally paths.",
+    "fixture": "Entry1 plus sample heads2–5 = hold before packet4 after3 real packets; actual Cancel and forwarded cancellation, delegated unwind beforeEOF, no firstframe/adoption, exact owner/history/bytes, actual second-source/pixel witness. Both origins use stable application reader mutex across Undo/Redo.",
+    "custody": "Whole original fixture reconstructed byte-for-byte after new block/imports and optional default-preserving reader forwarding removed;31 inherited methods intact.",
+    "controls": "120-packet B-frame index complete membership/order,2000ms,80schedule,122checks; literal VFR control unchanged.",
+    "carry": "Prior #320 firstframe/latecancel and other unaffected receipts retain separate signed identity. This is source/preflight review only; no build/runtime result.",
+    "limitations": "Cancellation between native packet operations; no interruption inside blocked native call or handset latency claim."
+  },
   "selectors": [
     "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
     "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
@@ -71,5 +85,91 @@
   ],
   "dispatched": false,
   "handset": "HELD",
-  "next": "Complete independent source/fixture review; verify inert check binding; dispatch one targeted signed four-method API29/API35 batch."
+  "next": "Complete independent source/fixture review; verify inert check binding; dispatch one targeted signed four-method API29/API35 batch.",
+  "binding": {
+    "status": "CLEAR_ROOT_AND_INDEPENDENT",
+    "application": "00d0aee8d6840aac82e814828447b711494b700e",
+    "applicationTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "check": "1d8fcd7f61183325480748a618a15b605333234e",
+    "checkTree": "73b3b6fcb5970e52b6781e8367caa81933bebe97",
+    "featureChanges": 3,
+    "checkChanges": 7,
+    "featureLeaves": 1056,
+    "checkLeaves": 1062,
+    "wrapperChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runners": "Six frozen from verified P11 check202fc767131f4e0cb38866bdb598694024eeb1e0",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+      "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+    ],
+    "independent": "Exact app1056/check1062 trees,soleparent,pins,7.githubchanges,6frozenrunners/modes,wrapper5lines,fourunique@Testmethods;noCI/sourceauditrepeated."
+  },
+  "check": {
+    "branch": "gpt/check-gif-index",
+    "commit": "1d8fcd7f61183325480748a618a15b605333234e",
+    "tree": "73b3b6fcb5970e52b6781e8367caa81933bebe97",
+    "parent": "00d0aee8d6840aac82e814828447b711494b700e",
+    "wrapperBlob": "be5b37e76da4edc919285d452f2f69dd9a65b658",
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+      "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+    ],
+    "changedWrapperLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "dispatched": false,
+    "status": "INERT_BINDING_REVIEW"
+  }
 }
