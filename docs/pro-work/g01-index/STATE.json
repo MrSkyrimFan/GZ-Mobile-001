@@ -177,7 +177,14 @@
     "run": 48687185855,
     "event": "push",
     "attempt": 1,
-    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48687185855"
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48687185855",
+    "inputJob": 149652901110,
+    "preflight": {
+      "sourcePin": "PASS",
+      "selectorModes": "PASS",
+      "selectedMethods": 4
+    },
+    "build": "IN_PROGRESS"
   },
   "config": {
     "run": 48687185855,
@@ -195,5 +202,9 @@
   "verifier": {
     "blob": "1ce593dc656a73b9c724ef5bb3dde57a03404a22",
     "sha256": "e66bcc04cf9f85e0b5726d66e154a0eb9476ebc5a17674e07be28c1cc698ec14"
+  },
+  "incomingDevelop": "ROOT_AND_INDEPENDENT_CLEAR_ACTUAL_PENDING",
+  "lastObserved": {
+    "current_time": "2026-12-11 01:09:12 UTC"
   }
 }
