@@ -1,5 +1,5 @@
 {
-  "status": "PRE_DISPATCH_CLEARED",
+  "status": "SCOPE_RUNNING",
   "scope": "P11 Saved Actions sibling Group visibility",
   "assignment": 7606761495,
   "active": 7606832764,
@@ -109,7 +109,21 @@
       13,
       100
     ],
-    "dispatched": false
+    "dispatched": true,
+    "status": "in_progress",
+    "dispatchedAt": {
+      "current_time": "2026-12-11 02:01:16 UTC"
+    },
+    "run": 48694818672,
+    "event": "push",
+    "attempt": 1,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48694818672",
+    "inputJob": 149679132913,
+    "preflight": {
+      "sourcePin": "PASS",
+      "selectorModes": "PASS",
+      "selectedMethods": 5
+    }
   },
   "binding": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT",
@@ -290,12 +304,15 @@
     "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
     "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo"
   ],
-  "dispatched": false,
+  "dispatched": true,
   "handset": "HELD",
-  "next": "Create private check branch at bound check commit; record resulting run ID and review exact signed receipts. Preserve Sol serial Standard queue.",
+  "next": "Await JVM/build/signing and both scoped Android outcomes; verify actual signed inputs and all5 raw method receipts before READY.",
   "instructions": {
     "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
     "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
     "onlyApplicableAgents": "AGENTS.md"
+  },
+  "lastObserved": {
+    "current_time": "2026-12-11 02:02:31 UTC"
   }
 }
