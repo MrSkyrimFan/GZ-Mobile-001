@@ -57,7 +57,8 @@ data class CollageChildPhotoState(
     val panY: Float,
     val savedOriginalUri: String? = null,
     val mixerTarget: MixerTarget? = null,
-    val developTarget: DevelopDockTarget? = null
+    val developTarget: DevelopDockTarget? = null,
+    val frameControl: RegularFrameControl? = null
 )
 
 internal object CollageChildRecoveryStore {
@@ -342,6 +343,7 @@ internal object CollageChildRecoveryStore {
         val s = draft.child
         require(validId(s.editorOwner) && s.revision >= 0 && s.uri.startsWith("content://") && s.uri.length <= 4096)
         require(s.tool.length in 1..32 && s.activeLook.length <= 96)
+        require(s.frameControl == null || (s.tool == EditTab.FRAMES.name && s.edits.creative.frame != null))
         require(s.selectedPrivacy >= 0 && s.creative.textIndex >= 0 && s.creative.shapeIndex >= 0)
         require(s.creative.inkThickness.isFinite() && s.creative.inkThickness > 0f &&
             s.creative.inkOpacity in 0f..1f)
@@ -402,6 +404,7 @@ internal object CollageChildRecoveryStore {
             }
             result.put("developTarget", control)
         }
+        s.frameControl?.let { result.put("frameControl", it.name) }
         s.saved?.let {
             val named = JSONObject().put("id", it.id).put("name", it.name).put("version", it.version)
             s.savedOriginalUri?.let { uri -> named.put("originalUri", uri) }
@@ -520,7 +523,10 @@ internal object CollageChildRecoveryStore {
                     } else {
                         DevelopDockTarget.Slider(tab, target.getString("name"))
                     }
-                }
+                },
+                frameControl = if (obj.has("frameControl")) {
+                    RegularFrameControl.valueOf(obj.getString("frameControl"))
+                } else null
             ),
             relink
         )

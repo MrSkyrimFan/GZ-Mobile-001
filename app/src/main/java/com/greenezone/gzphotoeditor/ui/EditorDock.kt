@@ -188,7 +188,9 @@ fun EditorDock(
     mixerTarget: MixerTarget? = null,
     onMixerTarget: ((MixerTarget) -> Unit)? = null,
     developTarget: DevelopDockTarget? = null,
-    onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null
+    onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null,
+    frameControl: RegularFrameControl? = null,
+    onFrameControl: ((RegularFrameControl) -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -237,7 +239,7 @@ fun EditorDock(
             )
             EditTab.FRAMES -> RegularFrameDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange,
-                frameOwnerRevision
+                frameOwnerRevision, frameControl, onFrameControl
             )
             EditTab.CROP -> CropDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished,

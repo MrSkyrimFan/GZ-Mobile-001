@@ -739,6 +739,7 @@ fun PhotoEditorScreen(
     var creativeTools by remember { mutableStateOf(CreativeToolState()) }
     var dockMixerTarget by remember { mutableStateOf<MixerTarget?>(null) }
     var dockDevelopTarget by remember { mutableStateOf<DevelopDockTarget?>(null) }
+    var dockFrameControl by remember { mutableStateOf<RegularFrameControl?>(null) }
     var currentInk by remember { mutableStateOf<InkStroke?>(null) }
     var previousInkErasePoint by remember { mutableStateOf<BrushPoint?>(null) }
     var inkMove by remember { mutableStateOf<InkMath.StrokeMove?>(null) }
@@ -936,6 +937,7 @@ fun PhotoEditorScreen(
         creativeTools = CreativeToolState()
         dockMixerTarget = null
         dockDevelopTarget = null
+        dockFrameControl = null
         currentInk = null
         previousInkErasePoint = null
         inkMove = null
@@ -1288,6 +1290,7 @@ fun PhotoEditorScreen(
         creativeTools = CreativeToolState()
         dockMixerTarget = null
         dockDevelopTarget = null
+        dockFrameControl = null
     }
 
     fun requestTileBack() {
@@ -2711,7 +2714,8 @@ fun PhotoEditorScreen(
                     it.editorOwner == photoOwnerId && it.saved == activePhotoProject && it.uri == opened.toString()
                 }?.savedOriginalUri,
                 mixerTarget = dockMixerTarget.takeIf { selectedTab == EditTab.MIXER },
-                developTarget = dockDevelopTarget?.takeIf { it.tab == selectedTab }
+                developTarget = dockDevelopTarget?.takeIf { it.tab == selectedTab },
+                frameControl = dockFrameControl.takeIf { selectedTab == EditTab.FRAMES && document.creative.frame != null }
             )
         } else null
         SideEffect { onCollageChildCheckpoint(child) }
@@ -3969,6 +3973,7 @@ fun PhotoEditorScreen(
                     creativeTools = child.creative
                     dockMixerTarget = child.mixerTarget.takeIf { selectedTab == EditTab.MIXER }
                     dockDevelopTarget = child.developTarget?.takeIf { it.tab == selectedTab }
+                    dockFrameControl = child.frameControl
                     chromeVisible = child.chromeVisible
                     zoom = child.zoom
                     panX = child.panX
@@ -5358,7 +5363,8 @@ fun PhotoEditorScreen(
                         lookSource = sourceUri,
                         frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null,
                         mixerTarget = dockMixerTarget,
-                        developTarget = dockDevelopTarget
+                        developTarget = dockDevelopTarget,
+                        frameControl = dockFrameControl
                     ),
                     actions = RegularDockActions(
                         onTab = {
@@ -5376,7 +5382,10 @@ fun PhotoEditorScreen(
                                 privacyToolGeneration += 1
                             }
                             if (selectedTab == EditTab.MIXER && it != EditTab.MIXER) dockMixerTarget = null
-                            if (selectedTab != it) dockDevelopTarget = null
+                            if (selectedTab != it) {
+                                dockDevelopTarget = null
+                                dockFrameControl = null
+                            }
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
                                 it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
@@ -5423,6 +5432,9 @@ fun PhotoEditorScreen(
                         } else null,
                         onDevelopTarget = if (retainsDevelopTarget) {
                             { target: DevelopDockTarget -> dockDevelopTarget = target }
+                        } else null,
+                        onFrameControl = if (onCollageChildCheckpoint != null) {
+                            { target: RegularFrameControl -> dockFrameControl = target }
                         } else null,
                         onSelectLook = { key, grade ->
                             if (onDoneCollagePhoto == null || ownsDockTarget()) applyLook(key, grade)
