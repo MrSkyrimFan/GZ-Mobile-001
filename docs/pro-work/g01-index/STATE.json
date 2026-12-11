@@ -1,5 +1,5 @@
 {
-  "status": "SCOPED_RUNNING",
+  "status": "READY_WAITING_STANDARD",
   "scope": "G01 ordinary-video timestamp-index cancellation",
   "assignment": 7605578015,
   "active": 7605870414,
@@ -85,7 +85,7 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Verify source-pin/selector/build jobs; download actual signed pair and raw API29/35 receipts. Preserve outcomes and reuse matching prior evidence.",
+  "next": "Sol acknowledges available Standard slot; Pro opens current-base PR; verify exact synthetic checkout and actual merge.",
   "binding": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT",
     "application": "00d0aee8d6840aac82e814828447b711494b700e",
@@ -170,7 +170,7 @@
       100
     ],
     "dispatched": true,
-    "status": "in_progress",
+    "status": "COMPLETED_SUCCESS",
     "dispatchedAt": {
       "current_time": "2026-12-11 01:05:05 UTC"
     },
@@ -184,7 +184,15 @@
       "selectorModes": "PASS",
       "selectedMethods": 4
     },
-    "build": "IN_PROGRESS"
+    "build": "JVM_ASSEMBLIES_SIGNING_PASS",
+    "api29": "4/4_ROOT_AND_INDEPENDENT_VERIFIED",
+    "api35": "4/4_ROOT_AND_INDEPENDENT_VERIFIED",
+    "jobs": {
+      "inputs": 149652901110,
+      "api29": 149656440838,
+      "api35": 149656440743
+    },
+    "buildResult": "72 tasks,6m22s"
   },
   "config": {
     "run": 48687185855,
@@ -197,7 +205,65 @@
       "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
       "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
     ],
-    "artifacts": {}
+    "artifacts": {
+      "inputs": {
+        "id": 16475033676,
+        "name": "pilot-signed-inputs-and-shard-plan",
+        "size_in_bytes": 211125664,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16475033676",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16475033676/zip",
+        "expired": false,
+        "created_at": "2026-12-11T01:12:22Z",
+        "expires_at": "2027-03-11T01:05:07Z",
+        "updated_at": "2026-12-11T01:12:22Z",
+        "digest": "sha256:1cfbd7ba3b6f90be1dbae806d98b19ed5148466337f521a848390102c73747ca",
+        "workflow_run": {
+          "id": 48687185855,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-gif-index",
+          "head_sha": "1d8fcd7f61183325480748a618a15b605333234e"
+        }
+      },
+      "api29": {
+        "id": 16475551767,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 437838,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16475551767",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16475551767/zip",
+        "expired": false,
+        "created_at": "2026-12-11T01:15:41Z",
+        "expires_at": "2027-03-11T01:05:07Z",
+        "updated_at": "2026-12-11T01:15:41Z",
+        "digest": "sha256:5a0565bc30673f6349387bfd423029504dae143c1d22cf86ef41e85e8a4b03d3",
+        "workflow_run": {
+          "id": 48687185855,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-gif-index",
+          "head_sha": "1d8fcd7f61183325480748a618a15b605333234e"
+        }
+      },
+      "api35": {
+        "id": 16476435136,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1246731,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16476435136",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16476435136/zip",
+        "expired": false,
+        "created_at": "2026-12-11T01:15:17Z",
+        "expires_at": "2027-03-11T01:05:07Z",
+        "updated_at": "2026-12-11T01:15:17Z",
+        "digest": "sha256:502c7270a219c8219f637aaf7fa35b50f83d21c6d613adf2e779f4cf3e488af7",
+        "workflow_run": {
+          "id": 48687185855,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-gif-index",
+          "head_sha": "1d8fcd7f61183325480748a618a15b605333234e"
+        }
+      }
+    }
   },
   "verifier": {
     "blob": "1ce593dc656a73b9c724ef5bb3dde57a03404a22",
@@ -206,5 +272,55 @@
   "incomingDevelop": "ROOT_AND_INDEPENDENT_CLEAR_ACTUAL_PENDING",
   "lastObserved": {
     "current_time": "2026-12-11 01:09:12 UTC"
+  },
+  "currentMain": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+  "prepared": {
+    "head": "00d0aee8d6840aac82e814828447b711494b700e",
+    "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "base": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+    "baseTree": "e92d7d9004e2fd54d69cd5553f78544bf9428c14",
+    "parents": [
+      "217d097f5aa56c9d0d512366dad80b6196b6f1c0"
+    ],
+    "branch": "gpt/gif-index-cancel",
+    "signedApplication": "00d0aee8d6840aac82e814828447b711494b700e",
+    "signedTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "run": 48687185855,
+    "qualifiedBlobs": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/VideoGifSource.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "64580fc40ce38982f3cce319148d216df3e59c01"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "226baed59653ab95e758019c842ec602407f647e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943"
+      }
+    ],
+    "fullTreeLeaves": 1056,
+    "independent": "Original full-tree candidate/binding clear; live main and feature ref remain exact."
+  },
+  "runtime": {
+    "status": "CLEAR_ROOT_AND_INDEPENDENT",
+    "run": 48687185855,
+    "api29": "4/4",
+    "api35": "4/4",
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "firstAttempt": true
+  },
+  "standard": {
+    "status": "WAITING_SLOT_ACKNOWLEDGMENT",
+    "observedOpenPrs": []
   }
 }

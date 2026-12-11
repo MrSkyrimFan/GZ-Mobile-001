@@ -1,0 +1,32 @@
+{
+  "run": 48687185855,
+  "application": "00d0aee8d6840aac82e814828447b711494b700e",
+  "applicationTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+  "check": "1d8fcd7f61183325480748a618a15b605333234e",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+    "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+  ],
+  "archive": {
+    "id": 16475033676,
+    "bytes": 211125664,
+    "sha256": "1cfbd7ba3b6f90be1dbae806d98b19ed5148466337f521a848390102c73747ca",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "71dc210ff75edf20fa45e466e5c2964ddff7710da181d9d84a04fde745893ccd",
+      "bytes": 69558720
+    },
+    "test.apk": {
+      "sha256": "877fa51c2640019b442345285c41738cdeaa783c5404dd979ece875ea6df5a35",
+      "bytes": 189599135
+    }
+  },
+  "singleMatchingV2Signer": "88cc09d64d7a746cf0df32d57611db7f604f145c37bb7917a855532c33d7ff99",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+}

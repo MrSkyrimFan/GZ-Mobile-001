@@ -1,0 +1,40 @@
+{
+  "status": "CLEAR",
+  "reviewer": "/root/pr332_recovery",
+  "run": 48687185855,
+  "application": "00d0aee8d6840aac82e814828447b711494b700e",
+  "applicationTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+  "check": "1d8fcd7f61183325480748a618a15b605333234e",
+  "api29": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 31.976,
+    "heap": "256m"
+  },
+  "api35": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 39.879,
+    "heap": "192m"
+  },
+  "archiveEvidence": "Both sizes/digests/unique entries/CRC match GitHub; exact four raw starts/completions match JUnit,OK4tests,terminal-1.",
+  "provenance": "Exact check/tree/four selectors and previously verified signed pair; both user0 packages absent before successful streamed installs, correct registered runner; API29 successful DEX checks.",
+  "witnesses": "Exactly one photo and one video origin per API:16 packets,5 checks,4accepted,actual canceled=true,normal returned=false,nextOpened=true. Source-bound callback5 precedes packet4 after3 processed real packets.",
+  "completion": "All ordinary/capture/guest exit files exact0-newline; all recorded stderr empty.",
+  "api35Durable": {
+    "starts": 1,
+    "exits": 1,
+    "terminalHex": "300a",
+    "dispatch": 0,
+    "captureStatuses": "ALL_ZERO",
+    "guestScriptBytes": 593,
+    "guestScriptSha256": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+    "guard": "single claimed launch and atomic terminal.partial→terminal.txt",
+    "readiness": "exact selector-transfer digest,setsid/am,legacy shell probe,three user0 observations,registered runner,stable stockHome"
+  },
+  "limits": "Actual signed scope only; no later integration attribution, no repetition of #320 methods, no Sol runtime or handset latency claim."
+}

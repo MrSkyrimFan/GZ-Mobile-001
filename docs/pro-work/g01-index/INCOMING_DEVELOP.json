@@ -1,12 +1,12 @@
 {
-  "status": "CLEAR_ROOT_AND_INDEPENDENT_ACTUAL_PENDING",
-  "source": "c18952250543bc44fc2af23955ba07fe71930f73",
-  "tree": "7d348063a806c949e3d18c0af7c2645d05000f84",
-  "parent": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+  "status": "CLEAR_APPLICABILITY_ACTUAL_PENDING",
+  "source": "9851eb9d8faab9b8ac7014e3f1333ee119f3e1e5",
+  "tree": "bf179d3073748ad3e59e1c765ecb7be0bed82c25",
+  "parent": "c18952250543bc44fc2af23955ba07fe71930f73",
   "changed": [
     {
       "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
-      "sha": "82a99a6e2ea628d2831204114d598b48afabe630"
+      "sha": "a167c96afe7111e402b9b44b957550d3621652e7"
     },
     {
       "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
@@ -32,5 +32,8 @@
     "leafCount": 1056,
     "changes": 5,
     "result": "GradeAdjustmentDeck, DockChip region and SingleAdjustment tail byte-identical. Default Global/Curve local state equivalent; GIF Looks uses unchanged GifLooksDeck. New persisted target supplied only to Collage child. G01 source/readers/mutex/history/fixtures/assets/build unchanged; #320 remains separate."
-  }
+  },
+  "originalSource": "c18952250543bc44fc2af23955ba07fe71930f73",
+  "base": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+  "correction": "Root verified sole Collage-fixture delta: Contrast/Green/Highlights queries add selected semantics. All independently reviewed production and GIF inputs unchanged. Sol's original failure/correction records7606127325 and7606140992 retain separate attribution."
 }

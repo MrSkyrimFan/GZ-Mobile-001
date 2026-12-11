@@ -1,0 +1,65 @@
+{
+  "run": 48687185855,
+  "application": "00d0aee8d6840aac82e814828447b711494b700e",
+  "applicationTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+  "check": "1d8fcd7f61183325480748a618a15b605333234e",
+  "status": "PASS",
+  "tiers": [
+    {
+      "api": 29,
+      "witnesses": [
+        {
+          "priorVideo": false,
+          "independentPackets": 16,
+          "callbackChecks": 5,
+          "acceptedChecks": 4,
+          "completedPacketsFromBoundCheckerLayout": 3,
+          "actualCancellation": true,
+          "normalIndexReturn": false,
+          "secondSourceOpened": true,
+          "rawLine": "12-11 01:15:21.995  7976  8008 I GzGifIndexCancel: priorVideo=false packets=16 checks=5 acceptedChecks=4 canceled=true returned=false nextOpened=true"
+        },
+        {
+          "priorVideo": true,
+          "independentPackets": 16,
+          "callbackChecks": 5,
+          "acceptedChecks": 4,
+          "completedPacketsFromBoundCheckerLayout": 3,
+          "actualCancellation": true,
+          "normalIndexReturn": false,
+          "secondSourceOpened": true,
+          "rawLine": "12-11 01:15:34.863  7976  8008 I GzGifIndexCancel: priorVideo=true packets=16 checks=5 acceptedChecks=4 canceled=true returned=false nextOpened=true"
+        }
+      ]
+    },
+    {
+      "api": 35,
+      "witnesses": [
+        {
+          "priorVideo": false,
+          "independentPackets": 16,
+          "callbackChecks": 5,
+          "acceptedChecks": 4,
+          "completedPacketsFromBoundCheckerLayout": 3,
+          "actualCancellation": true,
+          "normalIndexReturn": false,
+          "secondSourceOpened": true,
+          "rawLine": "12-11 01:14:53.877  3512  3555 I GzGifIndexCancel: priorVideo=false packets=16 checks=5 acceptedChecks=4 canceled=true returned=false nextOpened=true"
+        },
+        {
+          "priorVideo": true,
+          "independentPackets": 16,
+          "callbackChecks": 5,
+          "acceptedChecks": 4,
+          "completedPacketsFromBoundCheckerLayout": 3,
+          "actualCancellation": true,
+          "normalIndexReturn": false,
+          "secondSourceOpened": true,
+          "rawLine": "12-11 01:15:08.165  3512  3555 I GzGifIndexCancel: priorVideo=true packets=16 checks=5 acceptedChecks=4 canceled=true returned=false nextOpened=true"
+        }
+      ]
+    }
+  ],
+  "sourceBinding": "inspect entry check plus one check at each real sample-loop head: callback5 precedes packet4 after3 processed packets; candidate source and mounted assertions independently reviewed",
+  "limit": "Controlled16-packet fixture; cooperative cancellation between native packet operations, not a handset latency measurement"
+}

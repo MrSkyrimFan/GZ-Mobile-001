@@ -1,0 +1,26 @@
+{
+  "status": "CLEAR",
+  "reviewer": "/root/pr332_recovery",
+  "artifact": 16475033676,
+  "archive": {
+    "id": 16475033676,
+    "bytes": 211125664,
+    "sha256": "1cfbd7ba3b6f90be1dbae806d98b19ed5148466337f521a848390102c73747ca",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "71dc210ff75edf20fa45e466e5c2964ddff7710da181d9d84a04fde745893ccd",
+      "bytes": 69558720
+    },
+    "test.apk": {
+      "sha256": "877fa51c2640019b442345285c41738cdeaa783c5404dd979ece875ea6df5a35",
+      "bytes": 189599135
+    }
+  },
+  "selectorSha256": "f5aee5548a65d202b56e2bafc4217ba13aad08452965b448dd207700bce67a69",
+  "signer": "88cc09d64d7a746cf0df32d57611db7f604f145c37bb7917a855532c33d7ff99",
+  "evidence": "Actual ZIP/APK hashes and CRC; actual APK v2 signing-block certificates match the bound CI Verifies/v2true/one-signer reports. No local cryptographic verifier rerun."
+}
