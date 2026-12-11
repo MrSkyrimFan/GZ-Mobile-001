@@ -41,8 +41,10 @@ object EditDocumentCodec {
     private const val PRECISION_COLOR_MIXER_KEY = "precision.colorMixer"
     private const val TEXT_VERTICAL_ALIGNMENT_VERSION = "23"
     private const val ORDINARY_UPRIGHT_VERSION = "24"
+    private const val HORIZONTAL_UPRIGHT_VERSION = "25"
     private const val ORDINARY_UPRIGHT_LAYOUT_KEY = "upright.layout"
     private const val UPRIGHT_KEY = "upright.vertical"
+    private const val HORIZONTAL_UPRIGHT_KEY = "upright.horizontal"
     private val ordinaryUprightLayouts = setOf(
         LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
         TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION, BUNDLED_TEXT_FONT_VERSION,
@@ -227,16 +229,27 @@ object EditDocumentCodec {
             privacy.any { it.authoringGeometry != null } -> ANCHORED_PRIVACY_VERSION
             else -> LEGACY_VERSION
         }
-        val hasUpright = document.verticalUpright != 0f || privacy.any {
+        val hasHorizontal = document.horizontalUpright != 0f || privacy.any {
+            (it.authoringGeometry?.horizontalUpright ?: 0f) != 0f
+        }
+        val hasUpright = hasHorizontal || document.verticalUpright != 0f || privacy.any {
             (it.authoringGeometry?.verticalUpright ?: 0f) != 0f
         }
-        fields["version"] = if (hasUpright) ORDINARY_UPRIGHT_VERSION else layout
+        fields["version"] = when {
+            hasHorizontal -> HORIZONTAL_UPRIGHT_VERSION
+            hasUpright -> ORDINARY_UPRIGHT_VERSION
+            else -> layout
+        }
         if (hasUpright) {
             require(layout in ordinaryUprightLayouts) { "Ordinary Upright needs an ordinary photo recipe." }
             fields[ORDINARY_UPRIGHT_LAYOUT_KEY] = layout
             if (document.verticalUpright != 0f) {
                 require(document.verticalUpright in -1f..1f) { "Invalid ordinary Upright value." }
                 fields[UPRIGHT_KEY] = document.verticalUpright.toString()
+            }
+            if (document.horizontalUpright != 0f) {
+                require(document.horizontalUpright in -1f..1f) { "Invalid ordinary Horizontal Upright value." }
+                fields[HORIZONTAL_UPRIGHT_KEY] = document.horizontalUpright.toString()
             }
         }
         ControlCatalog.all.forEach { control ->
@@ -295,6 +308,10 @@ object EditDocumentCodec {
                 if (geometry.verticalUpright != 0f) {
                     require(geometry.verticalUpright in -1f..1f) { "Invalid authored Upright value." }
                     fields[anchor + UPRIGHT_KEY] = geometry.verticalUpright.toString()
+                }
+                if (geometry.horizontalUpright != 0f) {
+                    require(geometry.horizontalUpright in -1f..1f) { "Invalid authored Horizontal Upright value." }
+                    fields[anchor + HORIZONTAL_UPRIGHT_KEY] = geometry.horizontalUpright.toString()
                 }
                 geometry.cropFrame?.let { frame ->
                     fields[anchor + "frame"] = listOf(frame.left, frame.top, frame.right, frame.bottom)
@@ -527,7 +544,11 @@ object EditDocumentCodec {
             return count
         }
 
-        val uprightVersion = fields["version"] == ORDINARY_UPRIGHT_VERSION
+        val horizontalUprightVersion = fields["version"] == HORIZONTAL_UPRIGHT_VERSION
+        val uprightVersion = horizontalUprightVersion || fields["version"] == ORDINARY_UPRIGHT_VERSION
+        if (!horizontalUprightVersion && fields.keys.any {
+                it == HORIZONTAL_UPRIGHT_KEY || it.endsWith(".$HORIZONTAL_UPRIGHT_KEY")
+            }) return null
         val version = if (uprightVersion) {
             fields[ORDINARY_UPRIGHT_LAYOUT_KEY]?.takeIf { it in ordinaryUprightLayouts } ?: return null
         } else {
@@ -540,6 +561,7 @@ object EditDocumentCodec {
             return value.toFloatOrNull()?.takeIf { it != 0f && it in -1f..1f && it.toString() == value }
         }
         val ordinaryUpright = readUpright(UPRIGHT_KEY) ?: return null
+        val horizontalUpright = readUpright(HORIZONTAL_UPRIGHT_KEY) ?: return null
         val arcKeys = fields.keys.filter { it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_ARC_SUFFIX) }.toSet()
         val paragraphKeys = fields.keys.filter {
             it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_PARAGRAPH_SUFFIX)
@@ -772,8 +794,9 @@ object EditDocumentCodec {
             val straighten = numeric(anchor + "straighten", Float.NaN, -15f, 15f)
             if (!centerX.isFinite() || !centerY.isFinite() || !straighten.isFinite()) return null
             val upright = readUpright(anchor + UPRIGHT_KEY) ?: return null
+            val horizontal = readUpright(anchor + HORIZONTAL_UPRIGHT_KEY) ?: return null
             return PhotoGeometry(rotation, flipX, flipY, crop, centerX, centerY, straighten, frame,
-                frame != null && fields[anchor + "frame.locked"] == "true", upright)
+                frame != null && fields[anchor + "frame.locked"] == "true", upright, horizontal)
         }
         val privacy = ArrayList<PrivacyEdit>()
         for (i in 0 until count("privacy.count", PrivacyRaster.MAX_EDITS)) {
@@ -935,7 +958,8 @@ object EditDocumentCodec {
             precisionSaturation = saturation,
             precisionComponentCurves = componentCurves,
             precisionColorMixer = mixer,
-            verticalUpright = ordinaryUpright
+            verticalUpright = ordinaryUpright,
+            horizontalUpright = horizontalUpright
         ).takeIf {
             (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral &&
                 whiteBalance.isNeutral && tone.isNeutral && curve.isNeutral && saturation.isNeutral &&

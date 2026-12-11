@@ -266,7 +266,7 @@ Performance goals from older blueprints conflict in places and are **provisional
 ## Execution controls that prevent drift and repetition
 
 1. Select the first unblocked ledger item; state its user-visible result, exact baseline, owner, affected files, reproduction, exit criteria and next decisive observation before editing.
-2. Work directly by default. Use at most one active subagent for a bounded contribution or a material review risk. Keep one owner per shared file and all repository engineering remote.
+2. Use the [staffing rule for the assigned role](PARALLEL_HANDOFF.md#operating-roles). Keep one owner per shared file and all repository engineering remote.
 3. Preserve existing evidence and corrected behavior. Unmentioned supplied phone checks 1–5 are owner-protected. The named U1 corrections and latest continuous pre-Video program authorize Pro presentation replacement, missing required features and their necessary dependencies; do not redesign unrelated passed behavior without subsequent owner direction. Regression checks do not imply permission for unrelated cleanup.
 4. A failed run triggers diagnosis of exact failure/phase, one causal hypothesis and a bounded correction/experiment. Do not retry an unchanged application failure or widen a timeout until green. A justified infrastructure retry keeps the original result and rationale.
 5. Test affected workflows during implementation and use broader coverage at coherent checks and final delivery. Verify matching application, tests and build inputs at merge and retain the tested signed bytes. Material changes require their affected checks. Documentation changes require no application build or Android sweep.

@@ -105,7 +105,7 @@ internal fun RegularDevelopSource.developedProxy(
     maxEdge: Int, document: EditDocument, checkActive: () -> Unit, proof: RegularOutputProof? = null,
     scratchDirectory: File? = null
 ): PrecisionPng16.DisplayProxy {
-    require(document.verticalUpright == 0f) { "Ordinary Upright needs an ordinary photo source." }
+    require(document.verticalUpright == 0f && document.horizontalUpright == 0f) { "Ordinary Upright needs an ordinary photo source." }
     val exposure = document.grade.exposure
     if (proof == null && document.hasExposureOnlyPrecisionDevelop()) {
         return displayProxy(maxEdge, exposure, checkActive)
@@ -127,7 +127,7 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     previewEdge: Int? = null,
     output: (RegularLinearRows, Int, Int) -> T
 ): T {
-    require(document.verticalUpright == 0f && document.supportsPrecisionRecipe())
+    require(document.verticalUpright == 0f && document.horizontalUpright == 0f && document.supportsPrecisionRecipe())
     document.precisionLens.calibrationProfile?.let {
         require(it.matchesSource(format, identity)) { "The lens calibration does not match this source." }
     }
