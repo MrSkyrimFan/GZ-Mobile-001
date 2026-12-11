@@ -2360,6 +2360,9 @@ class AndroidRegularCatalogRouteTest {
                 applySync.assertDoesNotExist()
                 compose.onNodeWithTag(Tags.SYNC).performScrollTo().assertIsDisplayed().assertIsEnabled()
                     .performTouchInput { click(center) }
+                val sourceEditsNote = hasText("Crop and Privacy stay with each photo. Edit them separately.", substring = false)
+                compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToNode(sourceEditsNote)
+                compose.onNode(sourceEditsNote and hasAnyAncestor(isDialog())).assertIsDisplayed()
                 applySync.assertIsNotEnabled()
                 compose.runOnIdle { canceledApply() }
                 applySync.assertIsNotEnabled()
@@ -2431,9 +2434,12 @@ class AndroidRegularCatalogRouteTest {
             val names = listOf("Copy donor", "Paste recipient", "Native recipient")
             val donor = EditDocument(grade = Grade(exposure = -.55f, saturation = .36f),
                 crop = CropRatio.FREE, cropFrame = CropFrame(.125f, .125f, .875f, .875f), mirrored = true)
-            val recipient = EditDocument(grade = Grade(exposure = .4f, saturation = -.22f),
+            val recipientGeometry = EditDocument(grade = Grade(exposure = .4f, saturation = -.22f),
+                crop = CropRatio.FREE, cropFrame = CropFrame(.19f, .09f, .91f, .86f),
                 masks = listOf(LocalMask(centerX = .4f, exposure = -.15f)),
                 creative = CreativeDocument(text = listOf(TextOverlay(content = "Keep recipient text"))))
+            val recipient = recipientGeometry.copy(privacy = listOf(PrivacyEdit(PrivacyKind.BLACK_BAR, centerX = .59f,
+                authoringGeometry = PhotoGeometry.from(recipientGeometry))))
             val recipes = listOf(donor, recipient, EditDocument())
             fixture.changeCatalog { initial ->
                 var result: RegularCatalog.Update.Accepted = RegularCatalog.Update.Accepted(initial)
@@ -2482,6 +2488,9 @@ class AndroidRegularCatalogRouteTest {
 
                 select(ids[1])
                 chooseColor()
+                val sourceEditsNote = hasText("Crop and Privacy stay with each photo. Edit them separately.", substring = false)
+                compose.onNodeWithTag(CatalogPasteTags.LIST).performScrollToNode(sourceEditsNote)
+                compose.onNode(sourceEditsNote and hasAnyAncestor(isDialog())).assertIsDisplayed()
                 val retiredApply = requireNotNull(compose.onNodeWithTag(CatalogPasteTags.APPLY).assertIsEnabled()
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
                 cancelPaste()
