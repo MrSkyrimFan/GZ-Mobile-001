@@ -5,5 +5,6 @@
   "sameInterval": true,
   "finishCurrentHandoffNormally": true,
   "finalReplyRequired": true,
-  "activeComment": 7609608459
+  "activeComment": 7609608459,
+  "acknowledgedLassoUtc": "2026-12-11T04:14:48Z"
 }

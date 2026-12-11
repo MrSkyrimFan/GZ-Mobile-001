@@ -5,5 +5,16 @@
   "fixture": "8d4f90565b4397d25cc0655cb4c8cedbee70278f",
   "sourceDelta": "Explicit LASSO whitelist term plus comment only. All other guards byte-identical.",
   "fixtureDelta": "Removed659-line insertion and reversed four approved metadata sites to reconstruct b5794ce1367118c2bec2c05bfa80dd87b7cf27d3 exactly. Newhelper differs from reviewed Ellipse only geometry/point-clearing analytic controls/literal Path+bbox/hard18/22/Freehand header/diagnostic names.",
-  "conclusion": "No renderer, scratch, geometry, ownership or workflow blocker. Forty total methods, twenty-eight affected."
+  "conclusion": "No renderer, scratch, geometry, ownership or workflow blocker. Forty total methods, twenty-eight affected.",
+  "sourceIdentities": {
+    "ProTools": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+    "ProRaster": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+    "ProModel": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+    "ProCloneRetouch": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+    "ProSampledHealing": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+    "ProAuthoredClone": "8a4c9395d4d227fab0333538039c590aebbb65a3"
+  },
+  "native": "Closed actual normalized LASSO Path,3..450finite points, native winding. Both polarities same full ARGB surface/radius; inverse WHITE/DST_OUT. Existing oneGroup+twoFeather surfaces12WH vs32MiB. Qualified native placement and source bounds unchanged.",
+  "instructionBinding": "Actual #357 complete-tree delta exactly AGENTS158ee2e4 and PARALLELe7e0fca; no app/build changes. Sol direct cadence remains Sol obligation.",
+  "geometry": "Strictly convex asymmetric fixture; wholecell182<183.5<185, partialcenters +/-0.5547px, bbox-only center5.82435px outside. Fulloracle clipped onlyfor observedphoto footprint."
 }
