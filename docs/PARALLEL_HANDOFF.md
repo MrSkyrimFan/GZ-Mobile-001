@@ -68,6 +68,10 @@ Sol works alongside exactly one active helper on a bounded independent productio
 
 Sol reports material events directly to Astra using `send_message_to_thread`. Before retrying a failed gate, include the exact workflow and revision, what passed, the supported cause or exact uncertainty, and the next bounded action. Likewise send scope changes, blockers, READY decisions and verified merges as they occur. Link #251 when available. Continue authorized work without routine approval and keep routine CI polling quiet. Astra routes owner decisions and Lance handles any required browser relay to GPT-6 Pro.
 
+## GPT-6 Pro browser turns
+
+During each fresh GPT-6 Pro browser turn, Astra and Pro coordinate directly in [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251). Around two hours from the start of that turn, Pro finishes its current assignment and handoff without taking additional work. It sends Lance the final reply and ends the browser turn. Lance passes that reply to Astra for review. Astra gives Lance the next prompt, and the next Pro interval begins when Lance relays it to Pro. Sol and Astra continue their work during the Pro break. [Owner direction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7607871380).
+
 ## Safe halt and resume
 
 Lance’s safe halt through Astra stops new work, dispatches, retries and integration. Bring an in-flight write to its nearest integrity boundary. Stop local helpers, timers and monitoring. Submitted CI can finish inertly. Each lane preserves unmerged heads, originals and evidence and records verified main, saved branches, run IDs and observed status, failures, stopped workers, outstanding cross-lane work and the first bounded resume step in #251. Sol returns its checkpoint to Astra. The separate Pro browser chat receives the owner hold through Lance’s relay and records its own stopped state in #251.
