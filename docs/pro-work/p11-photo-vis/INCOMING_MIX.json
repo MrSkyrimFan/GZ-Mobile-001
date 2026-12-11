@@ -1,0 +1,18 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_CONDITIONAL",
+  "source": "df2a7943ef0195d98e7b368169a33ef8a446180b",
+  "tree": "4df7542af4c02c034d9f1b1d2576716d686307c2",
+  "parent": "11ee70c92110dd0bef72f93a290e05348f30e053",
+  "baseTree": "e60f977b652d029e98d48aec0161722dfc5827fc",
+  "changed": {
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt": "35df1c52f27984933bd1450804d076f55fb4eeab",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt": "e8d7a35532690487f061bbed3b3c9fd4c6aebde2",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt": "891384db56a6d04021d5a832fd9395bc1dbece9d",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt": "1c8baf3a8fa42a487691bbe163e69f5d91f2fb89",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt": "6aadc6b3711642bb2181f4f6041bcb258e671e76"
+  },
+  "fullTree": "1056 leaves each; exactly5 modifiedpaths; no additions/deletions/mode changes.",
+  "trace": "EditorDock adds MixerTarget and optional control forwarding into private MixerDeck. All three DockChip overloads, GradeAdjustmentDeck/GlobalDeck, CurveDeck-to-end and SingleAdjustment byte-identical to parent. ProWorkspace, actiondialog and selectedfixture call none of EditorDock/MixerDeck/RegularPhotoDock/MixerTarget/CollageChildRecoveryStore.",
+  "persistence": "Only existing Collage nested Regular child checkpoint gz_collage_editing_tile gains an optional Mix target. No Pro persistence, action record, history, renderer, source custody, PNG export, Gradle or CI change.",
+  "condition": "Actual PR and merge must preserve reviewed source/base; no Solruntimequalification claimed."
+}
