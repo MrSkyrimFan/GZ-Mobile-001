@@ -407,6 +407,22 @@ internal class RegularCatalog private constructor(private val state: State) {
         return replaceItem(item.copy(folderId = folderId))
     }
 
+    internal fun moveItemsToFolder(expected: List<Item>, destination: Folder?): Update {
+        if (expected.size < 2 || expected.map { it.id }.toSet().size != expected.size)
+            return reject(Rejection.FOLDER_CONFLICT)
+        if (destination != null && folder(destination.id) != destination) return reject(Rejection.STALE)
+        val updated = mutableMapOf<UUID, Item>()
+        for (target in expected) {
+            val current = item(target.id) ?: return reject(Rejection.MISSING)
+            if (current != target) return reject(Rejection.STALE)
+            if (current.folderId == destination?.id) continue
+            if (current.version == Long.MAX_VALUE) return reject(Rejection.LIMIT)
+            updated[current.id] = current.copy(folderId = destination?.id, version = current.version + 1)
+        }
+        if (updated.isEmpty()) return acceptSame()
+        return accepted(state.copy(items = state.items + updated))
+    }
+
     private fun hasFolderNameConflict(folder: Folder): Boolean = state.folders.values.any {
         it.id != folder.id && it.parentId == folder.parentId && it.name.equals(folder.name, ignoreCase = true)
     }

@@ -2419,6 +2419,7 @@ fun PhotoEditorScreen(
         collectionSelectionToken: Any? = null,
         onPublished: (() -> Unit)? = null,
         releaseImports: (() -> Unit)? = null,
+        showMovedFolder: Boolean = false,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
@@ -2446,7 +2447,15 @@ fun PhotoEditorScreen(
         catalogBusy = true
         catalogStatus = null
         fun showSnapshot(snapshot: RegularCatalogStore.Snapshot?, adopted: Boolean) {
+            val movedItem = if (adopted && showMovedFolder && ownsSelection())
+                selectAfter?.let { snapshot?.catalog?.item(it) } else null
             catalogSnapshot = snapshot
+            if (movedItem != null) {
+                catalogFilters = catalogFilters.copy(folderId = movedItem.folderId)
+                selectRegularCatalogCollection(null)
+                catalogSelectedItem = movedItem.id
+                return
+            }
             if (catalogFilters.folderId?.let { snapshot?.catalog?.folder(it) == null } == true)
                 catalogFilters = catalogFilters.copy(folderId = null)
             if (catalogSelectedCollection?.let { snapshot?.catalog?.collection(it) == null } == true)
@@ -4672,6 +4681,7 @@ fun PhotoEditorScreen(
                     selectedTarget = mutation.selectedTarget,
                     selectedCollectionTarget = mutation.selectedCollectionTarget,
                     collectionSelectionToken = mountedCollectionSelection,
+                    showMovedFolder = mutation.showMovedFolder,
                     change = mutation.change
                 )
             }

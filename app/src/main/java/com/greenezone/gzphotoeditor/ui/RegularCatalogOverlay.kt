@@ -50,6 +50,7 @@ internal data class RegularCatalogMutation(
     val selectCollectionAfter: UUID? = null,
     val selectedTarget: RegularCatalogItemTarget? = null,
     val selectedCollectionTarget: RegularCatalogCollectionTarget? = null,
+    val showMovedFolder: Boolean = false,
     val change: suspend (RegularCatalog) -> RegularCatalog.Update
 )
 
@@ -108,7 +109,7 @@ internal fun RegularCatalogOverlay(
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         onMutation(RegularCatalogMutation(success, selectAfter, selectCollectionAfter, selectedTarget,
-            selectedCollectionTarget, change))
+            selectedCollectionTarget, change = change))
     }
 
     var originalExif by remember { mutableStateOf<RegularCatalogItemTarget?>(null) }
