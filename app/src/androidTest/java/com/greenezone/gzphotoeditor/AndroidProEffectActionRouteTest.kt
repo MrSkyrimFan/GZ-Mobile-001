@@ -2388,6 +2388,296 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+    @Test
+    fun savedHiddenPhotoVisibilityReplaysAcrossNamedSiblingPhotos() =
+        replayPhotoVisibility(visible = false)
+
+    @Test
+    fun savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo() =
+        replayPhotoVisibility(visible = true)
+
+    private fun replayPhotoVisibility(visible: Boolean) {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-vis-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val size = ProPixelSize(64, 64)
+            val backdropColor = Color.rgb(32, 64, 96)
+            val leftColor = Color.rgb(224, 40, 24)
+            val rightColor = Color.rgb(16, 200, 72)
+            val donor = image(1100, "Visibility reference", source(owned, Color.YELLOW), .5f, 1f)
+                .copy(visible = visible)
+            val backdrop = image(1101, "Untouched backdrop", source(owned, backdropColor), .5f, 1f)
+            val left = image(1102, "First photo", source(owned, leftColor), .25f, .375f)
+                .copy(visible = !visible)
+            val right = image(1103, "Second photo", source(owned, rightColor), .75f, .375f)
+            val sourceDocument = ProDocument(listOf(donor), canvasSize = size)
+            val target = ProDocument(listOf(backdrop, left, right), canvasSize = size,
+                layerTree = ProLayerTree(listOf(backdrop, left, right).map {
+                    ProLayerNode.Layer(requireNotNull(it.layerId))
+                }))
+            val originalBytes = owned.associateWith(::bytes)
+            val targetName = "Visibility target"
+            assertTrue(ProStore.save(storage, targetName, target))
+            val originalProject = requireNotNull(ProStore.loadNamed(storage, targetName))
+            val library = ProActionLibrary(folder)
+            val actionDirectory = File(folder, "pro-actions-v1").apply { check(mkdir()) }
+            val oldWires = mapOf(
+                id(1180) to """{"version":1,"id":"${id(1180)}","name":"Legacy invert","steps":[{"type":"replaceOrderedEffects","scope":"LAYER_CONTENT","effects":[{"kind":"INVERT","amountBits":1056964608,"strength":255,"enabled":true}]}]}""",
+                id(1181) to """{"version":5,"id":"${id(1181)}","name":"Legacy photo opacity","steps":[{"type":"setPhotoOpacity","opacityBits":1056964608}]}""",
+                id(1182) to """{"version":15,"id":"${id(1182)}","name":"Future action","steps":[{"type":"futureStep"}]}"""
+            )
+            oldWires.forEach { (identity, wire) -> File(actionDirectory, "$identity.json").writeText(wire, Charsets.UTF_8) }
+            val oldRecords = oldWires.keys.associateWith { File(actionDirectory, "$it.json").readBytes() }
+            assertLegacyActionWires()
+            val beforeLibrary = library.read()
+            assertEquals(2, beforeLibrary.filterIsInstance<ProActionLibraryEntry.Available>().size)
+            assertEquals(1, beforeLibrary.filterIsInstance<ProActionLibraryEntry.Unavailable>().size)
+
+            val work = Work(sourceDocument)
+            route = work
+            mount(work, storage)
+            val sourceHistory = rule.runOnIdle { work.session.value.history }
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effect-actions-open")
+            tag("pro-photo-visibility-action-save-open")
+            waitText("Save photo visibility action")
+            val label = if (visible) "Shown" else "Hidden"
+            waitText("Photo visibility · $label")
+            val actionName = if (visible) "Show selected photos" else "Hide selected photos"
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement(actionName)
+            touch("Save action")
+            waitText("The selected photos already use this visibility.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>()
+                .single { it.name == actionName }.action
+            assertEquals(ProPhotoVisibilityActionPattern(visible), action.pattern)
+            val actionFile = File(actionDirectory, action.id + ".json")
+            val actionBytes = actionFile.readBytes()
+            val packet = actionBytes.toString(Charsets.UTF_8)
+            assertEquals("""{"version":14,"id":"${action.id}","name":"$actionName","steps":[{"type":"setPhotoVisibility","visible":$visible}]}""", packet)
+            assertEquals(action, ProActionCodec.decode(JSONObject(packet), action.id))
+            assertFalse(packet.contains(donor.uri))
+            assertFalse(packet.contains(requireNotNull(donor.layerId)))
+            assertFalse(packet.contains(donor.name))
+            fun malformed(edit: (JSONObject) -> Unit) {
+                val candidate = JSONObject(packet).also(edit)
+                assertTrue(candidate.toString(), runCatching { ProActionCodec.decode(candidate, action.id) }.isFailure)
+            }
+            for (badValue in listOf<Any>("true", "false", 0, 1, JSONObject.NULL)) {
+                malformed { it.getJSONArray("steps").getJSONObject(0).put("visible", badValue) }
+            }
+            malformed { it.getJSONArray("steps").getJSONObject(0).remove("visible") }
+            malformed { it.getJSONArray("steps").getJSONObject(0).put("sourceId", donor.layerId) }
+            malformed { it.getJSONArray("steps").getJSONObject(0).put("type", "setPhotoOpacity") }
+            malformed { it.getJSONArray("steps").put(JSONObject().put("type", "setPhotoVisibility").put("visible", visible)) }
+            malformed { it.put("version", 13) }
+            malformed { it.put("version", 15) }
+            assertEquals(sourceDocument to sourceHistory, rule.runOnIdle { work.document.value to work.session.value.history })
+            touch("Close")
+
+            option("Open project…")
+            touch(targetName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == target && work.session.value.saveTarget.savedRef == originalProject.project
+            }
+            val before = rule.runOnIdle { work.session.value }
+            val beforePixels = listOf(if (visible) backdropColor else leftColor, rightColor, backdropColor)
+            val beforeDocument = rule.runOnIdle { work.document.value }
+            val afterPixels = if (visible) listOf(leftColor, rightColor, backdropColor)
+                else listOf(backdropColor, backdropColor, backdropColor)
+            assertEquals(beforePixels, samples(storage, target))
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-layer-1")
+            tag("pro-layer-2")
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            val changedCount = if (visible) 1 else 2
+            waitText("Set visibility on $changedCount of 2 selected photos.")
+            val firstBefore = if (visible) "Hidden" else "Shown"
+            rule.onNodeWithText("First photo · $firstBefore → $label").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Second photo · Shown → $label").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("pro-effect-action-mode-append").assertDoesNotExist()
+            assertEquals(target to before.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            tag("pro-effect-action-apply", scroll = false)
+            waitText(if (visible) "Action applied to 1 layer." else "Action applied to 2 layers.")
+            val expected = target.copy(layers = listOf(backdrop, left.copy(visible = visible), right.copy(visible = visible)))
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(before.contentRevision + 1L, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(target, after.history.undo.last().document)
+            assertTrue(after.history.redo.isEmpty())
+            assertSame(beforeDocument.layerTree, applied.layerTree)
+            assertSame(beforeDocument.layers[0], applied.layers[0])
+            assertEquals(beforeDocument.layers[2].copy(visible = visible), applied.layers[2])
+            assertEquals(afterPixels, samples(storage, applied))
+
+            // The same selection remains owned after the single commit; a no-op must not add history.
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            waitText("The selected photos already use this visibility.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            touch("Close")
+            assertEquals(applied to after.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == target }
+            assertEquals(beforePixels, samples(storage, work.document.value))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+            assertEquals(afterPixels, samples(storage, work.document.value))
+
+            val savedName = if (visible) "Shown action result" else "Hidden action result"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, savedName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(savedName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(afterPixels, samples(storage, work.document.value))
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally { instrumentation.removeMonitor(monitor) }
+            val png = bytes(output)
+            assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                assertEquals(afterPixels, listOf(decoded.getPixel(16, 32), decoded.getPixel(48, 32), decoded.getPixel(32, 10)))
+                for ((x, y) in listOf(4 to 4, 60 to 4, 4 to 60, 60 to 60)) {
+                    assertEquals(backdropColor, decoded.getPixel(x, y))
+                }
+            } finally { decoded.recycle() }
+            assertEquals(originalProject, ProStore.loadNamed(storage, targetName))
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            oldRecords.forEach { (identity, oldBytes) ->
+                assertArrayEquals(oldBytes, File(actionDirectory, "$identity.json").readBytes())
+            }
+            assertEquals(beforeLibrary, library.read().filterNot { it.id == action.id })
+            originalBytes.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test
+    fun savedPhotoVisibilityKeepsStaleAndIncompatibleTargetsUnchanged() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-vis-guards-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val alternate = image(1200, "Alternate photo", source(owned, Color.BLUE), .5f, 1f)
+            val first = image(1201, "First photo", source(owned, Color.RED), .25f, .375f)
+            val second = image(1202, "Second photo", source(owned, Color.GREEN), .75f, .375f)
+            val marker = ProLayer("", kind = ProLayerKind.SHAPE, name = "Shape marker", layerId = id(1203),
+                x = .5f, y = .15f, scale = .25f, edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(width = .25f, height = .25f, color = Color.YELLOW, filled = true)))))
+            val layers = listOf(alternate, first, second, marker)
+            val document = ProDocument(layers, canvasSize = ProPixelSize(64, 64),
+                layerTree = ProLayerTree(layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }))
+            val originals = owned.associateWith(::bytes)
+            val action = ProActionLibrary(folder).save("Hide selected photos", ProPhotoVisibilityActionPattern(false))
+            val actionFile = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val actionBytes = actionFile.readBytes()
+            val work = Work(document)
+            route = work
+            mount(work, storage)
+            val before = rule.runOnIdle { work.session.value.history }
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-layer-1")
+            tag("pro-layer-2")
+            fun review() {
+                tag("pro-effect-actions-multi")
+                tag("pro-effect-action-${action.id}")
+            }
+            review()
+            waitText("Set visibility on 2 of 2 selected photos.")
+            val oldApply = requireNotNull(rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            touch("Close")
+            tag("pro-layer-3")
+            review()
+            waitText("This visibility action needs only native photo layers.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            rule.runOnIdle { oldApply() }
+            assertEquals(document to before, rule.runOnIdle { work.document.value to work.session.value.history })
+            rule.onNodeWithText("This visibility action needs only native photo layers.").performScrollTo().assertIsDisplayed()
+            touch("Close")
+            tag("pro-layer-3")
+            tag("pro-layer-1")
+            tag("pro-layer-0")
+            review()
+            waitText("Set visibility on 2 of 2 selected photos.")
+            rule.onNodeWithText("Alternate photo · Shown → Hidden").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Second photo · Shown → Hidden").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("First photo · Shown → Hidden").assertDoesNotExist()
+            rule.runOnIdle { oldApply() }
+            assertEquals(document to before, rule.runOnIdle { work.document.value to work.session.value.history })
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            val expected = document.copy(layers = listOf(alternate.copy(visible = false), first,
+                second.copy(visible = false), marker))
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val after = rule.runOnIdle { work.session.value.history }
+            assertEquals(before.undo.size + 1, after.undo.size)
+            assertEquals(document, after.undo.last().document)
+            assertSame(first, work.document.value.layers[1])
+            assertSame(marker, work.document.value.layers[3])
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+
     private fun source(
         owned: MutableList<Uri>, color: Int, rightColor: Int? = null, lowerRightColor: Int? = null
     ): Uri {

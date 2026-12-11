@@ -116,10 +116,12 @@ private class UnsupportedProAction(message: String) : IOException(message)
 internal object ProActionCodec {
     private const val RANGED_SHADOW_VERSION = 12
     private const val PASS_THROUGH_OPACITY_VERSION = 13
+    private const val PHOTO_VISIBILITY_VERSION = 14
 
     fun encode(action: ProEffectAction): JSONObject {
         val pattern = action.pattern
         val version = when (pattern) {
+            is ProPhotoVisibilityActionPattern -> PHOTO_VISIBILITY_VERSION
             is ProPhotoAppearanceActionPattern -> 10
             is ProPhotoBlendActionPattern -> 9
             is ProPhotoOpacityActionPattern -> 5
@@ -138,6 +140,8 @@ internal object ProActionCodec {
         }
         val steps = JSONArray()
         when (pattern) {
+            is ProPhotoVisibilityActionPattern ->
+                steps.put(JSONObject().put("type", "setPhotoVisibility").put("visible", pattern.visible))
             is ProPhotoAppearanceActionPattern -> steps.put(blendStep(pattern.blend)).put(photoOpacityStep(pattern.opacity))
                 .put(effectsStep(pattern.effects))
             is ProPhotoBlendActionPattern -> steps.put(blendStep(pattern.blend))
@@ -175,7 +179,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..PASS_THROUGH_OPACITY_VERSION) {
+        if (version !in 1..PHOTO_VISIBILITY_VERSION) {
             throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         }
         record.exactFields("version", "id", "name", "steps")
@@ -197,6 +201,14 @@ internal object ProActionCodec {
         }
         if (steps.length() != 1) throw UnsupportedProAction("This saved action contains an unsupported step sequence.")
         val step = steps.getJSONObject(0)
+        if (version == PHOTO_VISIBILITY_VERSION) {
+            if (step.opt("type") != "setPhotoVisibility") {
+                throw UnsupportedProAction("This saved action contains an unsupported step.")
+            }
+            step.exactFields("type", "visible")
+            val visible = step.get("visible") as? Boolean ?: throw IOException("Invalid action visibility.")
+            return ProEffectAction(id, name, ProPhotoVisibilityActionPattern(visible))
+        }
         if (version == 9) {
             if (step.opt("type") != "setPhotoBlendMode") {
                 throw UnsupportedProAction("This saved action contains an unsupported step.")
