@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -148,9 +149,26 @@ class AndroidRegularFrameRouteTest {
             tap(label)
         }
 
+        fun awaitEnabled(match: SemanticsMatcher) {
+            compose.waitUntil(15_000) {
+                val nodes = compose.onAllNodes(match).fetchSemanticsNodes()
+                nodes.size == 1 && !nodes.single().config.contains(SemanticsProperties.Disabled) &&
+                    compose.onNode(match).isDisplayed()
+            }
+        }
+
+        fun tapCropControl(label: String) {
+            val match = hasText(label, substring = false) and hasClickAction()
+            awaitEnabled(match)
+            compose.onNode(match).assertIsDisplayed().assertIsEnabled().performClick()
+        }
+
         fun setAdjustment(label: String, value: Float) {
-            compose.onNodeWithContentDescription("Adjust $label", substring = false).assertIsDisplayed()
-                .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(value)) }
+            val match = hasContentDescription("Adjust $label", substring = false) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+            awaitEnabled(match)
+            compose.onNode(match).assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(value)) }
         }
 
         fun awaitCropPreview() {
@@ -186,9 +204,10 @@ class AndroidRegularFrameRouteTest {
 
                 selectTool("Crop")
                 awaitCropPreview()
-                tap(CropRatio.FREE.label)
+                tapCropControl(CropRatio.FREE.label)
                 val free = editor.awaitRegular { it.document.crop == CropRatio.FREE }
                 awaitCropPreview()
+                awaitEnabled(hasText(CropRatio.FREE.label, substring = false) and hasClickAction())
                 val crop = compose.onNodeWithTag("crop-frame")
                 val size = crop.fetchSemanticsNode().size
                 val inset = 16f * target.resources.displayMetrics.density
@@ -207,7 +226,7 @@ class AndroidRegularFrameRouteTest {
 
                 val uprightChip = hasText("Vertical Upright", substring = false)
                 compose.onNodeWithTag("crop-transforms").performScrollToNode(uprightChip)
-                tap("Vertical Upright")
+                tapCropControl("Vertical Upright")
                 setAdjustment("Vertical Upright", 100f)
                 val corrected = editor.awaitRegular {
                     it.ownerId == opened.ownerId && it.document.verticalUpright == 1f
