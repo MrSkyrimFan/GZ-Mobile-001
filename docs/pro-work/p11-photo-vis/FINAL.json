@@ -1,0 +1,122 @@
+{
+  "status": "ACTUAL_MERGE_VERIFIED",
+  "merge": "c53227a61d2606c68c63025bde6ecdfa87e0206b",
+  "tree": "df3425cb177e6c91b30dba6eb8f1236e4953b4e6",
+  "orderedParents": [
+    "d07a918d8f7435becd8a333aa8fe65392b046403",
+    "21d7a0ad78a1c9f08042958aa135ac5b5cc97ff7"
+  ],
+  "liveMain": "c53227a61d2606c68c63025bde6ecdfa87e0206b",
+  "pr": 344,
+  "head": "21d7a0ad78a1c9f08042958aa135ac5b5cc97ff7",
+  "base": "d07a918d8f7435becd8a333aa8fe65392b046403",
+  "qualifiedBlobs": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6bb0a4318383c3e4f945bbefede3519af3757483"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c35f1a46267b1621511ae1b856ba86d39ed07e10"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9e9d33b244d91b67a2cfbcd10043bcb62b80d315"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8b80f015b991549531e983421c2784ba95f9ee9b"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fb05f0cf72c6637dacaa6c574967ac7221d234d5"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d5dddaaa01d04ec1b6f7272ffe5b50d033803aab"
+    }
+  ],
+  "fullTreeLeaves": 1056,
+  "binding": "Actual merge tree equals root/independently verified complete1056-leaf candidate tree; qualified six blob/mode/type identities exact.",
+  "standard": {
+    "status": "PASS_ROOT_VERIFIED",
+    "run": 48683270285,
+    "attempt": 1,
+    "event": "pull_request",
+    "head": "21d7a0ad78a1c9f08042958aa135ac5b5cc97ff7",
+    "synthetic": "3eb1826fb2361f47cc9539e16322720be6ce1656",
+    "tree": "df3425cb177e6c91b30dba6eb8f1236e4953b4e6",
+    "parents": [
+      "d07a918d8f7435becd8a333aa8fe65392b046403",
+      "21d7a0ad78a1c9f08042958aa135ac5b5cc97ff7"
+    ],
+    "pr": 344,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48683270285",
+    "checkoutLog": "VERIFIED_RAW_GIT_LOG",
+    "jobs": [
+      {
+        "id": 149639388143,
+        "name": "verify",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 149639390194,
+        "name": "android-emulator",
+        "status": "completed",
+        "conclusion": "skipped"
+      },
+      {
+        "id": 149639472352,
+        "name": "android-minimum-api29",
+        "status": "completed",
+        "conclusion": "skipped"
+      }
+    ],
+    "conclusion": "success",
+    "verifyJob": 149639388143,
+    "checkout": "3eb1826fb2361f47cc9539e16322720be6ce1656",
+    "taskEvidence": [
+      "2026-12-11T00:42:53.7535163Z > Task :app:assembleDebug",
+      "2026-12-11T00:43:29.8466311Z > Task :app:testDebugUnitTest",
+      "2026-12-11T00:44:50.0468723Z > Task :app:assembleDebugAndroidTest"
+    ],
+    "build": "BUILD SUCCESSFUL in 6m22s;72tasks executed",
+    "signing": "V2 verified;one signer",
+    "androidJobs": "Skipped by Standard; runtime is separately verified5/5each in48679677976",
+    "observedAt": {
+      "current_time": "2026-12-11 00:45:34 UTC"
+    },
+    "logsEvidence": [
+      "2026-12-11T00:38:05.3796355Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-11T00:38:05.3820450Z 3eb1826fb2361f47cc9539e16322720be6ce1656",
+      "2026-12-11T00:44:50.2477443Z BUILD SUCCESSFUL in 6m 22s",
+      "2026-12-11T00:44:50.2505194Z 72 actionable tasks: 72 executed",
+      "2026-12-11T00:44:51.0789007Z Verified using v2 scheme (APK Signature Scheme v2): true",
+      "2026-12-11T00:44:51.0793161Z Number of signers: 1",
+      "2026-12-11T00:44:51.0926925Z Verified using v2 scheme (APK Signature Scheme v2): true"
+    ]
+  },
+  "signed": {
+    "application": "9c3d8f0e497b6ba5b4fde1c34a850922d346c487",
+    "tree": "f04d6f1af6415dcdfb80ff5b6bffa4e95e3319d3",
+    "check": "202fc767131f4e0cb38866bdb598694024eeb1e0",
+    "run": 48679677976
+  },
+  "readyCheckpoint": "bdec9048454cb1832204fc201700df6d386c635e",
+  "verifiedAt": {
+    "current_time": "2026-12-11 00:46:47 UTC"
+  }
+}
