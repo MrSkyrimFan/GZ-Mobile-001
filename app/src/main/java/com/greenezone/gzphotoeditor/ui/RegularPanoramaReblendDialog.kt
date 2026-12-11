@@ -36,17 +36,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaDevelop
-import com.greenezone.gzphotoeditor.editor.RegularPanoramaDevelop.ExcludedEndpoint
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private data class PanoramaReblendRequest(
     val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seams: Map<Int, Int>,
-    val excluded: ExcludedEndpoint?
+    val excluded: Int?
 )
 
 @Composable
@@ -64,8 +64,9 @@ internal fun RegularPanoramaReblendDialog(
     var seams by remember(source.identity) { mutableStateOf(originalSeams) }
     var selectedSeamPair by remember(source.identity) { mutableIntStateOf(originalSeams.keys.firstOrNull() ?: 0) }
     var selectedShot by remember(source.identity) { mutableStateOf<Int?>(null) }
-    var excluded by remember(source.identity) { mutableStateOf<ExcludedEndpoint?>(null) }
+    var excluded by remember(source.identity) { mutableStateOf<Int?>(null) }
     val retained = RegularPanoramaDevelop.retainedShotIndices(previous.inputs.size, excluded)
+    val retainedSeams = RegularPanoramaDevelop.retainedSeamPairs(retained).keys
     var placements by remember(source.identity) { mutableStateOf<Map<Int, RegularPanoramaSource.Position>>(emptyMap()) }
     var preview by remember(source.identity) { mutableStateOf<PanoramaPreparation?>(null) }
     var working by remember(source.identity) { mutableStateOf(false) }
@@ -104,15 +105,24 @@ internal fun RegularPanoramaReblendDialog(
         preview = null
     }
 
-    fun toggleExclusion(endpoint: ExcludedEndpoint, displayed: ExcludedEndpoint?) {
+    fun toggleExclusion(shot: Int, displayed: Int?) {
         if (working || excluded != displayed) return
-        val next = endpoint.takeUnless { it == displayed }
+        val next = shot.takeUnless { it == displayed }
+        if (next != null && next in 1 until previous.inputs.lastIndex) {
+            try {
+                RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, changesIn(placements), seams, next)
+            } catch (problem: IllegalArgumentException) {
+                status = problem.message ?: "Keep enough overlap between neighboring panorama shots."
+                return
+            }
+        }
         val remaining = RegularPanoramaDevelop.retainedShotIndices(previous.inputs.size, next)
+        val seamPairs = RegularPanoramaDevelop.retainedSeamPairs(remaining).keys
         focus.clearFocus()
         clearPreview()
         status = null
-        selectedShot = selectedShot?.coerceIn(remaining.first + 1, remaining.last)
-        selectedSeamPair = selectedSeamPair.coerceIn(remaining.first, remaining.last - 1)
+        selectedShot = selectedShot?.let { selected -> remaining.drop(1).minByOrNull { abs(it - selected) } }
+        selectedSeamPair = selectedSeamPair.takeIf { it in seamPairs } ?: seamPairs.firstOrNull() ?: -1
         excluded = next
     }
 
@@ -166,19 +176,26 @@ internal fun RegularPanoramaReblendDialog(
                 Text("Adjust the seam feather or move shots. Opening the revised copy keeps the current panorama in working drafts.")
                 if (previous.inputs.size > 2) {
                     val displayed = excluded
-                    for (endpoint in listOf(ExcludedEndpoint.LAST, ExcludedEndpoint.FIRST)) {
-                        val first = endpoint == ExcludedEndpoint.FIRST
+                    val last = previous.inputs.lastIndex
+                    for (shot in listOf(last, 0) + (1 until last)) {
+                        val (label, tag) = when (shot) {
+                            0 -> "Exclude first shot" to "regular-panorama-exclude-first"
+                            last -> "Exclude last shot" to "regular-panorama-exclude-last"
+                            else -> "Exclude shot ${shot + 1}" to "regular-panorama-exclude-shot-${shot + 1}"
+                        }
                         FilterChip(
-                            selected = displayed == endpoint, enabled = !working,
-                            onClick = { toggleExclusion(endpoint, displayed) },
-                            label = { Text(if (first) "Exclude first shot" else "Exclude last shot") },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                                .testTag(if (first) "regular-panorama-exclude-first" else "regular-panorama-exclude-last")
+                            selected = displayed == shot, enabled = !working,
+                            onClick = { toggleExclusion(shot, displayed) },
+                            label = { Text(label) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag(tag)
                         )
                     }
+                    if (displayed != null && displayed in 1 until last) {
+                        Text("The new overlap uses an automatic seam.")
+                    }
                 }
-                if (retained.last - retained.first > 1) {
-                    for (index in retained.first until retained.last) {
+                if (retainedSeams.size > 1) {
+                    for (index in retainedSeams) {
                         FilterChip(selected = selectedSeamPair == index, enabled = !working, onClick = {
                             if (!working && selectedSeamPair != index) {
                                 selectedSeamPair = index
@@ -187,9 +204,9 @@ internal fun RegularPanoramaReblendDialog(
                             modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-pair-$index"))
                     }
                 }
-                val displayedPair = selectedSeamPair
-                val position = seams[displayedPair]
-                FilterChip(selected = position != null, enabled = !working, onClick = {
+                val displayedPair = selectedSeamPair.takeIf { it in retainedSeams }
+                val position = displayedPair?.let(seams::get)
+                if (displayedPair != null) FilterChip(selected = position != null, enabled = !working, onClick = {
                     if (!working && selectedSeamPair == displayedPair && seams[displayedPair] == position) {
                         focus.clearFocus()
                         clearPreview()
@@ -202,7 +219,7 @@ internal fun RegularPanoramaReblendDialog(
                     }
                 }, label = { Text("Set seam position") },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-seam"))
-                if (position != null) {
+                if (displayedPair != null && position != null) {
                     Text("Position in overlap · $position%")
                     Slider(value = position.toFloat(), onValueChange = {
                         val next = it.roundToInt()
@@ -250,14 +267,15 @@ internal fun RegularPanoramaReblendDialog(
                 }
                 val selected = selectedShot
                 if (selected == null) {
-                    TextButton(enabled = !working, onClick = { if (!working) selectedShot = retained.first + 1 },
+                    TextButton(enabled = !working, onClick = { if (!working) selectedShot = retained[1] },
                         modifier = Modifier.testTag("regular-panorama-adjust-shot")) { Text("Adjust shot position") }
                 } else {
                     val position = placements[selected] ?: previous.inputs[selected].position
-                    val reference = placements[retained.first] ?: previous.inputs[retained.first].position
-                    Text("Shot ${retained.first + 1} stays fixed. Other shots must keep their neighboring overlaps.")
+                    val referenceIndex = retained.first()
+                    val reference = placements[referenceIndex] ?: previous.inputs[referenceIndex].position
+                    Text("Shot ${referenceIndex + 1} stays fixed. Other shots must keep their neighboring overlaps.")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (index in (retained.first + 1)..retained.last) {
+                        for (index in retained.drop(1)) {
                             FilterChip(selected = selected == index, enabled = !working,
                                 onClick = { if (!working) selectedShot = index },
                                 label = { Text(if (index in placements) "Shot ${index + 1} · adjusted" else "Shot ${index + 1}") },
@@ -281,7 +299,7 @@ internal fun RegularPanoramaReblendDialog(
                     val recorded = previous.inputs[selected].position
                     TextButton(enabled = !working && selected in placements && updatePosition(selected, recorded) != null,
                         onClick = { setPlacements(updatePosition(selected, recorded)) }) { Text("Use recorded position") }
-                    if (retained.first in placements || placements.keys.count { it in retained } > 1) {
+                    if (referenceIndex in placements || placements.keys.count { it in retained } > 1) {
                         TextButton(enabled = !working,
                             onClick = { setPlacements(placements.filterKeys { it !in retained }) }
                         ) { Text("Reset all positions") }
