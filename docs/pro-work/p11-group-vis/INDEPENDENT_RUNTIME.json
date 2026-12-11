@@ -1,0 +1,64 @@
+{
+  "status": "CLEAR",
+  "reviewer": "/root/group_visibility_audit",
+  "method": "Direct raw instrumentation, JUnit, logcat, setup, install, guest and ZIP parsing; VERIFIER.py neither imported nor executed",
+  "run": 48694818672,
+  "check": "b04cdbcaa9cb711a83371bbbde338ebbd304ac3c",
+  "application": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+  "applicationTree": "3dd8846e6188533d958dd9b80f23d3c925daf309",
+  "inventory": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedHiddenGroupVisibilityReplaysAcrossNamedSiblingGroups",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownGroupVisibilityKeepsHiddenChildrenThroughOneUndo",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupVisibilityKeepsStaleAndIncompatibleTargetsUnchanged",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedShownPhotoVisibilityReplaysMixedSelectionWithOneUndo"
+  ],
+  "apis": {
+    "29": {
+      "starts": 5,
+      "completions": 5,
+      "junit": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "256m",
+      "seconds": 73.705
+    },
+    "35": {
+      "starts": 5,
+      "completions": 5,
+      "junit": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 82.857
+    }
+  },
+  "installation": {
+    "freshUser": 0,
+    "appAbsent": true,
+    "testAbsent": true,
+    "bothInstalls": "Success",
+    "inputPairHashes": "MATCH"
+  },
+  "api35": {
+    "dispatch": 0,
+    "ordinaryExit": 0,
+    "capture": 0,
+    "guestExit": 0,
+    "durableTerminal": "0\\n",
+    "starts": 1,
+    "successfulGuestExits": 1,
+    "selectorTransfer": "MATCH",
+    "stderr": "EMPTY",
+    "homeFocus": "VERIFIED",
+    "launcherRecovery": {
+      "package": "stock Nexus Launcher",
+      "anrUtc": "2026-12-11T02:10:22Z",
+      "recoveredBeforeInstrumentationUtc": "2026-12-11T02:10:44Z",
+      "ordinaryRunLogcatCrashAnrOrFailureMarkers": 0
+    }
+  },
+  "archiveDigestsMatched": true
+}

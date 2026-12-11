@@ -1,5 +1,5 @@
 {
-  "status": "SCOPE_RUNNING",
+  "status": "READY_WAITING_STANDARD_SLOT",
   "scope": "P11 Saved Actions sibling Group visibility",
   "assignment": 7606761495,
   "active": 7606832764,
@@ -110,7 +110,7 @@
       100
     ],
     "dispatched": true,
-    "status": "in_progress",
+    "status": "completed",
     "dispatchedAt": {
       "current_time": "2026-12-11 02:01:16 UTC"
     },
@@ -123,7 +123,8 @@
       "sourcePin": "PASS",
       "selectorModes": "PASS",
       "selectedMethods": 5
-    }
+    },
+    "conclusion": "success"
   },
   "binding": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT",
@@ -306,17 +307,17 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Complete current signed scope and exact receipts; after actual348merge matches reviewed source, prepare six qualified Pro paths on current main for READY.",
+  "next": "Post exact READY revision to #251; wait for Sol's serial Standard-slot acknowledgement, then open Pro-owned PR. Preserve original signed-source attribution.",
   "instructions": {
     "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
     "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
     "onlyApplicableAgents": "AGENTS.md"
   },
   "lastObserved": {
-    "current_time": "2026-12-11 02:02:31 UTC"
+    "current_time": "2026-12-11 02:18:53 UTC"
   },
   "incoming348": {
-    "status": "CONDITIONAL_CLEAR_ROOT_AND_INDEPENDENT",
+    "status": "ACTUAL_348_CLEAR_ROOT_AND_INDEPENDENT",
     "pr": 348,
     "head": "ad3c5ae64485f2b27c615d72b3efc6b2edf8e1f9",
     "tree": "83783c6999dcc44dc7185a6c0e199c8fb1a7b190",
@@ -375,7 +376,132 @@
       "trace": "Five selected workflows mount ProWorkspaceScreenContent directly; ProStore document/named save/load and common named/finish codec helpers unchanged. Codec outside encode/decodeRegularState remains identical. NativeProState unchanged. v15ProActionCodec separate."
     },
     "condition": "Actual348merge mustmatch head/tree/orderedbaseparents and preserve six qualified Problobs inpreparedcandidate. Original runtime attribution remains9fdc5e44/b04cdbca/run48694818672.",
-    "actualMerged": false,
-    "actualMerge": null
+    "actualMerged": true,
+    "actualMerge": "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+    "actualTree": "83783c6999dcc44dc7185a6c0e199c8fb1a7b190",
+    "orderedParents": [
+      "e32d857bbaf9832a216c34553fe20ecdd4dd7fe9",
+      "ad3c5ae64485f2b27c615d72b3efc6b2edf8e1f9"
+    ],
+    "fullLeaves": 1056,
+    "actualDelta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+        "old": "d0a72c4f8f623d4e0da3a3a34bdc78442380a3ca",
+        "sha": "61ca23ce37751c3db39f57f92078a8116bb4d5c6",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "old": "613acf2fa3801d5a91fcbdd1a78f6da5e764ca14",
+        "sha": "160dfedd05e81421c9f30c442429d734422c5ea8",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "old": "e1142ba0895dffe21a15556302615fa88fa0e03f",
+        "sha": "d2cde9075d8b096ca062fc666ddaa2aa102641f0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "old": "e3b6d32de0a464be55a80f9e851fb81148a3c1b1",
+        "sha": "445450476b940d5c3f6225a7cc6030aff575562f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "old": "2789eb5055147a2b9764556eee0a9bdb98300208",
+        "sha": "e867d02728996c23b824b4b81d87642c379d5d3f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "old": "4ba40a82396ddbb515e8406f0ae98ef0a4f2a4cb",
+        "sha": "db9ec18b03061cf00b7312d40d09ffcd943b90ae",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "proBaseBlobsUnchanged": true,
+    "solReceipt": 7607349466
+  },
+  "integration": {
+    "branch": "gpt/pro-group-vis",
+    "head": "ae7cf70a96139cbbbd953d9e84b5b6233d00b194",
+    "tree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+    "base": "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+    "baseTree": "83783c6999dcc44dc7185a6c0e199c8fb1a7b190",
+    "orderedParents": [
+      "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+      "583ef6751e3e0a42a12be91fbb841bd0218cb97b"
+    ],
+    "changes": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "049ce449bb795e451feddcea2f6bcf6590243271"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "95044d62248f75b22a4ae819cb99531bbbac5556"
+      }
+    ],
+    "fullLeaves": 1056,
+    "sourceReuseReview": "ACTUAL_348_CLEAR",
+    "signedApp": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+    "run": 48694818672,
+    "readback": "PASS",
+    "independentReview": {
+      "status": "CLEAR",
+      "reviewer": "/root/group_visibility_audit",
+      "fullLeaves": 1056,
+      "exactSixChanges": true,
+      "allModes": "100644",
+      "liveRefHeadParentsAndTree": "MATCH",
+      "noOtherFileOrModeChanges": true
+    }
+  },
+  "runResult": {
+    "run": 48694818672,
+    "attempt": 1,
+    "conclusion": "success",
+    "api29": "5/5, 0 failures/errors/skips",
+    "api35": "5/5, 0 failures/errors/skips",
+    "inputs": "VERIFIED",
+    "independentInputs": "CLEAR",
+    "independentRuntime": "CLEAR"
   }
 }

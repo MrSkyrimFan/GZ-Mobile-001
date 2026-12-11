@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "run": 48694818672,
+  "attempt": 1,
+  "job": 149679132913,
+  "check": "b04cdbcaa9cb711a83371bbbde338ebbd304ac3c",
+  "application": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+  "applicationTree": "3dd8846e6188533d958dd9b80f23d3c925daf309",
+  "sourcePin": "PASS",
+  "selectorModes": "PASS",
+  "jvm": "PASS",
+  "appAssembly": "PASS",
+  "instrumentationAssembly": "PASS",
+  "signatureVerification": "PASS",
+  "build": "BUILD SUCCESSFUL in 6m 5s",
+  "tasks": {
+    "executed": 72,
+    "total": 72
+  },
+  "source": "Raw input-job logs plus completed input-job steps and exact signed-input artifact"
+}

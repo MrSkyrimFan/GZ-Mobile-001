@@ -1,0 +1,63 @@
+{
+  "branch": "gpt/pro-group-vis",
+  "head": "ae7cf70a96139cbbbd953d9e84b5b6233d00b194",
+  "tree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+  "base": "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+  "baseTree": "83783c6999dcc44dc7185a6c0e199c8fb1a7b190",
+  "orderedParents": [
+    "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+    "583ef6751e3e0a42a12be91fbb841bd0218cb97b"
+  ],
+  "changes": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "049ce449bb795e451feddcea2f6bcf6590243271"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "95044d62248f75b22a4ae819cb99531bbbac5556"
+    }
+  ],
+  "fullLeaves": 1056,
+  "sourceReuseReview": "ACTUAL_348_CLEAR",
+  "signedApp": "9fdc5e44c94fe8b358a6ecec8a45d76d7453e7d9",
+  "run": 48694818672,
+  "readback": "PASS",
+  "independentReview": {
+    "status": "CLEAR",
+    "reviewer": "/root/group_visibility_audit",
+    "fullLeaves": 1056,
+    "exactSixChanges": true,
+    "allModes": "100644",
+    "liveRefHeadParentsAndTree": "MATCH",
+    "noOtherFileOrModeChanges": true
+  }
+}
