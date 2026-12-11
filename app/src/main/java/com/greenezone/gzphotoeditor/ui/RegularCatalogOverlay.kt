@@ -234,6 +234,13 @@ internal fun RegularCatalogOverlay(
                         }
                     }
                 },
+                onCreateEmptyCollection = { expected, name ->
+                    val id = UUID.randomUUID()
+                    mutateRegularCatalog("Collection created.", selectCollectionAfter = id) { current ->
+                        if (current === expected) current.createCollection(id, name)
+                        else RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                    }
+                },
                 onRenameManualCollection = { target, name ->
                     mutateRegularCatalog("Collection renamed.", selectedCollectionTarget = target) { current ->
                         if (current.collection(target.collectionId)?.rule != null) {

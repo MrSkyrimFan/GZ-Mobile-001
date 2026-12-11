@@ -87,6 +87,7 @@ internal data class RegularCatalogPanelActions(
     val onImportCameraRaw: (() -> Unit)? = null,
     val onAddToCollection: ((RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit)? = null,
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
+    val onCreateEmptyCollection: ((RegularCatalog, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
     val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
     val onReadOriginalXmp: ((RegularCatalogItemTarget) -> Unit)? = null,
@@ -121,6 +122,7 @@ internal object RegularCatalogPanelTags {
     const val RENAME = "regular-catalog-rename"
     const val ADD_MEMBERSHIP = "regular-catalog-add-membership"
     const val CREATE_COLLECTION = "regular-catalog-create-collection"
+    const val CREATE_EMPTY_COLLECTION = "regular-catalog-create-empty-collection"
     const val MANAGE_COLLECTION = "regular-catalog-manage-collection"
     const val MANUAL_COLLECTION_NAME = "regular-catalog-manual-collection-name"
     const val SAVE_MANUAL_COLLECTION = "regular-catalog-save-manual-collection"
@@ -184,11 +186,12 @@ internal fun RegularCatalogPanel(
     var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
+    var emptyCollectionDraft by remember { mutableStateOf<EmptyCollectionDraft?>(null) }
     val hasCatalogForeground = {
         !showStacks && filterDialog == null && folderDialog == null && sortDialog == null &&
             smartDraft == null && deleteSmart == null &&
             syncDraft == null && pasteDraft == null && nameDraft == null && membershipDraft == null &&
-            manualCollectionDraft == null
+            manualCollectionDraft == null && emptyCollectionDraft == null
     }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     val liveSelectedTarget by rememberUpdatedState(selectedTarget)
@@ -203,6 +206,7 @@ internal fun RegularCatalogPanel(
             membershipDraft = null
             nameDraft = null
             manualCollectionDraft = null
+            emptyCollectionDraft = null
             filterDialog = null
             folderDialog = null
             sortDialog = null
@@ -251,6 +255,9 @@ internal fun RegularCatalogPanel(
     val liveManualTarget by rememberUpdatedState(manualTarget)
     val smartTarget = activeCollection?.takeIf { it.rule != null }?.target()
     val liveSmartTarget by rememberUpdatedState(smartTarget)
+    LaunchedEffect(catalog) {
+        if (emptyCollectionDraft?.catalog !== catalog) emptyCollectionDraft = null
+    }
     LaunchedEffect(manualTarget) {
         if (manualCollectionDraft?.target != manualTarget) manualCollectionDraft = null
     }
@@ -429,6 +436,16 @@ internal fun RegularCatalogPanel(
                         })
                     }
                 }
+                if (actions.onCreateEmptyCollection != null) {
+                    item(key = RegularCatalogPanelTags.CREATE_EMPTY_COLLECTION) {
+                        CatalogAction("New collection…", RegularCatalogPanelTags.CREATE_EMPTY_COLLECTION,
+                            !busy && hasCatalogForeground() && catalog.collectionCount < RegularCatalog.MAX_COLLECTIONS, {
+                                if (mounted.value && liveActionsEnabled && hasCatalogForeground() && liveCatalog === catalog) {
+                                    emptyCollectionDraft = EmptyCollectionDraft(catalog)
+                                }
+                            })
+                    }
+                }
                 if (actions.onSaveSmartCollection != null) {
                     item(key = RegularCatalogPanelTags.CREATE_SMART) {
                         CatalogAction("New smart collection…", RegularCatalogPanelTags.CREATE_SMART, !busy, {
@@ -580,9 +597,21 @@ internal fun RegularCatalogPanel(
             }
         )
     }
+    emptyCollectionDraft?.takeIf { it.catalog === catalog }?.let { draft ->
+        fun ownsDraft() = mounted.value && emptyCollectionDraft === draft && liveCatalog === draft.catalog && liveActionsEnabled
+        CatalogNameDialog(draft.value, "New collection", "Collection name", "Create", !busy, onChange = {
+            if (ownsDraft()) draft.value = it
+        }, onCancel = {
+            if (ownsDraft()) emptyCollectionDraft = null
+        }) { value ->
+            if (!ownsDraft() || draft.value.trim() != value) return@CatalogNameDialog
+            emptyCollectionDraft = null
+            actions.onCreateEmptyCollection?.invoke(draft.catalog, value)
+        }
+    }
     nameDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
         fun ownsDraft() = nameDraft === draft && liveSelectedTarget == draft.target && liveActionsEnabled
-        CatalogNameDialog(draft, !busy, onChange = {
+        CatalogNameDialog(draft.value, draft.action.title, "Name", draft.action.submit, !busy, onChange = {
             if (ownsDraft()) draft.value = it
         }, onCancel = {
             if (ownsDraft()) nameDraft = null
@@ -708,7 +737,12 @@ private class ManualCollectionDraft(
 
 private class CatalogMetadataDraft(val target: RegularCatalogItemTarget)
 
-private enum class NameAction { RENAME, COPY, COPY_CURRENT, CREATE_COLLECTION }
+private enum class NameAction(val title: String, val submit: String) {
+    RENAME("Rename catalog photo", "Save name"),
+    COPY("Create virtual copy", "Create copy"),
+    COPY_CURRENT("Copy current edits", "Create copy"),
+    CREATE_COLLECTION("Create collection", "Create collection")
+}
 
 @Composable
 private fun CatalogMembershipDialog(
@@ -748,6 +782,10 @@ private fun CatalogMembershipDialog(
             }
         }
     )
+}
+
+private class EmptyCollectionDraft(val catalog: RegularCatalog) {
+    var value by mutableStateOf("")
 }
 
 private class NameDraft(
@@ -822,39 +860,32 @@ private fun CatalogManualCollectionDialog(
 
 @Composable
 private fun CatalogNameDialog(
-    draft: NameDraft,
+    name: String,
+    title: String,
+    label: String,
+    submit: String,
     enabled: Boolean,
     onChange: (String) -> Unit,
     onCancel: () -> Unit,
     onSubmit: (String) -> Unit
 ) {
-    val value = draft.value.trim()
+    val value = name.trim()
     val valid = validCatalogName(value)
-    val title = when (draft.action) {
-        NameAction.RENAME -> "Rename catalog photo"
-        NameAction.COPY -> "Create virtual copy"
-        NameAction.COPY_CURRENT -> "Copy current edits"
-        NameAction.CREATE_COLLECTION -> "Create collection"
-    }
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
         modifier = Modifier.widthIn(max = 320.dp),
         title = { Text(title) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                OutlinedTextField(draft.value, onChange, enabled = enabled, singleLine = true,
-                    label = { Text("Name") },
+                OutlinedTextField(name, onChange, enabled = enabled, singleLine = true,
+                    label = { Text(label) },
                     modifier = Modifier.fillMaxWidth().testTag(RegularCatalogPanelTags.NAME))
             }
         },
         confirmButton = {
             TextButton(onClick = { onSubmit(value) }, enabled = enabled && valid,
                 modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.SUBMIT_NAME)) {
-                Text(when (draft.action) {
-                    NameAction.RENAME -> "Save name"
-                    NameAction.CREATE_COLLECTION -> "Create collection"
-                    NameAction.COPY, NameAction.COPY_CURRENT -> "Create copy"
-                })
+                Text(submit)
             }
         },
         dismissButton = {
