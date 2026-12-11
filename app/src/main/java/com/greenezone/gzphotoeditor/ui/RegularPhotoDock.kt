@@ -30,7 +30,8 @@ internal class RegularDockState(
     val lookSource: Uri? = null,
     val frameOwnerRevision: Pair<String, Long>? = null,
     val mixerTarget: MixerTarget? = null,
-    val developTarget: DevelopDockTarget? = null
+    val developTarget: DevelopDockTarget? = null,
+    val frameControl: RegularFrameControl? = null
 )
 
 internal class RegularDockActions(
@@ -62,7 +63,8 @@ internal class RegularDockActions(
     val ownsDevelopReset: (() -> Boolean)? = null,
     val onDevelopControlTargetChange: (() -> Boolean)? = null,
     val onMixerTarget: ((MixerTarget) -> Unit)? = null,
-    val onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null
+    val onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null,
+    val onFrameControl: ((RegularFrameControl) -> Unit)? = null
 )
 
 @Composable
@@ -119,6 +121,8 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         mixerTarget = state.mixerTarget,
         onMixerTarget = actions.onMixerTarget,
         developTarget = state.developTarget,
-        onDevelopTarget = actions.onDevelopTarget
+        onDevelopTarget = actions.onDevelopTarget,
+        frameControl = state.frameControl,
+        onFrameControl = actions.onFrameControl
     )
 }

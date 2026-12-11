@@ -588,6 +588,142 @@ class AndroidCollageChildCheckpointTest {
         }
     }
 
+    @Test fun unfinishedTileResumesFrameInsetBeforeApplyingOnlyThatTile() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-child-frame-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val resolver = activity.contentResolver
+        val mounted = mutableStateOf(true)
+        val epoch = mutableIntStateOf(0)
+        val work = mutableStateOf(CollageDocument())
+        val originalPixels = pixels(Color.rgb(110, 82, 45))
+        val name = "Pending tile Frame base"
+        var source: Uri? = null
+
+        fun awaitChild(
+            ready: (CollageChildRecoveryStore.Snapshot, CollageChildRecoveryStore.Draft) -> Boolean
+        ): CollageChildRecoveryStore.Snapshot {
+            var found: CollageChildRecoveryStore.Snapshot? = null
+            rule.waitUntil(30_000) {
+                val checkpoint = CollageChildRecoveryStore.read(storage)
+                val draft = checkpoint.draft
+                if (draft != null && ready(checkpoint, draft)) found = checkpoint
+                found != null
+            }
+            return requireNotNull(found)
+        }
+
+        try {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-frame-" + UUID.randomUUID() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                })).also { source = it }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalPixels) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalPixels),
+                originalPixels.size.toLong(), ProPixelSize(48, 48))
+            val parent = CollageDocument(List(2) { CollagePhoto(uri.toString(), sourceIdentity = identity) })
+            assertTrue(CollageStore.save(storage, name, parent))
+            val named = requireNotNull(CollageStore.loadNamed(storage, name))
+
+            rule.setContent {
+                if (mounted.value) key(epoch.intValue) {
+                    val document = remember { mutableStateOf(CollageDocument()) }
+                    val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(document.value, {
+                            document.value = it
+                            work.value = it
+                        }, {}, {}, session.value, { session.value = it })
+                    }
+                }
+            }
+            option("Open project…")
+            waitText(name)
+            tap(name)
+            dialog("Open")
+            waitText("Saved collage opened")
+            choose("collage-sections", "Photos")
+            tap("Photo 2")
+            choose("collage-tile-actions", "Edit selected")
+            waitText("Golden")
+            choose("photo-tools", "Frames")
+            tap("+ Add frame")
+            val added = requireNotNull(awaitChild { _, draft ->
+                draft.anchor.tileId == parent.photos[1].id && draft.child.edits.creative.frame != null
+            }.draft)
+            rule.onNodeWithContentDescription("Adjust Frame width", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(9f)) }
+            val before = awaitChild { _, draft -> draft.child.edits.creative.frame?.width == .09f }
+            val wide = requireNotNull(before.draft)
+            assertEquals(added.child.history.undo + added.child.edits, wide.child.history.undo)
+            assertTrue(wide.child.history.redo.isEmpty())
+            val priorEdits = wide.child.edits
+            val frame = requireNotNull(priorEdits.creative.frame)
+            assertEquals(0f, frame.inset, 0f)
+
+            choose("regular-frame-controls", "Inset")
+            rule.onNodeWithText("Inset", substring = false).assertIsDisplayed().assertIsSelected()
+            val selected = awaitChild { snapshot, draft ->
+                snapshot.version != before.version && draft.anchor == wide.anchor &&
+                    draft.child.editorOwner == wide.child.editorOwner && draft.child.revision == wide.child.revision &&
+                    draft.child.edits == priorEdits && draft.child.history == wide.child.history
+            }
+            val pending = requireNotNull(selected.draft)
+            assertEquals(wide.child.uri, pending.child.uri)
+            assertEquals(wide.child.source, pending.child.source)
+            assertEquals(parent, pending.parent.document)
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+            rule.runOnIdle { assertEquals(parent, work.value) }
+
+            rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
+            option("Resume tile editing…")
+            waitText("Tile draft resumed")
+            rule.onNodeWithText("Inset", substring = false).assertIsDisplayed().assertIsSelected()
+            rule.onNodeWithContentDescription("Adjust Frame width", substring = false).assertDoesNotExist()
+            val inset = rule.onNodeWithContentDescription("Adjust Frame inset", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+            assertEquals(pending, CollageChildRecoveryStore.read(storage).draft)
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+
+            val adjustedFrame = frame.copy(inset = .04f)
+            val adjusted = priorEdits.copy(creative = priorEdits.creative.copy(frame = adjustedFrame))
+            inset.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(4f)) }
+            val advanced = requireNotNull(awaitChild { _, draft -> draft.child.edits == adjusted }.draft)
+            assertEquals(pending.copy(child = pending.child.copy(
+                revision = pending.child.revision + 1, edits = adjusted, activeLook = "custom",
+                history = EditHistory(pending.child.history.undo + priorEdits, emptyList())
+            )), advanced)
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+
+            tap("Done")
+            val applied = parent.copy(photos = listOf(parent.photos[0], parent.photos[1].copy(edits = adjusted)))
+            rule.waitUntil(30_000) { work.value == applied }
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(parent.photos[1].id, completed.selectedTileId)
+            assertEquals(applied, completed.document)
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            assertEquals(named, CollageStore.loadNamed(storage, name))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(applied, work.value) }
+            assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            source?.let { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun coldTileDraftRelinksItsSeparateOriginalWithoutApplyingParentEdits() =
         verifySeparateOriginalRelink(namedChild = false)
 
