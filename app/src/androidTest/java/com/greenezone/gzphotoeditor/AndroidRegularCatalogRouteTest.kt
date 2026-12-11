@@ -2405,6 +2405,108 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun ordinaryCatalogCanSyncAndPasteOnlyDetailAdjustments() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originals = listOf(21, 47, 68, 95).map { png(8, it) }
+            val uris = originals.map(fixture::createMedia)
+            val assets = originals.zip(uris).map { (bytes, uri) ->
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            }
+            val ids = List(4) { UUID.randomUUID() }
+            val names = listOf("Detail donor", "Sync recipient", "Paste recipient", "Unselected sibling")
+            val donor = EditDocument(
+                grade = Grade(exposure = .36f, saturation = -.23f, clarity = .31f, texture = -.24f,
+                    sharpen = .57f, sharpenThreshold = .19f, denoise = .28f),
+                crop = CropRatio.FREE, cropFrame = CropFrame(.125f, .125f, .875f, .875f),
+                mirrored = true
+            )
+            val syncRecipient = EditDocument(
+                grade = Grade(exposure = -.2f, saturation = .17f, sharpen = .13f, vignette = .21f),
+                quarterTurns = 1, masks = listOf(LocalMask(centerX = .39f, exposure = -.16f))
+            )
+            val pasteRecipient = EditDocument(
+                grade = Grade(exposure = .29f, saturation = -.11f, clarity = -.15f, denoise = .12f),
+                creative = CreativeDocument(text = listOf(TextOverlay(content = "Keep this caption")))
+            )
+            val recipes = listOf(donor, syncRecipient, pasteRecipient, EditDocument())
+            fixture.changeCatalog { initial ->
+                var result: RegularCatalog.Update.Accepted = RegularCatalog.Update.Accepted(initial)
+                for (index in ids.indices) {
+                    result = result.catalog.importOriginal(assets[index], ids[index], UUID.randomUUID(),
+                        names[index], recipes[index]) as RegularCatalog.Update.Accepted
+                }
+                result
+            }
+            val before = fixture.catalog().query().associateBy { it.id }
+
+            fun withExpectedDetail(document: EditDocument) = document.copy(grade = document.grade.copy(
+                clarity = .31f, texture = -.24f, sharpen = .57f, sharpenThreshold = .19f, denoise = .28f
+            ))
+
+            fun assertRecipient(index: Int, recipe: EditDocument) {
+                val prior = before.getValue(ids[index])
+                val latest = requireNotNull(fixture.catalog().item(ids[index]))
+                assertEquals(recipe, latest.head.document())
+                assertEquals(prior.version + 1, latest.version)
+                assertEquals(prior.metadata, latest.metadata)
+                assertEquals(prior.sourceAssetId, latest.sourceAssetId)
+                assertEquals(prior.origin, latest.origin)
+                assertEquals(listOf(prior.head), latest.undo)
+                assertTrue(latest.redo.isEmpty())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(ids[0])
+                panelAction(Tags.SYNC)
+                val syncDetail = CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.DETAIL)
+                compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(syncDetail)
+                compose.onNodeWithTag(syncDetail).assertIsOff()
+                compose.onNodeWithTag(CatalogSyncTags.APPLY).assertIsNotEnabled()
+                panelAction(syncDetail)
+                val target = CatalogSyncTags.item(ids[1])
+                compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(target)
+                panelAction(target)
+                panelAction(CatalogSyncTags.APPLY)
+                awaitText("Adjustments synced.")
+                assertRecipient(1, withExpectedDetail(syncRecipient))
+                assertEquals(before.getValue(ids[0]), fixture.catalog().item(ids[0]))
+                assertEquals(before.getValue(ids[2]), fixture.catalog().item(ids[2]))
+
+                select(ids[0])
+                panelAction(Tags.COPY_ADJUSTMENTS)
+                awaitText("Copied adjustments from “Detail donor”.")
+                panelAction(Tags.RENAME)
+                compose.onNodeWithTag(Tags.NAME).performTextReplacement("Renamed Detail donor")
+                panelAction(Tags.SUBMIT_NAME)
+                awaitText("Renamed Detail donor")
+                val renamed = requireNotNull(fixture.catalog().item(ids[0]))
+                assertEquals(donor, renamed.head.document())
+
+                select(ids[2])
+                panelAction(Tags.PASTE_ADJUSTMENTS)
+                awaitText("From “Detail donor” to “Paste recipient”.")
+                val pasteDetail = CatalogPasteTags.scope(RegularCatalogAdjustments.Scope.DETAIL)
+                compose.onNodeWithTag(CatalogPasteTags.LIST).performScrollToKey(pasteDetail)
+                compose.onNodeWithTag(pasteDetail).assertIsOff()
+                compose.onNodeWithTag(CatalogPasteTags.APPLY).assertIsNotEnabled()
+                panelAction(pasteDetail)
+                panelAction(CatalogPasteTags.APPLY)
+                awaitText("Adjustments pasted.")
+                assertRecipient(2, withExpectedDetail(pasteRecipient))
+                assertRecipient(1, withExpectedDetail(syncRecipient))
+                assertEquals(renamed, fixture.catalog().item(ids[0]))
+                assertEquals(before.getValue(ids[3]), fixture.catalog().item(ids[3]))
+                for (index in uris.indices) {
+                    assertEquals(assets[index], fixture.catalog().sourceAsset(assets[index].id))
+                    assertArrayEquals(originals[index], fixture.read(uris[index]))
+                }
+            }
+        }
+    }
+
     @Test fun nativePng16CatalogSyncAppliesCompatibleDevelopGroupsAndRetainsOriginals() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val outputRoot = File(context.filesDir, "regular-hdr-v1")

@@ -57,6 +57,7 @@ internal object RegularBatchExportCodec {
     private const val RAW_NATIVE_OUTPUT_VERSION = 21
     private const val JPEG_TITLE_CAPTION_VERSION = 22
     private const val NATIVE_TITLE_CAPTION_VERSION = 23
+    private const val ORDINARY_TIFF_CATALOG_METADATA_VERSION = 24
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -130,13 +131,18 @@ internal object RegularBatchExportCodec {
         val customSizes = hasCustomSizes(snapshot.items)
         val hasNativeRights = snapshot.items.any { item -> item.outputs.any { it.plan.nativeRights != null } }
         val hasTitleCaption = snapshot.items.any { item -> item.outputs.any { it.plan.titleCaption != null } }
+        val hasTiffMetadata = snapshot.items.any { item ->
+            item.outputs.any { it.plan.ordinaryTiffCatalogMetadata != null }
+        }
         val sizeLayout = if (customSizes) CUSTOM_SIZE_VERSION else layout
         val rightsLayout = if (hasNativeRights) NATIVE_RIGHTS_VERSION else sizeLayout
-        out.writeShort(when {
+        val schema = when {
             !hasTitleCaption -> rightsLayout
             nativePrecision -> NATIVE_TITLE_CAPTION_VERSION
             else -> JPEG_TITLE_CAPTION_VERSION
-        })
+        }
+        out.writeShort(if (hasTiffMetadata) ORDINARY_TIFF_CATALOG_METADATA_VERSION else schema)
+        if (hasTiffMetadata) out.writeByte(schema)
         if (hasTitleCaption) out.writeByte(rightsLayout)
         if (hasNativeRights) out.writeByte(sizeLayout)
         if (customSizes) out.writeByte(layout)
@@ -195,7 +201,7 @@ internal object RegularBatchExportCodec {
                 checkActive()
                 out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, wireHasPngOutputProfile,
                     nativeTiff16 || (pairedNative && output.plan.nativeTiff16Profile != null), hasCopyright, customSizes,
-                    hasNativeRights, hasTitleCaption)
+                    hasNativeRights, hasTitleCaption, hasTiffMetadata)
             }
         }
         checkActive()
@@ -219,7 +225,9 @@ internal object RegularBatchExportCodec {
         val digest = DigestInputStream(counter, hash)
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
-        val schema = input.readUnsignedShort()
+        val declaredSchema = input.readUnsignedShort()
+        val hasTiffMetadata = declaredSchema == ORDINARY_TIFF_CATALOG_METADATA_VERSION
+        val schema = if (hasTiffMetadata) input.readUnsignedByte() else declaredSchema
         val nativeTitleCaption = schema == NATIVE_TITLE_CAPTION_VERSION
         val hasTitleCaption = schema == JPEG_TITLE_CAPTION_VERSION || nativeTitleCaption
         val rightsLayout = if (hasTitleCaption) input.readUnsignedByte() else schema
@@ -255,6 +263,7 @@ internal object RegularBatchExportCodec {
         val hasDisplayP3Flag = extendedRaw || hasCopyright || tiffInput || version == DISPLAY_P3_PNG_VERSION ||
             p3Input || mixedPng16Input || pairedNative
         val nativePrecision = extendedRaw || version in NATIVE_PNG16_VERSION..TIFF16_INPUT_VERSION
+        require(!hasTiffMetadata || !nativePrecision) { "Ordinary TIFF metadata requires an ordinary batch." }
         require(!hasTitleCaption || nativeTitleCaption == nativePrecision) {
             "The title and caption do not match the batch output format."
         }
@@ -335,7 +344,7 @@ internal object RegularBatchExportCodec {
             val outputs = List(outputCount) {
                 checkActive()
                 input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3,
-                    nativeTiff16, pairedNative, hasCopyright, customSizes, hasNativeRights, hasTitleCaption)
+                    nativeTiff16, pairedNative, hasCopyright, customSizes, hasNativeRights, hasTitleCaption, hasTiffMetadata)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -359,6 +368,9 @@ internal object RegularBatchExportCodec {
         }
         require(!hasTitleCaption || items.any { item -> item.outputs.any { it.plan.titleCaption != null } }) {
             "The batch journal has no frozen title or caption."
+        }
+        require(!hasTiffMetadata || items.any { item -> item.outputs.any { it.plan.ordinaryTiffCatalogMetadata != null } }) {
+            "The batch journal has no frozen ordinary TIFF Catalog metadata."
         }
         require(version != DISPLAY_P3_PNG_VERSION || items.any { item -> item.outputs.any { it.plan.displayP3Png } }) {
             "The batch journal has no frozen Display P3 PNG output."
@@ -403,7 +415,7 @@ internal object RegularBatchExportCodec {
     private fun DataOutputStream.output(
         output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
         nativeTiff16: Boolean, hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean,
-        hasTitleCaption: Boolean
+        hasTitleCaption: Boolean, hasTiffMetadata: Boolean
     ) {
         val plan = output.plan
         uuid(plan.id)
@@ -452,6 +464,7 @@ internal object RegularBatchExportCodec {
         }
         if (hasDisplayP3) writeByte(if (plan.displayP3Png) 1 else 0)
         if (nativeTiff16) text(requireNotNull(plan.nativeTiff16Profile).name)
+        if (hasTiffMetadata) ordinaryTiffMetadata(plan.ordinaryTiffCatalogMetadata)
         text(output.phase.name)
         writeByte(if (output.stage == null) 0 else 1)
         output.stage?.let {
@@ -491,7 +504,8 @@ internal object RegularBatchExportCodec {
     private fun DataInputStream.output(
         numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
         nativePng16: Boolean, nativeDisplayP3: Boolean, nativeTiff16: Boolean, pairedNative: Boolean,
-        hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean, hasTitleCaption: Boolean
+        hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean, hasTitleCaption: Boolean,
+        hasTiffMetadata: Boolean
     ): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
@@ -520,6 +534,7 @@ internal object RegularBatchExportCodec {
             enumeration<PrecisionTiff16.ColorSpace>()
         } else null
         val png16 = nativePng16 || (pairedNative && settings.format == ImageExportFormat.PNG)
+        val tiffMetadata = if (hasTiffMetadata) ordinaryTiffMetadata() else null
         val phase = enumeration<Phase>()
         val stage = when (readUnsignedByte()) {
             0 -> null
@@ -544,7 +559,8 @@ internal object RegularBatchExportCodec {
         val native = png16 || tiffProfile != null
         return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile, copyright,
             nativeRights, jpegTitleCaption = titleCaption.takeUnless { native },
-            nativeTitleCaption = titleCaption.takeIf { native }), phase, stage, attempts, receipt, failure)
+            nativeTitleCaption = titleCaption.takeIf { native },
+            ordinaryTiffCatalogMetadata = tiffMetadata), phase, stage, attempts, receipt, failure)
     }
 
     private fun hasCustomSizes(items: List<FrozenItem>): Boolean =
@@ -554,6 +570,38 @@ internal object RegularBatchExportCodec {
         items.any { item -> item.outputs.any {
             it.plan.settings.preset != SocialPreset.ORIGINAL || it.plan.settings.customSize != null
         } }
+
+    private fun DataOutputStream.ordinaryTiffMetadata(metadata: RegularBatchTiffCatalogMetadata?) {
+        val credit = metadata?.rights?.creditLine
+        val copyright = metadata?.rights?.copyrightNotice
+        val titleCaption = metadata?.titleCaption
+        val flags = (if (credit != null) 1 else 0) or (if (copyright != null) 2 else 0) or
+            (if (titleCaption != null) 4 else 0)
+        writeByte(flags)
+        if (credit != null) text(credit)
+        if (copyright != null) text(copyright)
+        titleCaption?.let {
+            text(it.title)
+            writeByte(if (it.caption.isEmpty()) 0 else 1)
+            if (it.caption.isNotEmpty()) text(it.caption)
+        }
+    }
+
+    private fun DataInputStream.ordinaryTiffMetadata(): RegularBatchTiffCatalogMetadata? {
+        val flags = readUnsignedByte()
+        require(flags in 0..7) { "Invalid ordinary TIFF Catalog metadata flags." }
+        if (flags == 0) return null
+        val credit = if ((flags and 1) != 0) text(MAX_JPEG_CREDIT_BYTES) else null
+        val copyright = if ((flags and 2) != 0) text(MAX_JPEG_COPYRIGHT_BYTES) else null
+        val rights = if (credit != null || copyright != null)
+            RegularJpegRights(creditLine = credit, copyrightNotice = copyright) else null
+        val titleCaption = if ((flags and 4) != 0) {
+            val title = text(RegularCatalog.MAX_NAME_CHARS * 4)
+            val caption = if (readFlag("ordinary TIFF caption")) text(RegularCatalog.MAX_DESCRIPTION_CHARS * 4) else ""
+            RegularCatalogXmp.TitleCaption(title, caption)
+        } else null
+        return RegularBatchTiffCatalogMetadata(rights, titleCaption)
+    }
 
     private fun DataInputStream.boundedNativeLayout(): Int = readUnsignedByte().also {
         require(it in NATIVE_PNG16_VERSION..TIFF16_INPUT_VERSION) { "Invalid native batch layout." }

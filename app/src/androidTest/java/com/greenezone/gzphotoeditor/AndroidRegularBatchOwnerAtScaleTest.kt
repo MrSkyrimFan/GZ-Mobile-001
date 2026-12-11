@@ -1123,10 +1123,144 @@ class AndroidRegularBatchOwnerAtScaleTest {
             val directory = header.getInt(4)
             assertEquals(chosen.width, header.getInt(directory + 2 + 8))
             assertEquals(chosen.height, header.getInt(directory + 2 + 12 + 8))
+            assertNull(ordinaryTiffEntry(bytes, 700))
             assertEquals(1, documents.createCalls)
             assertEquals(1, documents.writeCalls)
             assertArrayEquals(input.sourceBytes.single(), fixture.read(input.uris.single()))
         }
+    }
+
+    @Test fun catalogTiff8FreezesSelectedFieldsAcrossColdRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val copyright = "© GZ Studio"
+            val title = "Café & river"
+            val caption = "Water <at dusk>\nCafé reunion."
+            val inputs = fixture.catalog(1, copyright = copyright, credit = "Credit left off")
+            val itemId = inputs.targets.single().itemId
+            val start = snapshot(fixture.catalogStore)
+            val item = requireNotNull(start.catalog.item(itemId))
+            val titled = (start.catalog.updateItem(itemId, item.version, item.metadata.copy(
+                name = title, description = caption, tags = setOf("Catalog only"), rating = 4
+            )) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(start.identity, titled) is RegularCatalogStore.Result.Ok)
+
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path -> if (lowSpace.get()) 0L else path.usableSpace }
+            }
+            val target = Uri.parse("content://media/tree/batch")
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                await("8-bit TIFF").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                tap("Select all shown")
+                val credit = compose.onNodeWithTag("regular-batch-tiff-credit")
+                val copyrightChoice = compose.onNodeWithTag("regular-batch-tiff-copyright")
+                val titleChoice = compose.onNodeWithTag("regular-batch-tiff-title")
+                credit.performScrollTo().assertIsNotSelected()
+                copyrightChoice.performScrollTo().assertIsNotSelected()
+                titleChoice.performScrollTo().assertIsNotSelected()
+                touchTag("regular-batch-tiff-copyright")
+                touchTag("regular-batch-tiff-title")
+                credit.performScrollTo().assertIsNotSelected()
+                copyrightChoice.performScrollTo().assertIsSelected()
+                titleChoice.performScrollTo().assertIsSelected()
+                tap("Choose output folder…")
+                deliver(picker, target)
+                await("Retry storage and resume", 60_000).assertIsDisplayed().assertIsEnabled()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            val pending = paused.items.single().outputs.single()
+            assertEquals(ImageExportFormat.TIFF, pending.plan.settings.format)
+            assertFalse(pending.plan.nativePrecision)
+            assertEquals(Phase.FAILED, pending.phase)
+            assertEquals(Failure.LOW_STORAGE, pending.failure)
+            assertNull(pending.stage)
+            assertTrue(pending.attempts.isEmpty())
+            val frozen = requireNotNull(pending.plan.ordinaryTiffCatalogMetadata)
+            assertEquals(RegularCatalogXmp.TitleCaption(title, caption), frozen.titleCaption)
+            assertEquals(RegularJpegRights(copyrightNotice = copyright), frozen.rights)
+            assertEquals(0, documents.createCalls)
+
+            val beforeEdit = snapshot(fixture.catalogStore)
+            val current = requireNotNull(beforeEdit.catalog.item(itemId))
+            val renamed = (beforeEdit.catalog.updateItem(itemId, current.version, current.metadata.copy(
+                name = "Changed title", description = "Changed caption", copyrightNotice = "Changed rights"
+            )) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(beforeEdit.identity, renamed) is RegularCatalogStore.Result.Ok)
+            val delivered = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("Retry storage and resume").assertIsDisplayed().assertIsEnabled()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("1 of 1 verified", 60_000).assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job.items.single().outputs.single()
+            }
+
+            assertEquals(pending.plan, delivered.plan)
+            assertEquals(Phase.VERIFIED, delivered.phase)
+            val receipt = requireNotNull(delivered.publication)
+            val bytes = fixture.read(Uri.parse(receipt.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), receipt.independentlyRead)
+            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val entry = requireNotNull(ordinaryTiffEntry(bytes, 700))
+            assertEquals(1, buffer.getShort(entry + 2).toInt() and 0xffff)
+            val packetLength = buffer.getInt(entry + 4)
+            val packetStart = buffer.getInt(entry + 8)
+            assertTrue(packetLength > 4 && packetStart >= 8 &&
+                packetStart.toLong() + packetLength <= bytes.size)
+            val metadata = RegularCatalogXmp.read(
+                bytes.copyOfRange(packetStart, packetStart + packetLength).inputStream()
+            )
+            assertEquals(title, metadata.name)
+            assertEquals(caption, metadata.description)
+            assertEquals(copyright, metadata.copyrightNotice)
+            assertNull(metadata.creditLine)
+            assertNull(metadata.tags)
+            assertNull(metadata.rating)
+
+            val input = inputs.sourceBytes.single()
+            val bitmap = requireNotNull(BitmapFactory.decodeByteArray(input, 0, input.size))
+            try {
+                assertEquals(bitmap.width, buffer.getInt(requireNotNull(ordinaryTiffEntry(bytes, 256)) + 8))
+                assertEquals(bitmap.height, buffer.getInt(requireNotNull(ordinaryTiffEntry(bytes, 257)) + 8))
+                val bitsEntry = requireNotNull(ordinaryTiffEntry(bytes, 258))
+                assertEquals(3, buffer.getInt(bitsEntry + 4))
+                val bits = buffer.getInt(bitsEntry + 8)
+                repeat(3) { assertEquals(8, buffer.getShort(bits + it * 2).toInt()) }
+                val strip = buffer.getInt(requireNotNull(ordinaryTiffEntry(bytes, 273)) + 8)
+                val size = buffer.getInt(requireNotNull(ordinaryTiffEntry(bytes, 279)) + 8)
+                val rgb = ByteArray(bitmap.width * bitmap.height * 3)
+                assertEquals(rgb.size, size)
+                repeat(bitmap.width * bitmap.height) { pixel ->
+                    val expected = bitmap.getPixel(pixel % bitmap.width, pixel / bitmap.width)
+                    rgb[pixel * 3] = Color.red(expected).toByte()
+                    rgb[pixel * 3 + 1] = Color.green(expected).toByte()
+                    rgb[pixel * 3 + 2] = Color.blue(expected).toByte()
+                }
+                assertArrayEquals(rgb, bytes.copyOfRange(strip, strip + size))
+            } finally {
+                bitmap.recycle()
+            }
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+            assertEquals("Changed caption", snapshot(fixture.catalogStore).catalog.item(itemId)?.metadata?.description)
+            assertArrayEquals(input, fixture.read(inputs.uris.single()))
+        }
+    }
+
+    private fun ordinaryTiffEntry(bytes: ByteArray, tag: Int): Int? {
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0x002a4949, buffer.getInt(0))
+        val directory = buffer.getInt(4)
+        val entryCount = buffer.getShort(directory).toInt() and 0xffff
+        return (0 until entryCount).map { directory + 2 + 12 * it }
+            .firstOrNull { (buffer.getShort(it).toInt() and 0xffff) == tag }
     }
 
     @Test fun catalogWebPVariantsPreserveAlphaAndReopenFrozenDelivery() = runBlocking {
