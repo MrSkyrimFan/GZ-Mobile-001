@@ -92,6 +92,10 @@ internal data class ProPhotoVisibilityActionPattern(val visible: Boolean) : ProA
     override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
 }
 
+internal data class ProGroupVisibilityActionPattern(val visible: Boolean) : ProActionPattern {
+    override val scope: ProEffectScope get() = ProEffectScope.GROUP_OUTPUT
+}
+
 internal sealed interface ProOpacityActionPattern : ProActionPattern {
     val opacity: Float
 }
@@ -198,6 +202,15 @@ internal data class ProPhotoVisibilityActionTarget(
     override val changes: Boolean get() = existingVisibility != resultingVisibility
 }
 
+internal data class ProGroupVisibilityActionTarget(
+    override val id: String,
+    override val name: String,
+    val existingVisibility: Boolean,
+    val resultingVisibility: Boolean
+) : ProActionTarget {
+    override val changes: Boolean get() = existingVisibility != resultingVisibility
+}
+
 internal data class ProPhotoAppearanceTarget(
     val effectTarget: ProEffectActionTarget,
     val blend: ProBlendActionTarget,
@@ -288,6 +301,13 @@ internal object ProEffectActions {
         return ProPhotoOpacityActionPattern(layer.opacity)
     }
 
+    fun captureGroupVisibility(document: ProDocument, id: String): ProGroupVisibilityActionPattern? {
+        val tree = document.layerTree ?: return null
+        val group = tree.node(id) as? ProLayerNode.Group ?: return null
+        if (!tree.canEdit(group.id)) return null
+        return ProGroupVisibilityActionPattern(group.visible)
+    }
+
     fun captureGroupOpacity(document: ProDocument, id: String): ProGroupOpacityActionPattern? {
         val tree = document.layerTree ?: return null
         val group = tree.node(id) as? ProLayerNode.Group ?: return null
@@ -316,6 +336,8 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("Select compatible native layers before reviewing this action.")
         }
         val pattern = when (val value = action.pattern) {
+            is ProGroupVisibilityActionPattern ->
+                return preflightGroupVisibility(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoVisibilityActionPattern ->
                 return preflightPhotoVisibility(document, selectedIds, action, value, mode, exportSize)
             is ProGroupOpacityActionPattern ->
@@ -490,6 +512,29 @@ internal object ProEffectActions {
         return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets, exportSize))
     }
 
+    private fun preflightGroupVisibility(
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProGroupVisibilityActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
+    ): ProActionPreflight {
+        if (mode != ProEffectActionMode.REPLACE) {
+            return ProActionPreflight.Declined("This action sets group visibility to a single value.")
+        }
+        val incompatible = "This visibility action needs sibling groups. Select only groups at the same level."
+        val tree = document.layerTree ?: return ProActionPreflight.Declined(incompatible)
+        val siblings = tree.owningSiblings(selectedIds) ?: return ProActionPreflight.Declined(incompatible)
+        val targets = siblings.filter { it.id in selectedIds }.map { node ->
+            val group = node as? ProLayerNode.Group ?: return ProActionPreflight.Declined(incompatible)
+            if (!tree.canEdit(group.id)) return ProActionPreflight.Declined("${group.name} is locked.")
+            ProGroupVisibilityActionTarget(group.id, group.name, group.visible, pattern.visible)
+        }
+        val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        if (plan.changedCount > 0) {
+            val result = apply(plan, document)
+            if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        }
+        return ProActionPreflight.Ready(plan)
+    }
+
     private fun preflightGroupOpacity(
         document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
         pattern: ProGroupOpacityActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
@@ -587,6 +632,7 @@ internal object ProEffectActions {
         val changing = plan.targets.filter { it.changes }.mapTo(mutableSetOf()) { it.id }
         if (changing.isEmpty()) return ProActionApplication.Unchanged
         val pattern = when (val value = plan.action.pattern) {
+            is ProGroupVisibilityActionPattern -> return applyGroupVisibility(plan, current, value)
             is ProPhotoVisibilityActionPattern -> return applyPhotoVisibility(plan, current, value)
             is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value, plan.exportSize)
             is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value, plan.exportSize)
@@ -673,6 +719,34 @@ internal object ProEffectActions {
         })
         if (!ProMath.valid(next) || !supportsActionComposition(next, plan.exportSize)) {
             return ProActionApplication.Declined("The resulting photo appearance does not fit this Pro project.")
+        }
+        return ProActionApplication.Applied(next)
+    }
+
+    private fun applyGroupVisibility(
+        plan: ProEffectActionPlan, current: ProDocument, pattern: ProGroupVisibilityActionPattern
+    ): ProActionApplication {
+        // Keep unchanged members in the reviewed sibling set for the native multi-selection edit.
+        val selected = plan.targets.mapTo(mutableSetOf()) { it.id }
+        val incompatible = "The selected groups changed. Review the visibility action again."
+        val tree = current.layerTree ?: return ProActionApplication.Declined(incompatible)
+        val siblings = tree.owningSiblings(selected) ?: return ProActionApplication.Declined(incompatible)
+        if (siblings.filter { it.id in selected }.any { it !is ProLayerNode.Group || !tree.canEdit(it.id) }) {
+            return ProActionApplication.Declined(incompatible)
+        }
+        val next = if (selected.size >= 2) {
+            current.withSelectedVisibility(selected, pattern.visible)
+                ?: return ProActionApplication.Declined(incompatible)
+        } else {
+            val updated = tree.groupVisibility(selected.single(), pattern.visible)
+                ?: return ProActionApplication.Declined(incompatible)
+            current.copy(layerTree = updated)
+        }
+        if (!ProMath.valid(next)) {
+            return ProActionApplication.Declined("The resulting group visibility does not fit this Pro project.")
+        }
+        if (!supportsActionComposition(next, plan.exportSize)) {
+            return ProActionApplication.Declined("The resulting group visibility exceeds the group rendering budget.")
         }
         return ProActionApplication.Applied(next)
     }

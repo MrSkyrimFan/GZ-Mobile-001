@@ -362,6 +362,227 @@ class ProEffectActionsTest {
         assertFalse(before.layers.any { it.visible })
     }
 
+
+    @Test
+    fun groupVisibilityCapturesItsOwnFlagAndPreservesEveryChildRecord() {
+        val pass = ProGroupCompositing.PASS_THROUGH
+        for (visible in listOf(false, true)) for (sourceMode in listOf(ProGroupCompositing.ISOLATED, pass)) {
+            val donor = photo(1, "Source child", "content://fixture/group-source").copy(visible = !visible)
+            val sourceGroup = ProLayerNode.Group(id(40), "Visibility source", listOf(ProLayerNode.Layer(id(1))),
+                visible = visible, compositing = sourceMode)
+            val training = document(donor).copy(layerTree = ProLayerTree(listOf(sourceGroup)))
+            assertTrue(ProMath.valid(training))
+            val pattern = requireNotNull(ProEffectActions.captureGroupVisibility(training, sourceGroup.id))
+            assertEquals(ProGroupVisibilityActionPattern(visible), pattern)
+            assertEquals(ProEffectScope.GROUP_OUTPUT, pattern.scope)
+            val action = ProEffectAction(id(99), "Group visibility", pattern)
+
+            val first = withEffects(photo(2, "First child", "content://fixture/first").copy(
+                opacity = .7f, blend = ProBlend.MULTIPLY, edits = EditDocument(quarterTurns = 1)),
+                listOf(ProEffectInstance(id(82), ProPixelEffect.INVERT, enabled = false)))
+            val hidden = photo(3, "Hidden child", "content://fixture/hidden").copy(visible = false)
+            val second = photo(4, "Second child", "content://fixture/second")
+            val untouched = photo(5, "Untouched child", "content://fixture/untouched")
+            val mask = ProGroupMask(id(80), id(41), size, ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(0.0, .25, .75, 1.0)))))
+            // Pass-through Groups keep this pure JVM replay clear of Android Rect allocation;
+            // the mounted fixture also replays the same Boolean onto an isolated Group.
+            val left = ProLayerNode.Group(id(41), "First group", listOf(ProLayerNode.Layer(id(2)),
+                ProLayerNode.Layer(id(3), locked = true)), opacity = .7f, mask = mask,
+                compositing = pass, visible = !visible)
+            val right = ProLayerNode.Group(id(42), "Second group", listOf(ProLayerNode.Layer(id(4))),
+                opacity = .6f, compositing = pass, visible = !visible)
+            val unselected = ProLayerNode.Group(id(43), "Unselected group", listOf(ProLayerNode.Layer(id(5))),
+                compositing = pass, visible = false)
+            val before = document(first, hidden, second, untouched).copy(
+                layerTree = ProLayerTree(listOf(left, right, unselected)))
+            assertTrue(ProMath.valid(before))
+            assertTrue(requireNotNull(before.layerTree).canEdit(left.id))
+            assertFalse(requireNotNull(before.layerTree).canEdit(id(3)))
+            val plan = (ProEffectActions.preflight(before, setOf(right.id, left.id), action) as
+                ProActionPreflight.Ready).plan
+            assertEquals(listOf(
+                ProGroupVisibilityActionTarget(left.id, left.name, !visible, visible),
+                ProGroupVisibilityActionTarget(right.id, right.name, !visible, visible)), plan.targets)
+            assertEquals(2, plan.changedCount)
+            val applied = (ProEffectActions.apply(plan, before) {
+                error("Group visibility must not allocate effect identities.")
+            } as ProActionApplication.Applied).document
+            assertEquals(before.copy(layerTree = ProLayerTree(listOf(
+                left.copy(visible = visible), right.copy(visible = visible), unselected))), applied)
+            before.layers.zip(applied.layers).forEach { (original, result) -> assertSame(original, result) }
+            val appliedLeft = requireNotNull(applied.layerTree).node(left.id) as ProLayerNode.Group
+            assertSame(mask, appliedLeft.mask)
+            assertEquals(left.children, appliedLeft.children)
+            assertFalse(applied.layers[1].visible)
+            assertTrue((appliedLeft.children[1] as ProLayerNode.Layer).locked)
+            assertEquals(unselected, requireNotNull(applied.layerTree).node(unselected.id))
+            assertSame(first.effectStack, applied.layers.first().effectStack)
+            assertEquals(sourceGroup, requireNotNull(training.layerTree).node(sourceGroup.id))
+            assertSame(donor, training.layers.single())
+        }
+    }
+
+    @Test
+    fun groupVisibilityKeepsMixedSiblingsUnderAHiddenParentAndRefusesStalePlans() {
+        val pass = ProGroupCompositing.PASS_THROUGH
+        val first = photo(2, "First", "content://fixture/first")
+        val second = photo(3, "Second", "content://fixture/second").copy(visible = false)
+        val untouched = photo(4, "Unselected", "content://fixture/unselected")
+        val left = ProLayerNode.Group(id(41), "Hidden group", listOf(ProLayerNode.Layer(id(2))),
+            compositing = pass, visible = false)
+        val right = ProLayerNode.Group(id(42), "Shown group", listOf(ProLayerNode.Layer(id(3))), compositing = pass)
+        val parent = ProLayerNode.Group(id(40), "Hidden parent", listOf(left, right),
+            compositing = pass, visible = false)
+        val unselected = ProLayerNode.Group(id(43), "Unselected group", listOf(ProLayerNode.Layer(id(4))),
+            compositing = pass)
+        val before = document(first, second, untouched).copy(layerTree = ProLayerTree(listOf(parent, unselected)))
+        val action = ProEffectAction(id(99), "Show groups", ProGroupVisibilityActionPattern(true))
+        val selected = setOf(right.id, left.id)
+        assertTrue(ProMath.valid(before))
+        assertEquals(ProGroupVisibilityActionPattern(false), ProEffectActions.captureGroupVisibility(before, left.id))
+        assertEquals(ProGroupVisibilityActionPattern(true), ProEffectActions.captureGroupVisibility(before, right.id))
+        val plan = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(listOf(left.id, right.id), plan.targets.map { it.id })
+        assertEquals(1, plan.changedCount)
+        val applied = (ProEffectActions.apply(plan, before) as ProActionApplication.Applied).document
+        assertEquals(before.copy(layerTree = ProLayerTree(listOf(
+            parent.copy(children = listOf(left.copy(visible = true), right)), unselected))), applied)
+        assertFalse((requireNotNull(applied.layerTree).node(parent.id) as ProLayerNode.Group).visible)
+        assertEquals(before.layers, applied.layers)
+        assertFalse(applied.layers[1].visible)
+        val repeated = (ProEffectActions.preflight(applied, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(2, repeated.targets.size)
+        assertEquals(0, repeated.changedCount)
+        assertSame(ProActionApplication.Unchanged, ProEffectActions.apply(repeated, applied) {
+            error("An unchanged Group action must not allocate identities.")
+        })
+        assertTrue(ProEffectActions.apply(plan, before.copy()) is ProActionApplication.Declined)
+        assertTrue(ProEffectActions.apply(plan, applied) is ProActionApplication.Declined)
+        assertFalse((requireNotNull(before.layerTree).node(left.id) as ProLayerNode.Group).visible)
+    }
+
+    @Test
+    fun groupVisibilitySupportsASingleGroupWithoutChangingItsParentOrLeafFlags() {
+        val pass = ProGroupCompositing.PASS_THROUGH
+        val first = photo(2, "Hidden child", "content://fixture/first").copy(visible = false)
+        val second = photo(3, "Shown child", "content://fixture/second")
+        val selected = ProLayerNode.Group(id(41), "Selected group", listOf(ProLayerNode.Layer(id(2))),
+            compositing = pass)
+        val sibling = ProLayerNode.Group(id(42), "Sibling group", listOf(ProLayerNode.Layer(id(3))),
+            compositing = pass)
+        val parent = ProLayerNode.Group(id(40), "Parent", listOf(selected, sibling),
+            compositing = pass, visible = false)
+        val before = document(first, second).copy(layerTree = ProLayerTree(listOf(parent)))
+        val action = ProEffectAction(id(99), "Hide group", ProGroupVisibilityActionPattern(false))
+        val plan = (ProEffectActions.preflight(before, setOf(selected.id), action) as ProActionPreflight.Ready).plan
+        assertEquals(listOf(ProGroupVisibilityActionTarget(selected.id, selected.name, true, false)), plan.targets)
+        assertEquals(1, plan.changedCount)
+        val applied = (ProEffectActions.apply(plan, before) as ProActionApplication.Applied).document
+        assertEquals(before.copy(layerTree = ProLayerTree(listOf(
+            parent.copy(children = listOf(selected.copy(visible = false), sibling))))), applied)
+        assertSame(first, applied.layers[0])
+        assertSame(second, applied.layers[1])
+        assertEquals(sibling, requireNotNull(applied.layerTree).node(sibling.id))
+        assertFalse((requireNotNull(applied.layerTree).node(parent.id) as ProLayerNode.Group).visible)
+    }
+
+    @Test
+    fun groupVisibilityRefusesLockedMixedWrongLevelAndInvalidOwnersAtomically() {
+        val pass = ProGroupCompositing.PASS_THROUGH
+        val first = photo(2, "First child", "content://fixture/first")
+        val second = photo(3, "Second child", "content://fixture/second")
+        val left = ProLayerNode.Group(id(41), "First group", listOf(ProLayerNode.Layer(id(2))), compositing = pass)
+        val right = ProLayerNode.Group(id(42), "Second group", listOf(ProLayerNode.Layer(id(3))), compositing = pass)
+        val before = document(first, second).copy(layerTree = ProLayerTree(listOf(left, right)))
+        val action = ProEffectAction(id(99), "Hide groups", ProGroupVisibilityActionPattern(false))
+        val selected = setOf(left.id, right.id)
+        assertTrue(ProEffectActions.preflight(before, selected, action, ProEffectActionMode.APPEND) is
+            ProActionPreflight.Declined)
+        for (ids in listOf(emptySet(), setOf("not-an-id"), setOf(left.id, id(90)),
+            setOf(left.id, id(3)), setOf(id(2)))) {
+            assertTrue(ProEffectActions.preflight(before, ids, action) is ProActionPreflight.Declined)
+        }
+        assertNull(ProEffectActions.captureGroupVisibility(before, id(2)))
+        assertNull(ProEffectActions.captureGroupVisibility(before, id(90)))
+        assertNull(ProEffectActions.captureGroupVisibility(document(first, second), left.id))
+
+        val lockedLeaf = before.copy(layerTree = ProLayerTree(listOf(left, right.copy(locked = true))))
+        assertNull(ProEffectActions.captureGroupVisibility(lockedLeaf, right.id))
+        rejected(lockedLeaf, selected, action, "Second group is locked")
+        val lockedParent = before.copy(layerTree = ProLayerTree(listOf(
+            ProLayerNode.Group(id(40), "Locked parent", listOf(left, right), locked = true, compositing = pass))))
+        assertNull(ProEffectActions.captureGroupVisibility(lockedParent, left.id))
+        rejected(lockedParent, selected, action, "First group is locked")
+        val separateParents = before.copy(layerTree = ProLayerTree(listOf(
+            ProLayerNode.Group(id(40), "Left parent", listOf(left), compositing = pass),
+            ProLayerNode.Group(id(43), "Right parent", listOf(right), compositing = pass))))
+        rejected(separateParents, selected, action, "sibling groups")
+        val invalid = before.copy(layers = listOf(first))
+        assertFalse(ProMath.valid(invalid))
+        // Capture reads the Group's own flag; preflight rejects the invalid project.
+        assertEquals(ProGroupVisibilityActionPattern(true), ProEffectActions.captureGroupVisibility(invalid, left.id))
+        assertTrue(ProEffectActions.preflight(invalid, selected, action) is ProActionPreflight.Declined)
+        val forged = ProEffectActionPlan(lockedLeaf, action, ProEffectActionMode.REPLACE, listOf(
+            ProGroupVisibilityActionTarget(left.id, left.name, true, false),
+            ProGroupVisibilityActionTarget(right.id, right.name, true, false)))
+        assertTrue(ProEffectActions.apply(forged, lockedLeaf) is ProActionApplication.Declined)
+        for (unchanged in listOf(before, lockedLeaf, lockedParent, separateParents)) {
+            assertSame(first, unchanged.layers[0])
+            assertSame(second, unchanged.layers[1])
+            assertTrue((requireNotNull(unchanged.layerTree).node(left.id) as ProLayerNode.Group).visible)
+            assertTrue((requireNotNull(unchanged.layerTree).node(right.id) as ProLayerNode.Group).visible)
+        }
+    }
+
+    @Test
+    fun showingGroupsChecksExactNativeAndConfiguredOutputScratch() {
+        val pass = ProGroupCompositing.PASS_THROUGH
+        val safeChild = ProLayer("", name = "Safe adjustment", kind = ProLayerKind.ADJUSTMENT,
+            effect = ProPixelEffect.INVERT, layerId = id(2))
+        val nestedChild = safeChild.copy(name = "Nested adjustment", layerId = id(3))
+        val safe = ProLayerNode.Group(id(40), "Shown sibling", listOf(ProLayerNode.Layer(id(2))),
+            opacity = .5f, compositing = pass)
+        val nested = ProLayerNode.Group(id(42), "Nested half", listOf(ProLayerNode.Layer(id(3))),
+            opacity = .5f, compositing = pass)
+        val hidden = ProLayerNode.Group(id(41), "Hidden half", listOf(nested),
+            opacity = .5f, compositing = pass, visible = false)
+        val limit = ProPixelSize(2048, 2048)
+        val oversized = ProPixelSize(2049, 2049)
+        // Revealing the parent makes two partial pass-through backdrop copies coexist.
+        // 2048² * 4 * 2 = 33,554,432 bytes; 2049² * 4 * 2 = 33,587,208 bytes.
+        assertEquals(32L * 1024 * 1024, limit.pixelCount * 8)
+        assertEquals(33_587_208L, oversized.pixelCount * 8)
+        val before = document(safeChild, nestedChild).copy(canvasSize = limit,
+            layerTree = ProLayerTree(listOf(safe, hidden)))
+        val action = ProEffectAction(id(99), "Show groups", ProGroupVisibilityActionPattern(true))
+        val selected = setOf(safe.id, hidden.id)
+        assertTrue(ProMath.valid(before))
+        val ready = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(2, ready.targets.size)
+        assertEquals(1, ready.changedCount)
+        val applied = (ProEffectActions.apply(ready, before) as ProActionApplication.Applied).document
+        assertTrue(ProRaster.supportsGroupComposition(applied, limit))
+        assertFalse(ProRaster.supportsGroupComposition(applied, oversized))
+        val outputDecline = ProEffectActions.preflight(before, selected, action, exportSize = oversized) as
+            ProActionPreflight.Declined
+        assertTrue(outputDecline.message.contains("group rendering budget"))
+        val larger = before.copy(canvasSize = oversized)
+        assertTrue(ProMath.valid(larger))
+        assertTrue(ProRaster.supportsGroupComposition(larger, oversized))
+        val nativeDecline = ProEffectActions.preflight(larger, selected, action) as ProActionPreflight.Declined
+        assertEquals(outputDecline.message, nativeDecline.message)
+        val forged = ProEffectActionPlan(before, action, ProEffectActionMode.REPLACE, ready.targets, oversized)
+        assertEquals(ProActionApplication.Declined(outputDecline.message), ProEffectActions.apply(forged, before))
+        val shownLarge = applied.copy(canvasSize = oversized)
+        val hide = ProEffectAction(id(98), "Hide group", ProGroupVisibilityActionPattern(false))
+        val hidePlan = (ProEffectActions.preflight(shownLarge, setOf(hidden.id), hide) as ProActionPreflight.Ready).plan
+        assertEquals(ProActionApplication.Applied(larger), ProEffectActions.apply(hidePlan, shownLarge))
+        assertFalse((requireNotNull(before.layerTree).node(hidden.id) as ProLayerNode.Group).visible)
+        assertEquals(before.layers, applied.layers)
+    }
+
     private fun rejected(document: ProDocument, ids: Set<String>, action: ProEffectAction, reason: String) {
         val result = ProEffectActions.preflight(document, ids, action)
         assertTrue(result is ProActionPreflight.Declined)
