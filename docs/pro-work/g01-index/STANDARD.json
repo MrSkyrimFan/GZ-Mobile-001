@@ -50,8 +50,8 @@
   "api29": "4/4",
   "api35": "4/4",
   "limits": [
-    "Standard device jobs intentionally skipped; runtime remains original4/4each signed scope",
-    "Actual merge pending; Sol integrates",
+    "Standard device jobs were not requested; runtime remains the original four-method signed scope on each tier",
+    "Cooperative cancellation between native operations; no handset-latency claim",
     "APK held"
   ],
   "conclusion": "success",
@@ -83,5 +83,7 @@
   ],
   "appSignature": "Verifies; APK Signature Scheme v2 true; Number of signers1",
   "jobUrl": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48690602478/job/149664723915",
-  "rawLogLines": 2166
+  "rawLogLines": 2166,
+  "actualMerge": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+  "actualMergeVerified": true
 }

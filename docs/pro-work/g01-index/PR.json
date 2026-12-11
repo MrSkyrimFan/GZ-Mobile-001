@@ -7,7 +7,9 @@
   "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
   "synthetic": "4e494f855a6442b441319c8b17048adcc5f35097",
   "changedFiles": 3,
-  "state": "OPEN",
+  "state": "MERGED",
   "slotAcknowledgment": 7606517859,
-  "standard": 48690602478
+  "standard": 48690602478,
+  "merge": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+  "mergedAt": "2026-12-11T01:39:20Z"
 }

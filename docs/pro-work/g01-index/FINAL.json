@@ -1,0 +1,59 @@
+{
+  "status": "ACTUAL_MERGE_VERIFIED",
+  "pr": 346,
+  "merge": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e",
+  "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+  "orderedParents": [
+    "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+    "00d0aee8d6840aac82e814828447b711494b700e"
+  ],
+  "qualifiedBlobs": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/VideoGifSource.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "64580fc40ce38982f3cce319148d216df3e59c01"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "226baed59653ab95e758019c842ec602407f647e"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943"
+    }
+  ],
+  "fullLeaves": 1056,
+  "treeIdentity": "Exact same tree as independently reviewed PR synthetic and original signed application; all3qualifiedblobs match.",
+  "sourceHead": "00d0aee8d6840aac82e814828447b711494b700e",
+  "standard": {
+    "run": 48690602478,
+    "attempt": 1,
+    "synthetic": "4e494f855a6442b441319c8b17048adcc5f35097",
+    "status": "PASS",
+    "rawCheckout": "4e494f855a6442b441319c8b17048adcc5f35097",
+    "build": "BUILD SUCCESSFUL in 6m 2s",
+    "tasks": "72 actionable tasks: 72 executed"
+  },
+  "scope": {
+    "run": 48687185855,
+    "application": "00d0aee8d6840aac82e814828447b711494b700e",
+    "tree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "check": "1d8fcd7f61183325480748a618a15b605333234e",
+    "api29": "4/4",
+    "api35": "4/4",
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "firstAttempt": true
+  },
+  "solReceipt": 7606741493,
+  "rootVerifiedAt": {
+    "current_time": "2026-12-11 01:41:04 UTC"
+  },
+  "apk": "HELD"
+}

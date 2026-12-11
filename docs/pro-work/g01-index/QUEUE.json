@@ -1,0 +1,42 @@
+{
+  "status": "NO_LATER_NAMED_PRO_GIF_SLICE_IN_REVIEWED_SNAPSHOT",
+  "base": "217d097f5aa56c9d0d512366dad80b6196b6f1c0",
+  "latestAstraAssignment": 7605578015,
+  "reviewer": "/root/pr332_recovery",
+  "rootLatestCheck": "2026-12-11 01:40:39 UTC",
+  "nextSolQueue": [
+    {
+      "scope": "C03 grouped Develop",
+      "owner": "Sol",
+      "queueComment": 7606517859
+    },
+    {
+      "scope": "Standalone Regular Develop",
+      "owner": "Sol",
+      "activeComment": 7606183932,
+      "stagedComment": 7606336665
+    }
+  ],
+  "authorizedOpenRows": [
+    "P04",
+    "P05",
+    "P06",
+    "P09",
+    "P10",
+    "P11 interchange/actions",
+    "G01 decoder/source policies"
+  ],
+  "constraints": [
+    "Broad open rows are not a selected new implementation in this checkpoint",
+    "Deferred Ellipse has no activation instruction",
+    "G01 Main10/PQ/HLG and other device-only limitations retain their prior scope",
+    "APK held"
+  ],
+  "next": "After completing G01 handoff, reread current #251 and canonical ledger; identify the next owned confirmed gap/current base/paths/checks before starting. Preserve newer Astra directions and Sol shared ownership.",
+  "completedAssignment": {
+    "comment": 7605578015,
+    "pr": 346,
+    "merge": "a5730bd80c22d4940ba09fd22b428cdbe0e6b05e"
+  },
+  "latestSolReceipt": 7606741493
+}
