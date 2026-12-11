@@ -1,0 +1,16 @@
+{
+  "status": "CLEAR_ROOT_AND_INDEPENDENT_CONDITIONAL",
+  "source": "8a7cf41df3518938acf378c56203a481592765d2",
+  "tree": "2195b1d899b976f4013173fca0b3a5b688436b32",
+  "parent": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+  "changed": {
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt": "d0a72c4f8f623d4e0da3a3a34bdc78442380a3ca",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt": "613acf2fa3801d5a91fcbdd1a78f6da5e764ca14",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt": "e1142ba0895dffe21a15556302615fa88fa0e03f",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt": "3e8630e85c6ded081caa37b4bbec1c98ffeaa1cb"
+  },
+  "fullTree": "1056 leaves; exactly four modified paths, no additions/deletions/mode changes.",
+  "scope": "Optional Regular Draw Move/Transform viewport field; encodeRegularState/decodeRegularState only; NativeProState and Pro codec branches unchanged. Four standalone Regular cold-recovery phase dispatches.",
+  "applicability": "P11 directly mounts ProWorkspaceScreenContent. Pro action/native visibility, ProStore, history, rendering, PNG export, source custody, all five selected fixtures, Gradle and scoped runners unchanged.",
+  "condition": "Verify actual incoming PR/head/merge matches before current-base preparation. No Sol runtime credit asserted."
+}
