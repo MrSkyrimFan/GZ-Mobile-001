@@ -10,6 +10,7 @@ import kotlin.math.roundToInt
 internal class PhotoGeometryPlan(inputWidth: Int, inputHeight: Int, geometry: PhotoGeometry) {
     val orientation = Matrix()
     val straighten = Matrix()
+    val upright = Matrix()
     val safeLeft: Int
     val safeTop: Int
     val safeWidth: Int
@@ -44,7 +45,20 @@ internal class PhotoGeometryPlan(inputWidth: Int, inputHeight: Int, geometry: Ph
                 geometry.crop.takeIf { geometry.cropFrameRatioLocked })
         } ?: CropMath.presetBounds(safeWidth, safeHeight, geometry.crop,
             geometry.cropCenterX, geometry.cropCenterY)
-        sourceToView.postTranslate(-(safeLeft + crop[0]).toFloat(), -(safeTop + crop[1]).toFloat())
+        if (geometry.verticalUpright == 0f) {
+            sourceToView.postTranslate(-(safeLeft + crop[0]).toFloat(), -(safeTop + crop[1]).toFloat())
+        } else {
+            require(geometry.verticalUpright in -1f..1f)
+            // In pixel-center coordinates, the forward denominator is 1 - k * (y - centerY).
+            // The managed renderer uses the inverse convention on the same fixed canvas.
+            val k = geometry.verticalUpright * .5f / safeHeight
+            upright.setValues(floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, -k, 1f))
+            upright.preTranslate(-safeWidth / 2f, -safeHeight / 2f)
+            upright.postTranslate(safeWidth / 2f, safeHeight / 2f)
+            sourceToView.postTranslate(-safeLeft.toFloat(), -safeTop.toFloat())
+            sourceToView.postConcat(upright)
+            sourceToView.postTranslate(-crop[0].toFloat(), -crop[1].toFloat())
+        }
     }
 
     /** Bitmap.createBitmap translates the transformed image to its output bounds. */
@@ -76,6 +90,8 @@ class PrivacyProjection internal constructor(
 ) {
     private val inverse = Matrix().also { check(fromAuthoring.invert(it)) }
     private val inverseValues = FloatArray(9).also(inverse::getValues)
+    private val forwardPerspective = if (fromAuthoring.isAffine) null else FloatArray(9).also(fromAuthoring::getValues)
+    private val inverseIsAffine = inverse.isAffine
     internal val radiusScale = minOf(authorWidth, authorHeight).toFloat() / minOf(viewWidth, viewHeight)
 
     fun toView(point: BrushPoint): BrushPoint {
@@ -90,17 +106,33 @@ class PrivacyProjection internal constructor(
         return BrushPoint(mapped[0] / authorWidth, mapped[1] / authorHeight)
     }
 
-    internal fun authorX(x: Float, y: Float) =
-        inverseValues[Matrix.MSCALE_X] * x + inverseValues[Matrix.MSKEW_X] * y +
-            inverseValues[Matrix.MTRANS_X]
+    internal fun authorX(x: Float, y: Float, denominator: Float = authoringDenominator(x, y)) =
+        if (denominator <= 0f) -1f else
+            (inverseValues[Matrix.MSCALE_X] * x + inverseValues[Matrix.MSKEW_X] * y +
+                inverseValues[Matrix.MTRANS_X]) / denominator
 
-    internal fun authorY(x: Float, y: Float) =
-        inverseValues[Matrix.MSKEW_Y] * x + inverseValues[Matrix.MSCALE_Y] * y +
-            inverseValues[Matrix.MTRANS_Y]
+    internal fun authorY(x: Float, y: Float, denominator: Float = authoringDenominator(x, y)) =
+        if (denominator <= 0f) -1f else
+            (inverseValues[Matrix.MSKEW_Y] * x + inverseValues[Matrix.MSCALE_Y] * y +
+                inverseValues[Matrix.MTRANS_Y]) / denominator
+
+    internal fun authoringDenominator(x: Float, y: Float): Float =
+        if (inverseIsAffine) 1f else homogeneousDenominator(inverseValues, x, y)
+
+    private fun homogeneousDenominator(values: FloatArray, x: Float, y: Float): Float =
+        values[Matrix.MPERSP_0] * x + values[Matrix.MPERSP_1] * y + values[Matrix.MPERSP_2]
 
     internal fun boundsInView(rect: PrivacyMath.Bounds): PrivacyMath.Bounds {
         if (rect.empty) return rect
         val mapped = RectF(rect.left.toFloat(), rect.top.toFloat(), rect.right.toFloat(), rect.bottom.toFloat())
+        forwardPerspective?.let { values ->
+            if (homogeneousDenominator(values, mapped.left, mapped.top) <= 0f ||
+                homogeneousDenominator(values, mapped.right, mapped.top) <= 0f ||
+                homogeneousDenominator(values, mapped.left, mapped.bottom) <= 0f ||
+                homogeneousDenominator(values, mapped.right, mapped.bottom) <= 0f) {
+                return PrivacyMath.Bounds(0, 0, viewWidth, viewHeight)
+            }
+        }
         fromAuthoring.mapRect(mapped)
         return PrivacyMath.Bounds(
             floor(mapped.left).toInt().coerceIn(0, viewWidth),

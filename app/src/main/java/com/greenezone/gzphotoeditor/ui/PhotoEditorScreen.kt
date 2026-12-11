@@ -5422,7 +5422,7 @@ fun PhotoEditorScreen(
                             if (!anchorsDevelopControl || ownsDockWorkspace()) finishSlide()
                         },
                         onDevelopControlTargetChange = {
-                            val current = anchorsDevelopControl && ownsDockWorkspace()
+                            val current = (anchorsDevelopControl || dockTab == EditTab.CROP) && ownsDockWorkspace()
                             if (current) cancelDraft()
                             current
                         },

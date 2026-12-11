@@ -55,15 +55,17 @@ object PrivacyRaster {
         fun rectWeight(mark: PrivacyEdit, x: Int, y: Int): Float {
             val px = x + .5f
             val py = y + .5f
-            return PrivacyMath.rectCoverageAt(mark, projection?.authorX(px, py) ?: px,
-                projection?.authorY(px, py) ?: py, width, height)
+            val w = projection?.authoringDenominator(px, py) ?: 1f
+            return PrivacyMath.rectCoverageAt(mark, projection?.authorX(px, py, w) ?: px,
+                projection?.authorY(px, py, w) ?: py, width, height)
         }
 
         fun brushWeight(grid: MaskMath.BrushGrid, x: Int, y: Int): Float {
             val px = x + .5f
             val py = y + .5f
-            return grid.coverageAt(projection?.authorX(px, py) ?: px,
-                projection?.authorY(px, py) ?: py, width, height)
+            val w = projection?.authoringDenominator(px, py) ?: 1f
+            return grid.coverageAt(projection?.authorX(px, py, w) ?: px,
+                projection?.authorY(px, py, w) ?: py, width, height)
         }
     }
 

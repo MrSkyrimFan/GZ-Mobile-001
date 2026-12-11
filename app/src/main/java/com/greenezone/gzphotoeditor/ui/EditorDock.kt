@@ -243,7 +243,7 @@ fun EditorDock(
             )
             EditTab.CROP -> CropDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished,
-                cropImageWidth, cropImageHeight
+                cropImageWidth, cropImageHeight, onDevelopControlTargetChange
             )
         }
 
@@ -717,8 +717,14 @@ private fun CropDeck(
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
     imageWidth: Int,
-    imageHeight: Int
+    imageHeight: Int,
+    onTargetChange: (() -> Boolean)?
 ) {
+    var showingUpright by remember { mutableStateOf(false) }
+    var adjustmentRevision by remember { mutableIntStateOf(0) }
+    val displayedRevision = adjustmentRevision
+    val upright = showingUpright
+    fun ownsAdjustment() = displayedRevision == adjustmentRevision
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(44.dp).testTag("crop-transforms"),
         contentPadding = PaddingValues(horizontal = 12.dp),
@@ -730,6 +736,12 @@ private fun CropDeck(
         item { DockChip("Rotate right", false, enabled) {
             onCommit(CropMath.rotate(document, imageWidth, imageHeight, clockwise = true))
         } }
+        item { DockChip("Vertical Upright", upright, enabled) {
+            if (ownsAdjustment() && onTargetChange?.invoke() != false) {
+                adjustmentRevision += 1
+                showingUpright = !upright
+            }
+        } }
         item { DockChip("Flip horizontal", document.mirrored, enabled) {
             onCommit(document.copy(mirrored = !document.mirrored))
         } }
@@ -739,7 +751,7 @@ private fun CropDeck(
         item { DockChip("Reset crop", false, enabled) {
             onCommit(document.copy(crop = CropRatio.ORIGINAL, cropFrame = null,
                 cropCenterX = .5f, cropCenterY = .5f, straightenDegrees = 0f,
-                cropFrameRatioLocked = false))
+                cropFrameRatioLocked = false, verticalUpright = 0f))
         } }
     }
     LazyRow(
@@ -765,17 +777,22 @@ private fun CropDeck(
         color = EditorMuted, fontSize = 12.sp,
         modifier = Modifier.padding(horizontal = 13.dp)
     )
-    SingleAdjustment(
-        title = "Straighten",
-        value = document.straightenDegrees,
-        low = -15f,
-        high = 15f,
-        enabled = enabled,
-        valueSuffix = "°",
-        onReset = { onCommit(document.copy(straightenDegrees = 0f)) },
-        onChange = { onSlide(document.copy(straightenDegrees = it)) },
-        onFinished = onFinished
-    )
+    fun adjust(value: Float): EditDocument = if (upright) {
+        document.copy(verticalUpright = (value / 100f).coerceIn(-1f, 1f))
+    } else document.copy(straightenDegrees = value)
+    key(displayedRevision) {
+        SingleAdjustment(
+            title = if (upright) "Vertical Upright" else "Straighten",
+            value = if (upright) document.verticalUpright * 100f else document.straightenDegrees,
+            low = if (upright) -100f else -15f,
+            high = if (upright) 100f else 15f,
+            enabled = enabled,
+            valueSuffix = if (upright) "%" else "°",
+            onReset = { if (ownsAdjustment()) onCommit(adjust(0f)) },
+            onChange = { if (ownsAdjustment()) onSlide(adjust(it)) },
+            onFinished = { if (ownsAdjustment()) onFinished() }
+        )
+    }
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

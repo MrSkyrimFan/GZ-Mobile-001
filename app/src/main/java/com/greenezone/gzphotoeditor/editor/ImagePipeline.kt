@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.Canvas
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -127,6 +129,17 @@ object ImagePipeline {
                     if (working !== input && working !== centered) working.recycle()
                     working = centered
                 }
+            }
+            if (!plan.upright.isIdentity) {
+                val adjusted = Bitmap.createBitmap(working.width, working.height, Bitmap.Config.ARGB_8888)
+                try {
+                    Canvas(adjusted).drawBitmap(working, plan.upright, Paint(Paint.FILTER_BITMAP_FLAG))
+                } catch (error: Throwable) {
+                    adjusted.recycle()
+                    throw error
+                }
+                if (working !== input) working.recycle()
+                working = adjusted
             }
             val (originX, originY, cropWidth, cropHeight) = plan.crop
             if (cropWidth < working.width || cropHeight < working.height) {
