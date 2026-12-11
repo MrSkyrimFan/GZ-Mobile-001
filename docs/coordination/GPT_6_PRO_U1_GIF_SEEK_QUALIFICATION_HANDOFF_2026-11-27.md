@@ -1,6 +1,6 @@
 # GZ Editor Pro GIF seek and standalone Regular recovery handoff
 
-> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) retains the earlier hold. The original commands and evidence below describe their dated revision. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source.
 
 PR #62 supplies the focused v27 handset build. PR #64 supplies the current standalone Regular engineering baseline. [Standalone Regular recovery](#standalone-regular-recovery).
 

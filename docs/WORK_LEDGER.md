@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Engineering active.** Lance relayed the GPT-6 Pro return and resumed the full pre-Video program. [Active batch](#active-batch) · [Exact return checkpoint](handoff-2026-12-07/RETURN.md) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
+> **Work and qualification ledger.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification) · [Historical December 7 return](handoff-2026-12-07/RETURN.md). The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
@@ -31,6 +31,8 @@ Merged application `258b496bc78c636165fdd785a4ce8c511874c239`, repository tree `
 
 - Application APK SHA-256 `4b46f98f3c692ec2343170ecdeacca98e57fa15532f15f53ee92799d60f1341b`. Instrumentation APK SHA-256 `35cc7ff75d5fce987916b16bb24e194b8b5784fccef0c0d957a2abacd2ad8583`. Aggregate ZIP SHA-256 `2f9314f7cd66b549591d711688f6a584243e617838b8bf7ff7d4f7600b5e8beb`.
 - The cleared lanes include both inherited Focus methods, GIF dialog controls, Pro Position focus and Collage Back during source verification. The Android 15 first lane executed its ordinary and external phases. Android 10 and 15 each verified the dedicated Canvas and sharpened Display P3 resume routes. The handset APK and device acceptance remain open.
+
+<a name="qualified-pr-123"></a>
 
 ### PR #123 integrated qualification and provenance — historical
 
@@ -1713,6 +1715,8 @@ An additional independent review of the revised checkpoint identified a selectio
 
 [Checkpoint diagnostic 45748642589](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45748642589) passed Verify and both separate seed/force-stop/reopen lanes with the same application checkpoint logic and retained edit/selection assertions. The diagnostic API35 observed a captured checkpoint lose ownership when selection changed, followed by the restarted checkpoint publishing revision 9 to the exact newly named Pro root. The diagnostic log instrumentation stays on the disposable branch. Full candidate and merge run the same required assertions without the diagnostic log lines.
 
+<a name="qualified-u1-workflow"></a>
+
 ## Completed U1 — coherent workspace workflow
 
 [GPT-6 Pro independent review handoff](coordination/GPT_6_PRO_U1_IMPLEMENTATION_HANDOFF_2026-11-25.md).
@@ -2099,7 +2103,7 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-Resume from the active batch below. Apply the newest direct owner instruction first, then read the listed revision and relevant evidence. Continue the first unfinished decision or action. Keep the confirmed issues, changes and checks together until the batch has a disposition. Update this checkpoint when the result changes. [Repository batching rules](../AGENTS.md#batching-and-codex-usage).
+Follow Lance’s latest direction through Astra and check [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue. Compare [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) with the active batch below and use the exact revisions and evidence for the authorized work. Continue the first unfinished decision or action. Keep the confirmed issues, changes and checks together until the batch has a disposition. Update this checkpoint when the result changes. [Repository batching rules](../AGENTS.md#batching-and-codex-usage).
 
 ### December 6 safe halt
 

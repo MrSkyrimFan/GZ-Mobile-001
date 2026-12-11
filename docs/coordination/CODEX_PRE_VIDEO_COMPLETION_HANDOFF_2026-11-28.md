@@ -1,6 +1,6 @@
 # Codex handoff — complete the pre-Video professional app
 
-> **Historical November 28 dispatch.** This package retains the owner’s scope and the original application/evidence snapshot. The [December 3 safe halt](SAFE_HALT_2026-12-03.md) controls execution. The [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) records current custody and the first action after Lance directly resumes. December 3 batching, review and artifact-promotion rules supersede conflicting cadence below.
+> **Historical November 28 dispatch.** This package preserves the owner’s scope and the original application and evidence. The [December 3 safe halt](SAFE_HALT_2026-12-03.md) records the earlier hold. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. The [work ledger](../WORK_LEDGER.md#current-engineering-qualification) retains qualification and artifact custody.
 
 November 28, 2026 (America/Denver). **Original engineering dispatch.** Read this entire handoff and its new blueprint/audit/research documents before editing. The owner relay supplies the exact commit containing this package; resolve all relative references at that commit, then compare live main and preserve any newer authorized work.
 

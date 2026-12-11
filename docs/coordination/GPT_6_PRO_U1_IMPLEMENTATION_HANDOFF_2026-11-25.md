@@ -1,6 +1,6 @@
 # GPT-6 Pro independent review handoff for GZ Editor Pro U1
 
-> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) retains the earlier hold. The original commands and evidence below describe their dated revision. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source.
 
 November 25, 2026 (America/Denver). Lance requested an independent review of the completed U1 implementation and its engineering evidence. The [owner report](OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) and [original implementation contract](CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md) define the correction. Use the [workspace blueprint](../WORKSPACE_UX_BLUEPRINT.md), [product specification](../PRODUCT_SPEC.md), [work ledger](../WORK_LEDGER.md#completed-u1--coherent-workspace-workflow), [single roadmap](../GZ_ENGINEERING_ROADMAP.md), [77-family inventory](../CAPABILITY_MATRIX.md) and [release gates](../RELEASE_GATE.md) for context.
 

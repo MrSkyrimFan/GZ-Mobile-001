@@ -1,6 +1,6 @@
 # Codex Pro engineering handoff — November 28, 2026
 
-> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) retains the earlier hold. The original commands and evidence below describe their dated revision. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source.
 
 **Original, completed dispatch: implement PRO-01, then continue the unblocked professional Pro program.** Lance has made Pro the immediate priority, reports that the supplied GIF functional check works, and requests coherent professional editing rather than more isolated labels. The broader roadmap and safety obligations remain. This documentation package does not implement application changes.
 
