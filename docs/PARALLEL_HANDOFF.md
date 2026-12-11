@@ -7,7 +7,7 @@ Lance authorized the Sol engineering lane and the separate GPT-6 Pro browser lan
 | Role | Responsibility |
 | --- | --- |
 | Lance | Owns and makes final decisions on scope, halt and resume, workspace locks, owner acceptance and publication. Relays owner directions to the separate GPT-6 Pro browser chat when needed. |
-| Astra | Directs and audits across lanes. Oversight chat `01a258e0-5b4f-7dc0-8dfd-def14b8ca88d` is the owner-facing project chat and the route for Sol’s material reports, owner escalations and halt or resume notices. |
+| Astra | Directs and audits across lanes. Oversight chat `01a258e0-5b4f-7dc0-8dfd-def14b8ca88d` is the owner-facing project chat and the route for Sol’s ten-minute direct updates, immediate material reports, owner escalations and halt or resume notices. |
 | Sol | Engineers Regular, Collage and shared paths, owns common contracts and CI, and maintains the canonical ledger and one serial integration queue. Sol is the sole integrator. |
 | GPT-6 Pro | Engineers Pro and GIF on private feature and check branches. Posts workspace-private scope, exact signed receipts and READY in #251. Requests shared-file work from Sol and uses Lance’s browser relay for owner coordination. |
 
@@ -66,7 +66,9 @@ Use [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) as the
 
 Sol works alongside exactly one active helper on a bounded independent production or verification task during active engineering. Sol advances a different part, closes the helper after its task and uses its decisive evidence before assigning the next one. Shared fixture preflight and one targeted check cover related changes. Reuse qualified inputs when they match.
 
-Sol reports material events directly to Astra using `send_message_to_thread`. Before retrying a failed gate, include the exact workflow and revision, what passed, the supported cause or exact uncertainty, and the next bounded action. Likewise send scope changes, blockers, READY decisions and verified merges as they occur. Link #251 when available. Continue authorized work without routine approval and keep routine CI polling quiet. Astra routes owner decisions and Lance handles any required browser relay to GPT-6 Pro.
+Sol updates Astra directly using `send_message_to_thread` at least every 10 minutes during active engineering. A substantive update gives current work or the dependency, the helper’s assignment or result and the next decision using existing evidence. Only delivered direct updates count toward the interval. Sol reports material decisions, scope changes, blockers, READY and verified merges immediately. Before a retry, report the failed workflow and revision, what passed, the established cause or uncertainty and the next bounded action. Link #251 when available and continue authorized work.
+
+Astra runs a full cross-lane audit every 10 minutes during active engineering. Separately, Astra tracks elapsed time since the latest direct Sol update and contacts Sol if it exceeds 10 minutes. A project safe halt suspends both cadences. Lance’s explicit resume restarts them. Each CI run has one evidence owner. Completion events and meaningful milestones guide reads, with a three-to-five-minute interval by default when no notification is available. Astra routes owner decisions and Lance relays any required direction to GPT-6 Pro.
 
 ## GPT-6 Pro browser turns
 
