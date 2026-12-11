@@ -65,14 +65,15 @@ data class PhotoGeometry(
     val straightenDegrees: Float,
     val cropFrame: CropFrame?,
     val cropFrameRatioLocked: Boolean,
-    val verticalUpright: Float = 0f
+    val verticalUpright: Float = 0f,
+    val horizontalUpright: Float = 0f
 ) {
     companion object {
         fun from(document: EditDocument) = PhotoGeometry(
             document.quarterTurns, document.mirrored, document.flipVertical,
             document.crop, document.cropCenterX, document.cropCenterY,
             document.straightenDegrees, document.cropFrame, document.cropFrameRatioLocked,
-            document.verticalUpright
+            document.verticalUpright, document.horizontalUpright
         )
     }
 }
@@ -174,7 +175,8 @@ data class EditDocument(
     val precisionSaturation: RegularPrecisionSaturationEdits = RegularPrecisionSaturationEdits(),
     val precisionComponentCurves: RegularPrecisionChannelCurvesEdits = RegularPrecisionChannelCurvesEdits(),
     val precisionColorMixer: RegularPrecisionColorMixerEdits = RegularPrecisionColorMixerEdits.NEUTRAL,
-    val verticalUpright: Float = 0f
+    val verticalUpright: Float = 0f,
+    val horizontalUpright: Float = 0f
 )
 
 data class Look(val name: String, val grade: Grade)

@@ -311,6 +311,169 @@ class AndroidRegularFrameRouteTest {
         }
     }
 
+    @Test fun ordinaryHorizontalUprightCombinesWithVerticalAndUndoesOnlyTheLastAxis() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val width = 153
+        val height = 203
+        val background = Color.rgb(57, 83, 109)
+        val orange = Color.rgb(235, 109, 43)
+        val violet = Color.rgb(95, 46, 194)
+        val mint = Color.rgb(43, 217, 165)
+        val gold = Color.rgb(246, 205, 53)
+        val pixels = IntArray(width * height) { index ->
+            val x = index % width
+            val y = index / width
+            when {
+                x in 12..16 && y in 153..158 -> orange
+                x in 122..127 && y in 45..49 -> violet
+                x in 73..79 && y in 98..104 -> mint
+                x in 7..12 && y in 4..10 -> gold
+                else -> background
+            }
+        }
+        val original = ByteArrayOutputStream().also { bytes ->
+            val image = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            try {
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally {
+                image.recycle()
+            }
+        }.toByteArray()
+        val sentinel = byteArrayOf(49, 16, 81)
+
+        fun awaitCropPreview() {
+            compose.waitUntil(15_000) { compose.onNodeWithTag("crop-frame").isDisplayed() }
+        }
+
+        fun awaitEnabled(match: SemanticsMatcher) {
+            compose.waitUntil(15_000) {
+                val nodes = compose.onAllNodes(match).fetchSemanticsNodes()
+                nodes.size == 1 && !nodes.single().config.contains(SemanticsProperties.Disabled) &&
+                    compose.onNode(match).isDisplayed()
+            }
+        }
+
+        fun clickReady(label: String) {
+            val action = hasText(label, substring = false) and hasClickAction()
+            awaitEnabled(action)
+            compose.onNode(action).assertIsDisplayed().assertIsEnabled().performClick()
+        }
+
+        fun setUpright(axis: String) {
+            val label = "$axis Upright"
+            compose.onNodeWithTag("crop-transforms").performScrollToNode(hasText(label, substring = false))
+            clickReady(label)
+            val slider = hasContentDescription("Adjust $label", substring = false) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+            awaitEnabled(slider)
+            compose.onNode(slider).assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(100f)) }
+        }
+
+        RegularDngWorkspace(target).use { fixture ->
+            val uri = fixture.png("horizontal-upright-source", original)
+            val horizontalOutput = fixture.png("horizontal-upright-output", sentinel)
+            val combinedOutput = fixture.png("combined-upright-output", sentinel)
+            fixture.withEditor(compose) { editor ->
+                editor.openOrdinary(uri)
+                val opened = editor.awaitRegular { it.uri == uri }
+                assertNull(opened.precision)
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Crop", substring = false))
+                clickReady("Crop")
+                awaitCropPreview()
+                val cropRatios = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText(CropRatio.ORIGINAL.label, substring = false))
+                compose.waitUntil(15_000) { compose.onAllNodes(cropRatios).fetchSemanticsNodes().size == 1 }
+                compose.onNode(cropRatios).performSemanticsAction(SemanticsActions.ScrollToIndex) { scroll ->
+                    assertTrue(scroll(CropRatio.FREE.ordinal))
+                }
+                clickReady(CropRatio.FREE.label)
+                val free = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.crop == CropRatio.FREE }
+                awaitCropPreview()
+                awaitEnabled(hasText(CropRatio.FREE.label, substring = false) and hasClickAction())
+                val crop = compose.onNodeWithTag("crop-frame")
+                val size = crop.fetchSemanticsNode().size
+                val inset = 16f * target.resources.displayMetrics.density
+                val scale = minOf((size.width - 2 * inset) / width, (size.height - 2 * inset) / height)
+                crop.performTouchInput {
+                    down(center)
+                    moveTo(center + Offset(0f, scale * height * .045f))
+                    up()
+                }
+                val cropped = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.history.undo.lastOrNull() == free.document &&
+                        (it.document.cropFrame?.top ?: 0f) > .10f
+                }
+                val frame = requireNotNull(cropped.document.cropFrame)
+                val left = (frame.left * width).roundToInt()
+                val top = (frame.top * height).roundToInt()
+                val croppedWidth = (frame.right * width).roundToInt() - left
+                val croppedHeight = (frame.bottom * height).roundToInt() - top
+                assertTrue("Crop must move down off center", top > height - top - croppedHeight)
+                assertTrue("Fixed witnesses must stay inside the crop",
+                    left <= 13 && top <= 36 && left + croppedWidth > 134 && top + croppedHeight > 146)
+
+                fun exportAndRead(destination: Uri, check: (Bitmap) -> Unit) {
+                    editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                    val saved = "Saved $croppedWidth × $croppedHeight • Original unchanged"
+                    compose.waitUntil(45_000) {
+                        compose.onNodeWithText(saved, substring = false).isDisplayed() &&
+                            fixture.read(destination).size > sentinel.size
+                    }
+                    val bytes = fixture.read(destination)
+                    val options = BitmapFactory.Options()
+                    val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+                    try {
+                        assertEquals("image/png", options.outMimeType)
+                        assertEquals(croppedWidth, image.width)
+                        assertEquals(croppedHeight, image.height)
+                        check(image)
+                    } finally {
+                        image.recycle()
+                    }
+                }
+
+                setUpright("Horizontal")
+                val horizontal = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.horizontalUpright == 1f &&
+                        it.history.undo == cropped.history.undo + cropped.document
+                }
+                assertEquals(cropped.document.copy(horizontalUpright = 1f), horizontal.document)
+                awaitCropPreview()
+                exportAndRead(horizontalOutput) { image ->
+                    fun sample(x: Int, y: Int) = image.getPixel(x - left, y - top)
+                    // Independent output-to-source witnesses at +100 horizontal.
+                    assertEquals("Left landmark (13.35, 155.21)", orange, sample(24, 146))
+                    assertEquals("Right landmark (124.76, 47.20)", violet, sample(134, 37))
+                    assertEquals("Fixed center", mint, sample(76, 101))
+                    assertEquals("Uncovered left edge", 0, Color.alpha(sample(13, 103)))
+                    assertEquals("Second axis has not been applied", background, sample(30, 36))
+                }
+
+                setUpright("Vertical")
+                val combined = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.verticalUpright == 1f &&
+                        it.history.undo == horizontal.history.undo + horizontal.document
+                }
+                assertEquals(horizontal.document.copy(verticalUpright = 1f), combined.document)
+                awaitCropPreview()
+                exportAndRead(combinedOutput) { image ->
+                    // The two-axis preimage is (9.29, 6.74); the individual axes both miss the gold patch.
+                    assertEquals("Both corrections contribute", gold, image.getPixel(30 - left, 36 - top))
+                    assertEquals("Fixed center with both axes", mint, image.getPixel(76 - left, 101 - top))
+                }
+
+                editor.undo()
+                val undone = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == horizontal.document &&
+                        it.history.redo.singleOrNull() == combined.document
+                }
+                assertEquals(horizontal.history.undo, undone.history.undo)
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
     @Test fun selectedDuplicateCollageTileKeepsItsOwnFrameAcrossParentUndoAndColdReopen() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val original = solidPng()
