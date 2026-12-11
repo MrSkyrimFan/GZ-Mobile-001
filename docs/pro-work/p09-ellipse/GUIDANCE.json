@@ -1,0 +1,17 @@
+{
+  "ref": "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha": "d97fc42595fed2507571a21fabd2885fbd4d4a17",
+      "read": "FULL"
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "sha": "35e925c43fc968c80b828bda88d4e593ee90e046",
+      "read": "FULL"
+    }
+  ],
+  "additionalApplicableAgents": [],
+  "instruction": "Use GitHub only as source workspace; serial integration by Sol. Around04:51UTC finish current assignment/receipt/final reply, no next intake."
+}

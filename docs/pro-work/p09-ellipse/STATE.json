@@ -1,5 +1,5 @@
 {
-  "status": "FIXTURE_DESIGN",
+  "status": "SOURCE_CLEAR_BINDING_REVIEW",
   "scope": "P09 feathered Ellipse-masked donor for Clone and Heal",
   "base": "bde83ab235b947052661458f1c2b7d7228e092d4",
   "baseTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
@@ -29,5 +29,86 @@
   "branch": "gpt/pro-ellipse-donor",
   "checkBranch": "gpt/check-ellipse-donor",
   "handset": "HELD",
-  "next": "Review actual fixture geometry/oracles/actions, group all inherited expectation corrections, independently review combined candidate before one signed scope."
+  "next": "Independent exact check binding review, then publish private feature/check refs and run the one approved20-method signed batch.",
+  "application": {
+    "commit": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+    "tree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
+    "base": "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3"
+      }
+    ],
+    "leafCount": 1056
+  },
+  "check": {
+    "commit": "69f16d966db1d984fb14df4af615408922abce68",
+    "tree": "922861b933132b8647bda31e98778f007944233b",
+    "parent": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+    "branch": "gpt/check-ellipse-donor",
+    "wrapperBlob": "ea046871ca640c6d598a03f401a060a089c0f59c",
+    "wrapperChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ea046871ca640c6d598a03f401a060a089c0f59c"
+      }
+    ],
+    "leafCount": 1062
+  },
+  "notesPrevious": "20235fbcfb18e539ec884e9dc74f55eb99a6af43",
+  "runtimeResults": "PENDING"
 }

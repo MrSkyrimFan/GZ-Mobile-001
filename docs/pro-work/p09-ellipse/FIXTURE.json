@@ -1,0 +1,24 @@
+{
+  "root": {
+    "blob": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3",
+    "baseline": "9c496ba9d1e0dcc7d50ae764412086e640224db2",
+    "exactBaselineReconstruction": true,
+    "insertionCharacters": 41123,
+    "methodsDeclared": 32,
+    "selected": 20,
+    "supersessionSites": 3,
+    "adjacentCommentsUpdated": 3,
+    "preflight": "Reviewed complete new helper and public layer/repair/mask/save/reopen/export helpers. API29 graphics types qualified. Fixed Clone3/Heal6 bounds; exact frozen arrays/history/output; .04 radius captured; source-byte cancellation and restoration; enabled controls/true-or-omitted selection semantics."
+  },
+  "independent": {
+    "verdict": "CLEAR",
+    "blob": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3",
+    "baseline": "9c496ba9d1e0dcc7d50ae764412086e640224db2",
+    "exactReconstruction": true,
+    "newInsertionLines": 648,
+    "affectedMethods": 20,
+    "scope": "Complete helper, independent native oracle, all patch arithmetic/support, controls, source custody, actual Invert, frozen first named reopen, explicit Clone replacement, Heal rearm, Undo/Redo and decoded PNG",
+    "compilerReview": "No source-level Kotlin/API mismatch found; build remains pending",
+    "limits": "Source review only. No runtime or large-bitmap allocation claim."
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "verdict": "CLEAR",
+  "from": {
+    "commit": "bde83ab235b947052661458f1c2b7d7228e092d4",
+    "tree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3"
+  },
+  "to": {
+    "commit": "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+    "tree": "2cb700ca7356b20d0d9761334f5ddb13d761c8bc"
+  },
+  "incoming": {
+    "pr": 352,
+    "head": "900c1ad4d09f28eac925100119d3bdff199dbbe1",
+    "tree": "b003160c26148a2c1a64cfb0d9e4a4f9316189b9",
+    "stateAtReview": "OPEN"
+  },
+  "leavesEach": 1056,
+  "mergedChangedPaths": 12,
+  "incomingChangedPaths": 8,
+  "findings": [
+    "#350 adds optional Catalog-XMP TIFF8 writing and Regular batch metadata freezing; ordinary null-metadata TIFF behavior and PNG compression/export dimensions unchanged. Regular Detail changes only Sync/Paste selected fields.",
+    "#351 instruction-only; updated browser-turn handoff read in full.",
+    "#352 changes Collage pending Frame control, PhotoEditorScreen recovery and defaulted Regular dock callbacks; no renderer/edit-document/Pro store or sampling changes. Actual merge must still match reviewed head.",
+    "Every Pro source/test path and all Gradle/manifest/build/instrumentation inputs unchanged across the reviewed exact trees."
+  ],
+  "reviewer": "independent source audit",
+  "futureMerges": "No applicability asserted for unseen future changes"
+}

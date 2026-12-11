@@ -1,0 +1,67 @@
+{
+  "verdict": "CLEAR",
+  "canvas": [
+    64,
+    64
+  ],
+  "donor": [
+    64,
+    32
+  ],
+  "ellipse": {
+    "center": [
+      32.5,
+      12.5
+    ],
+    "radii": [
+      25,
+      10
+    ],
+    "bounds": [
+      7.5,
+      2.5,
+      57.5,
+      22.5
+    ],
+    "feather": 0.015625,
+    "radiusPixels": 1
+  },
+  "witnesses": {
+    "inside": [
+      47,
+      19
+    ],
+    "curve": [
+      47,
+      20
+    ],
+    "outside": [
+      47,
+      21
+    ],
+    "offAxis": [
+      54,
+      20
+    ],
+    "mode": [
+      55,
+      20
+    ]
+  },
+  "oracle": "Independent ARGB8888 software Canvas: literal bounds, oval path, BlurMaskFilter(1,NORMAL), native white/DST_OUT inverse. Expected RGB and Heal residual use independent alpha + literal source colors; no observed-stack RGB oracle.",
+  "precision": "Integer geometry and binary-exact half-pixel centers; captured radius.04/hardness1/strength255 asserted. No bilinear phase shift at central witnesses.",
+  "support": {
+    "donorPatch": "[43..61]x[16..24]",
+    "healDonor": "[41..63]x[14..26]",
+    "firstHealTarget": "[14..37]x[42..55]",
+    "secondHealTarget": "[34..57]x[50..63]",
+    "replacementClone": "[43..61]x[17..25]"
+  },
+  "controls": "Hard inside/outside, off-axis hard Rectangle difference, partial soft curved-edge, polarity complement <=1; independent mode and geometry tolerance intervals disjoint.",
+  "tolerances": {
+    "clone": 3,
+    "heal": 6,
+    "frozenArrays": "EXACT"
+  },
+  "limits": "64px mounted rendering only. 1024/1700 memory-boundary documents are metadata admission controls, not large-bitmap execution or peak-memory measurements."
+}
