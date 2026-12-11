@@ -515,7 +515,8 @@ class AndroidCollageChildCheckpointTest {
             assertEquals(lightDraft.copy(child = lightDraft.child.copy(developTarget = contrastTarget)), contrastDraft)
 
             resumeTile()
-            rule.onNodeWithText("Contrast", substring = false).assertIsDisplayed().assertIsSelected()
+            rule.onNode(hasText("Contrast", substring = false) and isSelected())
+                .assertIsDisplayed().assertIsSelected()
             rule.onNodeWithContentDescription("Adjust Exposure", substring = false).assertDoesNotExist()
             val contrast = rule.onNodeWithContentDescription("Adjust Contrast", substring = false)
                 .assertIsDisplayed().assertIsEnabled()
@@ -544,8 +545,10 @@ class AndroidCollageChildCheckpointTest {
             assertEquals(curvesDraft.copy(child = curvesDraft.child.copy(developTarget = curveTarget)), curveDraft)
 
             resumeTile()
-            rule.onNodeWithText("Green", substring = false).assertIsDisplayed().assertIsSelected()
-            rule.onNodeWithText("Highlights", substring = false).assertIsDisplayed().assertIsSelected()
+            rule.onNode(hasText("Green", substring = false) and isSelected())
+                .assertIsDisplayed().assertIsSelected()
+            rule.onNode(hasText("Highlights", substring = false) and isSelected())
+                .assertIsDisplayed().assertIsSelected()
             rule.onNodeWithContentDescription("Adjust RGB • Mid", substring = false).assertDoesNotExist()
             val green = rule.onNodeWithContentDescription("Adjust Green • Highlights", substring = false)
                 .assertIsDisplayed().assertIsEnabled()
