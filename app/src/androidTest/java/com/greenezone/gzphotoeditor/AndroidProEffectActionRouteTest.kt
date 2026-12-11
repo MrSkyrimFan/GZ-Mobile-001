@@ -2678,6 +2678,358 @@ class AndroidProEffectActionRouteTest {
     }
 
 
+
+    @Test
+    fun savedHiddenGroupVisibilityReplaysAcrossNamedSiblingGroups() =
+        replayGroupVisibility(visible = false)
+
+    @Test
+    fun savedShownGroupVisibilityKeepsHiddenChildrenThroughOneUndo() =
+        replayGroupVisibility(visible = true)
+
+    private fun replayGroupVisibility(visible: Boolean) {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-group-vis-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val size = ProPixelSize(64, 64)
+            val backdropColor = Color.rgb(32, 64, 96)
+            val leftColor = Color.rgb(224, 40, 24)
+            val rightColor = Color.rgb(16, 200, 72)
+            // The Group's own flag deliberately disagrees with its child. Capture must
+            // not derive visibility from the child's flag or the rendered result.
+            val donor = image(1300, "Reference child", source(owned, Color.YELLOW), .5f, 1f)
+                .copy(visible = !visible)
+            val donorGroup = ProLayerNode.Group(id(1310), "Visibility reference",
+                listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))), visible = visible)
+            val sourceDocument = ProDocument(listOf(donor), canvasSize = size,
+                layerTree = ProLayerTree(listOf(donorGroup)))
+            val backdrop = image(1301, "Untouched backdrop", source(owned, backdropColor), .5f, 1f)
+            val left = image(1302, "Left child", source(owned, leftColor), .25f, .375f)
+            val hidden = image(1303, "Hidden child", source(owned, Color.YELLOW), .25f, .125f)
+                .copy(y = .75f, visible = false)
+            val right = image(1304, "Right child", source(owned, rightColor), .75f, .375f)
+            val readout = image(1305, "Blue readout", source(owned, Color.BLUE), .5f, .125f)
+                .copy(y = 10f / 64f)
+            val leftGroup = ProLayerNode.Group(id(1311), "Left group", listOf(
+                ProLayerNode.Layer(requireNotNull(left.layerId)),
+                ProLayerNode.Layer(requireNotNull(hidden.layerId), locked = true)), visible = !visible)
+            val rightGroup = ProLayerNode.Group(id(1312), "Right group",
+                listOf(ProLayerNode.Layer(requireNotNull(right.layerId))), compositing = ProGroupCompositing.PASS_THROUGH)
+            val readoutGroup = ProLayerNode.Group(id(1313), "Readout group",
+                listOf(ProLayerNode.Layer(requireNotNull(readout.layerId))))
+            val target = ProDocument(listOf(backdrop, left, hidden, right, readout), canvasSize = size,
+                layerTree = ProLayerTree(listOf(ProLayerNode.Layer(requireNotNull(backdrop.layerId)),
+                    leftGroup, rightGroup, readoutGroup)))
+            assertTrue(ProMath.valid(sourceDocument))
+            assertTrue(ProMath.valid(target))
+            val originals = owned.associateWith(::bytes)
+            val sourceName = "Group visibility source"
+            val targetName = "Group visibility target"
+            assertTrue(ProStore.save(storage, sourceName, sourceDocument))
+            assertTrue(ProStore.save(storage, targetName, target))
+            val originalSource = requireNotNull(ProStore.loadNamed(storage, sourceName))
+            val originalTarget = requireNotNull(ProStore.loadNamed(storage, targetName))
+            val library = ProActionLibrary(folder)
+            val actionDirectory = File(folder, "pro-actions-v1").apply { check(mkdir()) }
+            val oldWires = mapOf(
+                id(1380) to """{"version":4,"id":"${id(1380)}","name":"Legacy group opacity","steps":[{"type":"setIsolatedGroupOpacity","opacityBits":1056964608}]}""",
+                id(1381) to """{"version":14,"id":"${id(1381)}","name":"Legacy photo visibility","steps":[{"type":"setPhotoVisibility","visible":false}]}""",
+                id(1382) to """{"version":16,"id":"${id(1382)}","name":"Future action","steps":[{"type":"futureStep"}]}"""
+            )
+            oldWires.forEach { (identity, wire) -> File(actionDirectory, "$identity.json").writeText(wire, Charsets.UTF_8) }
+            val oldRecords = oldWires.keys.associateWith { File(actionDirectory, "$it.json").readBytes() }
+            assertLegacyActionWires()
+            val beforeLibrary = library.read()
+            assertEquals(2, beforeLibrary.filterIsInstance<ProActionLibraryEntry.Available>().size)
+            assertEquals(1, beforeLibrary.filterIsInstance<ProActionLibraryEntry.Unavailable>().size)
+            fun groupPixels(document: ProDocument): List<Int> {
+                val rendered = ProRaster.renderBoundSources(storage, document, 64, 64, preview = false)
+                try {
+                    return listOf(rendered.getPixel(16, 32), rendered.getPixel(48, 32),
+                        rendered.getPixel(32, 10), rendered.getPixel(16, 48))
+                } finally { rendered.recycle() }
+            }
+
+            val work = Work(sourceDocument)
+            route = work
+            mount(work, storage)
+            val sourceHistory = rule.runOnIdle { work.session.value.history }
+            rule.openProTool("Layers")
+            tag("pro-group-${donorGroup.id}")
+            rule.openProTool("Effects")
+            tag("pro-effect-actions-open")
+            tag("pro-group-visibility-action-save-open")
+            waitText("Save group visibility action")
+            val label = if (visible) "Shown" else "Hidden"
+            waitText("Group visibility · $label")
+            val actionName = if (visible) "Show selected groups" else "Hide selected groups"
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement(actionName)
+            touch("Save action")
+            waitText("The selected groups already use this visibility.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>()
+                .single { it.name == actionName }.action
+            assertEquals(ProGroupVisibilityActionPattern(visible), action.pattern)
+            val actionFile = File(actionDirectory, action.id + ".json")
+            val actionBytes = actionFile.readBytes()
+            val packet = actionBytes.toString(Charsets.UTF_8)
+            assertEquals("""{"version":15,"id":"${action.id}","name":"$actionName","steps":[{"type":"setGroupVisibility","visible":$visible}]}""", packet)
+            assertEquals(action, ProActionCodec.decode(JSONObject(packet), action.id))
+            assertFalse(packet.contains(donor.uri))
+            assertFalse(packet.contains(requireNotNull(donor.layerId)))
+            assertFalse(packet.contains(donorGroup.id))
+            assertFalse(packet.contains(donorGroup.name))
+            fun malformed(edit: (JSONObject) -> Unit) {
+                val candidate = JSONObject(packet).also(edit)
+                assertTrue(candidate.toString(), runCatching { ProActionCodec.decode(candidate, action.id) }.isFailure)
+            }
+            for (badValue in listOf<Any>("true", "false", 0, 1, JSONObject.NULL)) {
+                malformed { it.getJSONArray("steps").getJSONObject(0).put("visible", badValue) }
+            }
+            malformed { it.getJSONArray("steps").getJSONObject(0).remove("visible") }
+            malformed { it.getJSONArray("steps").getJSONObject(0).put("sourceId", donorGroup.id) }
+            malformed { it.getJSONArray("steps").getJSONObject(0).put("type", "setPhotoVisibility") }
+            malformed { it.getJSONArray("steps").put(JSONObject().put("type", "setGroupVisibility").put("visible", visible)) }
+            malformed { it.put("version", 14) }
+            malformed { it.put("version", 16) }
+            assertEquals(sourceDocument to sourceHistory, rule.runOnIdle { work.document.value to work.session.value.history })
+            assertEquals(originalSource, ProStore.loadNamed(storage, sourceName))
+            touch("Close")
+
+            option("Open project…")
+            touch(targetName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == target && work.session.value.saveTarget.savedRef == originalTarget.project
+            }
+            val before = rule.runOnIdle { work.session.value }
+            val beforeDocument = rule.runOnIdle { work.document.value }
+            val beforePixels = listOf(if (visible) backdropColor else leftColor, rightColor, Color.BLUE, backdropColor)
+            val afterPixels = if (visible) listOf(leftColor, rightColor, Color.BLUE, backdropColor)
+                else listOf(backdropColor, backdropColor, Color.BLUE, backdropColor)
+            assertEquals(beforePixels, groupPixels(beforeDocument))
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-group-${rightGroup.id}")
+            tag("pro-group-${leftGroup.id}")
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            val changedCount = if (visible) 1 else 2
+            waitText("Set visibility on $changedCount of 2 selected groups.")
+            val firstBefore = if (visible) "Hidden" else "Shown"
+            rule.onNodeWithText("Left group · $firstBefore → $label").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Right group · Shown → $label").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Readout group · Shown → $label").assertDoesNotExist()
+            rule.onNodeWithTag("pro-effect-action-mode-append").assertDoesNotExist()
+            val plan = (ProEffectActions.preflight(beforeDocument, setOf(rightGroup.id, leftGroup.id), action) as
+                ProActionPreflight.Ready).plan
+            assertEquals(listOf(
+                ProGroupVisibilityActionTarget(leftGroup.id, leftGroup.name, !visible, visible),
+                ProGroupVisibilityActionTarget(rightGroup.id, rightGroup.name, true, visible)), plan.targets)
+            assertEquals(changedCount, plan.changedCount)
+            assertEquals(target to before.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            tag("pro-effect-action-apply", scroll = false)
+            waitText(if (visible) "Action applied to 1 group." else "Action applied to 2 groups.")
+            val expected = target.copy(layerTree = ProLayerTree(listOf(
+                ProLayerNode.Layer(requireNotNull(backdrop.layerId)),
+                leftGroup.copy(visible = visible), rightGroup.copy(visible = visible), readoutGroup)))
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(before.contentRevision + 1L, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(target, after.history.undo.last().document)
+            assertTrue(after.history.redo.isEmpty())
+            beforeDocument.layers.zip(applied.layers).forEach { (original, result) -> assertSame(original, result) }
+            assertEquals(readoutGroup, requireNotNull(applied.layerTree).node(readoutGroup.id))
+            assertEquals(leftGroup.children, (requireNotNull(applied.layerTree).node(leftGroup.id) as ProLayerNode.Group).children)
+            assertEquals(rightGroup.compositing,
+                (requireNotNull(applied.layerTree).node(rightGroup.id) as ProLayerNode.Group).compositing)
+            assertFalse(applied.layers[2].visible)
+            assertEquals(afterPixels, groupPixels(applied))
+
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            waitText("The selected groups already use this visibility.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            touch("Close")
+            assertEquals(applied to after.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == target }
+            assertEquals(beforePixels, groupPixels(work.document.value))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+            assertEquals(afterPixels, groupPixels(work.document.value))
+
+            val resultName = if (visible) "Shown group result" else "Hidden group result"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(resultName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, resultName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(resultName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(afterPixels, groupPixels(work.document.value))
+            assertFalse(work.document.value.layers[2].visible)
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally { instrumentation.removeMonitor(monitor) }
+            val png = bytes(output)
+            assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                assertEquals(afterPixels, listOf(decoded.getPixel(16, 32), decoded.getPixel(48, 32),
+                    decoded.getPixel(32, 10), decoded.getPixel(16, 48)))
+                for ((x, y) in listOf(4 to 4, 60 to 4, 4 to 60, 60 to 60)) {
+                    assertEquals(backdropColor, decoded.getPixel(x, y))
+                }
+            } finally { decoded.recycle() }
+            assertEquals(originalSource, ProStore.loadNamed(storage, sourceName))
+            assertEquals(originalTarget, ProStore.loadNamed(storage, targetName))
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            oldRecords.forEach { (identity, oldBytes) ->
+                assertArrayEquals(oldBytes, File(actionDirectory, "$identity.json").readBytes())
+            }
+            assertEquals(beforeLibrary, library.read().filterNot { it.id == action.id })
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test
+    fun savedGroupVisibilityKeepsStaleAndIncompatibleTargetsUnchanged() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-group-vis-guards-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val alternate = image(1400, "Alternate child", source(owned, Color.BLUE), .5f, 1f)
+            val first = image(1401, "First child", source(owned, Color.RED), .25f, .375f)
+            val second = image(1402, "Second child", source(owned, Color.GREEN), .75f, .375f)
+            val marker = ProLayer("", kind = ProLayerKind.SHAPE, name = "Shape marker", layerId = id(1403),
+                x = .5f, y = .15f, scale = .25f, edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(width = .25f, height = .25f, color = Color.YELLOW, filled = true)))))
+            val alternateGroup = ProLayerNode.Group(id(1410), "Alternate group",
+                listOf(ProLayerNode.Layer(requireNotNull(alternate.layerId))))
+            val firstGroup = ProLayerNode.Group(id(1411), "First group",
+                listOf(ProLayerNode.Layer(requireNotNull(first.layerId))))
+            val secondGroup = ProLayerNode.Group(id(1412), "Second group",
+                listOf(ProLayerNode.Layer(requireNotNull(second.layerId))), compositing = ProGroupCompositing.PASS_THROUGH)
+            val document = ProDocument(listOf(alternate, first, second, marker), canvasSize = ProPixelSize(64, 64),
+                layerTree = ProLayerTree(listOf(alternateGroup, firstGroup, secondGroup,
+                    ProLayerNode.Layer(requireNotNull(marker.layerId)))))
+            val originals = owned.associateWith(::bytes)
+            val action = ProActionLibrary(folder).save("Hide selected groups", ProGroupVisibilityActionPattern(false))
+            val actionFile = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val actionBytes = actionFile.readBytes()
+            val work = Work(document)
+            route = work
+            mount(work, storage)
+            val before = rule.runOnIdle { work.session.value }
+            val beforePixels = samples(storage, document)
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-group-${firstGroup.id}")
+            tag("pro-group-${secondGroup.id}")
+            fun review() {
+                tag("pro-effect-actions-multi")
+                tag("pro-effect-action-${action.id}")
+            }
+            review()
+            waitText("Set visibility on 2 of 2 selected groups.")
+            val oldApply = requireNotNull(rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            touch("Close")
+            tag("pro-layer-3")
+            review()
+            val incompatible = "This visibility action needs sibling groups. Select only groups at the same level."
+            waitText(incompatible)
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            rule.runOnIdle { oldApply() }
+            assertEquals(document to before.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            assertEquals(before.contentRevision, work.session.value.contentRevision)
+            assertEquals(before.sourceRevision, work.session.value.sourceRevision)
+            assertEquals(before.saveTarget, work.session.value.saveTarget)
+            assertEquals(beforePixels, samples(storage, work.document.value))
+            rule.onNodeWithText(incompatible).performScrollTo().assertIsDisplayed()
+            touch("Close")
+            tag("pro-layer-3")
+            tag("pro-group-${firstGroup.id}")
+            tag("pro-group-${alternateGroup.id}")
+            review()
+            waitText("Set visibility on 2 of 2 selected groups.")
+            rule.onNodeWithText("Alternate group · Shown → Hidden").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Second group · Shown → Hidden").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("First group · Shown → Hidden").assertDoesNotExist()
+            rule.runOnIdle { oldApply() }
+            assertEquals(document to before.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            assertEquals(before.contentRevision, work.session.value.contentRevision)
+            assertEquals(before.sourceRevision, work.session.value.sourceRevision)
+            assertEquals(beforePixels, samples(storage, work.document.value))
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 groups.")
+            val expected = document.copy(layerTree = ProLayerTree(listOf(
+                alternateGroup.copy(visible = false), firstGroup, secondGroup.copy(visible = false),
+                ProLayerNode.Layer(requireNotNull(marker.layerId)))))
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val after = rule.runOnIdle { work.session.value }
+            assertEquals(before.contentRevision + 1L, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(document, after.history.undo.last().document)
+            assertTrue(after.history.redo.isEmpty())
+            document.layers.zip(work.document.value.layers).forEach { (original, result) -> assertSame(original, result) }
+            assertEquals(firstGroup, requireNotNull(work.document.value.layerTree).node(firstGroup.id))
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun source(
         owned: MutableList<Uri>, color: Int, rightColor: Int? = null, lowerRightColor: Int? = null
     ): Uri {
