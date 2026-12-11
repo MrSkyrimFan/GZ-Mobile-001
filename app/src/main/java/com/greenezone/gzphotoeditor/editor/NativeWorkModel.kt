@@ -33,14 +33,18 @@ internal data class NativeDerivativeRef(
     val precisionPng16: ProPrecisionPngRef? = null
 )
 
+internal enum class NativeRegularStrokeMode { MOVE, TRANSFORM }
+
 internal data class NativeRegularDrawState(
     val color: Int,
     val thickness: Float,
     val opacity: Float,
-    val eraser: Boolean
+    val eraser: Boolean,
+    val strokeMode: NativeRegularStrokeMode? = null
 ) {
     init {
         require(thickness.isFinite() && thickness > 0f && opacity in 0f..1f)
+        require(!eraser || strokeMode == null)
     }
 }
 
