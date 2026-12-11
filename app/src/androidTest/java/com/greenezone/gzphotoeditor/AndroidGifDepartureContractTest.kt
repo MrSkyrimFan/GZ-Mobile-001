@@ -10,8 +10,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Movie
 import android.graphics.Color
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -83,6 +86,7 @@ import java.io.IOException
 import java.util.Locale
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -2367,6 +2371,147 @@ class AndroidGifDepartureContractTest {
         }
     }
 
+
+    @Test fun cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource() =
+        verifyCanceledVideoIndex(priorVideo = false)
+
+    @Test fun cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource() =
+        verifyCanceledVideoIndex(priorVideo = true)
+
+    @Test fun ordinaryVideoIndexPreservesBFramePresentationTimes() = isolated { context ->
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "g01-bframes.mp4", "video/mp4") { out ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open("gif_phone_60fps_bframes.mp4")
+                .use { it.copyTo(out) }
+        }
+        val originalBytes = bytes(source)
+        val packets = videoPacketTimes(context, source)
+        assertEquals("The committed B-frame fixture contains 120 packets", 120, packets.size)
+        val checks = AtomicInteger()
+        val clip = VideoGifSource.inspect(context, source) { checks.incrementAndGet(); Unit }
+        assertEquals(120, clip.sourceTimesMs.size)
+        assertEquals(packets.map { Math.round(it / 1000.0) }.toSet(), clip.sourceTimesMs.toSet())
+        assertTrue("Presentation timestamps must be strictly increasing",
+            clip.sourceTimesMs.zipWithNext().all { (first, second) -> first < second })
+        assertEquals(2000L, clip.durationMs)
+        assertEquals(80, GifVideoMath.frameCount(clip))
+        assertEquals(2000L, GifVideoMath.frameDelaysMs(clip).sumOf(Int::toLong))
+        // The entry check, one check per real packet, and the completed-index check.
+        assertEquals(packets.size + 2, checks.get())
+        assertArrayEquals(originalBytes, bytes(source))
+    }
+
+    private fun verifyCanceledVideoIndex(priorVideo: Boolean) = isolated { context ->
+        val source = videoInputSource("g01-index-stop.mp4")
+        val nextSource = videoInputSource("g01-index-next.mp4")
+        val inputs = listOf(source, nextSource).map { it to bytes(it) }
+        val packets = videoPacketTimes(context, source)
+        assertEquals("The real H.264 fixture contains 16 packets", 16, packets.size)
+        val indexedBeforeCancel = 3
+        assertTrue(packets.size > indexedBeforeCancel)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val unwound = CountDownLatch(1)
+        val checks = AtomicInteger()
+        val acceptedChecks = AtomicInteger()
+        val canceled = AtomicBoolean(false)
+        val returned = AtomicBoolean(false)
+        val readers = VideoInputReaders(mapOf(
+            source.toString() to VideoInputPlan(), nextSource.toString() to VideoInputPlan()))
+        val inputReaders = object : GifVideoReaders by readers {
+            override fun inspect(context: Context, uri: Uri, checkActive: () -> Unit): GifDocument {
+                if (uri != source) return readers.inspect(context, uri, checkActive)
+                try {
+                    return readers.inspect(context, uri) {
+                        val ordinal = checks.incrementAndGet()
+                        // inspect checks once at entry. The fifth check is the fourth
+                        // real sample-loop head: three packets processed, one still ready.
+                        // Keep this ordinal bound to the source's checker layout.
+                        if (ordinal == indexedBeforeCancel + 2) {
+                            entered.countDown()
+                            check(release.await(30, TimeUnit.SECONDS)) { "Held video index was not released" }
+                        }
+                        // Forward the mounted request's actual coroutine cancellation.
+                        checkActive()
+                        acceptedChecks.incrementAndGet()
+                        Unit
+                    }.also { returned.set(true) }
+                } catch (cancellation: CancellationException) {
+                    canceled.set(true)
+                    throw cancellation
+                } finally {
+                    unwound.countDown()
+                }
+            }
+        }
+        withVideoInputReaders(readers) {
+            try {
+                val picker = DelayedPicker()
+                val owner = videoInputOwner(context, picker, readers, priorVideo, inputReaders)
+                pickVideoInput(context, owner, picker, source)
+                rule.waitUntil(15_000) { entered.count == 0L }
+                assertEquals(indexedBeforeCancel + 2, checks.get())
+                assertEquals(indexedBeforeCancel + 1, acceptedChecks.get())
+                assertEquals(1L, unwound.count)
+                assertFalse(returned.get())
+                assertVideoInputOwner(context, owner)
+                assertTrue("Indexing must precede first-frame reader acquisition", readers.attempts(source).isEmpty())
+                assertTrue(readers.adoptions.isEmpty())
+                rule.onNodeWithText("Cancel source check", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performClick()
+                release.countDown()
+                rule.waitUntil(15_000) { unwound.count == 0L }
+                assertTrue("The actual coroutine checker must cancel real inspection", canceled.get())
+                assertFalse("The canceled index must not reach normal completion", returned.get())
+                assertEquals("No later packet or EOF check may run", indexedBeforeCancel + 2, checks.get())
+                assertEquals(indexedBeforeCancel + 1, acceptedChecks.get())
+                assertTrue(readers.attempts(source).isEmpty())
+                assertTrue(readers.adoptions.isEmpty())
+                compressionHeaderReady(owner.preview)
+                assertVideoInputOwner(context, owner)
+                val revisionDelta = assertVideoInputHistory(context, owner, 0L)
+                inputs.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+
+                val expected = VideoGifSource.document(context, nextSource)
+                pickVideoInput(context, owner, picker, nextSource, revisionDelta)
+                assertVideoInputAdopted(context, owner, expected, readers,
+                    listOf(GifPreviewRoute.BITMAP_RETRIEVER))
+                assertTrue("The canceled source must never be adopted",
+                    readers.adoptions.none { it.uri == source.toString() })
+                assertTrue(readers.attempts(source).isEmpty())
+                assertEquals(indexedBeforeCancel + 2, checks.get())
+                inputs.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+                Log.i("GzGifIndexCancel", "priorVideo=" + priorVideo + " packets=" + packets.size +
+                    " checks=" + checks.get() + " acceptedChecks=" + acceptedChecks.get() +
+                    " canceled=" + canceled.get() + " returned=" + returned.get() + " nextOpened=true")
+            } finally {
+                release.countDown()
+            }
+        }
+    }
+
+    /** Independent native inventory; no application indexing or schedule helper. */
+    private fun videoPacketTimes(context: Context, uri: Uri): List<Long> {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(context, uri, null)
+            val tracks = (0 until extractor.trackCount).filter {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+            }
+            assertEquals(1, tracks.size)
+            extractor.selectTrack(tracks.single())
+            val times = mutableListOf<Long>()
+            while (true) {
+                val time = extractor.sampleTime
+                if (time < 0L) break
+                times += time
+                if (!extractor.advance()) break
+            }
+            return times
+        } finally {
+            extractor.release()
+        }
+    }
+
     private data class VideoInputOwner(
         val original: GifDocument,
         val edited: GifDocument,
@@ -2381,10 +2526,11 @@ class AndroidGifDepartureContractTest {
     }
 
     private fun videoInputOwner(
-        context: Context, picker: DelayedPicker, readers: VideoInputReaders, priorVideo: Boolean
+        context: Context, picker: DelayedPicker, readers: VideoInputReaders, priorVideo: Boolean,
+        inputReaders: GifVideoReaders = readers
     ): VideoInputOwner {
         if (!priorVideo) {
-            val owner = dirtyCompressionHeaderOwner(context, picker, readers, readers::observe)
+            val owner = dirtyCompressionHeaderOwner(context, picker, inputReaders, readers::observe)
             return VideoInputOwner(owner.original, owner.edited, GifDocument(), false,
                 owner.photos.zip(owner.originalBytes),
                 requireNotNull(GifStore.loadNamed(context, "GIF header owner")),
@@ -2395,7 +2541,7 @@ class AndroidGifDepartureContractTest {
         val originals = (photos + oldVideo).map { it to bytes(it) }
         val root = GifDocument(frames = photos.map(Uri::toString))
         val original = VideoGifSource.document(context, oldVideo)
-        mount(context.filesDir, root, picker, readers, readers::observe)
+        mount(context.filesDir, root, picker, inputReaders, readers::observe)
         compressionHeaderOption("Open video…")
         rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
         rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.single(), oldVideo)) }
