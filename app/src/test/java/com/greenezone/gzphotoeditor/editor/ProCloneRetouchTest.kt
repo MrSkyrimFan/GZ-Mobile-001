@@ -19,6 +19,39 @@ class ProCloneRetouchTest {
     private val opaqueRed = 0xffff0000.toInt()
 
     @Test
+    fun nativeRepairRefusesVerticalUprightOnTheTargetOrStackDonor() {
+        val targetLayer = ProLayer(
+            uri = "content://test/target",
+            aspect = target.size.aspect,
+            sourceSize = target.size,
+            sourcePlacement = ProSourcePlacement("target", .5f, .5f, 1f),
+            layerId = operationId(1)
+        )
+        val donorLayer = targetLayer.copy(
+            uri = "content://test/donor",
+            sourcePlacement = ProSourcePlacement("donor", .5f, .5f, 1f),
+            layerId = operationId(2)
+        )
+        val warpedTarget = targetLayer.copy(edits = EditDocument(verticalUpright = .45f))
+        val warpedDonor = donorLayer.copy(edits = EditDocument(verticalUpright = -.45f))
+        val targetBasis = ProCloneTarget(operationId(1), "target", 0L, target.size)
+        val donorBasis = ProCloneTarget(operationId(2), "donor", 0L, target.size)
+
+        assertEquals(targetBasis, ProAuthoredClone.basisFor(targetLayer))
+        assertEquals(donorBasis, ProAuthoredClone.basisFor(donorLayer))
+        assertNull(ProAuthoredClone.basisFor(warpedTarget))
+        assertNull(ProAuthoredClone.basisFor(warpedDonor))
+
+        val targetWarped = ProDocument(layers = listOf(donorLayer, warpedTarget), canvasSize = target.size)
+        val donorWarped = ProDocument(layers = listOf(warpedDonor, targetLayer), canvasSize = target.size)
+        for (sampling in listOf(ProCloneSampling.CURRENT_AND_BELOW, ProCloneSampling.VISIBLE)) {
+            assertNull(ProCloneStackSample.prepare(targetWarped, warpedTarget, sampling))
+            assertNull(ProCloneStackSample.prepare(donorWarped, targetLayer, sampling))
+            assertNull(ProCloneStackSample.prepare(donorWarped, targetLayer, sampling, healing = true))
+        }
+    }
+
+    @Test
     fun continuousClonePaintsExactPixelsBetweenEventsAndLeavesOtherPixelsAlone() {
         val stroke = stroke(at(1, 1), at(4, 1), at(6, 1))
         val operation = capture(stroke)
