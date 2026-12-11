@@ -400,7 +400,7 @@ class AndroidCollageChildCheckpointTest {
             val advanced = requireNotNull(awaitChild { it.child.edits == adjusted }.draft)
             assertEquals(pending.anchor, advanced.anchor)
             assertEquals(pending.child.copy(revision = pending.child.revision + 1, edits = adjusted,
-                history = EditHistory(pending.child.history.undo + prior, emptyList())), advanced.child)
+                activeLook = "custom", history = EditHistory(pending.child.history.undo + prior, emptyList())), advanced.child)
             rule.runOnIdle { assertEquals(parent, work.value) }
             assertNull(CollageTileRecoveryStore.read(storage).draft)
 
