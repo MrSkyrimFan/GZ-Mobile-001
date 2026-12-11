@@ -1,0 +1,367 @@
+{
+  "status": "COMPLETED",
+  "scope": "P09 feathered Ellipse donors",
+  "actualMerge": {
+    "pr": 356,
+    "merge": "d0295e99320b021cc6e41916f228c692596462b4",
+    "tree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+    "parents": [
+      "456ced26e8a1095675bf877f3697f40f516a8a3b",
+      "93f63dedfe793801fe2fbe8eeeaabaadf282e000"
+    ],
+    "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+    "liveMainAtVerification": "d0295e99320b021cc6e41916f228c692596462b4",
+    "qualifiedPaths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3"
+      }
+    ],
+    "leafCount": 1056,
+    "verdict": "EXACT_READY_AND_STANDARD_TREE",
+    "mergedAt": "2026-12-11T04:06:37Z"
+  },
+  "application": {
+    "commit": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+    "tree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
+    "base": "ba13357c36f807f4ffd33b19bb66a559209e72e9",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a6c597dc3bb1d816f35625ebc1f0773341a6b70c"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5794ce1367118c2bec2c05bfa80dd87b7cf27d3"
+      }
+    ],
+    "leafCount": 1056
+  },
+  "check": {
+    "commit": "69f16d966db1d984fb14df4af615408922abce68",
+    "tree": "922861b933132b8647bda31e98778f007944233b",
+    "parent": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+    "branch": "gpt/check-ellipse-donor",
+    "wrapperBlob": "ea046871ca640c6d598a03f401a060a089c0f59c",
+    "wrapperChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ea046871ca640c6d598a03f401a060a089c0f59c"
+      }
+    ],
+    "leafCount": 1062
+  },
+  "run": 48704932771,
+  "results": {
+    "29": {
+      "passed": 20,
+      "total": 20,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "256m",
+      "seconds": 501.847,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "NOT_APPLICABLE",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    },
+    "35": {
+      "passed": 20,
+      "total": 20,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 874.687,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedEllipseFeatherCloneBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealBelow",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#featherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#invertedFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherHealVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#ellipseFeatherCloneVisible",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.ProMaskedDonorTest#leafMaskHealVisible",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "ZERO",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    }
+  },
+  "standard": {
+    "run": 48709386558,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48709386558",
+    "attempt": 1,
+    "conclusion": "success",
+    "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+    "verifyJob": 149728545541,
+    "actualCheckout": "a0037a12e7d6530aeb1570c35e436758c12987d4",
+    "tree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+    "parents": [
+      "456ced26e8a1095675bf877f3697f40f516a8a3b",
+      "93f63dedfe793801fe2fbe8eeeaabaadf282e000"
+    ],
+    "checkoutLines": [
+      "2026-12-11T03:55:36.5174994Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-11T03:55:36.5200908Z a0037a12e7d6530aeb1570c35e436758c12987d4"
+    ],
+    "taskLines": [
+      "2026-12-11T04:01:12.5433995Z > Task :app:testDebugUnitTest",
+      "2026-12-11T04:00:37.0463503Z > Task :app:assembleDebug",
+      "2026-12-11T04:02:35.0483352Z > Task :app:assembleDebugAndroidTest"
+    ],
+    "buildLine": "2026-12-11T04:02:35.1299928Z BUILD SUCCESSFUL in 6m 29s",
+    "v2VerificationLines": [
+      "2026-12-11T04:02:36.0891220Z Verified using v2 scheme (APK Signature Scheme v2): true",
+      "2026-12-11T04:02:36.1137147Z Verified using v2 scheme (APK Signature Scheme v2): true"
+    ],
+    "artifact": {
+      "id": 16485526376,
+      "name": "gz-editor-pro-debug",
+      "bytes": 35127869,
+      "digest": "sha256:83c3a1161ec45568337b232f353942b32c9454dfaccb22799da2d04aeb9c54bd",
+      "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000"
+    },
+    "android": "INTENTIONALLY_SKIPPED_STANDARD; exact20/20each in48704932771 retained."
+  },
+  "readyComment": 7609204605,
+  "solMergeComment": 7609462061,
+  "readyNotes": "dd4356034445c6ad6f2a025f4ba6f5155d06b09c",
+  "handset": "HELD",
+  "nextAssignment": {
+    "comment": 7609494046,
+    "scope": "P09 feathered Freehand/Lasso donor",
+    "sameInterval": true,
+    "notYetClaimed": true
+  },
+  "boundary": "This closes the assigned Ellipse workflow only. Existing scoped/historical attribution and wider workspace gates retained."
+}
