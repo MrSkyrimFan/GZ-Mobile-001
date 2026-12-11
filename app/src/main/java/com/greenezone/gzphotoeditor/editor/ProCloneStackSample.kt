@@ -142,8 +142,9 @@ internal class ProCloneStackSample private constructor(
                 if (scopedTree != null) {
                     val mask = participant.mask
                     if (mask != null && mask.feather != 0f) {
-                        // Soft Rectangle and Ellipse donors use the existing unrotated Group renderer.
-                        if ((mask.kind != ProSelectionKind.RECTANGLE && mask.kind != ProSelectionKind.ELLIPSE) ||
+                        // Soft Rectangle, Ellipse and Freehand donors use the existing unrotated Group renderer.
+                        if ((mask.kind != ProSelectionKind.RECTANGLE && mask.kind != ProSelectionKind.ELLIPSE &&
+                                mask.kind != ProSelectionKind.LASSO) ||
                             participant.rotationDegrees != 0f || (mask.anchor?.rotation ?: 0f) != 0f ||
                             mask.anchor?.precision != null || scopedTree.roots.any { it.id == participant.layerId }) return null
                     }
