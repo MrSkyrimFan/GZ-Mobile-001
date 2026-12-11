@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.ColorBand
+import com.greenezone.gzphotoeditor.editor.CurveChannel
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.EditHistory
@@ -55,7 +56,8 @@ data class CollageChildPhotoState(
     val panX: Float,
     val panY: Float,
     val savedOriginalUri: String? = null,
-    val mixerTarget: MixerTarget? = null
+    val mixerTarget: MixerTarget? = null,
+    val developTarget: DevelopDockTarget? = null
 )
 
 internal object CollageChildRecoveryStore {
@@ -392,6 +394,14 @@ internal object CollageChildRecoveryStore {
         s.mixerTarget?.let {
             result.put("mixer", JSONObject().put("band", it.band.name).put("index", it.index))
         }
+        s.developTarget?.let { target ->
+            val control = JSONObject().put("tab", target.tab.name)
+            when (target) {
+                is DevelopDockTarget.Slider -> control.put("name", target.name)
+                is DevelopDockTarget.Curve -> control.put("channel", target.channel.name).put("knot", target.knot)
+            }
+            result.put("developTarget", control)
+        }
         s.saved?.let {
             val named = JSONObject().put("id", it.id).put("name", it.name).put("version", it.version)
             s.savedOriginalUri?.let { uri -> named.put("originalUri", uri) }
@@ -501,6 +511,15 @@ internal object CollageChildRecoveryStore {
                 mixerTarget = obj.opt("mixer")?.let { value ->
                     val target = value as? JSONObject ?: throw IllegalArgumentException("Invalid saved mixer target.")
                     MixerTarget(ColorBand.valueOf(target.getString("band")), target.getInt("index"))
+                },
+                developTarget = obj.opt("developTarget")?.let { value ->
+                    val target = value as? JSONObject ?: throw IllegalArgumentException("Invalid saved Develop target.")
+                    val tab = EditTab.valueOf(target.getString("tab"))
+                    if (tab == EditTab.CURVES) {
+                        DevelopDockTarget.Curve(CurveChannel.valueOf(target.getString("channel")), target.getInt("knot"))
+                    } else {
+                        DevelopDockTarget.Slider(tab, target.getString("name"))
+                    }
                 }
             ),
             relink
