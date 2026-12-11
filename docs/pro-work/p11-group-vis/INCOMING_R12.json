@@ -1,0 +1,65 @@
+{
+  "status": "CONDITIONAL_CLEAR_ROOT_AND_INDEPENDENT",
+  "scope": "P11 Group visibility signed five-method run48694818672",
+  "incoming": {
+    "application": "3008a07ed5a3a7eb48c48f6aa3336fa70af58c45",
+    "tree": "16e736653e7fe64fd8faa45cf9c6abd20110b5db",
+    "parent": "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+    "announcement": 7607519913,
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+        "sha": "31009bca3fc2a265bda45051a1e0ce4931d77c00",
+        "status": "modified"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImageExportWriter.kt",
+        "sha": "99b7a1ef5f304eea044ae9b096dd42d4e72ec2ba",
+        "status": "modified"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+        "sha": "fdf82faf24826e97d4682aa1205e2381cd3b2534",
+        "status": "modified"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt",
+        "sha": "90f3383cd9360a9ebacd1eac459f39a234443de1",
+        "status": "modified"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+        "sha": "1c9bdafbbdb8a5d857f98faf3f28f33cef438543",
+        "status": "modified"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+        "sha": "b5d21c72945548f8e88d2edbb9274a3c16f4fa20",
+        "status": "modified"
+      }
+    ]
+  },
+  "root": {
+    "exactSixPathDelta": true,
+    "proExport": "ProWorkspaceScreen calls unchanged ImageExportWriter.write(sized, request.settings, out) and outputDimensions; the shared writer delta begins in TIFF-specific functions below the unchanged write dispatch/PNG/outputDimensions paths.",
+    "otherChanges": "Regular-only batch selection/journal/runner/Catalog options and distinct Android fixture; none of the five Pro mounted routes uses these.",
+    "proModelHistoryStoreRendererActionsAndTests": "UNCHANGED"
+  },
+  "condition": "Conditional source applicability only. Actual eventual merge must preserve the reviewed source blobs and have its full delta checked. Runtime remains attributed to signed app9fdc5e44/checkb04cdbca/run48694818672.",
+  "actualMerged": false,
+  "independent": {
+    "reviewer": "/root/pr332_recovery",
+    "fullLeaves": 1056,
+    "exactSixBlobs": true,
+    "writerOutsideTiff": "BYTE_IDENTICAL",
+    "proPngRoute": "ProRaster.renderOutput -> ExportSizing.layout -> writeStagedImage -> ImageExportWriter.write PNG -> outputDimensions",
+    "regularBatchNotEntered": true,
+    "otherUnchangedBlobs": {
+      "ProStore.kt": "aef79bda0d8566a634919d184355fccea9bbc40a",
+      "ProRaster.kt": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+      "PendingProExportRecipe.kt": "85f48d7d613c03754121b1079e44b820247be943",
+      "StagedImageExport.kt": "2876c6c390e1bcd31ebb18d0d99e70734f14de1f",
+      "PhotoExportController.kt": "8876607eea011cad7f9c860ece39b33c0692d4ba"
+    }
+  }
+}

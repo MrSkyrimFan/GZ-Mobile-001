@@ -1,0 +1,42 @@
+{
+  "run": 48698218547,
+  "workflow": 426309927,
+  "status": "in_progress",
+  "conclusion": null,
+  "event": "pull_request",
+  "attempt": 1,
+  "pr": 349,
+  "head": "ae7cf70a96139cbbbd953d9e84b5b6233d00b194",
+  "base": "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+  "expectedSynthetic": "ea4a4e067d383590c26cf3ffc6fa19c7f6ee9394",
+  "syntheticTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+  "orderedParents": [
+    "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+    "ae7cf70a96139cbbbd953d9e84b5b6233d00b194"
+  ],
+  "syntheticGitBinding": "PASS",
+  "rawCheckoutVerified": false,
+  "jobs": [
+    {
+      "id": 149690821515,
+      "name": "verify",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 149690823336,
+      "name": "android-minimum-api29",
+      "status": "completed",
+      "conclusion": "skipped"
+    },
+    {
+      "id": 149690823364,
+      "name": "android-emulator",
+      "status": "completed",
+      "conclusion": "skipped"
+    }
+  ],
+  "observed": {
+    "current_time": "2026-12-11 02:28:14 UTC"
+  }
+}

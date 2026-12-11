@@ -1,5 +1,5 @@
 {
-  "status": "READY_WAITING_STANDARD_SLOT",
+  "status": "STANDARD_RUNNING",
   "scope": "P11 Saved Actions sibling Group visibility",
   "assignment": 7606761495,
   "active": 7606832764,
@@ -307,14 +307,14 @@
   ],
   "dispatched": true,
   "handset": "HELD",
-  "next": "Post exact READY revision to #251; wait for Sol's serial Standard-slot acknowledgement, then open Pro-owned PR. Preserve original signed-source attribution.",
+  "next": "Finish exact Standard/raw checkout and Sol merge receipt for#349, save completed state in#251, then end Pro turn with helpers/polling finished. No next assignment intake.",
   "instructions": {
     "agents": "b260c7a5e2311e9e2724d578a3e42995edde9498",
     "parallel": "139a225d062b72be36f7a9fe7889fd3cc89bf177",
     "onlyApplicableAgents": "AGENTS.md"
   },
   "lastObserved": {
-    "current_time": "2026-12-11 02:20:51 UTC"
+    "current_time": "2026-12-11 02:28:14 UTC"
   },
   "incoming348": {
     "status": "ACTUAL_348_CLEAR_ROOT_AND_INDEPENDENT",
@@ -511,6 +511,57 @@
     "head": "gpt/pro-group-vis",
     "base": "main",
     "bodyPath": "docs/pro-work/p11-group-vis/PR_DRAFT.md",
-    "opened": false
+    "opened": true,
+    "number": 349,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/349"
+  },
+  "slotAcknowledgement": 7607614795,
+  "standard": {
+    "run": 48698218547,
+    "workflow": 426309927,
+    "status": "in_progress",
+    "conclusion": null,
+    "event": "pull_request",
+    "attempt": 1,
+    "pr": 349,
+    "head": "ae7cf70a96139cbbbd953d9e84b5b6233d00b194",
+    "base": "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+    "expectedSynthetic": "ea4a4e067d383590c26cf3ffc6fa19c7f6ee9394",
+    "syntheticTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
+    "orderedParents": [
+      "583ef6751e3e0a42a12be91fbb841bd0218cb97b",
+      "ae7cf70a96139cbbbd953d9e84b5b6233d00b194"
+    ],
+    "syntheticGitBinding": "PASS",
+    "rawCheckoutVerified": false,
+    "jobs": [
+      {
+        "id": 149690821515,
+        "name": "verify",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 149690823336,
+        "name": "android-minimum-api29",
+        "status": "completed",
+        "conclusion": "skipped"
+      },
+      {
+        "id": 149690823364,
+        "name": "android-emulator",
+        "status": "completed",
+        "conclusion": "skipped"
+      }
+    ],
+    "observed": {
+      "current_time": "2026-12-11 02:28:14 UTC"
+    }
+  },
+  "endOfTurn": {
+    "comment": 7607601984,
+    "solAcknowledgement": 7607614795,
+    "instruction": "Finish current P11 Group visibility handoff through normal Sol integration. At completion save final receipt in#251, provide final reply and end turn. Pro takes a break; no next assignment or independent Pro/GIF intake. Finish helpers and polling. If genuine blocker, report exact saved state.",
+    "followedAfterCurrentHandoff": true
   }
 }
