@@ -164,6 +164,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
 import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeRegularDevelopTarget
 import com.greenezone.gzphotoeditor.editor.NativeRegularDrawState
 import com.greenezone.gzphotoeditor.editor.NativeRegularStrokeMode
 import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
@@ -736,8 +737,8 @@ fun PhotoEditorScreen(
     val exporting by photoExport.inProgress
     var loadingToken by remember { mutableIntStateOf(0) }
     var creativeTools by remember { mutableStateOf(CreativeToolState()) }
-    var collageMixerTarget by remember { mutableStateOf<MixerTarget?>(null) }
-    var collageDevelopTarget by remember { mutableStateOf<DevelopDockTarget?>(null) }
+    var dockMixerTarget by remember { mutableStateOf<MixerTarget?>(null) }
+    var dockDevelopTarget by remember { mutableStateOf<DevelopDockTarget?>(null) }
     var currentInk by remember { mutableStateOf<InkStroke?>(null) }
     var previousInkErasePoint by remember { mutableStateOf<BrushPoint?>(null) }
     var inkMove by remember { mutableStateOf<InkMath.StrokeMove?>(null) }
@@ -933,8 +934,8 @@ fun PhotoEditorScreen(
         selectedPrivacy = 0
         selectedTab = EditTab.LOOKS
         creativeTools = CreativeToolState()
-        collageMixerTarget = null
-        collageDevelopTarget = null
+        dockMixerTarget = null
+        dockDevelopTarget = null
         currentInk = null
         previousInkErasePoint = null
         inkMove = null
@@ -1285,8 +1286,8 @@ fun PhotoEditorScreen(
         replacementAfterSave = false
         selectedProject = null
         creativeTools = CreativeToolState()
-        collageMixerTarget = null
-        collageDevelopTarget = null
+        dockMixerTarget = null
+        dockDevelopTarget = null
     }
 
     fun requestTileBack() {
@@ -1547,7 +1548,17 @@ fun PhotoEditorScreen(
             }
             NativeRegularDrawState(it.inkColor, it.inkThickness, it.inkOpacity, it.erase, strokeMode)
         }
-        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab), draw)
+        val developTarget = if (selectedTab == EditTab.MIXER) {
+            dockMixerTarget?.let { NativeRegularDevelopTarget.Mixer(it.band, it.index) }
+        } else {
+            when (val target = dockDevelopTarget?.takeIf { it.tab == selectedTab }) {
+                is DevelopDockTarget.Slider -> NativeRegularDevelopTarget.Slider(target.name)
+                is DevelopDockTarget.Curve -> NativeRegularDevelopTarget.Curve(target.channel, target.knot)
+                null -> null
+            }
+        }
+        return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab),
+            draw, developTarget)
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
@@ -1586,8 +1597,19 @@ fun PhotoEditorScreen(
                 moveInk = draw.strokeMode == NativeRegularStrokeMode.MOVE,
                 transformInk = draw.strokeMode == NativeRegularStrokeMode.TRANSFORM)
         }
+        val target = view.developTarget
+        dockMixerTarget = (target as? NativeRegularDevelopTarget.Mixer)?.takeIf { selectedTab == EditTab.MIXER }
+            ?.let { MixerTarget(it.band, it.axis) }
+        dockDevelopTarget = when (target) {
+            is NativeRegularDevelopTarget.Slider ->
+                runCatching { DevelopDockTarget.Slider(selectedTab, target.name) }.getOrNull()
+            is NativeRegularDevelopTarget.Curve -> target.takeIf { selectedTab == EditTab.CURVES }
+                ?.let { DevelopDockTarget.Curve(it.channel, it.knot) }
+            else -> null
+        }
         val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId,
-            selectedObjectIndex = objectIndex, draw = draw)
+            selectedObjectIndex = objectIndex, draw = draw,
+            developTarget = target.takeIf { dockMixerTarget != null || dockDevelopTarget != null })
         settledRegularViewport = RegularViewportCheckpoint(restored, restoredRevision.takeIf { objectIndex != null })
         pendingRestoredViewport = restored
         resizeRegularViewport(canvasViewportSize)
@@ -2688,8 +2710,8 @@ fun PhotoEditorScreen(
                 savedOriginalUri = restoredCollageChild?.takeIf {
                     it.editorOwner == photoOwnerId && it.saved == activePhotoProject && it.uri == opened.toString()
                 }?.savedOriginalUri,
-                mixerTarget = collageMixerTarget.takeIf { selectedTab == EditTab.MIXER },
-                developTarget = collageDevelopTarget?.takeIf { it.tab == selectedTab }
+                mixerTarget = dockMixerTarget.takeIf { selectedTab == EditTab.MIXER },
+                developTarget = dockDevelopTarget?.takeIf { it.tab == selectedTab }
             )
         } else null
         SideEffect { onCollageChildCheckpoint(child) }
@@ -3945,8 +3967,8 @@ fun PhotoEditorScreen(
                     activeLook = child.activeLook
                     selectedPrivacy = child.selectedPrivacy
                     creativeTools = child.creative
-                    collageMixerTarget = child.mixerTarget.takeIf { selectedTab == EditTab.MIXER }
-                    collageDevelopTarget = child.developTarget?.takeIf { it.tab == selectedTab }
+                    dockMixerTarget = child.mixerTarget.takeIf { selectedTab == EditTab.MIXER }
+                    dockDevelopTarget = child.developTarget?.takeIf { it.tab == selectedTab }
                     chromeVisible = child.chromeVisible
                     zoom = child.zoom
                     panX = child.panX
@@ -5317,6 +5339,8 @@ fun PhotoEditorScreen(
                 fun ownsPrivacyTarget(): Boolean =
                     dockTab == EditTab.PRIVACY && ownsDockTarget() &&
                         privacyToolGeneration == privacyTool && selectedPrivacy == privacySelection
+                val retainsDevelopTarget = onCollageChildCheckpoint != null ||
+                    (recoverStandaloneRegular && onDoneCollagePhoto == null)
                 RegularPhotoDock(
                     state = RegularDockState(
                         tab = selectedTab,
@@ -5333,8 +5357,8 @@ fun PhotoEditorScreen(
                         cropSize = cropImageSize,
                         lookSource = sourceUri,
                         frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null,
-                        mixerTarget = collageMixerTarget,
-                        developTarget = collageDevelopTarget
+                        mixerTarget = dockMixerTarget,
+                        developTarget = dockDevelopTarget
                     ),
                     actions = RegularDockActions(
                         onTab = {
@@ -5351,8 +5375,8 @@ fun PhotoEditorScreen(
                             if (selectedTab != it && (selectedTab == EditTab.PRIVACY || it == EditTab.PRIVACY)) {
                                 privacyToolGeneration += 1
                             }
-                            if (selectedTab == EditTab.MIXER && it != EditTab.MIXER) collageMixerTarget = null
-                            if (selectedTab != it) collageDevelopTarget = null
+                            if (selectedTab == EditTab.MIXER && it != EditTab.MIXER) dockMixerTarget = null
+                            if (selectedTab != it) dockDevelopTarget = null
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
                                 it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
@@ -5394,10 +5418,12 @@ fun PhotoEditorScreen(
                             current
                         },
                         ownsDevelopReset = if (onDoneCollagePhoto != null) ::ownsDockTarget else null,
-                        onMixerTarget = onCollageChildCheckpoint?.let { { target: MixerTarget -> collageMixerTarget = target } },
-                        onDevelopTarget = onCollageChildCheckpoint?.let {
-                            { target: DevelopDockTarget -> collageDevelopTarget = target }
-                        },
+                        onMixerTarget = if (retainsDevelopTarget) {
+                            { target: MixerTarget -> dockMixerTarget = target }
+                        } else null,
+                        onDevelopTarget = if (retainsDevelopTarget) {
+                            { target: DevelopDockTarget -> dockDevelopTarget = target }
+                        } else null,
                         onSelectLook = { key, grade ->
                             if (onDoneCollagePhoto == null || ownsDockTarget()) applyLook(key, grade)
                         },

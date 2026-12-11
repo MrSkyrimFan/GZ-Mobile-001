@@ -463,6 +463,17 @@ internal class NativeWorkCodec(
                     .apply {
                         view.selectedStickerId?.let { put("selectedSticker", it.toString()) }
                         view.selectedObjectIndex?.let { put("selectedObject", it) }
+                        view.developTarget?.let { target ->
+                            val record = JSONObject()
+                            when (target) {
+                                is NativeRegularDevelopTarget.Slider -> record.put("kind", "slider").put("name", target.name)
+                                is NativeRegularDevelopTarget.Mixer -> record.put("kind", "mix")
+                                    .put("band", target.band.name).put("axis", target.axis)
+                                is NativeRegularDevelopTarget.Curve -> record.put("kind", "curve")
+                                    .put("channel", target.channel.name).put("knot", target.knot)
+                            }
+                            put("developTarget", record)
+                        }
                         view.draw?.let { draw ->
                             put("draw", JSONObject()
                                 .put("color", draw.color)
@@ -525,7 +536,21 @@ internal class NativeWorkCodec(
                     NativeRegularDrawState(color, component("thickness", settings), component("opacity", settings),
                         eraser, strokeMode)
                 }
-                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId, objectIndex, draw)
+                val developTarget = view.opt("developTarget")?.let { value ->
+                    val target = value as? JSONObject ?: throw IllegalArgumentException("Invalid Regular Develop target.")
+                    fun name(key: String): String = target.opt(key) as? String
+                        ?: throw IllegalArgumentException("Invalid Regular Develop $key.")
+                    fun index(key: String): Int = target.opt(key) as? Int
+                        ?: throw IllegalArgumentException("Invalid Regular Develop $key.")
+                    when (name("kind")) {
+                        "slider" -> NativeRegularDevelopTarget.Slider(name("name"))
+                        "mix" -> NativeRegularDevelopTarget.Mixer(ColorBand.valueOf(name("band")), index("axis"))
+                        "curve" -> NativeRegularDevelopTarget.Curve(CurveChannel.valueOf(name("channel")), index("knot"))
+                        else -> throw IllegalArgumentException("Invalid Regular Develop target kind.")
+                    }
+                }
+                NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId,
+                    objectIndex, draw, developTarget)
             }
         ).also {
             validateWorkingProfileUse(it)

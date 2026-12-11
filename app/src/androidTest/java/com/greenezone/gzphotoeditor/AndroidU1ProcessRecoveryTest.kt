@@ -83,6 +83,10 @@ class AndroidU1ProcessRecoveryTest {
             "standalone-move-reopen" -> reopenStandaloneStrokeMode(NativeRegularStrokeMode.MOVE)
             "standalone-transform-seed" -> seedStandaloneStrokeMode(NativeRegularStrokeMode.TRANSFORM)
             "standalone-transform-reopen" -> reopenStandaloneStrokeMode(NativeRegularStrokeMode.TRANSFORM)
+            "develop-seed" -> seedStandaloneDevelop()
+            "develop-reopen-light" -> reopenStandaloneDevelop(StandaloneDevelop.LIGHT, StandaloneDevelop.MIX)
+            "develop-reopen-mix" -> reopenStandaloneDevelop(StandaloneDevelop.MIX, StandaloneDevelop.CURVES)
+            "develop-reopen-curves" -> reopenStandaloneDevelop(StandaloneDevelop.CURVES, null)
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -1658,6 +1662,154 @@ class AndroidU1ProcessRecoveryTest {
         } finally {
             phaseReceipt.delete()
             standaloneOriginal.delete()
+        }
+    }
+
+    private enum class StandaloneDevelop(
+        val tab: String,
+        val view: NativeRegularViewport,
+        val chips: List<String>,
+        val slider: String,
+        val amount: Float
+    ) {
+        LIGHT("Light", NativeRegularViewport("LIGHT", 1f, 0f, 0f,
+            developTarget = NativeRegularDevelopTarget.Slider("Contrast")),
+            listOf("Contrast"), "Adjust Contrast", .5f),
+        MIX("Mix", NativeRegularViewport("MIXER", 1f, 0f, 0f,
+            developTarget = NativeRegularDevelopTarget.Mixer(ColorBand.ORANGE, 1)),
+            listOf("Orange", "Saturation"), "Adjust Orange saturation", -1f),
+        CURVES("Curves", NativeRegularViewport("CURVES", 1f, 0f, 0f,
+            developTarget = NativeRegularDevelopTarget.Curve(CurveChannel.GREEN, 3)),
+            listOf("Green", "Highlights"), "Adjust Green • Highlights", .875f)
+    }
+
+    private val standaloneDevelopReceipt: File
+        get() = File(target.filesDir, "regular-develop-receipt.json")
+
+    private fun selectStandaloneDevelop(mode: StandaloneDevelop) {
+        compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(mode.tab, substring = false))
+        tapText(mode.tab)
+        mode.chips.forEach(::tapText)
+    }
+
+    private fun acknowledgeStandaloneDevelop(
+        store: NativeWorkStore,
+        prior: RegularCheckpoint,
+        mode: StandaloneDevelop,
+        uri: Uri,
+        sourceSha: String
+    ) {
+        selectStandaloneDevelop(mode)
+        assertEquals(mode.view, mountedStandaloneViewport())
+        val before = requireNotNull(prior.loaded.state.regular)
+        val selected = awaitMountedRegularCheckpoint(store) {
+            it.loaded.ref.revision > prior.loaded.ref.revision && it.loaded.state.regular?.viewport == mode.view
+        }
+        assertEquals(prior.loaded.ref.id, selected.loaded.ref.id)
+        assertEquals(before.copy(viewport = mode.view), selected.loaded.state.regular)
+        assertStandaloneSource(uri, sourceSha)
+
+        val pid = Process.myPid()
+        val expected = JSONObject().put("pid", pid).put("mode", mode.name)
+            .put("active", refJson(selected.loaded.ref)).put("fingerprint", fingerprint(selected.loaded.state))
+            .put("sourceUri", uri.toString()).put("sourceSha", sourceSha)
+        FileOutputStream(standaloneDevelopReceipt).use { output ->
+            output.write(expected.toString().toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+        }
+        Log.i(STANDALONE_TAG, "develop-selected mode=${mode.name} pid=$pid generation=${selected.loaded.ref.revision}")
+    }
+
+    private fun seedStandaloneDevelop() {
+        val store = NativeWorkStore(target)
+        assertFalse(standaloneDevelopReceipt.exists())
+        val uri = createRegularProcessSource()
+        var keepSource = false
+        try {
+            val sourceSha = bytesAt(uri)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitText("Choose Options → New Photo to begin.")
+                importStandalonePhoto(uri)
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Light", substring = false))
+                tapText("Light")
+                standaloneExposure().assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.25f)) }
+                val changed = awaitMountedRegularCheckpoint(store) { checkpoint ->
+                    checkpoint.loaded.state.regular?.document?.grade?.exposure == .25f
+                }
+                acknowledgeStandaloneDevelop(store, changed, StandaloneDevelop.LIGHT, uri, sourceSha)
+            }
+            keepSource = true
+        } finally {
+            if (!keepSource) {
+                standaloneDevelopReceipt.delete()
+                standaloneOriginal.delete()
+            }
+        }
+    }
+
+    private fun reopenStandaloneDevelop(mode: StandaloneDevelop, next: StandaloneDevelop?) {
+        assertTrue(standaloneDevelopReceipt.isFile)
+        var keepSource = false
+        try {
+            val expected = JSONObject(standaloneDevelopReceipt.readText(Charsets.UTF_8))
+            val previousPid = expected.getInt("pid")
+            val pid = Process.myPid()
+            assertNotEquals("Develop ${mode.name} requires a new process", previousPid, pid)
+            assertEquals(mode.name, expected.getString("mode"))
+            val uri = Uri.parse(expected.getString("sourceUri"))
+            val sourceSha = expected.getString("sourceSha")
+            val start = SystemClock.elapsedRealtime()
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitContent(REGULAR_CANVAS)
+                val coldHostMs = SystemClock.elapsedRealtime() - start
+                assertTrue("Develop ${mode.name} exceeded 10 seconds: $coldHostMs", coldHostMs <= 10_000)
+                val store = NativeWorkStore(target)
+                val restored = requireNotNull(readRegularCheckpoint(store))
+                assertEquals(refFrom(expected.getJSONObject("active")), restored.loaded.ref)
+                assertEquals(expected.getString("fingerprint"), fingerprint(restored.loaded.state))
+                val before = requireNotNull(restored.loaded.state.regular)
+                assertEquals(mode.view, before.viewport)
+                assertEquals(mode.view, mountedStandaloneViewport())
+                mode.chips.forEach { chip ->
+                    compose.onNode(hasText(chip, substring = false) and isSelected())
+                        .assertIsDisplayed().assertIsSelected()
+                }
+                val slider = compose.onNodeWithContentDescription(mode.slider, substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+
+                val grade = before.document.grade
+                val adjusted = when (mode) {
+                    StandaloneDevelop.LIGHT -> grade.copy(contrast = mode.amount)
+                    StandaloneDevelop.MIX -> grade.copy(colorMix = grade.colorMix.mapIndexed { index, mix ->
+                        if (index == ColorBand.ORANGE.ordinal) mix.copy(saturation = mode.amount) else mix
+                    })
+                    StandaloneDevelop.CURVES -> grade.copy(greenCurve = grade.greenCurve.change(3, mode.amount))
+                }
+                val document = before.document.copy(grade = adjusted)
+                assertNotEquals(before.document, document)
+                slider.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(mode.amount)) }
+                val changed = awaitMountedRegularCheckpoint(store) {
+                    val state = it.loaded.state.regular
+                    state != null && state.document == document && state.contentRevision > before.contentRevision
+                }
+                assertEquals(restored.loaded.ref.id, changed.loaded.ref.id)
+                val undo = before.history.undo + before.document
+                assertEquals(before.copy(contentRevision = before.contentRevision + 1, document = document,
+                    history = EditHistory(undo, emptyList())), changed.loaded.state.regular)
+                assertRegularCheckpoint(changed, uri, document, undo, emptyList())
+                assertStandaloneSource(uri, sourceSha)
+                Log.i(STANDALONE_TAG, "develop-reopen mode=${mode.name} seedPid=$previousPid pid=$pid" +
+                    " coldHostMs=$coldHostMs generation=${changed.loaded.ref.revision} historyAdvancedOnce=true")
+                if (next != null) acknowledgeStandaloneDevelop(store, changed, next, uri, sourceSha)
+            }
+            keepSource = next != null
+        } finally {
+            if (!keepSource) {
+                standaloneDevelopReceipt.delete()
+                standaloneOriginal.delete()
+            }
         }
     }
 
