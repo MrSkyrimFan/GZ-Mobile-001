@@ -1,0 +1,26 @@
+{
+  "pr": 356,
+  "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/356",
+  "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+  "base": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+  "tree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+  "synthetic": "a0037a12e7d6530aeb1570c35e436758c12987d4",
+  "syntheticParents": [
+    "456ced26e8a1095675bf877f3697f40f516a8a3b",
+    "93f63dedfe793801fe2fbe8eeeaabaadf282e000"
+  ],
+  "standard": {
+    "id": 48709386558,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48709386558",
+    "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+    "attempt": 1,
+    "status": "in_progress",
+    "conclusion": null,
+    "verifyJob": 149728545541,
+    "android": "INTENTIONALLY_SKIPPED_STANDARD; separate exact scoped20/20each retained"
+  },
+  "actualCheckout": "PENDING_RAW_VERIFY_LOG",
+  "actualMerge": "PENDING_SOL",
+  "slotClaim": 7609245873,
+  "readyComment": 7609204605
+}

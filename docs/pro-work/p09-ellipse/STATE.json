@@ -1,5 +1,5 @@
 {
-  "status": "READY_FOR_SOL_STANDARD",
+  "status": "PR356_STANDARD_RUNNING",
   "scope": "P09 feathered Ellipse-masked donor for Clone and Heal",
   "base": "bde83ab235b947052661458f1c2b7d7228e092d4",
   "baseTree": "19203216ef4a7f385e2e4f744ce72c69b346bbd3",
@@ -29,7 +29,7 @@
   "branch": "gpt/pro-ellipse-donor",
   "checkBranch": "gpt/check-ellipse-donor",
   "handset": "HELD",
-  "next": "Post exact READY in#251; Sol assigns serial Standard/integration. Open app-only PR in available recorded slot, verify synthetic checkout/tree and actual merge. Keep signed revision and carried receipts attributed separately.",
+  "next": "Preserve occupied Pro Standard slot. Verify raw Standard checkout/source tree/signing/build outcome, then Sol integrates expectedhead and actual main/tree/parents are checked.",
   "application": {
     "commit": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
     "tree": "a3774d0b5879847740cb6329c159bc3f3175c96d",
@@ -427,5 +427,31 @@
   },
   "currentBase": "456ced26e8a1095675bf877f3697f40f516a8a3b",
   "receiptVerification": "ROOT_AND_INDEPENDENT_CLEAR",
-  "currentBaseReview": "ROOT_AND_INDEPENDENT_CLEAR"
+  "currentBaseReview": "ROOT_AND_INDEPENDENT_CLEAR",
+  "integration": {
+    "pr": 356,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/356",
+    "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+    "base": "456ced26e8a1095675bf877f3697f40f516a8a3b",
+    "tree": "62f02f3230b1a6b59100d94910466ce781ec976d",
+    "synthetic": "a0037a12e7d6530aeb1570c35e436758c12987d4",
+    "syntheticParents": [
+      "456ced26e8a1095675bf877f3697f40f516a8a3b",
+      "93f63dedfe793801fe2fbe8eeeaabaadf282e000"
+    ],
+    "standard": {
+      "id": 48709386558,
+      "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48709386558",
+      "head": "93f63dedfe793801fe2fbe8eeeaabaadf282e000",
+      "attempt": 1,
+      "status": "in_progress",
+      "conclusion": null,
+      "verifyJob": 149728545541,
+      "android": "INTENTIONALLY_SKIPPED_STANDARD; separate exact scoped20/20each retained"
+    },
+    "actualCheckout": "PENDING_RAW_VERIFY_LOG",
+    "actualMerge": "PENDING_SOL",
+    "slotClaim": 7609245873,
+    "readyComment": 7609204605
+  }
 }
