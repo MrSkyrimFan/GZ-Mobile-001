@@ -709,6 +709,10 @@ internal fun CurveThumb(points: CurvePoints, modifier: Modifier = Modifier) {
     }
 }
 
+private enum class CropAdjustment(val title: String) {
+    STRAIGHTEN("Straighten"), VERTICAL_UPRIGHT("Vertical Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
+}
+
 @Composable
 private fun CropDeck(
     document: EditDocument,
@@ -720,11 +724,18 @@ private fun CropDeck(
     imageHeight: Int,
     onTargetChange: (() -> Boolean)?
 ) {
-    var showingUpright by remember { mutableStateOf(false) }
+    var adjustment by remember { mutableStateOf(CropAdjustment.STRAIGHTEN) }
     var adjustmentRevision by remember { mutableIntStateOf(0) }
     val displayedRevision = adjustmentRevision
-    val upright = showingUpright
+    val displayed = adjustment
+    val straighten = displayed == CropAdjustment.STRAIGHTEN
     fun ownsAdjustment() = displayedRevision == adjustmentRevision
+    fun selectAdjustment(target: CropAdjustment) {
+        if (ownsAdjustment() && onTargetChange?.invoke() != false) {
+            adjustmentRevision += 1
+            adjustment = if (displayed == target) CropAdjustment.STRAIGHTEN else target
+        }
+    }
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(44.dp).testTag("crop-transforms"),
         contentPadding = PaddingValues(horizontal = 12.dp),
@@ -736,11 +747,11 @@ private fun CropDeck(
         item { DockChip("Rotate right", false, enabled) {
             onCommit(CropMath.rotate(document, imageWidth, imageHeight, clockwise = true))
         } }
-        item { DockChip("Vertical Upright", upright, enabled) {
-            if (ownsAdjustment() && onTargetChange?.invoke() != false) {
-                adjustmentRevision += 1
-                showingUpright = !upright
-            }
+        item { DockChip(CropAdjustment.VERTICAL_UPRIGHT.title, displayed == CropAdjustment.VERTICAL_UPRIGHT, enabled) {
+            selectAdjustment(CropAdjustment.VERTICAL_UPRIGHT)
+        } }
+        item { DockChip(CropAdjustment.HORIZONTAL_UPRIGHT.title, displayed == CropAdjustment.HORIZONTAL_UPRIGHT, enabled) {
+            selectAdjustment(CropAdjustment.HORIZONTAL_UPRIGHT)
         } }
         item { DockChip("Flip horizontal", document.mirrored, enabled) {
             onCommit(document.copy(mirrored = !document.mirrored))
@@ -751,7 +762,7 @@ private fun CropDeck(
         item { DockChip("Reset crop", false, enabled) {
             onCommit(document.copy(crop = CropRatio.ORIGINAL, cropFrame = null,
                 cropCenterX = .5f, cropCenterY = .5f, straightenDegrees = 0f,
-                cropFrameRatioLocked = false, verticalUpright = 0f))
+                cropFrameRatioLocked = false, verticalUpright = 0f, horizontalUpright = 0f))
         } }
     }
     LazyRow(
@@ -777,17 +788,24 @@ private fun CropDeck(
         color = EditorMuted, fontSize = 12.sp,
         modifier = Modifier.padding(horizontal = 13.dp)
     )
-    fun adjust(value: Float): EditDocument = if (upright) {
-        document.copy(verticalUpright = (value / 100f).coerceIn(-1f, 1f))
-    } else document.copy(straightenDegrees = value)
+    fun adjust(value: Float): EditDocument = when (displayed) {
+        CropAdjustment.STRAIGHTEN -> document.copy(straightenDegrees = value)
+        CropAdjustment.VERTICAL_UPRIGHT -> document.copy(verticalUpright = (value / 100f).coerceIn(-1f, 1f))
+        CropAdjustment.HORIZONTAL_UPRIGHT -> document.copy(horizontalUpright = (value / 100f).coerceIn(-1f, 1f))
+    }
+    val value = when (displayed) {
+        CropAdjustment.STRAIGHTEN -> document.straightenDegrees
+        CropAdjustment.VERTICAL_UPRIGHT -> document.verticalUpright * 100f
+        CropAdjustment.HORIZONTAL_UPRIGHT -> document.horizontalUpright * 100f
+    }
     key(displayedRevision) {
         SingleAdjustment(
-            title = if (upright) "Vertical Upright" else "Straighten",
-            value = if (upright) document.verticalUpright * 100f else document.straightenDegrees,
-            low = if (upright) -100f else -15f,
-            high = if (upright) 100f else 15f,
+            title = displayed.title,
+            value = value,
+            low = if (straighten) -15f else -100f,
+            high = if (straighten) 15f else 100f,
             enabled = enabled,
-            valueSuffix = if (upright) "%" else "°",
+            valueSuffix = if (straighten) "°" else "%",
             onReset = { if (ownsAdjustment()) onCommit(adjust(0f)) },
             onChange = { if (ownsAdjustment()) onSlide(adjust(it)) },
             onFinished = { if (ownsAdjustment()) onFinished() }

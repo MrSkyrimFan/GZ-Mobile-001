@@ -45,14 +45,15 @@ internal class PhotoGeometryPlan(inputWidth: Int, inputHeight: Int, geometry: Ph
                 geometry.crop.takeIf { geometry.cropFrameRatioLocked })
         } ?: CropMath.presetBounds(safeWidth, safeHeight, geometry.crop,
             geometry.cropCenterX, geometry.cropCenterY)
-        if (geometry.verticalUpright == 0f) {
+        if (geometry.verticalUpright == 0f && geometry.horizontalUpright == 0f) {
             sourceToView.postTranslate(-(safeLeft + crop[0]).toFloat(), -(safeTop + crop[1]).toFloat())
         } else {
-            require(geometry.verticalUpright in -1f..1f)
-            // In pixel-center coordinates, the forward denominator is 1 - k * (y - centerY).
-            // The managed renderer uses the inverse convention on the same fixed canvas.
-            val k = geometry.verticalUpright * .5f / safeHeight
-            upright.setValues(floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, -k, 1f))
+            require(geometry.verticalUpright in -1f..1f && geometry.horizontalUpright in -1f..1f)
+            // The two centered axes compose before the final crop, with one raster sample.
+            // At a canvas corner their normalized denominator contributions total at most .5.
+            val x = geometry.horizontalUpright * .5f / safeWidth
+            val y = geometry.verticalUpright * .5f / safeHeight
+            upright.setValues(floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, -x, -y, 1f))
             upright.preTranslate(-safeWidth / 2f, -safeHeight / 2f)
             upright.postTranslate(safeWidth / 2f, safeHeight / 2f)
             sourceToView.postTranslate(-safeLeft.toFloat(), -safeTop.toFloat())
