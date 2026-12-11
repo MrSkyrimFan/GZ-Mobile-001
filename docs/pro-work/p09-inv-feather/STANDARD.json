@@ -1,5 +1,5 @@
 {
-  "status": "RUNNING",
+  "status": "PASS",
   "pr": 341,
   "head": "0af92137e31f1991fec9f4e6d179a716dfd78f33",
   "base": "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
@@ -9,7 +9,7 @@
     "9cb9fe90412ce617bab15aa7cd8b9aee8c9e9dc2",
     "0af92137e31f1991fec9f4e6d179a716dfd78f33"
   ],
-  "actualCheckoutVerified": false,
+  "actualCheckoutVerified": true,
   "run": 48676293918,
   "attempt": 1,
   "event": "pull_request",
@@ -26,5 +26,14 @@
       "id": 149615173515,
       "name": "android-minimum-api29"
     }
-  ]
+  ],
+  "rawCheckout": "c859f63c308abfb229ceeba39250e2a10d4c7dcd",
+  "verifyJob": 149615093706,
+  "jvm": "PASS",
+  "appAssembly": "PASS",
+  "testAssembly": "PASS",
+  "appV2Signing": "PASS",
+  "tasks": 72,
+  "duration": "5m8s",
+  "emulatorJobs": "SKIPPED_RUNTIME_CREDIT_FROM_DISTINCT_SCOPES"
 }
