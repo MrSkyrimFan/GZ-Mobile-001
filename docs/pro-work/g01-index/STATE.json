@@ -1,5 +1,5 @@
 {
-  "status": "READY_TO_DISPATCH",
+  "status": "SCOPED_RUNNING",
   "scope": "G01 ordinary-video timestamp-index cancellation",
   "assignment": 7605578015,
   "active": 7605870414,
@@ -83,9 +83,9 @@
     "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
     "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
   ],
-  "dispatched": false,
+  "dispatched": true,
   "handset": "HELD",
-  "next": "Complete independent source/fixture review; verify inert check binding; dispatch one targeted signed four-method API29/API35 batch.",
+  "next": "Verify source-pin/selector/build jobs; download actual signed pair and raw API29/35 receipts. Preserve outcomes and reuse matching prior evidence.",
   "binding": {
     "status": "CLEAR_ROOT_AND_INDEPENDENT",
     "application": "00d0aee8d6840aac82e814828447b711494b700e",
@@ -169,7 +169,31 @@
       13,
       100
     ],
-    "dispatched": false,
-    "status": "INERT_BINDING_REVIEW"
+    "dispatched": true,
+    "status": "in_progress",
+    "dispatchedAt": {
+      "current_time": "2026-12-11 01:05:05 UTC"
+    },
+    "run": 48687185855,
+    "event": "push",
+    "attempt": 1,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48687185855"
+  },
+  "config": {
+    "run": 48687185855,
+    "application": "00d0aee8d6840aac82e814828447b711494b700e",
+    "applicationTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+    "check": "1d8fcd7f61183325480748a618a15b605333234e",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+      "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+    ],
+    "artifacts": {}
+  },
+  "verifier": {
+    "blob": "1ce593dc656a73b9c724ef5bb3dde57a03404a22",
+    "sha256": "e66bcc04cf9f85e0b5726d66e154a0eb9476ebc5a17674e07be28c1cc698ec14"
   }
 }

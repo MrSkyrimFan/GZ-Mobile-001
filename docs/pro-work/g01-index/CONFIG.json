@@ -1,0 +1,13 @@
+{
+  "run": 48687185855,
+  "application": "00d0aee8d6840aac82e814828447b711494b700e",
+  "applicationTree": "d7202446c7e0aebbc5288ef937ad56c19b8f83cb",
+  "check": "1d8fcd7f61183325480748a618a15b605333234e",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+    "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+  ],
+  "artifacts": {}
+}

@@ -1,0 +1,67 @@
+{
+  "branch": "gpt/check-gif-index",
+  "commit": "1d8fcd7f61183325480748a618a15b605333234e",
+  "tree": "73b3b6fcb5970e52b6781e8367caa81933bebe97",
+  "parent": "00d0aee8d6840aac82e814828447b711494b700e",
+  "wrapperBlob": "be5b37e76da4edc919285d452f2f69dd9a65b658",
+  "runners": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsPhotoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingVideoIndexKeepsVideoOwnerAndOpensNextSource",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+    "com.greenezone.gzphotoeditor.AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds"
+  ],
+  "changedWrapperLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "dispatched": true,
+  "status": "in_progress",
+  "dispatchedAt": {
+    "current_time": "2026-12-11 01:05:05 UTC"
+  },
+  "run": 48687185855,
+  "event": "push",
+  "attempt": 1,
+  "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/48687185855"
+}
