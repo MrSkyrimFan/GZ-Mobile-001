@@ -10,6 +10,7 @@ internal object RegularCatalogAdjustments {
     }
 
     val lookScopes = listOf(Scope.LIGHT, Scope.COLOR, Scope.CURVES)
+    private val ordinaryCatalogScopes = lookScopes + Scope.DETAIL
 
     data class Anchor(val itemId: UUID, val itemVersion: Long, val assetId: UUID, val revisionId: UUID) {
         companion object {
@@ -61,7 +62,7 @@ internal object RegularCatalogAdjustments {
             Scope.LIGHT, Scope.RAW_TONE, Scope.WHITE_BALANCE, Scope.COLOR, Scope.CURVES, Scope.DETAIL
         )
         source.managedProfile != null -> Scope.entries.filterNot { it == Scope.RAW_TONE }
-        else -> lookScopes
+        else -> ordinaryCatalogScopes
     }
 
     fun candidates(
@@ -197,6 +198,10 @@ internal object RegularCatalogAdjustments {
         if (Scope.CURVES in scopes) {
             next = next.copy(masterCurve = source.masterCurve, redCurve = source.redCurve,
                 greenCurve = source.greenCurve, blueCurve = source.blueCurve)
+        }
+        if (Scope.DETAIL in scopes) {
+            next = next.copy(clarity = source.clarity, texture = source.texture,
+                sharpen = source.sharpen, sharpenThreshold = source.sharpenThreshold, denoise = source.denoise)
         }
         return next
     }
