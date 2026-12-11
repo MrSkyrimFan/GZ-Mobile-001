@@ -141,7 +141,7 @@ private suspend fun preparePanorama(
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
     manualPositions: List<RegularPanoramaSource.Position> = emptyList(),
     seamPositions: Map<Int, Int> = retained?.recipe?.seamPositions().orEmpty(),
-    excluded: RegularPanoramaDevelop.ExcludedEndpoint? = null
+    excluded: Int? = null
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -242,7 +242,7 @@ internal suspend fun preparePanoramaReblend(
     context: Context, retained: RegularPanoramaSource, feather: Int,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
     seamPositions: Map<Int, Int> = retained.recipe.seamPositions(),
-    excluded: RegularPanoramaDevelop.ExcludedEndpoint? = null
+    excluded: Int? = null
 ): PanoramaPreparation {
     val inputs = retained.recipe.inputs.let { it.slice(RegularPanoramaDevelop.retainedShotIndices(it.size, excluded)) }
     return preparePanorama(context, inputs.map { Uri.parse(it.uri) },

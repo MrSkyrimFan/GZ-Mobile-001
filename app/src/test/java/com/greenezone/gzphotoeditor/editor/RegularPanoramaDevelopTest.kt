@@ -180,7 +180,7 @@ class RegularPanoramaDevelopTest {
         ).recipe
         val seams = mapOf(0 to 35, 1 to 60)
         val withoutFirst = RegularPanoramaDevelop.revisedRecipe(
-            previous, 16, emptyList(), seams, RegularPanoramaDevelop.ExcludedEndpoint.FIRST
+            previous, 16, emptyList(), seams, 0
         )
         assertEquals(mapOf(0 to 60), withoutFirst.seamPositions())
         assertEquals(previous.inputs.drop(1).map { it.identity }, withoutFirst.inputs.map { it.identity })
@@ -189,14 +189,36 @@ class RegularPanoramaDevelopTest {
         assertEquals(RegularPanoramaMerge.Bounds(0, 0, 65, 111), withoutFirst.bounds)
 
         val withoutLast = RegularPanoramaDevelop.revisedRecipe(
-            previous, 16, emptyList(), seams, RegularPanoramaDevelop.ExcludedEndpoint.LAST
+            previous, 16, emptyList(), seams, previous.inputs.lastIndex
         )
         assertEquals(mapOf(0 to 35), withoutLast.seamPositions())
         assertEquals(previous.inputs.dropLast(1), withoutLast.inputs)
-        for (endpoint in RegularPanoramaDevelop.ExcludedEndpoint.entries) {
+        for (endpoint in withoutFirst.inputs.indices) {
             assertThrows(IllegalArgumentException::class.java) {
                 RegularPanoramaDevelop.revisedRecipe(withoutFirst, 16, emptyList(), excluded = endpoint)
             }
+        }
+    }
+
+    @Test
+    fun interiorExclusionFindsACommonGuideAndCarriesOnlyTheSurvivingSeam() {
+        val offsets = listOf(0, 24, 48, 84, 120)
+        val shots = offsets.map { left ->
+            read("shot-$left", frame(width = 72, height = 60) { x, y -> scene(left + x, y) })
+        }
+        val positions = offsets.map { RegularPanoramaSource.Position(it, 0) }
+        val original = RegularPanoramaDevelop.prepare(
+            shots, RegularPanoramaSource.Direction.HORIZONTAL, 58, 16, positions.drop(1)
+        ).recipe
+        val seams = mapOf(0 to 35, 1 to 45, 3 to 60)
+        val revised = RegularPanoramaDevelop.revisedRecipe(original, 16, emptyList(), seams, excluded = 1)
+        assertEquals(42, revised.overlapGuide)
+        assertEquals(positions.filterIndexed { index, _ -> index != 1 }, revised.inputs.map { it.position })
+        assertEquals(original.inputs.filterIndexed { index, _ -> index != 1 }, revised.inputs)
+        assertEquals(mapOf(2 to 60), revised.seamPositions())
+        assertEquals(original.bounds, revised.bounds)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPanoramaDevelop.revisedRecipe(original, 16, emptyList(), seams, excluded = 2)
         }
     }
 
@@ -206,10 +228,10 @@ class RegularPanoramaDevelopTest {
     private fun read(label: String, bytes: ByteArray) = RegularPanoramaDevelop.Shot("content://fixture/" + label,
         RegularPanoramaDevelop.openShot(bytes.inputStream(), bytes.size.toLong()))
 
-    private fun frame(sample: (x: Int, y: Int) -> Float): ByteArray {
+    private fun frame(width: Int = 60, height: Int = 72, sample: (x: Int, y: Int) -> Float): ByteArray {
         val output = ByteArrayOutputStream()
-        PrecisionPng16.writeLinearSrgb(60, 72, output) { y, row ->
-            for (x in 0 until 60) {
+        PrecisionPng16.writeLinearSrgb(width, height, output) { y, row ->
+            for (x in 0 until width) {
                 val red = sample(x, y)
                 row[x * 3] = red
                 row[x * 3 + 1] = red * .85f
