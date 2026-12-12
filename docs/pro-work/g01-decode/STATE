@@ -1,5 +1,5 @@
 {
-  "status": "G01_SIGNED_BUILD_RUNNING_CURRENT_BASE_PREPARED",
+  "status": "G01_SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -55,7 +55,7 @@
     "state": "Merged; no Pro slot claimed. Read live queue again before READY/PR."
   },
   "handset": "HELD",
-  "next": "Signed run 49030227756 still building at21:51:43. Verify new archives once available; preserve all failures; exact source candidate on #370 ready for eventual qualified handoff.",
+  "next": "Both Android jobs running at21:55:04. Verify raw eighteen-method receipts and frozen durable witnesses when terminal; no rerun or READY claim.",
   "application": {
     "branch": "gpt/gif-g01-decode",
     "commit": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
@@ -337,10 +337,72 @@
     "status": "CURRENT_BASE_SOURCE_SAVED_RUNTIME_PENDING",
     "reuseCondition": "Actual #370 tree and shared-source review CLEAR; two candidate blobs preserved. Runtime pending; no READY or Standard claim yet.",
     "rootBinding": "CLEAR_FULL_TREE_TWO_OWNED_BLOBS",
-    "leaves": 1056
+    "leaves": 1056,
+    "independentBinding": {
+      "verdict": "CLEAR_ACTUAL_BASE_REF_COMMIT_FULLTREE_REUSE",
+      "reviewer": "gif_gate_audit",
+      "base": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+      "tree": "37b6b57a2affa693ee0329409c99ea431c63ba99",
+      "leaves": 1056,
+      "deltaFromMain": 2,
+      "deltaFromSignedApplication": 12,
+      "allModesTypesExact": true,
+      "notes": "Signed qualification remains94ac; current integration8be; difference exactly reviewed #370 twelve leaves."
+    }
   },
   "currentInstructions": {
     "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
     "parallel": "e6fe49fc4a1fd61eef80c39a83b0ea98b31791a0"
+  },
+  "signedInputs": {
+    "run": 49030227756,
+    "application": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+    "applicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+    "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsPhotoOwnerUntilReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsVideoOwnerUntilReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsPhotoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsVideoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsPhotoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsVideoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#emptyGifFrameKeepsOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifCodeWidthBoundariesOpenAndReopenExactFrames"
+    ],
+    "archive": {
+      "id": 16640892137,
+      "bytes": 211404686,
+      "sha256": "b3dd84c3c494d86f197dd28996391128010dcdb9d1224f5bf43ed58a3654fe67",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "6b690e0df02f1b7282ef5dae07a00be881d93e5e7b1ba0169ee4f9c123d369f8",
+        "bytes": 69837248
+      },
+      "test.apk": {
+        "sha256": "d1eca5470969ff6ffee7455a80c702ceb1e090cc0207278f4f36b802f610ed37",
+        "bytes": 190176135
+      }
+    },
+    "singleMatchingV2Signer": "ae2a0ff727f51bab9389ad6b2544a08c81e74ea7afa22c33b69d67dd43bd9436",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+  },
+  "signatureAudit": {
+    "verdict": "CLEAR",
+    "scope": "Independently verified from each actual APK's v2 block",
+    "limit": "CI apksigner; full chunked APK content digest not independently recomputed"
   }
 }

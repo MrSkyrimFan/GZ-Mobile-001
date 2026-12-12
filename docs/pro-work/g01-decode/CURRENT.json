@@ -25,5 +25,16 @@
   "status": "CURRENT_BASE_SOURCE_SAVED_RUNTIME_PENDING",
   "reuseCondition": "Actual #370 tree and shared-source review CLEAR; two candidate blobs preserved. Runtime pending; no READY or Standard claim yet.",
   "rootBinding": "CLEAR_FULL_TREE_TWO_OWNED_BLOBS",
-  "leaves": 1056
+  "leaves": 1056,
+  "independentBinding": {
+    "verdict": "CLEAR_ACTUAL_BASE_REF_COMMIT_FULLTREE_REUSE",
+    "reviewer": "gif_gate_audit",
+    "base": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+    "tree": "37b6b57a2affa693ee0329409c99ea431c63ba99",
+    "leaves": 1056,
+    "deltaFromMain": 2,
+    "deltaFromSignedApplication": 12,
+    "allModesTypesExact": true,
+    "notes": "Signed qualification remains94ac; current integration8be; difference exactly reviewed #370 twelve leaves."
+  }
 }

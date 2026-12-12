@@ -1,0 +1,33 @@
+{
+  "verdict": "CLEAR_R09_SOURCE_G01_APPLICABILITY",
+  "application": "ac2f1bacb73797151b375a0c8dedb0e8325f9745",
+  "tree": "ea5020cfbd3a43286457c0c7e5f0ed376be9d29d",
+  "parent": "d42a5ec9e38289517638e3e3e4830f5b53415c20",
+  "reviewer": "gif_gate_audit",
+  "leaves": 1056,
+  "protectedFamilyUnchanged": 102,
+  "paths": [
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularHdrDevelop.kt",
+      "690860e7ba5024b629a143f6101f06c42bc0f036"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularHdrSource.kt",
+      "a6f0942a8cbd948921a2fd955ca185ccf6fd5995"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularHdrMergePanel.kt",
+      "f8fcf594d45d34a460f7180a18658f3429678d47"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularHdrMotionDialog.kt",
+      "0f73e2451f7708962b613bc2d05944ae04112ca5"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularHdrMotionRouteTest.kt",
+      "087779b87f514cd9954ba1f4d9be107edeff69d1"
+    ]
+  ],
+  "finding": "Motion fallback separate from HDR alignment and HDR recipe v8 only. No GIF state/readers/admission/owners/history/named/clock/build/assets touched. All five preimages exact on G01 current candidate 8be.",
+  "condition": "Future prepared and actual integration refs must match exact reviewed source; not yet inspected."
+}

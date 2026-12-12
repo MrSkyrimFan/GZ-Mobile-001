@@ -1,0 +1,107 @@
+{
+  "verdict": "CLEAR",
+  "run": 49030227756,
+  "application": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+  "applicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+  "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+  "selectorCount": 18,
+  "artifact": {
+    "id": 16640892137,
+    "bytes": 211404686,
+    "sha256": "b3dd84c3c494d86f197dd28996391128010dcdb9d1224f5bf43ed58a3654fe67",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "6b690e0df02f1b7282ef5dae07a00be881d93e5e7b1ba0169ee4f9c123d369f8",
+      "bytes": 69837248,
+      "signingBlock": {
+        "start": 69819732,
+        "bytes": 4096,
+        "centralDirectory": 69823828,
+        "eocd": 69837226,
+        "blockIds": [
+          "0x7109871a",
+          "0x42726577"
+        ]
+      },
+      "signerCount": 1,
+      "certificateCount": 1,
+      "certificateSha256": "ae2a0ff727f51bab9389ad6b2544a08c81e74ea7afa22c33b69d67dd43bd9436",
+      "spkiSha256": "2b29be4a354980d9114b6c4c3338cb7db85ecd4b681579362f2b7489739f5d66",
+      "publicKeyAlgorithm": "RSA",
+      "publicKeyBits": 2048,
+      "signedDataSha256": "d73e95bfa963fdc09fcae4284f6038196ae0f26b2c389118ef0f799764552311",
+      "signedDataBytes": 808,
+      "authenticatedTrailingEmptyFieldBytes": 4,
+      "algorithms": [
+        {
+          "id": "0x0103",
+          "name": "RSA-PKCS1-SHA256",
+          "signedDataSignature": "PASS"
+        }
+      ],
+      "authenticatedDigestBytes": {
+        "0x0103": 32
+      },
+      "authenticatedAttributes": [],
+      "contentDigestEvidence": "CI apksigner; chunked APK content digest not independently recomputed",
+      "ciReportChecks": [
+        "certificateSha256",
+        "singleSigner",
+        "verifiedV2",
+        "public key SHA-256 digest",
+        "key algorithm",
+        "key size \\(bits\\)"
+      ]
+    },
+    "test.apk": {
+      "sha256": "d1eca5470969ff6ffee7455a80c702ceb1e090cc0207278f4f36b802f610ed37",
+      "bytes": 190176135,
+      "signingBlock": {
+        "start": 190161699,
+        "bytes": 4096,
+        "centralDirectory": 190165795,
+        "eocd": 190176113,
+        "blockIds": [
+          "0x7109871a",
+          "0x42726577"
+        ]
+      },
+      "signerCount": 1,
+      "certificateCount": 1,
+      "certificateSha256": "ae2a0ff727f51bab9389ad6b2544a08c81e74ea7afa22c33b69d67dd43bd9436",
+      "spkiSha256": "2b29be4a354980d9114b6c4c3338cb7db85ecd4b681579362f2b7489739f5d66",
+      "publicKeyAlgorithm": "RSA",
+      "publicKeyBits": 2048,
+      "signedDataSha256": "f6101dc4f889f7179366daa46c49488e81c9f5320299af73e1bc4c3837b32e8e",
+      "signedDataBytes": 808,
+      "authenticatedTrailingEmptyFieldBytes": 4,
+      "algorithms": [
+        {
+          "id": "0x0103",
+          "name": "RSA-PKCS1-SHA256",
+          "signedDataSignature": "PASS"
+        }
+      ],
+      "authenticatedDigestBytes": {
+        "0x0103": 32
+      },
+      "authenticatedAttributes": [],
+      "contentDigestEvidence": "CI apksigner; chunked APK content digest not independently recomputed",
+      "ciReportChecks": [
+        "certificateSha256",
+        "singleSigner",
+        "verifiedV2",
+        "public key SHA-256 digest",
+        "key algorithm",
+        "key size \\(bits\\)"
+      ]
+    }
+  },
+  "signedDataSignatureEvidence": "Independently verified from each actual APK's v2 block",
+  "contentDigestEvidence": "CI apksigner; full chunked APK content digest not independently recomputed",
+  "specification": "https://source.android.com/docs/security/features/apksigning/v2"
+}

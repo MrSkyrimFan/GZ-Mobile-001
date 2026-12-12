@@ -1,0 +1,48 @@
+{
+  "run": 49030227756,
+  "application": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+  "applicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+  "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsPhotoOwnerUntilReady",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsVideoOwnerUntilReady",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsPhotoOwner",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsVideoOwner",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsPhotoOwner",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsVideoOwner",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#emptyGifFrameKeepsOwner",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifCodeWidthBoundariesOpenAndReopenExactFrames"
+  ],
+  "artifacts": {
+    "inputs": {
+      "id": 16640892137,
+      "node_id": "MDg6QXJ0aWZhY3QxNjY0MDg5MjEzNw==",
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 211404686,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16640892137",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16640892137/zip",
+      "expired": false,
+      "digest": "sha256:b3dd84c3c494d86f197dd28996391128010dcdb9d1224f5bf43ed58a3654fe67",
+      "created_at": "2026-12-12T21:53:22Z",
+      "updated_at": "2026-12-12T21:53:22Z",
+      "expires_at": "2027-03-12T21:45:38Z",
+      "workflow_run": {
+        "id": 49030227756,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-gif-g01-decode",
+        "head_sha": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082"
+      }
+    }
+  }
+}
