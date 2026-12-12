@@ -491,6 +491,21 @@ internal class RegularCatalog private constructor(private val state: State) {
         return replaceCollection(collection.copy(itemIds = freeze(members)), count)
     }
 
+    fun addCollectionMembers(collectionId: UUID, expectedVersion: Long, itemVersions: Map<UUID, Long>): Update {
+        val collection = collection(collectionId) ?: return reject(Rejection.MISSING)
+        if (collection.version != expectedVersion) return reject(Rejection.STALE)
+        if (collection.rule != null) return reject(Rejection.WRONG_COLLECTION_KIND)
+        if (itemVersions.keys.any { it !in state.items }) return reject(Rejection.MISSING)
+        if (itemVersions.any { (id, version) -> state.items.getValue(id).version != version }) {
+            return reject(Rejection.STALE)
+        }
+        val added = itemVersions.keys - collection.itemIds
+        if (added.isEmpty()) return acceptSame()
+        val count = state.membershipCount + added.size
+        if (count > MAX_MEMBERSHIPS) return reject(Rejection.LIMIT)
+        return replaceCollection(collection.copy(itemIds = freeze(collection.itemIds + added)), count)
+    }
+
     /** Member order is retained. The first member represents the stack in the browser. */
     fun saveStack(id: UUID, expectedVersion: Long?, name: String, memberIds: List<UUID>): Update {
         val previous = if (expectedVersion == null) {
