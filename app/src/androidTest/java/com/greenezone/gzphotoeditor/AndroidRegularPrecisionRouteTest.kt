@@ -349,7 +349,6 @@ class AndroidRegularPrecisionRouteTest {
                 NamedProjectIdentity.version(bytes), bytes.size.toLong(), sourceSize
             )
             val originalProof = proof(originalBytes)
-            val outgoingProof = proof(outgoingBytes)
             assertEquals(originalBytes.size, changedBytes.size)
             assertNotEquals(originalProof.sha256, proof(changedBytes).sha256)
             fun assertDecodes(bytes: ByteArray, red: Int) {
@@ -450,7 +449,7 @@ class AndroidRegularPrecisionRouteTest {
                 ownerId = "ordinary-outgoing-owner", sourceId = "ordinary-outgoing-source",
                 sourceRevision = 0, contentRevision = 0, uri = outgoing,
                 document = neutral, entry = neutral, clean = neutral, reset = neutral,
-                history = EditHistory(), savedRef = null, ordinaryOriginalProof = outgoingProof
+                history = EditHistory(), savedRef = null
             )
             val started = runBlocking {
                 val next = NativeWorkState(other.ownerId, NativeWorkMode.REGULAR, other, pro = null, link = null)
