@@ -1,12 +1,14 @@
 # P11 isolated Group appearance — READY
 
-Prepared 2026-12-12T23:04:46.471Z.
+Latest current-base and slot update: actual #376 verified, Sol acknowledged the next P11 slot in #251 comment7661682871; Pro remains sole submitter. Astra7661678880 makes P11 the final assignment of this interval.
+
+Original READY prepared 2026-12-12T23:04:46.471Z.
 
 ## Exact candidate
 
-Branch `gpt/pro-p11-group-look`; head `b92ac77546e6e2b64ce537dbb85e965b74022990`; tree `ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b`; sole parent actual #375 `be029159cec4ef316c7788d71f0450ea215edc2f` / tree `699b32fc1bb1577a70663bf18760972dc11c18e2`.
+Branch `gpt/pro-p11-group-look`; head `8fcc4544cfa2def2c5b854e0138055793eb23a7b`; tree `63052d8b88358f61f1b3546130b5753ed5064a94`; sole parent actual #376 `88fff73cc6e342f87381d4c09a0018718e26090b` / tree `83b0278159c3010b8351f7505f3d39edb7a9e596`.
 
-Exactly seven qualified source/test files. Root verified the complete tree, modes/types and parent; independent candidate binding follows. No workflow or canonical documentation changes in feature PR. #376 occupies Standard; Sol alone owns serial integration. Do not open before his explicit slot acknowledgment. No handset APK.
+Exactly seven qualified source/test files. Root verified the complete tree, modes/types and parent; independent exact source binding accompanies this record. No workflow or canonical documentation changes in feature PR. #376 is merged and exact; Sol acknowledged the P11 slot7661682871. Pro opens after final queue/openPR preflight; Sol alone owns Standard/integration. No handset APK.
 
 | Path | Final blob |
 |---|---|
@@ -32,7 +34,7 @@ Literal mounted witness: donor Group .5 versus child .25; ordered Invert then Th
 | [49035499516](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49035499516) | 3e012e93839d6eda4460d671210069bc6361a4f3 | Wire compatibility 1/1 each; API29 1.254s, API35 4.101s; 0 failures/errors/skips |
 | [49036556598](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49036556598) | ef31ea4cbb6d2061dfcbad2a62cef152de712066 | Corrected Group workflow 1/1 each; API29 30.087s, API35 42.422s; 0 failures/errors/skips |
 
-Union: **seven distinct methods qualified per API across three signed inputs**, not one green seven-method run. Five original control bodies/helpers, wire method and production inputs remain applicable by exact source review. Actual incoming #373/#374/#375 and conditional prepared #376 reviews preserve relevant Pro/native/named/render/export/build paths. Both original failures remain in FAILURE/FAIL_RECEIPTS with exact inputs and signed bytes.
+Union: **seven distinct methods qualified per API across three signed inputs**, not one green seven-method run. Five original control bodies/helpers, wire method and production inputs remain applicable by exact source review. Actual incoming #373/#374/#375 and actual #376 reviews preserve relevant Pro/native/named/render/export/build paths. Both original failures remain in FAILURE/FAIL_RECEIPTS with exact inputs and signed bytes.
 
 ### Original failure and bounded correction
 
@@ -54,6 +56,6 @@ Root sole evidence owner verified all archive digests/CRCs, exact source/tree/se
 
 ## Evidence index and interval
 
-Original: CONFIG, INPUTS, SIGNERS, FAILURE, FAIL_RECEIPTS, FAIL_AUDIT.py, FAIL_REVIEW. Supplemental: WIRE_CONFIG, WIRE_INPUTS, WIRE_SIGNERS, WIRE_RECEIPTS, WIRE_EXTRA_PROOF. Corrective: FIX_CONFIG, FIX_INPUTS, FIX_SIGNERS, FIX_RECEIPTS, FIX_EXTRA_PROOF. Exact source/check bindings in APP_CHECK, WIRE_APP_CHECK, FIX_APP_CHECK, CURRENT_CANDIDATE and CURRENT_BINDING. Actual incoming records in INCOMING373/374/375; prepared-only376 remains conditional on actual merge.
+Original: CONFIG, INPUTS, SIGNERS, FAILURE, FAIL_RECEIPTS, FAIL_AUDIT.py, FAIL_REVIEW. Supplemental: WIRE_CONFIG, WIRE_INPUTS, WIRE_SIGNERS, WIRE_RECEIPTS, WIRE_EXTRA_PROOF. Corrective: FIX_CONFIG, FIX_INPUTS, FIX_SIGNERS, FIX_RECEIPTS, FIX_EXTRA_PROOF. Exact source/check bindings in APP_CHECK, WIRE_APP_CHECK, FIX_APP_CHECK, CURRENT_CANDIDATE and CURRENT_BINDING. Actual incoming records in INCOMING373/374/375; actual376 is root-bound to the reviewed tree and ordered parents.
 
 Interval start2026-12-12 21:28:17UTC; close new intake23:15UTC; approximate boundary23:28:17UTC. G01 merged #372 at24770a3fbdd1cd33a81b4501d5d3e6fba7900423 with18/18 each, prior P09#368 closed without rerun. G01 residual decision7661124979 accepted7661152452, incorporated#374. Physical Main10 positiveconversion/source/provider/sustained-workload and G02/G08/B2/F03 gates remain. Handset held.

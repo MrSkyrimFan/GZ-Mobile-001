@@ -1,5 +1,5 @@
 {
-  "status": "READY_QUALIFIED_AWAITING_SOL_SLOT",
+  "status": "READY_SLOT_ACKNOWLEDGED",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -7,7 +7,9 @@
     "directPromptAcknowledged": true,
     "ackComment": 7660272869,
     "approximateFirstReadStartUtc": "2026-12-12T21:28:42Z",
-    "deliveryProof": 7660288391
+    "deliveryProof": 7660288391,
+    "finalAssignment": "P11",
+    "finalAssignmentDirection": 7661678880
   },
   "assignment": 7660868775,
   "claim": 7660961775,
@@ -186,14 +188,17 @@
   },
   "integration": {
     "owner": "Sol",
-    "occupiedPr": 376,
-    "slotAcknowledgment": null,
+    "occupiedPr": null,
+    "reservedSlot": "P11 next",
+    "slotAcknowledgment": 7661682871,
+    "prSubmitter": "Pro only",
     "pr": null,
-    "lastKnownMain": "be029159cec4ef316c7788d71f0450ea215edc2f",
-    "note": "READY posted after raw verification; preserve #376 occupied Standard. Sol acknowledgment required before Pro opens PR; current-base carry retains all seven qualified blobs."
+    "lastKnownMain": "88fff73cc6e342f87381d4c09a0018718e26090b",
+    "readyComment": 7661665811,
+    "note": "Explicit Sol slot reserved across moving main/turn end. No transfer."
   },
   "handset": "HELD",
-  "next": "Post READY; wait for Sol slot acknowledgment, then full fresh queue/openPR preflight, verify actual main/delta, and open only exact prepared P11 PR. Close intake 23:15 UTC; finish handoff near23:28 and stop all helpers/monitoring.",
+  "next": "Open exact P11 feature PR after immediately fresh full issue/openPR/main/head preflight; Sol owns Standard/integration. Finish this final assignment, no new intake. Stop helpers/monitoring and final reply without indefinite integration wait.",
   "g01": {
     "merge": {
       "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
@@ -490,11 +495,12 @@
     }
   },
   "currentInstructions": {
-    "agents": "cddb2585886d1b16795968d69e895f56ee2137f1",
+    "agents": "fe7e6f9235d8fff3e123318c094a3dda6f96bb09",
     "parallel": "2e88251ad9c4c719d8308903d7c3d59cab07660c",
-    "actualMerge": "1f1a86fbc0d4782abe267f94268763faac806c4c",
+    "actualMerge": "88fff73cc6e342f87381d4c09a0018718e26090b",
     "liveClarifications": [
-      7661378835
+      7661678880,
+      7661682871
     ]
   },
   "qualificationResult": {
@@ -889,10 +895,10 @@
   },
   "currentCandidate": {
     "branch": "gpt/pro-p11-group-look",
-    "commit": "b92ac77546e6e2b64ce537dbb85e965b74022990",
-    "tree": "ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b",
-    "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
-    "parentTree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+    "commit": "8fcc4544cfa2def2c5b854e0138055793eb23a7b",
+    "tree": "63052d8b88358f61f1b3546130b5753ed5064a94",
+    "parent": "88fff73cc6e342f87381d4c09a0018718e26090b",
+    "parentTree": "83b0278159c3010b8351f7505f3d39edb7a9e596",
     "paths": [
       {
         "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
@@ -940,15 +946,16 @@
     "signedCorrectiveApplication": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
     "signedWireApplication": "3e012e93839d6eda4460d671210069bc6361a4f3",
     "originalApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
-    "status": "READY_QUALIFIED_AWAITING_SOL_SLOT",
-    "slotAcknowledgment": null
+    "status": "READY_SLOT_ACKNOWLEDGED",
+    "slotAcknowledgment": 7661682871,
+    "previousPreparedHead": "b92ac77546e6e2b64ce537dbb85e965b74022990"
   },
   "currentBinding": {
-    "verdict": "CLEAR_ROOT_FULL_TREE_PARENT_BINDING",
-    "commit": "b92ac77546e6e2b64ce537dbb85e965b74022990",
-    "tree": "ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b",
-    "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
-    "parentTree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+    "verdict": "CLEAR_ROOT_FULL_TREE_PARENT_BINDING_ACTUAL376",
+    "commit": "8fcc4544cfa2def2c5b854e0138055793eb23a7b",
+    "tree": "63052d8b88358f61f1b3546130b5753ed5064a94",
+    "parent": "88fff73cc6e342f87381d4c09a0018718e26090b",
+    "parentTree": "83b0278159c3010b8351f7505f3d39edb7a9e596",
     "leaves": 1056,
     "delta": [
       {
@@ -994,7 +1001,7 @@
         "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
       }
     ],
-    "sourceCarry": "Reviewed actual373/374/375 plus exactly final seven leaves. Original five controls and wire/corrected selectors remain separately attributed."
+    "sourceCarry": "Seven exact qualified final blobs plus reviewed actual#373/#374/#375/#376; all three signed sources retain attribution."
   },
   "evidenceUnion": {
     "distinctMethodsPerApi": 7,
@@ -1002,5 +1009,12 @@
     "singleGreenSevenMethodRun": false,
     "originalFailedOutcomesPreserved": true,
     "sourceIdentity": "Three signed input pairs, independently verified and attributed; current-base carries exact final seven reviewed leaves."
+  },
+  "readyComment": 7661665811,
+  "handoffReview": {
+    "reviewer": "gif_fixture",
+    "verdict": "CLEAR_COMMITTED_RECORDS",
+    "reviewedNotes": "8b4b53d64249b8f393a973b66cbcd25e9b788c83",
+    "scope": "Five retained+wire1+corrected1 separate signed inputs/failures/pixels/history/source and proof identities consistent; noCI/artifact access"
   }
 }

@@ -1,5 +1,5 @@
 {
-  "verdict": "CLEAR_PREPARED_NOT_ACTUAL_MERGE",
+  "verdict": "CLEAR_ACTUAL376_REUSE",
   "head": "9fac7b22db8854f7f9044a5467f5d2c6841ffa10",
   "tree": "83b0278159c3010b8351f7505f3d39edb7a9e596",
   "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
@@ -60,5 +60,59 @@
     "parallel": "2e88251ad9c4c719d8308903d7c3d59cab07660c"
   },
   "rootReadNewInstructions": true,
-  "actualMerge": null
+  "actualMerge": {
+    "commit": "88fff73cc6e342f87381d4c09a0018718e26090b",
+    "tree": "83b0278159c3010b8351f7505f3d39edb7a9e596",
+    "parents": [
+      "be029159cec4ef316c7788d71f0450ea215edc2f",
+      "9fac7b22db8854f7f9044a5467f5d2c6841ffa10"
+    ],
+    "leaves": 1056,
+    "delta": [
+      {
+        "path": "AGENTS.md",
+        "old": "cddb2585886d1b16795968d69e895f56ee2137f1",
+        "new": "fe7e6f9235d8fff3e123318c094a3dda6f96bb09"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidExportRecoveryTest.kt",
+        "old": "9f4190ab37e33d1d052be876693f2d9ca3dcfc2a",
+        "new": "7dfc7284d794c859aef3a0f16ce5bb3664659f12"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPhotoPackageRouteTest.kt",
+        "old": "8e782a04bd7017c2dc27448273cb5d0132aa0cfc",
+        "new": "30e6f94ecfd02fedbc0c169a0b12de9a8926c989"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPortablePhotoFile.kt",
+        "old": "62df9d9bd78af558e2ac694eac66fce5d42c8707",
+        "new": "950976204b8d708482ef21c73c84a137cddf533f"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoExportController.kt",
+        "old": "8876607eea011cad7f9c860ece39b33c0692d4ba",
+        "new": "250d15e9dfda94e26700746ac660563f7420bb94"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoPackageFlow.kt",
+        "old": "b82a80c739517e48b4283a6682f892c2da2176a9",
+        "new": "070ad7ee171faa125e42cf184eda5e79fe87778a"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "old": "92cf21e4ba05ce80a4b298a49357c62efa527688",
+        "new": "d8b84f5c3658d61454b061a52b17ba680fd7d599"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "old": "7e834d86743af43e7488dfea8c92999a0a27c7a0",
+        "new": "f2490c5cf5c56cc4c175e823c31941b140da6890"
+      }
+    ],
+    "qualifiedPreparedTreeMatch": true,
+    "sevenPreimagesExact": true,
+    "solReceipt": 7661670116,
+    "standardReceipt": "Sol owns49037354394; root no duplicate CI/artifact access"
+  }
 }

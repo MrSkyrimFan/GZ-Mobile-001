@@ -1,9 +1,9 @@
 {
-  "verdict": "CLEAR_ROOT_FULL_TREE_PARENT_BINDING",
-  "commit": "b92ac77546e6e2b64ce537dbb85e965b74022990",
-  "tree": "ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b",
-  "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
-  "parentTree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+  "verdict": "CLEAR_ROOT_FULL_TREE_PARENT_BINDING_ACTUAL376",
+  "commit": "8fcc4544cfa2def2c5b854e0138055793eb23a7b",
+  "tree": "63052d8b88358f61f1b3546130b5753ed5064a94",
+  "parent": "88fff73cc6e342f87381d4c09a0018718e26090b",
+  "parentTree": "83b0278159c3010b8351f7505f3d39edb7a9e596",
   "leaves": 1056,
   "delta": [
     {
@@ -49,5 +49,5 @@
       "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
     }
   ],
-  "sourceCarry": "Reviewed actual373/374/375 plus exactly final seven leaves. Original five controls and wire/corrected selectors remain separately attributed."
+  "sourceCarry": "Seven exact qualified final blobs plus reviewed actual#373/#374/#375/#376; all three signed sources retain attribution."
 }

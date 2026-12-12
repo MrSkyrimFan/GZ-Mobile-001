@@ -1,9 +1,9 @@
 {
   "branch": "gpt/pro-p11-group-look",
-  "commit": "b92ac77546e6e2b64ce537dbb85e965b74022990",
-  "tree": "ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b",
-  "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
-  "parentTree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+  "commit": "8fcc4544cfa2def2c5b854e0138055793eb23a7b",
+  "tree": "63052d8b88358f61f1b3546130b5753ed5064a94",
+  "parent": "88fff73cc6e342f87381d4c09a0018718e26090b",
+  "parentTree": "83b0278159c3010b8351f7505f3d39edb7a9e596",
   "paths": [
     {
       "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
@@ -51,6 +51,7 @@
   "signedCorrectiveApplication": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
   "signedWireApplication": "3e012e93839d6eda4460d671210069bc6361a4f3",
   "originalApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
-  "status": "READY_QUALIFIED_AWAITING_SOL_SLOT",
-  "slotAcknowledgment": null
+  "status": "READY_SLOT_ACKNOWLEDGED",
+  "slotAcknowledgment": 7661682871,
+  "previousPreparedHead": "b92ac77546e6e2b64ce537dbb85e965b74022990"
 }
