@@ -73,6 +73,7 @@ internal fun RegularHdrMotionDialog(
     val currentStops = remember(source.identity) { recipe.inputs.map { it.stops } }
     val currentOffsets = remember(source.identity) { recipe.inputs.map { it.offset } }
     var policy by remember(source.identity) { mutableStateOf(currentPolicy) }
+    var motionReference by remember(source.identity) { mutableStateOf(recipe.motionReferenceSha256) }
     val savedRegion = recipe.motionRegion
     var hasLocalArea by remember(source.identity) { mutableStateOf(savedRegion != null) }
     var localPolicy by remember(source.identity) {
@@ -155,7 +156,7 @@ internal fun RegularHdrMotionDialog(
     fun hasRevision(
         stops: List<Double>, offsets: List<RegularHdrAlignment.Offset>, region: MotionRegion?, second: MotionRegion?
     ) = policy != currentPolicy || hasExposureEdits(stops) || offsets != currentOffsets ||
-        region != savedRegion || second != savedSecondary
+        region != savedRegion || second != savedSecondary || motionReference != recipe.motionReferenceSha256
 
     fun updateOffset(index: Int, value: HdrBracketOffsetText) {
         if (working || bracketPanel !== visibleBracketPanel || value.x.length > 3 || value.y.length > 3 ||
@@ -174,6 +175,7 @@ internal fun RegularHdrMotionDialog(
         if (!areasFit(region, second) || !hasRevision(stops, offsets, region, second) ||
             !RegularHdrDevelop.coversRetainedCrop(recipe, offsets)) return
         val requested = policy
+        val requestedMotionReference = motionReference
         val approvedExposureText = exposureText
         val approvedOffsetText = offsetText
         discardPreview()
@@ -182,10 +184,12 @@ internal fun RegularHdrMotionDialog(
         scope.launch {
             var unsubmitted: HdrMotionPreview? = null
             try {
-                val revised = prepareHdrMotionRevision(context, source, requested, stops, offsets, region, second)
+                val revised = prepareHdrMotionRevision(context, source, requested, stops, offsets, region, second,
+                    motionReferenceSha256 = requestedMotionReference)
                 unsubmitted = revised
                 currentCoroutineContext().ensureActive()
-                if (policy == requested && approvedRegion() == region && approvedRegion(second = true) == second &&
+                if (policy == requested && motionReference == requestedMotionReference &&
+                    approvedRegion() == region && approvedRegion(second = true) == second &&
                     exposureText === approvedExposureText && offsetText === approvedOffsetText) {
                     preview = revised
                     bracketPanel = null
@@ -324,6 +328,26 @@ internal fun RegularHdrMotionDialog(
                 }
                 if (visibleBracketPanel != null) {
                     key(visibleBracketPanel) {
+                        Text("Motion fallback", style = MaterialTheme.typography.titleSmall)
+                        recipe.inputs.forEachIndexed { index, input ->
+                            val hash = input.identity.sha256
+                            FilterChip(
+                                selected = motionReference == hash,
+                                onClick = {
+                                    if (!working && bracketPanel === visibleBracketPanel && motionReference != hash) {
+                                        discardPreview()
+                                        status = null
+                                        motionReference = hash
+                                    }
+                                },
+                                enabled = !working,
+                                label = {
+                                    Text(bracketNames?.get(index) ?: "Photo ${index + 1}",
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-hdr-motion-reference-$index")
+                            )
+                        }
                         val limit = RegularHdrAlignment.MAX_SHIFT
                         Text("Offsets are whole pixels from −$limit to +$limit. Positive X samples right and positive Y samples down.",
                             style = MaterialTheme.typography.bodySmall)

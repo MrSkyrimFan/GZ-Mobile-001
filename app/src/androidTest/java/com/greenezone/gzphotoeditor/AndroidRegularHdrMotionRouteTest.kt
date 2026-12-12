@@ -429,6 +429,168 @@ class AndroidRegularHdrMotionRouteTest {
         }
     }
 
+    @Test fun savedHdrChangesMotionFallbackWithoutMovingItsAlignedBrackets() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.applicationContext.filesDir, "regular-hdr-v1")
+        val workspace = RegularDngWorkspace(context)
+        val originalName = "HDR fallback original"
+        val copyName = "HDR fallback revised"
+        val created = linkedSetOf<File>()
+        fun stages() = directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".gzhdr") }.toSet()
+        fun touch(tag: String) = compose.onNodeWithTag(tag).let { node ->
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        workspace.useOwnedHdrSources(context) { bracketDirectory ->
+            fun bracketUri(name: String, bytes: ByteArray): Uri {
+                val file = File(bracketDirectory, "$name.png").apply { writeBytes(bytes) }
+                return FileProvider.getUriForFile(context, "${context.packageName}.nativework", file)
+            }
+            val referenceBytes = bracket(false)
+            val donorBytes = bracket(true, shortMotion = .54f)
+            val reference = bracketUri("fallback-reference", referenceBytes)
+            val donor = bracketUri("fallback-donor", donorBytes)
+            val referenceSha = sha(referenceBytes)
+            val donorSha = sha(donorBytes)
+            val initialFiles = stages()
+            lateinit var savedOriginal: NativeRegularState
+            lateinit var savedCopy: NativeRegularState
+            lateinit var oldBytes: ByteArray
+            lateinit var revisedBytes: ByteArray
+            lateinit var original: RegularHdrSource
+
+            fun assertFallback(source: RegularHdrSource, expectedFallback: String, bytes: ByteArray, motion: Float) {
+                assertEquals(original.recipe.crop, source.recipe.crop)
+                assertEquals(original.recipe.inputs, source.recipe.inputs)
+                assertEquals(referenceSha, source.recipe.referenceSha256)
+                assertEquals(expectedFallback, source.recipe.motionReferenceSha256)
+                assertEquals(original.recipe.motionProtection, source.recipe.motionProtection)
+                assertEquals(original.recipe.motionRegion, source.recipe.motionRegion)
+                assertEquals(original.recipe.secondaryMotionRegion, source.recipe.secondaryMotionRegion)
+                val wire = ByteBuffer.wrap(bytes)
+                assertHdrPixel(wire, 61, 62, 31, 26, motion)
+                assertHdrPixel(wire, 61, 62, 13, 17, .30f)
+            }
+            fun preview(kept: Set<File>): File {
+                touch("regular-hdr-motion-preview-action")
+                val previewNodes = compose.onAllNodesWithTag("regular-hdr-motion-preview")
+                val statusNodes = compose.onAllNodesWithTag("regular-hdr-motion-status")
+                compose.waitUntil(15_000) {
+                    previewNodes.fetchSemanticsNodes().isNotEmpty() || statusNodes.fetchSemanticsNodes().isNotEmpty()
+                }
+                val status = statusNodes.fetchSemanticsNodes()
+                assertTrue(status.joinToString { it.config[SemanticsProperties.Text].joinToString { text -> text.text } },
+                    status.isEmpty())
+                compose.onNodeWithTag("regular-hdr-motion-preview").performScrollTo().assertIsDisplayed()
+                return (stages() - kept).single().also { created += it }
+            }
+            fun chooseFallback(index: Int) {
+                val tag = "regular-hdr-motion-reference-$index"
+                if (compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                    touch("regular-hdr-bracket-exposures")
+                }
+                touch(tag).assertIsSelected()
+            }
+            suspend fun readCatalog() = (workspace.store.recover() as NativeWorkResult.Ok).value
+
+            try {
+                workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    enterBracket(editor, listOf(reference, donor))
+                    compose.onNodeWithText("Strong", substring = false).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    submit()
+                    val merged = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    created += (stages() - initialFiles).single()
+                    editor.saveProject(originalName)
+                    val initialNamed = editor.awaitRegular { it.ownerId == merged.ownerId && it.savedRef?.name == originalName }
+                    editor.openProject(originalName)
+                    savedOriginal = editor.awaitRegular {
+                        it.ownerId != initialNamed.ownerId && it.uri == initialNamed.uri && it.savedRef == initialNamed.savedRef
+                    }
+                    oldBytes = workspace.read(savedOriginal.uri)
+                    original = RegularHdrSource.open(oldBytes.inputStream(), savedOriginal.precision)
+                    assertEquals(2, ByteBuffer.wrap(oldBytes).getShort(4).toInt())
+                    assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), original.recipe.crop)
+                    assertFallback(original, referenceSha, oldBytes, .40f)
+                    val anchor = original.recipe.inputs.indexOfFirst { it.identity.sha256 == referenceSha }
+                    val nonzeroDonor = original.recipe.inputs.indexOfFirst { it.identity.sha256 == donorSha }
+                    assertTrue(anchor >= 0 && nonzeroDonor >= 0 && anchor != nonzeroDonor)
+                    assertEquals(RegularHdrAlignment.Offset(0, 0), original.recipe.inputs[anchor].offset)
+                    assertEquals(RegularHdrAlignment.Offset(3, -2), original.recipe.inputs[nonzeroDonor].offset)
+                    val oldRecord = requireNotNull(ProjectStore.loadNamed(workspace.storage, originalName))
+                    val priorRoot = runBlocking {
+                        val active = requireNotNull(readCatalog().active).ref
+                        (workspace.store.load(active) as NativeWorkResult.Ok).value
+                    }
+                    assertEquals(savedOriginal, priorRoot.state.regular)
+                    val kept = stages()
+
+                    touch("regular-hdr-motion-open")
+                    compose.onNodeWithText("Strong", substring = false).assertIsSelected()
+                    chooseFallback(nonzeroDonor)
+                    val retiredBytes = preview(kept).readBytes()
+                    assertFallback(RegularHdrSource.open(retiredBytes.inputStream()), donorSha, retiredBytes, .54f)
+                    val retiredOpen = requireNotNull(compose.onNodeWithTag("regular-hdr-motion-adopt")
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    chooseFallback(anchor)
+                    compose.onNodeWithTag("regular-hdr-motion-adopt").assertDoesNotExist()
+                    compose.onNodeWithTag("regular-hdr-motion-preview-action").assertIsNotEnabled()
+                    compose.waitUntil(15_000) { stages() == kept }
+                    compose.runOnIdle { retiredOpen() }
+                    assertEquals(savedOriginal, editor.awaitRegular { it.ownerId == savedOriginal.ownerId })
+                    assertEquals(kept, stages())
+
+                    chooseFallback(nonzeroDonor)
+                    revisedBytes = preview(kept).readBytes()
+                    assertEquals(8, ByteBuffer.wrap(revisedBytes).getShort(4).toInt())
+                    touch("regular-hdr-motion-adopt")
+                    editor.waitText("Revised HDR copy opened. Previous HDR merge kept in working drafts.")
+                    val revised = editor.awaitRegular { it.ownerId != savedOriginal.ownerId && it.uri != savedOriginal.uri }
+                    assertEquals(savedOriginal.document, revised.document)
+                    assertEquals(null, revised.savedRef)
+                    assertEquals(sha(revisedBytes), revised.precision?.sha256)
+                    assertArrayEquals(revisedBytes, workspace.read(revised.uri))
+                    val revisedSource = RegularHdrSource.open(revisedBytes.inputStream(), revised.precision)
+                    assertFallback(revisedSource, donorSha, revisedBytes, .54f)
+                    val rebound = ByteArrayOutputStream()
+                    revisedSource.writeWithOriginalLocations(rebound, revisedSource.recipe.inputs.map { it.uri })
+                    assertArrayEquals(revisedBytes, rebound.toByteArray())
+                    val parked = runBlocking { readCatalog() }.drafts.single().ref
+                    assertEquals(priorRoot.ref.id, parked.id)
+                    assertTrue(parked.revision > priorRoot.ref.revision)
+                    assertEquals(priorRoot.state,
+                        (runBlocking { workspace.store.load(parked) } as NativeWorkResult.Ok).value.state)
+                    assertEquals(oldRecord.project, ProjectStore.loadNamed(workspace.storage, originalName)?.project)
+                    assertArrayEquals(oldBytes, workspace.read(savedOriginal.uri))
+                    editor.saveProject(copyName)
+                    savedCopy = editor.awaitRegular { it.ownerId == revised.ownerId && it.savedRef?.name == copyName }
+                }, afterRecreate = { editor ->
+                    editor.awaitRegular { it.ownerId == savedCopy.ownerId && it.uri == savedCopy.uri }
+                    editor.openProject(copyName)
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != savedCopy.ownerId && it.uri == savedCopy.uri && it.savedRef == savedCopy.savedRef
+                    }
+                    val reopenedBytes = workspace.read(reopened.uri)
+                    assertArrayEquals(revisedBytes, reopenedBytes)
+                    assertFallback(RegularHdrSource.open(reopenedBytes.inputStream(), reopened.precision), donorSha, reopenedBytes, .54f)
+                    editor.openProject(originalName)
+                    val reopenedOriginal = editor.awaitRegular {
+                        it.ownerId != reopened.ownerId && it.uri == savedOriginal.uri && it.savedRef == savedOriginal.savedRef
+                    }
+                    val originalBytes = workspace.read(reopenedOriginal.uri)
+                    assertArrayEquals(oldBytes, originalBytes)
+                    assertFallback(RegularHdrSource.open(originalBytes.inputStream(), reopenedOriginal.precision),
+                        referenceSha, originalBytes, .40f)
+                    assertArrayEquals(referenceBytes, workspace.read(reference))
+                    assertArrayEquals(donorBytes, workspace.read(donor))
+                })
+            } finally {
+                created.forEach { it.delete() }
+            }
+        }
+    }
+
     @Test fun savedHdrAppliesOneLocalMotionPolicyAndKeepsEveryOutsidePixel() {
         verifySavedHdrLocalMotionAreas(useSecondArea = false)
     }
