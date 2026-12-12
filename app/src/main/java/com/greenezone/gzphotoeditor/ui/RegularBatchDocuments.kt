@@ -23,6 +23,9 @@ internal fun nativeBatchFileIdentity(stat: StructStat): NativeBatchFileIdentity 
 internal interface RegularBatchDocuments {
     fun persistScope(tree: Uri)
     fun requireScope(tree: Uri)
+    fun requireAvailableName(plan: RegularBatchExport.OutputPlan) {
+        throw IOException("This batch destination cannot check an alternate filename.")
+    }
     fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination
     fun write(target: RegularBatchExport.Destination): OutputStream
     fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream =
@@ -56,27 +59,19 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
         }
     }
 
+    override fun requireAvailableName(plan: RegularBatchExport.OutputPlan) {
+        val tree = Uri.parse(plan.scopeUri)
+        requireScope(tree)
+        checkedChildren(tree, requireTree(tree), plan)
+    }
+
     override fun create(
         plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
     ): RegularBatchExport.Destination {
         val tree = Uri.parse(plan.scopeUri)
         requireScope(tree)
         val parentId = requireTree(tree)
-        val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-        val existing = HashSet<String>()
-        val rows = resolver.query(childUri, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME),
-            null, null, null) ?: throw IOException("The batch folder could not be checked for existing files.")
-        rows.use {
-            while (it.moveToNext()) {
-                if (existing.size >= MAX_FOLDER_ENTRIES) throw IOException("Choose a folder with fewer files.")
-                val id = it.getString(0) ?: throw IOException("The provider did not report a document identity.")
-                val name = it.getString(1) ?: throw IOException("The provider did not report an existing file name.")
-                if (!existing.add(id)) throw IOException("The provider returned duplicate document identities.")
-                if (plan.matchesFileName(name)) {
-                    throw IOException("This batch filename already exists. No existing file was changed.")
-                }
-            }
-        }
+        val existing = checkedChildren(tree, parentId, plan)
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
         beforeCreate()
         val created = DocumentsContract.createDocument(resolver, parent, plan.mime, plan.fileName)
@@ -93,6 +88,27 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
             throw IOException("The provider could not attest the new empty batch file.")
         }
         return RegularBatchExport.Destination(tree.toString(), child.toString(), objectKey(tree, createdId))
+    }
+
+    private fun checkedChildren(
+        tree: Uri, parentId: String, plan: RegularBatchExport.OutputPlan
+    ): Set<String> {
+        val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        val existing = HashSet<String>()
+        val rows = resolver.query(childUri, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME),
+            null, null, null) ?: throw IOException("The batch folder could not be checked for existing files.")
+        rows.use {
+            while (it.moveToNext()) {
+                if (existing.size >= MAX_FOLDER_ENTRIES) throw IOException("Choose a folder with fewer files.")
+                val id = it.getString(0) ?: throw IOException("The provider did not report a document identity.")
+                val name = it.getString(1) ?: throw IOException("The provider did not report an existing file name.")
+                if (!existing.add(id)) throw IOException("The provider returned duplicate document identities.")
+                if (plan.matchesFileName(name)) {
+                    throw IOException("This batch filename already exists. No existing file was changed.")
+                }
+            }
+        }
+        return existing
     }
 
     override fun write(target: RegularBatchExport.Destination): OutputStream {

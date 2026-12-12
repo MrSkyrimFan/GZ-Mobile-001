@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,6 +129,13 @@ private sealed interface BatchFolderRequest {
     ) : ForOutput
 }
 
+private class BatchOutputNameRequest(
+    val displayed: RegularBatchRunner.State, val output: RegularBatchExport.Output
+) {
+    val extension = output.plan.settings.format.extension
+    var basename by mutableStateOf(output.plan.fileName.removeSuffix("." + extension))
+}
+
 internal val LocalRegularBatchRunnerFactory = staticCompositionLocalOf<(Context) -> RegularBatchRunner> {
     { context -> RegularBatchRunner(context) }
 }
@@ -190,12 +199,13 @@ internal fun RegularBatchCatalogPanel(
         mutableStateOf(false)
     }
     var folder by remember(mountedView) { mutableStateOf<BatchFolderRequest?>(null) }
+    var rename by remember(mountedView) { mutableStateOf<BatchOutputNameRequest?>(null) }
     DisposableEffect(mountedView) {
         mountedView.value = true
         onDispose { mountedView.value = false }
     }
 
-    fun isBusy() = loading || running || canceling || folder != null
+    fun isBusy() = loading || running || canceling || folder != null || rename != null
     val busy = isBusy()
 
     fun closePanel() {
@@ -334,6 +344,45 @@ internal fun RegularBatchCatalogPanel(
     }
 
     BackHandler(onBack = ::closePanel)
+    rename?.let { request ->
+        fun ownsName() = mountedView.value && rename === request && current === request.displayed &&
+            !loading && !running && !canceling && !newPlan && folder == null
+        fun dismissName() { if (rename === request) rename = null }
+        val canonical = RegularBatchNumberedNames.fromInput(request.basename)?.prefix
+        AlertDialog(
+            onDismissRequest = ::dismissName,
+            title = { Text("Rename this output") },
+            text = {
+                OutlinedTextField(request.basename, onValueChange = { name ->
+                    if (ownsName() && name.length <= RegularBatchNumberedNames.MAX_PREFIX_BYTES + 16) {
+                        request.basename = name
+                    }
+                }, label = { Text("Filename") }, suffix = { Text("." + request.extension) },
+                    enabled = ownsName(), singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-batch-output-basename"))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (ownsName() && canonical != null &&
+                        RegularBatchNumberedNames.fromInput(request.basename)?.prefix == canonical) {
+                        dismissName()
+                        launchWork {
+                            runner.renameStaged(request.displayed.job.jobId, request.displayed.job.revision,
+                                request.output.plan.id, canonical)
+                        }
+                    }
+                }, enabled = ownsName() && canonical != null,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-apply-output-name")) {
+                    Text("Save renamed output")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = ::dismissName, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
     if (showNames) {
         RegularBatchNumberedNamesDialog(numberedNames, selectedShown, format.formats,
             onClose = { showNames = false }, onChoose = {
@@ -846,6 +895,14 @@ internal fun RegularBatchCatalogPanel(
                                                 folder = BatchFolderRequest.Redirect(displayed, output.plan.id)
                                             }, modifier = Modifier.testTag("regular-batch-redirect-output-${output.plan.id}")) {
                                                 Text("Choose another folder for this output")
+                                            }
+                                            TextButton(onClick = renameOutput@{
+                                                if (!mountedRedirect || !mountedView.value || isBusy() || newPlan ||
+                                                    current !== displayed) return@renameOutput
+                                                rename = BatchOutputNameRequest(displayed, output)
+                                            }, modifier = Modifier.heightIn(min = 48.dp)
+                                                .testTag("regular-batch-rename-output-${output.plan.id}")) {
+                                                Text("Rename this output")
                                             }
                                         }
                                     }

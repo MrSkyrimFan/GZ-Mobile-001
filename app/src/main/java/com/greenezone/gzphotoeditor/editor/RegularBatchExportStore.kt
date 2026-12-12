@@ -254,7 +254,7 @@ internal class RegularBatchExportStore(
         val canRegenerate = before.status == RegularBatchExport.JobStatus.ACTIVE &&
             after.status == RegularBatchExport.JobStatus.ACTIVE
         var changedRows = 0
-        var redirected = false
+        var planChanged = false
         val preservesRows = before.items.indices.all { i ->
             val old = before.items[i]
             val next = after.items[i]
@@ -263,11 +263,11 @@ internal class RegularBatchExportStore(
                     val previous = old.outputs[j]
                     val replacement = next.outputs[j]
                     if (previous != replacement) changedRows++
-                    if (previous.plan.scopeUri != replacement.plan.scopeUri) redirected = true
+                    if (previous.plan != replacement.plan) planChanged = true
                     preservesOutput(previous, replacement, canRegenerate)
                 }
         }
-        if (!preservesRows || !redirected) return preservesRows
+        if (!preservesRows || !planChanged) return preservesRows
         return changedRows == 1 &&
             before.snapshot.copy(revision = after.revision, items = after.items) == after.snapshot
     }
@@ -276,15 +276,23 @@ internal class RegularBatchExportStore(
         before: RegularBatchExport.Output, after: RegularBatchExport.Output, canRegenerate: Boolean
     ): Boolean {
         if (before.plan != after.plan) {
-            return canRegenerate && before.canRedirectStage &&
-                before.plan.scopeUri != after.plan.scopeUri &&
-                after == before.copy(plan = before.plan.copy(scopeUri = after.plan.scopeUri))
+            if (!canRegenerate || !before.canRedirectStage) return false
+            val original = before.plan
+            val next = after.plan
+            val expected = if (original.scopeUri != next.scopeUri) {
+                original.copy(scopeUri = next.scopeUri)
+            } else {
+                if (next.basenameOverride == null || next.matchesFileName(original.fileName)) return false
+                original.copy(basenameOverride = next.basenameOverride)
+            }
+            return after == before.copy(plan = expected)
         }
         if (before.phase == after.phase) return before == after
         if (before.phase == RegularBatchExport.Phase.STAGED && after.phase == RegularBatchExport.Phase.PLANNED) {
             // Regeneration may clear only the unpublished stage. A provider attempt
             // or any additional recipe or evidence change keeps this edge closed.
             return canRegenerate && before.stage != null && before.attempts.isEmpty() &&
+                before.plan.basenameOverride == null &&
                 after == before.copy(phase = RegularBatchExport.Phase.PLANNED, stage = null)
         }
         val reachable = when (before.phase) {

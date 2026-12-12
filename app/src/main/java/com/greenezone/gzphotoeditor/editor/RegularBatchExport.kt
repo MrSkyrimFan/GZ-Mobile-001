@@ -67,7 +67,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val nativeRights: RegularJpegRights? = null,
         val jpegTitleCaption: RegularCatalogXmp.TitleCaption? = null,
         val nativeTitleCaption: RegularCatalogXmp.TitleCaption? = null,
-        val ordinaryCatalogMetadata: RegularBatchCatalogMetadata? = null
+        val ordinaryCatalogMetadata: RegularBatchCatalogMetadata? = null,
+        val basenameOverride: String? = null
     ) {
         val nativePrecision: Boolean get() = nativePng16 || nativeTiff16Profile != null
         val titleCaption: RegularCatalogXmp.TitleCaption? get() = nativeTitleCaption ?: jpegTitleCaption
@@ -75,13 +76,15 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             settings.format == ImageExportFormat.BMP || settings.format == ImageExportFormat.TIFF ||
             settings.format == ImageExportFormat.PDF
         val fileName: String get() {
-            val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
+            val name = basenameOverride ?: if (numbered) stem else stem + "-" + id.toString().replace("-", "")
             return name + "." + settings.format.extension
         }
         val mime: String get() = settings.format.mime
 
         fun matchesFileName(existing: String): Boolean {
-            val compared = if (numbered) Normalizer.normalize(existing, Normalizer.Form.NFC) else existing
+            val compared = if (numbered || basenameOverride != null) {
+                Normalizer.normalize(existing, Normalizer.Form.NFC)
+            } else existing
             return compared.equals(fileName, ignoreCase = true)
         }
     }
@@ -189,7 +192,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         editOutput(expected, outputId) { output ->
             need(status == JobStatus.ACTIVE && output.phase == Phase.STAGED && output.attempts.isEmpty(),
                 Rejection.WRONG_PHASE)
-            need(output.stage == previous, Rejection.EVIDENCE_MISMATCH)
+            need(output.plan.basenameOverride == null && output.stage == previous, Rejection.EVIDENCE_MISMATCH)
             output.copy(phase = Phase.PLANNED, stage = null)
         }
 
@@ -221,6 +224,18 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         other.plan.matchesFileName(output.plan.fileName))
             }, Rejection.UNSAFE_DESTINATION)
             output.copy(plan = output.plan.copy(scopeUri = scopeUri))
+        }
+
+    internal fun renameStaged(expected: Long, outputId: UUID, basename: String): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.canRedirectStage, Rejection.WRONG_PHASE)
+            need(RegularBatchNumberedNames.readCanonical(basename) != null, Rejection.UNSAFE_DESTINATION)
+            val renamed = output.plan.copy(basenameOverride = basename)
+            need(!renamed.matchesFileName(output.plan.fileName) && outputs.values.none { other ->
+                other.plan.id != outputId && other.plan.scopeUri == renamed.scopeUri &&
+                    renamed.matchesFileName(other.plan.fileName)
+            }, Rejection.UNSAFE_DESTINATION)
+            output.copy(plan = renamed)
         }
 
     /** Persist COPYING before the adapter opens the provider output. */
@@ -473,7 +488,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             val scopeUris = snapshot.items.flatMap { it.outputs }.mapTo(HashSet()) { it.plan.scopeUri }
             val usedUris = HashSet<String>()
             val usedKeys = HashSet<String>()
-            val numberedFiles = HashSet<Pair<String, String>>()
+            val outputFiles = HashSet<Pair<String, String>>()
             var copying = false
             var canceled = false
             var pending = false
@@ -522,11 +537,12 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         "Choose compatible PNG16 or TIFF16 output for typed Catalog photos."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
-                    if (numberedStem != null) {
-                        require(plan.stem == numberedStem &&
-                            numberedFiles.add(plan.scopeUri to plan.fileName.lowercase(Locale.ROOT))) {
-                            "The frozen numbered batch filename is invalid or duplicated."
-                        }
+                    require(numberedStem == null || plan.stem == numberedStem) {
+                        "The frozen numbered batch filename is invalid."
+                    }
+                    require(plan.basenameOverride?.let { RegularBatchNumberedNames.readCanonical(it) != null } != false &&
+                        outputFiles.add(plan.scopeUri to plan.fileName.lowercase(Locale.ROOT))) {
+                        "The batch filename is invalid or duplicated."
                     }
                     output.stage?.let { claim(it.id) }
                     require(output.attempts.size <= MAX_ATTEMPTS_PER_OUTPUT)
