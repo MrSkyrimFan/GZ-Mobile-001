@@ -130,6 +130,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onFrameControl = actions.onFrameControl,
         cropAdjustment = state.cropAdjustment,
         onCropAdjustment = actions.onCropAdjustment,
-        allowEdgeLightening = state.isStandalone
+        // A Collage child opts in through its retained Develop target.
+        allowEdgeLightening = state.isStandalone || actions.onDevelopTarget != null
     )
 }
