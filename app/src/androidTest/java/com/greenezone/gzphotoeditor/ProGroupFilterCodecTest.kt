@@ -172,6 +172,118 @@ class ProGroupFilterCodecTest {
         } finally { a.recycle(); b.recycle() }
     }
 
+    @Test fun native141ScopesOpacityAndRejectsForeignOrLegacyOwners() {
+        val reduced = ProMaskStroke(listOf(ProMaskPoint(.625f, .625f)), .05f, 128,
+            opacityPercent = 50, flowPercent = 40)
+        val mask = ProGroupMask(maskId, groupId, size,
+            coverage = ProMaskCoverage(listOf(reduced)), effectId = effectId)
+        val working = document(mask)
+        val wire = ProStore.encode(working)
+        val root = JSONObject(wire)
+        assertEquals(141, root.getInt("version"))
+        assertEquals(10, filter(root).getInt("version"))
+        assertEquals(effectId, filter(root).getString("effect"))
+        val stroke = filter(root).getJSONArray("strokes").getJSONObject(0)
+        assertEquals(50, stroke.getInt("strokeOpacity"))
+        assertEquals(40, stroke.getInt("strokeFlow"))
+        assertEquals(128, stroke.getInt("target"))
+        assertEquals(working, ProStore.decode(wire))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        val reset = document(null, secondEffect = false)
+        val resetWire = ProStore.encode(reset)
+        val saved = requireNotNull(ProStore.decodeProject(
+            ProStore.encodeProject(working, reset).toString(Charsets.UTF_8)))
+        assertEquals(working, saved.document)
+        assertEquals(resetWire, ProStore.encode(saved.resetDocument))
+        assertEquals(63, JSONObject(resetWire).getInt("version"))
+
+        fun rejects(label: String, change: (JSONObject) -> Unit) {
+            val damaged = JSONObject(wire)
+            change(damaged)
+            assertNull(label, ProStore.decode(damaged.toString()))
+        }
+        rejects("Older document cannot claim effect opacity") { it.put("version", 140) }
+        rejects("Older inner mask cannot claim effect opacity") { filter(it).put("version", 4) }
+        rejects("Effect scope cannot disappear") { filter(it).remove("effect") }
+        rejects("Foreign effect owner") { filter(it).put("effect", id(31)) }
+        rejects("Foreign Group owner") { filter(it).put("group", id(99)) }
+        rejects("Null owner") { filter(it).put("effect", JSONObject.NULL) }
+        rejects("Group id is not an effect owner") { filter(it).put("effect", groupId) }
+        rejects("Wrong artboard") { filter(it).getJSONObject("artboard").put("width", 32) }
+        rejects("Whole-Group coverage cannot acquire effect scope") {
+            group(it).put("mask", JSONObject(filter(it).toString()).put("id", id(20)))
+        }
+        rejects("Removing marker does not enable reduced whole-Group paint") {
+            group(it).getJSONObject("mask").put("strokes",
+                JSONArray(filter(it).getJSONArray("strokes").toString()))
+        }
+        rejects("Nonintegral opacity") {
+            filter(it).getJSONArray("strokes").getJSONObject(0).put("strokeOpacity", 49.5)
+        }
+        rejects("Explicit full opacity is noncanonical") {
+            filter(it).getJSONArray("strokes").getJSONObject(0).put("strokeOpacity", 100)
+        }
+        rejects("Zero opacity is outside the brush contract") {
+            filter(it).getJSONArray("strokes").getJSONObject(0).put("strokeOpacity", 0)
+        }
+        rejects("Version requires an effect-scoped record") {
+            filter(it).remove("effect")
+            filter(it).put("version", 4)
+            filter(it).getJSONArray("strokes").getJSONObject(0).remove("strokeOpacity")
+        }
+        rejects("Effect ownership cannot be borrowed by another instance") {
+            effect(it, 1).put("groupFilterMask", JSONObject(filter(it).toString()).put("id", id(22)))
+        }
+        val encoded = ProGroupMaskCodec.encode(mask, expectedEffectId = effectId)
+        assertEquals(mask, ProGroupMaskCodec.decode(encoded, expectedGroupId = groupId,
+            allowFlow = true, allowEffectOpacity = true, expectedEffectId = effectId))
+        assertThrows(IllegalArgumentException::class.java) { ProGroupMaskCodec.encode(mask) }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupMaskCodec.encode(mask, expectedEffectId = id(31))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupMaskCodec.decode(encoded, expectedGroupId = groupId, allowFlow = true)
+        }
+
+        // Existing full-opacity effect masks keep their historical v136 / inner-v1 bytes.
+        val legacy = document(ProGroupMask(maskId, groupId, size,
+            coverage = ProMaskCoverage(listOf(dab(40, 40, 0)))))
+        val legacyWire = ProStore.encode(legacy)
+        assertEquals(136, JSONObject(legacyWire).getInt("version"))
+        assertEquals(1, filter(JSONObject(legacyWire)).getInt("version"))
+        assertEquals(legacyWire, ProStore.encode(requireNotNull(ProStore.decode(legacyWire))))
+    }
+
+    @Test fun intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels() {
+        val authored = ProGroupMask(maskId, groupId, size,
+            coverage = ProMaskCoverage(listOf(ProMaskStroke(
+                listOf(ProMaskPoint(40.5f / 64, 40.5f / 64)), 3f / 64, 0, opacityPercent = 50))),
+            effectId = effectId)
+        val composition = ProGroupMask(id(20), groupId, size,
+            coverage = ProMaskCoverage(listOf(dab(50, 50, 0))))
+        val document = document(authored, composition = composition, opacity = .5f)
+        val output = render(document)
+        val preview = render(document, preview = true)
+        val restored = requireNotNull(ProStore.decode(ProStore.encode(document)))
+        val reopened = render(restored)
+        try {
+            assertEquals(document, restored)
+            assertArrayEquals(pixels(output), pixels(preview))
+            assertArrayEquals(pixels(output), pixels(reopened))
+            // Invert at coverage128 mixes (32,64,96) with (223,191,159) into (128,128,128).
+            // The independent Group opacity then gives alpha128; its composition hole stays transparent.
+            assertRgba(Color.argb(128, 128, 128, 128), output.getPixel(40, 40))
+            assertRgba(Color.argb(128, 223, 191, 159), output.getPixel(28, 28))
+            assertEquals(Color.TRANSPARENT, output.getPixel(50, 50))
+            assertEquals(Color.GREEN, output.getPixel(8, 8))
+            val encoded = ByteArrayOutputStream().also {
+                assertTrue(output.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }.toByteArray()
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(encoded, 0, encoded.size))
+            try { assertArrayEquals(pixels(output), pixels(decoded)) } finally { decoded.recycle() }
+        } finally { output.recycle(); preview.recycle(); reopened.recycle() }
+    }
+
     private fun document(
         mask: ProGroupMask?, secondEffect: Boolean = true,
         composition: ProGroupMask = ProGroupMask(id(20), groupId, size), opacity: Float = 1f
