@@ -129,6 +129,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         frameControl = state.frameControl,
         onFrameControl = actions.onFrameControl,
         cropAdjustment = state.cropAdjustment,
-        onCropAdjustment = actions.onCropAdjustment
+        onCropAdjustment = actions.onCropAdjustment,
+        allowEdgeLightening = state.isStandalone
     )
 }
