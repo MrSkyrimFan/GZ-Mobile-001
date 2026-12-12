@@ -1720,6 +1720,30 @@ class AndroidU1ProcessRecoveryTest {
         else mode.chips.forEach(::tapText)
     }
 
+    private fun assertStandaloneDevelopSource(mode: StandaloneDevelop, uri: Uri, expectedSha: String) {
+        if (mode != StandaloneDevelop.PRECISION_CROP) {
+            assertStandaloneSource(uri, expectedSha)
+            return
+        }
+        val bytes = requireNotNull(target.contentResolver.openInputStream(uri)).use { it.readBytes() }
+        assertEquals("Imported precision source bytes must remain unchanged", expectedSha, sha(bytes))
+        val png = PrecisionPng16.read(bytes.inputStream())
+        assertEquals(5, png.info.width)
+        assertEquals(5, png.info.height)
+        assertFalse(png.info.hasAlpha)
+        assertEquals(PrecisionTiff16.ColorSpace.SRGB, png.info.colorSpace)
+        val row = FloatArray(15)
+        for (y in 0 until 5) {
+            png.writeLinearSrgbRow(y, row)
+            for (x in 0 until 5) {
+                val offset = x * 3
+                assertEquals(.2f + x * .1f, row[offset], .00008f)
+                assertEquals(.3f + y * .1f, row[offset + 1], .00008f)
+                assertEquals(.45f, row[offset + 2], .00008f)
+            }
+        }
+    }
+
     private fun acknowledgeStandaloneDevelop(
         store: NativeWorkStore,
         prior: RegularCheckpoint,
@@ -1735,7 +1759,7 @@ class AndroidU1ProcessRecoveryTest {
         }
         assertEquals(prior.loaded.ref.id, selected.loaded.ref.id)
         assertEquals(before.copy(viewport = mode.view), selected.loaded.state.regular)
-        assertStandaloneSource(uri, sourceSha)
+        assertStandaloneDevelopSource(mode, uri, sourceSha)
 
         val pid = Process.myPid()
         val expected = JSONObject().put("pid", pid).put("mode", mode.name)
@@ -1872,7 +1896,7 @@ class AndroidU1ProcessRecoveryTest {
                 assertEquals(before.copy(contentRevision = before.contentRevision + 1, document = document,
                     history = EditHistory(undo, emptyList())), changed.loaded.state.regular)
                 assertRegularCheckpoint(changed, uri, document, undo, emptyList())
-                assertStandaloneSource(uri, sourceSha)
+                assertStandaloneDevelopSource(mode, uri, sourceSha)
                 Log.i(STANDALONE_TAG, "develop-reopen mode=${mode.name} seedPid=$previousPid pid=$pid" +
                     " coldHostMs=$coldHostMs generation=${changed.loaded.ref.revision} historyAdvancedOnce=true")
                 if (next != null) acknowledgeStandaloneDevelop(store, changed, next, uri, sourceSha)
