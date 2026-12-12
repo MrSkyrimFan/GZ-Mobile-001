@@ -1,0 +1,47 @@
+{
+  "commit": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "tree": "a39d77b039a4145dd95689ba4346e4a63a2d8e97",
+  "parents": [
+    "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+    "ebe4cfc22f73125ee5c8fcc38f84b113014a015d"
+  ],
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+      "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+      "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+      "sha": "049ce449bb795e451feddcea2f6bcf6590243271"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+      "sha": "95044d62248f75b22a4ae819cb99531bbbac5556"
+    }
+  ],
+  "instructions": {
+    "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+    "parallel": "e6fe49fc4a1fd61eef80c39a83b0ea98b31791a0"
+  },
+  "interval": {
+    "startUtc": "2026-12-12T21:28:17Z",
+    "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
+    "approximateBoundaryUtc": "2026-12-12T23:28:17Z",
+    "directPromptAcknowledged": true,
+    "ackComment": 7660272869,
+    "approximateFirstReadStartUtc": "2026-12-12T21:28:42Z",
+    "deliveryProof": 7660288391
+  }
+}

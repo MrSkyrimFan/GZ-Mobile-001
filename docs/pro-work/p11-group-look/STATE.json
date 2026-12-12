@@ -1,0 +1,225 @@
+{
+  "status": "SOURCE_READY_CHECK_BINDING_PENDING",
+  "interval": {
+    "startUtc": "2026-12-12T21:28:17Z",
+    "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
+    "approximateBoundaryUtc": "2026-12-12T23:28:17Z",
+    "directPromptAcknowledged": true,
+    "ackComment": 7660272869,
+    "approximateFirstReadStartUtc": "2026-12-12T21:28:42Z",
+    "deliveryProof": 7660288391
+  },
+  "assignment": 7660868775,
+  "claim": 7660961775,
+  "base": {
+    "commit": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "tree": "a39d77b039a4145dd95689ba4346e4a63a2d8e97",
+    "parents": [
+      "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+      "ebe4cfc22f73125ee5c8fcc38f84b113014a015d"
+    ],
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "bdfa47067a74e748dbe57dcbfe8a517ab509b41c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "2e29ea9098a65844d8fbba471f89329e49f9ee43"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "6d37a395a6edafdf32f22aecf4209ffb63d26f58"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "049ce449bb795e451feddcea2f6bcf6590243271"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "95044d62248f75b22a4ae819cb99531bbbac5556"
+      }
+    ],
+    "instructions": {
+      "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+      "parallel": "e6fe49fc4a1fd61eef80c39a83b0ea98b31791a0"
+    },
+    "interval": {
+      "startUtc": "2026-12-12T21:28:17Z",
+      "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
+      "approximateBoundaryUtc": "2026-12-12T23:28:17Z",
+      "directPromptAcknowledged": true,
+      "ackComment": 7660272869,
+      "approximateFirstReadStartUtc": "2026-12-12T21:28:42Z",
+      "deliveryProof": 7660288391
+    }
+  },
+  "application": {
+    "branch": "gpt/pro-p11-group-look",
+    "commit": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+    "tree": "85cdaf210fd1639e068e0d90ab5e45f58c8a38d1",
+    "parent": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+    "parentTree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "0de8433babf360deacccb39f82808ae9a2f3b399",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "944682be7f4dc451b6c20cba19b700894395d259",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "0cc2bae6db238d737611f43392734ab9e3a45cb1",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "eb6f30c038590193a931adcb09c485039e470dea",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "29fe8cb5b325d9b2e9a00ce3c88b3b0b160ef28b",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "status": "SOURCE_REVIEWED_RUNTIME_PENDING"
+  },
+  "qualification": {
+    "branch": "gpt/check-p11-group-look",
+    "commit": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+    "tree": "f2911856437f9df84fef45a0193846dff7c5272c",
+    "parent": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4f934b841597035f446321ac81d4e1210ab51464"
+      }
+    ],
+    "wrapper": "4f934b841597035f446321ac81d4e1210ab51464",
+    "wrapperBase": "7e2dabfc5d39a63fb9d703c8eedbbfe9f42a4b41",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "selectors": 6,
+    "selectorBytes": 747,
+    "published": false,
+    "inputCeilingMinutes": 35,
+    "mountedCeilingMinutes": 25,
+    "api29Route": "short",
+    "api35Route": "durable selector-file"
+  },
+  "sourceReview": {
+    "verdict": "CLEAR_SOURCE_PREFLIGHT_RUNTIME_PENDING",
+    "base": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "finalCodec": "944682be7f4dc451b6c20cba19b700894395d259",
+    "authorCore": "gif_gate_audit",
+    "authorFixture": "gif_fixture",
+    "authorUI": "root",
+    "independent": "gif_ci_scope",
+    "production": "Combined isolated Group effects/own opacity capture, strict v16 wire, atomic draft and final native/configured-output scratch validation. Old v1-15 component bodies/wire emission unchanged. Old Group preflight retains rendering check default true.",
+    "ui": "Root four workspace sites and dialog composition; reviewer clear on exact capture/plan/history/token/selection/async ownership. Extracted ordered-effect summary retains old text.",
+    "fixture": "Root reviewed new 310-line method and reconstructed all existing source exactly after removal of the single method and one new separator newline. Literal black/white at alpha128, masked and hidden witnesses; reverse selection reviewed in tree order; actual library/named/picker/decoded output; source and action byte custody. No runtime claim.",
+    "preexistingFinding": "ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps has a stale v14 newer-version error expectation on the baseline; outside claim; not executed and not attributed to candidate.",
+    "failureHistory": "No runtime runs yet. First local codec draft e6bb superseded with count-before-allocation guard9446 before source/check dispatch; no runtime failure. UI draft JS ReferenceError corrected before blob/write; not a CI failure."
+  },
+  "integration": {
+    "owner": "Sol",
+    "occupiedPr": 373,
+    "slotAcknowledgment": null,
+    "pr": null
+  },
+  "handset": "HELD",
+  "next": "Independent exact fulltree application/check/wrapper/selector binding, then one signed pair. Root sole CI observer/artifact owner. Preserve any failures.",
+  "g01": {
+    "merge": {
+      "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+      "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+      "parents": [
+        "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+        "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa"
+      ],
+      "leaves": 1056,
+      "delta": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+          "old": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943",
+          "new": "4b283f37096555b557ef9645324bf82e202d2d52"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+          "old": "226baed59653ab95e758019c842ec602407f647e",
+          "new": "c98d79b38fcd5bf7e88962f79202732c59824c04"
+        }
+      ],
+      "qualifiedBlobsMatch": true
+    },
+    "residualDecisionComment": 7661124979,
+    "notes": {
+      "branch": "gpt/gif-g01-notes",
+      "commit": "9d38c5190bbd26a8a43abab382949556dc5adf3c",
+      "tree": "6aefc4aebd128c8bae516f3a5b813e9c8b77573d"
+    }
+  }
+}

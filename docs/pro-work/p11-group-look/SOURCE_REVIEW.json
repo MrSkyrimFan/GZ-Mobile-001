@@ -1,0 +1,14 @@
+{
+  "verdict": "CLEAR_SOURCE_PREFLIGHT_RUNTIME_PENDING",
+  "base": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "finalCodec": "944682be7f4dc451b6c20cba19b700894395d259",
+  "authorCore": "gif_gate_audit",
+  "authorFixture": "gif_fixture",
+  "authorUI": "root",
+  "independent": "gif_ci_scope",
+  "production": "Combined isolated Group effects/own opacity capture, strict v16 wire, atomic draft and final native/configured-output scratch validation. Old v1-15 component bodies/wire emission unchanged. Old Group preflight retains rendering check default true.",
+  "ui": "Root four workspace sites and dialog composition; reviewer clear on exact capture/plan/history/token/selection/async ownership. Extracted ordered-effect summary retains old text.",
+  "fixture": "Root reviewed new 310-line method and reconstructed all existing source exactly after removal of the single method and one new separator newline. Literal black/white at alpha128, masked and hidden witnesses; reverse selection reviewed in tree order; actual library/named/picker/decoded output; source and action byte custody. No runtime claim.",
+  "preexistingFinding": "ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps has a stale v14 newer-version error expectation on the baseline; outside claim; not executed and not attributed to candidate.",
+  "failureHistory": "No runtime runs yet. First local codec draft e6bb superseded with count-before-allocation guard9446 before source/check dispatch; no runtime failure. UI draft JS ReferenceError corrected before blob/write; not a CI failure."
+}
