@@ -181,6 +181,19 @@ class ProGroupFilterTest {
         val overflow = document(listOf(effect.copy(maskId = bounded.id, groupMask = bounded),
             other.copy(maskId = extra.id, groupMask = extra)), compositionFull)
         assertFalse(ProMath.valid(overflow))
+        val path = listOf(ProMaskPoint(0f, .5f), ProMaskPoint(1f, .5f))
+        val excessive = ProMaskStroke(path, 1f / 8192, 0, opacityPercent = 50, flowPercent = 50)
+        assertNull("Reduced opacity cannot evade a single-stroke dab limit",
+            mask.copy(coverage = ProMaskCoverage()).append(excessive))
+        val flow = ProMaskStroke(path, 1f / 1024, 0, opacityPercent = 50, flowPercent = 50)
+        assertEquals(2050, flow.reservedDabs(size))
+        fun flowDocument(count: Int): ProDocument {
+            val painted = mask.copy(coverage = ProMaskCoverage(List(count) { flow }))
+            return document(listOf(effect.copy(maskId = painted.id, groupMask = painted)))
+        }
+        assertTrue(ProMath.valid(flowDocument(15)))
+        assertEquals(32800, ProMath.maskDabCount(flowDocument(16)))
+        assertFalse("Reduced opacity cannot evade the whole-document dab limit", ProMath.valid(flowDocument(16)))
     }
 
     private fun document(effects: List<ProEffectInstance>, groupMask: ProGroupMask = composition): ProDocument {

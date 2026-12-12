@@ -154,7 +154,9 @@ internal object ProGroupMaskCodec {
         else -> ProGroupMask.VERSION
     }
 
-    fun encode(mask: ProGroupMask, expectedEffectId: String? = null): JSONObject {
+    fun encode(mask: ProGroupMask): JSONObject = encode(mask, expectedEffectId = null)
+
+    fun encode(mask: ProGroupMask, expectedEffectId: String?): JSONObject {
         require(mask.effectId == null || mask.effectId == expectedEffectId)
         return JSONObject()
             .put("version", wireVersion(mask.selection?.refinement != null, mask.hasPressure, mask.hasFlow,

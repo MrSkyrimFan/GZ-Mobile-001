@@ -234,6 +234,21 @@ class ProGroupFilterCodecTest {
         rejects("Effect ownership cannot be borrowed by another instance") {
             effect(it, 1).put("groupFilterMask", JSONObject(filter(it).toString()).put("id", id(22)))
         }
+        val flowPath = listOf(ProMaskPoint(0f, .5f), ProMaskPoint(1f, .5f))
+        val excessive = ProMaskStroke(flowPath, 1f / 8192, 0, opacityPercent = 50, flowPercent = 50)
+        rejects("Single-stroke dab bound remains") {
+            filter(it).put("strokes", ProMaskStrokeCodec.encode(ProMaskCoverage(listOf(excessive)),
+                allowOpacity = true, allowFlow = true))
+        }
+        val flow = ProMaskStroke(flowPath, 1f / 1024, 0, opacityPercent = 50, flowPercent = 50)
+        val bounded = JSONObject(wire)
+        filter(bounded).put("strokes", ProMaskStrokeCodec.encode(ProMaskCoverage(List(15) { flow }),
+            allowOpacity = true, allowFlow = true))
+        assertNotNull("30750 document dabs remain within budget", ProStore.decode(bounded.toString()))
+        rejects("32800 document dabs exceed the retained budget") {
+            filter(it).put("strokes", ProMaskStrokeCodec.encode(ProMaskCoverage(List(16) { flow }),
+                allowOpacity = true, allowFlow = true))
+        }
         val encoded = ProGroupMaskCodec.encode(mask, expectedEffectId = effectId)
         assertEquals(mask, ProGroupMaskCodec.decode(encoded, expectedGroupId = groupId,
             allowFlow = true, allowEffectOpacity = true, expectedEffectId = effectId))
