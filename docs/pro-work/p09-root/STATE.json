@@ -1,5 +1,5 @@
 {
-  "status": "CANDIDATE_SAVED_QUALIFICATION_PENDING",
+  "status": "DISPATCHING_SIGNED_50_METHOD_SCOPE",
   "base": {
     "commit": "4749241e255929dc851041d0e186ed3c6f899672",
     "tree": "9e89350130d0f7506d00e8afa968e21d204cbb79",
@@ -115,6 +115,6 @@
     }
   },
   "fixtureReview": "CLEAR_ROOT_AND_INDEPENDENT",
-  "sourceBinding": "ROOT_CLEAR_INDEPENDENT_PENDING",
+  "sourceBinding": "CLEAR_ROOT_AND_INDEPENDENT",
   "currentMain": "bc574efa54739fedcd97990c2da8e66f362ee7b4"
 }
