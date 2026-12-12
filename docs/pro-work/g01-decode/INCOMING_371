@@ -1,0 +1,40 @@
+{
+  "verdict": "CLEAR_PREPARED_371_G01_APPLICABILITY",
+  "head": "ebe4cfc22f73125ee5c8fcc38f84b113014a015d",
+  "tree": "a39d77b039a4145dd95689ba4346e4a63a2d8e97",
+  "parent": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+  "reviewer": "gif_gate_audit",
+  "leaves": 1056,
+  "paths": [
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularHdrDevelop.kt",
+      "690860e7ba5024b629a143f6101f06c42bc0f036"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularHdrSource.kt",
+      "a6f0942a8cbd948921a2fd955ca185ccf6fd5995"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularHdrMergePanel.kt",
+      "f8fcf594d45d34a460f7180a18658f3429678d47"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularHdrMotionDialog.kt",
+      "0f73e2451f7708962b613bc2d05944ae04112ca5"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularHdrMotionRouteTest.kt",
+      "087779b87f514cd9954ba1f4d9be107edeff69d1"
+    ],
+    [
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "f11d4ecbd63c9c71f33ab2bb137c2492bb85a41f"
+    ],
+    [
+      "docs/WORK_LEDGER.md",
+      "b6bd5cf28af64290a61d88e696a2da073754a4fc"
+    ]
+  ],
+  "sourceApplicability": "Five exact signed R09 blobs; only two additive receipt docs; AGENTS85871 and PARALLELe6fe unchanged. G01 input/reader/owner/history/named/clock/build/assets unaffected.",
+  "actualMerge": "not yet bound"
+}

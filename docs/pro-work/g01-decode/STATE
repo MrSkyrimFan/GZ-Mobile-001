@@ -1,5 +1,5 @@
 {
-  "status": "G01_SIGNED_INPUTS_VERIFIED_ANDROID_RUNNING",
+  "status": "G01_READY_SIGNED_18_OF_18_EACH",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -51,11 +51,11 @@
   "scope": "Six new mounted GIF workflows across photo/video dirty owners plus affected ordinary-video and compressed-GIF controls; one signed API29/API35 batch",
   "standard": {
     "owner": "Sol",
-    "lastVerifiedPr": 370,
-    "state": "Merged; no Pro slot claimed. Read live queue again before READY/PR."
+    "occupiedPr": 371,
+    "slotForPro": "awaiting acknowledgment; no PR yet"
   },
   "handset": "HELD",
-  "next": "Both Android jobs running at21:55:04. Verify raw eighteen-method receipts and frozen durable witnesses when terminal; no rerun or READY claim.",
+  "next": "Post exact READY. Preserve #371 occupied slot; bind actual incoming merge, prepare exact blobs on new main if needed, open Pro PR only after Sol acknowledgment.",
   "application": {
     "branch": "gpt/gif-g01-decode",
     "commit": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
@@ -404,5 +404,26 @@
     "verdict": "CLEAR",
     "scope": "Independently verified from each actual APK's v2 block",
     "limit": "CI apksigner; full chunked APK content digest not independently recomputed"
+  },
+  "qualificationResult": {
+    "run": 49030227756,
+    "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "signedApplication": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+    "api29": {
+      "pass": 18,
+      "total": 18,
+      "seconds": 210.96
+    },
+    "api35": {
+      "pass": 18,
+      "total": 18,
+      "seconds": 257.661
+    },
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "attempt": 1,
+    "rawProof": "CLEAR",
+    "signedInput": "CLEAR"
   }
 }

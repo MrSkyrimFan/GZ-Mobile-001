@@ -1,0 +1,236 @@
+{
+  "run": 49030227756,
+  "application": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+  "applicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+  "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+  "archives": {
+    "inputs": {
+      "id": 16640892137,
+      "bytes": 211404686,
+      "sha256": "b3dd84c3c494d86f197dd28996391128010dcdb9d1224f5bf43ed58a3654fe67",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api29": {
+      "id": 16641470843,
+      "bytes": 524074,
+      "sha256": "ca836702740ef5db950ffa0270a0510dcb6efe430a54a3d727274a44cc25bef7",
+      "entries": 23,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api35": {
+      "id": 16640599232,
+      "bytes": 2172285,
+      "sha256": "7c91d3e3cfd054b7e426496b9b1f4d2fc98e10d2229d2774d7960e5cdc423c86",
+      "entries": 39,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    }
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "6b690e0df02f1b7282ef5dae07a00be881d93e5e7b1ba0169ee4f9c123d369f8",
+      "bytes": 69837248
+    },
+    "test.apk": {
+      "sha256": "d1eca5470969ff6ffee7455a80c702ceb1e090cc0207278f4f36b802f610ed37",
+      "bytes": 190176135
+    }
+  },
+  "singleMatchingV2Signer": "ae2a0ff727f51bab9389ad6b2544a08c81e74ea7afa22c33b69d67dd43bd9436",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs",
+  "apis": {
+    "29": {
+      "passed": 18,
+      "total": 18,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "256m",
+      "seconds": 210.96,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsPhotoOwnerUntilReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsVideoOwnerUntilReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsVideoOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifCodeWidthBoundariesOpenAndReopenExactFrames",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsVideoOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsPhotoOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#emptyGifFrameKeepsOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsPhotoOwner",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "NOT_APPLICABLE",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    },
+    "35": {
+      "passed": 18,
+      "total": 18,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 257.661,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsPhotoOwnerUntilReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsVideoOwnerUntilReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsVideoOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifCodeWidthBoundariesOpenAndReopenExactFrames",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsVideoOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsPhotoOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#emptyGifFrameKeepsOwner",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+          "seconds": null
+        },
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsPhotoOwner",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "ZERO",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    }
+  }
+}

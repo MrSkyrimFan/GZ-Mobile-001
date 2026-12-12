@@ -1,0 +1,33 @@
+{
+  "verdict": "CLEAR_R10_SOURCE_G01_APPLICABILITY",
+  "application": "53c355b0e61c6b8f2597328bbb03bb89b02f8b62",
+  "tree": "7ffc24868c5a48b00f4974c96b261c591c77ff21",
+  "parent": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+  "reviewer": "gif_gate_audit",
+  "leaves": 1056,
+  "protectedFamilyUnchanged": 102,
+  "paths": [
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalog.kt",
+      "e20426e94ec72aee6688c4b8e96abcbe5a27ebf6"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "7e05eaa528e936ce8e2c3209bdea3ffe86fe74d0"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogPanel.kt",
+      "688d5d40199fa2ef46655126976aee10b399a1e0"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogMetadataPanel.kt",
+      "3a730274861d08cca6c5a7357c221869719c64b8"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "c3b915d1b787aa0c159584447905fe44fb4417a5"
+    ]
+  ],
+  "finding": "Catalog checked-item ratings/version mutation only, validates all targets before replacement state. GIF source, admission, readers, owners/history/named/root/clock/diagnostics and shared PhotoEditorScreen/native model/codec/store/instructions unchanged. Five preimages match current G01 8be and prepared R09 ebe.",
+  "condition": "Future prepared and actual integration refs must match exact reviewed source."
+}
