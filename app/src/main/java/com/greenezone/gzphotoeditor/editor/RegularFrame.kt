@@ -1,5 +1,9 @@
 package com.greenezone.gzphotoeditor.editor
 
+enum class RegularFrameControl(val label: String) {
+    WIDTH("Width"), INSET("Inset"), CORNERS("Corners"), OPACITY("Opacity"), COLOR("Color")
+}
+
 /** Width, inset and radius are fractions of the shorter visible photo edge. */
 data class RegularFrame(
     val color: Int = -1,
