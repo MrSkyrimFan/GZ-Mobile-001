@@ -1,0 +1,9 @@
+{
+  "original": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55",
+  "candidate": "d21e7abfc619a4859b89a21902615b71385049e3",
+  "delta": {
+    "before": "                        // Soft Rectangle, Ellipse and Freehand donors use the existing unrotated Group renderer.\n                        if ((mask.kind != ProSelectionKind.RECTANGLE && mask.kind != ProSelectionKind.ELLIPSE &&\n                                mask.kind != ProSelectionKind.LASSO) ||\n                            participant.rotationDegrees != 0f || (mask.anchor?.rotation ?: 0f) != 0f ||\n                            mask.anchor?.precision != null || scopedTree.roots.any { it.id == participant.layerId }) return null",
+    "after": "                        // Soft Rectangle, Ellipse and Freehand donors share the unrotated mask renderer.\n                        // Root donors are admitted only for a target inside an isolated Group.\n                        if ((mask.kind != ProSelectionKind.RECTANGLE && mask.kind != ProSelectionKind.ELLIPSE &&\n                                mask.kind != ProSelectionKind.LASSO) ||\n                            participant.rotationDegrees != 0f || (mask.anchor?.rotation ?: 0f) != 0f ||\n                            mask.anchor?.precision != null ||\n                            (scopedTree.roots.any { it.id == participant.layerId } &&\n                                scopedTree.roots.any { it.id == target.layerId })) return null"
+  },
+  "independentReview": "CLEAR"
+}

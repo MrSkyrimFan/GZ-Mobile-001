@@ -1,0 +1,85 @@
+{
+  "priorPacket": "31109efd97d0e360f05b09ca45a81d1af6674738",
+  "hard": {
+    "pr": 334,
+    "merge": "dbd98f0d9c19123a75ae461d8e9a7cfcd641b6fc",
+    "app": "057572d7d6262278ce0fee4682aeb279fe71cef7",
+    "tree": "c044103567e06997132c8894f41fb8ef2147d54e",
+    "check": "d7793628db87ca69233a3a0758b31e7faab1e936",
+    "run": 48645894002,
+    "api29": 9,
+    "api35": 9
+  },
+  "rectangle": {
+    "pr": 338,
+    "merge": "322f8a8713dee3d7a3a4e9198c5cf94edd927d2f",
+    "app": "b9ae1585959621ab61ca382b720f546b684943ba",
+    "tree": "9283ecfc141d7b1baefd0d5b1fd60a666753f013",
+    "check": "f0e9714800042323337b5a696dc9796e72d87496",
+    "run": 48662957247,
+    "api29": 8,
+    "api35": 8,
+    "retainedFailures": [
+      {
+        "run": 48655096152,
+        "result": "4/8 each",
+        "cause": "Source-derived 8-bit pixel rounding correction"
+      },
+      {
+        "run": 48658806193,
+        "result": "6/8 each",
+        "cause": "Fixture attempted unsupported same-location Clone donor replacement"
+      }
+    ],
+    "productionBytesAcrossAttempts": "UNCHANGED"
+  },
+  "invertedRectangle": {
+    "pr": 341,
+    "merge": "f38bd3dafd07e5d5acc4c7908f99b8de6c26881b",
+    "app": "79bc20e2993a71987411e9a6b2a923bf7bc7875f",
+    "check": "15ff67a437e72cecd61cf7c591b8f3cb01dd6459",
+    "run": 48673554936,
+    "api29": 4,
+    "api35": 4,
+    "original": {
+      "app": "c32265a19184344d821f5b532138065dc0eb2ade",
+      "check": "f0b5dd37fca8ed4882fe0d006cb435e5b32c92a4",
+      "run": 48670534872,
+      "passes": "4 unchanged positive-feather methods per tier",
+      "failures": "4 then-new inverted methods per tier; idle DockChip omitted Selected key, fixture wrongly required explicit false. Only assertion/comment corrected; raw failures and XML diagnostic retained."
+    },
+    "completedNotes": "931db0ec2dd806f3633d57735f6fdddf4691d53f"
+  },
+  "ellipse": {
+    "pr": 356,
+    "merge": "d0295e99320b021cc6e41916f228c692596462b4",
+    "signedApp": "8365ff56b5092b077af6cd1e4c9b776359f92d31",
+    "check": "69f16d966db1d984fb14df4af615408922abce68",
+    "run": 48704932771,
+    "results": "20/20 each API29/API35, zero failures/errors/skips, attempt 1",
+    "completedNotes": "9c58b5eeebabc51aa7ce4b2c40f2cf1a121e9d69",
+    "completedComment": 7609552637
+  },
+  "freehand": {
+    "pr": 361,
+    "merge": "9a5da2b2a5fa374b5e3d3aa2c8dc8439d00ce337",
+    "tree": "eeee8bd55a155810a6cf2d1cf9b00734b20bd3d7",
+    "parents": [
+      "425547b49f0c22daaf063feabf2559a766be29c9",
+      "124ebe4dd4cdfcec157f98695fd3c2acde4da462"
+    ],
+    "signedApplication": "47bd3fe0c158dc7c653af6fedf64fcd1286a164d",
+    "check": "d4e6aa650973194ce21a68c2f96ed656cfd40df9",
+    "run": 48712496839,
+    "results": "28/28 API29 + 28/28 API35,0 failures/errors/skips,attempt1",
+    "rawNotes": "22b89df7ec3f2bbc5ed52803d1fbba61dbd281dd",
+    "closingComment": 7610747763
+  },
+  "upright": {
+    "pr": 362,
+    "nativeGuard": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+    "jvmFixture": "e793947479db4d40f52aa8ce48d469f32d091bbe",
+    "bothAxesRetained": true
+  },
+  "applicability": "Four inherited helpers' old soft-root refusal assertions are superseded. Their24 affected methods rerun with24 newroot workflows and2 existingrotatedRootVisible controls. Other unchanged qualified inputs keep original credit. No prior result is relabeled as new runtime; historical failedruns remain preserved."
+}

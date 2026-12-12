@@ -1,0 +1,39 @@
+{
+  "verdict": "CLEAR",
+  "base": "4749241e255929dc851041d0e186ed3c6f899672",
+  "reviewer": "root_donor_render",
+  "rootReadback": "Root independently read ProRaster, ProTools and ProAuthoredClone contracts.",
+  "sources": {
+    "sampler": "1d49e18ecdb8396e7458c79fda17dde1e0c08e55",
+    "raster": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+    "toolMath": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+    "nativeBasis": "70d9aa42774ecb699152dbb4395f54e0a0d268a7"
+  },
+  "renderer": "Root ordinary photos call renderLayer directly. Existing full-artboard ARGB feather mask and isolated photo surface apply DST_IN after native image placement. Normal/inverted coverage uses existing Path and BlurMaskFilter. Root siblings render sequentially and release feather/isolation surfaces before the target Group.",
+  "scratch": {
+    "canvasMaximumPixels": 3000000,
+    "rootFeatherAdditionalBytes": 24000000,
+    "groupScratchCapBytes": 33554432,
+    "ordinaryRootFeathersIncludedInGroupScratchBytes": false,
+    "reason": "Independent sampler canvas bound caps root scratch; no simultaneous root-feather and sibling Group surfaces. This does not bound total app memory.",
+    "child1700SquaredBytes": 34680000,
+    "child1700SquaredStillRefused": true
+  },
+  "unchangedLimits": {
+    "participantPixels": 12000000,
+    "sourcePixels": 3000000,
+    "maximumEdge": 4096,
+    "patchPixels": 65536,
+    "documentDonorPixels": 196608,
+    "lassoPoints": "3..450 finite normalized",
+    "nativeIntegralPlacement": true,
+    "rotationAndPrecisionGuards": true,
+    "originalIdentity": true,
+    "opaqueCapture": true,
+    "bothUprightAxes": true
+  },
+  "scope": "Admit eligible nonzero-feather Rectangle/Ellipse/Lasso root photos only when target is nested in an eligible isolated Group. Root-target + root-feather + unrelated Group remains refused. Existing child-donor behavior unchanged.",
+  "mode": "Current and below includes preceding root siblings and target Group prefix, excluding upper roots. Visible includes all eligible visible roots.",
+  "productionCandidate": "d21e7abfc619a4859b89a21902615b71385049e3",
+  "independentDelta": "Candidate d21e7abfc619a4859b89a21902615b71385049e3 reconstructs exactly from original by explanatory comment and rootParticipant && rootTarget conjunction; all other bytes identical."
+}
