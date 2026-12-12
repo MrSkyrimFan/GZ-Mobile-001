@@ -1,5 +1,5 @@
 {
-  "status": "G01_READY_SLOT_ACKNOWLEDGED_PR_PREPARED",
+  "status": "G01_PR_OPEN_STANDARD_OWNED_BY_SOL",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -52,11 +52,11 @@
   "standard": {
     "owner": "Sol",
     "slotAcknowledgment": 7660795857,
-    "pr": "prepared for opening; not yet opened",
-    "state": "Pro assigned slot; Rating staged"
+    "pr": 372,
+    "state": "PR open; Sol owns Standard and integration; root is not polling Sol CI"
   },
   "handset": "HELD",
-  "next": "Post exact current-base head and open own PR under Sol acknowledgment, then bind returned PR. Begin Astra's bounded G01 residual evidence review.",
+  "next": "Maintain frozen two-file PR. Complete bounded G01 residual audit from existing source/receipts. Read #251 for integration and direction at useful milestones.",
   "application": {
     "branch": "gpt/gif-g01-decode",
     "commit": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
@@ -341,7 +341,23 @@
   },
   "readyComment": 7660783871,
   "nextAssignment": {
-    "id": 7660806660,
-    "status": "Acknowledgment and read-only G01 residual review start after PR binding"
+    "status": "ACTIVE_READ_ONLY",
+    "assignment": 7660806660,
+    "ack": 7660856557,
+    "baseline": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "candidate": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+    "scope": "Remaining G01 source requirement and exact existing evidence; neutral first use, VFR/B-frame, rotated anamorphic rendered/export reference, HDR-to-SDR, physical Main10/workload dependencies",
+    "paths": "Read-only GIF/source/tests/evidence; no expansion of write ownership",
+    "next": "Synthesize smallest real residual or evidence supporting engineering qualification"
+  },
+  "pr": {
+    "number": 372,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/372",
+    "head": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+    "base": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+    "changedFiles": 2,
+    "verdict": "CLEAR_RETURNED_PR_SOURCE_BINDING",
+    "slotAcknowledgment": 7660795857
   }
 }

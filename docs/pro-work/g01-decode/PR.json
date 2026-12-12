@@ -1,0 +1,10 @@
+{
+  "number": 372,
+  "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/372",
+  "head": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+  "base": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+  "changedFiles": 2,
+  "verdict": "CLEAR_RETURNED_PR_SOURCE_BINDING",
+  "slotAcknowledgment": 7660795857
+}
