@@ -1162,6 +1162,147 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun renamedBatchOutputRestoresExactStageAfterALateCollision() = runBlocking {
+        Fixture().use { fixture ->
+            val input = fixture.catalog(1)
+            val originalUri = input.uris.single()
+            val originalBytes = input.sourceBytes.single()
+            val baseline = snapshot(fixture.catalogStore)
+            val suffix = UUID.randomUUID().toString().take(8)
+            val prefix = "Restore $suffix"
+            val renamed = "Reserved later $suffix"
+            val tree = Uri.parse("content://media/tree/batch")
+            val sentinel = byteArrayOf(9, 18, 27)
+            val lateBytes = byteArrayOf(14, 28, 42)
+            val firstName = "$prefix-001.png"
+            val collision = fixture.media(firstName, sentinel)
+            var lateCollision: Uri? = null
+            var renameNameChecks = 0
+            var renameCreateChecks = 0
+            val delegate = MediaDocuments(fixture)
+            val documents = object : RegularBatchDocuments by delegate {
+                override fun requireAvailableName(plan: RegularBatchExport.OutputPlan) {
+                    assertEquals(tree.toString(), plan.scopeUri)
+                    if (plan.basenameOverride == renamed) renameNameChecks++
+                }
+
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    if (plan.matchesFileName(firstName)) {
+                        throw IOException("This batch filename already exists. No existing file was changed.")
+                    }
+                    if (plan.basenameOverride == renamed && ++renameCreateChecks == 1) {
+                        assertEquals(1, renameNameChecks)
+                        lateCollision = fixture.media(plan.fileName, lateBytes)
+                        throw IOException("A file appeared before this batch output could be created.")
+                    }
+                    return delegate.create(plan, beforeCreate)
+                }
+            }
+            val makeRunner: (Context) -> RegularBatchRunner = { RegularBatchRunner(it, documents) }
+            lateinit var renamedSnapshot: RegularBatchExport.Snapshot
+            lateinit var stagedBytes: ByteArray
+            lateinit var outputId: UUID
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                touchTag("regular-batch-display-p3-png")
+                touchTag("regular-batch-naming")
+                compose.onNodeWithTag("regular-batch-name-prefix").performScrollTo().performTextReplacement(prefix)
+                touchTag("regular-batch-name-use")
+                tap("Choose output folder…")
+                deliver(picker, tree)
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("This batch filename already exists. No existing file was changed.").assertIsDisplayed()
+                val before = requireNotNull(makeRunner(fixture.storage).active()).job
+                val blocked = before.items.single().outputs.single { it.plan.fileName == firstName }
+                outputId = blocked.plan.id
+                val stage = requireNotNull(blocked.stage)
+                stagedBytes = fixture.stage(before.jobId, stage).readBytes()
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(outputId)
+                touchTag("regular-batch-rename-output-$outputId")
+                compose.onNodeWithTag("regular-batch-output-basename").performTextReplacement(renamed)
+                touchTag("regular-batch-apply-output-name")
+                await("A file appeared before this batch output could be created.").assertIsDisplayed()
+                val retained = requireNotNull(makeRunner(fixture.storage).active())
+                val expected = blocked.copy(plan = blocked.plan.copy(basenameOverride = renamed))
+                val expectedItems = before.items.map { item ->
+                    item.copy(outputs = item.outputs.map { if (it.plan.id == outputId) expected else it })
+                }
+                assertEquals(before.snapshot.copy(revision = before.revision + 1, items = expectedItems),
+                    retained.job.snapshot)
+                assertTrue(retained.unresolvedCreations.isEmpty())
+                assertEquals(1, delegate.createCalls)
+                assertEquals(1, delegate.writeCalls)
+                renamedSnapshot = retained.job.snapshot
+                assertArrayEquals(stagedBytes, fixture.stage(before.jobId, stage).readBytes())
+                check(fixture.stage(before.jobId, stage).delete())
+            }
+            val competing = requireNotNull(lateCollision)
+            assertArrayEquals(lateBytes, fixture.read(competing))
+            assertEquals(1, fixture.resolver.delete(competing, null, null))
+            val retainedOutput = renamedSnapshot.items.single().outputs.single { it.plan.id == outputId }
+            val originalStage = requireNotNull(retainedOutput.stage)
+            val marker = File(fixture.stage(renamedSnapshot.jobId, originalStage).parentFile, "$outputId.creation")
+            assertFalse(marker.exists())
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("1 of 2 verified").assertIsDisplayed()
+                assertEquals(renamedSnapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                fun resume() {
+                    compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(outputId)
+                    val tag = "regular-batch-resume-output-$outputId"
+                    compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+                    touchTag(tag)
+                }
+                try {
+                    fixture.replace(originalUri, originalBytes.copyOf().apply {
+                        this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
+                    })
+                    resume()
+                    await("Could not restore the original staged bytes. No file was created.").assertIsDisplayed()
+                    assertEquals(renamedSnapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                    assertEquals(1, renameCreateChecks)
+                    assertEquals(1, delegate.createCalls)
+                    assertEquals(1, delegate.writeCalls)
+                    assertFalse(marker.exists())
+                } finally {
+                    fixture.replace(originalUri, originalBytes)
+                }
+                resume()
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            val restored = requireNotNull(completed.output(outputId))
+            assertEquals(Phase.VERIFIED, restored.phase)
+            assertEquals(retainedOutput.plan, restored.plan)
+            assertEquals(originalStage, restored.stage)
+            val attempt = restored.attempts.single()
+            val published = requireNotNull(restored.publication)
+            assertEquals(attempt.id, published.attemptId)
+            assertEquals(retainedOutput.plan.scopeUri, published.destination.scopeUri)
+            assertEquals(originalStage.bytes, published.independentlyRead)
+            assertArrayEquals(stagedBytes, fixture.read(Uri.parse(published.destination.uri)))
+            assertEquals(renamedSnapshot.items.single().outputs.single { it.plan.id != outputId },
+                completed.items.single().outputs.single { it.plan.id != outputId })
+            assertEquals(2, renameCreateChecks)
+            assertEquals(2, delegate.createCalls)
+            assertEquals(2, delegate.writeCalls)
+            assertEquals(1, delegate.scopeClaims)
+            assertFalse(marker.exists())
+            assertArrayEquals(sentinel, fixture.read(collision))
+            assertArrayEquals(originalBytes, fixture.read(originalUri))
+            assertEquals(baseline.identity, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
     @Test fun deliverySizesStayFrozenAndShownAfterColdBatchResume() = runBlocking {
         verifyOrdinaryDeliverySizes(null)
     }

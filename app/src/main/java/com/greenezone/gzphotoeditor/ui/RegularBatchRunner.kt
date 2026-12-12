@@ -430,15 +430,24 @@ internal class RegularBatchRunner(
     private suspend fun prepare(
         store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
     ) {
+        val stage = try {
+            encodeStage(files, item, output)
+        } catch (error: BatchPreparationFailure) {
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, error.failure) }
+            return
+        }
+        val saved = change(store, allowCanceled = true) { it.stage(it.revision, output.plan.id, stage) }
+        if (saved.output(output.plan.id)?.stage != stage) files.removeStage(stage)
+    }
+
+    private suspend fun encodeStage(
+        files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
+    ): Stage {
         val explicit = output.plan.settings.customSize
         if (explicit != null && explicit.pixels > customDeliveryPixelLimit) {
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
-            return
+            throw BatchPreparationFailure(Failure.ENCODE_FAILED)
         }
-        if (output.plan.nativePrecision) {
-            prepareNativePrecision(store, files, item, output)
-            return
-        }
+        if (output.plan.nativePrecision) return encodeNativeStage(files, item, output)
         val coroutine = currentCoroutineContext()
         val expected = item.source
         val media = try {
@@ -453,15 +462,13 @@ internal class RegularBatchRunner(
                 error.message == "The catalog source has changed." -> Failure.SOURCE_CHANGED
                 else -> Failure.SOURCE_UNAVAILABLE
             }
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, failure) }
-            return
-        } catch (_: OutOfMemoryError) {
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
-            return
+            throw BatchPreparationFailure(failure, error)
+        } catch (error: OutOfMemoryError) {
+            throw BatchPreparationFailure(Failure.ENCODE_FAILED, error)
         }
         var rendered: android.graphics.Bitmap? = null
         var sized: android.graphics.Bitmap? = null
-        val stage = try {
+        return try {
             if (media.dimensions != (media.bitmap.width to media.bitmap.height)) {
                 throw IOException("This photo exceeds the supported original-size batch bounds.")
             }
@@ -511,30 +518,25 @@ internal class RegularBatchRunner(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: StageStorageLimit) {
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.LOW_STORAGE) }
-            return
+        } catch (error: StageStorageLimit) {
+            throw BatchPreparationFailure(Failure.LOW_STORAGE, error)
         } catch (error: Exception) {
             val failure = if (error.isStorageExhausted()) Failure.LOW_STORAGE else Failure.ENCODE_FAILED
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, failure) }
-            return
-        } catch (_: OutOfMemoryError) {
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
-            return
+            throw BatchPreparationFailure(failure, error)
+        } catch (error: OutOfMemoryError) {
+            throw BatchPreparationFailure(Failure.ENCODE_FAILED, error)
         } finally {
             sized?.takeUnless { it === rendered || it === media.bitmap }?.recycle()
             rendered?.takeUnless { it === media.bitmap }?.recycle()
             media.bitmap.recycle()
         }
-        val saved = change(store, allowCanceled = true) { it.stage(it.revision, output.plan.id, stage) }
-        if (saved.output(output.plan.id)?.stage != stage) files.removeStage(stage)
     }
 
-    private suspend fun prepareNativePrecision(
-        store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
-    ) {
+    private suspend fun encodeNativeStage(
+        files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
+    ): Stage {
         val active = currentCoroutineContext()
-        val stage = try {
+        return try {
             files.requireStageSpace()
             val input = context.contentResolver.openInputStream(Uri.parse(item.source.uri))
                 ?: throw java.io.FileNotFoundException("The native Catalog source is unavailable.")
@@ -581,14 +583,43 @@ internal class RegularBatchRunner(
                 error is java.io.FileNotFoundException || error is SecurityException -> Failure.SOURCE_UNAVAILABLE
                 else -> Failure.ENCODE_FAILED
             }
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, failure) }
-            return
-        } catch (_: OutOfMemoryError) {
-            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
-            return
+            throw BatchPreparationFailure(failure, error)
+        } catch (error: OutOfMemoryError) {
+            throw BatchPreparationFailure(Failure.ENCODE_FAILED, error)
         }
-        val saved = change(store, allowCanceled = true) { it.stage(it.revision, output.plan.id, stage) }
-        if (saved.output(output.plan.id)?.stage != stage) files.removeStage(stage)
+    }
+
+    private suspend fun restoreRenamedStage(
+        store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
+    ) {
+        val opened = read(store)
+        val job = requireNotNull(opened.job)
+        if (job.status != JobStatus.ACTIVE || job.output(output.plan.id) != output ||
+            !output.canRedirectStage || files.unconfirmedReservation(output)) {
+            throw IOException("This staged output changed before its bytes could be restored.")
+        }
+        val original = requireNotNull(output.stage)
+        val rebuilt = try {
+            encodeStage(files, item, output)
+        } catch (error: BatchPreparationFailure) {
+            throw IOException(EXACT_STAGE_REFUSAL, error)
+        }
+        try {
+            if (rebuilt.bytes != original.bytes || rebuilt.pixelSize != original.pixelSize) {
+                throw IOException(EXACT_STAGE_REFUSAL)
+            }
+            val result = store.withCurrentSnapshot(requireNotNull(opened.identity)) {
+                if (activeId() != job.jobId || files.unconfirmedReservation(output)) {
+                    throw IOException("This staged output changed before its bytes could be restored.")
+                }
+                files.restoreStage(original, rebuilt)
+            }
+            if (result is RegularBatchExportStore.Result.Failed) {
+                throw IOException("This staged output changed before its bytes could be restored.")
+            }
+        } finally {
+            files.removeStage(rebuilt)
+        }
     }
 
     private suspend fun publishOrRegenerate(
@@ -598,8 +629,12 @@ internal class RegularBatchRunner(
             publish(store, files, item.source, output, output.plan, null)
             return
         } catch (lost: BatchStageUnavailable) {
-            if (output.plan.basenameOverride != null || output.attempts.isNotEmpty() ||
-                files.unconfirmedReservation(output)) throw lost
+            if (output.attempts.isNotEmpty() || files.unconfirmedReservation(output)) throw lost
+        }
+        if (output.plan.basenameOverride != null) {
+            restoreRenamedStage(store, files, item, output)
+            publish(store, files, item.source, output, output.plan, null)
+            return
         }
 
         val previous = requireNotNull(output.stage)
@@ -798,6 +833,7 @@ internal class RegularBatchRunner(
     companion object {
         private const val PREFERENCES = "regular-batch-active"
         private const val ACTIVE = "job"
+        private const val EXACT_STAGE_REFUSAL = "Could not restore the original staged bytes. No file was created."
         private val worker = Mutex()
 
         fun complete(job: RegularBatchExport): Boolean =
@@ -818,6 +854,8 @@ private fun Throwable.isStorageExhausted(): Boolean =
     generateSequence(this) { it.cause }.any {
         it is ErrnoException && (it.errno == OsConstants.ENOSPC || it.errno == OsConstants.EDQUOT)
     }
+
+private class BatchPreparationFailure(val failure: Failure, cause: Throwable? = null) : IOException(null, cause)
 
 private class BatchStageUnavailable(cause: IOException) :
     IOException("The local staged batch bytes could not be verified.", cause)
@@ -1006,6 +1044,19 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
             }
             throw failure
         }
+    }
+
+    /** Keep the authority's existing stage ID and receipt while replacing only its exact staged bytes. */
+    fun restoreStage(original: Stage, rebuilt: Stage) {
+        require(original.id != rebuilt.id && original.bytes == rebuilt.bytes && original.pixelSize == rebuilt.pixelSize)
+        val candidate = encoded(rebuilt.id).toPath()
+        val target = encoded(original.id).toPath()
+        if (!Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS) ||
+            (Files.exists(target, LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))) {
+            throw IOException("The private staged output could not be safely restored.")
+        }
+        Files.move(candidate, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        NativeWorkFiles.syncDirectory(directory)
     }
 
     fun removeStage(stage: Stage) {
