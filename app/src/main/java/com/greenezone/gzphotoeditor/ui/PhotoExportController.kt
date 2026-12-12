@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportDocumentIdentity
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportSizing
@@ -84,7 +85,9 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
+import com.greenezone.gzphotoeditor.editor.regularExportFileKey
 import com.greenezone.gzphotoeditor.editor.writeSizedHdrPqPng
 import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
 import com.greenezone.gzphotoeditor.editor.writeSizedToneMappedSdr
@@ -1171,10 +1174,7 @@ internal class PhotoExportController(
                     if (!matches) throw IOException("A retained 16-bit original changed. Reconnect it in Pro.")
                 }
             }
-            Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
-            journal.copying(record)
-            Os.ftruncate(writer.fileDescriptor, 0L)
-            return ParcelFileDescriptor.AutoCloseOutputStream(writer)
+            return startRegularPhotoCopy(writer, record)
         } catch (failure: Throwable) {
             try {
                 writer.close()
@@ -1183,6 +1183,61 @@ internal class PhotoExportController(
             }
             throw failure
         }
+    }
+
+    private fun startRegularPhotoCopy(writer: ParcelFileDescriptor, record: PendingExport): OutputStream {
+        Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
+        journal.copying(record)
+        Os.ftruncate(writer.fileDescriptor, 0L)
+        return ParcelFileDescriptor.AutoCloseOutputStream(writer)
+    }
+
+    private fun openOrdinaryPhotoDestination(
+        output: Uri, original: ExportDocumentIdentity, record: PendingExport
+    ): OutputStream? {
+        val destination = inspectExportDocument(resolver, output)
+        val currentOriginal = inspectExportDocument(resolver, original.uri)
+        val aliasMessage = "Export destination cannot overwrite the original."
+        if (destination.aliases(original) || destination.aliases(currentOriginal)) throw IOException(aliasMessage)
+
+        if (original.fileKey != null || currentOriginal.fileKey != null) {
+            // The readable probe is useful for early refusal. Only the actual writer can authorize truncation.
+            val writer = try {
+                resolver.openFileDescriptor(output, "rw")
+            } catch (_: FileNotFoundException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: UnsupportedOperationException) {
+                null
+            }
+            if (writer != null) {
+                try {
+                    val fileKey = regularExportFileKey(writer)
+                    if (fileKey != null) {
+                        val actual = destination.copy(fileKey = fileKey)
+                        if (actual.aliases(original) || actual.aliases(currentOriginal)) throw IOException(aliasMessage)
+                        if (destination.fileKey != null && destination.fileKey != fileKey) {
+                            throw IOException("The destination changed before it could be written.")
+                        }
+                        return startRegularPhotoCopy(writer, record)
+                    }
+                } catch (failure: Throwable) {
+                    runCatching { writer.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+                    throw failure
+                }
+                writer.close()
+            }
+            if (destination.fileKey != null) {
+                throw IOException("Choose a different destination. This file could not be verified before writing.")
+            }
+        }
+
+        // Stream-only providers may offer no comparable regular file and still support the original output mode.
+        journal.copying(record)
+        return resolver.openOutputStream(output, "wt")
     }
 
     private fun verifyDistinctDestination(output: Uri, source: StructStat, message: String) {
@@ -1227,6 +1282,9 @@ internal class PhotoExportController(
         var rendered: Bitmap? = null
         var sized: Bitmap? = null
         try {
+            val ordinaryOriginal = if (protectedSource == null) withContext(Dispatchers.IO) {
+                inspectExportDocument(resolver, request.source)
+            } else null
             val metadata = request.jpegMetadata
             val source = when {
                 metadata != null -> withContext(Dispatchers.IO) {
@@ -1265,8 +1323,7 @@ internal class PhotoExportController(
                             checkActive = { ensureActive() }
                         )
                     } else {
-                        journal.copying(record)
-                        resolver.openOutputStream(output, "wt")
+                        openOrdinaryPhotoDestination(output, requireNotNull(ordinaryOriginal), record)
                     }
                 }
                 if (metadata == null) {

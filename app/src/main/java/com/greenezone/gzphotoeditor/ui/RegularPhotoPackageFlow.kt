@@ -97,6 +97,8 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
                 if (isCurrent()) relink = RegularPackageRelink.Managed(archive, needed.link)
             } catch (unavailable: RegularPortablePhotoRecipe.UnavailableBundledFont) {
                 if (isCurrent()) finish(unavailable.message)
+            } catch (unavailable: RegularPortablePhotoFile.LinkedPackageUnavailable) {
+                if (isCurrent()) finish(unavailable.message)
             } catch (_: RegularPortablePhotoFile.LinkedPackageChanged) {
                 if (isCurrent()) finish("The photo package changed. Open it again.")
             } catch (_: RegularPortablePhotoFile.LinkedOriginalMismatch) {
