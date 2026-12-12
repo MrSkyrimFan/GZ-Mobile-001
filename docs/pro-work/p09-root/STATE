@@ -1,5 +1,5 @@
 {
-  "status": "READY_PENDING_SOL_SLOT_ACK",
+  "status": "PR368_OPEN_SOL_INTEGRATION",
   "base": {
     "commit": "4749241e255929dc851041d0e186ed3c6f899672",
     "tree": "9e89350130d0f7506d00e8afa968e21d204cbb79",
@@ -285,7 +285,7 @@
       "current_time": "2026-12-12 20:44:38 UTC"
     }
   },
-  "next": "Post exact READY on verified current main; wait for Sol to acknowledge free Standard slot, then Pro opens own two-file PR. Sol owns Standard and merge.",
+  "next": "Sol verifies required Standard, exact synthetic checkout/tree and current-board holds, then merges exact head. Pro verifies actual receipt and ends current handoff at interval boundary; no duplicated CI polling.",
   "inputs": "CLEAR_GENERIC_AND_ACTUAL_SIGNATURE_AUDIT",
   "inputArtifact": {
     "id": 16635269519,
@@ -466,5 +466,32 @@
     "correctedAudit": 7659863103,
     "originalFailuresPreserved": true
   },
-  "readyComment": 7659929406
+  "readyComment": 7659929406,
+  "standardSlotAck": 7659976220,
+  "pr": {
+    "number": 368,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/368",
+    "head": "eb9d7a2a2b2f84a25ad7f791d131be628890d073",
+    "base": "2863e200841fdf87fe014f4d44b7af239582d4f3",
+    "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+    "comment": 7660035101,
+    "owner": "Sol Standard and merge",
+    "status": "open",
+    "synthetic": {
+      "verdict": "CLEAR_SYNTHETIC_SOURCE_ONLY",
+      "pr": 368,
+      "commit": "6a4e7487174def22c0b20eff205f684a8ddb3ac9",
+      "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+      "parents": [
+        "2863e200841fdf87fe014f4d44b7af239582d4f3",
+        "eb9d7a2a2b2f84a25ad7f791d131be628890d073"
+      ],
+      "expectedHead": "eb9d7a2a2b2f84a25ad7f791d131be628890d073",
+      "standardOwner": "Sol; no CI outcome inferred",
+      "time": {
+        "current_time": "2026-12-12 21:16:53 UTC"
+      }
+    },
+    "standardOutcome": "Awaiting Sol-owned gate; no CI result inferred from mergeability"
+  }
 }
