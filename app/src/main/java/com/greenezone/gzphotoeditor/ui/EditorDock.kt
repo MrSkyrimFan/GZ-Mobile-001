@@ -109,12 +109,15 @@ data class MixerTarget(val band: ColorBand = ColorBand.RED, val index: Int = 0) 
     }
 }
 
+private const val EDGE_LIGHTENING_LABEL = "Edge lightening"
+
 sealed interface DevelopDockTarget {
     val tab: EditTab
 
     data class Slider(override val tab: EditTab, val name: String) : DevelopDockTarget {
         init {
-            require(globalSliderControls(tab)?.any { it.name == name } == true)
+            require((tab == EditTab.EFFECTS && name == EDGE_LIGHTENING_LABEL) ||
+                globalSliderControls(tab)?.any { it.name == name } == true)
         }
     }
 
@@ -194,7 +197,8 @@ fun EditorDock(
     frameControl: RegularFrameControl? = null,
     onFrameControl: ((RegularFrameControl) -> Unit)? = null,
     cropAdjustment: CropAdjustment? = null,
-    onCropAdjustment: ((CropAdjustment) -> Unit)? = null
+    onCropAdjustment: ((CropAdjustment) -> Unit)? = null,
+    allowEdgeLightening: Boolean = false
 ) {
     Column(
         modifier = Modifier
@@ -212,7 +216,8 @@ fun EditorDock(
                 if (tab == EditTab.LIGHT) AutoAdjustmentButton("Auto tone", !busy, onAutoTone)
                 if (tab == EditTab.COLOR) AutoAdjustmentButton("Auto white balance", !busy, onAutoWB)
                 GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished,
-                    ownsDevelopReset, onDevelopControlTargetChange, developTarget as? DevelopDockTarget.Slider, onDevelopTarget)
+                    ownsDevelopReset, onDevelopControlTargetChange, developTarget as? DevelopDockTarget.Slider, onDevelopTarget,
+                    allowEdgeLightening = allowEdgeLightening && tab == EditTab.EFFECTS)
             }
             EditTab.MIXER -> MixerDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset, onDevelopControlTargetChange,
@@ -484,9 +489,13 @@ private fun GlobalDeck(
     ownsReset: (() -> Boolean)? = null,
     onControlTargetChange: (() -> Boolean)? = null,
     selectedTarget: DevelopDockTarget.Slider? = null,
-    onTargetChange: ((DevelopDockTarget) -> Unit)? = null
+    onTargetChange: ((DevelopDockTarget) -> Unit)? = null,
+    allowEdgeLightening: Boolean = false
 ) {
     val controls = globalSliderControls(tab) ?: ControlCatalog.groups.getValue(Panel.GRADE)
+    val controlNames = controls.map { it.name }.let { names ->
+        if (allowEdgeLightening) names + EDGE_LIGHTENING_LABEL else names
+    }
     var selected by remember(tab) { mutableIntStateOf(0) }
     var controlGeneration by remember(tab) { mutableIntStateOf(0) }
     val displayedGeneration = controlGeneration
@@ -499,23 +508,26 @@ private fun GlobalDeck(
         controlMount == null || (controlMount.value && displayedGeneration == controlGeneration)
 
     val savedName = selectedTarget?.takeIf { it.tab == tab }?.name
-    val index = controls.indexOfFirst { it.name == savedName }.takeIf { it >= 0 }
-        ?: selected.coerceIn(0, controls.lastIndex)
-    val control = controls[index]
+    val index = savedName?.let(controlNames::indexOf)?.takeIf { it >= 0 }
+        ?: selected.coerceIn(0, controlNames.lastIndex)
+    val control = controls.getOrNull(index)
+    fun adjusted(value: Float): EditDocument =
+        if (control != null) document.copy(grade = control.write(document.grade, value))
+        else document.copy(edgeLightening = if (value == 0f) 0f else value)
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(44.dp),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        itemsIndexed(controls, key = { _, item -> item.name }) { i, item ->
+        itemsIndexed(controlNames, key = { _, name -> name }) { i, name ->
             DockChip(
-                title = item.name,
+                title = name,
                 selected = index == i,
                 enabled = enabled,
                 onClick = {
                     if (i != index && ownsControl() && onControlTargetChange?.invoke() != false) {
                         if (controlMount != null) controlGeneration += 1
-                        if (onTargetChange == null) selected = i else onTargetChange(DevelopDockTarget.Slider(tab, item.name))
+                        if (onTargetChange == null) selected = i else onTargetChange(DevelopDockTarget.Slider(tab, name))
                     }
                 }
             )
@@ -523,18 +535,16 @@ private fun GlobalDeck(
     }
     key(controlMount?.let { displayedGeneration }) {
         SingleAdjustment(
-            title = control.name,
-            value = control.read(document.grade),
-            low = control.min,
-            high = control.max,
+            title = controlNames[index],
+            value = control?.read?.invoke(document.grade) ?: document.edgeLightening,
+            low = control?.min ?: 0f,
+            high = control?.max ?: 1f,
             enabled = enabled,
             resetControlKey = controlMount?.let { Triple(it, displayedGeneration, document) },
             onReset = {
-                if (ownsControl() && ownsReset?.invoke() != false) {
-                    onCommit(document.copy(grade = control.write(document.grade, 0f)))
-                }
+                if (ownsControl() && ownsReset?.invoke() != false) onCommit(adjusted(0f))
             },
-            onChange = { if (ownsControl()) onSlide(document.copy(grade = control.write(document.grade, it))) },
+            onChange = { if (ownsControl()) onSlide(adjusted(it)) },
             onFinished = { if (ownsControl()) onFinished() }
         )
     }

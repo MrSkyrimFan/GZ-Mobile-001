@@ -11,6 +11,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -109,25 +110,20 @@ object ImagePipeline {
     fun geometry(input: Bitmap, document: EditDocument): Bitmap =
         geometry(input, PhotoGeometryPlan(input.width, input.height, PhotoGeometry.from(document)))
 
-    private fun geometry(input: Bitmap, plan: PhotoGeometryPlan): Bitmap {
+    private fun geometry(input: Bitmap, plan: PhotoGeometryPlan, ownsInput: Boolean = false): Bitmap {
         var working = input
+        fun replace(next: Bitmap) {
+            if (working !== next && (working !== input || ownsInput)) working.recycle()
+            working = next
+        }
         try {
             if (!plan.orientation.isIdentity) {
-                working = Bitmap.createBitmap(
-                    input, 0, 0, input.width, input.height, plan.orientation, true
-                )
+                replace(Bitmap.createBitmap(input, 0, 0, input.width, input.height, plan.orientation, true))
             }
             if (!plan.straighten.isIdentity) {
-                val spun = Bitmap.createBitmap(
-                    working, 0, 0, working.width, working.height, plan.straighten, true
-                )
-                if (working !== input && working !== spun) working.recycle()
-                working = spun
+                replace(Bitmap.createBitmap(working, 0, 0, working.width, working.height, plan.straighten, true))
                 if (plan.safeWidth < working.width || plan.safeHeight < working.height) {
-                    val centered = Bitmap.createBitmap(working, plan.safeLeft, plan.safeTop,
-                        plan.safeWidth, plan.safeHeight)
-                    if (working !== input && working !== centered) working.recycle()
-                    working = centered
+                    replace(Bitmap.createBitmap(working, plan.safeLeft, plan.safeTop, plan.safeWidth, plan.safeHeight))
                 }
             }
             if (!plan.upright.isIdentity) {
@@ -138,18 +134,74 @@ object ImagePipeline {
                     adjusted.recycle()
                     throw error
                 }
-                if (working !== input) working.recycle()
-                working = adjusted
+                replace(adjusted)
             }
             val (originX, originY, cropWidth, cropHeight) = plan.crop
             if (cropWidth < working.width || cropHeight < working.height) {
-                val crop = Bitmap.createBitmap(working, originX, originY, cropWidth, cropHeight)
-                if (working !== input && working !== crop) working.recycle()
-                working = crop
+                replace(Bitmap.createBitmap(working, originX, originY, cropWidth, cropHeight))
             }
             return working
         } catch (error: Throwable) {
-            if (working !== input && !working.isRecycled) working.recycle()
+            if ((working !== input || ownsInput) && !working.isRecycled) working.recycle()
+            throw error
+        }
+    }
+
+    private const val LINEAR_SRGB_STEPS = 16_384
+    private val edgeLighteningDecode by lazy {
+        DoubleArray(256) { code ->
+            val encoded = code / 255.0
+            if (encoded <= .04045) encoded / 12.92 else ((encoded + .055) / 1.055).pow(2.4)
+        }
+    }
+    private val edgeLighteningEncode by lazy {
+        IntArray(LINEAR_SRGB_STEPS + 1) { index ->
+            val linear = index.toDouble() / LINEAR_SRGB_STEPS
+            val encoded = if (linear <= .0031308) linear * 12.92 else 1.055 * linear.pow(1.0 / 2.4) - .055
+            (encoded * 255.0).roundToInt()
+        }
+    }
+
+    private fun lightenEdges(input: Bitmap, amount: Float, cancelCheck: (() -> Unit)?): Bitmap {
+        val width = input.width
+        val height = input.height
+        cancelCheck?.invoke()
+        val corrected = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            corrected.setHasAlpha(input.hasAlpha())
+            val row = IntArray(width)
+            // Use the same unit focal radius as the native manual lens correction.
+            val xRadiusSquared = DoubleArray(width) { x ->
+                val nx = (x + .5) * 2.0 / width - 1.0
+                nx * nx
+            }
+            val strength = .25 * amount
+            val toLinear = edgeLighteningDecode
+            val toEncoded = edgeLighteningEncode
+            fun lightened(code: Int, gain: Double): Int {
+                val index = (toLinear[code] * gain * LINEAR_SRGB_STEPS)
+                    .roundToInt().coerceAtMost(LINEAR_SRGB_STEPS)
+                return toEncoded[index]
+            }
+            for (y in 0 until height) {
+                cancelCheck?.invoke()
+                input.getPixels(row, 0, width, 0, y, width, 1)
+                val ny = (y + .5) * 2.0 / height - 1.0
+                val yRadiusSquared = ny * ny
+                for (x in row.indices) {
+                    if (x and 511 == 0) cancelCheck?.invoke()
+                    val pixel = row[x]
+                    val gain = 1.0 / (1.0 - strength * (xRadiusSquared[x] + yRadiusSquared))
+                    val red = lightened((pixel ushr 16) and 255, gain)
+                    val green = lightened((pixel ushr 8) and 255, gain)
+                    val blue = lightened(pixel and 255, gain)
+                    row[x] = (pixel and 0xff000000.toInt()) or (red shl 16) or (green shl 8) or blue
+                }
+                corrected.setPixels(row, 0, width, 0, y, width, 1)
+            }
+            return corrected
+        } catch (error: Throwable) {
+            corrected.recycle()
             throw error
         }
     }
@@ -219,7 +271,8 @@ object ImagePipeline {
         }
         val view = PhotoGeometry.from(document)
         val plan = PhotoGeometryPlan(input.width, input.height, view)
-        val source = geometry(input, plan)
+        val source = if (document.edgeLightening == 0f) geometry(input, plan)
+        else geometry(lightenEdges(input, document.edgeLightening, cancelCheck), plan, ownsInput = true)
         val projections = HashMap<PhotoGeometry, PrivacyProjection>()
         fun project(mark: PrivacyEdit): PrivacyProjection? {
             val anchor = mark.authoringGeometry?.takeUnless { it == view } ?: return null

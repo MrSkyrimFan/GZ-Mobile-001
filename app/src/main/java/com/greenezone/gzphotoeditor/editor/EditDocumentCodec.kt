@@ -42,6 +42,9 @@ object EditDocumentCodec {
     private const val TEXT_VERTICAL_ALIGNMENT_VERSION = "23"
     private const val ORDINARY_UPRIGHT_VERSION = "24"
     private const val HORIZONTAL_UPRIGHT_VERSION = "25"
+    private const val EDGE_LIGHTENING_VERSION = "26"
+    private const val EDGE_LIGHTENING_LAYOUT_KEY = "edgeLightening.layout"
+    private const val EDGE_LIGHTENING_KEY = "edgeLightening.amount"
     private const val ORDINARY_UPRIGHT_LAYOUT_KEY = "upright.layout"
     private const val UPRIGHT_KEY = "upright.vertical"
     private const val HORIZONTAL_UPRIGHT_KEY = "upright.horizontal"
@@ -50,6 +53,7 @@ object EditDocumentCodec {
         TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION, BUNDLED_TEXT_FONT_VERSION,
         TEXT_BACKDROP_VERSION, TEXT_VERTICAL_ALIGNMENT_VERSION
     )
+    private val edgeLighteningLayouts = ordinaryUprightLayouts + setOf(ORDINARY_UPRIGHT_VERSION, HORIZONTAL_UPRIGHT_VERSION)
     private const val CALIBRATED_LENS_KEY = "precision.lensCalibration"
     private const val CALIBRATED_VIGNETTE_KEY = "precision.calibratedVignette"
     private const val CALIBRATED_FRINGE_KEY = "precision.calibratedFringe"
@@ -235,10 +239,18 @@ object EditDocumentCodec {
         val hasUpright = hasHorizontal || document.verticalUpright != 0f || privacy.any {
             (it.authoringGeometry?.verticalUpright ?: 0f) != 0f
         }
-        fields["version"] = when {
+        val recipeVersion = when {
             hasHorizontal -> HORIZONTAL_UPRIGHT_VERSION
             hasUpright -> ORDINARY_UPRIGHT_VERSION
             else -> layout
+        }
+        if (document.edgeLightening != 0f) {
+            require(recipeVersion in edgeLighteningLayouts) { "Edge lightening requires an ordinary photo recipe." }
+            fields["version"] = EDGE_LIGHTENING_VERSION
+            fields[EDGE_LIGHTENING_LAYOUT_KEY] = recipeVersion
+            fields[EDGE_LIGHTENING_KEY] = document.edgeLightening.toString()
+        } else {
+            fields["version"] = recipeVersion
         }
         if (hasUpright) {
             require(layout in ordinaryUprightLayouts) { "Ordinary Upright needs an ordinary photo recipe." }
@@ -544,8 +556,20 @@ object EditDocumentCodec {
             return count
         }
 
-        val horizontalUprightVersion = fields["version"] == HORIZONTAL_UPRIGHT_VERSION
-        val uprightVersion = horizontalUprightVersion || fields["version"] == ORDINARY_UPRIGHT_VERSION
+        val edgeLighteningVersion = fields["version"] == EDGE_LIGHTENING_VERSION
+        val recipeVersion = if (edgeLighteningVersion) {
+            fields[EDGE_LIGHTENING_LAYOUT_KEY]?.takeIf { it in edgeLighteningLayouts } ?: return null
+        } else {
+            if (EDGE_LIGHTENING_KEY in fields || EDGE_LIGHTENING_LAYOUT_KEY in fields) return null
+            fields["version"]
+        }
+        val edgeLightening = if (edgeLighteningVersion) {
+            val value = fields[EDGE_LIGHTENING_KEY] ?: return null
+            value.toFloatOrNull()?.takeIf { it > 0f && it <= 1f && it.toString() == value } ?: return null
+        } else 0f
+
+        val horizontalUprightVersion = recipeVersion == HORIZONTAL_UPRIGHT_VERSION
+        val uprightVersion = horizontalUprightVersion || recipeVersion == ORDINARY_UPRIGHT_VERSION
         if (!horizontalUprightVersion && fields.keys.any {
                 it == HORIZONTAL_UPRIGHT_KEY || it.endsWith(".$HORIZONTAL_UPRIGHT_KEY")
             }) return null
@@ -554,7 +578,7 @@ object EditDocumentCodec {
         } else {
             if (fields.keys.any { it == UPRIGHT_KEY || it == ORDINARY_UPRIGHT_LAYOUT_KEY || it.endsWith(".$UPRIGHT_KEY") })
                 return null
-            fields["version"]
+            recipeVersion
         }
         fun readUpright(key: String): Float? {
             val value = fields[key] ?: return 0f
@@ -959,13 +983,15 @@ object EditDocumentCodec {
             precisionComponentCurves = componentCurves,
             precisionColorMixer = mixer,
             verticalUpright = ordinaryUpright,
-            horizontalUpright = horizontalUpright
+            horizontalUpright = horizontalUpright,
+            edgeLightening = edgeLightening
         ).takeIf {
             (lens.isNeutral && detail.isNeutral && profile.isNeutral && perspective.isNeutral &&
                 whiteBalance.isNeutral && tone.isNeutral && curve.isNeutral && saturation.isNeutral &&
                 componentCurves.isNeutral && mixer.isNeutral) || it.supportsPrecisionRecipe()
         }?.takeIf {
-            if (!uprightVersion && !verticalAlignmentVersion && version != PRECISION_PROFILE_VERSION && !perspectiveVersion &&
+            if (!edgeLighteningVersion && !uprightVersion && !verticalAlignmentVersion &&
+                version != PRECISION_PROFILE_VERSION && !perspectiveVersion &&
                 !whiteBalanceVersion && !toneVersion && !curveVersion && !saturationVersion &&
                 !componentCurvesVersion && !colorMixerVersion) true else {
                 val canonical = encode(it)
