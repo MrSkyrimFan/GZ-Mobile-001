@@ -1,5 +1,5 @@
 {
-  "status": "PRIMARY_FAILURE_RETAINED_AFFECTED_RETRY_PREPARING",
+  "status": "AFFECTED_RETRY_DISPATCHED_WIRE_RUNNING",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -193,7 +193,7 @@
     "note": "#373 merged. No P11 READY/slot yet; read live queue before any PR. Acknowledged reservation persists across base motion/turn end."
   },
   "handset": "HELD",
-  "next": "Finish independent corrected one-method binding and dispatch; retain five controls and wire-only proof at actual signed inputs. No broad retry, no READY until affected workflow complete.",
+  "next": "Only corrected new workflow on API29/API35. Root observes/verifies that run and separate wire run; five primary controls already verified and preserved. No new scope.",
   "g01": {
     "merge": {
       "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
@@ -577,7 +577,7 @@
     "correctedFixture": "73988d2e73fcc7393c2af10ef3163ebda60173d0"
   },
   "corrective": {
-    "status": "SOURCE_REVIEWED_BINDING_PENDING",
+    "status": "SIGNED_ONE_METHOD_RETRY_DISPATCHED",
     "app": {
       "branch": "gpt/pro-p11-group-fix",
       "commit": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
@@ -692,7 +692,7 @@
       ],
       "selectors": 1,
       "selectorBytes": 130,
-      "published": false,
+      "published": true,
       "inputCeilingMinutes": 35,
       "mountedCeilingMinutes": 25,
       "api29Route": "short",
@@ -711,7 +711,31 @@
     },
     "scope": [
       "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups"
-    ]
+    ],
+    "binding": {
+      "verdict": "CLEAR_PUBLISH_ONE_METHOD_RETRY",
+      "reviewer": "gif_ci_scope",
+      "app": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+      "tree": "307d6dea4bc4b5b6f45160e6ac2fb211f83dad93",
+      "check": "60a0c7441c2eb5eee9271a55f304bf5371779681",
+      "checkTree": "c53828ae592ab1c68b1f3234f7ee91070cf300b8",
+      "liveSourceRef": "gpt/pro-p11-group-fix",
+      "appDelta": 7,
+      "overlayDelta": 7,
+      "applicationLeaves": 1056,
+      "checkLeaves": 1062,
+      "wrapperLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "selectorBytes": 130,
+      "selectorAnnotatedUnique": 1,
+      "sourceCorrection": "Exact two unchanged assertions relocated; all13 waits and deadlines/oldmethod bytes retained.",
+      "carry": "Five original control bodies/helpers and wire method/relevant production unchanged; actual373/374 reviews cover incoming dependencies. Each run retains signed input identity."
+    }
   },
   "signedInputs": {
     "run": 49034615108,

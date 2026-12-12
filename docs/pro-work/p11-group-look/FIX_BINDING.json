@@ -1,0 +1,24 @@
+{
+  "verdict": "CLEAR_PUBLISH_ONE_METHOD_RETRY",
+  "reviewer": "gif_ci_scope",
+  "app": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+  "tree": "307d6dea4bc4b5b6f45160e6ac2fb211f83dad93",
+  "check": "60a0c7441c2eb5eee9271a55f304bf5371779681",
+  "checkTree": "c53828ae592ab1c68b1f3234f7ee91070cf300b8",
+  "liveSourceRef": "gpt/pro-p11-group-fix",
+  "appDelta": 7,
+  "overlayDelta": 7,
+  "applicationLeaves": 1056,
+  "checkLeaves": 1062,
+  "wrapperLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "selectorBytes": 130,
+  "selectorAnnotatedUnique": 1,
+  "sourceCorrection": "Exact two unchanged assertions relocated; all13 waits and deadlines/oldmethod bytes retained.",
+  "carry": "Five original control bodies/helpers and wire method/relevant production unchanged; actual373/374 reviews cover incoming dependencies. Each run retains signed input identity."
+}
