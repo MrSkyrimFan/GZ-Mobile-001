@@ -106,7 +106,8 @@ private suspend fun prepareHdr(
     retained: RegularHdrSource.Recipe? = null, revisedOffsets: List<RegularHdrAlignment.Offset> = emptyList(),
     motionRegion: MotionRegion? = retained?.motionRegion,
     secondaryMotionRegion: MotionRegion? = retained?.secondaryMotionRegion?.takeIf { motionRegion != null },
-    manualOffsets: List<RegularHdrAlignment.Offset>? = null
+    manualOffsets: List<RegularHdrAlignment.Offset>? = null,
+    motionReferenceSha256: String? = retained?.motionReferenceSha256
 ): HdrPreparation {
     var unsubmitted: PreparedHdrMerge? = null
     var transferred = false
@@ -153,7 +154,7 @@ private suspend fun prepareHdr(
                 val prepared = if (retained == null) {
                     RegularHdrDevelop.prepare(sources, reference, motionProtection, manualOffsets, ::ensureActive)
                 } else RegularHdrDevelop.revise(retained, sources, motionProtection, revisedOffsets,
-                    motionRegion, secondaryMotionRegion, ::ensureActive)
+                    motionRegion, secondaryMotionRegion, requireNotNull(motionReferenceSha256), ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzhdr")
                 var ownsFinal = false
@@ -198,14 +199,15 @@ private suspend fun prepareHdr(
 internal suspend fun prepareHdrMotionRevision(
     context: Context, source: RegularHdrSource, motionProtection: MotionProtection, stops: List<Double>,
     offsets: List<RegularHdrAlignment.Offset>, motionRegion: MotionRegion? = source.recipe.motionRegion,
-    secondaryMotionRegion: MotionRegion? = source.recipe.secondaryMotionRegion?.takeIf { motionRegion != null }
+    secondaryMotionRegion: MotionRegion? = source.recipe.secondaryMotionRegion?.takeIf { motionRegion != null },
+    motionReferenceSha256: String = source.recipe.motionReferenceSha256
 ): HdrMotionPreview {
     val recipe = source.recipe
     require(stops.size == recipe.inputs.size && RegularHdrDevelop.coversRetainedCrop(recipe, offsets))
     val selected = recipe.inputs.zip(stops) { input, value -> Uri.parse(input.uri) to value }
     val reference = recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 }
     val prepared = prepareHdr(context, selected, reference, motionProtection, recipe, offsets,
-        motionRegion, secondaryMotionRegion)
+        motionRegion, secondaryMotionRegion, motionReferenceSha256 = motionReferenceSha256)
     return HdrMotionPreview(prepared.stage, requireNotNull(prepared.image))
 }
 

@@ -46,7 +46,8 @@ internal class RegularHdrSource private constructor(
         inputs: List<Input>,
         val motionProtection: RegularHdrMerge.MotionProtection = RegularHdrMerge.MotionProtection.BALANCED,
         val motionRegion: RegularHdrMerge.MotionRegion? = null,
-        val secondaryMotionRegion: RegularHdrMerge.MotionRegion? = null
+        val secondaryMotionRegion: RegularHdrMerge.MotionRegion? = null,
+        val motionReferenceSha256: String = referenceSha256
     ) {
         val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
     }
@@ -76,7 +77,7 @@ internal class RegularHdrSource private constructor(
         require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
         val rebound = Recipe(recipe.crop, recipe.referenceSha256,
             recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) },
-            recipe.motionProtection, recipe.motionRegion, recipe.secondaryMotionRegion)
+            recipe.motionProtection, recipe.motionRegion, recipe.secondaryMotionRegion, recipe.motionReferenceSha256)
         val retainedCrop = validate(rebound)
         val out = DataOutputStream(destination)
         writeHeader(out, rebound, retainedCrop, checkActive)
@@ -142,6 +143,7 @@ internal class RegularHdrSource private constructor(
         private const val LOCAL_MOTION_VERSION = 5
         private const val TWO_LOCAL_MOTION_VERSION = 6
         private const val TYPED_PROFILE_VERSION = 7
+        private const val MOTION_REFERENCE_VERSION = 8
         private const val INPUT_PNG16 = 0
         private const val INPUT_TIFF16 = 1
         private const val INPUT_SRGB = 0
@@ -164,7 +166,7 @@ internal class RegularHdrSource private constructor(
             require(plan.motionProtection == recipe.motionProtection && plan.motionRegion == recipe.motionRegion &&
                 plan.secondaryMotionRegion == recipe.secondaryMotionRegion)
             require(lineage.grid == RegularHdrMerge.Grid(crop.width, crop.height, RegularHdrMerge.Space.LINEAR_SRGB))
-            require(lineage.sources[lineage.referenceIndex].identity.sha256 == recipe.referenceSha256)
+            require(lineage.sources[lineage.referenceIndex].identity.sha256 == recipe.motionReferenceSha256)
             require(lineage.sources.map { it.identity } == recipe.inputs.map { it.identity })
             lineage.sources.zip(recipe.inputs).forEach { (source, input) ->
                 val expected = RegularHdrMerge.Alignment(
@@ -189,7 +191,8 @@ internal class RegularHdrSource private constructor(
         ) {
             val crop = recipe.crop
             out.writeInt(MAGIC)
-            val typed = recipe.inputs.any { it.needsTypedProfile }
+            val separateMotionReference = recipe.motionReferenceSha256 != recipe.referenceSha256
+            val writesInputProfiles = separateMotionReference || recipe.inputs.any { it.needsTypedProfile }
             val region = recipe.motionRegion
             val secondary = recipe.secondaryMotionRegion
             fun writeRegion(area: RegularHdrMerge.MotionRegion) {
@@ -199,8 +202,8 @@ internal class RegularHdrSource private constructor(
                 out.writeInt(area.bottom)
                 out.writeByte(policyCode(area.policy))
             }
-            if (typed) {
-                out.writeShort(TYPED_PROFILE_VERSION)
+            if (writesInputProfiles) {
+                out.writeShort(if (separateMotionReference) MOTION_REFERENCE_VERSION else TYPED_PROFILE_VERSION)
                 out.writeByte(policyCode(recipe.motionProtection))
                 val regions = listOfNotNull(region, secondary)
                 out.writeByte(regions.size)
@@ -228,6 +231,7 @@ internal class RegularHdrSource private constructor(
             out.writeInt(crop.width)
             out.writeInt(crop.height)
             out.writeUTF(recipe.referenceSha256)
+            if (separateMotionReference) out.writeUTF(recipe.motionReferenceSha256)
             out.writeByte(recipe.inputs.size)
             for (input in recipe.inputs) {
                 checkActive()
@@ -239,7 +243,7 @@ internal class RegularHdrSource private constructor(
                 out.writeDouble(input.stops)
                 out.writeByte(input.offset.dx)
                 out.writeByte(input.offset.dy)
-                if (typed) {
+                if (writesInputProfiles) {
                     out.writeByte(if (input.format == RegularPrecisionFormat.TIFF16) INPUT_TIFF16 else INPUT_PNG16)
                     out.writeByte(if (input.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
                         INPUT_DISPLAY_P3
@@ -291,24 +295,27 @@ internal class RegularHdrSource private constructor(
                     RegularHdrMerge.MotionProtection.STRONG
                 }
                 MOTION_DISABLED_VERSION -> RegularHdrMerge.MotionProtection.OFF
-                RETAINED_CROP_VERSION, LOCAL_MOTION_VERSION, TWO_LOCAL_MOTION_VERSION, TYPED_PROFILE_VERSION ->
-                    readPolicy(input)
+                RETAINED_CROP_VERSION, LOCAL_MOTION_VERSION, TWO_LOCAL_MOTION_VERSION, TYPED_PROFILE_VERSION,
+                MOTION_REFERENCE_VERSION -> readPolicy(input)
                 else -> throw IOException("Unsupported HDR merge version.")
             }
             fun readRegion() = RegularHdrMerge.MotionRegion(
                 input.readInt(), input.readInt(), input.readInt(), input.readInt(), readPolicy(input)
             )
-            val typed = version == TYPED_PROFILE_VERSION
+            val readsInputProfiles = version == TYPED_PROFILE_VERSION || version == MOTION_REFERENCE_VERSION
             val regionCount = when (version) {
                 LOCAL_MOTION_VERSION -> 1
                 TWO_LOCAL_MOTION_VERSION -> 2
-                TYPED_PROFILE_VERSION -> input.readUnsignedByte().also { require(it in 0..2) }
+                TYPED_PROFILE_VERSION, MOTION_REFERENCE_VERSION -> input.readUnsignedByte().also { require(it in 0..2) }
                 else -> 0
             }
             val region = if (regionCount >= 1) readRegion() else null
             val secondary = if (regionCount == 2) readRegion() else null
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val reference = input.readUTF()
+            val motionReference = if (version == MOTION_REFERENCE_VERSION) {
+                input.readUTF().also { require(it != reference) { "Invalid HDR motion reference." } }
+            } else reference
             val count = input.readUnsignedByte()
             require(count in 2..MAX_INPUTS)
             val recipe = Recipe(crop, reference, List(count) {
@@ -319,19 +326,19 @@ internal class RegularHdrSource private constructor(
                 )
                 val stops = input.readDouble()
                 val offset = RegularHdrAlignment.Offset(input.readByte().toInt(), input.readByte().toInt())
-                val format = if (!typed) RegularPrecisionFormat.PNG16 else when (input.readUnsignedByte()) {
+                val format = if (!readsInputProfiles) RegularPrecisionFormat.PNG16 else when (input.readUnsignedByte()) {
                     INPUT_PNG16 -> RegularPrecisionFormat.PNG16
                     INPUT_TIFF16 -> RegularPrecisionFormat.TIFF16
                     else -> throw IOException("Unknown HDR bracket format.")
                 }
-                val colorSpace = if (!typed) PrecisionTiff16.ColorSpace.SRGB else when (input.readUnsignedByte()) {
+                val colorSpace = if (!readsInputProfiles) PrecisionTiff16.ColorSpace.SRGB else when (input.readUnsignedByte()) {
                     INPUT_SRGB -> PrecisionTiff16.ColorSpace.SRGB
                     INPUT_DISPLAY_P3 -> PrecisionTiff16.ColorSpace.DISPLAY_P3
                     else -> throw IOException("Unknown HDR bracket profile.")
                 }
                 Input(uri, identity, stops, offset, format, colorSpace)
-            }, motionProtection, region, secondary)
-            require(!typed || recipe.inputs.any { it.needsTypedProfile }) {
+            }, motionProtection, region, secondary, motionReference)
+            require(version != TYPED_PROFILE_VERSION || recipe.inputs.any { it.needsTypedProfile }) {
                 "A typed HDR recipe must keep a profiled or TIFF16 original."
             }
             val retainedCrop = validate(recipe)
@@ -375,7 +382,8 @@ internal class RegularHdrSource private constructor(
                 first.width.toLong() * first.height <= MAX_PIXELS)
             require(inputs.sumOf { it.identity.byteLength } <= MAX_TOTAL_INPUT_BYTES)
             val hashes = inputs.map { it.identity.sha256 }
-            require(hashes.distinct().size == inputs.size && recipe.referenceSha256 in hashes)
+            require(hashes.distinct().size == inputs.size && recipe.referenceSha256 in hashes &&
+                recipe.motionReferenceSha256 in hashes)
             for (input in inputs) {
                 val uri = URI(input.uri)
                 require(input.uri.toByteArray(Charsets.UTF_8).size in 1..MAX_URI_BYTES &&

@@ -113,6 +113,14 @@ internal object RegularHdrDevelop {
         motionProtection: RegularHdrMerge.MotionProtection, offsets: List<RegularHdrAlignment.Offset>,
         motionRegion: RegularHdrMerge.MotionRegion?, secondaryMotionRegion: RegularHdrMerge.MotionRegion?,
         checkActive: () -> Unit
+    ): Prepared = revise(retained, brackets, motionProtection, offsets, motionRegion, secondaryMotionRegion,
+        retained.motionReferenceSha256, checkActive)
+
+    fun revise(
+        retained: RegularHdrSource.Recipe, brackets: List<Bracket>,
+        motionProtection: RegularHdrMerge.MotionProtection, offsets: List<RegularHdrAlignment.Offset>,
+        motionRegion: RegularHdrMerge.MotionRegion?, secondaryMotionRegion: RegularHdrMerge.MotionRegion?,
+        motionReferenceSha256: String, checkActive: () -> Unit
     ): Prepared {
         require(brackets.size == retained.inputs.size && brackets.zip(retained.inputs).all { (bracket, input) ->
             bracket.uri == input.uri && input.matches(bracket.source)
@@ -122,7 +130,7 @@ internal object RegularHdrDevelop {
             input.copy(stops = brackets[index].stops, offset = offsets[index])
         }.sortedWith(compareBy<RegularHdrSource.Input> { it.stops }.thenBy { it.identity.sha256 })
         val revised = RegularHdrSource.Recipe(retained.crop, retained.referenceSha256, inputs,
-            motionProtection, motionRegion, secondaryMotionRegion)
+            motionProtection, motionRegion, secondaryMotionRegion, motionReferenceSha256)
         require(canAdoptRevision(retained, revised)) { "Choose a valid HDR bracket revision." }
         val sources = brackets.associate { it.source.identity.sha256 to it.source }
         return render(revised, inputs.map { sources.getValue(it.identity.sha256) }, checkActive)
@@ -135,13 +143,15 @@ internal object RegularHdrDevelop {
                 retained.crop.width, retained.crop.height) ||
             (revised.inputs == retained.inputs && revised.motionProtection == retained.motionProtection &&
                 revised.motionRegion == retained.motionRegion &&
-                revised.secondaryMotionRegion == retained.secondaryMotionRegion)) return false
+                revised.secondaryMotionRegion == retained.secondaryMotionRegion &&
+                revised.motionReferenceSha256 == retained.motionReferenceSha256)) return false
         val stops = revised.inputs.map { it.stops }
         if (stops.any { !it.isFinite() || it !in -12.0..12.0 } || !hasExposureSpan(stops)) return false
 
         val originals = retained.inputs.associateBy { it.identity.sha256 }
         val replacements = revised.inputs.associateBy { it.identity.sha256 }
-        if (originals.keys != replacements.keys || !coversRetainedCrop(retained, revised.inputs.map { it.offset })) {
+        if (originals.keys != replacements.keys || revised.motionReferenceSha256 !in originals ||
+            !coversRetainedCrop(retained, revised.inputs.map { it.offset })) {
             return false
         }
         return replacements.all { (hash, updated) ->
@@ -183,7 +193,7 @@ internal object RegularHdrDevelop {
                 convertLinearWorkingRgbRow(rgb, 3, input.colorSpace, PrecisionTiff16.ColorSpace.SRGB, active)
             }
         }
-        return Prepared(recipe, RegularHdrMerge.plan(planned, recipe.referenceSha256, recipe.motionProtection,
+        return Prepared(recipe, RegularHdrMerge.plan(planned, recipe.motionReferenceSha256, recipe.motionProtection,
             recipe.motionRegion, recipe.secondaryMotionRegion))
     }
 
