@@ -31,7 +31,8 @@ internal class RegularDockState(
     val frameOwnerRevision: Pair<String, Long>? = null,
     val mixerTarget: MixerTarget? = null,
     val developTarget: DevelopDockTarget? = null,
-    val frameControl: RegularFrameControl? = null
+    val frameControl: RegularFrameControl? = null,
+    val cropAdjustment: CropAdjustment? = null
 )
 
 internal class RegularDockActions(
@@ -64,7 +65,8 @@ internal class RegularDockActions(
     val onDevelopControlTargetChange: (() -> Boolean)? = null,
     val onMixerTarget: ((MixerTarget) -> Unit)? = null,
     val onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null,
-    val onFrameControl: ((RegularFrameControl) -> Unit)? = null
+    val onFrameControl: ((RegularFrameControl) -> Unit)? = null,
+    val onCropAdjustment: ((CropAdjustment) -> Unit)? = null
 )
 
 @Composable
@@ -123,6 +125,8 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         developTarget = state.developTarget,
         onDevelopTarget = actions.onDevelopTarget,
         frameControl = state.frameControl,
-        onFrameControl = actions.onFrameControl
+        onFrameControl = actions.onFrameControl,
+        cropAdjustment = state.cropAdjustment,
+        onCropAdjustment = actions.onCropAdjustment
     )
 }

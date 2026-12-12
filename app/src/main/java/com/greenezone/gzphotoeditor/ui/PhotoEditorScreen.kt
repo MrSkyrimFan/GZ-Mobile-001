@@ -740,6 +740,7 @@ fun PhotoEditorScreen(
     var dockMixerTarget by remember { mutableStateOf<MixerTarget?>(null) }
     var dockDevelopTarget by remember { mutableStateOf<DevelopDockTarget?>(null) }
     var dockFrameControl by remember { mutableStateOf<RegularFrameControl?>(null) }
+    var dockCropAdjustment by remember { mutableStateOf<CropAdjustment?>(null) }
     var currentInk by remember { mutableStateOf<InkStroke?>(null) }
     var previousInkErasePoint by remember { mutableStateOf<BrushPoint?>(null) }
     var inkMove by remember { mutableStateOf<InkMath.StrokeMove?>(null) }
@@ -938,6 +939,7 @@ fun PhotoEditorScreen(
         dockMixerTarget = null
         dockDevelopTarget = null
         dockFrameControl = null
+        dockCropAdjustment = null
         currentInk = null
         previousInkErasePoint = null
         inkMove = null
@@ -1291,6 +1293,7 @@ fun PhotoEditorScreen(
         dockMixerTarget = null
         dockDevelopTarget = null
         dockFrameControl = null
+        dockCropAdjustment = null
     }
 
     fun requestTileBack() {
@@ -2724,7 +2727,8 @@ fun PhotoEditorScreen(
                 }?.savedOriginalUri,
                 mixerTarget = dockMixerTarget.takeIf { selectedTab == EditTab.MIXER },
                 developTarget = dockDevelopTarget?.takeIf { it.tab == selectedTab },
-                frameControl = dockFrameControl.takeIf { selectedTab == EditTab.FRAMES && document.creative.frame != null }
+                frameControl = dockFrameControl.takeIf { selectedTab == EditTab.FRAMES && document.creative.frame != null },
+                cropAdjustment = dockCropAdjustment.takeIf { selectedTab == EditTab.CROP }
             )
         } else null
         SideEffect { onCollageChildCheckpoint(child) }
@@ -3983,6 +3987,7 @@ fun PhotoEditorScreen(
                     dockMixerTarget = child.mixerTarget.takeIf { selectedTab == EditTab.MIXER }
                     dockDevelopTarget = child.developTarget?.takeIf { it.tab == selectedTab }
                     dockFrameControl = child.frameControl
+                    dockCropAdjustment = child.cropAdjustment
                     chromeVisible = child.chromeVisible
                     zoom = child.zoom
                     panX = child.panX
@@ -5351,6 +5356,11 @@ fun PhotoEditorScreen(
                         !showPhotoReset && !showPhotoDelete && !showPhotoHelp && photoCollision == null &&
                         photoRetryIntent == null && !photoExport.dialogVisible && !photoExport.recoveryVisible
                 fun ownsDockTarget(): Boolean = document === dockDocument && ownsDockWorkspace()
+                fun ownsDockSlide(): Boolean = when {
+                    collageCropMount != null -> collageCropMount.value && ownsDockWorkspace()
+                    anchorsDevelopControl -> ownsDockWorkspace()
+                    else -> true
+                }
                 fun ownsPrivacyTarget(): Boolean =
                     dockTab == EditTab.PRIVACY && ownsDockTarget() &&
                         privacyToolGeneration == privacyTool && selectedPrivacy == privacySelection
@@ -5374,7 +5384,8 @@ fun PhotoEditorScreen(
                         frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null,
                         mixerTarget = dockMixerTarget,
                         developTarget = dockDevelopTarget,
-                        frameControl = dockFrameControl
+                        frameControl = dockFrameControl,
+                        cropAdjustment = dockCropAdjustment
                     ),
                     actions = RegularDockActions(
                         onTab = {
@@ -5395,6 +5406,7 @@ fun PhotoEditorScreen(
                             if (selectedTab != it) {
                                 dockDevelopTarget = null
                                 dockFrameControl = null
+                                dockCropAdjustment = null
                             }
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
@@ -5426,13 +5438,14 @@ fun PhotoEditorScreen(
                             if (commit(next)) activeLook = "custom"
                         },
                         onSlide = { next ->
-                            if (!anchorsDevelopControl || ownsDockWorkspace()) slide(next)
+                            if (ownsDockSlide()) slide(next)
                         },
                         onSlideFinished = {
-                            if (!anchorsDevelopControl || ownsDockWorkspace()) finishSlide()
+                            if (ownsDockSlide()) finishSlide()
                         },
                         onDevelopControlTargetChange = {
-                            val current = (anchorsDevelopControl || dockTab == EditTab.CROP) && ownsDockWorkspace()
+                            val current = (anchorsDevelopControl || dockTab == EditTab.CROP) &&
+                                collageCropMount?.value != false && ownsDockWorkspace()
                             if (current) cancelDraft()
                             current
                         },
@@ -5445,6 +5458,11 @@ fun PhotoEditorScreen(
                         } else null,
                         onFrameControl = if (onCollageChildCheckpoint != null) {
                             { target: RegularFrameControl -> dockFrameControl = target }
+                        } else null,
+                        onCropAdjustment = if (onCollageChildCheckpoint != null && dockTab == EditTab.CROP) {
+                            { target: CropAdjustment ->
+                                dockCropAdjustment = target.takeUnless { it == CropAdjustment.STRAIGHTEN }
+                            }
                         } else null,
                         onSelectLook = { key, grade ->
                             if (onDoneCollagePhoto == null || ownsDockTarget()) applyLook(key, grade)

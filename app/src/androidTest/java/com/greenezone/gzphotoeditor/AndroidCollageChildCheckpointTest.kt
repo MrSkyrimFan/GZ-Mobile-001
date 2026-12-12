@@ -44,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageChildPhotoState
+import com.greenezone.gzphotoeditor.ui.CropAdjustment
 import com.greenezone.gzphotoeditor.ui.CreativeToolState
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.DevelopDockTarget
@@ -699,6 +700,145 @@ class AndroidCollageChildCheckpointTest {
             assertEquals(pending.copy(child = pending.child.copy(
                 revision = pending.child.revision + 1, edits = adjusted, activeLook = "custom",
                 history = EditHistory(pending.child.history.undo + priorEdits, emptyList())
+            )), advanced)
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+
+            tap("Done")
+            val applied = parent.copy(photos = listOf(parent.photos[0], parent.photos[1].copy(edits = adjusted)))
+            rule.waitUntil(30_000) { work.value == applied }
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(parent.photos[1].id, completed.selectedTileId)
+            assertEquals(applied, completed.document)
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            assertEquals(named, CollageStore.loadNamed(storage, name))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(applied, work.value) }
+            assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            source?.let { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test fun unfinishedTileResumesHorizontalUprightBeforeApplyingOnlyThatTile() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-child-upright-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val resolver = activity.contentResolver
+        val mounted = mutableStateOf(true)
+        val epoch = mutableIntStateOf(0)
+        val work = mutableStateOf(CollageDocument())
+        val originalPixels = pixels(Color.rgb(110, 82, 45))
+        val name = "Pending tile Crop base"
+        var source: Uri? = null
+
+        fun awaitChild(
+            ready: (CollageChildRecoveryStore.Snapshot, CollageChildRecoveryStore.Draft) -> Boolean
+        ): CollageChildRecoveryStore.Snapshot {
+            var found: CollageChildRecoveryStore.Snapshot? = null
+            rule.waitUntil(30_000) {
+                val checkpoint = CollageChildRecoveryStore.read(storage)
+                val draft = checkpoint.draft
+                if (draft != null && ready(checkpoint, draft)) found = checkpoint
+                found != null
+            }
+            return requireNotNull(found)
+        }
+
+        fun cropChip(label: String): SemanticsNodeInteraction {
+            val transforms = hasTestTag("crop-transforms")
+            val chip = hasText(label, substring = false) and hasClickAction()
+            rule.onNode(transforms).performScrollToNode(chip)
+            return rule.onNode(chip and hasAnyAncestor(transforms)).assertIsDisplayed().assertIsEnabled()
+        }
+
+        fun cropSlider(label: String): SemanticsNodeInteraction = rule.onNode(
+            hasContentDescription("Adjust $label", substring = false) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+        ).assertIsDisplayed().assertIsEnabled()
+
+        try {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-upright-" + UUID.randomUUID() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                })).also { source = it }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalPixels) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalPixels),
+                originalPixels.size.toLong(), ProPixelSize(48, 48))
+            val parent = CollageDocument(List(2) { CollagePhoto(uri.toString(), sourceIdentity = identity) })
+            assertTrue(CollageStore.save(storage, name, parent))
+            val named = requireNotNull(CollageStore.loadNamed(storage, name))
+
+            rule.setContent {
+                if (mounted.value) key(epoch.intValue) {
+                    val document = remember { mutableStateOf(CollageDocument()) }
+                    val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(document.value, {
+                            document.value = it
+                            work.value = it
+                        }, {}, {}, session.value, { session.value = it })
+                    }
+                }
+            }
+            option("Open project…")
+            waitText(name)
+            tap(name)
+            dialog("Open")
+            waitText("Saved collage opened")
+            choose("collage-sections", "Photos")
+            tap("Photo 2")
+            choose("collage-tile-actions", "Edit selected")
+            waitText("Golden")
+            choose("photo-tools", "Crop")
+            cropChip("Vertical Upright").performClick()
+            cropSlider("Vertical Upright").performSemanticsAction(SemanticsActions.SetProgress) {
+                assertTrue(it(25f))
+            }
+            val tile = parent.photos[1]
+            val vertical = tile.edits.copy(verticalUpright = .25f)
+            val before = awaitChild { _, draft -> draft.anchor.tileId == tile.id && draft.child.edits == vertical }
+            val beforeDraft = requireNotNull(before.draft)
+            assertEquals(EditHistory(listOf(tile.edits), emptyList()), beforeDraft.child.history)
+
+            cropChip("Horizontal Upright").performClick()
+            cropChip("Horizontal Upright").assertIsSelected()
+            val pending = requireNotNull(awaitChild { snapshot, draft ->
+                snapshot.version != before.version &&
+                    draft.child.cropAdjustment == CropAdjustment.HORIZONTAL_UPRIGHT
+            }.draft)
+            assertEquals(beforeDraft.copy(child = beforeDraft.child.copy(
+                cropAdjustment = CropAdjustment.HORIZONTAL_UPRIGHT
+            )), pending)
+            assertEquals(parent, pending.parent.document)
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+            rule.runOnIdle { assertEquals(parent, work.value) }
+
+            rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
+            option("Resume tile editing…")
+            waitText("Tile draft resumed")
+            cropChip("Horizontal Upright").assertIsSelected()
+            val horizontalSlider = cropSlider("Horizontal Upright")
+            assertEquals(pending, CollageChildRecoveryStore.read(storage).draft)
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+
+            val adjusted = vertical.copy(horizontalUpright = -.5f)
+            horizontalSlider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(-50f)) }
+            val advanced = requireNotNull(awaitChild { _, draft -> draft.child.edits == adjusted }.draft)
+            assertEquals(pending.copy(child = pending.child.copy(
+                revision = pending.child.revision + 1, edits = adjusted, activeLook = "custom",
+                history = EditHistory(pending.child.history.undo + vertical, emptyList())
             )), advanced)
             rule.runOnIdle { assertEquals(parent, work.value) }
             assertNull(CollageTileRecoveryStore.read(storage).draft)

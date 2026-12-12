@@ -58,7 +58,8 @@ data class CollageChildPhotoState(
     val savedOriginalUri: String? = null,
     val mixerTarget: MixerTarget? = null,
     val developTarget: DevelopDockTarget? = null,
-    val frameControl: RegularFrameControl? = null
+    val frameControl: RegularFrameControl? = null,
+    val cropAdjustment: CropAdjustment? = null
 )
 
 internal object CollageChildRecoveryStore {
@@ -344,6 +345,7 @@ internal object CollageChildRecoveryStore {
         require(validId(s.editorOwner) && s.revision >= 0 && s.uri.startsWith("content://") && s.uri.length <= 4096)
         require(s.tool.length in 1..32 && s.activeLook.length <= 96)
         require(s.frameControl == null || (s.tool == EditTab.FRAMES.name && s.edits.creative.frame != null))
+        require(s.cropAdjustment == null || s.tool == EditTab.CROP.name)
         require(s.selectedPrivacy >= 0 && s.creative.textIndex >= 0 && s.creative.shapeIndex >= 0)
         require(s.creative.inkThickness.isFinite() && s.creative.inkThickness > 0f &&
             s.creative.inkOpacity in 0f..1f)
@@ -405,6 +407,7 @@ internal object CollageChildRecoveryStore {
             result.put("developTarget", control)
         }
         s.frameControl?.let { result.put("frameControl", it.name) }
+        s.cropAdjustment?.let { result.put("cropAdjustment", it.name) }
         s.saved?.let {
             val named = JSONObject().put("id", it.id).put("name", it.name).put("version", it.version)
             s.savedOriginalUri?.let { uri -> named.put("originalUri", uri) }
@@ -526,6 +529,9 @@ internal object CollageChildRecoveryStore {
                 },
                 frameControl = if (obj.has("frameControl")) {
                     RegularFrameControl.valueOf(obj.getString("frameControl"))
+                } else null,
+                cropAdjustment = if (obj.has("cropAdjustment")) {
+                    CropAdjustment.valueOf(obj.getString("cropAdjustment"))
                 } else null
             ),
             relink
