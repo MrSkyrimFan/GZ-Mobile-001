@@ -1,0 +1,32 @@
+{
+  "verdict": "CLEAR_PREPARED_SOURCE_P11_APPLICABILITY",
+  "reviewer": "gif_gate_audit",
+  "head": "952b3bae629b4bf2d79d9c0599107cd9bc7948fd",
+  "parent": "53c355b0e61c6b8f2597328bbb03bb89b02f8b62",
+  "tree": "4d5c3267a9388bbdd84923453080d43315f844bc",
+  "delta": [
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "00da6a9dc66071c4c092459af59fa4bbe4190233",
+      "cf3da93ef7506c8656a53ec5247ef7c90e194420"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "7e05eaa528e936ce8e2c3209bdea3ffe86fe74d0",
+      "192e20d034c6904a88757318c1fb9fd34d32a0dd"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogPanel.kt",
+      "688d5d40199fa2ef46655126976aee10b399a1e0",
+      "60e6d324841445f88f113c9e4907f4e9c925033f"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "c3b915d1b787aa0c159584447905fe44fb4417a5",
+      "6046653b8f3cccad9af0bed424a34b327472fd89"
+    ]
+  ],
+  "sixP11PreimagesExact": true,
+  "sharedScreen": "Complete patch reconstructs exact actual incoming blob; only Regular Catalog RAW-set enum/picker/import source type/error wording/menu callback. Guarded PHOTO/Catalog/request ownership, consumed picker request/current photo owner and revision, grants unchanged. Entire Pro mount keyed owner/session/document/named/history/export branch and unconditional return unchanged.",
+  "limit": "Actual integration must still match before reuse."
+}

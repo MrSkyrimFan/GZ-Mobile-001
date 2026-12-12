@@ -1,0 +1,49 @@
+{
+  "verdict": "CLEAR_PREPARED_SOURCE_P11_APPLICABILITY",
+  "reviewer": "gif_gate_audit",
+  "head": "efcc7046ec22c24549a39e5f1c6e9e81450198df",
+  "parent": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+  "tree": "3d8e52e8cfd6a059a8711eb9f7007a574be3127c",
+  "delta": [
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalog.kt",
+      "e20426e94ec72aee6688c4b8e96abcbe5a27ebf6"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogMetadataPanel.kt",
+      "3a730274861d08cca6c5a7357c221869719c64b8"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "7e05eaa528e936ce8e2c3209bdea3ffe86fe74d0"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogPanel.kt",
+      "688d5d40199fa2ef46655126976aee10b399a1e0"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "c3b915d1b787aa0c159584447905fe44fb4417a5"
+    ],
+    [
+      "AGENTS.md",
+      "1ac08707390cc38c8ae3f40d8e554124b725787f"
+    ],
+    [
+      "docs/PARALLEL_HANDOFF.md",
+      "69532e53992c1f7251d895671adc135cae891e0a"
+    ],
+    [
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "2687918c7d3bd5df061971013ac80043f64d831e"
+    ],
+    [
+      "docs/WORK_LEDGER.md",
+      "c63c4312ad96ff64b5a196eae446cc361831633b"
+    ]
+  ],
+  "sixPreimagesExact": true,
+  "protectedLeavesUnchanged": 348,
+  "sourceApplicability": "Only selected Catalog rating metadata/item versions and Regular UI callbacks. No native/source/Pro/action/history/named/render/output changes. PhotoEditorScreen unchanged. Role docs read by root; Sol staffing1–3 update, Pro ownership/boundary/slot/hold unchanged.",
+  "limit": "Prepared source applicability; actual merge must match before reuse."
+}
