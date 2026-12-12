@@ -1,0 +1,21 @@
+{
+  "status": "RUNNING",
+  "run_id": 49042515729,
+  "run_attempt": 1,
+  "created_at": "2026-12-12T23:52:16Z",
+  "app": "9bef743b42576e27b4309bcf64dda587226ec2d2",
+  "app_tree": "015b0a8d935b48958df4c2fa9abdecc11538c8c1",
+  "check": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d",
+  "check_tree": "7e514695df8f6b7a0c2c774c4a0aa97e73241817",
+  "methods": [
+    "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput"
+  ],
+  "evidence_owner": "GPT-6 PRO root",
+  "retained_original_run": 49041086525,
+  "retained_methods_per_api": 9,
+  "preflight": "CLEAR: independent fixture and wrapper review; no assertions/deadlines/product changes",
+  "tiers": {
+    "api29": "pending",
+    "api35": "pending"
+  }
+}

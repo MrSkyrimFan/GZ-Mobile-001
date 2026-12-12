@@ -1,5 +1,5 @@
 {
-  "status": "ORIGINAL_FAILED_NINE_RETAINED_PER_TIER_FIXTURE_CORRECTION_PENDING",
+  "status": "CORRECTED_MOUNTED_CHECK_RUNNING",
   "delivery_start_utc": "2026-12-12T23:23:44Z",
   "intake_cutoff_utc": "2026-12-13T01:15:00Z",
   "application_ref": "gpt/pro-fx-opacity",
@@ -14,8 +14,17 @@
   "standard_reservation": false,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "Review only the fixture helper correction on gpt/pro-fx-opacity-fix, then assemble a separate one-selector API29/35 check. Do not repeat nine passing controls. New dispatch requires fresh board/no halt and independent exact preflight.",
+  "next_safe_action": "Next meaningful input/signing milestone for corrected run49042515729, no earlier than23:55:20UTC. Root alone owns both runs; original nine controls per tier retained. Record any new failure before further correction.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
-  "preflight": "CLEAR: finite independent combined application and isolated wrapper review"
+  "preflight": "CLEAR: finite independent combined application and isolated wrapper review",
+  "corrected_application_ref": "gpt/pro-fx-opacity-fix",
+  "corrected_application_head": "9bef743b42576e27b4309bcf64dda587226ec2d2",
+  "corrected_application_tree": "015b0a8d935b48958df4c2fa9abdecc11538c8c1",
+  "corrected_check_ref": "gpt/check-fx-opacity-fix",
+  "corrected_check_head": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d",
+  "corrected_check_tree": "7e514695df8f6b7a0c2c774c4a0aa97e73241817",
+  "corrected_run_id": 49042515729,
+  "corrected_dispatch_comment": 7662321976,
+  "original_run_id": 49041086525
 }

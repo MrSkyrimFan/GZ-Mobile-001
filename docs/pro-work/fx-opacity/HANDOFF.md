@@ -2,7 +2,9 @@
 
 ## Current status
 
-Source candidate **d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6**, tree **37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4**, is prepared on actual main **0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170**. This is not READY. Its JVM/build/signing input gate passed; the signed APK pair has been independently verified. Both API29/35 failed the initial mounted Continuous-button visibility check. Nine separate controls passed per tier; exact original raw/JUnit/input/exit records are preserved. A fixture-only correction is under preparation. Check **334397bb79cd9fcae8e6fe9fa978b009d09463d3**, tree **bf915f292633a20c1c77a5cf22b2685e94525bb3**, is running once as **49041086525** on `gpt/check-fx-opacity`. Independent final preflight is CLEAR. Root is the sole evidence reader. Sol owns Standard, shared callers and integration. Handset APK is held.
+Corrected source **9bef743b42576e27b4309bcf64dda587226ec2d2**, tree **015b0a8d935b48958df4c2fa9abdecc11538c8c1**, contains the unchanged product implementation plus the reviewed parent-first scrolling fixture correction. Its isolated check **66a33cafc0a53d986b218e7b6808b63b3c6ac59d**, tree **7e514695df8f6b7a0c2c774c4a0aa97e73241817**, is running once as **49042515729**. Only the failed mounted method runs per API, with the required JVM/build/signing gate. Root owns all evidence reads.
+
+Original signed run **49041086525** is terminal: nine separate controls passed on each API, and both original mounted failures are preserved. No complete mounted workflow credit or READY is claimed yet. Sol #380 occupies Standard. Handset held.
 
 ## Authorized scope and continuity
 
@@ -51,3 +53,7 @@ Run 49041086525 / job 150849125523 / artifact 16645666387: raw 10 starts, 9 pass
 API29 original job150849125543 / artifact16645362322 is now complete and verified: archive SHA-256718869c85ca5cc50117dfd0b4d0b8d820cb1f0b7a3895ee8611e3c3efe4a850f, raw23.844s, the same10 starts/9passes/one initial-Continuous failure, XML10/1failure/1convertererror/0skip. Both tiers' complete critical witnesses are durable in FAIL_API29.json and FAIL_API35.json. All nine passing controls remain credited to their original signed app; no mounted workflow completion is credited.
 
 Diagnosis and bounded retry plan were posted in #251 comment7662286020 before edits. The horizontal Flow/effect-instance rows must be brought into the vertical deck before scrolling/clicking their child. A fixture-only parent-first helper correction reuses the existing same-family mask protocol; no assertions, deadlines, expected pixels or product code will be altered. Re-run only the failed mounted method on each API after independent source/wrapper review. The required JVM/build/signing gate remains. No retry has yet been dispatched.
+
+## Corrected check accepted
+
+After issue7662286020 recorded complete original failures and a bounded plan, independent review cleared the one-helper source correction and exact wrapper. Issue7662321976 records final preflight and one publication. Push run49042515729 was accepted at2026-12-12T23:52:16Z. FIX_INPUTS.json is the immutable pre-dispatch input snapshot; FIX_PROOF.json and STATE.json track its live state. The original INPUTS/PROOF/FAIL_API29/FAIL_API35 records remain separate. No Standard reservation.
