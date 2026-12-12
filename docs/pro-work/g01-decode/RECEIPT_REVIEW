@@ -1,0 +1,18 @@
+{
+  "verdict": "CLEAR_FROZEN_18_METHOD_RECEIPT_SUPPLEMENT",
+  "reviewer": "gif_ci_scope",
+  "sourceRunner": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+  "selectors": {
+    "count": 18,
+    "bytes": 1921,
+    "sha256": "edbf7dede351cfcd4d17518bd5ca444587b058121d570ebb25508273b3b527b1"
+  },
+  "guestScript": {
+    "bytes": 593,
+    "sha256": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6"
+  },
+  "coverage": "Exact selector bytes and API35 transfer, raw start/exit markers, detailed durable capture and guest script, installation path/user/runner/readiness, API29 short exclusions. Nonzero ambiguous dispatch recorded, not automatically rejected. Diagnostics preserved without empty-stderr assumption.",
+  "precondition": "Run immediately after generic verifier against same immutable new archives.",
+  "claimBoundary": "Signed host inputs verified and successful installation on fresh guests; no independent pull/hash of installed APK files.",
+  "execution": "All three generic verification scripts compile under Python 3.12.16; runtime artifacts pending"
+}
