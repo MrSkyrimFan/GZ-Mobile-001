@@ -369,6 +369,36 @@ internal class RegularBatchRunner(
         state(requireNotNull(read(store).job))
     }
 
+    suspend fun renameStaged(jobId: UUID, revision: Long, outputId: UUID, basename: String): State = serialized {
+        if (activeId() != jobId) throw IOException("This batch is no longer active.")
+        val store = store(jobId)
+        val opened = read(store)
+        val job = requireNotNull(opened.job)
+        val output = job.output(outputId)?.takeIf { it.canRedirectStage }
+            ?: throw IOException("This staged output changed. Choose its name again.")
+        if (job.revision != revision || job.status != JobStatus.ACTIVE || job.awaitingStorage) {
+            throw IOException("This staged output changed. Choose its name again.")
+        }
+        val files = stages(jobId)
+        if (files.unconfirmedReservation(output)) throw IOException("Destination setup remains unconfirmed for this output.")
+        val name = RegularBatchNumberedNames.fromInput(basename)?.prefix
+            ?: throw IOException("Enter a valid filename before the extension.")
+        val rename = job.renameStaged(revision, outputId, name) as? Update.Accepted
+            ?: throw IOException("Choose a different name that no output in this folder uses.")
+        val renamed = requireNotNull(rename.job.output(outputId))
+        val item = job.items.single { row -> row.outputs.any { it.plan.id == outputId } }
+        val identity = requireNotNull(opened.identity)
+        publish(store, files, item.source, renamed, renamed.plan, null) {
+            documents.requireAvailableName(renamed.plan)
+            if (activeId() != jobId) throw IOException("This batch is no longer active.")
+            if (files.unconfirmedReservation(output)) {
+                throw IOException("Destination setup remains unconfirmed for this output.")
+            }
+            committed(store, identity, rename.job)
+        }
+        state(requireNotNull(read(store).job))
+    }
+
     suspend fun retryUncertain(jobId: UUID, outputId: UUID, attemptId: UUID, tree: Uri): State = serialized {
         if (activeId() != jobId) throw IOException("This batch is no longer active.")
         val store = store(jobId)
@@ -568,7 +598,8 @@ internal class RegularBatchRunner(
             publish(store, files, item.source, output, output.plan, null)
             return
         } catch (lost: BatchStageUnavailable) {
-            if (output.attempts.isNotEmpty() || files.unconfirmedReservation(output)) throw lost
+            if (output.plan.basenameOverride != null || output.attempts.isNotEmpty() ||
+                files.unconfirmedReservation(output)) throw lost
         }
 
         val previous = requireNotNull(output.stage)
@@ -593,7 +624,8 @@ internal class RegularBatchRunner(
         source: RegularCatalog.SourceAsset,
         output: Output,
         plan: RegularBatchExport.OutputPlan,
-        uncertainAttempt: UUID?
+        uncertainAttempt: UUID?,
+        beforeDestination: (suspend () -> Unit)? = null
     ) {
         val stage = requireNotNull(output.stage)
         val attemptId = UUID.randomUUID()
@@ -601,6 +633,7 @@ internal class RegularBatchRunner(
         files.openVerified(stage, plan) { active.ensureActive() }.use { input ->
             active.ensureActive()
             withContext(NonCancellable) {
+                beforeDestination?.invoke()
                 val current = requireNotNull(read(store).job)
                 if (current.status != JobStatus.ACTIVE || current.output(plan.id) != output) return@withContext
                 // An older marker matched to an acknowledged attempt is safe to remove. An
