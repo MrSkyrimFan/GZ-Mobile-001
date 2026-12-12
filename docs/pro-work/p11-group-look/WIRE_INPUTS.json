@@ -1,0 +1,29 @@
+{
+  "run": 49035499516,
+  "application": "3e012e93839d6eda4460d671210069bc6361a4f3",
+  "applicationTree": "5b80d8d96b1d81fe41d6efbd47f9869580c949c1",
+  "check": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps"
+  ],
+  "archive": {
+    "id": 16642428133,
+    "bytes": 211464111,
+    "sha256": "50c93cc934151f9f4e58f26f64ec59f994e60a90552959e58eb53a391610331c",
+    "entries": 8,
+    "crc": "PASS",
+    "githubDigestMatched": true
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "0db8aaf6cdb8f80fd6f27cd1c31c6cbe5973fbb4ee3b015cc5edc8858247869c",
+      "bytes": 69902784
+    },
+    "test.apk": {
+      "sha256": "8f405fbbc544e009655a9935b896a84de87b3bfcd5f84e823a51efabdb5a7ce3",
+      "bytes": 190277747
+    }
+  },
+  "singleMatchingV2Signer": "d23456cd94f124134992b35dda277558c79c5a799bf7b2c42063d0dd28af1051",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+}

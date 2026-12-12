@@ -1,0 +1,71 @@
+{
+  "run": 49035499516,
+  "application": "3e012e93839d6eda4460d671210069bc6361a4f3",
+  "applicationTree": "5b80d8d96b1d81fe41d6efbd47f9869580c949c1",
+  "check": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps"
+  ],
+  "artifacts": {
+    "inputs": {
+      "id": 16642428133,
+      "node_id": "MDg6QXJ0aWZhY3QxNjY0MjQyODEzMw==",
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 211464111,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16642428133",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16642428133/zip",
+      "expired": false,
+      "digest": "sha256:50c93cc934151f9f4e58f26f64ec59f994e60a90552959e58eb53a391610331c",
+      "created_at": "2026-12-12T22:43:56Z",
+      "updated_at": "2026-12-12T22:43:56Z",
+      "expires_at": "2027-03-12T22:38:42Z",
+      "workflow_run": {
+        "id": 49035499516,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-p11-wire",
+        "head_sha": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a"
+      }
+    },
+    "api29": {
+      "id": 16643480502,
+      "node_id": "MDg6QXJ0aWZhY3QxNjY0MzQ4MDUwMg==",
+      "name": "pilot-precheck-api-29",
+      "size_in_bytes": 274737,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16643480502",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16643480502/zip",
+      "expired": false,
+      "digest": "sha256:277a5242282cf0585b2594b42ae4e1b818a95409a4e1524afdc468906bba59b7",
+      "created_at": "2026-12-12T22:46:03Z",
+      "updated_at": "2026-12-12T22:46:03Z",
+      "expires_at": "2027-03-12T22:38:42Z",
+      "workflow_run": {
+        "id": 49035499516,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-p11-wire",
+        "head_sha": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a"
+      }
+    },
+    "api35": {
+      "id": 16642788287,
+      "node_id": "MDg6QXJ0aWZhY3QxNjY0Mjc4ODI4Nw==",
+      "name": "pilot-precheck-api-35",
+      "size_in_bytes": 881581,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16642788287",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16642788287/zip",
+      "expired": false,
+      "digest": "sha256:072b99c34acec3d76748cd3f0ee2c82662ff544e52d7c1b7c657763c62201831",
+      "created_at": "2026-12-12T22:46:17Z",
+      "updated_at": "2026-12-12T22:46:17Z",
+      "expires_at": "2027-03-12T22:38:42Z",
+      "workflow_run": {
+        "id": 49035499516,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-p11-wire",
+        "head_sha": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a"
+      }
+    }
+  }
+}

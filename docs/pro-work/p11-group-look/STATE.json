@@ -1,5 +1,5 @@
 {
-  "status": "AFFECTED_RETRY_DISPATCHED_WIRE_RUNNING",
+  "status": "WIRE_QUALIFIED_AFFECTED_WORKFLOW_RUNNING",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -193,7 +193,7 @@
     "note": "#373 merged. No P11 READY/slot yet; read live queue before any PR. Acknowledged reservation persists across base motion/turn end."
   },
   "handset": "HELD",
-  "next": "Only corrected new workflow on API29/API35. Root observes/verifies that run and separate wire run; five primary controls already verified and preserved. No new scope.",
+  "next": "Observe corrected one-method run49036556598 and verify its signed inputs and per-tier raw/JUnit/exits. Five primary passes and wire result retained. No READY until complete.",
   "g01": {
     "merge": {
       "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
@@ -271,7 +271,7 @@
     "updated": "2026-12-12T22:41:44Z"
   },
   "supplemental": {
-    "status": "SIGNED_SINGLE_METHOD_DISPATCHED",
+    "status": "QUALIFIED_1_OF_1_PER_API",
     "claim": {
       "id": 7661207953,
       "base": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
@@ -464,7 +464,29 @@
       "attempt": 1,
       "created": "2026-12-12T22:38:42Z",
       "evidenceOwner": "root",
-      "archives": "None downloaded yet"
+      "archives": "None downloaded yet",
+      "status": "completed",
+      "conclusion": "success",
+      "updated": "2026-12-12T22:46:19Z"
+    },
+    "result": {
+      "api29": {
+        "passed": 1,
+        "total": 1,
+        "seconds": 1.254
+      },
+      "api35": {
+        "passed": 1,
+        "total": 1,
+        "seconds": 4.101
+      },
+      "failure": 0,
+      "error": 0,
+      "skip": 0,
+      "inputProof": "CLEAR",
+      "rawJUnitProof": "CLEAR",
+      "extraProof": "CLEAR",
+      "signature": "CLEAR"
     }
   },
   "currentInstructions": {
@@ -735,6 +757,28 @@
       "selectorAnnotatedUnique": 1,
       "sourceCorrection": "Exact two unchanged assertions relocated; all13 waits and deadlines/oldmethod bytes retained.",
       "carry": "Five original control bodies/helpers and wire method/relevant production unchanged; actual373/374 reviews cover incoming dependencies. Each run retains signed input identity."
+    },
+    "run": {
+      "id": 49036556598,
+      "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49036556598",
+      "head": "60a0c7441c2eb5eee9271a55f304bf5371779681",
+      "branch": "gpt/check-p11-group-fix",
+      "event": "push",
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "attempt": 1,
+      "created": "2026-12-12T22:49:43Z",
+      "evidenceOwner": "root",
+      "archives": "None downloaded yet"
+    },
+    "scopeHash": {
+      "selectorBytes": 130,
+      "sha256": "816c305a9ed10479548a5e04231b51071fde555fa87015868bcb1eba14dbe1e3",
+      "extraProofChangedLines": [
+        33,
+        34,
+        35,
+        36
+      ]
     }
   },
   "signedInputs": {

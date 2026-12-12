@@ -1,0 +1,38 @@
+{
+  "verdict": "CLEAR_PREPARED_SOURCE_P11_APPLICABILITY",
+  "reviewer": "gif_gate_audit",
+  "head": "dee938ac847d01270651b25dcf989c463fee48d0",
+  "parent": "1f1a86fbc0d4782abe267f94268763faac806c4c",
+  "tree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+  "signedApplication": "b81bc6bd7988201d98ac4ad29ef6e853a799f7ad",
+  "delta": [
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+      "f2ffcdd1257bcc418caa2a2fa11f59da81d40481"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+      "8a6107594a34f97c7db9b2e3da7e5f255ff69cf2"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+      "13887fad2a494fc18b8a9e2ed24a8af3f32969d4"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularHdrRouteTest.kt",
+      "2e51efaafa0d029dd0e2deb271fe1bc6ce76e40e"
+    ],
+    [
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "92cf21e4ba05ce80a4b298a49357c62efa527688"
+    ],
+    [
+      "docs/WORK_LEDGER.md",
+      "7e834d86743af43e7488dfea8c92999a0a27c7a0"
+    ]
+  ],
+  "sevenPreimagesExact": true,
+  "protectedLeavesUnchanged": 351,
+  "sourceApplicability": "Regular Focus clearAssignedRegions=false default preserves callers; opt-in donor/assigned-region removal and exact adoption checks, Regulardialog. HDR test-only. No P11/native/named/render/export/build/sharedmount changes; docs add evidence, zero deletions. Roles unchanged.",
+  "limit": "Root must bind actual merge before carry."
+}
