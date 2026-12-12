@@ -94,5 +94,54 @@
     }
   },
   "archiveAudit": "PENDING_ASTRA_SINGLE_READER",
-  "rootResultReconciliation": "Pending exact decoded raw job log and final archive audit"
+  "rootResultReconciliation": {
+    "29": {
+      "verdict": "EIGHT_UNIQUE_PASS_COMPLETIONS_RECONCILED_FROM_JOB_LOG",
+      "source": "Timestamp-stripped decoded GitHub job log; not asserted byte-identical to raw ZIP entry",
+      "job": 150795769329,
+      "starts": 8,
+      "completions": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "methods": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneBelow"
+      ],
+      "elapsedSeconds": 237.525,
+      "summary": "OK (8 tests)",
+      "instrumentationCode": -1,
+      "archiveAudit": "pending Astra reader"
+    },
+    "35": {
+      "verdict": "EIGHT_UNIQUE_PASS_COMPLETIONS_RECONCILED_FROM_JOB_LOG",
+      "source": "Timestamp-stripped decoded GitHub job log; not asserted byte-identical to raw ZIP entry",
+      "job": 150795769314,
+      "starts": 8,
+      "completions": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "methods": [
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealBelow",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneVisible",
+        "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneBelow"
+      ],
+      "elapsedSeconds": 318.898,
+      "summary": "OK (8 tests)",
+      "instrumentationCode": -1,
+      "archiveAudit": "pending Astra reader"
+    }
+  }
 }

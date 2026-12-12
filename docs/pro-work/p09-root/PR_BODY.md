@@ -1,24 +1,40 @@
 ## Why this change is needed
 
-An otherwise eligible isolated Group repair target cannot sample a separate feathered root photo because the sampler rejects root membership. The existing renderer already supports that mask path.
+Clone and Heal already render eligible feathered photo masks through the native compositing path, but stack-sampling admission rejected every soft-masked root photo whenever a Group participated. That prevented an unmasked photo inside an isolated Group from using a separate feathered root donor.
 
-## What changes
+## Result
 
-`ProCloneStackSample` admits unrotated feathered Rectangle, Ellipse and Freehand root donors when the repair target is inside an eligible isolated Group. Root-target admission keeps its previous boundary. Native placement, source ownership, precision, rotation, both Upright protections and participant/opaque/memory limits stay intact. Rendering and storage are unchanged.
+This PR admits an eligible, unrotated root donor when the repair target is inside an eligible isolated Group. Rectangle, Ellipse and Freehand masks share the existing renderer contract, including normal and inverted polarity. Both **Current and below** and **Visible** are covered. The existing root-target boundary and unsupported rotation/precision placements remain refused.
 
-`ProMaskedDonorTest` adds 24 mounted workflows covering all three shapes, both polarities, Clone/Heal and Current and below/Visible. Current and below uses a donor below the target Group; Visible uses a donor above it. Each case also independently renders both scopes and verifies excluded upper-root ownership. Literal geometry and partial-coverage witnesses distinguish the actual mask from its bounding box. The workflow covers source-mutation cancellation, opaque refusal, stored donor arrays, real mask inversion, Undo/Redo, frozen named reopen, explicit Clone resampling, Heal rearm, decoded PNG and original bytes.
+The application change is limited to `ProCloneStackSample.kt`; the other changed file is `ProMaskedDonorTest.kt`. Rendering, native storage, source handling and memory limits are unchanged.
 
-Four inherited root-refusal assertions are replaced with admission controls. The complete 50-method scope includes their 24 affected inherited workflows and two existing rotated-root controls. All other inherited fixture bytes reconstruct exactly.
+## Workflow coverage
 
-## Exact source and qualification
+The new 24-case matrix covers three mask forms, both polarities, Clone/Heal and both sampling modes. Patterned donors distinguish real mask geometry and feather coverage from a rectangle-only result, and distinguish upper-root inclusion in Visible from its exclusion in Current and below. Tests check target and source ownership, below/above-Group placement, frozen repairs after an actual mask edit, Undo/Redo, named reopen, explicit Clone resampling, Heal rearm, decoded PNG pixels and original source bytes. Existing placement, both native Upright axes, opaque-sample, participant/canvas/scratch and source-identity protections are retained.
 
-- Application: `3aab22b3bca94bc6341951b63a40970cc6dca206`, tree `8d43b9befd0f6d0a4f58384e5bb1533c66889ce3`.
-- Application base: actual #364 `bc574efa54739fedcd97990c2da8e66f362ee7b4`.
-- Check: `f306d76593885a59656228b36006be26fbb38e66`.
-- [Signed qualification run 49019806116](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49019806116): **in progress**; runtime results must be filled from verified receipts before PR submission.
-- Complete application/check binding, production, fixture and geometry reviews: CLEAR.
-- Standard and actual merge remain pending Sol's serial integration.
+## Exact qualification
 
-The new root path needs two sequential full-artboard ARGB scratch surfaces. The unchanged 3,000,000-pixel canvas cap bounds their additional scratch at 24,000,000 bytes, below 32 MiB. Ordinary root feathers are not included in `groupScratchBytes`; the independent sampler cap supplies this bound. The existing child/ancestor Group calculation remains unchanged. This is an additional scratch proof, not total process-memory or physical-device capacity credit.
+Original application `3aab22b3bca94bc6341951b63a40970cc6dca206`, check `f306d76593885a59656228b36006be26fbb38e66`, [run 49019806116](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49019806116):
 
-Prior Rectangle/Ellipse/Freehand receipts and failures retain their original inputs. Broader P09 and handset gates remain open. APK held.
+- API29: 42 passed and eight new Rectangle fixture failures; zero skipped. The derived JUnit suite error is retained separately from the eight failed methods.
+- API35: 50 passed, zero failures/errors/skips.
+- The 42 unchanged relevant methods are carried on both tiers: 16 new Ellipse/Freehand workflows plus 26 affected existing controls.
+
+The Rectangle oracle initially compared an Android29 bare `addRect` integer-Region route with the renderer's transformed fractional-Path route. The test-only correction explicitly models those two platform routes. It retains fractional geometry, full-alpha equality and all color thresholds; production rendering is unchanged.
+
+Corrected application `7d9dae90e34034f6c54aaa629f2f441b5694c12c`, tree `a734377a872753c8c02a4238c6b4930fbdceacf4`; check `3f402b4181ca999456079dbb62ce01ff6711bca5`, [run 49024642943](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49024642943):
+
+- JVM tests, app/test assembly and signing gates passed.
+- Eight corrected Rectangle methods passed on API29 and API35, zero failures or skips.
+- Source, selector and full-tree binding have independent review.
+- **New signed-input/raw archive audit: pending. This draft must not be posted as a qualified PR until the audit is complete.**
+
+Once that audit is complete, the effective scope is **50 method identities per tier through 42 carried plus eight corrected**. This is not a single all-green 50-method run. The original failures, both signed application/check pairs and historical Rectangle/Ellipse/Freehand evidence remain preserved.
+
+## Current-base preparation and integration
+
+Prepared head `eb9d7a2a2b2f84a25ad7f791d131be628890d073`, tree `b731dde3dde636ef2de2c1a49b4bb0135a0d262b`, sole parent verified #367 main `2863e200841fdf87fe014f4d44b7af239582d4f3`. Root and independent full-tree review confirm exactly the two intended Pro blobs, with every other leaf matching that main. Reviewed intervening shared/Regular changes leave the applicable Pro inputs unchanged. Any later actual base changes remain subject to the same applicability and tree-binding check.
+
+[Evidence checkpoint f1d01b6](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/f1d01b6c1a788a9f1df90085ff63469d77b51de5/docs/pro-work/p09-root). Coordination is in [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251).
+
+Sol owns the serial Standard gate and merge after slot acknowledgment. The integrated handset APK remains held. This qualifies the bounded P09 workflow; it does not close all P09, physical-device or release gates.

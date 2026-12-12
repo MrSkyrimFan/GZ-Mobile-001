@@ -422,7 +422,8 @@
     "lastRead": {
       "current_time": "2026-12-12 21:03:17 UTC"
     },
-    "archiveAudit": "ASTRA_ONE_READER_ACCEPTED_7659797445_NEW_RAW_PENDING"
+    "archiveAudit": "ASTRA_ONE_READER_ACCEPTED_7659797445_NEW_RAW_PENDING",
+    "rawFromJob": "8 unique starts and passes per API; archive audit remains separate"
   },
   "incomingR12": "PR367_ACTUAL_BOUND",
   "incomingTyped": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING",
@@ -451,5 +452,6 @@
       "current_time": "2026-12-12 21:02:27 UTC"
     }
   },
-  "incomingCheckedMembership": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY"
+  "incomingCheckedMembership": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY",
+  "preparedBinding": "CLEAR_ROOT_AND_INDEPENDENT"
 }

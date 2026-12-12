@@ -1,5 +1,5 @@
 {
-  "verdict": "ROOT_FULL_TREE_CLEAR_INDEPENDENT_PENDING",
+  "verdict": "CLEAR_ROOT_AND_INDEPENDENT",
   "commit": "eb9d7a2a2b2f84a25ad7f791d131be628890d073",
   "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
   "base": "2863e200841fdf87fe014f4d44b7af239582d4f3",
@@ -19,5 +19,7 @@
       "sha": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea"
     }
   ],
-  "evidence": "Every non-overridden leaf exactly equals actual#367; no runner/private notes paths."
+  "evidence": "Every non-overridden leaf exactly equals actual#367; no runner/private notes paths.",
+  "independentReviewer": "root_donor_binding",
+  "independent": "Full trees,1056leaves,soleparent/branch,exacttwooverrides matching7d9dae9;everyothermode/type/blobunchanged."
 }
