@@ -1,0 +1,100 @@
+{
+  "status": "PREPARED_NOT_READY_MOUNTED_RETRY_PENDING",
+  "ref": "gpt/pro-fx-opacity-current",
+  "head": "2d28ccde1bc6278d2146378b76e5d933bbd41485",
+  "tree": "ea38e27903dcbbb0791fab8b32b0a6af50e3c82d",
+  "base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
+  "base_tree": "92455062780180ffde8ff7ca9b828cf876871ebd",
+  "base_parents": [
+    "7a3aaf7236fc819293887ca197966cf898d774a1",
+    "c504bb312a50fa3eec94e4ab7161fe429ceb3b92"
+  ],
+  "source_paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupFilterCodecTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d39f6ce3afc638987e402e2a68cf0fd5cea0812e"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "122d9ba9f43fc2796efdce37a23681834c0c2a6d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupEffectMask.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "411fc8a2a40b17556f22dbdbf7536594b78023bf"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMask.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bac64131d84f4adc1b7f641a77b3bff29983a772"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskCodec.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a8edbe982fbced6bac31f6121437a001e8c1167f"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerTree.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProGroupFilterTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e1cca2949c877a9acb6dd3032ebf04c1b2c6774"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d8fb4872148828f9d910029aec0f3e9b6c659856"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectMaskPanel.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "77b5619cc072ca5a897c7e63c820bf5ca8421372"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupFilterPanel.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "88c8fbd08eb20e88075b8b42f8b238cb6d735e1f"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupFilterEditor.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c55a36a18fa4c93a6e8a7dbfe0d3cedff6041862"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupFilterUiTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7f16140d147a9b6eb60603776a75b030e1d163d4"
+    }
+  ],
+  "changed_paths": 13,
+  "compare_verified": true,
+  "shared_compatibility_review": 7662195234,
+  "actual_merge_receipt": 7662403811,
+  "review": "Exact actual #380 tree equals independently reviewed proposed tree. All 13 base blobs/modes unchanged since #378. Pro hierarchy/delegation/precision preserved; R08 neutral path unchanged. No current-base signed-APK claim; Standard remains Sol's future integration gate.",
+  "original_signed_run": 49041086525,
+  "corrected_run": 49042515729,
+  "standard_reservation": false
+}

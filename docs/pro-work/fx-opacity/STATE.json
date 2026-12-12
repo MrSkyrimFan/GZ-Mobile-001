@@ -26,5 +26,9 @@
   "corrected_check_tree": "7e514695df8f6b7a0c2c774c4a0aa97e73241817",
   "corrected_run_id": 49042515729,
   "corrected_dispatch_comment": 7662321976,
-  "original_run_id": 49041086525
+  "original_run_id": 49041086525,
+  "prepared_head": "2d28ccde1bc6278d2146378b76e5d933bbd41485",
+  "prepared_tree": "ea38e27903dcbbb0791fab8b32b0a6af50e3c82d",
+  "prepared_base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
+  "prepared_ref": "gpt/pro-fx-opacity-current"
 }

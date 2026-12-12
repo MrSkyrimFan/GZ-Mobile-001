@@ -57,3 +57,7 @@ Diagnosis and bounded retry plan were posted in #251 comment7662286020 before ed
 ## Corrected check accepted
 
 After issue7662286020 recorded complete original failures and a bounded plan, independent review cleared the one-helper source correction and exact wrapper. Issue7662321976 records final preflight and one publication. Push run49042515729 was accepted at2026-12-12T23:52:16Z. FIX_INPUTS.json is the immutable pre-dispatch input snapshot; FIX_PROOF.json and STATE.json track its live state. The original INPUTS/PROOF/FAIL_API29/FAIL_API35 records remain separate. No Standard reservation.
+
+## Current-base preparation (not READY)
+
+Actual #380 was root-bound to4dad460a62e1dbad6f82c7d68390febb6b6a67fd/tree92455062780180ffde8ff7ca9b828cf876871ebd and ordered parents from Sol's receipt7662403811. Exact Pro overlay prepared as2d28ccde1bc6278d2146378b76e5d933bbd41485/treeea38e27903dcbbb0791fab8b32b0a6af50e3c82d on gpt/pro-fx-opacity-current, sole parent actual#380. Compare verifies exactly13 source/test leaves and all corrected candidate blobs. CURRENT_CANDIDATE.json records applicability and limits. Runtime qualification still awaits corrected mounted run49042515729; no Standard slot is reserved.
