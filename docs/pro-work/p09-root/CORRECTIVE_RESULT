@@ -93,7 +93,124 @@
       }
     }
   },
-  "archiveAudit": "PENDING_ASTRA_SINGLE_READER",
+  "archiveAudit": {
+    "verdict": "COMPLETE_ALL_NEW_ARCHIVES_RECONCILED",
+    "comment": 7659863103,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7659863103",
+    "reviewer": "One Astra archive reader, reconciled by Astra and Pro",
+    "run": 49024642943,
+    "application": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+    "applicationTree": "a734377a872753c8c02a4238c6b4930fbdceacf4",
+    "check": "3f402b4181ca999456079dbb62ce01ff6711bca5",
+    "checkTree": "2b6b44d7928f8643e54d5caaac82b8ce70804dbd",
+    "artifacts": {
+      "inputs": {
+        "id": 16639080140,
+        "node_id": "MDg6QXJ0aWZhY3QxNjYzOTA4MDE0MA==",
+        "name": "pilot-signed-inputs-and-shard-plan",
+        "size_in_bytes": 211334706,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16639080140",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16639080140/zip",
+        "expired": false,
+        "digest": "sha256:f2cf2109f9e604e9c19294ed8cc2009510d41143ed9a2d26c6ab0fab06ef8644",
+        "created_at": "2026-12-12T20:55:02Z",
+        "updated_at": "2026-12-12T20:55:02Z",
+        "expires_at": "2027-03-12T20:50:15Z",
+        "workflow_run": {
+          "id": 49024642943,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-root-rectangle",
+          "head_sha": "3f402b4181ca999456079dbb62ce01ff6711bca5"
+        }
+      },
+      "api35": {
+        "id": 16638791835,
+        "node_id": "MDg6QXJ0aWZhY3QxNjYzODc5MTgzNQ==",
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1772077,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16638791835",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16638791835/zip",
+        "expired": false,
+        "digest": "sha256:a7dc35f52854da9b0d9878bafbfb4d74a961477977e42d3f3192f91c1c2813c1",
+        "created_at": "2026-12-12T21:02:51Z",
+        "updated_at": "2026-12-12T21:02:51Z",
+        "expires_at": "2027-03-12T20:50:15Z",
+        "workflow_run": {
+          "id": 49024642943,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-root-rectangle",
+          "head_sha": "3f402b4181ca999456079dbb62ce01ff6711bca5"
+        }
+      },
+      "api29": {
+        "id": 16638578125,
+        "node_id": "MDg6QXJ0aWZhY3QxNjYzODU3ODEyNQ==",
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 467499,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16638578125",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16638578125/zip",
+        "expired": false,
+        "digest": "sha256:74ee95ad33696561eddda708ddca682d7f9b1189140d1d544808579234c6dcc7",
+        "created_at": "2026-12-12T21:02:00Z",
+        "updated_at": "2026-12-12T21:02:00Z",
+        "expires_at": "2027-03-12T20:50:15Z",
+        "workflow_run": {
+          "id": 49024642943,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-root-rectangle",
+          "head_sha": "3f402b4181ca999456079dbb62ce01ff6711bca5"
+        }
+      }
+    },
+    "selectors": {
+      "count": 8,
+      "bytes": 612,
+      "sha256": "0944cec5c6a1595d2e15a2ea321976df511752a7d73471baa3fb4d2b342c1281"
+    },
+    "apk": {
+      "app": {
+        "bytes": 69738944,
+        "sha256": "c180a6dbd2dbcfe89d89210e049a8b47f5c0867f0ebc42a33baf27831d8d04af"
+      },
+      "test": {
+        "bytes": 190052463,
+        "sha256": "5d256d6d9dd50325fdd5c046e75455e42486cea4b5d10620468a4897926ee00e"
+      }
+    },
+    "signer": {
+      "certificateSha256": "7eeb9018735c1ac28d3f8d7ad6f431569bd55cb150978af0c28fc7b527fd17c6",
+      "spkiSha256": "1f0617e4e35ad085e89733c182eaebd75305d8ac3f7010d2b48a5343da97c3fe",
+      "scheme": "v2",
+      "actualSignature": "RSA2048 PKCS1 SHA2560x0103 over full808-byte signed-data including authenticated fourth empty field",
+      "contentDigest": "Independently recomputed APK v2 digests,69app chunks and184test chunks; match."
+    },
+    "api29": {
+      "job": 150795769329,
+      "passed": 8,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "elapsedSeconds": 237.525,
+      "heap": "256m",
+      "selectorRoute": "short arguments, no transfer file expected"
+    },
+    "api35": {
+      "job": 150795769314,
+      "passed": 8,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "elapsedSeconds": 318.898,
+      "heap": "192m",
+      "selectorRoute": "verified file transfer",
+      "durable": "One guest start/claim and exit0; guest-terminal.txt exactly0LF; dispatch/capture/retrieval/launcher proofs clear"
+    },
+    "common": "ZIP hash/size/CRC/unique entries and source/app/check/tree pins match. Input and normalized installer manifests agree; six apksigner reports share same v2 signer. Fresh user0 package and test absence, successful streamed installs; API29DEX checks/API35 target-runner-Home readiness.8unique rawstarts/completions and exactJUnit case sets; no unfinished/duplicates/unknown/FES. Both OK(8tests),singleINSTRUMENTATION_CODE-1,ordinary0,recoveryNotRequested,zero launcher/capture/guest exits.",
+    "limits": "Hash evidence covers installer inputs, not a post-install device rehash. Emulated API29/API35 scoped engineering evidence; handset APK remains held."
+  },
   "rootResultReconciliation": {
     "29": {
       "verdict": "EIGHT_UNIQUE_PASS_COMPLETIONS_RECONCILED_FROM_JOB_LOG",
@@ -117,7 +234,7 @@
       "elapsedSeconds": 237.525,
       "summary": "OK (8 tests)",
       "instrumentationCode": -1,
-      "archiveAudit": "pending Astra reader"
+      "archiveAudit": "COMPLETE_ASTRA_7659863103"
     },
     "35": {
       "verdict": "EIGHT_UNIQUE_PASS_COMPLETIONS_RECONCILED_FROM_JOB_LOG",
@@ -141,7 +258,7 @@
       "elapsedSeconds": 318.898,
       "summary": "OK (8 tests)",
       "instrumentationCode": -1,
-      "archiveAudit": "pending Astra reader"
+      "archiveAudit": "COMPLETE_ASTRA_7659863103"
     }
   }
 }

@@ -27,9 +27,9 @@ Corrected application `7d9dae90e34034f6c54aaa629f2f441b5694c12c`, tree `a734377a
 - JVM tests, app/test assembly and signing gates passed.
 - Eight corrected Rectangle methods passed on API29 and API35, zero failures or skips.
 - Source, selector and full-tree binding have independent review.
-- **New signed-input/raw archive audit: pending. This draft must not be posted as a qualified PR until the audit is complete.**
+- [Astra’s completed archive audit](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7659863103) verifies all three ZIPs, exact source/selectors, APK hashes, actual v2 signatures/content digests, raw/JUnit identities, fresh installs and API35 durable completion.
 
-Once that audit is complete, the effective scope is **50 method identities per tier through 42 carried plus eight corrected**. This is not a single all-green 50-method run. The original failures, both signed application/check pairs and historical Rectangle/Ellipse/Freehand evidence remain preserved.
+The effective qualified scope is **50 method identities per tier through 42 carried plus eight corrected**. This is not a single all-green 50-method run. The original failures, both signed application/check pairs and historical Rectangle/Ellipse/Freehand evidence remain preserved.
 
 ## Current-base preparation and integration
 

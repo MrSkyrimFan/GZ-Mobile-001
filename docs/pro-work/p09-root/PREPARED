@@ -18,7 +18,7 @@
       "sha": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea"
     }
   ],
-  "status": "PREPARED_AWAITING_CORRECTIVE_RUNTIME_AND_ARCHIVE_AUDIT",
+  "status": "READY_PENDING_SOL_SLOT_ACK",
   "preparedAt": {
     "current_time": "2026-12-12 21:02:27 UTC"
   }

@@ -1,5 +1,5 @@
 {
-  "status": "RECTANGLE_REQUALIFICATION_IN_PROGRESS",
+  "status": "READY_PENDING_SOL_SLOT_ACK",
   "base": {
     "commit": "4749241e255929dc851041d0e186ed3c6f899672",
     "tree": "9e89350130d0f7506d00e8afa968e21d204cbb79",
@@ -285,7 +285,7 @@
       "current_time": "2026-12-12 20:44:38 UTC"
     }
   },
-  "next": "Await corrective eight-method results and Astra new input/raw archive audit; bind exact two-file current-base candidate, then post READY and obtain Sol Standard-slot acknowledgment before opening own PR.",
+  "next": "Post exact READY on verified current main; wait for Sol to acknowledge free Standard slot, then Pro opens own two-file PR. Sol owns Standard and merge.",
   "inputs": "CLEAR_GENERIC_AND_ACTUAL_SIGNATURE_AUDIT",
   "inputArtifact": {
     "id": 16635269519,
@@ -422,8 +422,8 @@
     "lastRead": {
       "current_time": "2026-12-12 21:03:17 UTC"
     },
-    "archiveAudit": "ASTRA_ONE_READER_ACCEPTED_7659797445_NEW_RAW_PENDING",
-    "rawFromJob": "8 unique starts and passes per API; archive audit remains separate"
+    "archiveAudit": "COMPLETE_ASTRA_7659863103_RECONCILED_ROOT",
+    "rawFromJob": "8unique starts/completions and all successes per API matched to Astra raw/JUnit audit"
   },
   "incomingR12": "PR367_ACTUAL_BOUND",
   "incomingTyped": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING",
@@ -447,7 +447,7 @@
         "sha": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea"
       }
     ],
-    "status": "PREPARED_AWAITING_CORRECTIVE_RUNTIME_AND_ARCHIVE_AUDIT",
+    "status": "READY_PENDING_SOL_SLOT_ACK",
     "preparedAt": {
       "current_time": "2026-12-12 21:02:27 UTC"
     }
@@ -455,5 +455,15 @@
   "incomingCheckedMembership": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY",
   "preparedBinding": "CLEAR_ROOT_AND_INDEPENDENT",
   "preparedReuse": "CLEAR_COMPOSED_SOURCE_APPLICABILITY",
-  "incomingTypedFix": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY_ACTUAL_INTEGRATION_PENDING"
+  "incomingTypedFix": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY_ACTUAL_INTEGRATION_PENDING",
+  "qualification": {
+    "effectiveMethodsPerTier": 50,
+    "carriedOriginal": 42,
+    "corrected": 8,
+    "originalRun": 49019806116,
+    "correctedRun": 49024642943,
+    "originalAudit": 7659601756,
+    "correctedAudit": 7659863103,
+    "originalFailuresPreserved": true
+  }
 }

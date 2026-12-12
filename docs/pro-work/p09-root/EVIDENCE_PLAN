@@ -1,5 +1,5 @@
 {
-  "state": "AWAITING_CORRECTIVE_RUNTIME_AND_ARCHIVE_AUDIT",
+  "state": "QUALIFIED_WITH_EXPLICIT_SOURCE_SPLIT",
   "originalRun": 49019806116,
   "originalApplication": "3aab22b3bca94bc6341951b63a40970cc6dca206",
   "originalCheck": "f306d76593885a59656228b36006be26fbb38e66",
@@ -191,6 +191,7 @@
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootCloneVisible",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rotatedRootHealVisible"
   ],
-  "claim": "Only after the corrective 8-method audit passes: 50 covered method identities per Android tier through 42 carried plus 8 corrected. This is not one all-green 50-method run.",
-  "preservedFailure": "Original API29 has exactly eight failing new Rectangle methods at the pre-mount literal-alpha comparison and one derived suite-level parser error. Original API35 all fifty passed. Neither result is erased."
+  "claim": "50 covered method identities per tier through42carried+8corrected, each attributed to its exact signed source. Not one all-green50-method run.",
+  "preservedFailure": "Original API29 has exactly eight failing new Rectangle methods at the pre-mount literal-alpha comparison and one derived suite-level parser error. Original API35 all fifty passed. Neither result is erased.",
+  "correctiveArchiveAudit": 7659863103
 }
