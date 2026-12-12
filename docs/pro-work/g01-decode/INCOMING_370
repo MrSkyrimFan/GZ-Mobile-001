@@ -1,5 +1,5 @@
 {
-  "verdict": "CLEAR_PREPARED_370_G01_APPLICABILITY",
+  "verdict": "CLEAR_ACTUAL_370_AND_G01_EVIDENCE_APPLICABILITY",
   "head": "4b8a2caec814d6a06932110f460145eba05fd4e1",
   "tree": "b930fea914b3ab9a0c31d371696f628589ced826",
   "parent": "d42a5ec9e38289517638e3e3e4830f5b53415c20",
@@ -60,5 +60,74 @@
   ],
   "finding": "Frame enum moves unchanged; native codec/model and retention changes limited to Regular viewport/frameControl, no GIF state. GIF host branch exact. GIF owners/history/named stores/readers/clock/diagnostics/build/workflows/assets unchanged. G01 two approved leaves remain applicable once actual merge matches.",
   "instructions": "PARALLEL one paragraph changes to verified direct route default; verify exact prompt/new turn, wait delayed readback without duplicate send. Original start, cutoff, slot/hold rules unchanged.",
-  "condition": "Actual merge/tree/parents must match prepared source before reuse; no pending runtime result asserted."
+  "condition": "Actual merge/tree/parents must match prepared source before reuse; no pending runtime result asserted.",
+  "actualMerge": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+  "actualParents": [
+    "d42a5ec9e38289517638e3e3e4830f5b53415c20",
+    "4b8a2caec814d6a06932110f460145eba05fd4e1"
+  ],
+  "mergeReceipt": 7660519127,
+  "actualTreeVerified": true,
+  "deltaPaths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "25ddd4202a0de904cac7e26c29976e62715ee82f",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "887b430df8f09b76632148403b9f2739adf6049e",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "1dc2a2fef58785059ebcbe78cee0716050e2838d",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFrame.kt",
+      "sha": "5584bb2bd93c83c9ab18a1d1a36e78ff1a81795c",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "2c1541cca48ddd625a5115c3930c8e4c0c0809e4",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "0903800c69c6eb9e13d0fb80d060a85a90827693",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "00da6a9dc66071c4c092459af59fa4bbe4190233",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFrameDeck.kt",
+      "sha": "e0941eb60a5acfe1f4376bf85ad3fa6b6de2add5",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "7567019a595fb0f0fe69ae1d92fe3c828e590d58",
+      "mode": "100644"
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "sha": "e6fe49fc4a1fd61eef80c39a83b0ea98b31791a0",
+      "mode": "100644"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "2459fd6e0543355f589ee4938a7f184369bad12c",
+      "mode": "100644"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "9afa233d4c2090a8a580e0c394151af547f95c29",
+      "mode": "100644"
+    }
+  ]
 }
