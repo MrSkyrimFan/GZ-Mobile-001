@@ -503,7 +503,9 @@ internal class RegularCatalog private constructor(private val state: State) {
         if (added.isEmpty()) return acceptSame()
         val count = state.membershipCount + added.size
         if (count > MAX_MEMBERSHIPS) return reject(Rejection.LIMIT)
-        return replaceCollection(collection.copy(itemIds = freeze(collection.itemIds + added)), count)
+        // The stored collection version must exceed the number of members.
+        return replaceCollection(collection.copy(itemIds = freeze(collection.itemIds + added)), count,
+            versionAdvance = added.size.toLong())
     }
 
     /** Member order is retained. The first member represents the stack in the browser. */
@@ -556,10 +558,13 @@ internal class RegularCatalog private constructor(private val state: State) {
         ))
     }
 
-    private fun replaceCollection(collection: Collection, membershipCount: Int = state.membershipCount): Update {
-        if (collection.version == Long.MAX_VALUE) return reject(Rejection.LIMIT)
+    private fun replaceCollection(
+        collection: Collection, membershipCount: Int = state.membershipCount, versionAdvance: Long = 1L
+    ): Update {
+        if (collection.version > Long.MAX_VALUE - versionAdvance) return reject(Rejection.LIMIT)
         return accepted(state.copy(
-            collections = state.collections + (collection.id to collection.copy(version = collection.version + 1)),
+            collections = state.collections +
+                (collection.id to collection.copy(version = collection.version + versionAdvance)),
             membershipCount = membershipCount
         ))
     }

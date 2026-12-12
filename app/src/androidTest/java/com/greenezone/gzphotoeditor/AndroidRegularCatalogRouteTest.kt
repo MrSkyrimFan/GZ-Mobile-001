@@ -1296,7 +1296,7 @@ class AndroidRegularCatalogRouteTest {
                 awaitText("Selected photos added to the collection.")
                 expected = current.dehydrate().let { snapshot ->
                     snapshot.copy(collections = snapshot.collections.map {
-                        if (it.id == collectionId) it.copy(version = it.version + 1, itemIds = setOf(originalId, copyId))
+                        if (it.id == collectionId) it.copy(version = it.version + 2, itemIds = setOf(originalId, copyId))
                         else it
                     })
                 }
