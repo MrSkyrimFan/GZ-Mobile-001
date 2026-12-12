@@ -1244,7 +1244,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
             }
             val competing = requireNotNull(lateCollision)
             assertArrayEquals(lateBytes, fixture.read(competing))
-            assertEquals(1, fixture.resolver.delete(competing, null, null))
+            fixture.removeOwned(competing)
             val retainedOutput = renamedSnapshot.items.single().outputs.single { it.plan.id == outputId }
             val originalStage = requireNotNull(retainedOutput.stage)
             val marker = File(fixture.stage(renamedSnapshot.jobId, originalStage).parentFile, "$outputId.creation")
