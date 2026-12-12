@@ -2,7 +2,7 @@
 
 ## Current status
 
-Source candidate **d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6**, tree **37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4**, is prepared on actual main **0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170**. This is not READY and has no runtime qualification yet. Check object **334397bb79cd9fcae8e6fe9fa978b009d09463d3**, tree **bf915f292633a20c1c77a5cf22b2685e94525bb3**, is staged without a branch ref or submitted run. Root owns the sole future evidence read. Sol owns Standard, shared callers and integration. Handset APK is held.
+Source candidate **d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6**, tree **37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4**, is prepared on actual main **0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170**. This is not READY and has no runtime qualification yet. Check **334397bb79cd9fcae8e6fe9fa978b009d09463d3**, tree **bf915f292633a20c1c77a5cf22b2685e94525bb3**, is running once as **49041086525** on `gpt/check-fx-opacity`. Independent final preflight is CLEAR. Root is the sole evidence reader. Sol owns Standard, shared callers and integration. Handset APK is held.
 
 ## Authorized scope and continuity
 
@@ -10,7 +10,7 @@ Astra successor [7661925326](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues
 
 The interrupted predecessor left an acknowledgment but no identified later P05/P10 claim/candidate/run in the reconciled board/ref/Actions inventory. Prior unsaved transient/helper state is unavailable. No rejected operation was identified or repeated. Existing refs are preserved.
 
-P11 #377 is integrated at 59bab3c2000c662b0d8518515ce20bccb13c47e0, tree63052d8b88358f61f1b3546130b5753ed5064a94, after Standard49038243395 verified by Sol. Its seven distinct methods per tier come from five retained controls in failed49034615108, wire compatibility49035499516, and corrected Group workflow49036556598. Preserve the original draft-phase fixture failures and converter errors. G01 #372 remains limited to18/18 per tier in49030227756; positive Main10/physical HDR/performance are separate. P09 #368 remains the previously tested Group-target scope. None was replayed here.
+P11 #377 is integrated at 59bab3c2000c662b0d8518515ce20bccb13c47e0, tree 63052d8b88358f61f1b3546130b5753ed5064a94, after Standard 49038243395 verified by Sol. Its seven distinct methods per tier come from five retained controls in failed 49034615108, wire compatibility 49035499516, and corrected Group workflow 49036556598. Preserve the original draft-phase fixture failures and converter errors. G01 #372 remains limited to 18/18 per tier in 49030227756; positive Main10/physical HDR/performance are separate. P09 #368 remains the previously tested Group-target scope. None was replayed here.
 
 ## Behavior and representation
 
@@ -26,8 +26,14 @@ New codec/model tests cover old/new versions, exact effect binding, whole-Group 
 
 ## Pending action
 
-Finish independent combined-source review and exact preflight. Then reread the current coordination board, publish the check branch once and record the accepted run. Preserve any failure before a scoped correction/retry. READY requires actual signed inputs, raw method starts/completions, JUnit totals and required exits. There is no Standard reservation. P09 remains queued until this assignment reaches a durable handoff or an independent blocker.
+Read the next meaningful input/signing milestone for accepted run 49041086525. Preserve any failure before a scoped correction/retry. READY requires actual signed inputs, raw method starts/completions, JUnit totals and required exits. There is no Standard reservation. P09 remains queued until this assignment reaches a durable handoff or an independent blocker.
 
 ## Accepted qualification check
 
 The combined source and verification preflight cleared independently. Isolated check `334397bb79cd9fcae8e6fe9fa978b009d09463d3` was published once on `gpt/check-fx-opacity`; push run [49041086525](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49041086525) was accepted at 2026-12-12T23:36:39Z. Root is its sole evidence reader. Results remain pending, not READY. Sol #379 occupies Standard; this private check has no Standard reservation. Handset remains held.
+
+## Prior evidence retained without replay
+
+[P11 closing notes](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/14d90c03face495f761e8d6e56d335c4d519f6dc/docs/pro-work/p11-group-look) preserve INPUTS/SIGNERS/FAIL_RECEIPTS, WIRE_INPUTS/SIGNERS/RECEIPTS/EXTRA_PROOF and FIX_INPUTS/SIGNERS/RECEIPTS/FIX_EXTRA_PROOF. Original run 49034615108 used app a4bae8b66f8f81beeedc517833d0b4dae20924f2: each tier had six starts, five passes, one mounted failure, XML six tests / one failure / one converter error / zero skips. The first wait at line 2338 requested saved-entry text while still in save draft. Only the affected workflow was retried after moving the two waits after Save, retaining all 13 waits and 15-second deadline. Wire app 3e012e93839d6eda4460d671210069bc6361a4f3 / run 49035499516 and corrected mounted app ef31ea4cbb6d2061dfcbad2a62cef152de712066 / run 49036556598 passed independently. Actual #377 integration and Sol's receipt supersede the older note's pending-integration status.
+
+G01 [scope and exact receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/01f58897137afaf4125878c223e9bf536733bfe9/docs/pro-work/g01-decode) remain limited to their accepted 18 methods per tier; physical HDR conversion and performance remain separate. Earlier P09 #368 actual merge 50186487ff7a4bdc1620b80061841ed04b28c736 remains credited for its existing Group-target scope only.
