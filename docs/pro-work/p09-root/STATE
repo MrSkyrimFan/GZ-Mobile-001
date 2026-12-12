@@ -122,12 +122,12 @@
   },
   "fixtureReview": "CLEAR_ROOT_AND_INDEPENDENT",
   "sourceBinding": "CLEAR_ROOT_AND_INDEPENDENT",
-  "currentMain": "1c5415fa2a3a2d018980ed186c1704d8d1bcef18",
+  "currentMain": "2863e200841fdf87fe014f4d44b7af239582d4f3",
   "run": {
     "id": 49019806116,
     "attempt": 1,
-    "status": "in_progress",
-    "conclusion": null,
+    "status": "completed",
+    "conclusion": "failure",
     "head": "f306d76593885a59656228b36006be26fbb38e66",
     "branch": "gpt/check-root-feather",
     "path": ".github/workflows/android-sharded-pilot.yml",
@@ -282,7 +282,7 @@
     "evidenceOwner": "Pro root",
     "comment": 7658884003,
     "lastRead": {
-      "current_time": "2026-12-12 20:14:03 UTC"
+      "current_time": "2026-12-12 20:44:38 UTC"
     }
   },
   "next": "Await corrected8-method signed input and API29/35results; exactnewartifactaudit required whilehostoffline. PreserveAstra-verified42originalpasses andalloriginalfailures. Thenprepareexactqualifiedtwo-fileoverlayonlivemain/acknowledgedStandard slot.",
@@ -307,7 +307,7 @@
       "head_sha": "f306d76593885a59656228b36006be26fbb38e66"
     }
   },
-  "incomingS03": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING",
+  "incomingS03": "SOURCE_APPLICABILITY_CLEAR_AND_PR366_ACTUAL_BOUND",
   "originalRun": {
     "verdict": "COMPLETE_SOURCE_ATTRIBUTED_PARTITIONS",
     "reviewer": "One Astra helper, reconciled by Astra",
@@ -412,6 +412,18 @@
   "correctedRun": {
     "id": 49024642943,
     "status": "in_progress",
-    "conclusion": null
-  }
+    "conclusion": null,
+    "check": "3f402b4181ca999456079dbb62ce01ff6711bca5",
+    "inputJob": 150794183989,
+    "inputStatus": "success",
+    "inputArtifact": 16639080140,
+    "api29Job": 150795769329,
+    "api35Job": 150795769314,
+    "lastRead": {
+      "current_time": "2026-12-12 20:59:43 UTC"
+    },
+    "archiveAudit": "MISSING_NEW_ARCHIVE_READ_HANDOFF_TO_ASTRA"
+  },
+  "incomingR12": "PR367_ACTUAL_BOUND",
+  "incomingTyped": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING"
 }

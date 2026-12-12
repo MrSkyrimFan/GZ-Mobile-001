@@ -1,0 +1,31 @@
+{
+  "app": "215f3764133f07c872799153261e5ddf57fc1be7",
+  "tree": "e063516ceb1774132abd83f277f5a34303b71bd1",
+  "parent": "1c5415fa2a3a2d018980ed186c1704d8d1bcef18",
+  "reviewer": "root_donor_render",
+  "verdict": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "fc3c1db01848df809134319116b7a3321e06d1b3"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "8318d7b8b5024f35ab1159637c5be2d69994428f"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "2559bd13ec5426822c9789a9e8ce1d610801d429"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "ce05326b1a75109b88c597cc490eaab7d97f00be"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularDevelopDock.kt",
+      "sha": "7ebb2063af32bedaae6d2c81213046720af17712"
+    }
+  ],
+  "reason": "Optional precisionControl enum name inside Regular viewport; legacy missing value remains null and malformed value is rejected. Model requires verified precision source for a selected value. Full codec prefix before encodeRegularState and tail after decodeRegularState are unchanged; NativeProState through EOF is unchanged. DevelopControl enum body moves unchanged from dock to model. Standalone Regular recovery alone supplies nullable controlled selection with owner/revision/visibility guards; dock defaults preserve local Exposure selection. P09 ProWorkspace has no references to RegularDevelopDock, DevelopControl, NativeRegularViewport or NativeRegularState. Protected ProStore, renderer, native basis, both Upright guards, PNG and originals remain unchanged.",
+  "integration": "Exact future PR/merge and additional paths still require binding; no Sol runtime credit asserted by this source review."
+}

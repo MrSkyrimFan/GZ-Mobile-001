@@ -1,0 +1,10 @@
+{
+  "commit": "2863e200841fdf87fe014f4d44b7af239582d4f3",
+  "tree": "b682ae03b03e17d3c1b989e6a6f227863b6f5981",
+  "parents": [
+    "1c5415fa2a3a2d018980ed186c1704d8d1bcef18",
+    "0e42319de2703616ec0772b79e2bdeced6ff10de"
+  ],
+  "verdict": "CLEAR_ACTUAL_MERGE_MATCHES_REVIEWED_PR",
+  "scope": "Five reviewed R12 production/test blobs and two scoped receipt docs; preserves nine S03 source blobs. Same prepared PR tree b682ae03; no P09 relevant input changed."
+}

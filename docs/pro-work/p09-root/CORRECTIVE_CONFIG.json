@@ -13,5 +13,26 @@
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealBelow",
     "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealVisible"
   ],
-  "artifacts": {}
+  "artifacts": {
+    "inputs": {
+      "id": 16639080140,
+      "node_id": "MDg6QXJ0aWZhY3QxNjYzOTA4MDE0MA==",
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 211334706,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16639080140",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16639080140/zip",
+      "expired": false,
+      "digest": "sha256:f2cf2109f9e604e9c19294ed8cc2009510d41143ed9a2d26c6ab0fab06ef8644",
+      "created_at": "2026-12-12T20:55:02Z",
+      "updated_at": "2026-12-12T20:55:02Z",
+      "expires_at": "2027-03-12T20:50:15Z",
+      "workflow_run": {
+        "id": 49024642943,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-root-rectangle",
+        "head_sha": "3f402b4181ca999456079dbb62ce01ff6711bca5"
+      }
+    }
+  }
 }
