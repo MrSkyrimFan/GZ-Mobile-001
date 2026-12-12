@@ -1,5 +1,5 @@
 {
-  "status": "G01_EXACT_CANDIDATE_AND_CI_BINDING_CLEAR",
+  "status": "G01_SIGNED_QUALIFICATION_RUNNING",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -57,7 +57,7 @@
     "sourceApplicability": "review in progress; no slot requested"
   },
   "handset": "HELD",
-  "next": "Publish exact check branch after this checkpoint; root owns one scoped run observation and artifact verification; retain failures.",
+  "next": "Verify JVM/build/signed input artifact then both 18-method API receipts; review #370 exact actual merge if it lands; preserve occupied Standard and failure history.",
   "application": {
     "branch": "gpt/gif-g01-decode",
     "commit": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
@@ -140,7 +140,7 @@
     ],
     "selectors": 18,
     "selectorBytes": 1921,
-    "published": false,
+    "published": true,
     "inputCeilingMinutes": 35,
     "mountedCeilingMinutes": 25,
     "api29Route": "short",
@@ -179,5 +179,17 @@
     "paths": 11,
     "reason": "All GIF source/test/readers/picker/custody/named/history/loop/build inputs unchanged; shared PhotoEditorScreen GIF host exact, NativeWork changes Regular-only and no GIF state.",
     "mergeReceipt": 7660358259
+  },
+  "run": {
+    "id": 49030227756,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49030227756",
+    "head": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "branch": "gpt/check-gif-g01-decode",
+    "event": "push",
+    "path": ".github/workflows/android-sharded-pilot.yml",
+    "attempt": 1,
+    "created": "2026-12-12T21:45:38Z",
+    "evidenceOwner": "root",
+    "archives": "No artifact downloaded yet"
   }
 }

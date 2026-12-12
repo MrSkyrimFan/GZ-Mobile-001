@@ -1,0 +1,12 @@
+{
+  "id": 49030227756,
+  "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49030227756",
+  "head": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+  "branch": "gpt/check-gif-g01-decode",
+  "event": "push",
+  "path": ".github/workflows/android-sharded-pilot.yml",
+  "attempt": 1,
+  "created": "2026-12-12T21:45:38Z",
+  "evidenceOwner": "root",
+  "archives": "No artifact downloaded yet"
+}

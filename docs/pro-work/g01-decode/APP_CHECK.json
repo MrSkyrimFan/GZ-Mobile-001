@@ -81,7 +81,7 @@
     ],
     "selectors": 18,
     "selectorBytes": 1921,
-    "published": false,
+    "published": true,
     "inputCeilingMinutes": 35,
     "mountedCeilingMinutes": 25,
     "api29Route": "short",
