@@ -1,0 +1,12 @@
+{
+  "verdict": "CLEAR_THREE_LINE_ASSERTION_SPLIT",
+  "author": "gif_fixture",
+  "reviewer": "root",
+  "preimage": "1f603727d7a0e16a874a5dbfece80267c5fe9423",
+  "candidate": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485",
+  "exactReconstruction": true,
+  "productionChanged": false,
+  "legacyAssertionsPreserved": true,
+  "reason": "v14 wrong-step retained; separate Int.MAX_VALUE future-version assertion. Reader final v16 944682.",
+  "runtime": "PENDING"
+}

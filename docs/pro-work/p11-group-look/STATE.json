@@ -186,7 +186,7 @@
   },
   "integration": {
     "owner": "Sol",
-    "occupiedPr": null,
+    "occupiedPr": 374,
     "slotAcknowledgment": null,
     "pr": null,
     "lastKnownMain": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
@@ -268,7 +268,7 @@
     "archives": "None downloaded yet"
   },
   "supplemental": {
-    "status": "SOURCE_PREPARING_NOT_DISPATCHED",
+    "status": "SOURCE_BOUND_INDEPENDENT_REVIEW_PENDING",
     "claim": {
       "id": 7661207953,
       "base": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
@@ -279,7 +279,152 @@
     },
     "author": "gif_fixture",
     "selector": "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps",
-    "reason": "Astra7661152452 after frozen first pair: distinguish existing v14 wrong-step refusal from genuinely future Int.MAX_VALUE version refusal. No production change or first-pair replay."
+    "reason": "Astra7661152452 after frozen first pair: distinguish existing v14 wrong-step refusal from genuinely future Int.MAX_VALUE version refusal. No production change or first-pair replay.",
+    "application": {
+      "branch": "gpt/pro-p11-wire",
+      "commit": "3e012e93839d6eda4460d671210069bc6361a4f3",
+      "tree": "5b80d8d96b1d81fe41d6efbd47f9869580c949c1",
+      "parent": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+      "parentTree": "3d8e52e8cfd6a059a8711eb9f7007a574be3127c",
+      "paths": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+          "sha": "0de8433babf360deacccb39f82808ae9a2f3b399",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+          "sha": "944682be7f4dc451b6c20cba19b700894395d259",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+          "sha": "0cc2bae6db238d737611f43392734ab9e3a45cb1",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "eb6f30c038590193a931adcb09c485039e470dea",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+          "sha": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+          "sha": "29fe8cb5b325d9b2e9a00ce3c88b3b0b160ef28b",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
+        }
+      ],
+      "primarySignedApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+      "status": "SUPPLEMENTAL_SOURCE_REVIEWED_RUNTIME_PENDING",
+      "fixtureDelta": 3
+    },
+    "check": {
+      "branch": "gpt/check-p11-wire",
+      "commit": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a",
+      "tree": "22aac4f96db55365c3a379dab9f76d6621e193d2",
+      "parent": "3e012e93839d6eda4460d671210069bc6361a4f3",
+      "paths": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3e89358e75d165bea52764ea041c3e7fefbd88b2"
+        }
+      ],
+      "wrapper": "3e89358e75d165bea52764ea041c3e7fefbd88b2",
+      "wrapperBase": "4f934b841597035f446321ac81d4e1210ab51464",
+      "changedLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "selectors": 1,
+      "selectorBytes": 117,
+      "published": false,
+      "inputCeilingMinutes": 35,
+      "mountedCeilingMinutes": 25,
+      "api29Route": "short",
+      "api35Route": "durable selector-file"
+    },
+    "sourceReview": {
+      "verdict": "CLEAR_THREE_LINE_ASSERTION_SPLIT",
+      "author": "gif_fixture",
+      "reviewer": "root",
+      "preimage": "1f603727d7a0e16a874a5dbfece80267c5fe9423",
+      "candidate": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485",
+      "exactReconstruction": true,
+      "productionChanged": false,
+      "legacyAssertionsPreserved": true,
+      "reason": "v14 wrong-step retained; separate Int.MAX_VALUE future-version assertion. Reader final v16 944682.",
+      "runtime": "PENDING"
+    },
+    "scope": [
+      "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps"
+    ],
+    "scopeHash": {
+      "selectorBytes": 117,
+      "sha256": "b94c4737ff946ec1dceb6f1e17ef74ec5550bfc1ad53b602ae02af3ca9f2a258",
+      "extraProofChangedLines": [
+        33,
+        34,
+        35,
+        36
+      ]
+    }
   },
   "currentInstructions": {
     "agents": "1ac08707390cc38c8ae3f40d8e554124b725787f",
