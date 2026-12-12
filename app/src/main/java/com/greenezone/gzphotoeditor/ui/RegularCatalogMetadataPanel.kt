@@ -352,7 +352,7 @@ private fun CatalogTagsInput(value: String, enabled: Boolean, invalid: Boolean, 
 }
 
 @Composable
-private fun <T> CatalogChoice(
+internal fun <T> CatalogChoice(
     label: String, selected: T, choices: List<T>, display: (T) -> String, enabled: Boolean, tag: String,
     onChoose: (T) -> Unit, modifier: Modifier
 ) {
