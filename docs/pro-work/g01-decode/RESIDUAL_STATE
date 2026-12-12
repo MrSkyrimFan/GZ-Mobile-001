@@ -1,10 +1,13 @@
 {
-  "status": "ACTIVE_READ_ONLY",
+  "status": "COMPLETE_NO_CONFIRMED_CODE_RESIDUAL",
   "assignment": 7660806660,
   "ack": 7660856557,
   "baseline": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
   "candidate": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
   "scope": "Remaining G01 source requirement and exact existing evidence; neutral first use, VFR/B-frame, rotated anamorphic rendered/export reference, HDR-to-SDR, physical Main10/workload dependencies",
   "paths": "Read-only GIF/source/tests/evidence; no expansion of write ownership",
-  "next": "Synthesize smallest real residual or evidence supporting engineering qualification"
+  "next": "Synthesize smallest real residual or evidence supporting engineering qualification",
+  "decision": "Recommend engineering source-policy row qualification after actual372 merge; retain positive physical Main10/source codec/provider and workload dependencies separately",
+  "runtime": "No new run or verification credit",
+  "helpers": "All three finite audit tasks completed; reassigned to disjoint P11 work"
 }

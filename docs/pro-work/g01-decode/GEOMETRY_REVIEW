@@ -1,0 +1,70 @@
+{
+  "reviewer": "gif_gate_audit",
+  "verdict": "NO_CONFIRMED_IMPLEMENTATION_OR_COMBINED_REFERENCE_GAP",
+  "baseline": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "candidate": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+  "method": "AndroidGifAspectTest#absentOptionalAspectAndTrackRotationHaveDeterministicGeometry",
+  "source": {
+    "application": "3f6865b14d979c70500e128993526ef19ce41477",
+    "tree": "ec4e0698b5037c1d55bef651739ec37686d0492f",
+    "run": 47046906030,
+    "api29": 15691732367,
+    "api35": 15692365358
+  },
+  "fixture": {
+    "coded": [
+      180,
+      144
+    ],
+    "sar": "64:45",
+    "displayReference": [
+      256,
+      144
+    ],
+    "rotatedDisplay": [
+      144,
+      256
+    ],
+    "smallOutput": [
+      180,
+      320
+    ],
+    "sourceCenters": [
+      [
+        72,
+        72
+      ],
+      [
+        164,
+        72
+      ]
+    ],
+    "rotated270Centers": [
+      [
+        72,
+        184
+      ],
+      [
+        72,
+        92
+      ]
+    ],
+    "export270Centers": [
+      [
+        90,
+        230
+      ],
+      [
+        90,
+        115
+      ]
+    ],
+    "tolerancePixels": 3,
+    "assetBlob": "3535ffbb87e5098538aa6b8f861249b41496d217",
+    "generatorBlob": "0ad390fa0bd0da37f76c9d3b8864604f6b72ad95"
+  },
+  "assertions": "Actual combined SAR+90/270 track rotation, both readers, roundness and filtered reduction; independent Movie decode of actual270 export with literal canvas/marker positions. Not every exported pixel, exported roundness,90-degree export or mounted screenshot.",
+  "reuse": "Method/matrix/position helpers, assets/generator and sizing/rotation/SAR/retriever correction/SampleAxes mappings unchanged. Whole GifModel/Mp4VideoAspect/clock unchanged. Later cancellation/HDR/borrowed/shared-palette changes are outside neutral Small/default-palette reference path.",
+  "external": "Representative physical codecs/providers remain open",
+  "newRuntime": false
+}

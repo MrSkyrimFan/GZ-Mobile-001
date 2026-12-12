@@ -1,0 +1,81 @@
+{
+  "reviewer": "gif_ci_scope",
+  "verdict": "NO_CONFIRMED_NEUTRAL_OR_TIMING_IMPLEMENTATION_OR_EMULATOR_PROOF_GAP",
+  "baseline": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "candidate": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+  "oldQualification": {
+    "application": "dcc3c7e994085d88e486e69cc34f5caa3c8141fb",
+    "tree": "68624ed211b0ab15206f45ab4892507d2b820602",
+    "check": "1cbdf0d87acd39abc931363d1dd9bdaa5a3cc16c",
+    "run": 47459672737,
+    "result": "990/990 each API; credit only relevant unchanged inputs here"
+  },
+  "newerIndex": {
+    "application": "00d0aee8d6840aac82e814828447b711494b700e",
+    "check": "1d8fcd7f61183325480748a618a15b605333234e",
+    "run": 48687185855,
+    "result": "4/4 each API"
+  },
+  "neutral": {
+    "method": "AndroidGifFidelityTest#existingGifPassesThroughExactlyAndReverseMovesItsColorsAndFrameHolds",
+    "holdsMs": [
+      70,
+      130,
+      310
+    ],
+    "loopCount": 2,
+    "evidence": "Neutral source byte copy and edited reverse decoded colors/timing"
+  },
+  "vfr": {
+    "method": "AndroidGifVariableRateProfileTest#variableSourceRatePreservesItsFiveDistinctHolds",
+    "timesMs": [
+      0,
+      50,
+      200,
+      300,
+      550
+    ],
+    "holdsMs": [
+      50,
+      150,
+      100,
+      250,
+      50
+    ],
+    "totalMs": 600,
+    "colors": [
+      "red",
+      "green",
+      "blue",
+      "yellow",
+      "cyan"
+    ],
+    "sourceSha256": "4619393a0e6bafa01f7c7bdee5a66e11572047dae0aa2d4ad551f95a5be85d5a",
+    "assetBlob": "084d488c8908fb771a537b136023d5fa8c778838",
+    "reverseMethod": "physicalReverseReversesVariableFrameHoldsAndPictures",
+    "reverseHoldsMs": [
+      50,
+      250,
+      100,
+      150,
+      50
+    ],
+    "physicalNameIsNotDeviceCredit": true
+  },
+  "bframes": {
+    "indexMethod": "AndroidGifDepartureContractTest#ordinaryVideoIndexPreservesBFramePresentationTimes",
+    "exportMethod": "AndroidGifWorkspacePlaybackTest#sixtyFpsBFramesAdvanceThroughScheduledOrMeasuredFallbackAndExportTwoSeconds",
+    "encodedPackets": 120,
+    "scheduledGifFrames": 80,
+    "totalMs": 2000,
+    "output": [
+      180,
+      320
+    ],
+    "evidence": "Sorted literal timestamp membership; production export vs per-frame timestamp-seek reference, independent all80 decoded positions and motion, exact delays/duration. Scheduler minimum-delay/cumulative rounding retained; not every60fps packet encoded."
+  },
+  "audioTail": "longerAudioTrackDoesNotExtendVideoExportOrPlayback retains2-second video despite5-second AAC track",
+  "reuse": "VFR/fidelity files/assets, B-frame methods/helper, complete GifVideoClip/GifVideoMath and GifModel/NativeGifPlayback/ScheduledGifPlayback match #143; later HDR/shared palette/overlay branches preserve default SDR timing/order. #346 current-core indexing/VFR and #372 admission receipts complementary.",
+  "external": "Physical codecs/providers, source-open latency/sustained cadence and workload performance",
+  "newRuntime": false
+}

@@ -1,0 +1,54 @@
+{
+  "reviewer": "gif_fixture",
+  "verdict": "POLICY_IMPLEMENTED_QUALIFIED_POSITIVE_MAIN10_DEVICE_PROOF_OPEN",
+  "baseline": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "candidate": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+  "source": {
+    "video": "64580fc40ce38982f3cce319148d216df3e59c01",
+    "editedReader": "2e0582f830ae81c94649927e434b6986faca444f",
+    "decodeFixture": "22633d57384f14e603eb03be0a40363335b564b3"
+  },
+  "retained": {
+    "application": "de03a69977e3bcaa8936d8ef338fa01636f3f9af",
+    "check": "e88f95732bf5c99ee8c5fd15f0de258445717304",
+    "run": 48025452466,
+    "result": "Seven policy/source controls passed both APIs; separate API29 preview failure retained"
+  },
+  "implementation": "Either extractor/retriever PQ or HLG => actual256-edge timestamp0 retriever probe, accept ARGB_8888+sRGB only, dispose probe; per-frame/batch validation. Direct SDR YUV path refuses BT2020/PQ/HLG and uses Android bitmap conversion. Decoder-name lookup diagnostic only. Actual usable SDR bitmap determines admission.",
+  "limits": {
+    "retrieverBytes": 25165824,
+    "streamingPixels": 2073600,
+    "frameLimit": 150000
+  },
+  "reuse": "EditedVideoPreviewReader and AndroidVideoGifDecodeTest whole-file exact from retained source. VideoGifSource HDR helpers and complete preview/reader/export suffix unchanged; later differences cancellation plumbing.",
+  "methods": [
+    "hdrGifTransferGuardUsesEitherAndroidMetadataSource",
+    "directGifDecoderDefersRetrieverHdrToAndroidConversion",
+    "hdrGifFrameGuardRequiresEightBitSrgbPixels",
+    "actualNativeVideoUriDecodesTrimsAndExportsAnimatedGif"
+  ],
+  "negativeMain10": {
+    "run": 46228836952,
+    "scope": "Both examined emulator images lacked compatible Main10 decoder for verified PQ/HLG; scaled/full/sync retrieval produced no bitmap"
+  },
+  "positiveGap": "Compatible physical codec/retriever must decode pinned HEVC Main10 PQ and HLG and supply8-bit sRGB frames; independent color and full timing through preview/decoded GIF/provider/source custody remain unqualified. Config/color-space guard is not independent numerical tone-mapping proof.",
+  "workload": {
+    "originalFailure": "48025452466 API29 three distinct samples in6060ms against five/6000; did not reach Save",
+    "correction": {
+      "application": "0e322e067955a37a59928d8096aa3aa8c6255058",
+      "check": "51734bc0f703a24eeb566ae22f5291a909d4cac2",
+      "run": 48029841486,
+      "motionMs": [
+        1929,
+        2462
+      ],
+      "saveMs": [
+        6160,
+        6416
+      ]
+    },
+    "retainedGates": "Five distinct samples<=6000ms, Save<=15000ms",
+    "physical": "Owner120–300s pre-picker report with approximate2–3s trim/default context not matched to exact device/source/provider. Physical codec/provider, thermal, aggregate resource and sustained cadence remain external."
+  },
+  "newRuntime": false
+}
