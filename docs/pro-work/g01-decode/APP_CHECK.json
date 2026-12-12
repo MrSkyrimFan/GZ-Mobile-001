@@ -19,7 +19,8 @@
         "sha": "4b283f37096555b557ef9645324bf82e202d2d52"
       }
     ],
-    "review": "Production and fixture source preflight CLEAR; fulltree/check binding pending"
+    "review": "CLEAR_ROOT_AND_INDEPENDENT_SOURCE_FIXTURE_FULLTREE_CI_BINDING",
+    "sourceBranchAtQualification": "gpt/gif-g01-decode"
   },
   "check": {
     "branch": "gpt/check-gif-g01-decode",

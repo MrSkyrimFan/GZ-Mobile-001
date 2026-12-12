@@ -1,9 +1,9 @@
 {
   "branch": "gpt/gif-g01-decode",
-  "commit": "8be65058177a77c334f5af1ee2153dc42e1de302",
-  "tree": "37b6b57a2affa693ee0329409c99ea431c63ba99",
-  "parent": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
-  "parentTree": "b930fea914b3ab9a0c31d371696f628589ced826",
+  "commit": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+  "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+  "parent": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "parentTree": "a39d77b039a4145dd95689ba4346e4a63a2d8e97",
   "paths": [
     {
       "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
@@ -22,19 +22,18 @@
   "signedApplicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
   "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
   "run": 49030227756,
-  "status": "CURRENT_BASE_SOURCE_SAVED_RUNTIME_PENDING",
-  "reuseCondition": "Actual #370 tree and shared-source review CLEAR; two candidate blobs preserved. Runtime pending; no READY or Standard claim yet.",
-  "rootBinding": "CLEAR_FULL_TREE_TWO_OWNED_BLOBS",
+  "status": "QUALIFIED_CURRENT_BASE_READY_STANDARD_PENDING",
+  "reuseCondition": "Signed 18/18 each API qualification complete. Actual #370 and #371 deltas match independently reviewed source; two qualified blobs preserved. Sol acknowledged Standard slot at7660795857; Standard/integration remain pending.",
+  "priorPreparedHead": "8be65058177a77c334f5af1ee2153dc42e1de302",
+  "slotAcknowledgment": 7660795857,
+  "rootBinding": "CLEAR_FULL_TREE_TWO_QUALIFIED_BLOBS",
   "leaves": 1056,
   "independentBinding": {
-    "verdict": "CLEAR_ACTUAL_BASE_REF_COMMIT_FULLTREE_REUSE",
+    "verdict": "CLEAR_PR_OPENING_ACTUAL_BASE_REF_COMMIT_FULLTREE_REUSE",
     "reviewer": "gif_gate_audit",
-    "base": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
-    "tree": "37b6b57a2affa693ee0329409c99ea431c63ba99",
-    "leaves": 1056,
     "deltaFromMain": 2,
-    "deltaFromSignedApplication": 12,
-    "allModesTypesExact": true,
-    "notes": "Signed qualification remains94ac; current integration8be; difference exactly reviewed #370 twelve leaves."
+    "deltaFromSignedApplication": 17,
+    "leaves": 1056,
+    "allModesTypesExact": true
   }
 }

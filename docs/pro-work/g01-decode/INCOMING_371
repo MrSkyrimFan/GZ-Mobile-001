@@ -1,5 +1,5 @@
 {
-  "verdict": "CLEAR_PREPARED_371_G01_APPLICABILITY",
+  "verdict": "CLEAR_ACTUAL_371_G01_APPLICABILITY",
   "head": "ebe4cfc22f73125ee5c8fcc38f84b113014a015d",
   "tree": "a39d77b039a4145dd95689ba4346e4a63a2d8e97",
   "parent": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
@@ -36,5 +36,11 @@
     ]
   ],
   "sourceApplicability": "Five exact signed R09 blobs; only two additive receipt docs; AGENTS85871 and PARALLELe6fe unchanged. G01 input/reader/owner/history/named/clock/build/assets unaffected.",
-  "actualMerge": "not yet bound"
+  "actualMerge": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+  "actualParents": [
+    "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+    "ebe4cfc22f73125ee5c8fcc38f84b113014a015d"
+  ],
+  "actualTreeVerified": true,
+  "slotAcknowledgment": 7660795857
 }

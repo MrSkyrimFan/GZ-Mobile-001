@@ -1,0 +1,7 @@
+{
+  "verdict": "HANDOFF_CONSISTENT_AFTER_ACTIVE_STATUS_CORRECTION",
+  "reviewer": "gif_ci_scope",
+  "reviewedNotes": "a94dac7e7aa2ded42fad7417a99de29964ff993d",
+  "finding": "CURRENT.json retained pre-run status despite completed qualification; source/run/count/hash/claim-boundary fields were otherwise consistent.",
+  "correction": "Current candidate status and reuseCondition now say qualified with Standard/integration pending. Latest STATE reflects the same. Historical checkpoint remains preserved; no source, artifact or runtime result changed."
+}
