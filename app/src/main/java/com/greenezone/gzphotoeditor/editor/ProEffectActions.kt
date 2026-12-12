@@ -133,6 +133,17 @@ internal data class ProPhotoAppearanceActionPattern(
     }
 }
 
+internal data class ProGroupAppearanceActionPattern(
+    val opacity: Float,
+    val effects: ProEffectActionPattern
+) : ProActionPattern {
+    override val scope: ProEffectScope get() = ProEffectScope.GROUP_OUTPUT
+
+    init {
+        require(opacity in 0f..1f && opacity.toRawBits() >= 0 && effects.scope == scope)
+    }
+}
+
 internal data class ProEffectAction(val id: String, val name: String, val pattern: ProActionPattern) {
     init {
         require(ProMath.validId(id) && actionName(name) == name)
@@ -219,6 +230,15 @@ internal data class ProPhotoAppearanceTarget(
     override val id: String get() = effectTarget.id
     override val name: String get() = effectTarget.name
     override val changes: Boolean get() = effectTarget.changes || blend.changes || opacity.changes
+}
+
+internal data class ProGroupAppearanceTarget(
+    val effectTarget: ProEffectActionTarget,
+    val opacity: ProOpacityActionTarget
+) : ProActionTarget {
+    override val id: String get() = effectTarget.id
+    override val name: String get() = effectTarget.name
+    override val changes: Boolean get() = effectTarget.changes || opacity.changes
 }
 
 internal class ProEffectActionPlan internal constructor(
@@ -324,6 +344,17 @@ internal object ProEffectActions {
         return ProPhotoAppearanceActionPattern(blend.blend, opacity.opacity, effects)
     }
 
+    fun captureGroupAppearance(
+        document: ProDocument, id: String, capture: ProActionCapture?
+    ): ProGroupAppearanceActionPattern? {
+        val effects = (capture as? ProActionCapture.Ready)?.pattern ?: return null
+        if (effects.scope != ProEffectScope.GROUP_OUTPUT ||
+            (ProEffectActions.capture(document, id) as? ProActionCapture.Ready)?.pattern != effects) return null
+        val opacity = captureGroupOpacity(document, id) ?: return null
+        if (opacity.compositing != ProGroupCompositing.ISOLATED) return null
+        return ProGroupAppearanceActionPattern(opacity.opacity, effects)
+    }
+
     fun preflight(
         document: ProDocument,
         selectedIds: Set<String>,
@@ -346,6 +377,8 @@ internal object ProEffectActions {
                 return preflightPhotoOpacity(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoBlendActionPattern ->
                 return preflightPhotoBlend(document, selectedIds, action, value, mode, exportSize)
+            is ProGroupAppearanceActionPattern ->
+                return preflightGroupAppearance(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoAppearanceActionPattern ->
                 return preflightPhotoAppearance(document, selectedIds, action, value, mode, exportSize)
             is ProEffectActionPattern -> value
@@ -430,6 +463,30 @@ internal object ProEffectActions {
                     ProOpacityActionTarget(target.id, photo.name, photo.opacity, pattern.opacity))
             }
         val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        val result = apply(plan, document)
+        if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        return ProActionPreflight.Ready(plan)
+    }
+
+    private fun preflightGroupAppearance(
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProGroupAppearanceActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
+    ): ProActionPreflight {
+        if (mode != ProEffectActionMode.REPLACE) {
+            return ProActionPreflight.Declined("This action replaces isolated group appearance in one edit.")
+        }
+        val effects = preflightGroup(document, selectedIds, action.copy(pattern = pattern.effects),
+            pattern.effects, mode, exportSize, checkRendering = false)
+        if (effects is ProActionPreflight.Declined) return effects
+        val tree = requireNotNull(document.layerTree)
+        val targets = (effects as ProActionPreflight.Ready).plan.targets.filterIsInstance<ProEffectActionTarget>()
+            .map { target ->
+                val group = tree.node(target.id) as ProLayerNode.Group
+                ProGroupAppearanceTarget(target,
+                    ProOpacityActionTarget(target.id, group.name, group.opacity, pattern.opacity))
+            }
+        val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        // Both components form one final graph; an intermediate opacity or stack is never committed.
         val result = apply(plan, document)
         if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
         return ProActionPreflight.Ready(plan)
@@ -563,7 +620,8 @@ internal object ProEffectActions {
 
     private fun preflightGroup(
         document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
-        pattern: ProEffectActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
+        pattern: ProEffectActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?,
+        checkRendering: Boolean = true
     ): ProActionPreflight {
         val tree = document.layerTree
         val incompatible = "This saved action needs isolated sibling groups. Select only groups at the same level."
@@ -615,7 +673,7 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("These groups would exceed the project's ordered effects limit.")
         }
         val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
-        if (pattern.hasGroupShadow || pattern.hasGroupBevel || pattern.hasGroupStroke) {
+        if (checkRendering && (pattern.hasGroupShadow || pattern.hasGroupBevel || pattern.hasGroupStroke)) {
             // Evaluate the same resulting graph before offering an action that cannot render.
             val draft = apply(plan, document)
             if (draft is ProActionApplication.Declined) return ProActionPreflight.Declined(draft.message)
@@ -636,6 +694,7 @@ internal object ProEffectActions {
             is ProPhotoVisibilityActionPattern -> return applyPhotoVisibility(plan, current, value)
             is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value, plan.exportSize)
             is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value, plan.exportSize)
+            is ProGroupAppearanceActionPattern -> return applyGroupAppearance(plan, current, changing, value, newEffectId)
             is ProPhotoAppearanceActionPattern -> return applyPhotoAppearance(plan, current, changing, value, newEffectId)
             is ProPhotoBlendActionPattern -> {
                 val next = current.copy(layers = current.layers.map { layer ->
@@ -719,6 +778,40 @@ internal object ProEffectActions {
         })
         if (!ProMath.valid(next) || !supportsActionComposition(next, plan.exportSize)) {
             return ProActionApplication.Declined("The resulting photo appearance does not fit this Pro project.")
+        }
+        return ProActionApplication.Applied(next)
+    }
+
+    private fun applyGroupAppearance(
+        plan: ProEffectActionPlan, current: ProDocument, changing: Set<String>, pattern: ProGroupAppearanceActionPattern,
+        newEffectId: () -> String
+    ): ProActionApplication {
+        val incompatible = "The selected groups changed. Review the appearance action again."
+        if (plan.mode != ProEffectActionMode.REPLACE) return ProActionApplication.Declined(incompatible)
+        val tree = current.layerTree ?: return ProActionApplication.Declined(incompatible)
+        val selected = plan.targets.mapTo(mutableSetOf()) { it.id }
+        val siblings = tree.owningSiblings(selected) ?: return ProActionApplication.Declined(incompatible)
+        if (siblings.filter { it.id in selected }.any {
+                it !is ProLayerNode.Group || groupProblem(tree, it) != null
+            }) return ProActionApplication.Declined(incompatible)
+        val updated = changing.fold(tree) { working, id ->
+            working.groupOpacity(id, pattern.opacity) ?: return ProActionApplication.Declined(incompatible)
+        }
+        val withOpacity = current.copy(layerTree = updated)
+        val targets = plan.targets.filterIsInstance<ProGroupAppearanceTarget>().map { it.effectTarget }
+        val effectsPlan = ProEffectActionPlan(withOpacity, plan.action.copy(pattern = pattern.effects),
+            ProEffectActionMode.REPLACE, targets, plan.exportSize)
+        val next = when (val result = apply(effectsPlan, withOpacity, newEffectId)) {
+            is ProActionApplication.Applied -> result.document
+            is ProActionApplication.Declined -> return result
+            ProActionApplication.Unchanged -> withOpacity
+        }
+        if (!ProMath.valid(next)) {
+            return ProActionApplication.Declined("The resulting group appearance does not fit this Pro project.")
+        }
+        // A zero-opacity Group may start allocating scratch even when its point effects are unchanged.
+        if (!supportsActionComposition(next, plan.exportSize)) {
+            return ProActionApplication.Declined("The resulting group appearance exceeds the group rendering budget.")
         }
         return ProActionApplication.Applied(next)
     }

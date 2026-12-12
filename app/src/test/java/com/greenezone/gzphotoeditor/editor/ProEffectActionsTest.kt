@@ -583,6 +583,225 @@ class ProEffectActionsTest {
         assertEquals(before.layers, applied.layers)
     }
 
+
+    @Test
+    fun groupAppearanceCapturesOwnOpacityAndReplaysEffectsAtomicallyWithIndependentIds() {
+        val donor = photo(1, "Source child", "content://fixture/appearance-source").copy(opacity = .8f)
+        val sourceEffects = listOf(
+            ProEffectInstance(id(11), ProPixelEffect.INVERT, .5f, 197, true),
+            ProEffectInstance(id(12), ProPixelEffect.THRESHOLD, amount, 81, false))
+        val sourceGroup = ProLayerNode.Group(id(40), "Appearance source", listOf(ProLayerNode.Layer(id(1))),
+            opacity = amount, effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(40)), sourceEffects))
+        val training = document(donor).copy(layerTree = ProLayerTree(listOf(sourceGroup)))
+        val capture = ProEffectActions.capture(training, sourceGroup.id)
+        val pattern = requireNotNull(ProEffectActions.captureGroupAppearance(training, sourceGroup.id, capture))
+        assertEquals(amount.toRawBits(), pattern.opacity.toRawBits())
+        assertEquals(ProEffectScope.GROUP_OUTPUT, pattern.scope)
+        assertEquals(sourceEffects.map(ProPortableEffect::from), pattern.effects.effects)
+        assertNull(ProEffectActions.captureGroupAppearance(training, sourceGroup.id, null))
+        assertNull(ProEffectActions.captureGroupAppearance(training, id(1), capture))
+
+        val first = photo(2, "First child", "content://fixture/first").copy(
+            edits = EditDocument(quarterTurns = 1), opacity = .7f, blend = ProBlend.MULTIPLY)
+        val second = photo(3, "Second child", "content://fixture/second").copy(visible = false)
+        val witness = photo(4, "Unselected child", "content://fixture/witness")
+        val mask = ProGroupMask(id(80), id(41), size, ProCompoundSelection(listOf(
+            ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(0.0, .25, .75, 1.0)))))
+        val leftStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(41)),
+            sourceEffects.mapIndexed { index, effect -> effect.copy(id = id(21 + index)) })
+        // Hidden Groups keep model-only validation independent from Android Rect; mounted
+        // coverage separately proves these same ordered settings on visible Group output.
+        val left = ProLayerNode.Group(id(41), "Opacity only", listOf(ProLayerNode.Layer(id(2), locked = true)),
+            opacity = .2f, visible = false, mask = mask, effectStack = leftStack)
+        val right = ProLayerNode.Group(id(42), "Effects and opacity", listOf(ProLayerNode.Layer(id(3))),
+            opacity = .8f, visible = false)
+        val untouched = ProLayerNode.Group(id(43), "Unselected", listOf(ProLayerNode.Layer(id(4))), visible = false)
+        val before = document(first, second, witness).copy(layerTree = ProLayerTree(listOf(left, right, untouched)))
+        val action = ProEffectAction(id(99), "Group appearance", pattern)
+        val selected = setOf(right.id, left.id)
+        assertTrue(ProMath.valid(before))
+        val plan = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(listOf(left.id, right.id), plan.targets.map { it.id })
+        assertEquals(2, plan.changedCount)
+        assertFalse((plan.targets[0] as ProGroupAppearanceTarget).effectTarget.changes)
+        assertTrue((plan.targets[0] as ProGroupAppearanceTarget).opacity.changes)
+        assertTrue((plan.targets[1] as ProGroupAppearanceTarget).effectTarget.changes)
+        var nextId = 71
+        val result = (ProEffectActions.apply(plan, before) { id(nextId++) } as ProActionApplication.Applied).document
+        assertEquals(73, nextId)
+        val changedLeft = requireNotNull(result.layerTree).node(left.id) as ProLayerNode.Group
+        val changedRight = requireNotNull(result.layerTree).node(right.id) as ProLayerNode.Group
+        assertEquals(left.copy(opacity = amount), changedLeft)
+        assertSame(leftStack, changedLeft.effectStack)
+        assertSame(mask, changedLeft.mask)
+        assertEquals(listOf(id(71), id(72)), requireNotNull(changedRight.effectStack).effects.map { it.id })
+        assertEquals(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, right.id), changedRight.effectStack?.owner)
+        assertEquals(pattern.effects.effects, requireNotNull(changedRight.effectStack).effects.map(ProPortableEffect::from))
+        assertEquals(right, changedRight.copy(opacity = right.opacity, effectStack = right.effectStack))
+        assertEquals(untouched, requireNotNull(result.layerTree).node(untouched.id))
+        before.layers.zip(result.layers).forEach { (old, next) -> assertSame(old, next) }
+        assertEquals(sourceGroup, requireNotNull(training.layerTree).node(sourceGroup.id))
+        assertSame(donor, training.layers.single())
+        val repeated = (ProEffectActions.preflight(result, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(0, repeated.changedCount)
+        assertSame(ProActionApplication.Unchanged, ProEffectActions.apply(repeated, result) {
+            error("Unchanged appearance cannot allocate new effect identities.")
+        })
+        assertTrue(ProEffectActions.apply(plan, before.copy()) is ProActionApplication.Declined)
+        assertTrue(ProEffectActions.apply(plan, result) is ProActionApplication.Declined)
+    }
+
+    @Test
+    fun groupAppearanceRefusesMixedLockedMaskedAndFeatureLosingSelectionsWithoutPartialOpacity() {
+        val first = photo(2, "First", "content://fixture/first")
+        val second = photo(3, "Second", "content://fixture/second")
+        val left = ProLayerNode.Group(id(41), "First group", listOf(ProLayerNode.Layer(id(2))), visible = false)
+        val right = ProLayerNode.Group(id(42), "Second group", listOf(ProLayerNode.Layer(id(3))), visible = false)
+        val before = document(first, second).copy(layerTree = ProLayerTree(listOf(left, right)))
+        val effects = ProEffectActionPattern(ProEffectScope.GROUP_OUTPUT,
+            listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true)))
+        val action = ProEffectAction(id(99), "Group appearance", ProGroupAppearanceActionPattern(.4f, effects))
+        val selected = setOf(left.id, right.id)
+        assertTrue(ProEffectActions.preflight(before, selected, action, ProEffectActionMode.APPEND) is ProActionPreflight.Declined)
+        rejected(before, setOf(left.id, id(3)), action, "sibling groups")
+        rejected(before.copy(layerTree = ProLayerTree(listOf(left, right.copy(locked = true)))),
+            selected, action, "Second group is locked")
+        val pass = right.copy(compositing = ProGroupCompositing.PASS_THROUGH)
+        val mixed = before.copy(layerTree = ProLayerTree(listOf(left, pass)))
+        rejected(mixed, selected, action, "Isolated")
+        assertNull(ProEffectActions.captureGroupAppearance(mixed, pass.id, ProActionCapture.Ready(effects)))
+        val separate = before.copy(layerTree = ProLayerTree(listOf(
+            ProLayerNode.Group(id(40), "Left parent", listOf(left), visible = false),
+            ProLayerNode.Group(id(43), "Right parent", listOf(right), visible = false))))
+        rejected(separate, selected, action, "sibling groups")
+        val ancestor = before.copy(layerTree = ProLayerTree(listOf(
+            ProLayerNode.Group(id(40), "Locked parent", listOf(left, right), locked = true, visible = false))))
+        rejected(ancestor, selected, action, "locked")
+
+        val mask = ProGroupMask(id(80), right.id, size, ProCompoundSelection(listOf(
+            ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(.1, .2, .8, .9)))))
+        val maskedEffect = ProEffectInstance(id(21), ProPixelEffect.INVERT, maskId = mask.id, groupMask = mask)
+        val maskedRight = right.copy(effectStack = ProEffectStack(
+            ProEffectOwner(ProEffectScope.GROUP_OUTPUT, right.id), listOf(maskedEffect)))
+        val masked = before.copy(layerTree = ProLayerTree(listOf(left, maskedRight)))
+        rejected(masked, selected, action, "masked effect")
+        assertTrue(ProEffectActions.capture(masked, right.id) is ProActionCapture.Declined)
+        assertNull(ProEffectActions.captureGroupAppearance(masked, right.id, ProActionCapture.Ready(effects)))
+        val rangedRight = right.copy(effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, right.id),
+            listOf(ProEffectInstance(id(22), ProPixelEffect.INVERT,
+                brightnessRange = ProEffectBrightnessRange(32, 224, 8)))))
+        rejected(before.copy(layerTree = ProLayerTree(listOf(left, rangedRight))), selected, action, "effect range")
+        val shadowRight = right.copy(effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, right.id),
+            listOf(ProEffectInstance(id(23), ProPixelEffect.NONE,
+                ProGroupShadow.amount(8), groupShadow = true))))
+        rejected(before.copy(layerTree = ProLayerTree(listOf(left, shadowRight))), selected, action, "spatial or masked")
+
+        val plan = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        val duplicate = ProEffectActions.apply(plan, before) { id(24) } as ProActionApplication.Declined
+        assertTrue(duplicate.message.contains("unique"))
+        for (unchanged in listOf(before, mixed, separate, ancestor, masked)) {
+            assertEquals(1f, (requireNotNull(unchanged.layerTree).node(left.id) as ProLayerNode.Group).opacity)
+            assertEquals(1f, (requireNotNull(unchanged.layerTree).node(right.id) as ProLayerNode.Group).opacity)
+            assertSame(first, unchanged.layers[0])
+            assertSame(second, unchanged.layers[1])
+        }
+        assertSame(mask, maskedRight.effectStack?.effects?.single()?.groupMask)
+        assertNull(left.effectStack)
+        assertNull(right.effectStack)
+    }
+
+    @Test
+    fun groupAppearanceKeepsExactOpacityAndScopeBoundsAndTheWholeDocumentEffectLimit() {
+        val effects = ProEffectActionPattern(ProEffectScope.GROUP_OUTPUT,
+            listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true)))
+        for (invalid in listOf(-0.0f, -.01f, 1.01f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) { ProGroupAppearanceActionPattern(invalid, effects) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProGroupAppearanceActionPattern(.5f, ProEffectActionPattern(ProEffectScope.LAYER_CONTENT, effects.effects))
+        }
+        val photos = (1..5).map { photo(it, "Child $it", "content://fixture/$it") }
+        val groups = (1..5).map { index ->
+            val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(40 + index))
+            val stack = if (index == 5) null else ProEffectStack(owner, List(ProEffectStack.MAX_EFFECTS) { position ->
+                ProEffectInstance(id(100 + index * 16 + position), ProPixelEffect.GRAYSCALE, enabled = false)
+            })
+            ProLayerNode.Group(owner.id, "Group $index", listOf(ProLayerNode.Layer(id(index))),
+                visible = false, effectStack = stack)
+        }
+        val before = document(*photos.toTypedArray()).copy(layerTree = ProLayerTree(groups))
+        assertTrue(ProMath.valid(before))
+        val action = ProEffectAction(id(99), "Bounded appearance", ProGroupAppearanceActionPattern(amount, effects))
+        rejected(before, setOf(groups.last().id), action, "effects limit")
+        val selected = setOf(groups.first().id, groups.last().id)
+        val plan = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(listOf(16, 0), plan.targets.map { (it as ProGroupAppearanceTarget).effectTarget.existingCount })
+        var nextId = 1000
+        val result = (ProEffectActions.apply(plan, before) { id(nextId++) } as ProActionApplication.Applied).document
+        assertEquals(50, result.effectInstanceCount())
+        assertEquals(64, before.effectInstanceCount())
+        assertTrue(ProMath.valid(result))
+    }
+
+    @Test
+    fun groupAppearanceChecksFinalNativeAndExportScratchWhenUnchangedEffectsBecomeVisible() {
+        val adjustment = ProLayer("", name = "Adjustment", kind = ProLayerKind.ADJUSTMENT,
+            effect = ProPixelEffect.INVERT, layerId = id(2))
+        val clip = photo(3, "Hidden clip", "content://fixture/clip").copy(visible = false)
+        val nested = ProLayerNode.Group(id(41), "Half backdrop", listOf(ProLayerNode.Layer(id(2))),
+            opacity = .5f, compositing = ProGroupCompositing.PASS_THROUGH)
+        val stack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(40)),
+            listOf(ProEffectInstance(id(21), ProPixelEffect.INVERT)))
+        val target = ProLayerNode.Group(id(40), "Zero isolated", listOf(nested), opacity = 0f, effectStack = stack)
+        val limit = ProPixelSize(2048, 2048)
+        val oversized = ProPixelSize(2049, 2049)
+        // The existing clip binding disables the regional-photo shortcut without allocating
+        // Android Rect in this model test. Activating the isolated Group retains its surface
+        // together with the nested half-opacity pass-through backdrop: 2 * width * height * 4.
+        val before = document(adjustment, clip).copy(canvasSize = limit, layerTree = ProLayerTree(listOf(
+            target, ProLayerNode.Layer(id(3), clippingBase = target.id))))
+        assertTrue(ProMath.valid(before))
+        assertEquals(32L * 1024 * 1024, limit.pixelCount * 8)
+        assertEquals(33_587_208L, oversized.pixelCount * 8)
+        val effects = ProEffectActionPattern(ProEffectScope.GROUP_OUTPUT, stack.effects.map(ProPortableEffect::from))
+        val action = ProEffectAction(id(99), "Activate appearance", ProGroupAppearanceActionPattern(.5f, effects))
+        val plan = (ProEffectActions.preflight(before, setOf(target.id), action) as ProActionPreflight.Ready).plan
+        assertFalse((plan.targets.single() as ProGroupAppearanceTarget).effectTarget.changes)
+        val shown = (ProEffectActions.apply(plan, before) {
+            error("Opacity-only change must retain the existing effect instances.")
+        } as ProActionApplication.Applied).document
+        assertSame(stack, (requireNotNull(shown.layerTree).node(target.id) as ProLayerNode.Group).effectStack)
+        assertTrue(ProRaster.supportsGroupComposition(shown, limit))
+        assertFalse(ProRaster.supportsGroupComposition(shown, oversized))
+        val reason = "The resulting group appearance exceeds the group rendering budget."
+        assertEquals(ProActionPreflight.Declined(reason), ProEffectActions.preflight(
+            before, setOf(target.id), action, exportSize = oversized))
+        val larger = before.copy(canvasSize = oversized)
+        assertTrue(ProRaster.supportsGroupComposition(larger, oversized))
+        assertEquals(ProActionPreflight.Declined(reason), ProEffectActions.preflight(larger, setOf(target.id), action))
+        val forced = ProEffectActionPlan(before, action, ProEffectActionMode.REPLACE, plan.targets, oversized)
+        assertEquals(ProActionApplication.Declined(reason), ProEffectActions.apply(forced, before))
+
+        // A single combined replacement may release the old graph's scratch while changing
+        // its portable effects. No intermediate positive-opacity stack is committed or gated.
+        val shadow = ProEffectActionPattern(ProEffectScope.GROUP_OUTPUT, listOf(
+            ProPortableEffect(ProPixelEffect.NONE, ProGroupShadow.amount(8), 255, true, shadowSoftness = 0)))
+        val hide = ProEffectAction(id(98), "Release appearance", ProGroupAppearanceActionPattern(0f, shadow))
+        val shownLarge = shown.copy(canvasSize = oversized)
+        val hidePlan = (ProEffectActions.preflight(shownLarge, setOf(target.id), hide,
+            exportSize = oversized) as ProActionPreflight.Ready).plan
+        val hidden = (ProEffectActions.apply(hidePlan, shownLarge) { id(22) } as ProActionApplication.Applied).document
+        val hiddenGroup = requireNotNull(hidden.layerTree).node(target.id) as ProLayerNode.Group
+        assertEquals(0f, hiddenGroup.opacity)
+        assertEquals(shadow.effects, requireNotNull(hiddenGroup.effectStack).effects.map(ProPortableEffect::from))
+        assertTrue(ProRaster.supportsGroupComposition(hidden, oversized))
+        assertEquals(0f, (requireNotNull(before.layerTree).node(target.id) as ProLayerNode.Group).opacity)
+        assertSame(stack, (requireNotNull(before.layerTree).node(target.id) as ProLayerNode.Group).effectStack)
+        assertEquals(before.layers, hidden.layers)
+    }
+
     private fun rejected(document: ProDocument, ids: Set<String>, action: ProEffectAction, reason: String) {
         val result = ProEffectActions.preflight(document, ids, action)
         assertTrue(result is ProActionPreflight.Declined)

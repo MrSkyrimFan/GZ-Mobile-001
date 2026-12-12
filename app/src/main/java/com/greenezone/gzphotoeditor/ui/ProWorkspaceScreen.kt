@@ -4397,11 +4397,13 @@ internal fun ProWorkspaceScreenContent(
             ProEffectActions.capturePhotoVisibility(document, ids.single())
         } else null
         val groupVisibilityCapture = group?.let { ProEffectActions.captureGroupVisibility(document, it.id) }
+        val groupAppearanceCapture = group?.let { ProEffectActions.captureGroupAppearance(document, it.id, capture) }
         val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
         val initial = ProEffectActionDialogModel(
             capture = capture, opacityCapture = opacityCapture, blendCapture = blendCapture,
             appearanceCapture = appearanceCapture, visibilityCapture = visibilityCapture,
-            targetNames = names, groupTarget = groupTargets, groupVisibilityCapture = groupVisibilityCapture
+            targetNames = names, groupTarget = groupTargets, groupVisibilityCapture = groupVisibilityCapture,
+            groupAppearanceCapture = groupAppearanceCapture
         )
         val state = ProEffectActionState(target, initial)
         effectActionState = state
@@ -4456,7 +4458,8 @@ internal fun ProWorkspaceScreenContent(
                 if (dialog.saveDraft != null || dialog.removal != null ||
                     (event.pattern !== capture && event.pattern !== dialog.opacityCapture &&
                         event.pattern !== dialog.blendCapture && event.pattern !== dialog.appearanceCapture &&
-                        event.pattern !== dialog.visibilityCapture && event.pattern !== dialog.groupVisibilityCapture) ||
+                        event.pattern !== dialog.visibilityCapture && event.pattern !== dialog.groupVisibilityCapture &&
+                        event.pattern !== dialog.groupAppearanceCapture) ||
                     dialog.entries.size >= ProActionLibrary.MAX_ACTIONS) return
                 update(dialog.copy(saveDraft = ProActionSaveDraft(event.pattern), error = null))
             }
@@ -4506,7 +4509,8 @@ internal fun ProWorkspaceScreenContent(
                             return
                         }
                         if (plan.action.pattern is ProEffectActionPattern ||
-                            plan.action.pattern is ProPhotoAppearanceActionPattern) {
+                            plan.action.pattern is ProPhotoAppearanceActionPattern ||
+                            plan.action.pattern is ProGroupAppearanceActionPattern) {
                             selectedOrderedEffect = null
                             orderedEffectsEpoch++
                         }

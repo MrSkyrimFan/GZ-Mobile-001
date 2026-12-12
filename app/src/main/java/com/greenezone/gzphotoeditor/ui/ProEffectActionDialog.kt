@@ -35,6 +35,8 @@ import com.greenezone.gzphotoeditor.editor.ProEffectActionTarget
 import com.greenezone.gzphotoeditor.editor.ProGroupStrokeColor
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
+import com.greenezone.gzphotoeditor.editor.ProGroupAppearanceActionPattern
+import com.greenezone.gzphotoeditor.editor.ProGroupAppearanceTarget
 import com.greenezone.gzphotoeditor.editor.ProGroupOpacityActionPattern
 import com.greenezone.gzphotoeditor.editor.ProGroupVisibilityActionPattern
 import com.greenezone.gzphotoeditor.editor.ProGroupVisibilityActionTarget
@@ -70,7 +72,8 @@ internal data class ProEffectActionDialogModel(
     val error: String? = null,
     val mode: ProEffectActionMode = ProEffectActionMode.REPLACE,
     val groupTarget: Boolean = false,
-    val groupVisibilityCapture: ProGroupVisibilityActionPattern? = null
+    val groupVisibilityCapture: ProGroupVisibilityActionPattern? = null,
+    val groupAppearanceCapture: ProGroupAppearanceActionPattern? = null
 ) {
     val selected: ProActionLibraryEntry? get() = entries.firstOrNull { it.id == selection }
 }
@@ -108,6 +111,7 @@ internal fun ProEffectActionDialog(
         draft?.pattern is ProPhotoOpacityActionPattern -> "Save photo opacity action"
         draft?.pattern is ProPhotoBlendActionPattern -> "Save photo blend action"
         draft?.pattern is ProPhotoAppearanceActionPattern -> "Save photo appearance action"
+        draft?.pattern is ProGroupAppearanceActionPattern -> "Save group appearance action"
         draft?.pattern is ProPhotoVisibilityActionPattern -> "Save photo visibility action"
         draft != null -> "Save effect action"
         removal != null -> "Remove saved action"
@@ -132,6 +136,7 @@ internal fun ProEffectActionDialog(
                             is ProPhotoOpacityActionPattern -> "Photo opacity · ${opacityLabel(pattern.opacity)}"
                             is ProPhotoBlendActionPattern -> "Photo blend mode · ${pattern.blend.label}"
                             is ProPhotoAppearanceActionPattern -> "Save the ordered effects, blend mode and opacity together."
+                            is ProGroupAppearanceActionPattern -> "Save the group's ordered effects and opacity together."
                             is ProGroupVisibilityActionPattern -> "Group visibility · ${visibilityLabel(pattern.visible)}"
                             is ProPhotoVisibilityActionPattern -> "Photo visibility · ${visibilityLabel(pattern.visible)}"
                             is ProEffectActionPattern -> if (model.groupTarget)
@@ -191,6 +196,13 @@ internal fun ProEffectActionDialog(
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-photo-appearance-action-save-open")
                             ) { Text("Save effects, blend and opacity…") }
                         }
+                        model.groupAppearanceCapture?.let { pattern ->
+                            TextButton(
+                                onClick = { onEvent(ProEffectActionEvent.StartSave(pattern)) },
+                                enabled = !model.busy && model.entries.size < ProActionLibrary.MAX_ACTIONS,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-appearance-action-save-open")
+                            ) { Text("Save effects and opacity…") }
+                        }
                         model.visibilityCapture?.let { pattern ->
                             TextButton(
                                 onClick = { onEvent(ProEffectActionEvent.StartSave(pattern)) },
@@ -221,28 +233,11 @@ internal fun ProEffectActionDialog(
                                         Text("Group visibility · ${visibilityLabel(pattern.visible)}")
                                     is ProPhotoVisibilityActionPattern ->
                                         Text("Photo visibility · ${visibilityLabel(pattern.visible)}")
-                                    is ProEffectActionPattern -> {
-                                        if (pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
-                                        Text(pattern.effects.joinToString(" → ") { effect ->
-                                            effect.label + if (effect.enabled) "" else " (off)"
-                                        })
-                                        for (effect in pattern.effects) {
-                                            val shadowDistance = effect.shadowDistance
-                                            if (shadowDistance != null) {
-                                                val color = effect.shadowColor.takeUnless { it == ProGroupStrokeColor.BLACK }
-                                                val description = "Offset shadow · $shadowDistance px offset · ${effect.shadowSoftness} px softness"
-                                                Text(if (color == null) description else "$description · ${color.label}")
-                                            }
-                                            val strokeWidth = effect.strokeWidth
-                                            if (strokeWidth != null) {
-                                                val color = requireNotNull(effect.strokeColor)
-                                                Text("Outer stroke · $strokeWidth px · ${color.label}")
-                                            }
-                                            val range = effect.brightnessRange ?: continue
-                                            val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
-                                            Text("${effect.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")
-                                        }
+                                    is ProGroupAppearanceActionPattern -> {
+                                        Text("Isolated group appearance · ${opacityLabel(pattern.opacity)}")
+                                        OrderedEffectActionSummary(pattern.effects)
                                     }
+                                    is ProEffectActionPattern -> OrderedEffectActionSummary(pattern)
                                 }
                                 ProEffectActionReview(model, selection.action.pattern, onEvent)
                                 TextButton(
@@ -291,6 +286,30 @@ internal fun ProEffectActionDialog(
             }
         }
     )
+}
+
+@Composable
+private fun OrderedEffectActionSummary(pattern: ProEffectActionPattern) {
+    if (pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
+    Text(pattern.effects.joinToString(" → ") { effect ->
+        effect.label + if (effect.enabled) "" else " (off)"
+    })
+    for (effect in pattern.effects) {
+        val shadowDistance = effect.shadowDistance
+        if (shadowDistance != null) {
+            val color = effect.shadowColor.takeUnless { it == ProGroupStrokeColor.BLACK }
+            val description = "Offset shadow · $shadowDistance px offset · ${effect.shadowSoftness} px softness"
+            Text(if (color == null) description else "$description · ${color.label}")
+        }
+        val strokeWidth = effect.strokeWidth
+        if (strokeWidth != null) {
+            val color = requireNotNull(effect.strokeColor)
+            Text("Outer stroke · $strokeWidth px · ${color.label}")
+        }
+        val range = effect.brightnessRange ?: continue
+        val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
+        Text("${effect.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -343,6 +362,15 @@ private fun ProEffectActionReview(
                         Text("${target.name} · ${target.effectTarget.existingCount} → ${target.effectTarget.resultingCount} effects")
                         Text("${target.blend.existingBlend.label} → ${target.blend.resultingBlend.label} · " +
                             "${opacityLabel(target.opacity.existingOpacity)} → ${opacityLabel(target.opacity.resultingOpacity)}")
+                    }
+                }
+                is ProGroupAppearanceActionPattern -> {
+                    Text(if (plan.changedCount == 0) "The selected groups already use these settings."
+                        else "Apply ordered effects and opacity to ${plan.changedCount} of ${plan.targets.size} selected groups.")
+                    for (target in plan.targets.filterIsInstance<ProGroupAppearanceTarget>()) {
+                        Text("${target.name} · ${target.effectTarget.existingCount} → ${target.effectTarget.resultingCount} effects")
+                        Text("${target.name} opacity · ${opacityLabel(target.opacity.existingOpacity)} → " +
+                            opacityLabel(target.opacity.resultingOpacity))
                     }
                 }
                 is ProGroupVisibilityActionPattern -> {
