@@ -13,6 +13,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.RegularFrameControl
 import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 
 internal class RegularDockState(

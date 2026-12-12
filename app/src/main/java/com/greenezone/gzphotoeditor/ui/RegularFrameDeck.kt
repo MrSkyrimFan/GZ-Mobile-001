@@ -19,10 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.RegularFrame
-
-enum class RegularFrameControl(val label: String) {
-    WIDTH("Width"), INSET("Inset"), CORNERS("Corners"), OPACITY("Opacity"), COLOR("Color")
-}
+import com.greenezone.gzphotoeditor.editor.RegularFrameControl
 
 @Composable
 internal fun RegularFrameDeck(

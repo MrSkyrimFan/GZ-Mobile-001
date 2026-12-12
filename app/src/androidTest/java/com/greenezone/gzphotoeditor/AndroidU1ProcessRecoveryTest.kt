@@ -92,6 +92,8 @@ class AndroidU1ProcessRecoveryTest {
             "crop-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.CROP, null)
             "precision-crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.PRECISION_CROP)
             "precision-crop-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.PRECISION_CROP, null)
+            "frame-seed" -> seedStandaloneDevelop(StandaloneDevelop.FRAME)
+            "frame-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.FRAME, null)
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -1691,7 +1693,10 @@ class AndroidU1ProcessRecoveryTest {
             listOf("Horizontal Upright"), "Adjust Horizontal Upright", -50f),
         PRECISION_CROP("Looks", NativeRegularViewport("LOOKS", 1f, 0f, 0f,
             precisionControl = DevelopControl.HORIZONTAL_UPRIGHT),
-            listOf("Horizontal Upright"), "Adjust Horizontal perspective", -.5f)
+            listOf("Horizontal Upright"), "Adjust Horizontal perspective", -.5f),
+        FRAME("Frames", NativeRegularViewport("FRAMES", 1f, 0f, 0f,
+            frameControl = RegularFrameControl.INSET),
+            listOf("Inset"), "Adjust Frame inset", 3f)
     }
 
     private val standaloneDevelopReceipt: File
@@ -1699,6 +1704,13 @@ class AndroidU1ProcessRecoveryTest {
 
     private fun standaloneCropChip(label: String): SemanticsNodeInteraction {
         val row = hasTestTag("crop-transforms")
+        val chip = hasText(label, substring = false) and hasClickAction()
+        compose.onNode(row).performScrollToNode(chip)
+        return compose.onNode(chip and hasAnyAncestor(row)).assertIsDisplayed().assertIsEnabled()
+    }
+
+    private fun standaloneFrameChip(label: String): SemanticsNodeInteraction {
+        val row = hasTestTag("regular-frame-controls")
         val chip = hasText(label, substring = false) and hasClickAction()
         compose.onNode(row).performScrollToNode(chip)
         return compose.onNode(chip and hasAnyAncestor(row)).assertIsDisplayed().assertIsEnabled()
@@ -1712,6 +1724,10 @@ class AndroidU1ProcessRecoveryTest {
     private fun selectStandaloneDevelop(mode: StandaloneDevelop) {
         if (mode == StandaloneDevelop.PRECISION_CROP) {
             precisionCropChip(mode.chips.single()).performClick().assertIsSelected()
+            return
+        }
+        if (mode == StandaloneDevelop.FRAME) {
+            standaloneFrameChip(mode.chips.single()).performClick().assertIsSelected()
             return
         }
         compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(mode.tab, substring = false))
@@ -1812,6 +1828,22 @@ class AndroidU1ProcessRecoveryTest {
                     awaitMountedRegularCheckpoint(store) { checkpoint ->
                         checkpoint.loaded.state.regular?.document?.verticalUpright == .25f
                     }
+                } else if (mode == StandaloneDevelop.FRAME) {
+                    compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(mode.tab, substring = false))
+                    tapText(mode.tab)
+                    standaloneFrameChip("+ Add frame").performClick()
+                    standaloneFrameChip("Width").assertIsSelected()
+                    compose.onNodeWithContentDescription("Adjust Frame width", substring = false)
+                        .assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(8f)) }
+                    val added = originalRegular.copy(creative = originalRegular.creative.copy(frame = RegularFrame()))
+                    val wider = added.copy(creative = added.creative.copy(frame = RegularFrame(width = .08f)))
+                    val width = awaitMountedRegularCheckpoint(store) { checkpoint ->
+                        val state = checkpoint.loaded.state.regular
+                        state != null && state.document == wider && state.viewport == mode.view.copy(frameControl = null)
+                    }
+                    assertRegularCheckpoint(width, uri, wider, listOf(originalRegular, added), emptyList())
+                    width
                 } else {
                     compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Light", substring = false))
                     tapText("Light")
@@ -1858,6 +1890,8 @@ class AndroidU1ProcessRecoveryTest {
                 assertEquals(mode.view, mountedStandaloneViewport())
                 if (mode == StandaloneDevelop.CROP) {
                     standaloneCropChip(mode.chips.single()).assertIsSelected()
+                } else if (mode == StandaloneDevelop.FRAME) {
+                    standaloneFrameChip(mode.chips.single()).assertIsSelected()
                 } else if (mode != StandaloneDevelop.PRECISION_CROP) {
                     mode.chips.forEach { chip ->
                         compose.onNode(hasText(chip, substring = false) and isSelected())
@@ -1883,6 +1917,12 @@ class AndroidU1ProcessRecoveryTest {
                         assertEquals(RegularPerspectiveEdits(vertical = .25f), before.document.precisionPerspective)
                         before.document.copy(precisionPerspective =
                             before.document.precisionPerspective.copy(horizontal = mode.amount))
+                    }
+                    StandaloneDevelop.FRAME -> {
+                        val creative = before.document.creative
+                        val frame = requireNotNull(creative.frame)
+                        assertEquals(RegularFrame(width = .08f), frame)
+                        before.document.copy(creative = creative.copy(frame = frame.copy(inset = mode.amount / 100f)))
                     }
                 }
                 assertNotEquals(before.document, document)
