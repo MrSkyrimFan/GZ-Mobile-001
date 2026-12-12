@@ -35,12 +35,16 @@ import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -151,6 +155,63 @@ class AndroidExportRecoveryTest {
             rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
             rule.waitForIdle()
             rule.onNodeWithTag("photo-tools").assertDoesNotExist()
+        }
+    }
+
+    @Test fun ordinaryPngAliasRefusalKeepsTheFrozenExportForRetry() {
+        withDelayedExport { registry, source, destination, duplicateDestination ->
+            fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+            val original = read(source)
+            val alias = source.buildUpon().fragment("ordinary-png-export-alias").build()
+            assertNotEquals(source, alias)
+            val sourceFile = requireNotNull(inspectExportDocument(resolver, source).fileKey)
+            assertEquals(sourceFile, inspectExportDocument(resolver, alias).fileKey)
+            assertNotEquals(sourceFile, requireNotNull(inspectExportDocument(resolver, destination).fileKey))
+
+            val picking = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+            val recipe = requireNotNull(PhotoExportRequest.decode(picking))
+            assertEquals(source, recipe.source)
+            assertEquals(ImageExportFormat.PNG, recipe.settings.format)
+            assertNull(recipe.precision)
+            assertFalse(recipe.sharpenSdrPng)
+
+            val refusal = "Export destination cannot overwrite the original."
+            rule.runOnIdle { registry.deliver(Activity.RESULT_OK, alias) }
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText(refusal, substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                    rule.onAllNodesWithText("Saved 256 × 128", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertArrayEquals(original, read(source))
+            assertArrayEquals(SENTINEL, read(destination))
+            assertArrayEquals(SENTINEL, read(duplicateDestination))
+            assertEquals(picking.copy(phase = PendingExportPhase.RETRY, destination = alias.toString()),
+                journal.read(ExportWorkspace.PHOTO))
+            assertTrue(rule.onAllNodesWithText(refusal, substring = true).fetchSemanticsNodes().isNotEmpty())
+
+            rule.onNodeWithText("Retry export", substring = false).performClick()
+            rule.runOnIdle { assertEquals(1, registry.launches) }
+            val retry = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+            assertNotEquals(picking.id, retry.id)
+            assertEquals(picking.copy(id = retry.id, nativeOwnerId = picking.nativeOwnerId ?: picking.id), retry)
+            assertEquals(recipe, PhotoExportRequest.decode(retry))
+
+            rule.runOnIdle { registry.deliver(Activity.RESULT_OK, destination) }
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Saved 256 × 128", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            val edited = requireNotNull(resolver.openInputStream(destination)).use {
+                requireNotNull(BitmapFactory.decodeStream(it))
+            }
+            try {
+                assertEquals(256, edited.width)
+                assertEquals(128, edited.height)
+                assertEquals(Color.BLUE, edited.getPixel(30, 62))
+                assertEquals(Color.RED, edited.getPixel(226, 62))
+            } finally { edited.recycle() }
+            assertArrayEquals(original, read(source))
+            assertArrayEquals(SENTINEL, read(duplicateDestination))
+            assertNull(journal.read(ExportWorkspace.PHOTO))
         }
     }
 
