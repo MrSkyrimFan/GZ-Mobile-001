@@ -1,0 +1,89 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "root_donor_render",
+  "rootReview": "Read all nine complete source patches; checked optional Regular-only codec/model field and shared enum move. Independent full-tree/full-codec review establishes untouched Pro envelope/functions.",
+  "application": "0aa2e26e18a326b8d8840cf4c705468b12f9ac15",
+  "tree": "7ce303bd187545fe839150d4eb32b38ab76fedfc",
+  "parent": "728af3bb5fabb6418f3dd9cbb5a2680750261025",
+  "parentTree": "b3419de75befdbf462353ad81f19588f8a4748f4",
+  "equivalentActualMain": "04be6d7e99b4d751fd560dadc0d5d7dd87c47e4e",
+  "leaves": 1056,
+  "unchangedLeaves": 1047,
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "sha": "180544026d6ed3766f101be1f2a35d083093b5d4",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "aa14153cd43a3792458219bf4069aa94422cf69e",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CropMath.kt",
+      "sha": "01b51d1e204ad8b87dddf3f138bad6530757ed74",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "d65a93af470fc4682cdf6fb2ec5a742b5771e970",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "55fe70fc0a12179ccfda2aa3a733b18ea052cb56",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "03171ceac4ce038209608cfcb2cf72665bd7422a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "3c5a4376b58b64015c812132e6698b3c87c3c693",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "2c0934a24ab147a2f18d1106b1aa24323a78c356",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "adce7c0c4ffa4f3919d9dd14908a9fbe811091e2",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "details": [
+    "NativeRegularViewport adds optional null-default cropAdjustment and requires CROP for nonnull. NativeProState and following declarations are byte-identical.",
+    "Codec change confined to Regular viewport; missing key null, key written only when nonnull. Entire common envelope prefix and precision/Pro/helper tail byte-identical; encode/decode Pro, history, linked opening, hashes, source handling untouched.",
+    "Four Collage paths have enum move/import only. Identical enum names/titles now in CropMath; no crop-math functions changed.",
+    "PhotoEditorScreen adds standalone Regular capture/restore and controlled Crop selection; no directly mounted Pro screen entry.",
+    "Our named Pro save/reopen uses ProStore encodeProject; it acquires no Regular viewport. Even shared linked-Pro codec is unchanged."
+  ],
+  "fixedRelevantBlobs": {
+    "uprightBasis": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+    "raster": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+    "store": "aef79bda0d8566a634919d184355fccea9bbc40a",
+    "workspace": "2c7d7f07e57e8bee7fd9e5a45d56438d9298e23f",
+    "imagePipeline": "f3b6a21f7134d7dfbcb8f2fbf4cd3d37e4664532"
+  },
+  "p09Runtime": {
+    "application": "3aab22b3bca94bc6341951b63a40970cc6dca206",
+    "run": 49019806116,
+    "status": "IN_PROGRESS"
+  },
+  "integrationCondition": "Actual incoming PR and merge must match nine reviewed source blobs; separately review additional docs/role alignment. Prepare by overlaying exact P09 two blobs; no runtime claim for shared Regular changes.",
+  "actualMergePending": true
+}

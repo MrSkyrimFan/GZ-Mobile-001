@@ -122,7 +122,7 @@
   },
   "fixtureReview": "CLEAR_ROOT_AND_INDEPENDENT",
   "sourceBinding": "CLEAR_ROOT_AND_INDEPENDENT",
-  "currentMain": "bc574efa54739fedcd97990c2da8e66f362ee7b4",
+  "currentMain": "04be6d7e99b4d751fd560dadc0d5d7dd87c47e4e",
   "run": {
     "id": 49019806116,
     "attempt": 1,
@@ -306,5 +306,6 @@
       "head_branch": "gpt/check-root-feather",
       "head_sha": "f306d76593885a59656228b36006be26fbb38e66"
     }
-  }
+  },
+  "incomingS03": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING"
 }
