@@ -1,0 +1,84 @@
+{
+  "status": "SIGNED_INPUTS_VERIFIED_TIERS_PENDING",
+  "run_id": 49041086525,
+  "run_attempt": 1,
+  "evidence_owner": "GPT-6 PRO root",
+  "application": {
+    "commit": "d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6",
+    "tree": "37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4"
+  },
+  "check": {
+    "commit": "334397bb79cd9fcae8e6fe9fa978b009d09463d3",
+    "tree": "bf915f292633a20c1c77a5cf22b2685e94525bb3"
+  },
+  "input": {
+    "job_id": 150847398678,
+    "artifact_id": 16645597168,
+    "archive_sha256": "0108724f562506872236e3faf6d8ee90acfd219ca4654766085ecd7a4b7f385e",
+    "archive_size": 211547316,
+    "source_pins_match": true,
+    "exact_methods_match": true,
+    "build_gate": "JVM testDebugUnitTest, app and instrumentation compilation/assembly, package identities and apksigner succeeded; BUILD SUCCESSFUL in 4m 32s",
+    "apk_proof": [
+      {
+        "size": 69951936,
+        "sha256": "0d9be73bb8c741aa9644a9ff6d01342b82edaeba92dadda1f4fa17f7196b8453",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "v2_signers": [
+          {
+            "certificate_sha256": "0fde3cb002f838cbeadfcee1bd1a99429adb21b1620f969d53c33f74b53f9867",
+            "public_key_sha256": "12dc1e23129b91644eef29f56bf6c2fda6cd8badc2df08aa4b2546a19e4a2219",
+            "signed_data_tail_hex": "00000000",
+            "algorithms": [
+              {
+                "algorithm": "0x103",
+                "signature_verified": true,
+                "chunked_digest_verified": true,
+                "content_digest": "7f4f431cddf72728250f697eab49d69d60ec67ecd88b19c2ee303d4e6702eec8"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "size": 190473523,
+        "sha256": "be061c8ecb981872722273fe5ed509f0accf8b49821ac18b68909c59f3e666e5",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "v2_signers": [
+          {
+            "certificate_sha256": "0fde3cb002f838cbeadfcee1bd1a99429adb21b1620f969d53c33f74b53f9867",
+            "public_key_sha256": "12dc1e23129b91644eef29f56bf6c2fda6cd8badc2df08aa4b2546a19e4a2219",
+            "signed_data_tail_hex": "00000000",
+            "algorithms": [
+              {
+                "algorithm": "0x103",
+                "signature_verified": true,
+                "chunked_digest_verified": true,
+                "content_digest": "fea166a92761201a31a0c41cdfc4fd5b725ba4b1e603731e8316d1265492affe"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "independent_verification": "APK SHA-256, binary manifest package names, matching certificate/public-key hashes, RSA SHA-256 signed-data signatures and APK v2 chunked content digests verified from the downloaded bytes. CI apksigner also passed. Installed /data/app bytes were not independently pulled or hashed."
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native136RetainsSoleInvertMaskResetAndHistoricalBytes",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#maskedPointEffectRunsOnEitherSideOfAnExpandingEffect",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native141ScopesOpacityAndRejectsForeignOrLegacyOwners",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels",
+    "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput",
+    "com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest#partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes"
+  ],
+  "tiers": {
+    "api29": "pending",
+    "api35": "pending"
+  },
+  "failures": [],
+  "analysis_tool_note": "The temporary evidence parser initially assumed no trailing bytes after the signed-data attributes. These APKs have an authenticated 00000000 suffix. The parser was corrected to retain that suffix and verify the signature over the full unmodified signed-data bytes. No APK, application source, runner, CI dispatch or test was changed or repeated."
+}
