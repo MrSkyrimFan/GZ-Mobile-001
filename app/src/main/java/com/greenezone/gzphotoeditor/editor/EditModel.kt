@@ -176,8 +176,13 @@ data class EditDocument(
     val precisionComponentCurves: RegularPrecisionChannelCurvesEdits = RegularPrecisionChannelCurvesEdits(),
     val precisionColorMixer: RegularPrecisionColorMixerEdits = RegularPrecisionColorMixerEdits.NEUTRAL,
     val verticalUpright: Float = 0f,
-    val horizontalUpright: Float = 0f
-)
+    val horizontalUpright: Float = 0f,
+    val edgeLightening: Float = 0f
+) {
+    init {
+        require(edgeLightening in 0f..1f) { "Edge lightening must be between 0 and 1." }
+    }
+}
 
 data class Look(val name: String, val grade: Grade)
 

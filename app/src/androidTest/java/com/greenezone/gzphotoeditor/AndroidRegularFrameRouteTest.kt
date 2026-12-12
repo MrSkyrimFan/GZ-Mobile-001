@@ -474,6 +474,159 @@ class AndroidRegularFrameRouteTest {
         }
     }
 
+    @Test fun ordinaryEdgeLighteningSurvivesNamedReopenAndExportsInSourceCoordinates() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val width = 201
+        val height = 125
+        val sourceAlpha = 128
+        val original = solidPng(width, height, Color.argb(sourceAlpha, 112, 112, 112))
+        val sentinel = byteArrayOf(38, 17, 65)
+        val name = "Edge lightening test"
+
+        fun enabledNode(match: SemanticsMatcher): SemanticsNodeInteraction {
+            compose.waitUntil(15_000) {
+                val nodes = compose.onAllNodes(match).fetchSemanticsNodes()
+                nodes.size == 1 && !nodes.single().config.contains(SemanticsProperties.Disabled) &&
+                    compose.onNode(match).isDisplayed()
+            }
+            return compose.onNode(match).assertIsDisplayed().assertIsEnabled()
+        }
+
+        fun selectTool(label: String) {
+            val chip = hasText(label, substring = false) and hasClickAction()
+            compose.waitUntil(15_000) { compose.onNodeWithTag("photo-tools").isDisplayed() }
+            compose.onNodeWithTag("photo-tools").performScrollToNode(chip)
+            enabledNode(chip).performClick()
+        }
+
+        fun selectEffect(label: String): SemanticsNodeInteraction {
+            val effects = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                hasAnyDescendant(hasText("Fade", substring = false) or hasText("Vignette", substring = false) or
+                    hasText("Grain", substring = false) or hasText("Edge lightening", substring = false))
+            compose.waitUntil(15_000) { compose.onAllNodes(effects).fetchSemanticsNodes().size == 1 }
+            val chip = hasText(label, substring = false) and hasClickAction()
+            compose.onNode(effects).performScrollToNode(chip)
+            enabledNode(chip).performClick()
+            return enabledNode(hasContentDescription("Adjust $label", substring = false) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        }
+
+        RegularDngWorkspace(target).use { fixture ->
+            val uri = fixture.png("edge-lightening-source", original)
+            val output = fixture.png("edge-lightening-export", sentinel)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openOrdinary(uri)
+                val opened = editor.awaitRegular { it.uri == uri }
+                assertNull(opened.precision)
+                assertEquals(0f, opened.document.edgeLightening, 0f)
+
+                selectTool("Crop")
+                val crop = compose.onNodeWithTag("crop-frame")
+                compose.waitUntil(15_000) { crop.isDisplayed() }
+                val ratios = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText(CropRatio.ORIGINAL.label, substring = false))
+                compose.waitUntil(15_000) { compose.onAllNodes(ratios).fetchSemanticsNodes().size == 1 }
+                compose.onNode(ratios).performSemanticsAction(SemanticsActions.ScrollToIndex) { scroll ->
+                    assertTrue(scroll(CropRatio.FREE.ordinal))
+                }
+                val freeform = hasText(CropRatio.FREE.label, substring = false) and hasClickAction()
+                enabledNode(freeform).performClick()
+                val free = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.crop == CropRatio.FREE }
+                compose.waitUntil(15_000) { crop.isDisplayed() }
+                enabledNode(freeform)
+                val size = crop.fetchSemanticsNode().size
+                val inset = 16f * target.resources.displayMetrics.density
+                val fittedWidth = minOf((size.width - 2 * inset) / width, (size.height - 2 * inset) / height) * width
+                crop.performTouchInput {
+                    down(center)
+                    moveTo(center + Offset(fittedWidth * .05f, 0f))
+                    up()
+                }
+                val cropped = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.history.undo.lastOrNull() == free.document &&
+                        (it.document.cropFrame?.left ?: 0f) > .10f
+                }
+
+                selectTool("Effects")
+                val vignette = selectEffect("Vignette")
+                assertEquals("Creative Vignette still opens at neutral", 0f,
+                    vignette.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                selectEffect("Edge lightening").performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                    assertTrue(set(1f))
+                }
+                val expected = cropped.document.copy(edgeLightening = 1f)
+                val corrected = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == expected
+                }
+                assertEquals(cropped.history.undo + cropped.document, corrected.history.undo)
+                assertTrue(corrected.history.redo.isEmpty())
+
+                editor.undo()
+                val undone = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == cropped.document &&
+                        it.history.redo.lastOrNull() == expected
+                }
+                assertEquals(cropped.history.undo, undone.history.undo)
+                editor.redo()
+                editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == expected && it.history == corrected.history
+                }
+
+                editor.saveProject(name, scrollToCommand = true)
+                val project = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(expected, project.content.document)
+                saved = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == uri && it.savedRef == project.project &&
+                        it.document == expected && it.clean == expected
+                }
+            }
+            fixture.withEditor(compose) { editor ->
+                val current = editor.awaitRegular { it.uri == uri && it.savedRef == saved.savedRef }
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != current.ownerId && it.uri == uri && it.savedRef == saved.savedRef &&
+                        it.document == saved.document && it.clean == saved.document
+                }
+                val frame = requireNotNull(reopened.document.cropFrame)
+                val left = (frame.left * width).roundToInt()
+                val top = (frame.top * height).roundToInt()
+                val croppedWidth = (frame.right * width).roundToInt() - left
+                val croppedHeight = (frame.bottom * height).roundToInt() - top
+                assertTrue("Crop must move off center", left > width - left - croppedWidth)
+                assertTrue("Sample points must remain inside the crop",
+                    left <= 32 && top <= 11 && left + croppedWidth > 148 && top + croppedHeight > 112)
+
+                enabledNode(hasTestTag("workspace-options"))
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                val complete = "Saved $croppedWidth × $croppedHeight • Original unchanged"
+                compose.waitUntil(45_000) { compose.onNodeWithText(complete, substring = false).isDisplayed() }
+                val bytes = fixture.read(output)
+                val options = BitmapFactory.Options()
+                val png = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+                try {
+                    assertEquals("image/png", options.outMimeType)
+                    assertEquals(croppedWidth, png.width)
+                    assertEquals(croppedHeight, png.height)
+                    fun assertSample(x: Int, y: Int, expected: Int) {
+                        val pixel = png.getPixel(x - left, y - top)
+                        val channels = listOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+                        assertTrue("Source ($x, $y) expected RGB $expected ±1, got $channels",
+                            channels.all { it in (expected - 1)..(expected + 1) })
+                        assertEquals("Source ($x, $y) alpha", sourceAlpha, Color.alpha(pixel))
+                    }
+                    // These targets use the original 201 × 125 coordinate system.
+                    assertSample(32, 11, 131)
+                    assertSample(100, 62, 112)
+                    assertSample(148, 112, 126)
+                } finally {
+                    png.recycle()
+                }
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
     @Test fun selectedDuplicateCollageTileKeepsItsOwnFrameAcrossParentUndoAndColdReopen() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val original = solidPng()
@@ -702,10 +855,14 @@ class AndroidRegularFrameRouteTest {
         compose.onNode(match).assertIsEnabled().performClick()
     }
 
-    private fun solidPng(): ByteArray = ByteArrayOutputStream().also { bytes ->
-        val bitmap = Bitmap.createBitmap(240, 160, Bitmap.Config.ARGB_8888)
+    private fun solidPng(
+        width: Int = 240,
+        height: Int = 160,
+        color: Int = Color.rgb(30, 59, 85)
+    ): ByteArray = ByteArrayOutputStream().also { bytes ->
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
-            bitmap.eraseColor(Color.rgb(30, 59, 85))
+            bitmap.eraseColor(color)
             assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
         } finally { bitmap.recycle() }
     }.toByteArray()
