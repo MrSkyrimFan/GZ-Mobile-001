@@ -253,20 +253,33 @@ internal class RegularBatchExportStore(
         }) return false
         val canRegenerate = before.status == RegularBatchExport.JobStatus.ACTIVE &&
             after.status == RegularBatchExport.JobStatus.ACTIVE
-        return before.items.indices.all { i ->
+        var changedRows = 0
+        var redirected = false
+        val preservesRows = before.items.indices.all { i ->
             val old = before.items[i]
             val next = after.items[i]
             old.copy(outputs = emptyList()) == next.copy(outputs = emptyList()) &&
                 old.outputs.size == next.outputs.size && old.outputs.indices.all { j ->
-                    preservesOutput(old.outputs[j], next.outputs[j], canRegenerate)
+                    val previous = old.outputs[j]
+                    val replacement = next.outputs[j]
+                    if (previous != replacement) changedRows++
+                    if (previous.plan.scopeUri != replacement.plan.scopeUri) redirected = true
+                    preservesOutput(previous, replacement, canRegenerate)
                 }
         }
+        if (!preservesRows || !redirected) return preservesRows
+        return changedRows == 1 &&
+            before.snapshot.copy(revision = after.revision, items = after.items) == after.snapshot
     }
 
     private fun preservesOutput(
         before: RegularBatchExport.Output, after: RegularBatchExport.Output, canRegenerate: Boolean
     ): Boolean {
-        if (before.plan != after.plan) return false
+        if (before.plan != after.plan) {
+            return canRegenerate && before.canRedirectStage &&
+                before.plan.scopeUri != after.plan.scopeUri &&
+                after == before.copy(plan = before.plan.copy(scopeUri = after.plan.scopeUri))
+        }
         if (before.phase == after.phase) return before == after
         if (before.phase == RegularBatchExport.Phase.STAGED && after.phase == RegularBatchExport.Phase.PLANNED) {
             // Regeneration may clear only the unpublished stage. A provider attempt

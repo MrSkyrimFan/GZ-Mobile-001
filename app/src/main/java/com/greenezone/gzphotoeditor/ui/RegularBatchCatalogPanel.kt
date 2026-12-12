@@ -113,7 +113,18 @@ private sealed interface BatchFolderRequest {
         val ordinaryTiffCatalogOptions: RegularBatchCatalogMetadataOptions?,
         val ordinaryPngCatalogOptions: RegularBatchCatalogMetadataOptions?
     ) : BatchFolderRequest
-    class Fresh(val displayed: RegularBatchRunner.State, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
+    sealed interface ForOutput : BatchFolderRequest {
+        val displayed: RegularBatchRunner.State
+        val outputId: UUID
+    }
+
+    class Fresh(
+        override val displayed: RegularBatchRunner.State, override val outputId: UUID, val attemptId: UUID
+    ) : ForOutput
+
+    class Redirect(
+        override val displayed: RegularBatchRunner.State, override val outputId: UUID
+    ) : ForOutput
 }
 
 internal val LocalRegularBatchRunnerFactory = staticCompositionLocalOf<(Context) -> RegularBatchRunner> {
@@ -252,7 +263,7 @@ internal fun RegularBatchCatalogPanel(
                 if (!mountedView.value || folder !== request) return@result
                 folder = null
                 if (uri == null) return@result
-                if (request is BatchFolderRequest.Fresh && (current !== request.displayed || newPlan)) {
+                if (request is BatchFolderRequest.ForOutput && (current !== request.displayed || newPlan)) {
                     status = "This output changed. Choose its retry folder again."
                     return@result
                 }
@@ -286,6 +297,9 @@ internal fun RegularBatchCatalogPanel(
                         }
                         is BatchFolderRequest.Fresh ->
                             runner.retryUncertain(request.displayed.job.jobId, request.outputId, request.attemptId, uri)
+                        is BatchFolderRequest.Redirect -> runner.redirectStaged(
+                            request.displayed.job.jobId, request.displayed.job.revision, request.outputId, uri
+                        )
                     }
                 }
             }
@@ -822,6 +836,17 @@ internal fun RegularBatchCatalogPanel(
                                         }, modifier = Modifier.testTag("regular-batch-resume-output-${output.plan.id}")
                                             .semantics { contentDescription = "Resume ${output.plan.fileName}" }) {
                                             Text("Resume this output")
+                                        }
+                                        if (output.canRedirectStage) key(job.jobId, output.plan.id, output.stage?.id) {
+                                            var mountedRedirect by remember { mutableStateOf(true) }
+                                            DisposableEffect(Unit) { onDispose { mountedRedirect = false } }
+                                            TextButton(onClick = redirect@{
+                                                if (!mountedRedirect || !mountedView.value || isBusy() || newPlan ||
+                                                    current !== displayed) return@redirect
+                                                folder = BatchFolderRequest.Redirect(displayed, output.plan.id)
+                                            }, modifier = Modifier.testTag("regular-batch-redirect-output-${output.plan.id}")) {
+                                                Text("Choose another folder for this output")
+                                            }
                                         }
                                     }
                                     Phase.FAILED -> TextButton(onClick = {
