@@ -1,0 +1,89 @@
+{
+  "verdict": "CLEAR_ROOT_AND_INDEPENDENT",
+  "app": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+  "appTree": "a734377a872753c8c02a4238c6b4930fbdceacf4",
+  "check": "3f402b4181ca999456079dbb62ce01ff6711bca5",
+  "checkTree": "2b6b44d7928f8643e54d5caaac82b8ce70804dbd",
+  "appLeaves": 1056,
+  "checkLeaves": 1062,
+  "applicationDelta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea",
+      "size": 339564,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/6d3602ef86536dff58ffe609cf52ba2dd14f24ea"
+    }
+  ],
+  "checkDelta": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+      "size": 2012,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      "size": 5546,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+      "size": 6710,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      "size": 12469,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      "size": 22089,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+      "size": 7966,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8c93a0e1c7d843ec56ee7bab9ed3601591303d7c",
+      "size": 15605,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/8c93a0e1c7d843ec56ee7bab9ed3601591303d7c"
+    }
+  ],
+  "wrapperChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "selectors": 8,
+  "bytes": 612,
+  "selectorRoute": "API29 short ordinary route; API35 durable selector-file route",
+  "sourceReview": "root_donor_fixture exact three-block correction;42unaffected relevant inputs; all alpha/color limits retained",
+  "bindingReviewer": "root_donor_binding independently verified complete trees,pins,selectors and arguments"
+}

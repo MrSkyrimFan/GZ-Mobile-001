@@ -1,0 +1,100 @@
+{
+  "id": 49024642943,
+  "attempt": 1,
+  "event": "push",
+  "path": ".github/workflows/android-sharded-pilot.yml",
+  "status": "in_progress",
+  "conclusion": null,
+  "head": "3f402b4181ca999456079dbb62ce01ff6711bca5",
+  "branch": "gpt/check-root-rectangle",
+  "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49024642943",
+  "dispatch": {
+    "current_time": "2026-12-12 20:50:12 UTC"
+  },
+  "application": {
+    "branch": "gpt/pro-root-rectangle",
+    "commit": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+    "tree": "a734377a872753c8c02a4238c6b4930fbdceacf4",
+    "parent": "3aab22b3bca94bc6341951b63a40970cc6dca206",
+    "fixture": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea",
+    "sampler": "d21e7abfc619a4859b89a21902615b71385049e3",
+    "published": true
+  },
+  "check": {
+    "branch": "gpt/check-root-rectangle",
+    "commit": "3f402b4181ca999456079dbb62ce01ff6711bca5",
+    "tree": "2b6b44d7928f8643e54d5caaac82b8ce70804dbd",
+    "parent": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+    "wrapper": "8c93a0e1c7d843ec56ee7bab9ed3601591303d7c",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8c93a0e1c7d843ec56ee7bab9ed3601591303d7c"
+      }
+    ],
+    "selectorCount": 8,
+    "selectorBytes": 612,
+    "published": true,
+    "dispatch": {
+      "current_time": "2026-12-12 20:50:12 UTC"
+    }
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealVisible"
+  ],
+  "evidenceOwner": "Pro root",
+  "priorArtifactAuditor": "Astra completed original50scope audit in7659601756",
+  "host": "Local execution hostoffline; source/CI APIs operational. Subsequent artifact verification remains a required gate."
+}

@@ -1,0 +1,17 @@
+{
+  "run": 49024642943,
+  "application": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+  "applicationTree": "a734377a872753c8c02a4238c6b4930fbdceacf4",
+  "check": "3f402b4181ca999456079dbb62ce01ff6711bca5",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootInvertedRectangleHealVisible"
+  ],
+  "artifacts": {}
+}

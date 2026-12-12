@@ -1,5 +1,5 @@
 {
-  "status": "RECTANGLE_CORRECTION_PREFLIGHT",
+  "status": "RECTANGLE_REQUALIFICATION_IN_PROGRESS",
   "base": {
     "commit": "4749241e255929dc851041d0e186ed3c6f899672",
     "tree": "9e89350130d0f7506d00e8afa968e21d204cbb79",
@@ -285,7 +285,7 @@
       "current_time": "2026-12-12 20:14:03 UTC"
     }
   },
-  "next": "Complete correction source/check binding, report exact finite8-method requalification and publish check. Sol/Astra bounded artifact-audit assistance requested because localexecutionhostoffline. Preservefirstfailures andsource-attributed42carry;noREADYuntilrawauditandcorrectivequalificationcomplete.",
+  "next": "Await corrected8-method signed input and API29/35results; exactnewartifactaudit required whilehostoffline. PreserveAstra-verified42originalpasses andalloriginalfailures. Thenprepareexactqualifiedtwo-fileoverlayonlivemain/acknowledgedStandard slot.",
   "inputs": "CLEAR_GENERIC_AND_ACTUAL_SIGNATURE_AUDIT",
   "inputArtifact": {
     "id": 16635269519,
@@ -309,11 +309,28 @@
   },
   "incomingS03": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING",
   "originalRun": {
-    "id": 49019806116,
-    "status": "completed",
-    "conclusion": "failure",
-    "api29": "42successful8failed; fullartifactauditpending",
-    "api35": "50successful; fullartifactauditpending"
+    "verdict": "COMPLETE_SOURCE_ATTRIBUTED_PARTITIONS",
+    "reviewer": "One Astra helper, reconciled by Astra",
+    "comment": 7659601756,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7659601756",
+    "api29": {
+      "passed": 42,
+      "failed": 8,
+      "junitErrors": 1,
+      "perCaseErrors": 0,
+      "skipped": 0,
+      "elapsedSeconds": 1313.501
+    },
+    "api35": {
+      "passed": 50,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "elapsedSeconds": 1716.022
+    },
+    "checks": "Exact ZIP hashes/sizes/CRCs,50orderedselectors/transferSHA,unique rawstarts/completions/rawJUnitsets,sourcepins,normalizedinstallerhashes/commonv2cert,freshuser0absence/install,heaps/API,API29DEX,alllauncher/capture/guestproofs,API35durablezero/singleexecution.",
+    "limits": "Installer-input evidence only; no post-install deviceAPK rehash. OriginalAPI29 laterRectangle workflow unreached.",
+    "carry": "Originalselectors9-50 applicablebothAPIs;16newEllipse/Freehand+26controls. OldAPI35all50passed preserved."
   },
   "currentInstructions": {
     "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
@@ -326,7 +343,7 @@
     "parent": "3aab22b3bca94bc6341951b63a40970cc6dca206",
     "fixture": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea",
     "sampler": "d21e7abfc619a4859b89a21902615b71385049e3",
-    "published": false
+    "published": true
   },
   "correctedCheck": {
     "branch": "gpt/check-root-rectangle",
@@ -387,6 +404,14 @@
     ],
     "selectorCount": 8,
     "selectorBytes": 612,
-    "published": false
+    "published": true,
+    "dispatch": {
+      "current_time": "2026-12-12 20:50:12 UTC"
+    }
+  },
+  "correctedRun": {
+    "id": 49024642943,
+    "status": "in_progress",
+    "conclusion": null
   }
 }

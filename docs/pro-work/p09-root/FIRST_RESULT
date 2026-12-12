@@ -339,5 +339,28 @@
     }
   },
   "inputAudit": "Completed and preserved in98c75d03872c9cf0730435b7897a56e0fb1619d0; actual embedded APK signed-data signatures verified, full content digest remainsCIapksigner evidence.",
-  "rawAudit": "Execution host wentoffline duringAPI29audit. ArtifactSHA/CRC/source/selectors/APIheap checked. Remaining installer/unique raw andAPI35durability delegated request7659535490 toSol/Astra; noREADYuntilcomplete."
+  "rawAudit": {
+    "verdict": "COMPLETE_SOURCE_ATTRIBUTED_PARTITIONS",
+    "reviewer": "One Astra helper, reconciled by Astra",
+    "comment": 7659601756,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7659601756",
+    "api29": {
+      "passed": 42,
+      "failed": 8,
+      "junitErrors": 1,
+      "perCaseErrors": 0,
+      "skipped": 0,
+      "elapsedSeconds": 1313.501
+    },
+    "api35": {
+      "passed": 50,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "elapsedSeconds": 1716.022
+    },
+    "checks": "Exact ZIP hashes/sizes/CRCs,50orderedselectors/transferSHA,unique rawstarts/completions/rawJUnitsets,sourcepins,normalizedinstallerhashes/commonv2cert,freshuser0absence/install,heaps/API,API29DEX,alllauncher/capture/guestproofs,API35durablezero/singleexecution.",
+    "limits": "Installer-input evidence only; no post-install deviceAPK rehash. OriginalAPI29 laterRectangle workflow unreached.",
+    "carry": "Originalselectors9-50 applicablebothAPIs;16newEllipse/Freehand+26controls. OldAPI35all50passed preserved."
+  }
 }

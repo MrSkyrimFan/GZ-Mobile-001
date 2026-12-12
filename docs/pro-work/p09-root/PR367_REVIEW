@@ -1,0 +1,98 @@
+{
+  "verdict": "CLEAR_SOURCE_APPLICABILITY",
+  "head": "0e42319de2703616ec0772b79e2bdeced6ff10de",
+  "tree": "b682ae03b03e17d3c1b989e6a6f227863b6f5981",
+  "base": "1c5415fa2a3a2d018980ed186c1704d8d1bcef18",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+      "sha": "e09002f92e7641236e36f0ab9a2f386375b3691c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+      "sha": "27875f02b519bb05a9d2505c1434085317ab3d3c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+      "sha": "2c322ed129ee6660e041010c143b37f3f7dbfd5f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+      "sha": "745537af57afa4d08b57670f62d5d56d025e7d36",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+      "sha": "445149ae2fdb126a2ea5aa85114287dc8ba21c7a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "ef5b0e4d34ae64b1a3df8bd66fe6961050edd0ea",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "73f87d40e7420b72308b2a43fcb54b13ed99c760",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "sourceReview": {
+    "verdict": "CLEAR",
+    "reviewer": "root_donor_render",
+    "application": "4f2e39ced19d382a5ce732c8b0fba14fd96a7471",
+    "tree": "4698eedcdec2f60fdb07155ecbd0f559c5a2ba14",
+    "parent": "04be6d7e99b4d751fd560dadc0d5d7dd87c47e4e",
+    "parentTree": "b3419de75befdbf462353ad81f19588f8a4748f4",
+    "leaves": 1056,
+    "unchangedLeaves": 1051,
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+        "sha": "e09002f92e7641236e36f0ab9a2f386375b3691c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+        "sha": "27875f02b519bb05a9d2505c1434085317ab3d3c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+        "sha": "2c322ed129ee6660e041010c143b37f3f7dbfd5f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+        "sha": "745537af57afa4d08b57670f62d5d56d025e7d36",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+        "sha": "445149ae2fdb126a2ea5aa85114287dc8ba21c7a",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "applicability": "Explicit scope-only redirect in existing Regular Batch publication flow. No global initialization/observer; directly mounted ProWorkspaceScreen/ProStore contain no RegularBatch reference. All Pro/native/source/PNG/history/build/signing/runner leaves unchanged.",
+    "dependency": "R12 is directly based on actual365, independent of S03. Five paths disjoint from S03 nine. Later preparation must overlay exact changes on live main; never replace main with whole R12 tree and discard S03.",
+    "limits": "Source applicability only, no Sol CI/runtime claim. Verify actual PR/merge and additional documentation; retain exact qualified Pro sampler/fixture.",
+    "actualMergePending": true
+  },
+  "docReview": "Only two scoped R12 receipt additions; explicit actual mounted fresh folder versus direct stale-runner negative, preservedAPI35setupfailure and affected-only retry. ReviewedS03nineblobs remainintact.",
+  "actualMergePending": true
+}
