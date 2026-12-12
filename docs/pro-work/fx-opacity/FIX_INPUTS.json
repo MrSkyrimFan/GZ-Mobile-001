@@ -1,0 +1,148 @@
+{
+  "status": "CORRECTED_FIXTURE_PREFLIGHT_PENDING",
+  "base": "0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170",
+  "base_tree": "5f236347a89fb1d9a4962a31af02d9822dcb7724",
+  "app": "9bef743b42576e27b4309bcf64dda587226ec2d2",
+  "app_tree": "015b0a8d935b48958df4c2fa9abdecc11538c8c1",
+  "check": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d",
+  "check_tree": "7e514695df8f6b7a0c2c774c4a0aa97e73241817",
+  "check_submitted": false,
+  "source_paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupFilterCodecTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d39f6ce3afc638987e402e2a68cf0fd5cea0812e"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "122d9ba9f43fc2796efdce37a23681834c0c2a6d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupEffectMask.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "411fc8a2a40b17556f22dbdbf7536594b78023bf"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMask.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bac64131d84f4adc1b7f641a77b3bff29983a772"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskCodec.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a8edbe982fbced6bac31f6121437a001e8c1167f"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerTree.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProGroupFilterTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e1cca2949c877a9acb6dd3032ebf04c1b2c6774"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d8fb4872148828f9d910029aec0f3e9b6c659856"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectMaskPanel.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "77b5619cc072ca5a897c7e63c820bf5ca8421372"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupFilterPanel.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "88c8fbd08eb20e88075b8b42f8b238cb6d735e1f"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupFilterEditor.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c55a36a18fa4c93a6e8a7dbfe0d3cedff6041862"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupFilterUiTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7f16140d147a9b6eb60603776a75b030e1d163d4"
+    }
+  ],
+  "methods_by_api": {
+    "29": [
+      "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput"
+    ],
+    "35": [
+      "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput"
+    ]
+  },
+  "api_heaps": {
+    "29": "256m",
+    "35": "192m"
+  },
+  "input_timeout_minutes": 35,
+  "mounted_timeout_minutes": 25,
+  "wrapper_source": "334397bb79cd9fcae8e6fe9fa978b009d09463d3",
+  "runner_blobs": [
+    [
+      "android-attach-logcat-timings.py",
+      "4c61a3a018585071499b0a30f162772f9c641718"
+    ],
+    [
+      "android-instrumentation-receipt.py",
+      "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    ],
+    [
+      "android-process-recovery.sh",
+      "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    ],
+    [
+      "android-shard-inventory.py",
+      "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    ],
+    [
+      "android-shard-runner.sh",
+      "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    ],
+    [
+      "android-test-with-receipts.sh",
+      "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    ]
+  ],
+  "prior_sources": {
+    "core": "a9d1c2bd2ba946ba5b94841de0949ed2dc47613f",
+    "ui": "b331b552c3270ace23613c52a83b22dc1f96f441",
+    "mounted": "47247e690d6701fed11474b3a30a5423b949fa23"
+  },
+  "original_signed_run": 49041086525,
+  "app_parent": "d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6",
+  "check_ref": "gpt/check-fx-opacity-fix",
+  "workflow_blob": "d936ae0f59451282eb7c9b670d0e65c06e1e7d57",
+  "failure_report": 7662232920,
+  "diagnosis_and_retry_plan": 7662286020,
+  "changed_path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupFilterUiTest.kt",
+  "retained_controls": 9,
+  "retained_per_tier": true,
+  "retained_source_application": "d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6",
+  "evidence_owner": "GPT-6 PRO root",
+  "standard_reservation": false
+}
