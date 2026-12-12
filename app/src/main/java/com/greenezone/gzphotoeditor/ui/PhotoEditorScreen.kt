@@ -82,6 +82,7 @@ import com.greenezone.gzphotoeditor.editor.CropAdjustment
 import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.BrushStroke
+import com.greenezone.gzphotoeditor.editor.DevelopControl
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -742,6 +743,7 @@ fun PhotoEditorScreen(
     var dockDevelopTarget by remember { mutableStateOf<DevelopDockTarget?>(null) }
     var dockFrameControl by remember { mutableStateOf<RegularFrameControl?>(null) }
     var dockCropAdjustment by remember { mutableStateOf<CropAdjustment?>(null) }
+    var dockPrecisionControl by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var currentInk by remember { mutableStateOf<InkStroke?>(null) }
     var previousInkErasePoint by remember { mutableStateOf<BrushPoint?>(null) }
     var inkMove by remember { mutableStateOf<InkMath.StrokeMove?>(null) }
@@ -941,6 +943,7 @@ fun PhotoEditorScreen(
         dockDevelopTarget = null
         dockFrameControl = null
         dockCropAdjustment = null
+        dockPrecisionControl = DevelopControl.EXPOSURE
         currentInk = null
         previousInkErasePoint = null
         inkMove = null
@@ -1295,6 +1298,7 @@ fun PhotoEditorScreen(
         dockDevelopTarget = null
         dockFrameControl = null
         dockCropAdjustment = null
+        dockPrecisionControl = DevelopControl.EXPOSURE
     }
 
     fun requestTileBack() {
@@ -1565,7 +1569,8 @@ fun PhotoEditorScreen(
             }
         }
         return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab),
-            draw, developTarget, dockCropAdjustment.takeIf { selectedTab == EditTab.CROP })
+            draw, developTarget, dockCropAdjustment.takeIf { selectedTab == EditTab.CROP },
+            precisionControl = dockPrecisionControl.takeIf { precisionSource != null && it != DevelopControl.EXPOSURE })
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
@@ -1618,7 +1623,9 @@ fun PhotoEditorScreen(
         val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId,
             selectedObjectIndex = objectIndex, draw = draw,
             developTarget = target.takeIf { dockMixerTarget != null || dockDevelopTarget != null },
-            cropAdjustment = dockCropAdjustment)
+            cropAdjustment = dockCropAdjustment,
+            precisionControl = view.precisionControl.takeIf { precisionSource != null })
+        dockPrecisionControl = restored.precisionControl ?: DevelopControl.EXPOSURE
         settledRegularViewport = RegularViewportCheckpoint(restored, restoredRevision.takeIf { objectIndex != null })
         pendingRestoredViewport = restored
         resizeRegularViewport(canvasViewportSize)
@@ -3809,7 +3816,9 @@ fun PhotoEditorScreen(
     val ordinalRevision = contentRevision.takeIf { viewportCandidate?.selectedObjectIndex != null }
     LaunchedEffect(viewportOwner, viewportCandidate, ordinalRevision) {
         val view = viewportCandidate ?: return@LaunchedEffect
-        val desired = view.takeUnless { it.tool == EditTab.LOOKS.name && it.zoom == 1f }
+        val desired = view.takeUnless {
+            it.tool == EditTab.LOOKS.name && it.zoom == 1f && it.precisionControl == null
+        }
             ?.let { RegularViewportCheckpoint(it, ordinalRevision) }
         if (settledRegularViewport != desired) {
             // Let the viewport settle without delaying changes to the edit document.
@@ -5218,6 +5227,7 @@ fun PhotoEditorScreen(
                     it == RegularPrecisionFormat.DNG || RegularRawCameraCapability.forFormat(it) != null
                 } == true
                 val lookProfile = developSource?.inputWorkingProfile() ?: RegularWorkingProfile.SRGB.takeIf { rawLookInput }
+                val retainDevelopControl = recoverStandaloneRegular && onDoneCollagePhoto == null
                 key(developOwner) {
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
@@ -5236,6 +5246,16 @@ fun PhotoEditorScreen(
                         },
                         onProofChange = { if (ownsVisibleProofHost()) outputProof = it },
                         onCancel = { if (ownsDevelopInput()) cancelDraft() },
+                        readSelectedControl = if (retainDevelopControl) ({ dockPrecisionControl }) else null,
+                        onSelectControl = if (retainDevelopControl) {
+                            { control ->
+                                if (!ownsVisibleProofHost()) false else {
+                                    cancelDraft()
+                                    dockPrecisionControl = control
+                                    true
+                                }
+                            }
+                        } else null,
                         onCommit = { if (ownsDevelopInput()) commit(it) },
                         onSlide = { if (ownsDevelopInput()) slide(it) },
                         onFinish = { if (ownsDevelopInput()) finishSlide() },
