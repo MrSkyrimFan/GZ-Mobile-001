@@ -270,7 +270,7 @@ private class RegularDraftOriginalRequest(
     val ownsEditor: () -> Boolean
 )
 
-private enum class CatalogPick { PHOTO, MULTIPLE_PHOTOS, DNG, CAMERA_RAW }
+private enum class CatalogPick { PHOTO, MULTIPLE_PHOTOS, DNG, CAMERA_RAW, MULTIPLE_CAMERA_RAW }
 
 private data class InkTransformRequest(
     val owner: String,
@@ -455,7 +455,7 @@ private suspend fun readNewCatalogAsset(
         val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()
         val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()
         val camera = RegularRawCameraCapability.entries.singleOrNull { it.matchesCameraTags(make, model) }
-            ?: throw IOException("This camera RAW is outside the supported Nikon NEF and Canon CR2 variants.")
+            ?: throw IOException("This camera RAW does not match a registered camera variant.")
         val expected = RegularPrecisionSource.Identity(identity.sha256, identity.byteLength, camera.width, camera.height)
         stage.inputStream().use { RegularRawCameraSource.open(it, camera, expected, check) }
         return@readVerifiedCatalogBytes RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(),
@@ -2607,7 +2607,7 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun importRegularCatalogPhotos(picked: List<Uri>) {
+    fun importRegularCatalogPhotos(picked: List<Uri>, pick: CatalogPick) {
         val uris = picked.map(Uri::normalizeScheme).distinct()
         if (uris.isEmpty()) return
         if (uris.size > CATALOG_IMPORT_LIMIT) {
@@ -2640,7 +2640,7 @@ fun PhotoEditorScreen(
             var catalog = original
             for ((index, uri) in uris.withIndex()) {
                 checkCatalogOwner()
-                val registration = readNewCatalogAsset(context, uri, CatalogPick.PHOTO)
+                val registration = readNewCatalogAsset(context, uri, pick)
                 val asset = catalog.matchingOriginal(registration)
                 val name = catalogPhotoName(resolver, uri)
                 when (val added = catalog.importOriginal(asset, ids[index], UUID.randomUUID(), name, folderId = folderId)) {
@@ -3897,11 +3897,16 @@ fun PhotoEditorScreen(
                 catalogPickerRequest = null
                 return showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO && pendingDeparture == null
             }
-            if (request.pick == CatalogPick.MULTIPLE_PHOTOS) {
+            val cameraSet = request.pick == CatalogPick.MULTIPLE_CAMERA_RAW
+            if (request.pick == CatalogPick.MULTIPLE_PHOTOS || cameraSet) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-                    if (consumePicker()) importRegularCatalogPhotos(uris)
+                    if (consumePicker()) {
+                        importRegularCatalogPhotos(uris, if (cameraSet) CatalogPick.CAMERA_RAW else CatalogPick.PHOTO)
+                    }
                 }
-                LaunchedEffect(request.id) { picker.launch(regularCatalogPhotoMimeTypes()) }
+                LaunchedEffect(request.id) {
+                    picker.launch(if (cameraSet) regularCameraRawPickerMimeTypes() else regularCatalogPhotoMimeTypes())
+                }
             } else {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (consumePicker() && uri != null) addRegularCatalogPhoto(uri, pick = request.pick)
@@ -4593,6 +4598,9 @@ fun PhotoEditorScreen(
             onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.DNG) },
             onImportCameraRaw = {
                 catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.CAMERA_RAW)
+            },
+            onImportMultipleCameraRaw = {
+                catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.MULTIPLE_CAMERA_RAW)
             },
             onSelectItem = { if (regularCatalogBackup?.targeted == null) catalogSelectedItem = it },
             onSelectCollection = {
