@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.DevelopControl
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.MAX_STRAIGHTEN_DEGREES
@@ -35,18 +36,6 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
-
-private enum class DevelopControl(val label: String) {
-    EXPOSURE("Exposure"),
-    DISTORTION("Distortion"),
-    RED("Red fringe"),
-    BLUE("Blue fringe"),
-    LIGHT("Vignette"),
-    LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
-    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
-    WARMTH("Warmth"), TINT("Tint"), CONTRAST("Contrast"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
-    WHITES("Whites"), BLACKS("Blacks"), GAMMA("Gamma"), SATURATION("Saturation"), COLOR_GRADE("Color grade")
-}
 
 @Composable
 internal fun RegularDevelopDock(
@@ -71,9 +60,13 @@ internal fun RegularDevelopDock(
     onHdrMotion: (() -> Unit)? = null,
     lookAccess: RegularDevelopLookAccess? = null,
     assignedSourceProfile: RegularWorkingProfile? = null,
-    onWorkingProfileCommit: (EditDocument) -> Unit = onCommit
+    onWorkingProfileCommit: (EditDocument) -> Unit = onCommit,
+    readSelectedControl: (() -> DevelopControl)? = null,
+    onSelectControl: ((DevelopControl) -> Boolean)? = null
 ) {
-    var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
+    var localControl by remember { mutableStateOf(DevelopControl.EXPOSURE) }
+    fun selectedControl(): DevelopControl = readSelectedControl?.invoke() ?: localControl
+    val control = selectedControl()
     var proofOpen by remember { mutableStateOf(false) }
     var proofChoices by remember { mutableStateOf(Any()) }
     var profileOpen by remember(inputProfile) { mutableStateOf(false) }
@@ -114,9 +107,11 @@ internal fun RegularDevelopDock(
             DockChip(item.label,
                 item == control && !proofOpen && !profileOpen && !lensCalibrationOpen && !curveOpen && !componentCurvesOpen && !mixerOpen,
                 enabled = enabled) {
-                if (item != control || proofOpen || profileOpen || lensCalibrationOpen || curveOpen || componentCurvesOpen || mixerOpen) {
-                    onCancel()
-                    control = item
+                if (item != selectedControl() || proofOpen || profileOpen || lensCalibrationOpen || curveOpen || componentCurvesOpen || mixerOpen) {
+                    if (onSelectControl == null) {
+                        onCancel()
+                        localControl = item
+                    } else if (!onSelectControl(item)) return@DockChip
                     proofOpen = false
                     profileOpen = false
                     lensCalibrationOpen = false
@@ -316,7 +311,7 @@ internal fun RegularDevelopDock(
     if (control == DevelopControl.COLOR_GRADE) {
         RegularPrecisionColorGradeControls(
             grade = tone.colorGrade, enabled = enabled,
-            isActive = { control == DevelopControl.COLOR_GRADE && !mixerOpen && !curveOpen &&
+            isActive = { selectedControl() == DevelopControl.COLOR_GRADE && !mixerOpen && !curveOpen &&
                 !componentCurvesOpen && !profileOpen && !proofOpen && !lensCalibrationOpen },
             onCancel = onCancel,
             onCommit = { onCommit(document.copy(precisionTone = tone.copy(colorGrade = it))) },
@@ -441,7 +436,9 @@ internal fun RegularDevelopDock(
             }
         } else null
         SingleAdjustment(label, value, min, max, enabled && calibratedAvailability == null,
-            onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish,
+            onReset = { if (selectedControl() == control) onCommit(recipe(0f)) },
+            onChange = { if (selectedControl() == control) onSlide(recipe(it)) },
+            onFinished = { if (selectedControl() == control) onFinish() },
             inlineAction = autoTone,
             valueSuffix = when {
                 control == DevelopControl.STRAIGHTEN -> "°"

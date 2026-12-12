@@ -90,6 +90,8 @@ class AndroidU1ProcessRecoveryTest {
             "develop-reopen-curves" -> reopenStandaloneDevelop(StandaloneDevelop.CURVES, null)
             "crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.CROP)
             "crop-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.CROP, null)
+            "precision-crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.PRECISION_CROP)
+            "precision-crop-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.PRECISION_CROP, null)
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -1686,7 +1688,10 @@ class AndroidU1ProcessRecoveryTest {
             listOf("Green", "Highlights"), "Adjust Green • Highlights", .875f),
         CROP("Crop", NativeRegularViewport("CROP", 1f, 0f, 0f,
             cropAdjustment = CropAdjustment.HORIZONTAL_UPRIGHT),
-            listOf("Horizontal Upright"), "Adjust Horizontal Upright", -50f)
+            listOf("Horizontal Upright"), "Adjust Horizontal Upright", -50f),
+        PRECISION_CROP("Looks", NativeRegularViewport("LOOKS", 1f, 0f, 0f,
+            precisionControl = DevelopControl.HORIZONTAL_UPRIGHT),
+            listOf("Horizontal Upright"), "Adjust Horizontal perspective", -.5f)
     }
 
     private val standaloneDevelopReceipt: File
@@ -1699,11 +1704,44 @@ class AndroidU1ProcessRecoveryTest {
         return compose.onNode(chip and hasAnyAncestor(row)).assertIsDisplayed().assertIsEnabled()
     }
 
+    private fun precisionCropChip(label: String) = compose.onNode(
+        hasText(label, substring = false) and hasClickAction() and
+            hasAnyAncestor(hasTestTag("regular-develop-tools"))
+    ).performScrollTo().assertIsDisplayed().assertIsEnabled()
+
     private fun selectStandaloneDevelop(mode: StandaloneDevelop) {
+        if (mode == StandaloneDevelop.PRECISION_CROP) {
+            precisionCropChip(mode.chips.single()).performClick().assertIsSelected()
+            return
+        }
         compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(mode.tab, substring = false))
         tapText(mode.tab)
         if (mode == StandaloneDevelop.CROP) standaloneCropChip(mode.chips.single()).performClick()
         else mode.chips.forEach(::tapText)
+    }
+
+    private fun assertStandaloneDevelopSource(mode: StandaloneDevelop, uri: Uri, expectedSha: String) {
+        if (mode != StandaloneDevelop.PRECISION_CROP) {
+            assertStandaloneSource(uri, expectedSha)
+            return
+        }
+        val bytes = requireNotNull(target.contentResolver.openInputStream(uri)).use { it.readBytes() }
+        assertEquals("Imported precision source bytes must remain unchanged", expectedSha, sha(bytes))
+        val png = PrecisionPng16.read(bytes.inputStream())
+        assertEquals(5, png.info.width)
+        assertEquals(5, png.info.height)
+        assertFalse(png.info.hasAlpha)
+        assertEquals(PrecisionTiff16.ColorSpace.SRGB, png.info.colorSpace)
+        val row = FloatArray(15)
+        for (y in 0 until 5) {
+            png.writeLinearSrgbRow(y, row)
+            for (x in 0 until 5) {
+                val offset = x * 3
+                assertEquals(.2f + x * .1f, row[offset], .00008f)
+                assertEquals(.3f + y * .1f, row[offset + 1], .00008f)
+                assertEquals(.45f, row[offset + 2], .00008f)
+            }
+        }
     }
 
     private fun acknowledgeStandaloneDevelop(
@@ -1721,7 +1759,7 @@ class AndroidU1ProcessRecoveryTest {
         }
         assertEquals(prior.loaded.ref.id, selected.loaded.ref.id)
         assertEquals(before.copy(viewport = mode.view), selected.loaded.state.regular)
-        assertStandaloneSource(uri, sourceSha)
+        assertStandaloneDevelopSource(mode, uri, sourceSha)
 
         val pid = Process.myPid()
         val expected = JSONObject().put("pid", pid).put("mode", mode.name)
@@ -1737,14 +1775,34 @@ class AndroidU1ProcessRecoveryTest {
     private fun seedStandaloneDevelop(mode: StandaloneDevelop = StandaloneDevelop.LIGHT) {
         val store = NativeWorkStore(target)
         assertFalse(standaloneDevelopReceipt.exists())
-        val uri = createRegularProcessSource()
+        val precisionPng = mode == StandaloneDevelop.PRECISION_CROP
+        val uri = createRegularProcessSource(precisionPng)
         var keepSource = false
         try {
             val sourceSha = bytesAt(uri)
             ActivityScenario.launch(MainActivity::class.java).use {
                 waitText("Choose Options → New Photo to begin.")
-                importStandalonePhoto(uri)
-                val changed = if (mode == StandaloneDevelop.CROP) {
+                importStandalonePhoto(uri, precisionPng)
+                val changed = if (precisionPng) {
+                    val exposure = hasContentDescription("Adjust Exposure", substring = false) and isEnabled()
+                    compose.waitUntil(10_000) { compose.onAllNodes(exposure).fetchSemanticsNodes().size == 1 }
+                    precisionCropChip("Upright").performClick().assertIsSelected()
+                    compose.onNodeWithContentDescription("Adjust Vertical perspective", substring = false)
+                        .assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.25f)) }
+                    val document = originalRegular.copy(precisionPerspective = RegularPerspectiveEdits(vertical = .25f))
+                    val vertical = awaitMountedRegularCheckpoint(store) { checkpoint ->
+                        val state = checkpoint.loaded.state.regular
+                        state != null && state.document == document &&
+                            state.viewport?.precisionControl == DevelopControl.UPRIGHT
+                    }
+                    assertRegularCheckpoint(vertical, uri, document, listOf(originalRegular), emptyList())
+                    val regular = requireNotNull(vertical.loaded.state.regular)
+                    assertEquals(RegularPrecisionFormat.PNG16, regular.precisionFormat)
+                    assertEquals(RegularPrecisionSource.Identity(sourceSha, standaloneOriginal.length(), 5, 5),
+                        regular.precision)
+                    vertical
+                } else if (mode == StandaloneDevelop.CROP) {
                     compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Crop", substring = false))
                     tapText("Crop")
                     standaloneCropChip("Vertical Upright").performClick()
@@ -1798,10 +1856,13 @@ class AndroidU1ProcessRecoveryTest {
                 val before = requireNotNull(restored.loaded.state.regular)
                 assertEquals(mode.view, before.viewport)
                 assertEquals(mode.view, mountedStandaloneViewport())
-                if (mode == StandaloneDevelop.CROP) standaloneCropChip(mode.chips.single()).assertIsSelected()
-                else mode.chips.forEach { chip ->
-                    compose.onNode(hasText(chip, substring = false) and isSelected())
-                        .assertIsDisplayed().assertIsSelected()
+                if (mode == StandaloneDevelop.CROP) {
+                    standaloneCropChip(mode.chips.single()).assertIsSelected()
+                } else if (mode != StandaloneDevelop.PRECISION_CROP) {
+                    mode.chips.forEach { chip ->
+                        compose.onNode(hasText(chip, substring = false) and isSelected())
+                            .assertIsDisplayed().assertIsSelected()
+                    }
                 }
                 val slider = compose.onNodeWithContentDescription(mode.slider, substring = false)
                     .assertIsDisplayed().assertIsEnabled()
@@ -1818,6 +1879,11 @@ class AndroidU1ProcessRecoveryTest {
                         grade = grade.copy(greenCurve = grade.greenCurve.change(3, mode.amount))
                     )
                     StandaloneDevelop.CROP -> before.document.copy(horizontalUpright = mode.amount / 100f)
+                    StandaloneDevelop.PRECISION_CROP -> {
+                        assertEquals(RegularPerspectiveEdits(vertical = .25f), before.document.precisionPerspective)
+                        before.document.copy(precisionPerspective =
+                            before.document.precisionPerspective.copy(horizontal = mode.amount))
+                    }
                 }
                 assertNotEquals(before.document, document)
                 slider.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(mode.amount)) }
@@ -1830,7 +1896,7 @@ class AndroidU1ProcessRecoveryTest {
                 assertEquals(before.copy(contentRevision = before.contentRevision + 1, document = document,
                     history = EditHistory(undo, emptyList())), changed.loaded.state.regular)
                 assertRegularCheckpoint(changed, uri, document, undo, emptyList())
-                assertStandaloneSource(uri, sourceSha)
+                assertStandaloneDevelopSource(mode, uri, sourceSha)
                 Log.i(STANDALONE_TAG, "develop-reopen mode=${mode.name} seedPid=$previousPid pid=$pid" +
                     " coldHostMs=$coldHostMs generation=${changed.loaded.ref.revision} historyAdvancedOnce=true")
                 if (next != null) acknowledgeStandaloneDevelop(store, changed, next, uri, sourceSha)
@@ -1951,9 +2017,9 @@ class AndroidU1ProcessRecoveryTest {
             "generation=" + closed.revision)
     }
 
-    private fun importStandalonePhoto(uri: Uri) = withStandalonePickerResult(uri) {
+    private fun importStandalonePhoto(uri: Uri, precisionPng: Boolean = false) = withStandalonePickerResult(uri) {
         tapText("Options")
-        tapText("New Photo")
+        tapText(if (precisionPng) "Open 16-bit PNG…" else "New Photo")
         waitContent(REGULAR_CANVAS)
     }
 
@@ -2059,14 +2125,25 @@ class AndroidU1ProcessRecoveryTest {
         assertNull(regular.savedRef)
     }
 
-    private fun createRegularProcessSource(): Uri {
+    private fun createRegularProcessSource(precisionPng: Boolean = false): Uri {
         val source = standaloneOriginal
         val directory = requireNotNull(source.parentFile)
         check(directory.isDirectory || directory.mkdirs())
         check(!source.exists())
         try {
             FileOutputStream(source).use { output ->
-                writeStandalonePixels(output)
+                if (precisionPng) {
+                    PrecisionPng16.writeLinearSrgb(5, 5, output) { y, row ->
+                        for (x in 0 until 5) {
+                            val offset = x * 3
+                            row[offset] = .2f + x * .1f
+                            row[offset + 1] = .3f + y * .1f
+                            row[offset + 2] = .45f
+                        }
+                    }
+                } else {
+                    writeStandalonePixels(output)
+                }
                 output.fd.sync()
             }
             return FileProvider.getUriForFile(target, target.packageName + ".hdrmerge", source)

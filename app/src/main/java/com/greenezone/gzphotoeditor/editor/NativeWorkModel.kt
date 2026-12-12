@@ -64,6 +64,18 @@ internal sealed interface NativeRegularDevelopTarget {
     }
 }
 
+internal enum class DevelopControl(val label: String) {
+    EXPOSURE("Exposure"),
+    DISTORTION("Distortion"),
+    RED("Red fringe"),
+    BLUE("Blue fringe"),
+    LIGHT("Vignette"),
+    LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
+    UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
+    WARMTH("Warmth"), TINT("Tint"), CONTRAST("Contrast"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
+    WHITES("Whites"), BLACKS("Blacks"), GAMMA("Gamma"), SATURATION("Saturation"), COLOR_GRADE("Color grade")
+}
+
 /** The settled viewing controls of a standalone Regular working draft. */
 internal data class NativeRegularViewport(
     val tool: String,
@@ -74,7 +86,8 @@ internal data class NativeRegularViewport(
     val selectedObjectIndex: Int? = null,
     val draw: NativeRegularDrawState? = null,
     val developTarget: NativeRegularDevelopTarget? = null,
-    val cropAdjustment: CropAdjustment? = null
+    val cropAdjustment: CropAdjustment? = null,
+    val precisionControl: DevelopControl? = null
 ) {
     init {
         require(selectedObjectIndex == null || selectedObjectIndex >= 0)
@@ -109,6 +122,9 @@ internal data class NativeRegularState(
     init {
         require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16) {
             "A typed native state requires a verified precision source."
+        }
+        require(viewport?.precisionControl == null || precision != null) {
+            "A precision Develop control requires a verified precision source."
         }
         require(precision == null || precision.matchesFormat(precisionFormat)) {
             "The verified precision source does not match this format."

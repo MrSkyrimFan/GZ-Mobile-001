@@ -1201,6 +1201,126 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun addsCheckedPhotosToAnEmptyManualCollectionWithoutChangingThePhotos() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 27)
+            val uncheckedBytes = png(8, 54)
+            val originalUri = fixture.createMedia(originalBytes)
+            val uncheckedUri = fixture.createMedia(uncheckedBytes)
+            val originalId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val uncheckedId = UUID.randomUUID()
+            val collectionId = UUID.randomUUID()
+            val smartId = UUID.randomUUID()
+            val name = "Weekend photos"
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            fixture.changeCatalog { initial ->
+                var catalog = accept(initial.importOriginal(asset(originalUri, originalBytes), originalId,
+                    UUID.randomUUID(), "Lakeshore"))
+                catalog = accept(catalog.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), "Lakeshore detail"))
+                catalog = accept(catalog.edit(copyId, 1, UUID.randomUUID(), EditDocument(grade = Grade(exposure = .6f))))
+                catalog = accept(catalog.importOriginal(asset(uncheckedUri, uncheckedBytes), uncheckedId,
+                    UUID.randomUUID(), "Leave out"))
+                catalog = accept(catalog.createCollection(collectionId, name))
+                catalog.createSmartCollection(smartId, "Only five-star photos", RegularCatalog.SmartRule(minimumRating = 5))
+            }
+
+            fun showCollection(id: UUID?) {
+                val list = compose.onNodeWithTag(Tags.LIST)
+                list.performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                list.performScrollToKey(Tags.collection(id))
+                panelAction(Tags.collection(id))
+            }
+
+            fun inDialog(label: String) = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+            fun choosePhotos() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.MANAGE_COLLECTION)
+                panelAction(Tags.MANAGE_COLLECTION)
+                awaitText("Manage collection")
+                inDialog("Add photos…").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+                awaitText("Add photos to $name")
+                inDialog("Add selected").assertIsNotEnabled()
+                for (id in listOf(originalId, copyId)) {
+                    compose.onNodeWithTag(Tags.collectionCandidate(id)).assertIsOff().performClick().assertIsOn()
+                }
+                compose.onNodeWithTag(Tags.collectionCandidate(uncheckedId)).assertIsOff()
+            }
+
+            lateinit var dirty: NativeRegularState
+            lateinit var expected: RegularCatalog.Snapshot
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(originalId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == originalUri }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                openCatalog()
+                showCollection(collectionId)
+                awaitText("No photos in this collection.")
+                val initial = fixture.catalog()
+
+                choosePhotos()
+                inDialog("Cancel").assertIsEnabled().performClick()
+                awaitText("Manage collection")
+                inDialog("Cancel").assertIsEnabled().performClick()
+                assertEquals(initial.dehydrate(), fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                choosePhotos()
+                fixture.changeCatalog { catalog ->
+                    val copy = requireNotNull(catalog.item(copyId))
+                    catalog.renameItem(copyId, copy.version, "Updated copy")
+                }
+                val current = fixture.catalog()
+                val memberVersions = listOf(originalId, copyId).associateWith {
+                    requireNotNull(initial.item(it)).version
+                }
+                val collection = requireNotNull(current.collection(collectionId))
+                assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE),
+                    current.addCollectionMembers(collectionId, collection.version, memberVersions))
+                inDialog("Add selected").assertIsEnabled().performClick()
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                assertEquals(current.dehydrate(), fixture.catalog().dehydrate())
+
+                choosePhotos()
+                inDialog("Add selected").assertIsEnabled().performClick()
+                awaitText("Selected photos added to the collection.")
+                expected = current.dehydrate().let { snapshot ->
+                    snapshot.copy(collections = snapshot.collections.map {
+                        if (it.id == collectionId) it.copy(version = it.version + 2, itemIds = setOf(originalId, copyId))
+                        else it
+                    })
+                }
+                assertEquals(expected, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                showCollection(collectionId)
+                for (id in listOf(originalId, copyId)) {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(id))
+                    compose.onNodeWithTag(Tags.item(id)).assertIsDisplayed()
+                }
+                compose.onNodeWithTag(Tags.item(uncheckedId)).assertDoesNotExist()
+                assertEquals(expected, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(originalBytes, fixture.read(originalUri))
+                assertArrayEquals(uncheckedBytes, fixture.read(uncheckedUri))
+            }
+        }
+    }
+
     @Test fun manualCollectionMembershipIsEditableFromCatalogAndSurvivesColdReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

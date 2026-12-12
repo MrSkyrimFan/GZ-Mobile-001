@@ -464,6 +464,7 @@ internal class NativeWorkCodec(
                         view.selectedStickerId?.let { put("selectedSticker", it.toString()) }
                         view.selectedObjectIndex?.let { put("selectedObject", it) }
                         view.cropAdjustment?.let { put("cropAdjustment", it.name) }
+                        view.precisionControl?.let { put("precisionControl", it.name) }
                         view.developTarget?.let { target ->
                             val record = JSONObject()
                             when (target) {
@@ -554,8 +555,12 @@ internal class NativeWorkCodec(
                     val name = value as? String ?: throw IllegalArgumentException("Invalid Regular Crop target.")
                     CropAdjustment.valueOf(name)
                 }
+                val precisionControl = view.opt("precisionControl")?.let { value ->
+                    val name = value as? String ?: throw IllegalArgumentException("Invalid precision Develop control.")
+                    DevelopControl.valueOf(name)
+                }
                 NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId,
-                    objectIndex, draw, developTarget, cropAdjustment)
+                    objectIndex, draw, developTarget, cropAdjustment, precisionControl)
             }
         ).also {
             validateWorkingProfileUse(it)

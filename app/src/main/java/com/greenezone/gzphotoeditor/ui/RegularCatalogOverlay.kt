@@ -221,6 +221,12 @@ internal fun RegularCatalogOverlay(
                             target.itemId, present = true)
                     }
                 },
+                onAddPhotosToCollection = { collection, photos ->
+                    mutateRegularCatalog("Selected photos added to the collection.", selectedCollectionTarget = collection) {
+                        it.addCollectionMembers(collection.collectionId, collection.collectionVersion,
+                            photos.associate { photo -> photo.itemId to photo.itemVersion })
+                    }
+                },
                 onCreateCollection = { target, name ->
                     val id = UUID.randomUUID()
                     mutateRegularCatalog("Collection created.", selectCollectionAfter = id, selectedTarget = target) { current ->
