@@ -1,5 +1,5 @@
 {
-  "status": "PR368_OPEN_SOL_INTEGRATION",
+  "status": "BROWSER_TURN_ENDED_P09_QUALIFIED_PR368_WITH_SOL",
   "base": {
     "commit": "4749241e255929dc851041d0e186ed3c6f899672",
     "tree": "9e89350130d0f7506d00e8afa968e21d204cbb79",
@@ -15,7 +15,10 @@
     "freshInterval": true,
     "cutoffDirection": 7658965606,
     "directHandoffDirection": 7658965606,
-    "sameStartPreserved": true
+    "sameStartPreserved": true,
+    "intakeClosedUtc": "2026-12-12T21:18:29Z",
+    "intakeClosedDirection": 7660086534,
+    "turnCloseRecordedUtc": "2026-12-12 21:23:39 UTC"
   },
   "ownedPaths": [
     "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
@@ -285,7 +288,7 @@
       "current_time": "2026-12-12 20:44:38 UTC"
     }
   },
-  "next": "Sol verifies required Standard, exact synthetic checkout/tree and current-board holds, then merges exact head. Pro verifies actual receipt and ends current handoff at interval boundary; no duplicated CI polling.",
+  "next": "Sol finishes PR368 Standard and exact merge, preserves two qualified Pro blobs and split receipts, and records canonical outcome. Pro has no further work in this turn. A separately authorized fresh prompt reconciles live main/instructions/#251/PR368 once and reuses completed evidence.",
   "inputs": "CLEAR_GENERIC_AND_ACTUAL_SIGNATURE_AUDIT",
   "inputArtifact": {
     "id": 16635269519,
@@ -476,7 +479,7 @@
     "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
     "comment": 7660035101,
     "owner": "Sol Standard and merge",
-    "status": "open",
+    "status": "open and unmerged at final source read2026-12-12T21:20:25Z",
     "synthetic": {
       "verdict": "CLEAR_SYNTHETIC_SOURCE_ONLY",
       "pr": 368,
@@ -492,6 +495,22 @@
         "current_time": "2026-12-12 21:16:53 UTC"
       }
     },
-    "standardOutcome": "Awaiting Sol-owned gate; no CI result inferred from mergeability"
+    "standardOutcome": "Remaining Standard/exact integration belongs to Sol. Pro did not duplicate CI observation."
+  },
+  "helpers": {
+    "root_donor_binding": "completed; end requested before runtime replacement",
+    "root_donor_fixture": "completed; end requested before runtime replacement",
+    "root_donor_render": "completed; end requested before runtime replacement"
+  },
+  "monitoring": "Ended. No further Pro CI polling, helpers or timers. All scoped Pro runs are terminal; no new assignment started.",
+  "executionHost": "Was unavailable during artifact checks; no recovery claimed or required. Astra's sole reader completed all required archives.",
+  "runtimeReset": "Final checkpoint exec was replaced. Read-back confirmed notes ref remained486034113db6362f0a7be20844e37c151282f2d7; recovered persisted STATE and retried only final private-note write under expected-ref lease. All feature/source/check/PR evidence already durable.",
+  "incomingR10Fix": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY_ACTUAL_INTEGRATION_PENDING",
+  "incomingFrameClaim": {
+    "comment": 7660112300,
+    "sourceComment": 7660172923,
+    "owner": "Sol",
+    "application": "946fa47fe5d6b409b8d72930c2188d2bba6b08ad",
+    "status": "Future shared work outside this closed Pro interval; no Pro source or runtime review claimed; not part of #368."
   }
 }

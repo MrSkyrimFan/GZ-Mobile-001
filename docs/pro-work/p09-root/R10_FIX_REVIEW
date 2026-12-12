@@ -1,0 +1,21 @@
+{
+  "verdict": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY",
+  "reviewer": "root_donor_render",
+  "application": "0b746e1cf2dad19f3dcf082fcb4740745b72bbb8",
+  "tree": "76e51d5a88e4acd7a3e6faefeea7251f632e3215",
+  "parent": "0a713c2fd742911161dbdb4464effe285bd4c9ee",
+  "parentTree": "d83e6312c03e1b9c1978d9b0f6c0e77b7d1a7ee1",
+  "leaves": 1056,
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalog.kt",
+      "sha": "66eb9b8920d0cc455b7d850fde0202e8942e00c8"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "sha": "d85c0765b6d273701e5f8eb5fbc33f1711a5d39e"
+    }
+  ],
+  "reason": "Exactly two changed leaves. addCollectionMembers advances by the positive count of newly added members with a pre-add overflow check in the private replacement helper. Existing callers default to one. One catalog state update remains. Fixture expects two for two selected members. Prior four-path Catalog review carries; all P09 production/tests/native/PNG/build inputs remain unchanged.",
+  "boundary": "No Sol runtime credit asserted. Original failure49025225164 remains Sol-owned. Future preparation must preserve P09 sampler d21e7abfc619a4859b89a21902615b71385049e3 and corrected fixture6d3602ef86536dff58ffe609cf52ba2dd14f24ea. Actual integration remains Sol's gate."
+}
