@@ -994,6 +994,315 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun stagedCollisionOutputCanBeRenamedWithoutChangingItsFolderOrBytes() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(2)
+            val baseline = snapshot(fixture.catalogStore)
+            val suffix = UUID.randomUUID().toString().take(8)
+            val prefix = "Vacación " + suffix
+            val firstPng = "$prefix-001.png"
+            val tree = Uri.parse("content://media/tree/batch")
+            val reservedName = "Already reserved $suffix"
+            val replacement = "Revised $suffix"
+            val sentinel = byteArrayOf(12, 33, 40, 71, 98)
+            val reservedBytes = byteArrayOf(22, 44, 66)
+            val collision = fixture.media(Normalizer.normalize(firstPng.uppercase(Locale.ROOT), Normalizer.Form.NFD),
+                sentinel)
+            val reserved = fixture.media("$reservedName.png", reservedBytes)
+            fun displayName(uri: Uri): String = requireNotNull(fixture.resolver.query(
+                uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
+            )).use {
+                check(it.moveToFirst())
+                it.getString(0)
+            }
+            val displayNames = listOf(collision, reserved).associateWith(::displayName)
+            assertTrue(Normalizer.normalize(displayNames.getValue(collision), Normalizer.Form.NFC)
+                .equals(firstPng, ignoreCase = true))
+
+            fun readJournal(jobId: UUID): RegularBatchExport.Snapshot {
+                val root = File(fixture.storage.filesDir, RegularBatchExportStore.DIRECTORY_NAME)
+                val journal = File(File(root, jobId.toString()), RegularBatchExportStore.PUBLISHED_FILE_NAME)
+                return journal.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot }
+            }
+            val delegate = MediaDocuments(fixture)
+            var jobForRename: UUID? = null
+            var beforeRenameCreate: RegularBatchExport.Snapshot? = null
+            val documents = object : RegularBatchDocuments by delegate {
+                override fun requireAvailableName(plan: RegularBatchExport.OutputPlan) {
+                    assertEquals(tree.toString(), plan.scopeUri)
+                    if (displayNames.values.any(plan::matchesFileName)) {
+                        throw IOException("This batch filename already exists. No existing file was changed.")
+                    }
+                }
+
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    requireAvailableName(plan)
+                    if (plan.basenameOverride == replacement) {
+                        beforeRenameCreate = readJournal(requireNotNull(jobForRename))
+                    }
+                    return delegate.create(plan, beforeCreate)
+                }
+            }
+            val makeRunner: (Context) -> RegularBatchRunner = { RegularBatchRunner(it, documents) }
+            val before = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                touchTag("regular-batch-display-p3-png")
+                touchTag("regular-batch-naming")
+                compose.onNodeWithTag("regular-batch-name-prefix").performScrollTo().performTextReplacement(prefix)
+                touchTag("regular-batch-name-use")
+                tap("Choose output folder…")
+                deliver(picker, tree)
+                await("3 of 4 verified", 60_000).assertIsDisplayed()
+                await("This batch filename already exists. No existing file was changed.").assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            jobForRename = before.jobId
+            val blocked = before.items.flatMap { it.outputs }.single { it.plan.fileName == firstPng }
+            val siblings = before.items.flatMap { it.outputs }.filter { it.plan.id != blocked.plan.id }
+            val siblingPng = siblings.single { it.plan.settings.format == ImageExportFormat.PNG }
+            val siblingBytes = siblings.associate { output ->
+                val uri = Uri.parse(requireNotNull(output.publication).destination.uri)
+                uri to fixture.read(uri)
+            }
+            val stage = requireNotNull(blocked.stage)
+            val stagedBytes = fixture.stage(before.jobId, stage).readBytes()
+            assertEquals(RegularBatchExport.Bytes(sha256(stagedBytes), stagedBytes.size.toLong()), stage.bytes)
+            assertEquals(Phase.STAGED, blocked.phase)
+            assertTrue(blocked.attempts.isEmpty())
+            assertTrue(blocked.plan.displayP3Png)
+            assertTrue(siblings.all { it.phase == Phase.VERIFIED })
+            assertEquals(3, delegate.createCalls)
+            assertEquals(3, delegate.writeCalls)
+            assertEquals(1, delegate.scopeClaims)
+            val stale = runCatching {
+                makeRunner(fixture.storage).renameStaged(before.jobId, before.revision - 1, blocked.plan.id, replacement)
+            }.exceptionOrNull()
+            assertEquals("This staged output changed. Choose its name again.", stale?.message)
+            assertEquals(before.snapshot, readJournal(before.jobId))
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("3 of 4 verified").assertIsDisplayed()
+                assertEquals(before.snapshot, readJournal(before.jobId))
+
+                fun openRename(name: String) {
+                    compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(blocked.plan.id)
+                    touchTag("regular-batch-rename-output-${blocked.plan.id}")
+                    compose.onNodeWithTag("regular-batch-output-basename").assertIsDisplayed().performTextReplacement(name)
+                }
+                openRename("bad/name")
+                compose.onNodeWithTag("regular-batch-apply-output-name").assertIsNotEnabled()
+                assertEquals(before.snapshot, readJournal(before.jobId))
+                compose.onNodeWithTag("regular-batch-output-basename")
+                    .performTextReplacement(siblingPng.plan.fileName.removeSuffix(".png"))
+                touchTag("regular-batch-apply-output-name")
+                await("Choose a different name that no output in this folder uses.").assertIsDisplayed()
+                assertEquals(before.snapshot, readJournal(before.jobId))
+
+                openRename(reservedName.uppercase(Locale.ROOT))
+                touchTag("regular-batch-apply-output-name")
+                await("This batch filename already exists. No existing file was changed.").assertIsDisplayed()
+                assertEquals(before.snapshot, readJournal(before.jobId))
+                assertArrayEquals(stagedBytes, fixture.stage(before.jobId, stage).readBytes())
+                assertEquals(3, delegate.createCalls)
+                assertEquals(3, delegate.writeCalls)
+
+                openRename(replacement)
+                touchTag("regular-batch-apply-output-name")
+                await("4 of 4 verified", 60_000).assertIsDisplayed()
+            }
+            val renamedPlan = blocked.plan.copy(basenameOverride = replacement)
+            val renamedItems = before.items.map { item ->
+                item.copy(outputs = item.outputs.map {
+                    if (it.plan.id == blocked.plan.id) it.copy(plan = renamedPlan) else it
+                })
+            }
+            assertEquals(before.snapshot.copy(revision = before.revision + 1, items = renamedItems), beforeRenameCreate)
+            val finished = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(finished.snapshot, readJournal(before.jobId))
+            assertEquals(before.snapshot.numberedNames, finished.snapshot.numberedNames)
+            assertEquals(siblings, finished.items.flatMap { it.outputs }.filter { it.plan.id != blocked.plan.id })
+            val delivered = requireNotNull(finished.output(blocked.plan.id))
+            assertEquals(Phase.VERIFIED, delivered.phase)
+            assertEquals(renamedPlan, delivered.plan)
+            assertEquals(stage, delivered.stage)
+            val attempt = delivered.attempts.single()
+            val publication = requireNotNull(delivered.publication)
+            assertEquals(tree.toString(), attempt.destination.scopeUri)
+            assertEquals(attempt.id, publication.attemptId)
+            assertEquals(attempt.destination, publication.destination)
+            assertEquals(stage.bytes, publication.independentlyRead)
+            val deliveredUri = Uri.parse(publication.destination.uri)
+            assertEquals(delegate.created.getValue(blocked.plan.id), deliveredUri)
+            assertEquals("$replacement.png", displayName(deliveredUri))
+            val deliveredBytes = fixture.read(deliveredUri)
+            assertArrayEquals(stagedBytes, deliveredBytes)
+            val dimensions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(deliveredBytes, 0, deliveredBytes.size, dimensions)
+            assertEquals("image/png", dimensions.outMimeType)
+            assertEquals(3, dimensions.outWidth)
+            assertEquals(2, dimensions.outHeight)
+            assertEquals(4, delegate.createCalls)
+            assertEquals(4, delegate.writeCalls)
+            assertEquals(1, delegate.scopeClaims)
+            assertEquals(displayNames.getValue(collision), displayName(collision))
+            assertEquals(displayNames.getValue(reserved), displayName(reserved))
+            assertArrayEquals(sentinel, fixture.read(collision))
+            assertArrayEquals(reservedBytes, fixture.read(reserved))
+            siblingBytes.forEach { (uri, original) -> assertArrayEquals(original, fixture.read(uri)) }
+            assertEquals(baseline.identity, snapshot(fixture.catalogStore).identity)
+            inputs.uris.forEachIndexed { index, uri -> assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri)) }
+        }
+    }
+
+    @Test fun renamedBatchOutputRestoresExactStageAfterALateCollision() = runBlocking {
+        Fixture().use { fixture ->
+            val input = fixture.catalog(1)
+            val originalUri = input.uris.single()
+            val originalBytes = input.sourceBytes.single()
+            val baseline = snapshot(fixture.catalogStore)
+            val suffix = UUID.randomUUID().toString().take(8)
+            val prefix = "Restore $suffix"
+            val renamed = "Reserved later $suffix"
+            val tree = Uri.parse("content://media/tree/batch")
+            val sentinel = byteArrayOf(9, 18, 27)
+            val lateBytes = byteArrayOf(14, 28, 42)
+            val firstName = "$prefix-001.png"
+            val collision = fixture.media(firstName, sentinel)
+            var lateCollision: Uri? = null
+            var renameNameChecks = 0
+            var renameCreateChecks = 0
+            val delegate = MediaDocuments(fixture)
+            val documents = object : RegularBatchDocuments by delegate {
+                override fun requireAvailableName(plan: RegularBatchExport.OutputPlan) {
+                    assertEquals(tree.toString(), plan.scopeUri)
+                    if (plan.basenameOverride == renamed) renameNameChecks++
+                }
+
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    if (plan.matchesFileName(firstName)) {
+                        throw IOException("This batch filename already exists. No existing file was changed.")
+                    }
+                    if (plan.basenameOverride == renamed && ++renameCreateChecks == 1) {
+                        assertEquals(1, renameNameChecks)
+                        lateCollision = fixture.media(plan.fileName, lateBytes)
+                        throw IOException("A file appeared before this batch output could be created.")
+                    }
+                    return delegate.create(plan, beforeCreate)
+                }
+            }
+            val makeRunner: (Context) -> RegularBatchRunner = { RegularBatchRunner(it, documents) }
+            lateinit var renamedSnapshot: RegularBatchExport.Snapshot
+            lateinit var stagedBytes: ByteArray
+            lateinit var outputId: UUID
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                touchTag("regular-batch-display-p3-png")
+                touchTag("regular-batch-naming")
+                compose.onNodeWithTag("regular-batch-name-prefix").performScrollTo().performTextReplacement(prefix)
+                touchTag("regular-batch-name-use")
+                tap("Choose output folder…")
+                deliver(picker, tree)
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("This batch filename already exists. No existing file was changed.").assertIsDisplayed()
+                val before = requireNotNull(makeRunner(fixture.storage).active()).job
+                val blocked = before.items.single().outputs.single { it.plan.fileName == firstName }
+                outputId = blocked.plan.id
+                val stage = requireNotNull(blocked.stage)
+                stagedBytes = fixture.stage(before.jobId, stage).readBytes()
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(outputId)
+                touchTag("regular-batch-rename-output-$outputId")
+                compose.onNodeWithTag("regular-batch-output-basename").performTextReplacement(renamed)
+                touchTag("regular-batch-apply-output-name")
+                await("A file appeared before this batch output could be created.").assertIsDisplayed()
+                val retained = requireNotNull(makeRunner(fixture.storage).active())
+                val expected = blocked.copy(plan = blocked.plan.copy(basenameOverride = renamed))
+                val expectedItems = before.items.map { item ->
+                    item.copy(outputs = item.outputs.map { if (it.plan.id == outputId) expected else it })
+                }
+                assertEquals(before.snapshot.copy(revision = before.revision + 1, items = expectedItems),
+                    retained.job.snapshot)
+                assertTrue(retained.unresolvedCreations.isEmpty())
+                assertEquals(1, delegate.createCalls)
+                assertEquals(1, delegate.writeCalls)
+                renamedSnapshot = retained.job.snapshot
+                assertArrayEquals(stagedBytes, fixture.stage(before.jobId, stage).readBytes())
+                check(fixture.stage(before.jobId, stage).delete())
+            }
+            val competing = requireNotNull(lateCollision)
+            assertArrayEquals(lateBytes, fixture.read(competing))
+            fixture.removeOwned(competing)
+            val retainedOutput = renamedSnapshot.items.single().outputs.single { it.plan.id == outputId }
+            val originalStage = requireNotNull(retainedOutput.stage)
+            val marker = File(fixture.stage(renamedSnapshot.jobId, originalStage).parentFile, "$outputId.creation")
+            assertFalse(marker.exists())
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("1 of 2 verified").assertIsDisplayed()
+                assertEquals(renamedSnapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                fun resume() {
+                    compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(outputId)
+                    val tag = "regular-batch-resume-output-$outputId"
+                    compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+                    touchTag(tag)
+                }
+                try {
+                    fixture.replace(originalUri, originalBytes.copyOf().apply {
+                        this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
+                    })
+                    resume()
+                    await("Could not restore the original staged bytes. No file was created.").assertIsDisplayed()
+                    assertEquals(renamedSnapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                    assertEquals(1, renameCreateChecks)
+                    assertEquals(1, delegate.createCalls)
+                    assertEquals(1, delegate.writeCalls)
+                    assertFalse(marker.exists())
+                } finally {
+                    fixture.replace(originalUri, originalBytes)
+                }
+                resume()
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            val restored = requireNotNull(completed.output(outputId))
+            assertEquals(Phase.VERIFIED, restored.phase)
+            assertEquals(retainedOutput.plan, restored.plan)
+            assertEquals(originalStage, restored.stage)
+            val attempt = restored.attempts.single()
+            val published = requireNotNull(restored.publication)
+            assertEquals(attempt.id, published.attemptId)
+            assertEquals(retainedOutput.plan.scopeUri, published.destination.scopeUri)
+            assertEquals(originalStage.bytes, published.independentlyRead)
+            assertArrayEquals(stagedBytes, fixture.read(Uri.parse(published.destination.uri)))
+            assertEquals(renamedSnapshot.items.single().outputs.single { it.plan.id != outputId },
+                completed.items.single().outputs.single { it.plan.id != outputId })
+            assertEquals(2, renameCreateChecks)
+            assertEquals(2, delegate.createCalls)
+            assertEquals(2, delegate.writeCalls)
+            assertEquals(1, delegate.scopeClaims)
+            assertFalse(marker.exists())
+            assertArrayEquals(sentinel, fixture.read(collision))
+            assertArrayEquals(originalBytes, fixture.read(originalUri))
+            assertEquals(baseline.identity, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
     @Test fun deliverySizesStayFrozenAndShownAfterColdBatchResume() = runBlocking {
         verifyOrdinaryDeliverySizes(null)
     }

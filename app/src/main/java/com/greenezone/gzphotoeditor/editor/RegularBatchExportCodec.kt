@@ -59,6 +59,7 @@ internal object RegularBatchExportCodec {
     private const val NATIVE_TITLE_CAPTION_VERSION = 23
     private const val ORDINARY_TIFF_CATALOG_METADATA_VERSION = 24
     private const val ORDINARY_PNG_CATALOG_METADATA_VERSION = 25
+    private const val OUTPUT_BASENAME_VERSION = 26
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -135,6 +136,7 @@ internal object RegularBatchExportCodec {
         val hasOrdinaryMetadata = snapshot.items.any { item ->
             item.outputs.any { it.plan.ordinaryCatalogMetadata != null }
         }
+        val hasBasenameOverrides = snapshot.items.any { item -> item.outputs.any { it.plan.basenameOverride != null } }
         val hasPngMetadata = snapshot.items.any { item ->
             item.outputs.any { it.plan.settings.format == ImageExportFormat.PNG && it.plan.ordinaryCatalogMetadata != null }
         }
@@ -145,11 +147,13 @@ internal object RegularBatchExportCodec {
             nativePrecision -> NATIVE_TITLE_CAPTION_VERSION
             else -> JPEG_TITLE_CAPTION_VERSION
         }
-        out.writeShort(when {
+        val declaredSchema = when {
             hasPngMetadata -> ORDINARY_PNG_CATALOG_METADATA_VERSION
             hasOrdinaryMetadata -> ORDINARY_TIFF_CATALOG_METADATA_VERSION
             else -> schema
-        })
+        }
+        out.writeShort(if (hasBasenameOverrides) OUTPUT_BASENAME_VERSION else declaredSchema)
+        if (hasBasenameOverrides) out.writeByte(declaredSchema)
         if (hasOrdinaryMetadata) out.writeByte(schema)
         if (hasTitleCaption) out.writeByte(rightsLayout)
         if (hasNativeRights) out.writeByte(sizeLayout)
@@ -209,7 +213,7 @@ internal object RegularBatchExportCodec {
                 checkActive()
                 out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, wireHasPngOutputProfile,
                     nativeTiff16 || (pairedNative && output.plan.nativeTiff16Profile != null), hasCopyright, customSizes,
-                    hasNativeRights, hasTitleCaption, hasOrdinaryMetadata)
+                    hasNativeRights, hasTitleCaption, hasOrdinaryMetadata, hasBasenameOverrides)
             }
         }
         checkActive()
@@ -233,7 +237,9 @@ internal object RegularBatchExportCodec {
         val digest = DigestInputStream(counter, hash)
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
-        val declaredSchema = input.readUnsignedShort()
+        val outerSchema = input.readUnsignedShort()
+        val hasBasenameOverrides = outerSchema == OUTPUT_BASENAME_VERSION
+        val declaredSchema = if (hasBasenameOverrides) input.readUnsignedByte() else outerSchema
         val expectsPngMetadata = declaredSchema == ORDINARY_PNG_CATALOG_METADATA_VERSION
         val hasOrdinaryMetadata = expectsPngMetadata || declaredSchema == ORDINARY_TIFF_CATALOG_METADATA_VERSION
         val schema = if (hasOrdinaryMetadata) input.readUnsignedByte() else declaredSchema
@@ -353,7 +359,8 @@ internal object RegularBatchExportCodec {
             val outputs = List(outputCount) {
                 checkActive()
                 input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3,
-                    nativeTiff16, pairedNative, hasCopyright, customSizes, hasNativeRights, hasTitleCaption, hasOrdinaryMetadata)
+                    nativeTiff16, pairedNative, hasCopyright, customSizes, hasNativeRights, hasTitleCaption,
+                    hasOrdinaryMetadata, hasBasenameOverrides)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -374,6 +381,9 @@ internal object RegularBatchExportCodec {
         }
         require(!hasNativeRights || items.any { item -> item.outputs.any { it.plan.nativeRights != null } }) {
             "The batch journal has no frozen 16-bit output rights."
+        }
+        require(!hasBasenameOverrides || items.any { item -> item.outputs.any { it.plan.basenameOverride != null } }) {
+            "The batch journal has no output basename override."
         }
         require(!hasTitleCaption || items.any { item -> item.outputs.any { it.plan.titleCaption != null } }) {
             "The batch journal has no frozen title or caption."
@@ -431,7 +441,7 @@ internal object RegularBatchExportCodec {
     private fun DataOutputStream.output(
         output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
         nativeTiff16: Boolean, hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean,
-        hasTitleCaption: Boolean, hasOrdinaryMetadata: Boolean
+        hasTitleCaption: Boolean, hasOrdinaryMetadata: Boolean, hasBasenameOverrides: Boolean
     ) {
         val plan = output.plan
         uuid(plan.id)
@@ -481,6 +491,11 @@ internal object RegularBatchExportCodec {
         if (hasDisplayP3) writeByte(if (plan.displayP3Png) 1 else 0)
         if (nativeTiff16) text(requireNotNull(plan.nativeTiff16Profile).name)
         if (hasOrdinaryMetadata) ordinaryCatalogMetadata(plan.ordinaryCatalogMetadata)
+        if (hasBasenameOverrides) {
+            val basename = plan.basenameOverride
+            writeByte(if (basename == null) 0 else 1)
+            if (basename != null) text(basename)
+        }
         text(output.phase.name)
         writeByte(if (output.stage == null) 0 else 1)
         output.stage?.let {
@@ -521,7 +536,7 @@ internal object RegularBatchExportCodec {
         numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
         nativePng16: Boolean, nativeDisplayP3: Boolean, nativeTiff16: Boolean, pairedNative: Boolean,
         hasCopyright: Boolean, customSizes: Boolean, hasNativeRights: Boolean, hasTitleCaption: Boolean,
-        hasOrdinaryMetadata: Boolean
+        hasOrdinaryMetadata: Boolean, hasBasenameOverrides: Boolean
     ): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
@@ -551,6 +566,9 @@ internal object RegularBatchExportCodec {
         } else null
         val png16 = nativePng16 || (pairedNative && settings.format == ImageExportFormat.PNG)
         val ordinaryMetadata = if (hasOrdinaryMetadata) ordinaryCatalogMetadata() else null
+        val basename = if (hasBasenameOverrides && readFlag("output basename")) {
+            text(RegularBatchNumberedNames.MAX_PREFIX_BYTES)
+        } else null
         val phase = enumeration<Phase>()
         val stage = when (readUnsignedByte()) {
             0 -> null
@@ -576,7 +594,7 @@ internal object RegularBatchExportCodec {
         return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile, copyright,
             nativeRights, jpegTitleCaption = titleCaption.takeUnless { native },
             nativeTitleCaption = titleCaption.takeIf { native },
-            ordinaryCatalogMetadata = ordinaryMetadata), phase, stage, attempts, receipt, failure)
+            ordinaryCatalogMetadata = ordinaryMetadata, basenameOverride = basename), phase, stage, attempts, receipt, failure)
     }
 
     private fun hasCustomSizes(items: List<FrozenItem>): Boolean =
