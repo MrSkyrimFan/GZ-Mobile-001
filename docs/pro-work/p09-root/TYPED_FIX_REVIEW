@@ -1,0 +1,15 @@
+{
+  "verdict": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY",
+  "reviewer": "root_donor_render",
+  "app": "9a5c1a715bbdcc479ec7225d7f3c0728259cedd3",
+  "tree": "f092dc890aa970896f34494bee5278e33ad91a84",
+  "parent": "215f3764133f07c872799153261e5ddf57fc1be7",
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "8612741b6c1137d93d525b2c72e796cc0998c9ee"
+    }
+  ],
+  "reason": "Only mode-specific test source assertion changed; PRECISION_CROP now verifies actual5x5PNG16 original SHA/type/samples. Ordinary modes retain previous assertion. Full1056-leaf compare proves everyproduction/build/Protest dependency unchanged; previousfive-path review carries. Actual future integration still needs binding.",
+  "historicalFailure": "49024722897 is Sol-owned; no runtime credit asserted."
+}

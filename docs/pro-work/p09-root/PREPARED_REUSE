@@ -1,0 +1,112 @@
+{
+  "verdict": "CLEAR_COMPOSED_SOURCE_APPLICABILITY",
+  "signedApp": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+  "signedTree": "a734377a872753c8c02a4238c6b4930fbdceacf4",
+  "prepared": "eb9d7a2a2b2f84a25ad7f791d131be628890d073",
+  "preparedTree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+  "changedLeaves": 18,
+  "paths": [
+    {
+      "path": "AGENTS.md",
+      "source": "f01bf80405454af715068d166d4f7c50050c2ea4",
+      "prepared": "85871f5f41ef827b82a5e972346b04e84ad3e677"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "source": "a35c7e74d3dc2095906ad08362e3bcec529ce9f9",
+      "prepared": "180544026d6ed3766f101be1f2a35d083093b5d4"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+      "source": "5b986fb78cca6f8794bbbc945f0dbc1829981bfe",
+      "prepared": "e09002f92e7641236e36f0ab9a2f386375b3691c"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "source": "61ca23ce37751c3db39f57f92078a8116bb4d5c6",
+      "prepared": "aa14153cd43a3792458219bf4069aa94422cf69e"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CropMath.kt",
+      "source": "a0f3c8bc641b85906f14c3b8f99e67cf4c8e9111",
+      "prepared": "01b51d1e204ad8b87dddf3f138bad6530757ed74"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "source": "160dfedd05e81421c9f30c442429d734422c5ea8",
+      "prepared": "d65a93af470fc4682cdf6fb2ec5a742b5771e970"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "source": "d2cde9075d8b096ca062fc666ddaa2aa102641f0",
+      "prepared": "55fe70fc0a12179ccfda2aa3a733b18ea052cb56"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+      "source": "32bcac29860b18b4551e64502e1d12491eb23776",
+      "prepared": "27875f02b519bb05a9d2505c1434085317ab3d3c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+      "source": "0e8994bf90b5e5fe6fb1635f0326c6e3cb986ba6",
+      "prepared": "2c322ed129ee6660e041010c143b37f3f7dbfd5f"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "source": "10b159708c500f49c847ab962fa11124e5c45d50",
+      "prepared": "03171ceac4ce038209608cfcb2cf72665bd7422a"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "source": "3cbc7295b8d3cde3d5ecceff24417e9a4ccba81d",
+      "prepared": "3c5a4376b58b64015c812132e6698b3c87c3c693"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "source": "f2e0ef693060338c114d9ab6dfbd8904c6d0a5be",
+      "prepared": "2c0934a24ab147a2f18d1106b1aa24323a78c356"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+      "source": "1afd20814f73bf1e263b60f04c5408477f9e1dd9",
+      "prepared": "745537af57afa4d08b57670f62d5d56d025e7d36"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+      "source": "37a6d5bd37e56ca1081634b23fa0bfe01f8550b3",
+      "prepared": "445149ae2fdb126a2ea5aa85114287dc8ba21c7a"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "source": "654ef02b1e944024cef5a0d662c41cfa4fa30cf5",
+      "prepared": "adce7c0c4ffa4f3919d9dd14908a9fbe811091e2"
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "source": "84fd02a8f58d8604467705f8f892c94ca3758117",
+      "prepared": "bffb9b1a6b80054694b6451ac70928ce1a0a634b"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "source": "be203d69dcec7cc6cf6593f96e2f05aab17fd4b0",
+      "prepared": "ef5b0e4d34ae64b1a3df8bd66fe6961050edd0ea"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "source": "111a7b6c0f02fad9f4f36351c71f98146b5afc69",
+      "prepared": "73f87d40e7420b72308b2a43fcb54b13ed99c760"
+    }
+  ],
+  "reviewChain": [
+    "C03_REVIEW",
+    "PR365_REVIEW",
+    "ACTUAL365",
+    "S03_REVIEW",
+    "PR366_REVIEW",
+    "ACTUAL366",
+    "R12_REVIEW",
+    "PR367_REVIEW",
+    "ACTUAL367"
+  ],
+  "conclusion": "All18 changed leaves exactly match the reviewed incoming source and instruction/receipt union. Both Pro overrides are byte-identical to corrected signed source. No build/runner/signing input changed. Applicable source contracts remain clear; Standard combined build is Sol's integration gate. Corrective raw archive audit still pending."
+}
