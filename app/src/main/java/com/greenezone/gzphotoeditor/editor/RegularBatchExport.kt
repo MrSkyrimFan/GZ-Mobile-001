@@ -141,6 +141,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
     ) {
         /** Earlier attempts remain unresolved after an explicitly requested fresh destination. */
         val currentAttempt: Attempt? get() = attempts.lastOrNull()
+
+        internal val canRedirectStage: Boolean get() = phase == Phase.STAGED && stage != null && attempts.isEmpty()
     }
 
     data class FrozenItem internal constructor(
@@ -208,6 +210,18 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         need(awaitingStorage, Rejection.WRONG_PHASE)
         replaced(mapOutputs { if (storageFailure(it)) it.copy(phase = Phase.PLANNED, failure = null) else it })
     }
+
+    internal fun redirectStaged(expected: Long, outputId: UUID, scopeUri: String): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.canRedirectStage, Rejection.WRONG_PHASE)
+            need(canonicalUri(scopeUri) == scopeUri && scopeUri != output.plan.scopeUri, Rejection.UNSAFE_DESTINATION)
+            need(items.none { it.source.uri == scopeUri } && outputs.values.none { other ->
+                other.attempts.any { it.destination.uri == scopeUri } ||
+                    (other.plan.id != outputId && other.plan.scopeUri == scopeUri &&
+                        other.plan.matchesFileName(output.plan.fileName))
+            }, Rejection.UNSAFE_DESTINATION)
+            output.copy(plan = output.plan.copy(scopeUri = scopeUri))
+        }
 
     /** Persist COPYING before the adapter opens the provider output. */
     fun beginCopy(expected: Long, outputId: UUID, attempt: Attempt): Update =

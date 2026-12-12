@@ -836,6 +836,164 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun stagedCollisionOutputCanChooseAnotherFolderWithoutRepublishingSiblings() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(2)
+            val baseline = snapshot(fixture.catalogStore)
+            val prefix = "Vacación " + UUID.randomUUID().toString().take(8)
+            val firstPng = "$prefix-001.png"
+            val initialTree = Uri.parse("content://media/tree/batch")
+            val freshTree = Uri.parse("content://media/tree/redirect-unpublished")
+            val sentinel = byteArrayOf(12, 33, 40, 71, 98)
+            val collisionName = Normalizer.normalize(firstPng.uppercase(Locale.ROOT), Normalizer.Form.NFD)
+            val collision = fixture.media(collisionName, sentinel)
+            fun displayName(uri: Uri): String = requireNotNull(fixture.resolver.query(
+                uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
+            )).use {
+                check(it.moveToFirst())
+                it.getString(0)
+            }
+            val priorName = displayName(collision)
+            assertTrue(priorName != firstPng && Normalizer.normalize(priorName, Normalizer.Form.NFC)
+                .equals(firstPng, ignoreCase = true))
+
+            fun readJournal(jobId: UUID): RegularBatchExport.Snapshot {
+                val directory = File(fixture.storage.filesDir, RegularBatchExportStore.DIRECTORY_NAME)
+                val journal = File(File(directory, jobId.toString()), RegularBatchExportStore.PUBLISHED_FILE_NAME)
+                return journal.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot }
+            }
+
+            val delegate = MediaDocuments(fixture)
+            var selectedJobId: UUID? = null
+            var beforeFreshCreate: RegularBatchExport.Snapshot? = null
+            val documents = object : RegularBatchDocuments by delegate {
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    if (plan.scopeUri == initialTree.toString() && plan.matchesFileName(displayName(collision))) {
+                        throw IOException("This batch filename already exists. No existing file was changed.")
+                    }
+                    if (plan.scopeUri == freshTree.toString()) {
+                        beforeFreshCreate = readJournal(requireNotNull(selectedJobId))
+                    }
+                    return delegate.create(plan, beforeCreate)
+                }
+            }
+            val makeRunner: (Context) -> RegularBatchRunner = { RegularBatchRunner(it, documents) }
+            val before = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                touchTag("regular-batch-display-p3-png")
+                compose.onNodeWithTag("regular-batch-display-p3-png").assertIsSelected()
+                touchTag("regular-batch-naming")
+                compose.onNodeWithTag("regular-batch-name-prefix").performScrollTo().performTextReplacement(prefix)
+                touchTag("regular-batch-name-use")
+                tap("Choose output folder…")
+                deliver(picker, initialTree)
+                await("3 of 4 verified", 60_000).assertIsDisplayed()
+                await("This batch filename already exists. No existing file was changed.").assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            val allBefore = before.items.flatMap { it.outputs }
+            val blocked = allBefore.single { it.plan.fileName == firstPng }
+            val siblings = allBefore.filter { it.plan.id != blocked.plan.id }
+            assertEquals(Phase.STAGED, blocked.phase)
+            assertTrue(blocked.attempts.isEmpty())
+            assertTrue(blocked.plan.displayP3Png)
+            assertEquals(initialTree.toString(), blocked.plan.scopeUri)
+            assertEquals(3, siblings.size)
+            assertTrue(siblings.all { it.phase == Phase.VERIFIED })
+            val recordedStage = requireNotNull(blocked.stage)
+            val stagedBytes = fixture.stage(before.jobId, recordedStage).readBytes()
+            assertEquals(RegularBatchExport.Bytes(sha256(stagedBytes), stagedBytes.size.toLong()), recordedStage.bytes)
+            val siblingBytes = siblings.associate { output ->
+                val uri = Uri.parse(requireNotNull(output.publication).destination.uri)
+                uri to fixture.read(uri)
+            }
+            assertEquals(3, delegate.createCalls)
+            assertEquals(3, delegate.writeCalls)
+            assertArrayEquals(sentinel, fixture.read(collision))
+
+            val stale = runCatching {
+                makeRunner(fixture.storage).redirectStaged(before.jobId, before.revision - 1, blocked.plan.id, freshTree)
+            }.exceptionOrNull()
+            assertEquals("This staged output changed. Choose its folder again.", stale?.message)
+            assertEquals(before.snapshot, readJournal(before.jobId))
+            assertEquals(1, delegate.scopeClaims)
+
+            selectedJobId = before.jobId
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                await("3 of 4 verified").assertIsDisplayed()
+                assertEquals(before.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(blocked.plan.id)
+                tap("Choose another folder for this output")
+                deliver(picker, freshTree)
+                await("4 of 4 verified", 60_000).assertIsDisplayed()
+            }
+            val movedPlan = blocked.plan.copy(scopeUri = freshTree.toString())
+            val movedItems = before.items.map { item ->
+                item.copy(outputs = item.outputs.map { if (it.plan.id == blocked.plan.id) it.copy(plan = movedPlan) else it })
+            }
+            assertEquals(before.snapshot.copy(revision = before.revision + 1, items = movedItems), beforeFreshCreate)
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(before.jobId, completed.jobId)
+            assertEquals(before.snapshot.numberedNames, completed.snapshot.numberedNames)
+            assertEquals(before.items.map { it.copy(outputs = emptyList()) },
+                completed.items.map { it.copy(outputs = emptyList()) })
+            assertEquals(siblings, completed.items.flatMap { it.outputs }.filter { it.plan.id != blocked.plan.id })
+            val delivered = requireNotNull(completed.output(blocked.plan.id))
+            assertEquals(Phase.VERIFIED, delivered.phase)
+            assertEquals(movedPlan, delivered.plan)
+            assertEquals(recordedStage, delivered.stage)
+            val attempt = delivered.attempts.single()
+            val receipt = requireNotNull(delivered.publication)
+            assertEquals(freshTree.toString(), attempt.destination.scopeUri)
+            assertEquals(attempt.id, receipt.attemptId)
+            assertEquals(attempt.destination, receipt.destination)
+            assertEquals(recordedStage.bytes, receipt.independentlyRead)
+            val destination = Uri.parse(receipt.destination.uri)
+            assertEquals(delegate.created.getValue(blocked.plan.id), destination)
+            assertEquals(firstPng, displayName(destination))
+            val bytes = fixture.read(destination)
+            assertArrayEquals(stagedBytes, bytes)
+            val dimensions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dimensions)
+            assertEquals("image/png", dimensions.outMimeType)
+            assertEquals(3, dimensions.outWidth)
+            assertEquals(2, dimensions.outHeight)
+            DataInputStream(bytes.inputStream()).use { png ->
+                assertEquals(0x89504E470D0A1A0AUL.toLong(), png.readLong())
+                assertEquals(13, png.readInt())
+                assertEquals("IHDR", ByteArray(4).also(png::readFully).toString(Charsets.US_ASCII))
+                png.readFully(ByteArray(17))
+                val size = png.readInt()
+                assertTrue(size in 12..2_048)
+                assertEquals("iCCP", ByteArray(4).also(png::readFully).toString(Charsets.US_ASCII))
+                val chunk = ByteArray(size).also(png::readFully)
+                val header = "Display P3".toByteArray(Charsets.US_ASCII) + byteArrayOf(0, 0)
+                assertArrayEquals(header, chunk.copyOfRange(0, header.size))
+                val icc = InflaterInputStream(chunk.inputStream(header.size, chunk.size - header.size))
+                    .use { it.readBytes() }
+                assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(icc))
+            }
+            assertEquals(completed.snapshot, readJournal(completed.jobId))
+            assertEquals(4, delegate.createCalls)
+            assertEquals(4, delegate.writeCalls)
+            assertEquals(2, delegate.scopeClaims)
+            assertEquals(priorName, displayName(collision))
+            assertArrayEquals(sentinel, fixture.read(collision))
+            siblingBytes.forEach { (uri, original) -> assertArrayEquals(original, fixture.read(uri)) }
+            assertEquals(baseline.identity, snapshot(fixture.catalogStore).identity)
+            inputs.uris.forEachIndexed { index, uri -> assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri)) }
+        }
+    }
+
     @Test fun deliverySizesStayFrozenAndShownAfterColdBatchResume() = runBlocking {
         verifyOrdinaryDeliverySizes(null)
     }
