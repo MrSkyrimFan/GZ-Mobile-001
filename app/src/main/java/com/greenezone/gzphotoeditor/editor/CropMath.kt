@@ -5,6 +5,10 @@ import kotlin.math.roundToInt
 
 enum class CropHandle { MOVE, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, LEFT, TOP, RIGHT, BOTTOM }
 
+enum class CropAdjustment(val title: String) {
+    STRAIGHTEN("Straighten"), VERTICAL_UPRIGHT("Vertical Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
+}
+
 /** Aspect-safe, clamped, normalized rectangle geometry. */
 object CropMath {
     private const val MIN_SIDE = .035f

@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.CropAdjustment
 import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.BrushStroke
@@ -1564,7 +1565,7 @@ fun PhotoEditorScreen(
             }
         }
         return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab),
-            draw, developTarget)
+            draw, developTarget, dockCropAdjustment.takeIf { selectedTab == EditTab.CROP })
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
@@ -1613,9 +1614,11 @@ fun PhotoEditorScreen(
                 ?.let { DevelopDockTarget.Curve(it.channel, it.knot) }
             else -> null
         }
+        dockCropAdjustment = view.cropAdjustment.takeIf { selectedTab == EditTab.CROP }
         val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId,
             selectedObjectIndex = objectIndex, draw = draw,
-            developTarget = target.takeIf { dockMixerTarget != null || dockDevelopTarget != null })
+            developTarget = target.takeIf { dockMixerTarget != null || dockDevelopTarget != null },
+            cropAdjustment = dockCropAdjustment)
         settledRegularViewport = RegularViewportCheckpoint(restored, restoredRevision.takeIf { objectIndex != null })
         pendingRestoredViewport = restored
         resizeRegularViewport(canvasViewportSize)
@@ -5364,7 +5367,7 @@ fun PhotoEditorScreen(
                 fun ownsPrivacyTarget(): Boolean =
                     dockTab == EditTab.PRIVACY && ownsDockTarget() &&
                         privacyToolGeneration == privacyTool && selectedPrivacy == privacySelection
-                val retainsDevelopTarget = onCollageChildCheckpoint != null ||
+                val retainsDockTargets = onCollageChildCheckpoint != null ||
                     (recoverStandaloneRegular && onDoneCollagePhoto == null)
                 RegularPhotoDock(
                     state = RegularDockState(
@@ -5450,16 +5453,16 @@ fun PhotoEditorScreen(
                             current
                         },
                         ownsDevelopReset = if (onDoneCollagePhoto != null) ::ownsDockTarget else null,
-                        onMixerTarget = if (retainsDevelopTarget) {
+                        onMixerTarget = if (retainsDockTargets) {
                             { target: MixerTarget -> dockMixerTarget = target }
                         } else null,
-                        onDevelopTarget = if (retainsDevelopTarget) {
+                        onDevelopTarget = if (retainsDockTargets) {
                             { target: DevelopDockTarget -> dockDevelopTarget = target }
                         } else null,
                         onFrameControl = if (onCollageChildCheckpoint != null) {
                             { target: RegularFrameControl -> dockFrameControl = target }
                         } else null,
-                        onCropAdjustment = if (onCollageChildCheckpoint != null && dockTab == EditTab.CROP) {
+                        onCropAdjustment = if (retainsDockTargets && dockTab == EditTab.CROP) {
                             { target: CropAdjustment ->
                                 dockCropAdjustment = target.takeUnless { it == CropAdjustment.STRAIGHTEN }
                             }
