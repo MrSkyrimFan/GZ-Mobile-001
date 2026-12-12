@@ -343,6 +343,32 @@ internal class RegularBatchRunner(
         state(verified)
     }
 
+    suspend fun redirectStaged(jobId: UUID, revision: Long, outputId: UUID, tree: Uri): State = serialized {
+        if (activeId() != jobId) throw IOException("This batch is no longer active.")
+        val store = store(jobId)
+        val opened = read(store)
+        val job = requireNotNull(opened.job)
+        val output = job.output(outputId)?.takeIf { it.canRedirectStage }
+            ?: throw IOException("This staged output changed. Choose its folder again.")
+        if (job.revision != revision || job.status != JobStatus.ACTIVE || job.awaitingStorage) {
+            throw IOException("This staged output changed. Choose its folder again.")
+        }
+        if (output.plan.scopeUri == tree.toString()) throw IOException("Choose a different folder for this output.")
+        val files = stages(jobId)
+        if (files.unconfirmedReservation(output)) throw IOException("Destination setup remains unconfirmed for this output.")
+        val redirect = job.redirectStaged(revision, outputId, tree.toString()) as? Update.Accepted
+            ?: throw IOException("This folder cannot be used for the staged output.")
+        val identity = requireNotNull(opened.identity)
+        val authorization = store.withCurrentSnapshot(identity) { documents.persistScope(tree) }
+        if (authorization is RegularBatchExportStore.Result.Failed) {
+            throw IOException("The batch changed before the folder could be authorized.")
+        }
+        val moved = requireNotNull(committed(store, identity, redirect.job).job)
+        val item = moved.items.single { row -> row.outputs.any { it.plan.id == outputId } }
+        publishOrRegenerate(store, files, item, requireNotNull(moved.output(outputId)))
+        state(requireNotNull(read(store).job))
+    }
+
     suspend fun retryUncertain(jobId: UUID, outputId: UUID, attemptId: UUID, tree: Uri): State = serialized {
         if (activeId() != jobId) throw IOException("This batch is no longer active.")
         val store = store(jobId)
