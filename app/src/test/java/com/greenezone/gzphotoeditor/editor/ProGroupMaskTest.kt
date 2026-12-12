@@ -172,6 +172,40 @@ class ProGroupMaskTest {
         }
     }
 
+    @Test fun effectOpacityIsIndependentFromFlowPartialAndWholeGroupMasks() {
+        val size = ProPixelSize(1, 1)
+        val effectId = "30000000-0000-0000-0000-000000000001"
+        val ordinary = mask(artboard = size)
+        val center = listOf(ProMaskPoint(.5f, .5f))
+        val reduced = ProMaskStroke(center, .5f, target = 0, opacityPercent = 50)
+        assertNull("Whole-Group paint still requires full opacity", ordinary.append(reduced))
+        assertThrows(IllegalArgumentException::class.java) {
+            ordinary.copy(coverage = ProMaskCoverage(listOf(reduced)))
+        }
+        val owned = ordinary.copy(effectId = effectId)
+        val authored = requireNotNull(owned.append(reduced))
+        assertEquals(128, onePixel(authored))
+        assertThrows(IllegalArgumentException::class.java) { authored.copy(effectId = null) }
+        assertThrows(IllegalArgumentException::class.java) { authored.copy(effectId = MASK_ID) }
+        assertThrows(IllegalArgumentException::class.java) { authored.copy(effectId = GROUP_ID) }
+        assertThrows(IllegalArgumentException::class.java) { authored.copy(effectId = NIL_UUID) }
+
+        fun stroke(points: List<ProMaskPoint>, target: Int = 0, opacity: Int = 50, flow: Int? = null) =
+            ProMaskStroke(points, .5f, target, opacityPercent = opacity, flowPercent = flow)
+        fun value(stroke: ProMaskStroke) = onePixel(requireNotNull(owned.append(stroke)))
+        val retraced = listOf(ProMaskPoint(.25f, .5f), ProMaskPoint(.75f, .5f), ProMaskPoint(.25f, .5f))
+        assertEquals("Continuous retrace mixes once at stroke opacity", 128, value(stroke(retraced)))
+        assertEquals("Full opacity remains full strength", 0, value(stroke(retraced, opacity = 100)))
+        assertEquals("Partial coverage is the independent paint target", 192, value(stroke(center, target = 128)))
+        assertEquals("One 50% Flow dab mixed at 50% stroke opacity", 191, value(stroke(center, flow = 50)))
+        val twoDabs = listOf(ProMaskPoint(.25f, .5f), ProMaskPoint(.5f, .5f))
+        assertEquals("Two 50% Flow dabs accumulate before stroke opacity", 159, value(stroke(twoDabs, flow = 50)))
+        assertEquals("Full stroke opacity has the same independent Flow accumulation", 64,
+            value(stroke(twoDabs, opacity = 100, flow = 50)))
+        assertEquals("Separate strokes remain separately ordered", 64,
+            onePixel(requireNotNull(authored.append(reduced))))
+    }
+
     private fun render(record: ProGroupMask, size: ProPixelSize, tile: ProSelectionTile): ByteArray =
         ByteArray(tile.size).also { requireNotNull(record.samplerFor(GROUP_ID, size)).fill(tile, it) }
 

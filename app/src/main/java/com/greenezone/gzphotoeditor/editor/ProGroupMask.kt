@@ -5,8 +5,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * An editable mask on a group contribution. Its reference artboard defines the brush metric.
- * Its placement transforms all coverage together in normalized artboard coordinates.
+ * Editable composition or effect coverage on a Group artboard. The optional effect identity
+ * fences reduced-opacity paint from whole-Group masks. Placement transforms all coverage together.
  */
 data class ProGroupMask(
     val id: String,
@@ -19,14 +19,19 @@ data class ProGroupMask(
     val inverted: Boolean = false,
     val version: Int = VERSION,
     val pixelBase: ProGroupMaskPixelBase? = null,
-    val placement: ProGroupMaskPlacement = ProGroupMaskPlacement()
+    val placement: ProGroupMaskPlacement = ProGroupMaskPlacement(),
+    /** Reduced-opacity paint is bound to one effect, never the whole Group contribution. */
+    val effectId: String? = null
 ) {
     init {
         require(version == VERSION && id != groupId && validGroupMaskId(id) && validGroupMaskId(groupId))
         require(ProMath.validSourceAspect(artboard.aspect) && density in 0..255)
         require(pixelBase == null || (selection == null && pixelBase.fits(artboard)))
+        require(effectId == null || (validGroupMaskId(effectId) && effectId != id && effectId != groupId &&
+            pixelBase == null && placement.canvasExtent == null))
         require(coverage.strokes.all {
-            it.opacityPercent == 100 && it.reservedDabs(artboard) <= ProMaskPressureReplay.MAX_DABS
+            (it.opacityPercent == 100 || effectId != null) &&
+                it.reservedDabs(artboard) <= ProMaskPressureReplay.MAX_DABS
         })
     }
 
