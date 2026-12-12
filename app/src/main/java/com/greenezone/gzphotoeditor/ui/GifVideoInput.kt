@@ -54,8 +54,8 @@ internal fun GifDocument.canTryFirstVideoCodec(playing: Boolean, time: Long): Bo
         time == GifVideoMath.frameTimesMs(clip).firstOrNull()
 }
 
-/** A picker must not retire its current owner until ordinary video can show a picture.
- * GIF admission retains its separately qualified frame-table and compressed-data checks. */
+/** A picker must not retire its current owner until the input can show a picture.
+ * GIFs retain full frame-table and compressed-data inspection before this decode. */
 internal fun openGifVideoInput(
     context: Context,
     uri: Uri,
@@ -65,7 +65,6 @@ internal fun openGifVideoInput(
     val fresh = readers.inspect(context, uri, checkActive)
     val clip = requireNotNull(fresh.video)
     checkActive()
-    if (clip.isGif) return fresh
     val time = GifVideoMath.frameTimesMs(clip).firstOrNull()
         ?: throw IOException("The video has no first frame.")
 
