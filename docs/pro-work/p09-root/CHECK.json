@@ -58,10 +58,13 @@
   ],
   "selectors": 50,
   "selectorBytes": 3719,
-  "published": false,
+  "published": true,
   "jobCeiling": {
     "minutes": 55,
     "oldMinutes": 25,
     "reason": "Combined50methods instead of28. All6runner scripts and application/test thresholds unchanged; frozenAPI35deadline46m30s unchanged."
+  },
+  "dispatch": {
+    "current_time": "2026-12-12 20:02:40 UTC"
   }
 }
