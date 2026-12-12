@@ -14,7 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -86,6 +88,7 @@ internal data class RegularCatalogPanelActions(
     val onImportDng: (() -> Unit)? = null,
     val onImportCameraRaw: (() -> Unit)? = null,
     val onAddToCollection: ((RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit)? = null,
+    val onAddPhotosToCollection: ((RegularCatalogCollectionTarget, List<RegularCatalogItemTarget>) -> Unit)? = null,
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
     val onCreateEmptyCollection: ((RegularCatalog, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
@@ -153,6 +156,8 @@ internal object RegularCatalogPanelTags {
     fun collection(id: UUID?) = "regular-catalog-collection-" + (id?.toString() ?: "all")
 
     fun membershipCollection(id: UUID) = "regular-catalog-membership-$id"
+
+    fun collectionCandidate(id: UUID) = "regular-catalog-candidate-$id"
 }
 
 /**
@@ -627,26 +632,51 @@ internal fun RegularCatalogPanel(
         }
     }
     manualCollectionDraft?.takeIf { it.target == manualTarget }?.let { draft ->
-        fun ownsDraft() = manualCollectionDraft === draft && liveManualTarget == draft.target && liveActionsEnabled
-        CatalogManualCollectionDialog(draft, !busy,
-            onName = { if (ownsDraft()) draft.name = it },
-            onCancel = { if (ownsDraft()) manualCollectionDraft = null },
-            onRename = { name ->
-                if (ownsDraft() && draft.name.trim() == name) {
-                    manualCollectionDraft = null
-                    actions.onRenameManualCollection?.invoke(draft.target, name)
+        fun ownsDraft() = mounted.value && manualCollectionDraft === draft &&
+            liveManualTarget == draft.target && liveActionsEnabled
+        val addition = draft.addition
+        val addPhotos = actions.onAddPhotosToCollection
+        if (addition != null && addPhotos != null) {
+            fun ownsAddition() = ownsDraft() && draft.addition === addition
+            CatalogCollectionPhotosDialog(draft.collection.name, addition, !busy,
+                onCancel = { if (ownsAddition()) draft.addition = null },
+                onAdd = {
+                    if (ownsAddition() && addition.checked.isNotEmpty()) {
+                        val selected = addition.candidates.filter { it.id in addition.checked }.map { it.target() }
+                        manualCollectionDraft = null
+                        addPhotos(draft.target, selected)
+                    }
+                })
+        } else {
+            fun ownsManager() = ownsDraft() && draft.addition == null
+            CatalogManualCollectionDialog(draft, !busy,
+                onName = { if (ownsManager()) draft.name = it },
+                onCancel = { if (ownsManager()) manualCollectionDraft = null },
+                onRename = { name ->
+                    if (ownsManager() && draft.name.trim() == name) {
+                        manualCollectionDraft = null
+                        actions.onRenameManualCollection?.invoke(draft.target, name)
+                    }
+                },
+                onChoosePhotos = if (addPhotos != null && catalog.itemCount > draft.collection.itemIds.size) {
+                    {
+                        if (ownsManager()) {
+                            val available = liveCatalog.query().filterNot { it.id in draft.collection.itemIds }
+                            draft.addition = CollectionPhotoDraft(available)
+                        }
+                    }
+                } else null,
+                onAskRemove = {
+                    if (ownsManager()) manualCollectionDraft = ManualCollectionDraft(draft.collection, confirmingRemoval = true)
+                },
+                onRemove = {
+                    if (ownsManager()) {
+                        manualCollectionDraft = null
+                        actions.onDeleteManualCollection?.invoke(draft.target)
+                    }
                 }
-            },
-            onAskRemove = {
-                if (ownsDraft()) manualCollectionDraft = ManualCollectionDraft(draft.collection, confirmingRemoval = true)
-            },
-            onRemove = {
-                if (ownsDraft()) {
-                    manualCollectionDraft = null
-                    actions.onDeleteManualCollection?.invoke(draft.target)
-                }
-            }
-        )
+            )
+        }
     }
     syncDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
         fun ownsDraft() = syncDraft === draft && liveSelectedTarget == draft.target && liveActionsEnabled
@@ -733,6 +763,11 @@ private class ManualCollectionDraft(
 ) {
     val target = collection.target()
     var name by mutableStateOf(collection.name)
+    var addition by mutableStateOf<CollectionPhotoDraft?>(null)
+}
+
+private class CollectionPhotoDraft(val candidates: List<RegularCatalog.Item>) {
+    var checked by mutableStateOf(emptySet<UUID>())
 }
 
 private class CatalogMetadataDraft(val target: RegularCatalogItemTarget)
@@ -811,6 +846,7 @@ private fun CatalogManualCollectionDialog(
     onName: (String) -> Unit,
     onCancel: () -> Unit,
     onRename: (String) -> Unit,
+    onChoosePhotos: (() -> Unit)?,
     onAskRemove: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -828,7 +864,12 @@ private fun CatalogManualCollectionDialog(
                     OutlinedTextField(draft.name, onName, enabled = enabled, singleLine = true,
                         label = { Text("Collection name") },
                         modifier = Modifier.fillMaxWidth().testTag(RegularCatalogPanelTags.MANUAL_COLLECTION_NAME))
-                    TextButton(onClick = onAskRemove, enabled = enabled,
+                    if (onChoosePhotos != null) {
+                    TextButton(onClick = onChoosePhotos, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Add photos…")
+                    }
+                }
+                TextButton(onClick = onAskRemove, enabled = enabled,
                         modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.REMOVE_MANUAL_COLLECTION)) {
                         Text("Remove collection…")
                     }
@@ -854,6 +895,47 @@ private fun CatalogManualCollectionDialog(
                 modifier = Modifier.heightIn(min = 48.dp).testTag(RegularCatalogPanelTags.CANCEL_MANUAL_COLLECTION)) {
                 Text("Cancel")
             }
+        }
+    )
+}
+
+@Composable
+private fun CatalogCollectionPhotosDialog(
+    collectionName: String,
+    draft: CollectionPhotoDraft,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onAdd: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (enabled) onCancel() },
+        title = { Text("Add photos to $collectionName") },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                items(draft.candidates, key = { it.id }) { photo ->
+                    val checked = photo.id in draft.checked
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .testTag(RegularCatalogPanelTags.collectionCandidate(photo.id))
+                            .toggleable(checked, enabled, Role.Checkbox) { selected ->
+                                draft.checked = if (selected) draft.checked + photo.id else draft.checked - photo.id
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Checkbox(checked, onCheckedChange = null)
+                        val marker = if (photo.origin is RegularCatalog.ItemOrigin.VirtualCopy) " · Virtual copy" else ""
+                        Text(photo.metadata.name + marker)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onAdd, enabled = enabled && draft.checked.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("Add selected") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
         }
     )
 }
