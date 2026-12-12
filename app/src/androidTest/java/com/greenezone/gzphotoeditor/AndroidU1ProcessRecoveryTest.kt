@@ -29,6 +29,7 @@ import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CropAdjustment
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
 import java.io.Closeable
@@ -87,6 +88,8 @@ class AndroidU1ProcessRecoveryTest {
             "develop-reopen-light" -> reopenStandaloneDevelop(StandaloneDevelop.LIGHT, StandaloneDevelop.MIX)
             "develop-reopen-mix" -> reopenStandaloneDevelop(StandaloneDevelop.MIX, StandaloneDevelop.CURVES)
             "develop-reopen-curves" -> reopenStandaloneDevelop(StandaloneDevelop.CURVES, null)
+            "crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.CROP)
+            "crop-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.CROP, null)
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
@@ -1680,16 +1683,27 @@ class AndroidU1ProcessRecoveryTest {
             listOf("Orange", "Saturation"), "Adjust Orange saturation", -1f),
         CURVES("Curves", NativeRegularViewport("CURVES", 1f, 0f, 0f,
             developTarget = NativeRegularDevelopTarget.Curve(CurveChannel.GREEN, 3)),
-            listOf("Green", "Highlights"), "Adjust Green • Highlights", .875f)
+            listOf("Green", "Highlights"), "Adjust Green • Highlights", .875f),
+        CROP("Crop", NativeRegularViewport("CROP", 1f, 0f, 0f,
+            cropAdjustment = CropAdjustment.HORIZONTAL_UPRIGHT),
+            listOf("Horizontal Upright"), "Adjust Horizontal Upright", -50f)
     }
 
     private val standaloneDevelopReceipt: File
         get() = File(target.filesDir, "regular-develop-receipt.json")
 
+    private fun standaloneCropChip(label: String): SemanticsNodeInteraction {
+        val row = hasTestTag("crop-transforms")
+        val chip = hasText(label, substring = false) and hasClickAction()
+        compose.onNode(row).performScrollToNode(chip)
+        return compose.onNode(chip and hasAnyAncestor(row)).assertIsDisplayed().assertIsEnabled()
+    }
+
     private fun selectStandaloneDevelop(mode: StandaloneDevelop) {
         compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(mode.tab, substring = false))
         tapText(mode.tab)
-        mode.chips.forEach(::tapText)
+        if (mode == StandaloneDevelop.CROP) standaloneCropChip(mode.chips.single()).performClick()
+        else mode.chips.forEach(::tapText)
     }
 
     private fun acknowledgeStandaloneDevelop(
@@ -1720,7 +1734,7 @@ class AndroidU1ProcessRecoveryTest {
         Log.i(STANDALONE_TAG, "develop-selected mode=${mode.name} pid=$pid generation=${selected.loaded.ref.revision}")
     }
 
-    private fun seedStandaloneDevelop() {
+    private fun seedStandaloneDevelop(mode: StandaloneDevelop = StandaloneDevelop.LIGHT) {
         val store = NativeWorkStore(target)
         assertFalse(standaloneDevelopReceipt.exists())
         val uri = createRegularProcessSource()
@@ -1730,14 +1744,26 @@ class AndroidU1ProcessRecoveryTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 waitText("Choose Options → New Photo to begin.")
                 importStandalonePhoto(uri)
-                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Light", substring = false))
-                tapText("Light")
-                standaloneExposure().assertIsDisplayed().assertIsEnabled()
-                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.25f)) }
-                val changed = awaitMountedRegularCheckpoint(store) { checkpoint ->
-                    checkpoint.loaded.state.regular?.document?.grade?.exposure == .25f
+                val changed = if (mode == StandaloneDevelop.CROP) {
+                    compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Crop", substring = false))
+                    tapText("Crop")
+                    standaloneCropChip("Vertical Upright").performClick()
+                    compose.onNodeWithContentDescription("Adjust Vertical Upright", substring = false)
+                        .assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(25f)) }
+                    awaitMountedRegularCheckpoint(store) { checkpoint ->
+                        checkpoint.loaded.state.regular?.document?.verticalUpright == .25f
+                    }
+                } else {
+                    compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Light", substring = false))
+                    tapText("Light")
+                    standaloneExposure().assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.25f)) }
+                    awaitMountedRegularCheckpoint(store) { checkpoint ->
+                        checkpoint.loaded.state.regular?.document?.grade?.exposure == .25f
+                    }
                 }
-                acknowledgeStandaloneDevelop(store, changed, StandaloneDevelop.LIGHT, uri, sourceSha)
+                acknowledgeStandaloneDevelop(store, changed, mode, uri, sourceSha)
             }
             keepSource = true
         } finally {
@@ -1772,7 +1798,8 @@ class AndroidU1ProcessRecoveryTest {
                 val before = requireNotNull(restored.loaded.state.regular)
                 assertEquals(mode.view, before.viewport)
                 assertEquals(mode.view, mountedStandaloneViewport())
-                mode.chips.forEach { chip ->
+                if (mode == StandaloneDevelop.CROP) standaloneCropChip(mode.chips.single()).assertIsSelected()
+                else mode.chips.forEach { chip ->
                     compose.onNode(hasText(chip, substring = false) and isSelected())
                         .assertIsDisplayed().assertIsSelected()
                 }
@@ -1780,14 +1807,18 @@ class AndroidU1ProcessRecoveryTest {
                     .assertIsDisplayed().assertIsEnabled()
 
                 val grade = before.document.grade
-                val adjusted = when (mode) {
-                    StandaloneDevelop.LIGHT -> grade.copy(contrast = mode.amount)
-                    StandaloneDevelop.MIX -> grade.copy(colorMix = grade.colorMix.mapIndexed { index, mix ->
-                        if (index == ColorBand.ORANGE.ordinal) mix.copy(saturation = mode.amount) else mix
-                    })
-                    StandaloneDevelop.CURVES -> grade.copy(greenCurve = grade.greenCurve.change(3, mode.amount))
+                val document = when (mode) {
+                    StandaloneDevelop.LIGHT -> before.document.copy(grade = grade.copy(contrast = mode.amount))
+                    StandaloneDevelop.MIX -> before.document.copy(grade = grade.copy(
+                        colorMix = grade.colorMix.mapIndexed { index, mix ->
+                            if (index == ColorBand.ORANGE.ordinal) mix.copy(saturation = mode.amount) else mix
+                        }
+                    ))
+                    StandaloneDevelop.CURVES -> before.document.copy(
+                        grade = grade.copy(greenCurve = grade.greenCurve.change(3, mode.amount))
+                    )
+                    StandaloneDevelop.CROP -> before.document.copy(horizontalUpright = mode.amount / 100f)
                 }
-                val document = before.document.copy(grade = adjusted)
                 assertNotEquals(before.document, document)
                 slider.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(mode.amount)) }
                 val changed = awaitMountedRegularCheckpoint(store) {

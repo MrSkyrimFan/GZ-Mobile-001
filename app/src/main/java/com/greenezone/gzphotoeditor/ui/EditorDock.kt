@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.CropAdjustment
 import com.greenezone.gzphotoeditor.editor.ColorBand
 import com.greenezone.gzphotoeditor.editor.Control
 import com.greenezone.gzphotoeditor.editor.ControlCatalog
@@ -710,10 +711,6 @@ internal fun CurveThumb(points: CurvePoints, modifier: Modifier = Modifier) {
         drawLine(Color(0xFF515D68), Offset(0f, size.height), Offset(size.width, 0f), 1f)
         drawPath(path, EditorMint, style = Stroke(width = 2.5f))
     }
-}
-
-enum class CropAdjustment(val title: String) {
-    STRAIGHTEN("Straighten"), VERTICAL_UPRIGHT("Vertical Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
 }
 
 @Composable
