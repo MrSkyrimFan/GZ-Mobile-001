@@ -119,9 +119,13 @@ internal data class NativeRegularState(
     val savedRef: NamedProjectRef?,
     val precision: RegularPrecisionSource.Identity? = null,
     val precisionFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
-    val viewport: NativeRegularViewport? = null
+    val viewport: NativeRegularViewport? = null,
+    val ordinaryOriginalProof: ProMaskSourceRef? = null
 ) {
     init {
+        require(ordinaryOriginalProof == null || precision == null) {
+            "An ordinary original proof requires an ordinary photo."
+        }
         require(precision != null || precisionFormat == RegularPrecisionFormat.PNG16) {
             "A typed native state requires a verified precision source."
         }

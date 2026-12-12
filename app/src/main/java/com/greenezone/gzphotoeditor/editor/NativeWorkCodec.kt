@@ -487,6 +487,10 @@ internal class NativeWorkCodec(
                         }
                     })
             }
+            state.ordinaryOriginalProof?.let { proof ->
+                put(ORDINARY_ORIGINAL_PROOF, sizeJson(proof.size)
+                    .put("sha256", proof.sha256).put("bytes", proof.bytes))
+            }
             state.precision?.let { precision ->
                 val source = JSONObject().put("sha256", checkedSha(precision.sha256))
                     .put("bytes", precision.byteLength).put("width", precision.width).put("height", precision.height)
@@ -497,6 +501,20 @@ internal class NativeWorkCodec(
                 put(PRECISION_SOURCE, source)
             }
         }
+
+    private fun decodeOrdinaryOriginalProof(json: JSONObject): ProMaskSourceRef {
+        require(json.keys().asSequence().toSet() == setOf("width", "height", "sha256", "bytes"))
+        val sha = json.get("sha256") as? String ?: throw IllegalArgumentException("Invalid ordinary original digest.")
+        val bytes = when (val count = json.get("bytes")) {
+            is Int -> count.toLong()
+            is Long -> count
+            else -> throw IllegalArgumentException("Invalid ordinary original byte count.")
+        }
+        val width = json.get("width")
+        val height = json.get("height")
+        require(width is Int && height is Int)
+        return ProMaskSourceRef(sha, bytes, ProPixelSize(width, height))
+    }
 
     private fun decodeRegularState(json: JSONObject, format: RegularPrecisionFormat): NativeRegularState {
         val precision = json.optJSONObject(PRECISION_SOURCE)?.let(::decodeRegularPrecisionSource)
@@ -514,6 +532,9 @@ internal class NativeWorkCodec(
             json.optJSONObject("saved")?.let { namedRef(it, ProjectKind.PHOTO) },
             precision = precision,
             precisionFormat = format,
+            ordinaryOriginalProof = if (json.has(ORDINARY_ORIGINAL_PROOF)) {
+                decodeOrdinaryOriginalProof(json.getJSONObject(ORDINARY_ORIGINAL_PROOF))
+            } else null,
             viewport = json.opt("viewport")?.let { value ->
                 val view = value as? JSONObject ?: throw IllegalArgumentException("Invalid Regular viewport.")
                 val tool = view.opt("tool") as? String ?: throw IllegalArgumentException("Invalid Regular viewport tool.")
@@ -1052,6 +1073,7 @@ internal class NativeWorkCodec(
         private const val CANON_500D_CR2_VERSION = 39
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
+        private const val ORDINARY_ORIGINAL_PROOF = "ordinaryOriginalProof"
         private const val PRECISION_FORMAT = "format"
         private const val ASSIGNED_SOURCE_PROFILE = "assignedSourceProfile"
         private const val MAX_KEY = 200

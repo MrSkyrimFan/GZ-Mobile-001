@@ -265,7 +265,7 @@ private fun holdRegularOriginalGrant(resolver: ContentResolver, uri: Uri): ProLi
 
 private class RegularDraftOriginalRequest(
     val ref: NativeWorkRef,
-    val format: RegularPrecisionFormat,
+    val format: RegularPrecisionFormat?,
     val departure: PhotoDeparture,
     val ownsEditor: () -> Boolean
 )
@@ -2185,7 +2185,10 @@ fun PhotoEditorScreen(
                     history = EditHistory(),
                     savedRef = candidate.projectRef,
                     precision = photo.precision?.identity,
-                    precisionFormat = photo.precision?.format ?: RegularPrecisionFormat.PNG16
+                    precisionFormat = photo.precision?.format ?: RegularPrecisionFormat.PNG16,
+                    ordinaryOriginalProof = photo.sourceIdentity.takeIf {
+                        pending.kind == PhotoDepartureKind.PICK_PHOTO && photo.precision == null
+                    }
                 )
                 val next = NativeWorkState(owner, NativeWorkMode.REGULAR, regular, pro = null, link = null)
                 val staged = when (val result = nativeStore.prepare(next)) {
@@ -2770,6 +2773,7 @@ fun PhotoEditorScreen(
             savedRef = activePhotoProject,
             precision = precisionSource?.identity,
             precisionFormat = precisionSource?.format ?: RegularPrecisionFormat.PNG16,
+            ordinaryOriginalProof = prior?.ordinaryOriginalProof,
             viewport = settledRegularViewport.takeIf { standaloneRegularRoot() != null }?.let { settled ->
                 val view = settled.viewport
                 view.copy(
@@ -2881,6 +2885,11 @@ fun PhotoEditorScreen(
             val asset = snapshot?.catalog?.sourceAsset(id)?.takeIf { it.uri == regular.uri.toString() }
                 ?: throw IOException("The catalog photo is unavailable.")
             return prepareCatalogPhoto(context, regular.uri, asset.mediaIdentity(), regular.document)
+        }
+        val ordinaryProof = regular.ordinaryOriginalProof.takeIf { state.mode == NativeWorkMode.REGULAR }
+        if (ordinaryProof != null) {
+            return prepareRegularPhoto(resolver, regular.uri, regular.document, verifiedContext = context,
+                expectedSource = ordinaryProof, stickers = regularStickerBitmaps(context))
         }
         if (precisionSource == null && catalogIdentity == null && regular.uri == sourceUri && original != null &&
             regular.document.creative.stickers.isEmpty()) {
@@ -3288,14 +3297,16 @@ fun PhotoEditorScreen(
                 }
                 val state = loaded.state.copy(mode = mode)
                 val recoverable = state.regular?.takeIf {
-                    isStandaloneRegular(state) && it.precision != null &&
-                        it.precisionFormat.supportsWorkingProfile() &&
+                    isStandaloneRegular(state) &&
+                        (it.ordinaryOriginalProof != null ||
+                            it.precision != null && it.precisionFormat.supportsWorkingProfile()) &&
                         !it.sourceId.startsWith(CATALOG_SOURCE_PREFIX) &&
                         it.uri.authority != context.packageName + ".nativework"
                 }
+                val originalFormat = recoverable?.takeIf { it.precision != null }?.precisionFormat
                 val sourceState = if (alias == null) state else {
-                    if (recoverable == null || originalRequest?.format != recoverable.precisionFormat ||
-                        !ownsRequest()) return@launch
+                    if (recoverable == null || originalRequest == null ||
+                        originalRequest.format != originalFormat || !ownsRequest()) return@launch
                     val uri = alias.normalizeScheme()
                     withContext(Dispatchers.IO) { originalGrant = holdRegularOriginalGrant(resolver, uri) }
                     if (!ownsRequest()) return@launch
@@ -3315,7 +3326,7 @@ fun PhotoEditorScreen(
                 } catch (_: Exception) {
                     if (!ownsRequest()) return@launch
                     if (alias == null && pending != null && recoverable != null) {
-                        draftOriginalRequest = RegularDraftOriginalRequest(selected.ref, recoverable.precisionFormat,
+                        draftOriginalRequest = RegularDraftOriginalRequest(selected.ref, originalFormat,
                             pending, ::ownsRequest)
                     }
                     nativeOpenError = if (alias == null) "A source for this working draft is unavailable."
@@ -6236,9 +6247,11 @@ private fun RegularDraftOriginalDialog(
                 onResult(pickerAttempt, uri)
             }
             LaunchedEffect(pickerAttempt) {
-                picker.launch(if (request.format == RegularPrecisionFormat.TIFF16) {
-                    arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
-                } else arrayOf("image/png", "application/octet-stream"))
+                picker.launch(when (request.format) {
+                    null -> arrayOf("image/*", "application/octet-stream")
+                    RegularPrecisionFormat.TIFF16 -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                    else -> arrayOf("image/png", "application/octet-stream")
+                })
             }
         }
     }
