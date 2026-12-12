@@ -22,7 +22,7 @@
   "signedApplicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
   "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
   "run": 49030227756,
-  "status": "QUALIFIED_CURRENT_BASE_READY_STANDARD_PENDING",
+  "status": "MERGED_VERIFIED_372",
   "reuseCondition": "Signed 18/18 each API qualification complete. Actual #370 and #371 deltas match independently reviewed source; two qualified blobs preserved. Sol acknowledged Standard slot at7660795857; Standard/integration remain pending.",
   "priorPreparedHead": "8be65058177a77c334f5af1ee2153dc42e1de302",
   "slotAcknowledgment": 7660795857,
@@ -35,5 +35,7 @@
     "deltaFromSignedApplication": 17,
     "leaves": 1056,
     "allModesTypesExact": true
-  }
+  },
+  "actualMerge": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+  "actualMergeTree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05"
 }

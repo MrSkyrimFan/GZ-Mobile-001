@@ -1,0 +1,33 @@
+{
+  "owner": "Sol",
+  "slotAcknowledgment": 7660795857,
+  "pr": 372,
+  "state": "MERGED_VERIFIED",
+  "merge": {
+    "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+    "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+    "parents": [
+      "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+      "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa"
+    ],
+    "leaves": 1056,
+    "delta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "old": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943",
+        "new": "4b283f37096555b557ef9645324bf82e202d2d52"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "old": "226baed59653ab95e758019c842ec602407f647e",
+        "new": "c98d79b38fcd5bf7e88962f79202732c59824c04"
+      }
+    ],
+    "qualifiedBlobsMatch": true
+  },
+  "run": 49032435363,
+  "job": 150819357936,
+  "artifact": 16641836690,
+  "source": "Sol comment7661004235; actual merge/tree/parents and full two-file delta verified by root",
+  "sourceReceipt": 7661004235
+}

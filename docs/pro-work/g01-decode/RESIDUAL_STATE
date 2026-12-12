@@ -1,5 +1,5 @@
 {
-  "status": "COMPLETE_NO_CONFIRMED_CODE_RESIDUAL",
+  "status": "COMPLETE_DECISION_POSTED",
   "assignment": 7660806660,
   "ack": 7660856557,
   "baseline": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
@@ -9,5 +9,7 @@
   "next": "Synthesize smallest real residual or evidence supporting engineering qualification",
   "decision": "Recommend engineering source-policy row qualification after actual372 merge; retain positive physical Main10/source codec/provider and workload dependencies separately",
   "runtime": "No new run or verification credit",
-  "helpers": "All three finite audit tasks completed; reassigned to disjoint P11 work"
+  "helpers": "All three finite audit tasks completed; reassigned to disjoint P11 work",
+  "comment": 7661124979,
+  "actualMerge": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423"
 }

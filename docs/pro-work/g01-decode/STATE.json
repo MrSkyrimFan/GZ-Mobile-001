@@ -1,0 +1,394 @@
+{
+  "status": "G01_MERGED_RESIDUAL_DECISION_RETURNED",
+  "interval": {
+    "startUtc": "2026-12-12T21:28:17Z",
+    "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
+    "approximateBoundaryUtc": "2026-12-12T23:28:17Z",
+    "directPromptAcknowledged": true,
+    "ackComment": 7660272869,
+    "approximateFirstReadStartUtc": "2026-12-12T21:28:42Z",
+    "deliveryProof": 7660288391
+  },
+  "assignment": 7660257825,
+  "ack": 7660272869,
+  "claim": 7660292012,
+  "base": {
+    "commit": "50186487ff7a4bdc1620b80061841ed04b28c736",
+    "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+    "parents": [
+      "2863e200841fdf87fe014f4d44b7af239582d4f3",
+      "eb9d7a2a2b2f84a25ad7f791d131be628890d073"
+    ],
+    "leaves": 1056,
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "sha": "226baed59653ab95e758019c842ec602407f647e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "sha": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943"
+      }
+    ],
+    "instructions": {
+      "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+      "parallel": "bffb9b1a6b80054694b6451ac70928ce1a0a634b"
+    }
+  },
+  "sourceBranch": "gpt/gif-g01-decode",
+  "checkBranch": "gpt/check-gif-g01-decode",
+  "notesBranch": "gpt/gif-g01-notes",
+  "ownedPaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt"
+  ],
+  "production": {
+    "preimage": "226baed59653ab95e758019c842ec602407f647e",
+    "candidate": "c98d79b38fcd5bf7e88962f79202732c59824c04",
+    "review": "CLEAR_ROOT_AND_INDEPENDENT",
+    "delta": "Two-line KDoc update and removal of GIF early return; all other executable bytes retained"
+  },
+  "scope": "Six new mounted GIF workflows across photo/video dirty owners plus affected ordinary-video and compressed-GIF controls; one signed API29/API35 batch",
+  "standard": {
+    "owner": "Sol",
+    "slotAcknowledgment": 7660795857,
+    "pr": 372,
+    "state": "MERGED_VERIFIED",
+    "merge": {
+      "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+      "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+      "parents": [
+        "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+        "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa"
+      ],
+      "leaves": 1056,
+      "delta": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+          "old": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943",
+          "new": "4b283f37096555b557ef9645324bf82e202d2d52"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+          "old": "226baed59653ab95e758019c842ec602407f647e",
+          "new": "c98d79b38fcd5bf7e88962f79202732c59824c04"
+        }
+      ],
+      "qualifiedBlobsMatch": true
+    },
+    "run": 49032435363,
+    "job": 150819357936,
+    "artifact": 16641836690,
+    "source": "Sol comment7661004235; actual merge/tree/parents and full two-file delta verified by root"
+  },
+  "handset": "HELD",
+  "next": "G01 complete. Preserve exact receipts and failures. P11 proceeds separately under7660868775.",
+  "application": {
+    "branch": "gpt/gif-g01-decode",
+    "commit": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+    "tree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+    "parent": "d42a5ec9e38289517638e3e3e4830f5b53415c20",
+    "parentTree": "466c386e7f0d25927c1b6375c7a17a32c37f44df",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c98d79b38fcd5bf7e88962f79202732c59824c04"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b283f37096555b557ef9645324bf82e202d2d52"
+      }
+    ],
+    "review": "Production and fixture source preflight CLEAR; fulltree/check binding pending"
+  },
+  "qualification": {
+    "branch": "gpt/check-gif-g01-decode",
+    "commit": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "tree": "eab1d4bcd23fb62e549c0dc38ea4d4d50b7f2bd2",
+    "parent": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e2dabfc5d39a63fb9d703c8eedbbfe9f42a4b41"
+      }
+    ],
+    "wrapper": "7e2dabfc5d39a63fb9d703c8eedbbfe9f42a4b41",
+    "wrapperBase": "b6821d9e75b1ac615e1ac122983b45a95e496fa8",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "selectors": 18,
+    "selectorBytes": 1921,
+    "published": true,
+    "inputCeilingMinutes": 35,
+    "mountedCeilingMinutes": 25,
+    "api29Route": "short",
+    "api35Route": "durable selector-file"
+  },
+  "fixture": {
+    "blob": "4b283f37096555b557ef9645324bf82e202d2d52",
+    "author": "gif_fixture",
+    "independent": "gif_gate_audit",
+    "rootReconstruction": {
+      "verdict": "EXACT_TWO_EDIT_RECONSTRUCTION",
+      "oldTests": 34,
+      "newTests": 40,
+      "added": [
+        "gifFirstFrameKeepsPhotoOwnerUntilReady",
+        "gifFirstFrameKeepsVideoOwnerUntilReady",
+        "failedGifFirstDecodeKeepsPhotoOwner",
+        "failedGifFirstDecodeKeepsVideoOwner",
+        "cancelingLateGifDecodeKeepsPhotoOwner",
+        "cancelingLateGifDecodeKeepsVideoOwner"
+      ],
+      "allOldMethodsPreserved": true,
+      "existingChange": "GIF_MOVIE branch only, requiresclip.isGif; original retriever/codec branches unchanged."
+    },
+    "preflight": "CLEAR; mounted valid GIF, both owners, held success/open and frame failures/late cancellation, independent pixels/timing/loop/history/named/original custody"
+  },
+  "currentBase": {
+    "verdict": "CLEAR_ACTUAL_371_G01_APPLICABILITY",
+    "head": "ebe4cfc22f73125ee5c8fcc38f84b113014a015d",
+    "tree": "a39d77b039a4145dd95689ba4346e4a63a2d8e97",
+    "parent": "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+    "reviewer": "gif_gate_audit",
+    "leaves": 1056,
+    "paths": [
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularHdrDevelop.kt",
+        "690860e7ba5024b629a143f6101f06c42bc0f036"
+      ],
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularHdrSource.kt",
+        "a6f0942a8cbd948921a2fd955ca185ccf6fd5995"
+      ],
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularHdrMergePanel.kt",
+        "f8fcf594d45d34a460f7180a18658f3429678d47"
+      ],
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularHdrMotionDialog.kt",
+        "0f73e2451f7708962b613bc2d05944ae04112ca5"
+      ],
+      [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularHdrMotionRouteTest.kt",
+        "087779b87f514cd9954ba1f4d9be107edeff69d1"
+      ],
+      [
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "f11d4ecbd63c9c71f33ab2bb137c2492bb85a41f"
+      ],
+      [
+        "docs/WORK_LEDGER.md",
+        "b6bd5cf28af64290a61d88e696a2da073754a4fc"
+      ]
+    ],
+    "sourceApplicability": "Five exact signed R09 blobs; only two additive receipt docs; AGENTS85871 and PARALLELe6fe unchanged. G01 input/reader/owner/history/named/clock/build/assets unaffected.",
+    "actualMerge": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "actualParents": [
+      "1e38b8b6e92dc1fd0a8c0dc951919a5781d5f633",
+      "ebe4cfc22f73125ee5c8fcc38f84b113014a015d"
+    ],
+    "actualTreeVerified": true,
+    "slotAcknowledgment": 7660795857
+  },
+  "run": {
+    "id": 49030227756,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49030227756",
+    "head": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "branch": "gpt/check-gif-g01-decode",
+    "event": "push",
+    "path": ".github/workflows/android-sharded-pilot.yml",
+    "attempt": 1,
+    "created": "2026-12-12T21:45:38Z",
+    "evidenceOwner": "root",
+    "archives": "Input and both API archives independently verified; exact proofs persisted."
+  },
+  "currentCandidate": {
+    "branch": "gpt/gif-g01-decode",
+    "commit": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+    "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+    "parent": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "parentTree": "a39d77b039a4145dd95689ba4346e4a63a2d8e97",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c98d79b38fcd5bf7e88962f79202732c59824c04"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b283f37096555b557ef9645324bf82e202d2d52"
+      }
+    ],
+    "signedApplication": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+    "signedApplicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+    "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "run": 49030227756,
+    "status": "MERGED_VERIFIED_372",
+    "reuseCondition": "Signed 18/18 each API qualification complete. Actual #370 and #371 deltas match independently reviewed source; two qualified blobs preserved. Sol acknowledged Standard slot at7660795857; Standard/integration remain pending.",
+    "priorPreparedHead": "8be65058177a77c334f5af1ee2153dc42e1de302",
+    "slotAcknowledgment": 7660795857,
+    "rootBinding": "CLEAR_FULL_TREE_TWO_QUALIFIED_BLOBS",
+    "leaves": 1056,
+    "independentBinding": {
+      "verdict": "CLEAR_PR_OPENING_ACTUAL_BASE_REF_COMMIT_FULLTREE_REUSE",
+      "reviewer": "gif_gate_audit",
+      "deltaFromMain": 2,
+      "deltaFromSignedApplication": 17,
+      "leaves": 1056,
+      "allModesTypesExact": true
+    },
+    "actualMerge": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+    "actualMergeTree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05"
+  },
+  "currentInstructions": {
+    "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+    "parallel": "e6fe49fc4a1fd61eef80c39a83b0ea98b31791a0"
+  },
+  "signedInputs": {
+    "run": 49030227756,
+    "application": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+    "applicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+    "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsPhotoOwnerUntilReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifFirstFrameKeepsVideoOwnerUntilReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsPhotoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#failedGifFirstDecodeKeepsVideoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsPhotoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingLateGifDecodeKeepsVideoOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsPhotoOwnerUntilItsFrameIsReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#ordinaryVideoPickerKeepsVideoOwnerUntilItsFrameIsReady",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepPhotoOwnerBeforeCodecFallback",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#unavailableVideoReadersKeepVideoOwnerBeforeCodecFallback",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsPhotoOwnerAndHistory",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#cancelingHeldVideoReadKeepsVideoOwnerAndHistory",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#emptyGifFrameKeepsOwner",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressedFramesKeepDirtyOwnerAndRedo",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#invalidGifCompressionHeadersKeepDirtyOwnerAndRedo",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#twoBitGifCompressionHeaderOpensAndReopensExactFrames",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#eightBitGifCompressionHeaderOpensAndReopensExactFrames",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#gifCodeWidthBoundariesOpenAndReopenExactFrames"
+    ],
+    "archive": {
+      "id": 16640892137,
+      "bytes": 211404686,
+      "sha256": "b3dd84c3c494d86f197dd28996391128010dcdb9d1224f5bf43ed58a3654fe67",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "6b690e0df02f1b7282ef5dae07a00be881d93e5e7b1ba0169ee4f9c123d369f8",
+        "bytes": 69837248
+      },
+      "test.apk": {
+        "sha256": "d1eca5470969ff6ffee7455a80c702ceb1e090cc0207278f4f36b802f610ed37",
+        "bytes": 190176135
+      }
+    },
+    "singleMatchingV2Signer": "ae2a0ff727f51bab9389ad6b2544a08c81e74ea7afa22c33b69d67dd43bd9436",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+  },
+  "signatureAudit": {
+    "verdict": "CLEAR",
+    "scope": "Independently verified from each actual APK's v2 block",
+    "limit": "CI apksigner; full chunked APK content digest not independently recomputed"
+  },
+  "qualificationResult": {
+    "run": 49030227756,
+    "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+    "signedApplication": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+    "api29": {
+      "pass": 18,
+      "total": 18,
+      "seconds": 210.96
+    },
+    "api35": {
+      "pass": 18,
+      "total": 18,
+      "seconds": 257.661
+    },
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "attempt": 1,
+    "rawProof": "CLEAR",
+    "signedInput": "CLEAR"
+  },
+  "readyComment": 7660783871,
+  "nextAssignment": {
+    "status": "COMPLETE_READ_ONLY_RETURNED",
+    "assignment": 7660806660,
+    "ack": 7660856557,
+    "baseline": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "candidate": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+    "scope": "Remaining G01 source requirement and exact existing evidence; neutral first use, VFR/B-frame, rotated anamorphic rendered/export reference, HDR-to-SDR, physical Main10/workload dependencies",
+    "paths": "Read-only GIF/source/tests/evidence; no expansion of write ownership",
+    "next": "Synthesize smallest real residual or evidence supporting engineering qualification",
+    "decisionComment": 7661124979,
+    "notes": "9d38c5190bbd26a8a43abab382949556dc5adf3c",
+    "result": "No confirmed bounded source-policy residual; recommend engineering-row Qualified. Physical source/HDR/workload rows remain open."
+  },
+  "pr": {
+    "number": 372,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/372",
+    "head": "755a6e3bb30d83499170b4cd67ba17b8ddf6c9aa",
+    "base": "34c3c10a7af780b7f19be72acb4f0b93bd9a120b",
+    "tree": "e79f4b1debe89c4b2cc913d356b4f48e20c66e05",
+    "changedFiles": 2,
+    "verdict": "CLEAR_RETURNED_PR_SOURCE_BINDING",
+    "slotAcknowledgment": 7660795857
+  }
+}
