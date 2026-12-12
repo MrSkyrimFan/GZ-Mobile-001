@@ -684,7 +684,9 @@ internal fun RegularFocusStackPanel(
 }
 
 private enum class FocusInputRevisionKind { EXPOSURE, ALIGNMENT, EXCLUSION }
-private class FocusInputRevisionTarget(val index: Int, val kind: FocusInputRevisionKind)
+private class FocusInputRevisionTarget(
+    val index: Int, val kind: FocusInputRevisionKind, val clearAssignedRegions: Boolean = false
+)
 
 @Composable
 internal fun RegularFocusMapDialog(
@@ -711,12 +713,20 @@ internal fun RegularFocusMapDialog(
                 FocusInputRevisionKind.EXCLUSION -> {
                     val donor = source.recipe.inputs[target.index]
                     val revised = remember(source, target) {
-                        checkNotNull(RegularFocusDevelop.excludingDonor(source.recipe, donor.identity.sha256))
+                        checkNotNull(RegularFocusDevelop.excludingDonor(
+                            source.recipe, donor.identity.sha256, clearAssignedRegions = target.clearAssignedRegions
+                        ))
+                    }
+                    val photo = "Focus photo ${target.index + 1}"
+                    val change = if (target.clearAssignedRegions) {
+                        "Exclude $photo and clear its manual regions in this copy."
+                    } else {
+                        "Exclude $photo."
                     }
                     FocusInputRevisionPreview(
                         FocusRevision.Exclusion(source.recipe, revised),
                         "Revised focus photos", "regular-focus-exclusion-revision",
-                        "Exclude Focus photo ${target.index + 1}. The original stack stays available.",
+                        "$change The original stack stays available.",
                         ::adopt, ::dismiss
                     )
                 }
@@ -774,17 +784,26 @@ internal fun RegularFocusMapDialog(
                 ) {
                     Text("Revise alignment for photo ${index + 1}…")
                 }
-                if (RegularFocusDevelop.excludingDonor(source.recipe, input.identity.sha256) != null) {
+                val hasAssignedRegions = manualRegions.any { it.sourceSha256 == input.identity.sha256 }
+                if (RegularFocusDevelop.excludingDonor(
+                        source.recipe, input.identity.sha256, clearAssignedRegions = hasAssignedRegions
+                    ) != null
+                ) {
+                    val tag = if (hasAssignedRegions) "regular-focus-assigned-exclusion-revise-$index"
+                        else "regular-focus-exclusion-revise-$index"
                     TextButton(
                         onClick = {
-                            if (!revising && inputTarget == null)
-                                inputTarget = FocusInputRevisionTarget(index, FocusInputRevisionKind.EXCLUSION)
+                            if (!revising && inputTarget == null) {
+                                inputTarget = FocusInputRevisionTarget(
+                                    index, FocusInputRevisionKind.EXCLUSION, clearAssignedRegions = hasAssignedRegions
+                                )
+                            }
                         },
-                        modifier = Modifier.testTag("regular-focus-exclusion-revise-$index")
-                    ) { Text("Exclude photo ${index + 1}…") }
-                } else if (source.recipe.inputs.size > 2 &&
-                    manualRegions.any { it.sourceSha256 == input.identity.sha256 }) {
-                    Text("Remove this photo’s manual regions before excluding it.")
+                        modifier = Modifier.testTag(tag)
+                    ) {
+                        Text(if (hasAssignedRegions) "Exclude photo ${index + 1} and clear its manual regions…"
+                            else "Exclude photo ${index + 1}…")
+                    }
                 }
             }
         }
