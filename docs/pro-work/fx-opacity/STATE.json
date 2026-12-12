@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_INPUTS_VERIFIED_TIERS_PENDING",
+  "status": "ORIGINAL_API35_FAILED_API29_PENDING",
   "delivery_start_utc": "2026-12-12T23:23:44Z",
   "intake_cutoff_utc": "2026-12-13T01:15:00Z",
   "application_ref": "gpt/pro-fx-opacity",
@@ -14,7 +14,7 @@
   "standard_reservation": false,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "Read the API29/35 terminal milestone for run 49041086525 no earlier than the planned interval. Download each terminal archive once, preserve raw failures before any corrective retry, and reconcile exact source/APK/method/exits.",
+  "next_safe_action": "Finish original API29 receipt collection at next milestone; await finite mounted scroll diagnosis. Report exact correction and targeted retry plan before changed dispatch. Preserve nine passing controls per proven tier.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
   "preflight": "CLEAR: finite independent combined application and isolated wrapper review"

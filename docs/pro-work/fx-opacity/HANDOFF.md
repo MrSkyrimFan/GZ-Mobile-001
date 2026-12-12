@@ -2,7 +2,7 @@
 
 ## Current status
 
-Source candidate **d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6**, tree **37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4**, is prepared on actual main **0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170**. This is not READY. Its JVM/build/signing input gate passed; the signed APK pair has been independently verified. API29/35 mounted evidence remains pending. Check **334397bb79cd9fcae8e6fe9fa978b009d09463d3**, tree **bf915f292633a20c1c77a5cf22b2685e94525bb3**, is running once as **49041086525** on `gpt/check-fx-opacity`. Independent final preflight is CLEAR. Root is the sole evidence reader. Sol owns Standard, shared callers and integration. Handset APK is held.
+Source candidate **d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6**, tree **37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4**, is prepared on actual main **0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170**. This is not READY. Its JVM/build/signing input gate passed; the signed APK pair has been independently verified. API35 failed the initial mounted Continuous-button visibility check, with nine separate controls passing. API29 remains pending; original failure evidence is preserved. Check **334397bb79cd9fcae8e6fe9fa978b009d09463d3**, tree **bf915f292633a20c1c77a5cf22b2685e94525bb3**, is running once as **49041086525** on `gpt/check-fx-opacity`. Independent final preflight is CLEAR. Root is the sole evidence reader. Sol owns Standard, shared callers and integration. Handset APK is held.
 
 ## Authorized scope and continuity
 
@@ -41,3 +41,7 @@ G01 [scope and exact receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree
 ## Signed input checkpoint
 
 Input job 150847398678 passed. Artifact 16645597168 has SHA-256 0108724f562506872236e3faf6d8ee90acfd219ca4654766085ecd7a4b7f385e. App SHA-256 0d9be73bb8c741aa9644a9ff6d01342b82edaeba92dadda1f4fa17f7196b8453 and test SHA-256 be061c8ecb981872722273fe5ed509f0accf8b49821ac18b68909c59f3e666e5 match the exact artifact. PROOF.json records package/signature/digest verification and its limits; API29/35 results are still pending.
+
+## Original API35 failure — preserved before retry
+
+Run 49041086525 / job 150849125523 / artifact 16645666387: raw 10 starts, 9 passes, one failure; JUnit 10 tests, one failure, one converter error, zero skips. First boundary is initial Continuous at source line200 through tag helper387, before the new opacity stroke. Native/version/render and two compatibility controls passed; the failed mounted method supplies no partial completion credit. Ordinary launcher/capture/guest exits and API35 durable terminal are zero, while runner-status and the test/converter steps correctly fail. Full original raw, JUnit and exact witness/file hashes are retained in FAIL_API35.json. #251 report7662232920 precedes any correction or retry.

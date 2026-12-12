@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_INPUTS_VERIFIED_TIERS_PENDING",
+  "status": "ORIGINAL_API35_FAILED_API29_PENDING",
   "run_id": 49041086525,
   "run_attempt": 1,
   "evidence_owner": "GPT-6 PRO root",
@@ -77,8 +77,32 @@
   ],
   "tiers": {
     "api29": "pending",
-    "api35": "pending"
+    "api35": {
+      "job_id": 150849125523,
+      "artifact_id": 16645666387,
+      "archive_sha256": "3e3f060a705d1587f353adc200cceae2e207e5e6e09beac457a93c5835c03e34",
+      "starts": 10,
+      "passed": 9,
+      "failed": 1,
+      "junit": {
+        "tests": 10,
+        "failures": 1,
+        "errors": 1,
+        "skipped": 0
+      },
+      "raw_seconds": 31.409,
+      "first_boundary": "ProGroupFilterUiTest.kt:200 via tag helper at387: pro-mask-flow-continuous is not displayed; initial Continuous before the new stroke.",
+      "credit": "Nine separate completed controls only. No mounted opacity/history/reopen/output credit from the failed method."
+    }
   },
-  "failures": [],
+  "failures": [
+    {
+      "tier": 35,
+      "method": "ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput",
+      "first_boundary": "ProGroupFilterUiTest.kt:200 via tag helper at387: pro-mask-flow-continuous is not displayed; initial Continuous before the new stroke.",
+      "original_record": "FAIL_API35.json",
+      "report_comment": 7662232920
+    }
+  ],
   "analysis_tool_note": "The temporary evidence parser initially assumed no trailing bytes after the signed-data attributes. These APKs have an authenticated 00000000 suffix. The parser was corrected to retain that suffix and verify the signature over the full unmodified signed-data bytes. No APK, application source, runner, CI dispatch or test was changed or repeated."
 }
