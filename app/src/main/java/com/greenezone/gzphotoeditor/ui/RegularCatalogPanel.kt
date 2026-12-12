@@ -89,6 +89,7 @@ internal data class RegularCatalogPanelActions(
     val onImportCameraRaw: (() -> Unit)? = null,
     val onAddToCollection: ((RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit)? = null,
     val onAddPhotosToCollection: ((RegularCatalogCollectionTarget, List<RegularCatalogItemTarget>) -> Unit)? = null,
+    val onRatePhotos: ((List<RegularCatalogItemTarget>, Int) -> Unit)? = null,
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
     val onCreateEmptyCollection: ((RegularCatalog, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
@@ -107,6 +108,8 @@ internal data class RegularCatalogPanelActions(
 
 internal object RegularCatalogPanelTags {
     const val PANEL = "regular-catalog-panel"
+    const val RATE_PHOTOS = "regular-catalog-rate-photos"
+    const val GROUP_RATING = "regular-catalog-group-rating"
     const val STATUS = "regular-catalog-status"
     const val LIST = "regular-catalog-list"
     const val IMPORT = "regular-catalog-import"
@@ -192,11 +195,14 @@ internal fun RegularCatalogPanel(
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
     var emptyCollectionDraft by remember { mutableStateOf<EmptyCollectionDraft?>(null) }
+    val ratingScope = selectedCollectionId to filters
+    val liveRatingScope by rememberUpdatedState(ratingScope)
+    var ratingDraft by remember(ratingScope) { mutableStateOf<CatalogRatingDraft?>(null) }
     val hasCatalogForeground = {
         !showStacks && filterDialog == null && folderDialog == null && sortDialog == null &&
             smartDraft == null && deleteSmart == null &&
             syncDraft == null && pasteDraft == null && nameDraft == null && membershipDraft == null &&
-            manualCollectionDraft == null && emptyCollectionDraft == null
+            manualCollectionDraft == null && emptyCollectionDraft == null && ratingDraft == null
     }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     val liveSelectedTarget by rememberUpdatedState(selectedTarget)
@@ -212,6 +218,7 @@ internal fun RegularCatalogPanel(
             nameDraft = null
             manualCollectionDraft = null
             emptyCollectionDraft = null
+            ratingDraft = null
             filterDialog = null
             folderDialog = null
             sortDialog = null
@@ -496,6 +503,17 @@ internal fun RegularCatalogPanel(
                         }
                     }
                 }
+                if (visible.size > 1 && actions.onRatePhotos != null) {
+                    item(key = RegularCatalogPanelTags.RATE_PHOTOS) {
+                        CatalogAction("Rate photos…", RegularCatalogPanelTags.RATE_PHOTOS,
+                            !busy && hasCatalogForeground(), {
+                                if (mounted.value && liveActionsEnabled && liveRatingScope == ratingScope &&
+                                    liveCatalog === catalog && hasCatalogForeground()) {
+                                    ratingDraft = CatalogRatingDraft(CatalogPhotoSelection(visible))
+                                }
+                            })
+                    }
+                }
                 if (visible.isEmpty()) {
                     item(key = "empty") {
                         Text(when {
@@ -642,7 +660,7 @@ internal fun RegularCatalogPanel(
                 onCancel = { if (ownsAddition()) draft.addition = null },
                 onAdd = {
                     if (ownsAddition() && addition.checked.isNotEmpty()) {
-                        val selected = addition.candidates.filter { it.id in addition.checked }.map { it.target() }
+                        val selected = addition.selectedTargets()
                         manualCollectionDraft = null
                         addPhotos(draft.target, selected)
                     }
@@ -662,7 +680,7 @@ internal fun RegularCatalogPanel(
                     {
                         if (ownsManager()) {
                             val available = liveCatalog.query().filterNot { it.id in draft.collection.itemIds }
-                            draft.addition = CollectionPhotoDraft(available)
+                            draft.addition = CatalogPhotoSelection(available)
                         }
                     }
                 } else null,
@@ -676,6 +694,21 @@ internal fun RegularCatalogPanel(
                     }
                 }
             )
+        }
+    }
+    ratingDraft?.let { draft ->
+        val ratePhotos = actions.onRatePhotos
+        if (ratePhotos != null) {
+            fun ownsDraft() = mounted.value && liveActionsEnabled && liveRatingScope == ratingScope &&
+                ratingDraft === draft
+            CatalogRatePhotosDialog(draft, !busy, onCancel = { if (ownsDraft()) ratingDraft = null },
+                onApply = {
+                    val rating = draft.rating
+                    if (ownsDraft() && rating != null && draft.photos.checked.isNotEmpty()) {
+                        ratingDraft = null
+                        ratePhotos(draft.photos.selectedTargets(), rating)
+                    }
+                })
         }
     }
     syncDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
@@ -763,11 +796,17 @@ private class ManualCollectionDraft(
 ) {
     val target = collection.target()
     var name by mutableStateOf(collection.name)
-    var addition by mutableStateOf<CollectionPhotoDraft?>(null)
+    var addition by mutableStateOf<CatalogPhotoSelection?>(null)
 }
 
-private class CollectionPhotoDraft(val candidates: List<RegularCatalog.Item>) {
+private class CatalogPhotoSelection(val candidates: List<RegularCatalog.Item>) {
     var checked by mutableStateOf(emptySet<UUID>())
+
+    fun selectedTargets(): List<RegularCatalogItemTarget> = candidates.filter { it.id in checked }.map { it.target() }
+}
+
+private class CatalogRatingDraft(val photos: CatalogPhotoSelection) {
+    var rating by mutableStateOf<Int?>(null)
 }
 
 private class CatalogMetadataDraft(val target: RegularCatalogItemTarget)
@@ -902,7 +941,7 @@ private fun CatalogManualCollectionDialog(
 @Composable
 private fun CatalogCollectionPhotosDialog(
     collectionName: String,
-    draft: CollectionPhotoDraft,
+    draft: CatalogPhotoSelection,
     enabled: Boolean,
     onCancel: () -> Unit,
     onAdd: () -> Unit
@@ -911,24 +950,7 @@ private fun CatalogCollectionPhotosDialog(
         onDismissRequest = { if (enabled) onCancel() },
         title = { Text("Add photos to $collectionName") },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                items(draft.candidates, key = { it.id }) { photo ->
-                    val checked = photo.id in draft.checked
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .testTag(RegularCatalogPanelTags.collectionCandidate(photo.id))
-                            .toggleable(checked, enabled, Role.Checkbox) { selected ->
-                                draft.checked = if (selected) draft.checked + photo.id else draft.checked - photo.id
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Checkbox(checked, onCheckedChange = null)
-                        val marker = if (photo.origin is RegularCatalog.ItemOrigin.VirtualCopy) " · Virtual copy" else ""
-                        Text(photo.metadata.name + marker)
-                    }
-                }
-            }
+            CatalogPhotoChoices(draft, enabled)
         },
         confirmButton = {
             TextButton(onClick = onAdd, enabled = enabled && draft.checked.isNotEmpty(),
@@ -938,6 +960,53 @@ private fun CatalogCollectionPhotosDialog(
             TextButton(onClick = onCancel, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun CatalogRatePhotosDialog(
+    draft: CatalogRatingDraft, enabled: Boolean, onCancel: () -> Unit, onApply: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (enabled) onCancel() },
+        title = { Text("Rate photos") },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                CatalogChoice<Int?>("Rating", draft.rating, (0..5).toList(),
+                    { rating -> rating?.let(::ratingLabel) ?: "Choose rating" }, enabled,
+                    RegularCatalogPanelTags.GROUP_RATING, { draft.rating = it }, Modifier.fillMaxWidth())
+                CatalogPhotoChoices(draft.photos, enabled)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onApply, enabled = enabled && draft.rating != null && draft.photos.checked.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp)) { Text("Apply rating") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun CatalogPhotoChoices(draft: CatalogPhotoSelection, enabled: Boolean) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+        items(draft.candidates, key = { it.id }) { photo ->
+            val checked = photo.id in draft.checked
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag(RegularCatalogPanelTags.collectionCandidate(photo.id))
+                    .toggleable(checked, enabled, Role.Checkbox) { selected ->
+                        draft.checked = if (selected) draft.checked + photo.id else draft.checked - photo.id
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Checkbox(checked, onCheckedChange = null)
+                val marker = if (photo.origin is RegularCatalog.ItemOrigin.VirtualCopy) " · Virtual copy" else ""
+                Text(photo.metadata.name + marker)
+            }
+        }
+    }
 }
 
 @Composable

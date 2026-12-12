@@ -227,6 +227,11 @@ internal fun RegularCatalogOverlay(
                             photos.associate { photo -> photo.itemId to photo.itemVersion })
                     }
                 },
+                onRatePhotos = { photos, rating ->
+                    mutateRegularCatalog("Ratings updated.") { catalog ->
+                        catalog.rateItems(photos.associate { it.itemId to it.itemVersion }, rating)
+                    }
+                },
                 onCreateCollection = { target, name ->
                     val id = UUID.randomUUID()
                     mutateRegularCatalog("Collection created.", selectCollectionAfter = id, selectedTarget = target) { current ->
