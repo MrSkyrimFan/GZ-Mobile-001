@@ -328,6 +328,22 @@ internal class RegularCatalog private constructor(private val state: State) {
         return replaceItem(item.copy(metadata = normalized))
     }
 
+    fun rateItems(itemVersions: Map<UUID, Long>, rating: Int): Update {
+        if (rating !in 0..5) return reject(Rejection.INVALID_METADATA)
+        val selected = itemVersions.map { (id, expectedVersion) ->
+            val item = item(id) ?: return reject(Rejection.MISSING)
+            if (item.version != expectedVersion) return reject(Rejection.STALE)
+            item
+        }
+        val changed = selected.filter { it.metadata.rating != rating }
+        if (changed.isEmpty()) return acceptSame()
+        if (changed.any { it.version == Long.MAX_VALUE }) return reject(Rejection.LIMIT)
+        val updated = changed.associate { item ->
+            item.id to item.copy(version = item.version + 1, metadata = item.metadata.copy(rating = rating))
+        }
+        return accepted(state.copy(items = state.items + updated))
+    }
+
     fun renameItem(itemId: UUID, expectedVersion: Long, name: String): Update {
         val item = item(itemId) ?: return reject(Rejection.MISSING)
         return updateItem(itemId, expectedVersion, item.metadata.copy(name = name))
