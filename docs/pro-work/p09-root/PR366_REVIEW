@@ -1,0 +1,114 @@
+{
+  "head": "efa90fc87742aff493556182e47b0876848e30e5",
+  "tree": "7e8597e35e9e6cfb5a0f6a65bb53baaac252af64",
+  "parent": "04be6d7e99b4d751fd560dadc0d5d7dd87c47e4e",
+  "leaves": 1056,
+  "changed": [
+    "AGENTS.md",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/CropMath.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+    "docs/PARALLEL_HANDOFF.md",
+    "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+    "docs/WORK_LEDGER.md"
+  ],
+  "paths": [
+    {
+      "path": "AGENTS.md",
+      "sha": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "sha": "180544026d6ed3766f101be1f2a35d083093b5d4",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "sha": "aa14153cd43a3792458219bf4069aa94422cf69e",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CropMath.kt",
+      "sha": "01b51d1e204ad8b87dddf3f138bad6530757ed74",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "sha": "d65a93af470fc4682cdf6fb2ec5a742b5771e970",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "sha": "55fe70fc0a12179ccfda2aa3a733b18ea052cb56",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "03171ceac4ce038209608cfcb2cf72665bd7422a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "3c5a4376b58b64015c812132e6698b3c87c3c693",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "2c0934a24ab147a2f18d1106b1aa24323a78c356",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "adce7c0c4ffa4f3919d9dd14908a9fbe811091e2",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "sha": "bffb9b1a6b80054694b6451ac70928ce1a0a634b",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "0468f095c4e3f3c57ba04c1bd59c4bff7bbdd151",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "10a636ef8c107ac7cf28ffa3cb9f1a674aab9fea",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "reviewedS03": true,
+  "docReviewPending": false,
+  "verdict": "CLEAR",
+  "docReview": {
+    "fullRoleDocsPatchReconstruction": "EXACT",
+    "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+    "parallel": "bffb9b1a6b80054694b6451ac70928ce1a0a634b",
+    "authorization": 7658965606,
+    "claim": 7658976291,
+    "rules": "Astra sends next prompt to existing conversation only after completed reply, brief break and halt/duplicate check, verifies actual delivery/ack; Lance model control/fallback. Same start, current cutoff, final reply and ended helpers. Direct trial remains unproven until actual fresh handoff.",
+    "receipts": "Two documentation additions retain scoped S03 result, exact input, new-process/absent-stop limits, and broader gates. No P09 credit added."
+  },
+  "actualMergePending": true
+}
