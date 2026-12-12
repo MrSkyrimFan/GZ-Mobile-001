@@ -110,5 +110,13 @@
     "rules": "Astra sends next prompt to existing conversation only after completed reply, brief break and halt/duplicate check, verifies actual delivery/ack; Lance model control/fallback. Same start, current cutoff, final reply and ended helpers. Direct trial remains unproven until actual fresh handoff.",
     "receipts": "Two documentation additions retain scoped S03 result, exact input, new-process/absent-stop limits, and broader gates. No P09 credit added."
   },
-  "actualMergePending": true
+  "actualMergePending": false,
+  "actualMerge": {
+    "commit": "1c5415fa2a3a2d018980ed186c1704d8d1bcef18",
+    "tree": "7e8597e35e9e6cfb5a0f6a65bb53baaac252af64",
+    "parents": [
+      "04be6d7e99b4d751fd560dadc0d5d7dd87c47e4e",
+      "efa90fc87742aff493556182e47b0876848e30e5"
+    ]
+  }
 }

@@ -1,0 +1,1199 @@
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.ProMaskedDonorTest:
+INSTRUMENTATION_STATUS: test=rootEllipseCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootEllipseCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=ellipseFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=ellipseFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootRectangleHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleHealBelow(ProMaskedDonorTest.kt:3572)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootRectangleHealBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleHealBelow(ProMaskedDonorTest.kt:3572)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootRectangleHealBelow
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootRectangleCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleCloneBelow(ProMaskedDonorTest.kt:3564)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootRectangleCloneBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleCloneBelow(ProMaskedDonorTest.kt:3564)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootRectangleCloneBelow
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedLassoHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedLassoHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rotatedRootHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rotatedRootHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=lassoFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=lassoFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootRectangleHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleHealVisible(ProMaskedDonorTest.kt:3576)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootRectangleHealVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleHealVisible(ProMaskedDonorTest.kt:3576)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootRectangleHealVisible
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=featherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=featherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleCloneVisible(ProMaskedDonorTest.kt:3584)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootInvertedRectangleCloneVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleCloneVisible(ProMaskedDonorTest.kt:3584)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleCloneVisible
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootEllipseHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootEllipseHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedLassoFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootLassoHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootLassoHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=lassoFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=lassoFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedLassoCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedLassoCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootLassoCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootLassoCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedLassoCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedLassoCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=lassoFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=lassoFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootEllipseHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootEllipseHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=featherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=featherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=30
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedLassoHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=30
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedLassoHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=31
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=31
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedEllipseFeatherCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=32
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=featherHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=32
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=featherHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=33
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=33
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=34
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=34
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleHealVisible(ProMaskedDonorTest.kt:3592)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootInvertedRectangleHealVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleHealVisible(ProMaskedDonorTest.kt:3592)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleHealVisible
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=35
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootLassoHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=35
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootLassoHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=36
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=36
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=37
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootEllipseCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=37
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootEllipseCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=38
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=38
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleHealBelow(ProMaskedDonorTest.kt:3588)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootInvertedRectangleHealBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleHealBelow(ProMaskedDonorTest.kt:3588)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleHealBelow
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=39
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootRectangleCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=39
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleCloneVisible(ProMaskedDonorTest.kt:3568)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootRectangleCloneVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleCloneVisible(ProMaskedDonorTest.kt:3568)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootRectangleCloneVisible
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=40
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rotatedRootCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=40
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rotatedRootCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=41
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=lassoFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=41
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=lassoFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=42
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=42
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=43
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=ellipseFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=43
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=ellipseFeatherHealBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=44
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootLassoCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=44
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootLassoCloneBelow
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=45
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=featherHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=45
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=featherHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=46
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleCloneBelow
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=46
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stack=Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleCloneBelow(ProMaskedDonorTest.kt:3580)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in rootInvertedRectangleCloneBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest):
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleCloneBelow(ProMaskedDonorTest.kt:3580)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+INSTRUMENTATION_STATUS: test=rootInvertedRectangleCloneBelow
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=47
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=47
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=48
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=ellipseFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=48
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=ellipseFeatherHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=49
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=ellipseFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=49
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=ellipseFeatherCloneVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=50
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseHealVisible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProMaskedDonorTest
+INSTRUMENTATION_STATUS: current=50
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=50
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rootInvertedEllipseHealVisible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 1,313.501
+There were 8 failures:
+1) rootRectangleHealBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleHealBelow(ProMaskedDonorTest.kt:3572)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+2) rootRectangleCloneBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleCloneBelow(ProMaskedDonorTest.kt:3564)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+3) rootRectangleHealVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleHealVisible(ProMaskedDonorTest.kt:3576)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+4) rootInvertedRectangleCloneVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleCloneVisible(ProMaskedDonorTest.kt:3584)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+5) rootInvertedRectangleHealVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleHealVisible(ProMaskedDonorTest.kt:3592)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+6) rootInvertedRectangleHealBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleHealBelow(ProMaskedDonorTest.kt:3588)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+7) rootRectangleCloneVisible(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<2> but was:<0>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootRectangleCloneVisible(ProMaskedDonorTest.kt:3568)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+8) rootInvertedRectangleCloneBelow(com.greenezone.gzphotoeditor.ProMaskedDonorTest)
+Literal root-mask oracle, clipped to the actual 64 x 32 source: arrays first differed at element [6]; expected:<253> but was:<255>
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:78)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:28)
+	at org.junit.Assert.internalArrayEquals(Assert.java:534)
+	at org.junit.Assert.assertArrayEquals(Assert.java:418)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather$lambda$0(ProMaskedDonorTest.kt:3964)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest$$ExternalSyntheticLambda34.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.withWork(ProMaskedDonorTest.kt:5428)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.verifyRootFeather(ProMaskedDonorTest.kt:3659)
+	at com.greenezone.gzphotoeditor.ProMaskedDonorTest.rootInvertedRectangleCloneBelow(ProMaskedDonorTest.kt:3580)
+	... 65 trimmed
+Caused by: java.lang.AssertionError: expected:<253> but was:<255>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at org.junit.internal.ExactComparisonCriteria.assertElementsEqual(ExactComparisonCriteria.java:8)
+	at org.junit.internal.ComparisonCriteria.arrayEquals(ComparisonCriteria.java:76)
+	... 74 more
+
+FAILURES!!!
+Tests run: 50,  Failures: 8
+
+
+INSTRUMENTATION_CODE: -1

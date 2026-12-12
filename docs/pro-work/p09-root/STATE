@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_QUALIFICATION_IN_PROGRESS",
+  "status": "RECTANGLE_CORRECTION_PREFLIGHT",
   "base": {
     "commit": "4749241e255929dc851041d0e186ed3c6f899672",
     "tree": "9e89350130d0f7506d00e8afa968e21d204cbb79",
@@ -122,7 +122,7 @@
   },
   "fixtureReview": "CLEAR_ROOT_AND_INDEPENDENT",
   "sourceBinding": "CLEAR_ROOT_AND_INDEPENDENT",
-  "currentMain": "04be6d7e99b4d751fd560dadc0d5d7dd87c47e4e",
+  "currentMain": "1c5415fa2a3a2d018980ed186c1704d8d1bcef18",
   "run": {
     "id": 49019806116,
     "attempt": 1,
@@ -285,7 +285,7 @@
       "current_time": "2026-12-12 20:14:03 UTC"
     }
   },
-  "next": "Verify exact50-method raw Android29/35 completion receipts; preserve fixed source/check. Read live main and all new251 direction before READY/current-base preparation.",
+  "next": "Complete correction source/check binding, report exact finite8-method requalification and publish check. Sol/Astra bounded artifact-audit assistance requested because localexecutionhostoffline. Preservefirstfailures andsource-attributed42carry;noREADYuntilrawauditandcorrectivequalificationcomplete.",
   "inputs": "CLEAR_GENERIC_AND_ACTUAL_SIGNATURE_AUDIT",
   "inputArtifact": {
     "id": 16635269519,
@@ -307,5 +307,86 @@
       "head_sha": "f306d76593885a59656228b36006be26fbb38e66"
     }
   },
-  "incomingS03": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING"
+  "incomingS03": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING",
+  "originalRun": {
+    "id": 49019806116,
+    "status": "completed",
+    "conclusion": "failure",
+    "api29": "42successful8failed; fullartifactauditpending",
+    "api35": "50successful; fullartifactauditpending"
+  },
+  "currentInstructions": {
+    "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+    "parallel": "bffb9b1a6b80054694b6451ac70928ce1a0a634b"
+  },
+  "correctedApp": {
+    "branch": "gpt/pro-root-rectangle",
+    "commit": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+    "tree": "a734377a872753c8c02a4238c6b4930fbdceacf4",
+    "parent": "3aab22b3bca94bc6341951b63a40970cc6dca206",
+    "fixture": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea",
+    "sampler": "d21e7abfc619a4859b89a21902615b71385049e3",
+    "published": false
+  },
+  "correctedCheck": {
+    "branch": "gpt/check-root-rectangle",
+    "commit": "3f402b4181ca999456079dbb62ce01ff6711bca5",
+    "tree": "2b6b44d7928f8643e54d5caaac82b8ce70804dbd",
+    "parent": "7d9dae90e34034f6c54aaa629f2f441b5694c12c",
+    "wrapper": "8c93a0e1c7d843ec56ee7bab9ed3601591303d7c",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8c93a0e1c7d843ec56ee7bab9ed3601591303d7c"
+      }
+    ],
+    "selectorCount": 8,
+    "selectorBytes": 612,
+    "published": false
+  }
 }

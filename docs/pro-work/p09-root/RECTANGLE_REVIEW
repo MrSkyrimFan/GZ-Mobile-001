@@ -1,0 +1,9 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "root_donor_fixture",
+  "blob": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea",
+  "reconstruction": "EXACT_THREE_BLOCKS",
+  "productionChange": false,
+  "carry42": "UNCHANGED_RELEVANT_INPUTS",
+  "sourceCause": "OFFICIAL_ANDROID10_PATH_AND_BASECANVAS"
+}
