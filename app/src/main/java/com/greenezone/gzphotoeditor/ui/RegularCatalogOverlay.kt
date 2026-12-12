@@ -98,7 +98,8 @@ internal fun RegularCatalogOverlay(
     onSortChange: (RegularCatalog.SortOrder) -> Unit,
     onMutation: (RegularCatalogMutation) -> Unit,
     onImportDng: (() -> Unit)? = null,
-    onImportCameraRaw: (() -> Unit)? = null
+    onImportCameraRaw: (() -> Unit)? = null,
+    onImportMultipleCameraRaw: (() -> Unit)? = null
 ) {
     fun mutateRegularCatalog(
         success: String,
@@ -189,6 +190,9 @@ internal fun RegularCatalogOverlay(
                 onImportMultiplePhotos = { if (!operationInProgress) onImportMultiplePhotos() },
                 onImportDng = onImportDng?.let { importDng -> { if (!operationInProgress) importDng() } },
                 onImportCameraRaw = onImportCameraRaw?.let { importRaw -> { if (!operationInProgress) importRaw() } },
+                onImportMultipleCameraRaw = onImportMultipleCameraRaw?.let { importRaw ->
+                    { if (!operationInProgress) importRaw() }
+                },
                 onSelectItem = onSelectItem,
                 onSelectCollection = onSelectCollection,
                 onFolderMutation = { if (!operationInProgress) onMutation(it) },
