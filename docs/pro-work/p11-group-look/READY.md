@@ -59,3 +59,8 @@ Root sole evidence owner verified all archive digests/CRCs, exact source/tree/se
 Original: CONFIG, INPUTS, SIGNERS, FAILURE, FAIL_RECEIPTS, FAIL_AUDIT.py, FAIL_REVIEW. Supplemental: WIRE_CONFIG, WIRE_INPUTS, WIRE_SIGNERS, WIRE_RECEIPTS, WIRE_EXTRA_PROOF. Corrective: FIX_CONFIG, FIX_INPUTS, FIX_SIGNERS, FIX_RECEIPTS, FIX_EXTRA_PROOF. Exact source/check bindings in APP_CHECK, WIRE_APP_CHECK, FIX_APP_CHECK, CURRENT_CANDIDATE and CURRENT_BINDING. Actual incoming records in INCOMING373/374/375; actual376 is root-bound to the reviewed tree and ordered parents.
 
 Interval start2026-12-12 21:28:17UTC; close new intake23:15UTC; approximate boundary23:28:17UTC. G01 merged #372 at24770a3fbdd1cd33a81b4501d5d3e6fba7900423 with18/18 each, prior P09#368 closed without rerun. G01 residual decision7661124979 accepted7661152452, incorporated#374. Physical Main10 positiveconversion/source/provider/sustained-workload and G02/G08/B2/F03 gates remain. Handset held.
+
+
+## Closing state
+
+PR377 is open at the exact current head above. Sol slot acknowledged7661682871; PRhandoff7661697843. Pro interval closed under Astra7661678880; all helpers/monitoring stopped. Standard/exact integration remain Sol's responsibility; see HANDOFF.md and STATE.json. Handset held.

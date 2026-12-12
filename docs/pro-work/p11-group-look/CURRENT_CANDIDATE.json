@@ -51,7 +51,7 @@
   "signedCorrectiveApplication": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
   "signedWireApplication": "3e012e93839d6eda4460d671210069bc6361a4f3",
   "originalApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
-  "status": "READY_SLOT_ACKNOWLEDGED",
+  "status": "READY_IN_PR377_PENDING_SOL_STANDARD_INTEGRATION",
   "slotAcknowledgment": 7661682871,
   "previousPreparedHead": "b92ac77546e6e2b64ce537dbb85e965b74022990"
 }

@@ -49,5 +49,15 @@
       "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
     }
   ],
-  "sourceCarry": "Seven exact qualified final blobs plus reviewed actual#373/#374/#375/#376; all three signed sources retain attribution."
+  "sourceCarry": "Seven exact qualified final blobs plus reviewed actual#373/#374/#375/#376; all three signed sources retain attribution.",
+  "independent": {
+    "reviewer": "gif_ci_scope",
+    "verdict": "CLEAR",
+    "candidate": "8fcc4544cfa2def2c5b854e0138055793eb23a7b",
+    "tree": "63052d8b88358f61f1b3546130b5753ed5064a94",
+    "parent": "88fff73cc6e342f87381d4c09a0018718e26090b",
+    "leaves": 1056,
+    "exactFinalDelta": 7,
+    "completeDeltaFromPreviousCandidate": "Exactly eight reviewed actual#376 leaves; qualified blobs unchanged."
+  }
 }
