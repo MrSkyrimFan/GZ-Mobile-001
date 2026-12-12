@@ -7,6 +7,7 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -86,6 +87,8 @@ internal object RegularPortablePhotoFile {
     class LinkedOriginalRequired(val link: LinkedOriginal) : IOException("Choose this photo package's exact original.")
     class LinkedOriginalMismatch : IOException("That file does not match this photo package's original.")
     class LinkedPackageChanged : IOException("The photo package changed. Open it again.")
+    class LinkedPackageUnavailable(cause: Throwable? = null) :
+        IOException("The linked photo package is unavailable. Open the package again from Photo packages.", cause)
 
     class Export internal constructor(
         private val file: File, private val sha: String, private val sources: List<Uri>
@@ -286,7 +289,7 @@ internal object RegularPortablePhotoFile {
         context: Context, packageUri: Uri, originalUri: Uri, expectedLink: LinkedOriginal, checkActive: () -> Unit
     ): Imported {
         require(packageUri.scheme == "content" && originalUri.scheme == "content")
-        return requireNotNull(context.contentResolver.openInputStream(packageUri)).use { stream ->
+        return openLinkedArchive(context, packageUri).use { stream ->
             read(context, stream, originalUri, expectedLink, null, checkActive)
         }
     }
@@ -298,9 +301,17 @@ internal object RegularPortablePhotoFile {
         require(packageUri.scheme == "content")
         if (originals.size != expected.originals.size || originals.distinct().size != originals.size ||
             originals.any { it.scheme != "content" }) throw LinkedManagedOriginalsMismatch()
-        return requireNotNull(context.contentResolver.openInputStream(packageUri)).use { stream ->
+        return openLinkedArchive(context, packageUri).use { stream ->
             read(context, stream, null, null, ManagedRelink(originals, expected), checkActive)
         }
+    }
+
+    private fun openLinkedArchive(context: Context, packageUri: Uri): InputStream = try {
+        context.contentResolver.openInputStream(packageUri) ?: throw LinkedPackageUnavailable()
+    } catch (missing: FileNotFoundException) {
+        throw LinkedPackageUnavailable(missing)
+    } catch (denied: SecurityException) {
+        throw LinkedPackageUnavailable(denied)
     }
 
     private fun read(

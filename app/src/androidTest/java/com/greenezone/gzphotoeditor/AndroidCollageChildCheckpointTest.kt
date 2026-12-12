@@ -429,6 +429,128 @@ class AndroidCollageChildCheckpointTest {
         }
     }
 
+    @Test fun editSelectedNamesBothTilesAndResumesOnlyTheSavedDraft() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-child-choice-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val resolver = activity.contentResolver
+        val mounted = mutableStateOf(true)
+        val epoch = mutableIntStateOf(0)
+        val work = mutableStateOf(CollageDocument())
+        val originalPixels = pixels(Color.rgb(39, 84, 133))
+        val golden = Looks.all.single { it.name == "Golden" }.grade
+        val name = "Tile draft chooser base"
+        var source: Uri? = null
+
+        try {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-tile-choice-" + UUID.randomUUID() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                })).also { source = it }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalPixels) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalPixels),
+                originalPixels.size.toLong(), ProPixelSize(48, 48))
+            val savedTile = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            val selectedTile = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            assertNotEquals(savedTile.id, selectedTile.id)
+            val parent = CollageDocument(listOf(savedTile, selectedTile))
+            assertTrue(CollageStore.save(storage, name, parent))
+            val named = requireNotNull(CollageStore.loadNamed(storage, name))
+
+            rule.setContent {
+                if (mounted.value) key(epoch.intValue) {
+                    val document = remember { mutableStateOf(CollageDocument()) }
+                    val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(document.value, {
+                            document.value = it
+                            work.value = it
+                        }, {}, {}, session.value, { session.value = it })
+                    }
+                }
+            }
+            option("Open project…")
+            waitText(name)
+            tap(name)
+            dialog("Open")
+            waitText("Saved collage opened")
+            choose("collage-sections", "Photos")
+            choose("collage-photos", "Photo 1")
+            choose("collage-tile-actions", "Edit selected")
+            waitText("Golden")
+            tap("Golden")
+            val savedEdits = savedTile.edits.copy(grade = golden)
+            rule.waitUntil(30_000) {
+                CollageChildRecoveryStore.read(storage).draft?.let {
+                    it.anchor.tileId == savedTile.id && it.child.edits == savedEdits &&
+                        it.child.history.undo.singleOrNull() == savedTile.edits
+                } == true
+            }
+            val pending = CollageChildRecoveryStore.read(storage)
+            val draft = requireNotNull(pending.draft)
+            assertNotNull(pending.version)
+            assertEquals(parent, draft.parent.document)
+            val parentBefore = CollageRootRecoveryStore.read(storage)
+            assertEquals(draft.anchor.parentVersion, parentBefore.version)
+            assertEquals(draft.parent, parentBefore.draft)
+            val completedBefore = CollageTileRecoveryStore.read(storage)
+            assertNull(completedBefore.draft)
+            rule.runOnIdle { assertEquals(parent, work.value) }
+
+            rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
+            option("Recover collage…")
+            waitText("Collage recovered")
+            choose("collage-sections", "Photos")
+            choose("collage-photos", "Photo 2")
+            rule.onNodeWithText("Photo 2", substring = false).assertIsDisplayed().assertIsSelected()
+
+            fun showChoice() {
+                choose("collage-tile-actions", "Edit selected")
+                waitText("An unfinished tile is saved")
+                rule.onNode(hasText("Selected for editing: Photo 2", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed()
+                rule.onNode(hasText("Saved draft: Photo 1", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed()
+            }
+            showChoice()
+            dialog("Cancel")
+            rule.onNodeWithText("An unfinished tile is saved", substring = false).assertDoesNotExist()
+            rule.onNodeWithText("Photo 2", substring = false).assertIsDisplayed().assertIsSelected()
+            assertEquals(pending, CollageChildRecoveryStore.read(storage))
+            assertEquals(parentBefore, CollageRootRecoveryStore.read(storage))
+            assertEquals(completedBefore, CollageTileRecoveryStore.read(storage))
+            assertEquals(named, CollageStore.loadNamed(storage, name))
+            rule.runOnIdle { assertEquals(parent, work.value) }
+
+            showChoice()
+            dialog("Resume saved draft")
+            waitText("Tile draft resumed")
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+            rule.runOnIdle { assertEquals(parent, work.value) }
+            assertEquals(draft.anchor, CollageChildRecoveryStore.read(storage).draft?.anchor)
+            tap("Done")
+            val applied = parent.copy(photos = listOf(savedTile.copy(edits = savedEdits), selectedTile))
+            rule.waitUntil(30_000) { work.value == applied }
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(draft.anchor.parentId, completed.ownerId)
+            assertEquals(savedTile.id, completed.selectedTileId)
+            assertEquals(applied, completed.document)
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            assertEquals(named, CollageStore.loadNamed(storage, name))
+            assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            source?.let { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun unfinishedTileResumesBothDevelopTargetsBeforeApplyingOnlyThatTile() {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-child-dev-").toFile()

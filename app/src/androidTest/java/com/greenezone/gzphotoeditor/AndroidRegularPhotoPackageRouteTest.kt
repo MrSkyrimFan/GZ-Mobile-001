@@ -637,6 +637,92 @@ class AndroidRegularPhotoPackageRouteTest {
         }
     }
 
+    @Test fun linkedDngPackageCanBeReopenedAfterItsArchiveDisappearsDuringRelink() {
+        val sensor = RegularDngTestBytes.supported()
+        val name = "Recovered linked DNG"
+        val priorBytes = raster(Color.BLUE)
+        var ownedSource: Uri? = null
+        try {
+            RegularDngWorkspace(context).use { sending ->
+                val original = sending.sensor("relink-sender-dng", sensor)
+                val missingArchive = sending.photoPackage("relink-first-archive")
+                lateinit var exported: NativeRegularState
+                sending.withEditor(compose) { editor ->
+                    editor.openDng(original)
+                    editor.awaitRegular { it.uri == original && it.precisionFormat == RegularPrecisionFormat.DNG }
+                    editor.setExposure(-1f, "-1.00")
+                    exported = editor.awaitRegular { it.uri == original && it.document.grade.exposure == -1f }
+                    editor.sendPhotoPackage(missingArchive, withOriginal = false)
+                    editor.waitText("Photo package saved")
+                    assertArrayEquals(sensor, sending.read(original))
+                }
+                val archiveBytes = sending.read(missingArchive)
+                val intactArchive = sending.photoPackage("relink-intact-archive", archiveBytes)
+
+                RegularDngWorkspace(context).use { receiving ->
+                    val prior = receiving.png("relink-current-photo", priorBytes)
+                    val exactOriginal = receiving.sensor("relink-receiver-dng", sensor)
+                    assertNotEquals(original, exactOriginal)
+                    assertNotEquals(missingArchive, intactArchive)
+                    sending.removeOwned(original)
+                    lateinit var named: NativeRegularState
+
+                    receiving.withEditor(compose) { editor ->
+                        editor.openOrdinary(prior)
+                        editor.awaitRegular { it.uri == prior }
+                        val readyHeader = hasContentDescription("Choose editing workspace", substring = false) and isEnabled()
+                        compose.waitUntil(15_000) { compose.onAllNodes(readyHeader).fetchSemanticsNodes().isNotEmpty() }
+                        val priorName = "Current relink project"
+                        editor.saveProject(priorName)
+                        val previous = editor.awaitRegular { it.uri == prior && it.savedRef?.name == priorName }
+                        editor.openPhotoPackage(missingArchive)
+                        editor.waitText("Original photo needed")
+                        sending.removeOwned(missingArchive)
+                        editor.choosePackageOriginal(exactOriginal)
+                        editor.waitText("The linked photo package is unavailable. Open the package again from Photo packages.",
+                            substring = true)
+                        assertEquals(previous, editor.awaitRegular { it.uri == prior })
+                        assertArrayEquals(priorBytes, receiving.read(prior))
+                        assertArrayEquals(sensor, receiving.read(exactOriginal))
+
+                        editor.openPhotoPackage(intactArchive)
+                        editor.waitText("Original photo needed")
+                        editor.choosePackageOriginal(exactOriginal)
+                        awaitPackageOpened()
+                        val accepted = editor.awaitRegular {
+                            it.precisionFormat == RegularPrecisionFormat.DNG && it.document == exported.document
+                        }
+                        ownedSource = accepted.uri
+                        assertNotEquals(previous.ownerId, accepted.ownerId)
+                        assertNotEquals(exported.ownerId, accepted.ownerId)
+                        assertNotEquals(exactOriginal, accepted.uri)
+                        assertEquals(exported.precision, accepted.precision)
+                        assertEquals(exported.history, accepted.history)
+                        assertArrayEquals(sensor, receiving.read(accepted.uri))
+                        receiving.removeOwned(exactOriginal)
+                        editor.saveProject(name)
+                        named = editor.awaitRegular { it.ownerId == accepted.ownerId && it.savedRef?.name == name }
+                    }
+                    receiving.withEditor(compose) { editor ->
+                        editor.awaitRecreatedPrecisionPhoto()
+                        editor.openProject(name, restoredPhoto = true)
+                        val reopened = editor.awaitRegular {
+                            it.ownerId != named.ownerId && it.savedRef == named.savedRef
+                        }
+                        assertEquals(named.uri, reopened.uri)
+                        assertEquals(named.precision, reopened.precision)
+                        assertEquals(exported.document, reopened.document)
+                        assertArrayEquals(sensor, receiving.read(reopened.uri))
+                        assertArrayEquals(priorBytes, receiving.read(prior))
+                        assertArrayEquals(archiveBytes, sending.read(intactArchive))
+                    }
+                }
+            }
+        } finally {
+            ownedSource?.let(::removeFixtureSource)
+        }
+    }
+
     private fun imageBytes(width: Int, height: Int, paint: (Bitmap) -> Unit): ByteArray {
         val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         return try {
