@@ -1,0 +1,13 @@
+{
+  "commit": "d42a5ec9e38289517638e3e3e4830f5b53415c20",
+  "tree": "466c386e7f0d25927c1b6375c7a17a32c37f44df",
+  "parents": [
+    "50186487ff7a4bdc1620b80061841ed04b28c736",
+    "48f3f833a2aae3e49cef8e909053761b002616dd"
+  ],
+  "verdict": "CLEAR_ACTUAL_MATCH_TO_REVIEWED_369",
+  "reviewer": "gif_gate_audit",
+  "paths": 11,
+  "reason": "All GIF source/test/readers/picker/custody/named/history/loop/build inputs unchanged; shared PhotoEditorScreen GIF host exact, NativeWork changes Regular-only and no GIF state.",
+  "mergeReceipt": 7660358259
+}

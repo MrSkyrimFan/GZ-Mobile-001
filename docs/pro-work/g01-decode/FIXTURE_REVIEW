@@ -1,0 +1,41 @@
+{
+  "verdict": "CLEAR_ROOT_AUTHOR_AND_INDEPENDENT_SOURCE_PREFLIGHT",
+  "blob": "4b283f37096555b557ef9645324bf82e202d2d52",
+  "changes": {
+    "verdict": "EXACT_TWO_EDIT_RECONSTRUCTION",
+    "oldTests": 34,
+    "newTests": 40,
+    "added": [
+      "gifFirstFrameKeepsPhotoOwnerUntilReady",
+      "gifFirstFrameKeepsVideoOwnerUntilReady",
+      "failedGifFirstDecodeKeepsPhotoOwner",
+      "failedGifFirstDecodeKeepsVideoOwner",
+      "cancelingLateGifDecodeKeepsPhotoOwner",
+      "cancelingLateGifDecodeKeepsVideoOwner"
+    ],
+    "allOldMethodsPreserved": true,
+    "existingChange": "GIF_MOVIE branch only, requiresclip.isGif; original retriever/codec branches unchanged."
+  },
+  "fixture": {
+    "image": "Existing independent valid 2x2 GIF with opposing red/blue diagonals; modify only GCE delays to 30/90 centiseconds",
+    "literalDocument": {
+      "durationMs": 1200,
+      "sourceTimesMs": [
+        0,
+        300
+      ],
+      "delaysMs": [
+        300,
+        900
+      ],
+      "loopCount": 2,
+      "loopForever": false,
+      "repeatCount": 2,
+      "threePlayDurationMs": 3600
+    }
+  },
+  "success": "Each dirty owner held after actual Movie first-frame decode. Probe bitmap recycled and reader closed before adoption; raw and mounted first-frame pixels; Save named GIF first frame, Back, recreate, empty workspace, named reopen with pixels and exact doc/history; finite loop completion >=3500ms from first matching frame-settled (operation+generation) with 15000ms wait bound.",
+  "failure": "Open and frame failure, one RETRIEVER attempt and no BITMAP_CODEC; owner/undo+redo/named/original custody; late real bitmap after public cancellation recycled and reader closed, never adopted; subsequent picker remains usable.",
+  "cleanup": "Release latches/unmount and require all created readers closed once; preserve primary failure.",
+  "limits": "No production renderer/store/clock/shared UI or limit changes. No aggregate-process memory claim. Runtime pending."
+}

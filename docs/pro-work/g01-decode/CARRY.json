@@ -1,0 +1,46 @@
+{
+  "status": "CARRIED_HISTORICAL_RESULTS_NOT_NEW_RUN_RESULTS",
+  "ordinaryFirstFrame": {
+    "pr": 320,
+    "application": "e70c2d1ffae25c8ab5c543af5e8fee6fb6517966",
+    "check": "4d489acef6063ac44bcaa1098578f6e6c32f4273",
+    "run": 48446956633,
+    "result": "10/10 each tier",
+    "artifacts": {
+      "inputs": 16354792463,
+      "api29": 16354329369,
+      "api35": 16355678163
+    }
+  },
+  "indexBFrameVfr": {
+    "pr": 346,
+    "application": "00d0aee8d6840aac82e814828447b711494b700e",
+    "check": "1d8fcd7f61183325480748a618a15b605333234e",
+    "run": 48687185855,
+    "result": "4/4 each tier",
+    "artifacts": {
+      "inputs": 16475033676,
+      "api29": 16475551767,
+      "api35": 16476435136
+    },
+    "applicability": "87 GIF source/test/build/provisioner paths and eight assets compared by independent reviewer. Only two intended new GIF candidate paths differ; ordinary-video branches and existing tests unchanged."
+  },
+  "compressedGif": {
+    "pr": 313,
+    "originalApplication": "3c01e691cf87fe158b097e940edd25e4c8a984e0",
+    "originalRun": 48300020444,
+    "focusedApplication": "5eefa59b6396bb83a490ddc8025d959de8e56616",
+    "focusedRun": 48305176599,
+    "result": "Nine original passes per tier plus focused remembered-video 1/1 each",
+    "preservedFailure": "Original API29 remembered-video timeout; later pass does not establish cause"
+  },
+  "compressionHeaders": {
+    "pr": 309,
+    "application": "fb0f4ffd7b70233710c9f91d31713bbc44c888d8",
+    "check": "0c83fc35828a2dd2d4491cb73da8ac8a351d6cdd",
+    "run": 48295526843,
+    "result": "3/3 per tier plus four separate controls at 48242769793",
+    "preservedFailure": "Three initial fixture-setup failures"
+  },
+  "newRunCredit": "No runtime result yet; selected 18-method run will be reported separately."
+}

@@ -1,0 +1,201 @@
+{
+  "verdict": "ROOT_EXACT_SOURCE_CHECK_SCOPE_CLEAR",
+  "application": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+  "applicationTree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+  "check": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+  "checkTree": "eab1d4bcd23fb62e549c0dc38ea4d4d50b7f2bd2",
+  "base": "d42a5ec9e38289517638e3e3e4830f5b53415c20",
+  "appLeaves": 1056,
+  "checkLeaves": 1062,
+  "applicationDelta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+      "sha": "4b283f37096555b557ef9645324bf82e202d2d52",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+      "sha": "c98d79b38fcd5bf7e88962f79202732c59824c04",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "checkDelta": [
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "sha": "7e2dabfc5d39a63fb9d703c8eedbbfe9f42a4b41",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "selectors": 18,
+  "selectorBytes": 1921,
+  "wrapperChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "independent": {
+    "verdict": "INDEPENDENT_EXACT_SOURCE_CHECK_SCOPE_CLEAR",
+    "agent": "gif_ci_scope",
+    "application": {
+      "branch": "gpt/gif-g01-decode",
+      "commit": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+      "tree": "61bd9aac9e7c1f33091e4b05c4dc1a12a9f700b5",
+      "parent": "d42a5ec9e38289517638e3e3e4830f5b53415c20",
+      "parentTree": "466c386e7f0d25927c1b6375c7a17a32c37f44df",
+      "paths": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c98d79b38fcd5bf7e88962f79202732c59824c04"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4b283f37096555b557ef9645324bf82e202d2d52"
+        }
+      ],
+      "review": "Production and fixture source preflight CLEAR; fulltree/check binding pending"
+    },
+    "check": {
+      "branch": "gpt/check-gif-g01-decode",
+      "commit": "a05cecb64d1cfb07fc0d448347b65bb3a40f9082",
+      "tree": "eab1d4bcd23fb62e549c0dc38ea4d4d50b7f2bd2",
+      "parent": "94ac7b5f4fa2c997694ace635bfcf3f59dc0a62c",
+      "paths": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7e2dabfc5d39a63fb9d703c8eedbbfe9f42a4b41"
+        }
+      ],
+      "wrapper": "7e2dabfc5d39a63fb9d703c8eedbbfe9f42a4b41",
+      "wrapperBase": "b6821d9e75b1ac615e1ac122983b45a95e496fa8",
+      "changedLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "selectors": 18,
+      "selectorBytes": 1921,
+      "published": false,
+      "inputCeilingMinutes": 35,
+      "mountedCeilingMinutes": 25,
+      "api29Route": "short",
+      "api35Route": "durable selector-file"
+    },
+    "appLeaves": 1056,
+    "checkLeaves": 1062,
+    "fullTreesUntruncated": true,
+    "applicationDelta": 2,
+    "checkOverlays": 7,
+    "wrapperChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "selectors": 18,
+    "selectorBytes": 1921,
+    "testCount": {
+      "before": 34,
+      "after": 40
+    },
+    "candidateInsertions": [
+      343,
+      4
+    ],
+    "ordinaryVideoCarry": {
+      "matchingPaths": 87,
+      "assets": 8,
+      "runs": [
+        48687185855,
+        48446956633
+      ],
+      "condition": "Ordinary-video branches and existing test methods unchanged; new GIF_MOVIE branch is guarded and unreachable for ordinary-video inputs"
+    },
+    "runtimeResult": false
+  }
+}
