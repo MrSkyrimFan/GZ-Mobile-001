@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Process
@@ -37,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
@@ -51,6 +53,8 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
@@ -69,6 +73,7 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
 import java.util.zip.CRC32
+import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
 import kotlin.math.abs
@@ -331,6 +336,210 @@ class AndroidRegularPrecisionRouteTest {
                     assertArrayEquals(sourcePng(8), fixture.read(outgoing))
                 }
             }
+        }
+    }
+
+    @Test fun ordinaryWorkingDraftRejectsChangedOriginalAndReattachesExactAlternate() {
+        WorkspaceFixture(target).use { fixture ->
+            val originalBytes = ordinaryDraftPng(red = 48)
+            val changedBytes = ordinaryDraftPng(red = 208)
+            val outgoingBytes = ordinaryDraftPng(red = 112)
+            val sourceSize = ProPixelSize(5, 4)
+            fun proof(bytes: ByteArray) = ProMaskSourceRef(
+                NamedProjectIdentity.version(bytes), bytes.size.toLong(), sourceSize
+            )
+            val originalProof = proof(originalBytes)
+            val outgoingProof = proof(outgoingBytes)
+            assertEquals(originalBytes.size, changedBytes.size)
+            assertNotEquals(originalProof.sha256, proof(changedBytes).sha256)
+            fun assertDecodes(bytes: ByteArray, red: Int) {
+                val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                try {
+                    assertEquals(sourceSize.width, image.width)
+                    assertEquals(sourceSize.height, image.height)
+                    assertEquals(Color.rgb(red, 64, 96), image.getPixel(2, 1))
+                } finally { image.recycle() }
+            }
+            assertDecodes(originalBytes, 48)
+            assertDecodes(changedBytes, 208)
+
+            val original = fixture.createMedia("ordinary-draft-source", originalBytes)
+            val alias = fixture.createMedia("ordinary-draft-alternate", originalBytes)
+            val outgoing = fixture.createMedia("ordinary-draft-current", outgoingBytes)
+            assertNotEquals(original, alias)
+            assertArrayEquals(originalBytes, fixture.read(original))
+            assertArrayEquals(originalBytes, fixture.read(alias))
+            val projectName = "Ordinary working draft"
+            val neutral = EditDocument()
+            val edited = neutral.copy(grade = Grade(exposure = 1f))
+
+            fun <T> required(result: NativeWorkResult<T>): T = when (result) {
+                is NativeWorkResult.Ok -> result.value
+                is NativeWorkResult.Failed -> error("Could not prepare ordinary working-draft fixture: ${result.reason}")
+            }
+            fun mount(scenario: ActivityScenario<MainActivity>, pickers: EditorPickers) {
+                scenario.onActivity { activity ->
+                    val isolatedContext = fixture.contextFor(activity)
+                    activity.setContent {
+                        CompositionLocalProvider(
+                            LocalContext provides isolatedContext,
+                            LocalActivityResultRegistryOwner provides pickers
+                        ) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                PhotoEditorScreen(recoverStandaloneRegular = true)
+                            }
+                        }
+                    }
+                }
+            }
+            fun catalog() = runBlocking { required(fixture.store.recover()) }
+            val seedPickers = EditorPickers()
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                mount(scenario, seedPickers)
+                waitText("Choose Options → New Photo to begin.")
+                openPhoto("New Photo", seedPickers, original)
+                val opened = awaitRegular(fixture.store) {
+                    it.uri == original && it.ordinaryOriginalProof == originalProof
+                }
+                assertNull(opened.precision)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                }
+
+                tap("Options")
+                tap("Save project")
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(projectName)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, projectName))
+                assertEquals(original, saved.content.image)
+                assertEquals(neutral, saved.content.document)
+                awaitRegular(fixture.store) {
+                    it.ownerId == opened.ownerId && it.savedRef == saved.project && it.clean == neutral
+                }
+
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Light", substring = false))
+                tap("Light")
+                awaitMountedExposure(opened.ownerId)
+                compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                    .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                        assertTrue(set(1f))
+                    }
+                exposureValue("+1.00")
+                val acknowledged = awaitRegular(fixture.store) {
+                    it.ownerId == opened.ownerId && it.document == edited && it.viewport?.tool == "LIGHT"
+                }
+                assertEquals(originalProof, acknowledged.ordinaryOriginalProof)
+                assertEquals(saved.project, acknowledged.savedRef)
+                assertEquals(neutral, acknowledged.clean)
+                assertEquals(EditHistory(undo = listOf(neutral)), acknowledged.history)
+            }
+
+            val priorNamed = requireNotNull(ProjectStore.loadNamed(fixture.storage, projectName))
+            val beforePark = catalog()
+            val retainedState = runBlocking {
+                required(fixture.store.load(requireNotNull(beforePark.active).ref)).state
+            }
+            val retained = requireNotNull(retainedState.regular)
+            assertEquals(original, retained.uri)
+            assertEquals(originalProof, retained.ordinaryOriginalProof)
+            assertEquals(edited, retained.document)
+            assertEquals(EditHistory(undo = listOf(neutral)), retained.history)
+            val other = NativeRegularState(
+                ownerId = "ordinary-outgoing-owner", sourceId = "ordinary-outgoing-source",
+                sourceRevision = 0, contentRevision = 0, uri = outgoing,
+                document = neutral, entry = neutral, clean = neutral, reset = neutral,
+                history = EditHistory(), savedRef = null, ordinaryOriginalProof = outgoingProof
+            )
+            val started = runBlocking {
+                val next = NativeWorkState(other.ownerId, NativeWorkMode.REGULAR, other, pro = null, link = null)
+                val activeLease = required(fixture.store.prepare(next))
+                try {
+                    val draftLease = required(fixture.store.prepare(retainedState))
+                    try {
+                        required(fixture.store.acknowledge(beforePark.revision, activeLease, draftLease))
+                    } finally {
+                        fixture.store.release(draftLease)
+                    }
+                } finally {
+                    fixture.store.release(activeLease)
+                }
+            }
+            assertEquals(other.ownerId, started.active?.ref?.id)
+            val draftRef = started.drafts.single().ref
+            assertEquals(retained.ownerId, draftRef.id)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            val originalJournal = journal.read(ExportWorkspace.PHOTO)
+            fixture.replaceOwnedMedia(original, changedBytes)
+            assertArrayEquals(changedBytes, fixture.read(original))
+            assertDecodes(fixture.read(original), 208)
+
+            val pickers = EditorPickers(ordinaryOriginalMime = arrayOf("image/*", "application/octet-stream"))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                mount(scenario, pickers)
+                assertEquals(other, awaitRegular(fixture.store) { it.ownerId == other.ownerId })
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                }
+                tap("Options")
+                tap("Open project…")
+                waitText("Photo working draft")
+                compose.onNodeWithText("Photo working draft", substring = false).performScrollTo()
+                    .assertIsEnabled().performClick()
+                waitText("Working draft needs its original")
+
+                val chooseExactOriginal = hasText("Choose exact original", substring = false) and isEnabled()
+                fun awaitChoose() {
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodes(chooseExactOriginal).fetchSemanticsNodes().size == 1
+                    }
+                }
+                fun choose(uri: Uri?) {
+                    awaitChoose()
+                    compose.onNode(chooseExactOriginal).assertIsDisplayed().performClick()
+                    compose.waitUntil(15_000) { pickers.originalReady }
+                    compose.runOnIdle { pickers.deliverOriginal(uri) }
+                }
+                fun assertPreserved() {
+                    assertEquals(started, catalog())
+                    assertEquals(retainedState, runBlocking { required(fixture.store.load(draftRef)).state })
+                    assertEquals(originalJournal, journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(priorNamed, ProjectStore.loadNamed(fixture.storage, projectName))
+                    assertArrayEquals(outgoingBytes, fixture.read(outgoing))
+                    assertArrayEquals(changedBytes, fixture.read(original))
+                }
+
+                choose(null)
+                awaitChoose()
+                assertPreserved()
+                choose(original)
+                waitText("The file could not be verified as the exact original.", substring = true)
+                awaitChoose()
+                assertPreserved()
+
+                choose(alias)
+                waitText("Original relinked. Working draft restored.")
+                val restored = awaitRegular(fixture.store) { it.ownerId == retained.ownerId && it.uri == alias }
+                assertEquals(retained.copy(uri = alias), restored)
+                awaitMountedExposure(retained.ownerId)
+                exposureValue("+1.00")
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled()
+                val reopened = catalog()
+                assertEquals(retained.ownerId, reopened.active?.ref?.id)
+                val preservedCurrent = reopened.drafts.single().ref
+                assertEquals(other.ownerId, preservedCurrent.id)
+                assertEquals(other, runBlocking { required(fixture.store.load(preservedCurrent)).state.regular })
+                assertEquals(priorNamed, ProjectStore.loadNamed(fixture.storage, projectName))
+                assertEquals(originalJournal, journal.read(ExportWorkspace.PHOTO))
+                assertArrayEquals(originalBytes, fixture.read(alias))
+                assertArrayEquals(changedBytes, fixture.read(original))
+                assertArrayEquals(outgoingBytes, fixture.read(outgoing))
+            }
+
+            fixture.remove(original)
+            fixture.remove(alias)
+            fixture.remove(outgoing)
         }
     }
 
@@ -1534,7 +1743,7 @@ class AndroidRegularPrecisionRouteTest {
         return requireNotNull(matched)
     }
 
-    private class EditorPickers : ActivityResultRegistryOwner {
+    private class EditorPickers(private val ordinaryOriginalMime: Array<String>? = null) : ActivityResultRegistryOwner {
         @Volatile private var photoCode: Int? = null
         @Volatile private var destinationCode: Int? = null
         @Volatile private var calibrationCode: Int? = null
@@ -1565,7 +1774,16 @@ class AndroidRegularPrecisionRouteTest {
                             check(calibrationCode == null)
                             calibrationCode = requestCode
                         } else {
-                            assertTrue("image/png" in types || "image/tiff" in types)
+                            val ordinaryMime = ordinaryOriginalMime
+                            if (ordinaryMime == null) {
+                                assertTrue("image/png" in types || "image/tiff" in types)
+                            } else {
+                                assertArrayEquals(ordinaryMime, types)
+                                val intent = contract.createIntent(InstrumentationRegistry.getInstrumentation().targetContext,
+                                    ordinaryMime)
+                                assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
+                                assertArrayEquals(ordinaryMime, intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
+                            }
                             check(originalCode == null)
                             originalCode = requestCode
                         }
@@ -1648,6 +1866,11 @@ class AndroidRegularPrecisionRouteTest {
             return uri
         }
 
+        fun replaceOwnedMedia(uri: Uri, bytes: ByteArray) {
+            check(uri in ownedMedia)
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+
         fun remove(uri: Uri) {
             assertEquals(1, resolver.delete(uri, null, null))
             check(ownedMedia.remove(uri))
@@ -1696,6 +1919,41 @@ class AndroidRegularPrecisionRouteTest {
         }
         return ByteArrayOutputStream().also { png ->
             DataOutputStream(png).use {
+                it.write(SIGNATURE)
+                chunk(it, "IHDR", header.toByteArray())
+                chunk(it, "sRGB", byteArrayOf(2))
+                chunk(it, "IDAT", compressed.toByteArray())
+                chunk(it, "IEND", byteArrayOf())
+            }
+        }.toByteArray()
+    }
+
+    private fun ordinaryDraftPng(red: Int): ByteArray {
+        val header = ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use {
+                it.writeInt(5)
+                it.writeInt(4)
+                it.write(byteArrayOf(8, 6, 0, 0, 0))
+            }
+        }
+        // Stored Deflate blocks keep the byte length fixed when the decoded samples change.
+        val compressed = ByteArrayOutputStream()
+        val deflater = Deflater(Deflater.NO_COMPRESSION)
+        try {
+            DataOutputStream(DeflaterOutputStream(compressed, deflater)).use {
+                repeat(4) { _ ->
+                    it.writeByte(0)
+                    repeat(5) { _ ->
+                        it.writeByte(red)
+                        it.writeByte(64)
+                        it.writeByte(96)
+                        it.writeByte(255)
+                    }
+                }
+            }
+        } finally { deflater.end() }
+        return ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use {
                 it.write(SIGNATURE)
                 chunk(it, "IHDR", header.toByteArray())
                 chunk(it, "sRGB", byteArrayOf(2))
