@@ -35,6 +35,6 @@ The effective qualified scope is **50 method identities per tier through 42 carr
 
 Prepared head `eb9d7a2a2b2f84a25ad7f791d131be628890d073`, tree `b731dde3dde636ef2de2c1a49b4bb0135a0d262b`, sole parent verified #367 main `2863e200841fdf87fe014f4d44b7af239582d4f3`. Root and independent full-tree review confirm exactly the two intended Pro blobs, with every other leaf matching that main. Reviewed intervening shared/Regular changes leave the applicable Pro inputs unchanged. Any later actual base changes remain subject to the same applicability and tree-binding check.
 
-[Evidence checkpoint f1d01b6](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/f1d01b6c1a788a9f1df90085ff63469d77b51de5/docs/pro-work/p09-root). Coordination is in [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251).
+[Qualified handoff faad1ef](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/faad1ef94a44c8663bff7832fe4d0eebca60ff14/docs/pro-work/p09-root). Coordination is in [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251).
 
 Sol owns the serial Standard gate and merge after slot acknowledgment. The integrated handset APK remains held. This qualifies the bounded P09 workflow; it does not close all P09, physical-device or release gates.
