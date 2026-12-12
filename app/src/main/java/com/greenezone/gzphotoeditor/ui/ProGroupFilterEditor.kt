@@ -21,7 +21,8 @@ internal class ProGroupFilterEditor(
         if (!tree.canEdit(groupId) || group.compositing != ProGroupCompositing.ISOLATED) return null
         val effect = group.effectStack?.effects?.singleOrNull { it.id == effectId } ?: return null
         return effect.groupMask?.takeIf {
-            it.id == maskId && effect.maskId == it.id && it.groupId == groupId && it.isEditableEffectMask()
+            it.id == maskId && effect.maskId == it.id && it.groupId == groupId &&
+                (it.effectId == null || it.effectId == effectId) && it.isEditableEffectMask()
         }
     }
 
@@ -33,7 +34,7 @@ internal class ProGroupFilterEditor(
             mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES) return false
         val sample = mask.pointAt(point.x.toDouble(), point.y.toDouble()) ?: return false
         val pressure = input.maskPenPressure?.takeIf { brush.penPressure }?.let(::listOf)
-        return publish(GroupFilterStroke(document, mask, brush.copy(opacityPercent = 100),
+        return publish(GroupFilterStroke(document, mask, brush,
             listOf(sample), pressure))
     }
 
@@ -72,8 +73,9 @@ internal class ProGroupFilterEditor(
                 return false
             }
         }
-        val mask = next.mask.append(ProMaskStroke(points, brush.radius, brush.coverage, brush.hardness,
-            pressureSamples = pressure, flowPercent = brush.flowPercent)) ?: run {
+        val authored = if (brush.opacityPercent < 100) next.mask.copy(effectId = effectId) else next.mask
+        val mask = authored.append(ProMaskStroke(points, brush.radius, brush.coverage, brush.hardness,
+            opacityPercent = brush.opacityPercent, pressureSamples = pressure, flowPercent = brush.flowPercent)) ?: run {
             cancelStroke()
             return false
         }
