@@ -118,10 +118,12 @@ internal object ProActionCodec {
     private const val PASS_THROUGH_OPACITY_VERSION = 13
     private const val PHOTO_VISIBILITY_VERSION = 14
     private const val GROUP_VISIBILITY_VERSION = 15
+    private const val GROUP_APPEARANCE_VERSION = 16
 
     fun encode(action: ProEffectAction): JSONObject {
         val pattern = action.pattern
         val version = when (pattern) {
+            is ProGroupAppearanceActionPattern -> GROUP_APPEARANCE_VERSION
             is ProGroupVisibilityActionPattern -> GROUP_VISIBILITY_VERSION
             is ProPhotoVisibilityActionPattern -> PHOTO_VISIBILITY_VERSION
             is ProPhotoAppearanceActionPattern -> 10
@@ -142,6 +144,9 @@ internal object ProActionCodec {
         }
         val steps = JSONArray()
         when (pattern) {
+            is ProGroupAppearanceActionPattern ->
+                steps.put(JSONObject().put("type", "setIsolatedGroupOpacity").put("opacityBits", pattern.opacity.toRawBits()))
+                    .put(effectsStep(pattern.effects))
             is ProGroupVisibilityActionPattern ->
                 steps.put(JSONObject().put("type", "setGroupVisibility").put("visible", pattern.visible))
             is ProPhotoVisibilityActionPattern ->
@@ -183,7 +188,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..GROUP_VISIBILITY_VERSION) {
+        if (version !in 1..GROUP_APPEARANCE_VERSION) {
             throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         }
         record.exactFields("version", "id", "name", "steps")
@@ -191,6 +196,26 @@ internal object ProActionCodec {
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
         if (id != expectedId) throw IOException("The saved action identity does not match its record.")
         val steps = record.getJSONArray("steps")
+        if (version == GROUP_APPEARANCE_VERSION) {
+            if (steps.length() != 2) throw UnsupportedProAction("This group appearance action needs two ordered steps.")
+            fun component(index: Int, wireVersion: Int): ProActionPattern = decode(
+                JSONObject().put("version", wireVersion).put("id", id).put("name", name)
+                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id).pattern
+            val opacity = component(0, 4) as ProGroupOpacityActionPattern
+            val effectList = steps.getJSONObject(1).getJSONArray("effects")
+            if (effectList.length() !in 1..ProEffectStack.MAX_EFFECTS) throw IOException("Invalid action effect count.")
+            val rows = List(effectList.length()) { effectList.getJSONObject(it) }
+            val effectsVersion = when {
+                rows.any { it.has("shadowSoftness") && it.has("range") } -> RANGED_SHADOW_VERSION
+                rows.any { it.has("strokeColor") } -> 11
+                rows.any { it.has("bevelLight") } -> 8
+                rows.any { it.has("shadowColor") } -> 7
+                rows.any { it.has("shadowSoftness") } -> 6
+                else -> 3
+            }
+            val effects = component(1, effectsVersion) as ProEffectActionPattern
+            return ProEffectAction(id, name, ProGroupAppearanceActionPattern(opacity.opacity, effects))
+        }
         if (version == 10) {
             if (steps.length() != 3) throw UnsupportedProAction("This appearance action needs three ordered steps.")
             fun component(index: Int, wireVersion: Int): ProActionPattern = decode(
