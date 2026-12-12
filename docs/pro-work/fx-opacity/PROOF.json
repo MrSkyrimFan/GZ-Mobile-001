@@ -1,5 +1,5 @@
 {
-  "status": "ORIGINAL_API35_FAILED_API29_PENDING",
+  "status": "ORIGINAL_FAILED_NINE_RETAINED_PER_TIER_FIXTURE_CORRECTION_PENDING",
   "run_id": 49041086525,
   "run_attempt": 1,
   "evidence_owner": "GPT-6 PRO root",
@@ -76,32 +76,88 @@
     "com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes"
   ],
   "tiers": {
-    "api29": "pending",
+    "api29": {
+      "job_id": 150849125543,
+      "artifact_id": 16645362322,
+      "archive_sha256": "718869c85ca5cc50117dfd0b4d0b8d820cb1f0b7a3895ee8611e3c3efe4a850f",
+      "raw_starts": 10,
+      "passed": 9,
+      "failed": 1,
+      "junit": {
+        "name": "Android ordinary shard",
+        "tests": "10",
+        "errors": "1",
+        "failures": "1",
+        "skipped": "0"
+      },
+      "raw_seconds": [
+        "23.844"
+      ],
+      "passed_methods": [
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native141ScopesOpacityAndRejectsForeignOrLegacyOwners",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native136RetainsSoleInvertMaskResetAndHistoricalBytes",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#maskedPointEffectRunsOnEitherSideOfAnExpandingEffect",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions",
+        "com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest#partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen",
+        "com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes"
+      ],
+      "failed_methods": [
+        "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput"
+      ],
+      "input_binding_verified": true,
+      "original_record": "FAIL_API29.json"
+    },
     "api35": {
       "job_id": 150849125523,
       "artifact_id": 16645666387,
       "archive_sha256": "3e3f060a705d1587f353adc200cceae2e207e5e6e09beac457a93c5835c03e34",
-      "starts": 10,
+      "raw_starts": 10,
       "passed": 9,
       "failed": 1,
       "junit": {
-        "tests": 10,
-        "failures": 1,
-        "errors": 1,
-        "skipped": 0
+        "name": "Android ordinary shard",
+        "tests": "10",
+        "errors": "1",
+        "failures": "1",
+        "skipped": "0"
       },
-      "raw_seconds": 31.409,
-      "first_boundary": "ProGroupFilterUiTest.kt:200 via tag helper at387: pro-mask-flow-continuous is not displayed; initial Continuous before the new stroke.",
-      "credit": "Nine separate completed controls only. No mounted opacity/history/reopen/output credit from the failed method."
+      "raw_seconds": [
+        "31.409"
+      ],
+      "passed_methods": [
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native141ScopesOpacityAndRejectsForeignOrLegacyOwners",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native136RetainsSoleInvertMaskResetAndHistoricalBytes",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#maskedPointEffectRunsOnEitherSideOfAnExpandingEffect",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels",
+        "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions",
+        "com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest#partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen",
+        "com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes"
+      ],
+      "failed_methods": [
+        "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput"
+      ],
+      "input_binding_verified": true,
+      "original_record": "FAIL_API35.json"
     }
   },
   "failures": [
     {
-      "tier": 35,
-      "method": "ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput",
-      "first_boundary": "ProGroupFilterUiTest.kt:200 via tag helper at387: pro-mask-flow-continuous is not displayed; initial Continuous before the new stroke.",
-      "original_record": "FAIL_API35.json",
-      "report_comment": 7662232920
+      "run_id": 49041086525,
+      "tiers": [
+        29,
+        35
+      ],
+      "records": [
+        "FAIL_API29.json",
+        "FAIL_API35.json"
+      ],
+      "report_comment": 7662232920,
+      "complete_diagnosis_and_plan": 7662286020
     }
   ],
   "analysis_tool_note": "The temporary evidence parser initially assumed no trailing bytes after the signed-data attributes. These APKs have an authenticated 00000000 suffix. The parser was corrected to retain that suffix and verify the signature over the full unmodified signed-data bytes. No APK, application source, runner, CI dispatch or test was changed or repeated."

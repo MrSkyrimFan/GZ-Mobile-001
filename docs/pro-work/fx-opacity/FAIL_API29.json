@@ -1,0 +1,164 @@
+{
+  "api": 29,
+  "archive_sha256": "718869c85ca5cc50117dfd0b4d0b8d820cb1f0b7a3895ee8611e3c3efe4a850f",
+  "input_binding_verified": true,
+  "events": [
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native141ScopesOpacityAndRejectsForeignOrLegacyOwners",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native141ScopesOpacityAndRejectsForeignOrLegacyOwners",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native136RetainsSoleInvertMaskResetAndHistoricalBytes",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native136RetainsSoleInvertMaskResetAndHistoricalBytes",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#maskedPointEffectRunsOnEitherSideOfAnExpandingEffect",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#maskedPointEffectRunsOnEitherSideOfAnExpandingEffect",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput",
+      "code": -2
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest#partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest#partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen",
+      "code": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes",
+      "code": 1
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes",
+      "code": 0
+    }
+  ],
+  "passed_methods": [
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native141ScopesOpacityAndRejectsForeignOrLegacyOwners",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native136RetainsSoleInvertMaskResetAndHistoricalBytes",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#maskedPointEffectRunsOnEitherSideOfAnExpandingEffect",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels",
+    "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions",
+    "com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest#partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes"
+  ],
+  "failed_methods": [
+    "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput"
+  ],
+  "junit": {
+    "name": "Android ordinary shard",
+    "tests": "10",
+    "errors": "1",
+    "failures": "1",
+    "skipped": "0"
+  },
+  "raw_seconds": [
+    "23.844"
+  ],
+  "file_sha256": {
+    "api-level.txt": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+    "apks.sha256": "c040e216c6c8f7b955bd55b3fe3b08dcf9f99d211222998fb388ebe022416820",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "d62b3633b2dc6cd6a4838d65296f98a4d116ec3d50fa34344815c57bb93bf81c",
+    "application-tree.txt": "54bd8c66cbcebf0f0461d272dcbcde20d6d17faaa493f33d8decb3db780e2e92",
+    "checkout.txt": "68018aae721ec47647b6ed7eaa376409bd8a22f12edfb14cb0a94060fea78cfe",
+    "guest-setup.txt": "68053a23748659c2202fd33c0dca77f374c3048c9c2c2e24a04ef9bb0dbf5793",
+    "heap.txt": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d",
+    "methods.csv": "f0de1179e894b3baca2704cd976ac8ce5655c15426237ed3c84cff5eb3d4a9ff",
+    "ordinary/TEST-android-shard.xml": "5dd39f6ba32eac17d46e1e095965d6a6519ed36c613816eab9d51e64329233b4",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "69701c69d99645deb7ffa3f44c063e7c7c839296236e06a8f7393eaf67fd2b28",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "0530cc0cd322ee1ae0969ccfbe35514c930a1859967ea7a124c7ebebb58a9a21",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "pre-instrumentation-dex-verification.txt": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "c6b63ac5ab028d55f054e1e0606fe66c3b2b3563c7fa3e4c0b9dbe38afb4cc61",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "d62b3633b2dc6cd6a4838d65296f98a4d116ec3d50fa34344815c57bb93bf81c"
+  },
+  "witnesses": {
+    "api-level.txt": "29\n",
+    "apks.sha256": "0d9be73bb8c741aa9644a9ff6d01342b82edaeba92dadda1f4fa17f7196b8453  pilot-input/app.apk\nbe061c8ecb981872722273fe5ed509f0accf8b49821ac18b68909c59f3e666e5  pilot-input/test.apk\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 0fde3cb002f838cbeadfcee1bd1a99429adb21b1620f969d53c33f74b53f9867\nSigner #1 certificate SHA-1 digest: 4300640e758cf88d0ec07ff2ac9da97c58c4d21b\nSigner #1 certificate MD5 digest: 9079c0f357d507de4d862fdc4a72177f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 12dc1e23129b91644eef29f56bf6c2fda6cd8badc2df08aa4b2546a19e4a2219\nSigner #1 public key SHA-1 digest: 13078297409ef6f2b635af83ba24591429e0235f\nSigner #1 public key MD5 digest: 56859a83a071307732c3a3e379908d22\n",
+    "application-tree.txt": "37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4\n",
+    "checkout.txt": "334397bb79cd9fcae8e6fe9fa978b009d09463d3\n",
+    "guest-setup.txt": "initial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1664 secondary=1665 system_server=1911\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=3436 secondary=3437 system_server=3466 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=3436 secondary=3437 system_server=3466 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=3466 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+    "heap.txt": "256m\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native136RetainsSoleInvertMaskResetAndHistoricalBytes,com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions,com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode,com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng,com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#maskedPointEffectRunsOnEitherSideOfAnExpandingEffect,com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#native141ScopesOpacityAndRejectsForeignOrLegacyOwners,com.greenezone.gzphotoeditor.ProGroupFilterCodecTest#intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels,com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput,com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest#partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen,com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest#groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"10\" errors=\"1\" failures=\"1\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\" name=\"croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\" name=\"native141ScopesOpacityAndRejectsForeignOrLegacyOwners\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\" name=\"nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\" name=\"native136RetainsSoleInvertMaskResetAndHistoricalBytes\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\" name=\"maskedPointEffectRunsOnEitherSideOfAnExpandingEffect\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\" name=\"intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\" name=\"strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterUiTest\" name=\"selectedGroupMasksPaintIndependentlyAndReopenExactOutput\">\n    <failure message=\"Android test status -2\">java.lang.AssertionError: Assert failed: The component with TestTag = 'pro-mask-flow-continuous' is not displayed!\n\tat androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.tag(ProGroupFilterUiTest.kt:387)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput$lambda$0(ProGroupFilterUiTest.kt:200)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest$$ExternalSyntheticLambda44.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork(ProGroupFilterUiTest.kt:499)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork$default(ProGroupFilterUiTest.kt:451)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput(ProGroupFilterUiTest.kt:112)\n</failure>\n  </testcase>\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest\" name=\"partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest\" name=\"groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes\" />\n  <system-err>Successful runner summary does not match completed tests: []</system-err>\n</testsuite>",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProGroupFilterCodecTest:\nINSTRUMENTATION_STATUS: test=croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=croppedMaskUsesArtboardOriginAndKeepsGroupAlphaReopenAndPng\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=native141ScopesOpacityAndRejectsForeignOrLegacyOwners\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=native141ScopesOpacityAndRejectsForeignOrLegacyOwners\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=nativeBudgetCombinesCompositionAndEffectPaintBeforeTypedDecode\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=native136RetainsSoleInvertMaskResetAndHistoricalBytes\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=native136RetainsSoleInvertMaskResetAndHistoricalBytes\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=maskedPointEffectRunsOnEitherSideOfAnExpandingEffect\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=maskedPointEffectRunsOnEitherSideOfAnExpandingEffect\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=6\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=6\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=intermediateEffectOpacityKeepsPreviewReopenAndDecodedPixels\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=7\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterCodecTest\nINSTRUMENTATION_STATUS: current=7\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=strictWireRejectsWrongOwnersVersionsUnsupportedFormsAndCollisions\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterUiTest\nINSTRUMENTATION_STATUS: current=8\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProGroupFilterUiTest:\nINSTRUMENTATION_STATUS: test=selectedGroupMasksPaintIndependentlyAndReopenExactOutput\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterUiTest\nINSTRUMENTATION_STATUS: current=8\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Assert failed: The component with TestTag = 'pro-mask-flow-continuous' is not displayed!\n\tat androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.tag(ProGroupFilterUiTest.kt:387)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput$lambda$0(ProGroupFilterUiTest.kt:200)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest$$ExternalSyntheticLambda44.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork(ProGroupFilterUiTest.kt:499)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork$default(ProGroupFilterUiTest.kt:451)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput(ProGroupFilterUiTest.kt:112)\n\nINSTRUMENTATION_STATUS: stream=\nError in selectedGroupMasksPaintIndependentlyAndReopenExactOutput(com.greenezone.gzphotoeditor.ProGroupFilterUiTest):\njava.lang.AssertionError: Assert failed: The component with TestTag = 'pro-mask-flow-continuous' is not displayed!\n\tat androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.tag(ProGroupFilterUiTest.kt:387)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput$lambda$0(ProGroupFilterUiTest.kt:200)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest$$ExternalSyntheticLambda44.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork(ProGroupFilterUiTest.kt:499)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork$default(ProGroupFilterUiTest.kt:451)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput(ProGroupFilterUiTest.kt:112)\n\nINSTRUMENTATION_STATUS: test=selectedGroupMasksPaintIndependentlyAndReopenExactOutput\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest\nINSTRUMENTATION_STATUS: current=9\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest:\nINSTRUMENTATION_STATUS: test=partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProPaintedEffectMaskGestureTest\nINSTRUMENTATION_STATUS: current=9\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest\nINSTRUMENTATION_STATUS: current=10\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest:\nINSTRUMENTATION_STATUS: test=groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProGroupMaskCodecTest\nINSTRUMENTATION_STATUS: current=10\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=groupAndFilterFlowRequireV72WithIndependentOwnersAndKeepPhotoV71Bytes\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 23.844\nThere was 1 failure:\n1) selectedGroupMasksPaintIndependentlyAndReopenExactOutput(com.greenezone.gzphotoeditor.ProGroupFilterUiTest)\njava.lang.AssertionError: Assert failed: The component with TestTag = 'pro-mask-flow-continuous' is not displayed!\n\tat androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.tag(ProGroupFilterUiTest.kt:387)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput$lambda$0(ProGroupFilterUiTest.kt:200)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest$$ExternalSyntheticLambda44.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork(ProGroupFilterUiTest.kt:499)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.withWork$default(ProGroupFilterUiTest.kt:451)\n\tat com.greenezone.gzphotoeditor.ProGroupFilterUiTest.selectedGroupMasksPaintIndependentlyAndReopenExactOutput(ProGroupFilterUiTest.kt:112)\n\nFAILURES!!!\nTests run: 10,  Failures: 1\n\n\nINSTRUMENTATION_CODE: -1\n",
+    "ordinary.launch.stderr.txt": "",
+    "ordinary.logcat.stderr.txt": "",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 0fde3cb002f838cbeadfcee1bd1a99429adb21b1620f969d53c33f74b53f9867\nSigner #1 certificate SHA-1 digest: 4300640e758cf88d0ec07ff2ac9da97c58c4d21b\nSigner #1 certificate MD5 digest: 9079c0f357d507de4d862fdc4a72177f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 12dc1e23129b91644eef29f56bf6c2fda6cd8badc2df08aa4b2546a19e4a2219\nSigner #1 public key SHA-1 digest: 13078297409ef6f2b635af83ba24591429e0235f\nSigner #1 public key MD5 digest: 56859a83a071307732c3a3e379908d22\n"
+  },
+  "run_id": 49041086525,
+  "job_id": 150849125543,
+  "artifact_id": 16645362322,
+  "first_boundary": "Initial Continuous control at ProGroupFilterUiTest.kt:200 through tag helper387; before new stroke. No partial mounted workflow credit."
+}

@@ -2,7 +2,7 @@
 
 ## Current status
 
-Source candidate **d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6**, tree **37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4**, is prepared on actual main **0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170**. This is not READY. Its JVM/build/signing input gate passed; the signed APK pair has been independently verified. API35 failed the initial mounted Continuous-button visibility check, with nine separate controls passing. API29 remains pending; original failure evidence is preserved. Check **334397bb79cd9fcae8e6fe9fa978b009d09463d3**, tree **bf915f292633a20c1c77a5cf22b2685e94525bb3**, is running once as **49041086525** on `gpt/check-fx-opacity`. Independent final preflight is CLEAR. Root is the sole evidence reader. Sol owns Standard, shared callers and integration. Handset APK is held.
+Source candidate **d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6**, tree **37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4**, is prepared on actual main **0aef6e06c1eeb13320ce0f75ef05b6a9a4a98170**. This is not READY. Its JVM/build/signing input gate passed; the signed APK pair has been independently verified. Both API29/35 failed the initial mounted Continuous-button visibility check. Nine separate controls passed per tier; exact original raw/JUnit/input/exit records are preserved. A fixture-only correction is under preparation. Check **334397bb79cd9fcae8e6fe9fa978b009d09463d3**, tree **bf915f292633a20c1c77a5cf22b2685e94525bb3**, is running once as **49041086525** on `gpt/check-fx-opacity`. Independent final preflight is CLEAR. Root is the sole evidence reader. Sol owns Standard, shared callers and integration. Handset APK is held.
 
 ## Authorized scope and continuity
 
@@ -45,3 +45,9 @@ Input job 150847398678 passed. Artifact 16645597168 has SHA-256 0108724f56250687
 ## Original API35 failure — preserved before retry
 
 Run 49041086525 / job 150849125523 / artifact 16645666387: raw 10 starts, 9 passes, one failure; JUnit 10 tests, one failure, one converter error, zero skips. First boundary is initial Continuous at source line200 through tag helper387, before the new opacity stroke. Native/version/render and two compatibility controls passed; the failed mounted method supplies no partial completion credit. Ordinary launcher/capture/guest exits and API35 durable terminal are zero, while runner-status and the test/converter steps correctly fail. Full original raw, JUnit and exact witness/file hashes are retained in FAIL_API35.json. #251 report7662232920 precedes any correction or retry.
+
+## Complete original receipts and correction plan
+
+API29 original job150849125543 / artifact16645362322 is now complete and verified: archive SHA-256718869c85ca5cc50117dfd0b4d0b8d820cb1f0b7a3895ee8611e3c3efe4a850f, raw23.844s, the same10 starts/9passes/one initial-Continuous failure, XML10/1failure/1convertererror/0skip. Both tiers' complete critical witnesses are durable in FAIL_API29.json and FAIL_API35.json. All nine passing controls remain credited to their original signed app; no mounted workflow completion is credited.
+
+Diagnosis and bounded retry plan were posted in #251 comment7662286020 before edits. The horizontal Flow/effect-instance rows must be brought into the vertical deck before scrolling/clicking their child. A fixture-only parent-first helper correction reuses the existing same-family mask protocol; no assertions, deadlines, expected pixels or product code will be altered. Re-run only the failed mounted method on each API after independent source/wrapper review. The required JVM/build/signing gate remains. No retry has yet been dispatched.

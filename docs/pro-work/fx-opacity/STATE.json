@@ -1,5 +1,5 @@
 {
-  "status": "ORIGINAL_API35_FAILED_API29_PENDING",
+  "status": "ORIGINAL_FAILED_NINE_RETAINED_PER_TIER_FIXTURE_CORRECTION_PENDING",
   "delivery_start_utc": "2026-12-12T23:23:44Z",
   "intake_cutoff_utc": "2026-12-13T01:15:00Z",
   "application_ref": "gpt/pro-fx-opacity",
@@ -14,7 +14,7 @@
   "standard_reservation": false,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "Finish original API29 receipt collection at next milestone; await finite mounted scroll diagnosis. Report exact correction and targeted retry plan before changed dispatch. Preserve nine passing controls per proven tier.",
+  "next_safe_action": "Review only the fixture helper correction on gpt/pro-fx-opacity-fix, then assemble a separate one-selector API29/35 check. Do not repeat nine passing controls. New dispatch requires fresh board/no halt and independent exact preflight.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
   "preflight": "CLEAR: finite independent combined application and isolated wrapper review"
