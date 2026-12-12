@@ -29,6 +29,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.HDR_PQ_PEAK
 import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
 import com.greenezone.gzphotoeditor.editor.ExportBackground
@@ -37,6 +38,9 @@ import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkMode
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
@@ -44,6 +48,8 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
+import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
+import com.greenezone.gzphotoeditor.editor.RegularHdrMerge
 import com.greenezone.gzphotoeditor.editor.RegularLinearRows
 import com.greenezone.gzphotoeditor.editor.RegularHdrPqSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
@@ -73,6 +79,7 @@ import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -578,14 +585,168 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
+    @Test fun linkedHdrPackageKeepsSavedMotionFallbackAcrossRelocatedOriginals() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "Relocated HDR fallback"
+        val originals = listOf(bracket(-1.0, 3, -2, highlightRed = .54f), bracket(0.0, 0, 0, highlightRed = .40f))
+        val masterDirectory = File(context.applicationContext.filesDir, "regular-hdr-v1")
+        check(masterDirectory.mkdirs() || masterDirectory.isDirectory)
+        val masterFile = File(masterDirectory, "${java.util.UUID.randomUUID()}.gzhdr")
+        val masterUri = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", masterFile)
+        var managedUri: Uri? = null
+        try {
+            RegularDngWorkspace(context).use { sending ->
+                val sentShort = sending.png("fallback-sender-short", originals[0])
+                val sentReference = sending.png("fallback-sender-reference", originals[1])
+                val sentUris = listOf(sentShort, sentReference)
+                val seed = seedHdrWithMotionFallback(sending, masterFile, masterUri, sentUris, originals)
+                val masterBytes = sending.read(masterUri)
+                assertEquals(8, ByteBuffer.wrap(masterBytes).getShort(4).toInt())
+                val exact = masterBytes.inputStream().use { RegularHdrSource.open(it, seed.precision) }
+                assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), exact.recipe.crop)
+                assertEquals(listOf(RegularHdrAlignment.Offset(3, -2), RegularHdrAlignment.Offset(0, 0)),
+                    exact.recipe.inputs.map { it.offset })
+                assertEquals(sha(originals[1]), exact.recipe.referenceSha256)
+                assertEquals(sha(originals[0]), exact.recipe.motionReferenceSha256)
+                val packageUri = sending.photoPackage("linked-hdr-motion-fallback")
+                lateinit var exported: NativeRegularState
+
+                sending.withEditor(compose) { editor ->
+                    val exposure = hasContentDescription("Adjust Exposure", substring = false) and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(exposure).fetchSemanticsNodes().size == 1 }
+                    editor.exposureValue("+0.00")
+                    editor.setExposure(-1f, "-1.00")
+                    exported = editor.awaitRegular {
+                        it.ownerId == seed.ownerId && it.uri == masterUri && it.document.grade.exposure == -1f
+                    }
+                    editor.sendPhotoPackage(packageUri, withOriginal = false)
+                    editor.waitText("Photo package saved")
+                    assertArrayEquals(masterBytes, sending.read(masterUri))
+                    sentUris.zip(originals).forEach { (uri, bytes) -> assertArrayEquals(bytes, sending.read(uri)) }
+                }
+                val packageBytes = sending.read(packageUri)
+                val magic = "GZREGULAR-PHOTO-7\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(magic, packageBytes.copyOfRange(0, magic.size))
+                val payload = packageBytes.toString(Charsets.ISO_8859_1)
+                for (original in originals) assertFalse(payload.contains(original.toString(Charsets.ISO_8859_1)))
+
+                RegularDngWorkspace(context).use { receiving ->
+                    val previous = receiving.png("fallback-receiver-active", RegularDngTestBytes.regularPng())
+                    val relocatedShort = receiving.png("fallback-receiver-short", originals[0])
+                    val relocatedReference = receiving.png("fallback-receiver-reference", originals[1])
+                    val relocatedUris = listOf(relocatedShort, relocatedReference)
+                    assertTrue(sentUris.intersect(relocatedUris.toSet()).isEmpty())
+                    sentUris.forEach(sending::removeOwned)
+                    lateinit var mounted: NativeRegularState
+                    lateinit var named: NativeRegularState
+
+                    receiving.withEditor(compose) { editor ->
+                        editor.openOrdinary(previous)
+                        val prior = editor.awaitRegular { it.uri == previous }
+                        editor.openPhotoPackage(packageUri)
+                        editor.waitText("Original photos needed")
+                        assertEquals(prior.ownerId, editor.awaitRegular { it.uri == previous }.ownerId)
+                        editor.choosePackageOriginals(listOf(relocatedReference, relocatedShort))
+                        editor.waitText("Photo package opened")
+                        mounted = editor.awaitRegular {
+                            it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT && it.document == exported.document
+                        }
+                        managedUri = mounted.uri
+                        assertNotEquals(prior.ownerId, mounted.ownerId)
+                        assertNotEquals(exported.ownerId, mounted.ownerId)
+                        assertNotEquals(exported.uri, mounted.uri)
+                        assertNotEquals(exported.precision?.sha256, mounted.precision?.sha256)
+                        assertNull(mounted.savedRef)
+                        assertEquals(exported.history, mounted.history)
+                        relocatedUris.zip(originals).forEach { (uri, bytes) -> assertArrayEquals(bytes, receiving.read(uri)) }
+                        relocatedUris.forEach(receiving::removeOwned)
+                        val actual = assertPackagedHdr(receiving, mounted, exact, originals)
+                        for (input in actual.recipe.inputs) {
+                            val retained = Uri.parse(input.uri)
+                            assertEquals(mounted.uri.authority, retained.authority)
+                            assertEquals(mounted.uri.pathSegments.dropLast(1) + "${input.identity.sha256}.hdr-input",
+                                retained.pathSegments)
+                        }
+                        val row = FloatArray(actual.identity.width * 3)
+                        for ((x, y, red) in listOf(Triple(13, 17, .328f), Triple(31, 26, .54f))) {
+                            actual.readLinearRow(y, row)
+                            assertEquals("Red at ($x, $y)", red, row[x * 3], .00006f)
+                            assertEquals("Green at ($x, $y)", red * .85f, row[x * 3 + 1], .00006f)
+                            assertEquals("Blue at ($x, $y)", red * .70f, row[x * 3 + 2], .00006f)
+                        }
+                        editor.saveProject(name)
+                        named = editor.awaitRegular { it.ownerId == mounted.ownerId && it.savedRef?.name == name }
+                    }
+                    receiving.withEditor(compose) { editor ->
+                        editor.openProject(name, restoredPhoto = true)
+                        val reopened = editor.awaitRegular {
+                            it.ownerId != named.ownerId && it.savedRef == named.savedRef && it.document == exported.document
+                        }
+                        assertEquals(mounted.uri, reopened.uri)
+                        assertEquals(mounted.precision, reopened.precision)
+                        val reopenedMaster = receiving.read(reopened.uri).inputStream().use {
+                            RegularHdrSource.open(it, reopened.precision)
+                        }
+                        assertEquals(exact.recipe.motionReferenceSha256, reopenedMaster.recipe.motionReferenceSha256)
+                    }
+                }
+            }
+        } finally {
+            masterFile.delete()
+            removePackagedHdr(context, managedUri, originals)
+        }
+    }
+
+    private fun seedHdrWithMotionFallback(
+        workspace: RegularDngWorkspace, masterFile: File, masterUri: Uri, uris: List<Uri>, originals: List<ByteArray>
+    ): NativeRegularState {
+        val brackets = originals.mapIndexed { index, bytes ->
+            val source = bytes.inputStream().use { RegularHdrDevelop.openBracket(it, bytes.size.toLong()) }
+            RegularHdrDevelop.Bracket(uris[index].toString(), index - 1.0, source)
+        }
+        val policy = RegularHdrMerge.MotionProtection.STRONG
+        val offsets = listOf(RegularHdrAlignment.Offset(3, -2), RegularHdrAlignment.Offset(0, 0))
+        val initial = RegularHdrDevelop.prepare(
+            brackets, reference = 1, motionProtection = policy, manualOffsets = offsets, checkActive = {}
+        )
+        val revised = RegularHdrDevelop.revise(
+            initial.recipe, brackets, policy, offsets, motionRegion = null, secondaryMotionRegion = null,
+            motionReferenceSha256 = brackets.first().source.identity.sha256, checkActive = {}
+        )
+        masterFile.outputStream().use { RegularHdrSource.write(it, revised.recipe, revised.plan) }
+        val identity = masterFile.inputStream().use { RegularHdrSource.open(it).identity }
+        val owner = java.util.UUID.randomUUID().toString()
+        val edits = EditDocument()
+        val regular = NativeRegularState(
+            ownerId = owner, sourceId = owner, sourceRevision = 0L, contentRevision = 1L, uri = masterUri,
+            document = edits, entry = edits, clean = edits, reset = edits, history = EditHistory(), savedRef = null,
+            precision = identity, precisionFormat = RegularPrecisionFormat.HDR_FLOAT
+        )
+        runBlocking {
+            val catalog = workspace.store.recover() as NativeWorkResult.Ok
+            check(catalog.value.active == null)
+            val prepared = workspace.store.prepare(NativeWorkState(owner, NativeWorkMode.REGULAR, regular,
+                pro = null, link = null)) as NativeWorkResult.Ok
+            try {
+                check(workspace.store.acknowledge(catalog.value.revision, prepared.value) is NativeWorkResult.Ok)
+            } finally {
+                workspace.store.release(prepared.value)
+            }
+        }
+        return regular
+    }
+
     private fun assertPackagedHdr(
         workspace: RegularDngWorkspace, state: NativeRegularState, expected: RegularHdrSource,
         originals: List<ByteArray>
-    ) {
+    ): RegularHdrSource {
         val actual = workspace.read(state.uri).inputStream().use { RegularHdrSource.open(it, state.precision) }
         assertEquals(expected.recipe.crop, actual.recipe.crop)
         assertEquals(expected.recipe.referenceSha256, actual.recipe.referenceSha256)
         assertEquals(expected.recipe.motionProtection, actual.recipe.motionProtection)
+        assertEquals(expected.recipe.motionReferenceSha256, actual.recipe.motionReferenceSha256)
+        assertEquals(expected.recipe.motionRegion, actual.recipe.motionRegion)
+        assertEquals(expected.recipe.secondaryMotionRegion, actual.recipe.secondaryMotionRegion)
         assertEquals(expected.recipe.inputs, actual.recipe.inputs.zip(expected.recipe.inputs).map { (next, prior) ->
             next.copy(uri = prior.uri)
         })
@@ -602,6 +763,7 @@ class AndroidRegularHdrRouteTest {
             actual.readLinearRow(y, actualRow)
             assertArrayEquals(expectedRow, actualRow, 0f)
         }
+        return actual
     }
 
     @Test fun explicitSdrWhitePointMatchesTheProofAndColdRetryWithoutReplacingHdr() {
@@ -1781,10 +1943,12 @@ class AndroidRegularHdrRouteTest {
         return IntArray(3) { data.getShort(y * length + 1 + x * 6 + it * 2).toInt() and 65_535 }
     }
 
-    private fun bracket(stops: Double, dx: Int, dy: Int, displayP3Tiff: Boolean = false): ByteArray {
+    private fun bracket(
+        stops: Double, dx: Int, dy: Int, displayP3Tiff: Boolean = false,
+        highlightRed: Float = if (displayP3Tiff) 1.80f else 1.25f
+    ): ByteArray {
         val bytes = ByteArrayOutputStream()
         val exposure = 2.0.pow(stops).toFloat()
-        val highlightRed = if (displayP3Tiff) 1.80f else 1.25f
         val fillRow: (Int, FloatArray) -> Unit = { y, row ->
             for (x in 0 until 64) {
                 val rx = x - dx
