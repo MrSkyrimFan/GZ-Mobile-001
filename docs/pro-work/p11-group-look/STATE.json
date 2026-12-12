@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE_READY_CHECK_BINDING_PENDING",
+  "status": "SIGNED_PAIR_DISPATCHED",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -164,7 +164,7 @@
     ],
     "selectors": 6,
     "selectorBytes": 747,
-    "published": false,
+    "published": true,
     "inputCeilingMinutes": 35,
     "mountedCeilingMinutes": 25,
     "api29Route": "short",
@@ -191,7 +191,7 @@
     "pr": null
   },
   "handset": "HELD",
-  "next": "Independent exact fulltree application/check/wrapper/selector binding, then one signed pair. Root sole CI observer/artifact owner. Preserve any failures.",
+  "next": "Read own exact push run identity; root sole CI observer/download owner, poll around 3–5 minutes. No application changes while qualifying.",
   "g01": {
     "merge": {
       "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
@@ -220,6 +220,36 @@
       "branch": "gpt/gif-g01-notes",
       "commit": "9d38c5190bbd26a8a43abab382949556dc5adf3c",
       "tree": "6aefc4aebd128c8bae516f3a5b813e9c8b77573d"
+    }
+  },
+  "binding": {
+    "verdict": "CLEAR_FULL_TREE_PARENT_IDENTITIES",
+    "applicationLeaves": 1056,
+    "checkLeaves": 1062,
+    "appDelta": 6,
+    "checkOverlay": 7,
+    "allModesTypesExact": true,
+    "independent": {
+      "verdict": "CLEAR_PUBLISH_CHECK",
+      "reviewer": "gif_ci_scope",
+      "liveRef": "gpt/pro-p11-group-look",
+      "application": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+      "check": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+      "sourceDelta": 6,
+      "checkOverlay": 7,
+      "wrapperChangedLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "selectorsAnnotatedUnique": 6,
+      "selectorBytes": 747,
+      "rawProvisioner": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+      "priorAnnotatedMethods": 19,
+      "currentAnnotatedMethods": 20,
+      "runtime": "PENDING"
     }
   }
 }

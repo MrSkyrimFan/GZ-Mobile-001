@@ -1,0 +1,30 @@
+{
+  "verdict": "CLEAR_FULL_TREE_PARENT_IDENTITIES",
+  "applicationLeaves": 1056,
+  "checkLeaves": 1062,
+  "appDelta": 6,
+  "checkOverlay": 7,
+  "allModesTypesExact": true,
+  "independent": {
+    "verdict": "CLEAR_PUBLISH_CHECK",
+    "reviewer": "gif_ci_scope",
+    "liveRef": "gpt/pro-p11-group-look",
+    "application": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+    "check": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+    "sourceDelta": 6,
+    "checkOverlay": 7,
+    "wrapperChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "selectorsAnnotatedUnique": 6,
+    "selectorBytes": 747,
+    "rawProvisioner": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+    "priorAnnotatedMethods": 19,
+    "currentAnnotatedMethods": 20,
+    "runtime": "PENDING"
+  }
+}
