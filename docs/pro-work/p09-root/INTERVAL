@@ -1,0 +1,17 @@
+{
+  "interval": {
+    "startedUtc": "2026-12-12T19:46:58Z",
+    "approximateTurnBoundaryUtc": "2026-12-12T21:46:58Z",
+    "newAssignmentCutoffUtc": "2026-12-12T21:30:00Z",
+    "freshInterval": true,
+    "cutoffDirection": 7658965606,
+    "directHandoffDirection": 7658965606,
+    "sameStartPreserved": true
+  },
+  "direction": 7658965606,
+  "acknowledgment": 7658976631,
+  "solDocClaim": 7658976291,
+  "deferredFinding": 7658984187,
+  "deferredFindingDisposition": "G01 recorded for next assignment decision only; do not start without explicit Astra assignment.",
+  "rule": "At21:30UTC take no new assignment. Finish current handoff, checkpoint, final reply in existing conversation, end helpers/monitoring. Preserve owner halt priority. Future direct Astra handoff must actually arrive; no self-start or automated continuation."
+}

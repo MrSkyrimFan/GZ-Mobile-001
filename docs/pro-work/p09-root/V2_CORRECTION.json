@@ -1,0 +1,31 @@
+{
+  "originalScriptSha256": "6e75855e544eac078cdec65e1069379dae8aed07e0193ca68dee86ae4e62f684",
+  "correctedScriptSha256": "e4e77a2b636aa4280b571e8e8111f59bf6225acf23f814889267e2dfc4ba5b58",
+  "originalFailure": "AssertionError: Trailing bytes in authenticated signed-data",
+  "actualLayout": {
+    "signedDataBytes": 808,
+    "lengthPrefixedPayloadSizes": [
+      44,
+      748,
+      0,
+      0
+    ],
+    "lastFieldBytes": "00000000"
+  },
+  "producerSource": "https://android.googlesource.com/platform/tools/apksig/+/b22ac09e7818f1d1bbd7cbf33620cdd9828329aa/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+  "producerLines": "265-277",
+  "correction": "Accept only the three documented fields or exactly one additional authenticated zero-length field; strict completion check retained. Every original signed-data byte remains in signature verification.",
+  "validation": {
+    "three-fields": "PASS",
+    "apksig-fourth-empty": "PASS",
+    "fourth-nonempty": "REJECTED",
+    "two-empty-tails": "REJECTED",
+    "truncated-tail": "REJECTED",
+    "corrupted-signature": "REJECTED"
+  },
+  "applicationOrCiChange": false,
+  "applicationOrCiRerun": false,
+  "fullChunkedDigest": "CI apksigner; not independently recomputed",
+  "exactCiProducerJarVersion": "Not inferred from encoding; authoritative AOSP producer compatibility established",
+  "parentReview": "PENDING"
+}

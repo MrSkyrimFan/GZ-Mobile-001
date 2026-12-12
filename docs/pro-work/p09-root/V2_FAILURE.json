@@ -1,0 +1,40 @@
+{
+  "kind": "AUDIT_PARSER_BOUNDARY_NOT_APPLICATION_FAILURE",
+  "originalScriptSha256": "6e75855e544eac078cdec65e1069379dae8aed07e0193ca68dee86ae4e62f684",
+  "observedException": "AssertionError: Trailing bytes in authenticated signed-data",
+  "failingMethod": "audit_apk",
+  "failingAction": "data.done() after three authenticated length-prefixed fields",
+  "observedStackLines": [
+    281,
+    262,
+    177,
+    62,
+    29
+  ],
+  "firstActualSignature": "App signature over complete original signed-data passed before field parsing stopped. No original test-signature result claimed at this stage.",
+  "actualLayouts": {
+    "app.apk": {
+      "signedDataBytes": 808,
+      "threePayloadLengths": [
+        44,
+        748,
+        0
+      ],
+      "trailingBytes": 4,
+      "trailingHex": "00000000"
+    },
+    "test.apk": {
+      "signedDataBytes": 808,
+      "threePayloadLengths": [
+        44,
+        748,
+        0
+      ],
+      "trailingBytes": 4,
+      "trailingHex": "00000000"
+    }
+  },
+  "applicationRun": 49019806116,
+  "applicationOrCiRerun": false,
+  "artifactMutation": false
+}

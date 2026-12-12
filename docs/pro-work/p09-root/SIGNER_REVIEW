@@ -1,0 +1,18 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "Pro root",
+  "reviewedUtc": "2026-12-12 20:14:31 UTC",
+  "originalScriptSha256": "6e75855e544eac078cdec65e1069379dae8aed07e0193ca68dee86ae4e62f684",
+  "correctedScriptSha256": "e4e77a2b636aa4280b571e8e8111f59bf6225acf23f814889267e2dfc4ba5b58",
+  "diff": "Only the explicit optional final empty authenticated field and returned accounting metadata changed. Complete original signed-data remains the signature input. Strict length and full-consumption checks remain.",
+  "source": "https://android.googlesource.com/platform/tools/apksig/+/b22ac09e7818f1d1bbd7cbf33620cdd9828329aa/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+  "sourceObservation": "Parent independently opened producer source. Lines265-277 encode digests/certificates/attributes/new byte[0], then sign full signer.signedData.",
+  "limits": [
+    "Full chunked APK content digest is CI apksigner evidence, not independently recomputed.",
+    "Exact CI producer JAR version is not inferred from matching encoding.",
+    "No device-installed APK hash is claimed; actual input APK hashes and subsequent installer receipts establish their distinct evidence."
+  ],
+  "originalFailurePreserved": true,
+  "applicationOrCiChange": false,
+  "rerun": false
+}

@@ -1,0 +1,84 @@
+{
+  "verdict": "CLEAR",
+  "head": "728af3bb5fabb6418f3dd9cbb5a2680750261025",
+  "tree": "b3419de75befdbf462353ad81f19588f8a4748f4",
+  "base": "bc574efa54739fedcd97990c2da8e66f362ee7b4",
+  "files": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "sha": "4a723b164984fa9138a98570db2ce7dea6ad95a5"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "28a87b19d0889824d22fa8dc9d4e8cf329ebf9b6"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "75cfbb0b02e6e4fff20d286ade15a8b03fd5588e"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "859c29e8250fc83a5761516a2e1340c19f52ec67"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "0ddec575b0a2e2218d8f1fac7085499ff99786d5"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "770b9fdd3f5942ce87f2fa25a11774e51235dd8a"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "3a66a08f813fd24eee61d4f1d7c09cdb85daf3f4"
+    }
+  ],
+  "docDelta": [
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "removed": "",
+      "added": "A pending Collage tile retains the acknowledged Horizontal Upright selection through a fresh child mount. Both Android tiers verified that selection alone preserves the recipe and history, the restored enabled slider changes only Horizontal while preserving Vertical, and explicit Done applies only the selected tile. The sibling, saved baseline, original bytes and parent Undo/Redo are preserved. [Signed 49018796961](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49018796961). "
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "removed": [],
+      "added": [
+        "**C03/S03 pending Collage Crop.** A pending Collage tile retains the acknowledged Horizontal Upright selection through a fresh child mount. Both Android tiers verified that selection alone preserves the recipe and history, the restored enabled slider changes only Horizontal while preserving Vertical, and explicit Done applies only the selected tile. The sibling, saved baseline, original bytes and parent Undo/Redo are preserved. [Signed 49018796961](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49018796961) passed 1/1 on each API29/API35. Exact signed app `25742fb90338bec94a126dab25ed736193b93f5a`, tree `d690686d9eff7effb9118093843fd9e69f3edc71`, check `5a019f1e81ba65c0f9c47976db041c755fdbf138`.",
+        ""
+      ]
+    }
+  ],
+  "sourceReview": {
+    "verdict": "CLEAR",
+    "reviewer": "root_donor_render",
+    "application": "25742fb90338bec94a126dab25ed736193b93f5a",
+    "tree": "d690686d9eff7effb9118093843fd9e69f3edc71",
+    "parent": "001b6298743c52a19bd9bcf2170010300e278038",
+    "leaves": 1056,
+    "paths": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+        "sha": "4a723b164984fa9138a98570db2ce7dea6ad95a5"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+        "sha": "28a87b19d0889824d22fa8dc9d4e8cf329ebf9b6"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+        "sha": "75cfbb0b02e6e4fff20d286ade15a8b03fd5588e"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "859c29e8250fc83a5761516a2e1340c19f52ec67"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+        "sha": "0ddec575b0a2e2218d8f1fac7085499ff99786d5"
+      }
+    ],
+    "applicability": "OptionalCollagechildCropcheckpoint only. Nullableparams/defaultStraighten unchangedwithoutcallback. EntireSingleAdjustment andfollowinghelpersbyteidentical. ProWorkspaceScreenhasnoreferencetochangedRegular/Collageentrypoints. AllPro/source/codec/PNG/history/build leaves unchanged.",
+    "boundary": "Candidate sourceapplicability only, actualPR/merge andadditionaldocsdeltaneedbinding. Sol standaloneS03newNativeWorkCodecinputnotyetreviewed."
+  },
+  "actualMergePending": true
+}
