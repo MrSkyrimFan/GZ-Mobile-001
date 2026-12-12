@@ -1,5 +1,5 @@
 {
-  "status": "WIRE_QUALIFIED_AFFECTED_WORKFLOW_RUNNING",
+  "status": "READY_QUALIFIED_AWAITING_SOL_SLOT",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -186,14 +186,14 @@
   },
   "integration": {
     "owner": "Sol",
-    "occupiedPr": 375,
+    "occupiedPr": 376,
     "slotAcknowledgment": null,
     "pr": null,
-    "lastKnownMain": "1f1a86fbc0d4782abe267f94268763faac806c4c",
-    "note": "#373 merged. No P11 READY/slot yet; read live queue before any PR. Acknowledged reservation persists across base motion/turn end."
+    "lastKnownMain": "be029159cec4ef316c7788d71f0450ea215edc2f",
+    "note": "READY posted after raw verification; preserve #376 occupied Standard. Sol acknowledgment required before Pro opens PR; current-base carry retains all seven qualified blobs."
   },
   "handset": "HELD",
-  "next": "Observe corrected one-method run49036556598 and verify its signed inputs and per-tier raw/JUnit/exits. Five primary passes and wire result retained. No READY until complete.",
+  "next": "Post READY; wait for Sol slot acknowledgment, then full fresh queue/openPR preflight, verify actual main/delta, and open only exact prepared P11 PR. Close intake 23:15 UTC; finish handoff near23:28 and stop all helpers/monitoring.",
   "g01": {
     "merge": {
       "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
@@ -464,7 +464,7 @@
       "attempt": 1,
       "created": "2026-12-12T22:38:42Z",
       "evidenceOwner": "root",
-      "archives": "None downloaded yet",
+      "archives": "All3 downloaded once and verified",
       "status": "completed",
       "conclusion": "success",
       "updated": "2026-12-12T22:46:19Z"
@@ -599,7 +599,7 @@
     "correctedFixture": "73988d2e73fcc7393c2af10ef3163ebda60173d0"
   },
   "corrective": {
-    "status": "SIGNED_ONE_METHOD_RETRY_DISPATCHED",
+    "status": "QUALIFIED_1_OF_1_PER_API",
     "app": {
       "branch": "gpt/pro-p11-group-fix",
       "commit": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
@@ -768,7 +768,10 @@
       "attempt": 1,
       "created": "2026-12-12T22:49:43Z",
       "evidenceOwner": "root",
-      "archives": "None downloaded yet"
+      "archives": "All3 downloaded once and verified",
+      "status": "completed",
+      "conclusion": "success",
+      "updated": "2026-12-12T23:00:06Z"
     },
     "scopeHash": {
       "selectorBytes": 130,
@@ -779,6 +782,27 @@
         35,
         36
       ]
+    },
+    "inputsJob": 150832692234,
+    "inputArtifact": 16642919768,
+    "result": {
+      "api29": {
+        "passed": 1,
+        "total": 1,
+        "seconds": 30.087
+      },
+      "api35": {
+        "passed": 1,
+        "total": 1,
+        "seconds": 42.422
+      },
+      "failure": 0,
+      "error": 0,
+      "skip": 0,
+      "inputProof": "CLEAR",
+      "rawJUnitProof": "CLEAR",
+      "extraProof": "CLEAR",
+      "signature": "CLEAR"
     }
   },
   "signedInputs": {
@@ -818,5 +842,165 @@
   "signatureAudit": {
     "verdict": "CLEAR",
     "limit": "CI apksigner; full chunked APK content digest not independently recomputed"
+  },
+  "currentBase": {
+    "verdict": "CLEAR_PREPARED_SOURCE_P11_APPLICABILITY",
+    "reviewer": "gif_gate_audit",
+    "head": "dee938ac847d01270651b25dcf989c463fee48d0",
+    "parent": "1f1a86fbc0d4782abe267f94268763faac806c4c",
+    "tree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+    "signedApplication": "b81bc6bd7988201d98ac4ad29ef6e853a799f7ad",
+    "delta": [
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+        "f2ffcdd1257bcc418caa2a2fa11f59da81d40481"
+      ],
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+        "8a6107594a34f97c7db9b2e3da7e5f255ff69cf2"
+      ],
+      [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+        "13887fad2a494fc18b8a9e2ed24a8af3f32969d4"
+      ],
+      [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularHdrRouteTest.kt",
+        "2e51efaafa0d029dd0e2deb271fe1bc6ce76e40e"
+      ],
+      [
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "92cf21e4ba05ce80a4b298a49357c62efa527688"
+      ],
+      [
+        "docs/WORK_LEDGER.md",
+        "7e834d86743af43e7488dfea8c92999a0a27c7a0"
+      ]
+    ],
+    "sevenPreimagesExact": true,
+    "protectedLeavesUnchanged": 351,
+    "sourceApplicability": "Regular Focus clearAssignedRegions=false default preserves callers; opt-in donor/assigned-region removal and exact adoption checks, Regulardialog. HDR test-only. No P11/native/named/render/export/build/sharedmount changes; docs add evidence, zero deletions. Roles unchanged.",
+    "limit": "Root must bind actual merge before carry.",
+    "actualMerge": "be029159cec4ef316c7788d71f0450ea215edc2f",
+    "actualParents": [
+      "1f1a86fbc0d4782abe267f94268763faac806c4c",
+      "dee938ac847d01270651b25dcf989c463fee48d0"
+    ],
+    "actualTreeVerified": true
+  },
+  "currentCandidate": {
+    "branch": "gpt/pro-p11-group-look",
+    "commit": "b92ac77546e6e2b64ce537dbb85e965b74022990",
+    "tree": "ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b",
+    "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
+    "parentTree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "0de8433babf360deacccb39f82808ae9a2f3b399",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "944682be7f4dc451b6c20cba19b700894395d259",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "0cc2bae6db238d737611f43392734ab9e3a45cb1",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "eb6f30c038590193a931adcb09c485039e470dea",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "73988d2e73fcc7393c2af10ef3163ebda60173d0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
+      }
+    ],
+    "signedCorrectiveApplication": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+    "signedWireApplication": "3e012e93839d6eda4460d671210069bc6361a4f3",
+    "originalApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+    "status": "READY_QUALIFIED_AWAITING_SOL_SLOT",
+    "slotAcknowledgment": null
+  },
+  "currentBinding": {
+    "verdict": "CLEAR_ROOT_FULL_TREE_PARENT_BINDING",
+    "commit": "b92ac77546e6e2b64ce537dbb85e965b74022990",
+    "tree": "ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b",
+    "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
+    "parentTree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+    "leaves": 1056,
+    "delta": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "0de8433babf360deacccb39f82808ae9a2f3b399",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "944682be7f4dc451b6c20cba19b700894395d259",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "0cc2bae6db238d737611f43392734ab9e3a45cb1",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "eb6f30c038590193a931adcb09c485039e470dea",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "73988d2e73fcc7393c2af10ef3163ebda60173d0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
+      }
+    ],
+    "sourceCarry": "Reviewed actual373/374/375 plus exactly final seven leaves. Original five controls and wire/corrected selectors remain separately attributed."
+  },
+  "evidenceUnion": {
+    "distinctMethodsPerApi": 7,
+    "composition": "Five controls from original failed six-method pair + one supplemental wire + one corrected Group workflow",
+    "singleGreenSevenMethodRun": false,
+    "originalFailedOutcomesPreserved": true,
+    "sourceIdentity": "Three signed input pairs, independently verified and attributed; current-base carries exact final seven reviewed leaves."
   }
 }

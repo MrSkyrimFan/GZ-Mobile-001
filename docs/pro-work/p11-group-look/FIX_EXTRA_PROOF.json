@@ -1,0 +1,71 @@
+{
+  "verdict": "CLEAR",
+  "run": 49036556598,
+  "application": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+  "applicationTree": "307d6dea4bc4b5b6f45160e6ac2fb211f83dad93",
+  "check": "60a0c7441c2eb5eee9271a55f304bf5371779681",
+  "selectorCount": 1,
+  "selectorBytes": 130,
+  "selectorSha256": "816c305a9ed10479548a5e04231b51071fde555fa87015868bcb1eba14dbe1e3",
+  "apis": {
+    "29": {
+      "preinstallUser": 0,
+      "exactInputPaths": "PASS",
+      "selectorByteDigest": "816c305a9ed10479548a5e04231b51071fde555fa87015868bcb1eba14dbe1e3",
+      "ordinaryStatus": 0,
+      "recovery": "not-requested",
+      "route": "short direct ADB arguments",
+      "completion": "Direct ADB/capture status, exact raw protocol and terminal -1 verified by VERIFIER.py",
+      "initializedGuestProofIsNotIndependent": true,
+      "setupReceiptSha256": "2d2a611da329e25acf9ca606de360105d8392debe4652e14cf227b0beb3ff81b"
+    },
+    "35": {
+      "preinstallUser": 0,
+      "exactInputPaths": "PASS",
+      "selectorByteDigest": "816c305a9ed10479548a5e04231b51071fde555fa87015868bcb1eba14dbe1e3",
+      "ordinaryStatus": 0,
+      "recovery": "not-requested",
+      "route": "verified selector-file and durable guest",
+      "rawMarkers": "EXACT",
+      "capture": {
+        "stdout_adb": "0",
+        "stdout_tee": "0",
+        "stderr_adb": "0",
+        "terminal_zero": "0"
+      },
+      "guestScriptSha256": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+      "terminal": 0,
+      "dispatchTransportStatus": 0,
+      "launcherRestarted": true,
+      "diagnostics": {
+        "ordinary.launch.stderr.txt": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "guest-stdout-retrieval.stderr.txt": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "guest-stderr-retrieval.stderr.txt": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "guest-terminal-retrieval.stderr.txt": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "guest-launcher.txt": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "guest-dispatch.txt": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "readiness": "PACKAGE_USER_RUNNER_SHELL_HOME_COMMANDS_MATCH"
+    }
+  },
+  "installationEvidence": "Exact signed host input APK hashes and successful installation of that pair on fresh guests; installed /data/app files were not pulled or independently hashed.",
+  "archiveIntegrity": "Reuses immediately preceding VERIFIER.py checks of the same immutable downloaded files."
+}

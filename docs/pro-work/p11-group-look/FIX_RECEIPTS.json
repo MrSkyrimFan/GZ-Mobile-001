@@ -1,0 +1,100 @@
+{
+  "run": 49036556598,
+  "application": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+  "applicationTree": "307d6dea4bc4b5b6f45160e6ac2fb211f83dad93",
+  "check": "60a0c7441c2eb5eee9271a55f304bf5371779681",
+  "archives": {
+    "inputs": {
+      "id": 16642919768,
+      "bytes": 211471736,
+      "sha256": "145819efd14aec32c64917178c3404cedf03ae21d5df884d7e4f2222623d4359",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api29": {
+      "id": 16642803980,
+      "bytes": 382650,
+      "sha256": "751c1aee3fc3b2bfb31b1dcf6d091429b5e55b24a2aa1ed3a5a20fab5a01061b",
+      "entries": 23,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api35": {
+      "id": 16644115283,
+      "bytes": 1263622,
+      "sha256": "aa78055331fd9789889e76579bf81d65f6a8dab75079ee6e6ca3ae736d778f34",
+      "entries": 39,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    }
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "ab9bee11b6b546421c2d1e0fbfc9b41b71ed21f494a1cbe9fedeb17ac3f2639c",
+      "bytes": 69902784
+    },
+    "test.apk": {
+      "sha256": "25120fdd644184a0946e55b3dd8f79c221b74457c7f02fe887662b487ff44fba",
+      "bytes": 190296723
+    }
+  },
+  "singleMatchingV2Signer": "fdda52ac1ac452cb9fc474fe45a336df08ed9160a1c28aa1f41c4f53060b3aec",
+  "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs",
+  "apis": {
+    "29": {
+      "passed": 1,
+      "total": 1,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "256m",
+      "seconds": 30.087,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "NOT_APPLICABLE",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    },
+    "35": {
+      "passed": 1,
+      "total": 1,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "heap": "192m",
+      "seconds": 42.422,
+      "secondsSource": "RAW_RUNNER_SUMMARY",
+      "methods": [
+        {
+          "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+          "seconds": null
+        }
+      ],
+      "rawStartsAndCompletions": "EXACT",
+      "sourceTreeSelectorsAndApks": "EXACT",
+      "completionAndCaptureProofs": "ZERO",
+      "durableGuestTerminal": "ZERO",
+      "packages": [
+        "com.greenezone.gzphotoeditor.phonetest.v29",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "signatureEvidence": "CI apksigner verified exact input pair; both certificates match verified build"
+    }
+  }
+}

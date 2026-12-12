@@ -1,0 +1,56 @@
+{
+  "branch": "gpt/pro-p11-group-look",
+  "commit": "b92ac77546e6e2b64ce537dbb85e965b74022990",
+  "tree": "ae1dcaa9f2d2c2a1854a7e8b27c8cc98128fb77b",
+  "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
+  "parentTree": "699b32fc1bb1577a70663bf18760972dc11c18e2",
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+      "sha": "0de8433babf360deacccb39f82808ae9a2f3b399",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+      "sha": "944682be7f4dc451b6c20cba19b700894395d259",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "sha": "0cc2bae6db238d737611f43392734ab9e3a45cb1",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "sha": "eb6f30c038590193a931adcb09c485039e470dea",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+      "sha": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+      "sha": "73988d2e73fcc7393c2af10ef3163ebda60173d0",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
+    }
+  ],
+  "signedCorrectiveApplication": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+  "signedWireApplication": "3e012e93839d6eda4460d671210069bc6361a4f3",
+  "originalApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+  "status": "READY_QUALIFIED_AWAITING_SOL_SLOT",
+  "slotAcknowledgment": null
+}

@@ -1,0 +1,64 @@
+{
+  "verdict": "CLEAR_PREPARED_NOT_ACTUAL_MERGE",
+  "head": "9fac7b22db8854f7f9044a5467f5d2c6841ffa10",
+  "tree": "83b0278159c3010b8351f7505f3d39edb7a9e596",
+  "parent": "be029159cec4ef316c7788d71f0450ea215edc2f",
+  "sourceReview": {
+    "verdict": "CLEAR_PREPARED_FIVE_SOURCE_LEAVES_P11_APPLICABILITY",
+    "reviewer": "gif_gate_audit",
+    "r18": {
+      "head": "4b3dd85e72bf980f235defe5500dc400647485e6",
+      "tree": "feea0904d4794523173c413f96f626ff0263ef77",
+      "parent": "1f1a86fbc0d4782abe267f94268763faac806c4c"
+    },
+    "s07": {
+      "head": "0656f9b8ad544e57ae011cb97d05db809c5cc401",
+      "tree": "830c38db0f434f65573e882a99d73f75a81e8ee1",
+      "parent": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+      "signedCombined": "be4c96d0a927107aa0f1f69cc6812a7c688f26b4",
+      "signedTree": "d9eb742e9cb213ff476e01911434e402aa43dfbb"
+    },
+    "delta": [
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoExportController.kt",
+        "8876607eea011cad7f9c860ece39b33c0692d4ba",
+        "250d15e9dfda94e26700746ac660563f7420bb94"
+      ],
+      [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidExportRecoveryTest.kt",
+        "9f4190ab37e33d1d052be876693f2d9ca3dcfc2a",
+        "7dfc7284d794c859aef3a0f16ce5bb3664659f12"
+      ],
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPortablePhotoFile.kt",
+        "62df9d9bd78af558e2ac694eac66fce5d42c8707",
+        "950976204b8d708482ef21c73c84a137cddf533f"
+      ],
+      [
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoPackageFlow.kt",
+        "b82a80c739517e48b4283a6682f892c2da2176a9",
+        "070ad7ee171faa125e42cf184eda5e79fe87778a"
+      ],
+      [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPhotoPackageRouteTest.kt",
+        "8e782a04bd7017c2dc27448273cb5d0132aa0cfc",
+        "30e6f94ecfd02fedbc0c169a0b12de9a8926c989"
+      ]
+    ],
+    "sevenP11PreimagesExact": true,
+    "protectedInputsUnchanged": 356,
+    "sourceApplicability": "R18 PhotoExportController only PHOTO/PhotoExportRequest/exportOrdinary; P11 Pro PNG independent PendingProExportRecipe/PRO journal/ProRaster.renderOutput/writeStagedImage/ImageExportWriter. Prior protected-copy statement sequence retained, Pro precision Bring outside selected scope. S07 only owned Regular archive reopen/transfer; ProStore and native save callbacks do not reference it; cancellation/ownership/resource cleanup intact.",
+    "excludedC03": [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt"
+    ],
+    "limit": "Eventual prepared/actual integration must match five reviewed leaves, exact base/preimages and identified docs, without excluded C03 or extra dependencies."
+  },
+  "preparedReview": "gif_gate_audit verified exactly five R18/S07 source/test leaves plus AGENTS/two additive evidence docs; all seven P11 preimages and 355 protected inputs unchanged. C03 remains baseline. Pro PNG/named paths source-reviewed separate.",
+  "instructions": {
+    "agents": "fe7e6f9235d8fff3e123318c094a3dda6f96bb09",
+    "parallel": "2e88251ad9c4c719d8308903d7c3d59cab07660c"
+  },
+  "rootReadNewInstructions": true,
+  "actualMerge": null
+}
