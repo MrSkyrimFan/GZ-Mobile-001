@@ -74,6 +74,7 @@ import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.Panel
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.RegularFrameControl
 import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 import java.util.Locale
 

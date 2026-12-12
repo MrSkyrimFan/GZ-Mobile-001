@@ -86,6 +86,7 @@ import com.greenezone.gzphotoeditor.editor.DevelopControl
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.RegularFrameControl
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CropFrame
@@ -1570,7 +1571,11 @@ fun PhotoEditorScreen(
         }
         return NativeRegularViewport(selectedTab.name, zoom, x, y, stickerId, currentRegularObjectIndex(selectedTab),
             draw, developTarget, dockCropAdjustment.takeIf { selectedTab == EditTab.CROP },
-            precisionControl = dockPrecisionControl.takeIf { precisionSource != null && it != DevelopControl.EXPOSURE })
+            precisionControl = dockPrecisionControl.takeIf { precisionSource != null && it != DevelopControl.EXPOSURE },
+            frameControl = dockFrameControl.takeIf {
+                it != RegularFrameControl.WIDTH && selectedTab == EditTab.FRAMES &&
+                    precisionSource == null && document.creative.frame != null
+            })
     }
 
     fun presentRegularStickerId(id: UUID?): UUID? =
@@ -1620,11 +1625,15 @@ fun PhotoEditorScreen(
             else -> null
         }
         dockCropAdjustment = view.cropAdjustment.takeIf { selectedTab == EditTab.CROP }
+        dockFrameControl = view.frameControl.takeIf {
+            selectedTab == EditTab.FRAMES && precisionSource == null && document.creative.frame != null
+        }
         val restored = view.copy(tool = selectedTab.name, selectedStickerId = stickerId,
             selectedObjectIndex = objectIndex, draw = draw,
             developTarget = target.takeIf { dockMixerTarget != null || dockDevelopTarget != null },
             cropAdjustment = dockCropAdjustment,
-            precisionControl = view.precisionControl.takeIf { precisionSource != null })
+            precisionControl = view.precisionControl.takeIf { precisionSource != null },
+            frameControl = dockFrameControl)
         dockPrecisionControl = restored.precisionControl ?: DevelopControl.EXPOSURE
         settledRegularViewport = RegularViewportCheckpoint(restored, restoredRevision.takeIf { objectIndex != null })
         pendingRestoredViewport = restored
@@ -2766,7 +2775,8 @@ fun PhotoEditorScreen(
                 view.copy(
                     selectedStickerId = presentRegularStickerId(view.selectedStickerId),
                     // The same ordinal can name a different object after a recipe edit.
-                    selectedObjectIndex = view.selectedObjectIndex.takeIf { settled.ordinalRevision == contentRevision }
+                    selectedObjectIndex = view.selectedObjectIndex.takeIf { settled.ordinalRevision == contentRevision },
+                    frameControl = view.frameControl.takeIf { precisionSource == null && document.creative.frame != null }
                 )
             }
         )
@@ -3467,7 +3477,10 @@ fun PhotoEditorScreen(
         }
         val regular = requireNotNull(current.regular)
         val next = if (pending.discard) current.copy(regular = regular.copy(
-            document = regular.clean, history = EditHistory(), contentRevision = contentRevision + 1L
+            document = regular.clean, history = EditHistory(), contentRevision = contentRevision + 1L,
+            viewport = regular.viewport?.let { view ->
+                view.copy(frameControl = view.frameControl.takeIf { regular.clean.creative.frame != null })
+            }
         )) else current
         fun stillOwned() = pendingDeparture == pending && departureOwned(pending)
         fun fail(reason: NativeWorkFailure) {
@@ -5479,7 +5492,7 @@ fun PhotoEditorScreen(
                         onDevelopTarget = if (retainsDockTargets) {
                             { target: DevelopDockTarget -> dockDevelopTarget = target }
                         } else null,
-                        onFrameControl = if (onCollageChildCheckpoint != null) {
+                        onFrameControl = if (retainsDockTargets && dockTab == EditTab.FRAMES) {
                             { target: RegularFrameControl -> dockFrameControl = target }
                         } else null,
                         onCropAdjustment = if (retainsDockTargets && dockTab == EditTab.CROP) {
