@@ -1,0 +1,23 @@
+{
+  "commit": "50186487ff7a4bdc1620b80061841ed04b28c736",
+  "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+  "parents": [
+    "2863e200841fdf87fe014f4d44b7af239582d4f3",
+    "eb9d7a2a2b2f84a25ad7f791d131be628890d073"
+  ],
+  "leaves": 1056,
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+      "sha": "226baed59653ab95e758019c842ec602407f647e"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+      "sha": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943"
+    }
+  ],
+  "instructions": {
+    "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+    "parallel": "bffb9b1a6b80054694b6451ac70928ce1a0a634b"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "status": "G01_SOURCE_CLEAR_FIXTURE_IN_PROGRESS",
+  "interval": {
+    "startUtc": "2026-12-12T21:28:42Z",
+    "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
+    "approximateBoundaryUtc": "2026-12-12T23:28:42Z",
+    "directPromptAcknowledged": true,
+    "ackComment": 7660272869
+  },
+  "assignment": 7660257825,
+  "ack": 7660272869,
+  "claim": 7660292012,
+  "base": {
+    "commit": "50186487ff7a4bdc1620b80061841ed04b28c736",
+    "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+    "parents": [
+      "2863e200841fdf87fe014f4d44b7af239582d4f3",
+      "eb9d7a2a2b2f84a25ad7f791d131be628890d073"
+    ],
+    "leaves": 1056,
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+        "sha": "226baed59653ab95e758019c842ec602407f647e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+        "sha": "4eef5d4b41055edf61f07f55a1817ceaa9c6a943"
+      }
+    ],
+    "instructions": {
+      "agents": "85871f5f41ef827b82a5e972346b04e84ad3e677",
+      "parallel": "bffb9b1a6b80054694b6451ac70928ce1a0a634b"
+    }
+  },
+  "sourceBranch": "gpt/gif-g01-decode",
+  "checkBranch": "gpt/check-gif-g01-decode",
+  "notesBranch": "gpt/gif-g01-notes",
+  "ownedPaths": [
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt"
+  ],
+  "production": {
+    "preimage": "226baed59653ab95e758019c842ec602407f647e",
+    "candidate": "c98d79b38fcd5bf7e88962f79202732c59824c04",
+    "review": "CLEAR_ROOT_AND_INDEPENDENT",
+    "delta": "Two-line KDoc update and removal of GIF early return; all other executable bytes retained"
+  },
+  "scope": "Six new mounted GIF workflows across photo/video dirty owners plus affected ordinary-video and compressed-GIF controls; one signed API29/API35 batch",
+  "standard": {
+    "owner": "Sol",
+    "occupiedPr": 369
+  },
+  "handset": "HELD",
+  "next": "Finish fixture and independent preflight, assemble exact two-file application and scoped runner overlay, bind source/selector trees, dispatch one qualified batch."
+}

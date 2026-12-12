@@ -1,0 +1,18 @@
+{
+  "status": "CLOSED_INTEGRATED_NO_RERUN",
+  "merge": "50186487ff7a4bdc1620b80061841ed04b28c736",
+  "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+  "parents": [
+    "2863e200841fdf87fe014f4d44b7af239582d4f3",
+    "eb9d7a2a2b2f84a25ad7f791d131be628890d073"
+  ],
+  "receipt": 7660241249,
+  "closingReceipt": 7660204495,
+  "notes": "56a3f890783beb04e56e29cafb93c72b329ceb7f",
+  "signedRuns": [
+    49019806116,
+    49024642943
+  ],
+  "scope": "42carried+8corrected methods per tier; original failures retained. No old reads or runtime repeated.",
+  "standard": "Sol verified49027244089/job150802563719; source tree matches former synthetic6a4e7487174def22c0b20eff205f684a8ddb3ac9"
+}

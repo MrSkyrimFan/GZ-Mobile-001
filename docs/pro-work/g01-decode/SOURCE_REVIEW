@@ -1,0 +1,49 @@
+{
+  "verdict": "CLEAR_SOURCE_AND_PRODUCTION_CANDIDATE",
+  "reviewer": "gif_gate_audit",
+  "blob": "c98d79b38fcd5bf7e88962f79202732c59824c04",
+  "ownership": "Both mounted callers decode under videoReaderOwner mutex before departure.complete/discard/adoption. Gate rechecks owner/revision. Holding/failing/cancelling does not retire current owner, history or named identity.",
+  "reader": "BITMAP_RETRIEVER admission label forwards to VideoGifSource.open; clip.isGif selects Android Movie/GifFrameReader. Later mounted GIF preview label is GIF_MOVIE. canTryFirstVideoCodec requires!clip.isGif, so no BITMAP_CODEC fallback.",
+  "cleanup": "use closes acquired reader; finally recycles returned bitmap even on late cancellation; checks after open/frame/close and caller IO-context cancellation guard adoption; caller catches OOM without departure completion.",
+  "limits": {
+    "logicalPixels": 16777216,
+    "maxFrames": 150000,
+    "maxDurationMs": 86400000,
+    "firstFrameEdge": 480,
+    "maxOutputPixels": 230400,
+    "maxOutputBytes": 921600
+  },
+  "boundary": "Existing Movie/metadata reader limits unchanged. No batch or reverse prefetch during probe. Old displayed surfaces may remain; native playback has own disposal, Movie has no explicit close. No aggregate-process-memory or physical-device bound claimed.",
+  "protected": [
+    [
+      "GifMakerScreen.kt",
+      "266cf225009cf7794d0e602e8dd592a49467d9d4"
+    ],
+    [
+      "VideoGifScreen.kt",
+      "902e9e3e0fc5e1b361231e46f503198c79f97dd2"
+    ],
+    [
+      "VideoGifSource.kt",
+      "64580fc40ce38982f3cce319148d216df3e59c01"
+    ],
+    [
+      "GifSourceMetadata.kt",
+      "bc0968c81e109124ef56eea33316d13bbf6bd530"
+    ],
+    [
+      "GifFramePreview.kt",
+      "5c01b0e9120902812b8f2546fcc80231c954a256"
+    ],
+    [
+      "GifModel.kt",
+      "7e61e3605b47690a2fc6f877bb4588d915ee3f4a"
+    ],
+    [
+      "GifPreviewClock.kt",
+      "05f500ef04591ec26db3028749842f2dd50059fe"
+    ]
+  ],
+  "sharedDependency": "None for bounded production change.",
+  "runtime": "Pending"
+}
