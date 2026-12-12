@@ -73,10 +73,12 @@ internal data class NativeRegularViewport(
     val selectedStickerId: UUID? = null,
     val selectedObjectIndex: Int? = null,
     val draw: NativeRegularDrawState? = null,
-    val developTarget: NativeRegularDevelopTarget? = null
+    val developTarget: NativeRegularDevelopTarget? = null,
+    val cropAdjustment: CropAdjustment? = null
 ) {
     init {
         require(selectedObjectIndex == null || selectedObjectIndex >= 0)
+        require(cropAdjustment == null || tool == "CROP")
         require(tool.length in 1..32 && tool.all { it in 'A'..'Z' || it in '0'..'9' || it == '_' })
         require(zoom in 1f..MAX_ZOOM)
         val panLimit = (zoom - 1f) / 2f

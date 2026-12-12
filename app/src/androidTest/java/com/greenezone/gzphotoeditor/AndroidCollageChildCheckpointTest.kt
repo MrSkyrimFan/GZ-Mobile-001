@@ -44,7 +44,7 @@ import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageChildPhotoState
-import com.greenezone.gzphotoeditor.ui.CropAdjustment
+import com.greenezone.gzphotoeditor.editor.CropAdjustment
 import com.greenezone.gzphotoeditor.ui.CreativeToolState
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.DevelopDockTarget

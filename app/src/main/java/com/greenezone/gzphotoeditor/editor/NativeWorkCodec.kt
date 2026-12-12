@@ -463,6 +463,7 @@ internal class NativeWorkCodec(
                     .apply {
                         view.selectedStickerId?.let { put("selectedSticker", it.toString()) }
                         view.selectedObjectIndex?.let { put("selectedObject", it) }
+                        view.cropAdjustment?.let { put("cropAdjustment", it.name) }
                         view.developTarget?.let { target ->
                             val record = JSONObject()
                             when (target) {
@@ -549,8 +550,12 @@ internal class NativeWorkCodec(
                         else -> throw IllegalArgumentException("Invalid Regular Develop target kind.")
                     }
                 }
+                val cropAdjustment = view.opt("cropAdjustment")?.let { value ->
+                    val name = value as? String ?: throw IllegalArgumentException("Invalid Regular Crop target.")
+                    CropAdjustment.valueOf(name)
+                }
                 NativeRegularViewport(tool, component("zoom"), component("panX"), component("panY"), stickerId,
-                    objectIndex, draw, developTarget)
+                    objectIndex, draw, developTarget, cropAdjustment)
             }
         ).also {
             validateWorkingProfileUse(it)
