@@ -1136,6 +1136,12 @@ class AndroidRegularBatchRunnerTest {
             return uri
         }
 
+        fun removeOwned(uri: Uri) {
+            check(uri in assets) { "This fixture does not own $uri" }
+            assertEquals(1, resolver.delete(uri, null, null))
+            assets.remove(uri)
+        }
+
         fun replace(uri: Uri, bytes: ByteArray) {
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
         }

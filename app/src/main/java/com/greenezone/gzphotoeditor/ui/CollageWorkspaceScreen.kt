@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -2598,24 +2599,47 @@ internal fun CollageWorkspaceScreenContent(
             dismissButton = { TextButton(onClick = { rootChoices = emptyList() }) { Text("Cancel") } })
     }
     childChoice?.let { choice ->
+        val target = choice.target.entry
+        val selectedIndex = if (target.parentId == documentId) {
+            latestDocument.photos.indexOfFirst { it.id == target.tile.id }
+        } else -1
+        val selectedTile = if (selectedIndex >= 0) "Photo ${selectedIndex + 1}" else "Tile in the current collage"
+
+        val saved = checkNotNull(choice.saved.draft)
+        val savedParent = saved.parent.takeIf { it.session.documentId == saved.anchor.parentId }
+        val savedIndex = savedParent?.document?.photos?.indexOfFirst { it.id == saved.anchor.tileId } ?: -1
+        val savedTile = if (savedIndex >= 0) "Photo ${savedIndex + 1}" else "Tile"
+        val savedOwner = when {
+            saved.anchor.parentId != target.parentId ->
+                savedParent?.session?.savedProject?.name?.let { " in “$it”" } ?: " in another collage"
+            savedIndex < 0 -> " in the saved collage"
+            latestDocument.photos.getOrNull(savedIndex)?.id != saved.anchor.tileId -> " in the saved photo order"
+            else -> ""
+        }
+
         fun dismissChoice() {
             if (!busy() && childChoice === choice) childChoice = null
         }
         AlertDialog(onDismissRequest = ::dismissChoice,
             title = { Text("An unfinished tile is saved") },
-            text = { Text("Resume the saved tile draft or discard it before editing another tile.") },
-            confirmButton = {
-                TextButton(enabled = !busy(), onClick = {
-                    if (!busy() && childChoice === choice && ownsTileSelection(choice.target)) {
-                        childChoice = null
-                        requestDeparture(CollageDestination.ResumeChild(choice.saved))
-                    }
-                }) { Text("Resume saved draft") }
+            text = {
+                Column(Modifier.heightIn(max = 350.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Selected for editing: $selectedTile")
+                    Text("Saved draft: $savedTile$savedOwner")
+                    Text("Discard draft removes the saved edits and opens the selected tile.")
+                }
             },
-            dismissButton = {
-                Row {
+            confirmButton = {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(enabled = !busy(), onClick = ::dismissChoice) { Text("Cancel") }
                     TextButton(enabled = !busy(), onClick = { discardPriorChild(choice) }) { Text("Discard draft") }
+                    TextButton(enabled = !busy(), onClick = {
+                        if (!busy() && childChoice === choice && ownsTileSelection(choice.target)) {
+                            childChoice = null
+                            requestDeparture(CollageDestination.ResumeChild(choice.saved))
+                        }
+                    }) { Text("Resume saved draft") }
                 }
             })
     }
