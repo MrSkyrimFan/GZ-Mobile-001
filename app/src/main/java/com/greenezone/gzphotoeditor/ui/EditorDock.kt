@@ -190,7 +190,9 @@ fun EditorDock(
     developTarget: DevelopDockTarget? = null,
     onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null,
     frameControl: RegularFrameControl? = null,
-    onFrameControl: ((RegularFrameControl) -> Unit)? = null
+    onFrameControl: ((RegularFrameControl) -> Unit)? = null,
+    cropAdjustment: CropAdjustment? = null,
+    onCropAdjustment: ((CropAdjustment) -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -243,7 +245,8 @@ fun EditorDock(
             )
             EditTab.CROP -> CropDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished,
-                cropImageWidth, cropImageHeight, onDevelopControlTargetChange
+                cropImageWidth, cropImageHeight, onDevelopControlTargetChange,
+                cropAdjustment, onCropAdjustment
             )
         }
 
@@ -709,7 +712,7 @@ internal fun CurveThumb(points: CurvePoints, modifier: Modifier = Modifier) {
     }
 }
 
-private enum class CropAdjustment(val title: String) {
+enum class CropAdjustment(val title: String) {
     STRAIGHTEN("Straighten"), VERTICAL_UPRIGHT("Vertical Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright")
 }
 
@@ -722,18 +725,21 @@ private fun CropDeck(
     onFinished: () -> Unit,
     imageWidth: Int,
     imageHeight: Int,
-    onTargetChange: (() -> Boolean)?
+    onTargetChange: (() -> Boolean)?,
+    cropAdjustment: CropAdjustment?,
+    onCropAdjustment: ((CropAdjustment) -> Unit)?
 ) {
-    var adjustment by remember { mutableStateOf(CropAdjustment.STRAIGHTEN) }
+    var localAdjustment by remember { mutableStateOf(CropAdjustment.STRAIGHTEN) }
     var adjustmentRevision by remember { mutableIntStateOf(0) }
     val displayedRevision = adjustmentRevision
-    val displayed = adjustment
+    val displayed = if (onCropAdjustment == null) localAdjustment else cropAdjustment ?: CropAdjustment.STRAIGHTEN
     val straighten = displayed == CropAdjustment.STRAIGHTEN
     fun ownsAdjustment() = displayedRevision == adjustmentRevision
     fun selectAdjustment(target: CropAdjustment) {
         if (ownsAdjustment() && onTargetChange?.invoke() != false) {
             adjustmentRevision += 1
-            adjustment = if (displayed == target) CropAdjustment.STRAIGHTEN else target
+            val next = if (displayed == target) CropAdjustment.STRAIGHTEN else target
+            if (onCropAdjustment == null) localAdjustment = next else onCropAdjustment(next)
         }
     }
     LazyRow(
@@ -798,7 +804,7 @@ private fun CropDeck(
         CropAdjustment.VERTICAL_UPRIGHT -> document.verticalUpright * 100f
         CropAdjustment.HORIZONTAL_UPRIGHT -> document.horizontalUpright * 100f
     }
-    key(displayedRevision) {
+    key(displayed, displayedRevision) {
         SingleAdjustment(
             title = displayed.title,
             value = value,
