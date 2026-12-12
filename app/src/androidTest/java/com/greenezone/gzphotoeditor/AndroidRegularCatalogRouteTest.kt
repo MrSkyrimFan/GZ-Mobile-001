@@ -3472,6 +3472,134 @@ class AndroidRegularCatalogRouteTest {
         verifyTypedCatalogPrecision(bayerDng = true)
     }
 
+    @Test fun catalogImportsRegisteredCameraRawSetAtomicallyIntoTheSelectedFolder() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        Fixture(context).use { fixture ->
+            fun rawAsset(name: String) = instrumentation.context.assets.open("raw_samples/$name").use { it.readBytes() }
+            val d1hBytes = rawAsset("nikon_d1h_raw_pixls_5364.nef")
+            val d2hBytes = rawAsset("nikon_d2h_raw_pixls_5632.nef")
+            val d1h = fixture.createPrecisionCatalogDocument("Nikon D1H.nef", d1hBytes)
+            val d2h = fixture.createPrecisionCatalogDocument("Nikon D2H.nef", d2hBytes)
+            val sources = mapOf(d1h to (RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12 to d1hBytes),
+                d2h to (RegularRawCameraCapability.NIKON_D2H_UNCOMPRESSED_12 to d2hBytes))
+            val unsupportedBytes = png(8, 61)
+            val unsupported = fixture.createPrecisionCatalogDocument("Unsupported.nef", unsupportedBytes)
+            val protectedBytes = png(8, 27)
+            val protectedUri = fixture.createMedia(protectedBytes)
+            val folderId = UUID.randomUUID()
+            val folderName = "Camera RAW set"
+            val outsideId = UUID.randomUUID()
+            fixture.changeCatalog { initial ->
+                val withFolder = (initial.createFolder(folderId, folderName) as RegularCatalog.Update.Accepted).catalog
+                withFolder.importOriginal(RegularCatalog.SourceAsset(UUID.randomUUID(), protectedUri.toString(),
+                    sha256(protectedBytes), protectedBytes.size.toLong()), outsideId, UUID.randomUUID(), "Outside folder")
+            }
+            val before = fixture.catalog().dehydrate()
+
+            fun showRawFolder() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("catalog-folders")
+                panelAction("regular-catalog-folders")
+                awaitText("Catalog folders")
+                fun folderAction(label: String) {
+                    val action = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+                    if (!action.isDisplayed()) action.performScrollTo()
+                    action.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                }
+                folderAction(folderName)
+                folderAction("Show folder photos")
+                compose.onNodeWithTag("regular-catalog-folders").assertTextContains("Folder · $folderName")
+            }
+            fun assertOriginals() {
+                for ((uri, expected) in sources) assertArrayEquals(expected.second, fixture.read(uri))
+                assertArrayEquals(unsupportedBytes, fixture.read(unsupported))
+                assertArrayEquals(protectedBytes, fixture.read(protectedUri))
+            }
+
+            lateinit var dirty: NativeRegularState
+            lateinit var published: RegularCatalog.Snapshot
+            lateinit var importedIds: Set<UUID>
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val pickers = PickerResults(expectMultipleCameraRaw = true)
+                mount(host, fixture, pickers)
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, protectedUri)
+                val initial = awaitNative(fixture) { it.uri == protectedUri }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                dirty = awaitNative(fixture) { it.ownerId == initial.ownerId && it.document != initial.document }
+                openCatalog()
+                showRawFolder()
+                fun pick(uris: List<Uri>) {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_MULTIPLE_CAMERA_RAW)
+                    compose.onNodeWithTag(Tags.IMPORT_MULTIPLE_CAMERA_RAW).assertTextContains("Import camera RAW set…")
+                    panelAction(Tags.IMPORT_MULTIPLE_CAMERA_RAW)
+                    compose.waitUntil(15_000) {
+                        pickers.pendingContract == ActivityResultContracts.OpenMultipleDocuments::class.java
+                    }
+                    compose.runOnIdle { pickers.deliverMultiple(uris) }
+                }
+                pick(emptyList())
+                assertEquals(before, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                pick(listOf(d1h, unsupported))
+                awaitText("This camera RAW does not match a registered camera variant.")
+                assertEquals(before, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                // The picker can coalesce identical URIs. The case alias exercises Catalog normalization.
+                val duplicate = d1h.buildUpon().scheme("CONTENT").build()
+                pick(listOf(d1h, d2h, d1h, duplicate))
+                awaitText("2 photos added to the catalog.")
+                val catalog = fixture.catalog()
+                published = catalog.dehydrate()
+                val items = catalog.query(RegularCatalog.Query(folderId = folderId))
+                assertEquals(2, items.size)
+                val importedSourceIds = items.map { it.sourceAssetId }.toSet()
+                assertEquals(2, importedSourceIds.size)
+                importedIds = items.map { it.id }.toSet()
+                val imported = items.associate { item ->
+                    assertEquals(folderId, item.folderId)
+                    assertEquals(RegularCatalog.ItemOrigin.Original, item.origin)
+                    assertEquals(EditDocument(), item.head.document())
+                    val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                    Uri.parse(source.uri) to source
+                }
+                assertEquals(sources.keys, imported.keys)
+                for ((uri, expected) in sources) {
+                    val (camera, bytes) = expected
+                    val source = imported.getValue(uri)
+                    assertEquals(camera.sampleSha256, sha256(bytes))
+                    assertEquals(camera, source.rawCamera)
+                    assertEquals(camera.format, source.precisionFormat)
+                    assertEquals(RegularPrecisionSource.Identity(camera.sampleSha256, bytes.size.toLong(),
+                        camera.width, camera.height), source.precisionIdentity())
+                }
+                assertEquals(before.items, published.items.filterNot { it.id in importedIds })
+                assertEquals(before.sources, published.sources.filterNot { it.id in importedSourceIds })
+                assertEquals(before.folders, published.folders)
+                assertEquals(dirty, fixture.native())
+                assertOriginals()
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                showRawFolder()
+                val list = compose.onNodeWithTag(Tags.LIST)
+                for (id in importedIds) {
+                    list.performScrollToKey(Tags.item(id))
+                    compose.onNodeWithTag(Tags.item(id)).assertIsDisplayed()
+                }
+                compose.onNodeWithTag(Tags.item(outsideId)).assertDoesNotExist()
+                assertEquals(published, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertOriginals()
+            }
+        }
+    }
+
     @Test fun catalogCameraRawKeepsActualNefEditsThroughNamedOpenBackupAndMixedNativeBatch() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -6883,8 +7011,11 @@ class AndroidRegularCatalogRouteTest {
         private val expectedXmpName: String? = null,
         private val expectedPhotoExportTitle: String = "GZEditorPro_Edit.png",
         private val expectBayerDng: Boolean = false,
-        private val expectCameraRaw: Boolean = false
+        private val expectCameraRaw: Boolean = false,
+        private val expectMultipleCameraRaw: Boolean = false
     ) : ActivityResultRegistryOwner {
+        private val cameraRawMimeTypes = listOf("image/x-nikon-nef", "image/nef", "image/x-canon-cr2", "image/cr2",
+            "image/x-sony-arw", "image/arw", "application/octet-stream")
         @Volatile var pendingContract: Class<*>? = null
             private set
         private var code: Int? = null
@@ -6906,13 +7037,14 @@ class AndroidRegularCatalogRouteTest {
                                 "application/xml", "text/xml", "application/octet-stream"), types)
                             expectBayerDng -> assertEquals(listOf("image/x-adobe-dng", "image/dng", "image/tiff",
                                 "application/octet-stream"), types)
-                            expectCameraRaw -> assertEquals(listOf("image/x-nikon-nef", "image/nef",
-                                "image/x-canon-cr2", "image/cr2", "image/x-sony-arw", "image/arw", "application/octet-stream"), types)
+                            expectCameraRaw -> assertEquals(cameraRawMimeTypes, types)
                             else -> assertEquals(listOf("image/jpeg", "image/png", "image/tiff"), types)
                         }
                     }
                     is ActivityResultContracts.OpenMultipleDocuments -> {
-                        assertEquals(listOf("image/jpeg", "image/png", "image/tiff"), (input as Array<*>).toList())
+                        val mimeTypes = if (expectMultipleCameraRaw) cameraRawMimeTypes
+                            else listOf("image/jpeg", "image/png", "image/tiff")
+                        assertEquals(mimeTypes, (input as Array<*>).toList())
                     }
                     is ActivityResultContracts.CreateDocument -> {
                         val intent = contract.createIntent(InstrumentationRegistry.getInstrumentation().targetContext, input as String)
