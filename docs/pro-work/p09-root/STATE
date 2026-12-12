@@ -285,7 +285,7 @@
       "current_time": "2026-12-12 20:44:38 UTC"
     }
   },
-  "next": "Await corrected8-method signed input and API29/35results; exactnewartifactaudit required whilehostoffline. PreserveAstra-verified42originalpasses andalloriginalfailures. Thenprepareexactqualifiedtwo-fileoverlayonlivemain/acknowledgedStandard slot.",
+  "next": "Await corrective eight-method results and Astra new input/raw archive audit; bind exact two-file current-base candidate, then post READY and obtain Sol Standard-slot acknowledgment before opening own PR.",
   "inputs": "CLEAR_GENERIC_AND_ACTUAL_SIGNATURE_AUDIT",
   "inputArtifact": {
     "id": 16635269519,
@@ -422,8 +422,34 @@
     "lastRead": {
       "current_time": "2026-12-12 20:59:43 UTC"
     },
-    "archiveAudit": "MISSING_NEW_ARCHIVE_READ_HANDOFF_TO_ASTRA"
+    "archiveAudit": "REQUESTED_ASTRA_ONE_READER_7659768766"
   },
   "incomingR12": "PR367_ACTUAL_BOUND",
-  "incomingTyped": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING"
+  "incomingTyped": "SOURCE_APPLICABILITY_CLEAR_ACTUAL_INTEGRATION_PENDING",
+  "prepared": {
+    "branch": "gpt/pro-root-ready",
+    "commit": "eb9d7a2a2b2f84a25ad7f791d131be628890d073",
+    "tree": "b731dde3dde636ef2de2c1a49b4bb0135a0d262b",
+    "parent": "2863e200841fdf87fe014f4d44b7af239582d4f3",
+    "parentTree": "b682ae03b03e17d3c1b989e6a6f227863b6f5981",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d21e7abfc619a4859b89a21902615b71385049e3"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d3602ef86536dff58ffe609cf52ba2dd14f24ea"
+      }
+    ],
+    "status": "PREPARED_AWAITING_CORRECTIVE_RUNTIME_AND_ARCHIVE_AUDIT",
+    "preparedAt": {
+      "current_time": "2026-12-12 21:02:27 UTC"
+    }
+  },
+  "incomingCheckedMembership": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY"
 }

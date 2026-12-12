@@ -1,0 +1,28 @@
+{
+  "app": "0a713c2fd742911161dbdb4464effe285bd4c9ee",
+  "tree": "d83e6312c03e1b9c1978d9b0f6c0e77b7d1a7ee1",
+  "parent": "1c5415fa2a3a2d018980ed186c1704d8d1bcef18",
+  "verdict": "CLEAR_P09_SOURCE_APPLICABILITY_ONLY",
+  "reviewer": "root_donor_render",
+  "leaves": 1056,
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "sha": "3f3735b098b0345dd20a6bfd524533d3b0f9429d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalog.kt",
+      "sha": "daed8044adaa8546828cb351a5f8f93decffe5b6"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "sha": "ec3b9fdda245a2c684378a6231f4aab8410ce8e3"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogPanel.kt",
+      "sha": "4058ed0a44fa897e59465af12ffbd8fc29539e17"
+    }
+  ],
+  "reason": "Only manual Catalog membership changes: version/kind/existence/capacity checks update collection membership through existing replaceCollection. No item recipe/source mutation, global observer, initialization or common writer. Dialog and overlay retain mounted/target/action guards. Pro sampler/test and full dependencies, NativeWorkCodec/Model, ProAuthoredClone, ProRaster, ProStore, ProWorkspaceScreen and ImagePipeline are unchanged. ProWorkspace and ProStore do not reference RegularCatalog. Four paths are disjoint from R12 and typed Develop.",
+  "integration": "Preimages match actual#367. Current-base preparation must preserve R12, incoming typed Develop and qualified P09 overrides; actual future PR/merge still requires binding. No Sol runtime claims here."
+}
