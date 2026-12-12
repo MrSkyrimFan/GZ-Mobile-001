@@ -27,3 +27,7 @@ New codec/model tests cover old/new versions, exact effect binding, whole-Group 
 ## Pending action
 
 Finish independent combined-source review and exact preflight. Then reread the current coordination board, publish the check branch once and record the accepted run. Preserve any failure before a scoped correction/retry. READY requires actual signed inputs, raw method starts/completions, JUnit totals and required exits. There is no Standard reservation. P09 remains queued until this assignment reaches a durable handoff or an independent blocker.
+
+## Accepted qualification check
+
+The combined source and verification preflight cleared independently. Isolated check `334397bb79cd9fcae8e6fe9fa978b009d09463d3` was published once on `gpt/check-fx-opacity`; push run [49041086525](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49041086525) was accepted at 2026-12-12T23:36:39Z. Root is its sole evidence reader. Results remain pending, not READY. Sol #379 occupies Standard; this private check has no Standard reservation. Handset remains held.
