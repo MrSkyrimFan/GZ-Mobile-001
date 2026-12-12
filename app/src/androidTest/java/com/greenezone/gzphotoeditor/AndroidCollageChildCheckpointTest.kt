@@ -442,6 +442,15 @@ class AndroidCollageChildCheckpointTest {
         val name = "Tile draft chooser base"
         var source: Uri? = null
 
+        fun openPhotosSection() {
+            val sections = hasTestTag("collage-sections")
+            val photos = hasText("Photos", substring = false)
+            rule.onNode(sections).performScrollToNode(photos)
+            val chip = rule.onNode(photos and hasAnyAncestor(sections))
+            if (!chip.isDisplayed()) chip.performScrollTo()
+            chip.assertIsDisplayed().assertIsEnabled().performClick()
+        }
+
         try {
             val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 ContentValues().apply {
@@ -479,7 +488,7 @@ class AndroidCollageChildCheckpointTest {
             tap(name)
             dialog("Open")
             waitText("Saved collage opened")
-            choose("collage-sections", "Photos")
+            openPhotosSection()
             choose("collage-photos", "Photo 1")
             choose("collage-tile-actions", "Edit selected")
             waitText("Golden")
@@ -505,7 +514,7 @@ class AndroidCollageChildCheckpointTest {
             rule.runOnIdle { work.value = CollageDocument(); epoch.intValue++ }
             option("Recover collage…")
             waitText("Collage recovered")
-            choose("collage-sections", "Photos")
+            openPhotosSection()
             choose("collage-photos", "Photo 2")
             rule.onNodeWithText("Photo 2", substring = false).assertIsDisplayed().assertIsSelected()
 
