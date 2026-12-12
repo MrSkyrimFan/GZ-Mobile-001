@@ -967,6 +967,115 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogMovesExistingPhotosTogetherAndRejectsAStaleGroup() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 27)
+            val uncheckedBytes = png(8, 54)
+            val originalUri = fixture.createMedia(originalBytes)
+            val uncheckedUri = fixture.createMedia(uncheckedBytes)
+            val originalId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val uncheckedId = UUID.randomUUID()
+            val fromId = UUID.randomUUID()
+            val toId = UUID.randomUUID()
+            val collectionId = UUID.randomUUID()
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            fixture.changeCatalog { initial ->
+                var catalog = accept(initial.createFolder(fromId, "Source folder", null))
+                catalog = accept(catalog.createFolder(toId, "Destination folder", null))
+                catalog = accept(catalog.importOriginal(asset(originalUri, originalBytes), originalId,
+                    UUID.randomUUID(), "Move original", folderId = fromId))
+                catalog = accept(catalog.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), "Move copy"))
+                catalog = accept(catalog.edit(copyId, 1, UUID.randomUUID(),
+                    EditDocument(grade = Grade(exposure = .6f))))
+                catalog = accept(catalog.importOriginal(asset(uncheckedUri, uncheckedBytes), uncheckedId,
+                    UUID.randomUUID(), "Keep here", folderId = fromId))
+                catalog = accept(catalog.createCollection(collectionId, "Independent collection"))
+                catalog.setMembership(collectionId, 1, copyId, present = true)
+            }
+
+            fun enterFolders() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("catalog-folders")
+                panelAction("regular-catalog-folders")
+                awaitText("Catalog folders")
+            }
+
+            fun dialogAction(label: String) {
+                val node = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+                if (!node.isDisplayed()) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            fun chooseGroup() {
+                enterFolders()
+                dialogAction("Move photos together…")
+                awaitText("Choose photos to move")
+                compose.onNodeWithTag("catalog-move-photo-$originalId").assertIsOn()
+                compose.onNodeWithTag("catalog-move-photo-$copyId").assertIsOff().performClick().assertIsOn()
+                compose.onNodeWithTag("catalog-move-photo-$uncheckedId").assertIsOff()
+                dialogAction("Choose destination")
+                dialogAction("Destination folder")
+            }
+
+            lateinit var moved: RegularCatalog
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                enterFolders()
+                dialogAction("Source folder")
+                dialogAction("Show folder photos")
+                select(originalId)
+                val initial = fixture.catalog()
+
+                chooseGroup()
+                dialogAction("Cancel move")
+                dialogAction("Close")
+                assertEquals(initial.dehydrate(), fixture.catalog().dehydrate())
+
+                chooseGroup()
+                fixture.changeCatalog { catalog ->
+                    val stale = requireNotNull(catalog.item(copyId))
+                    catalog.renameItem(copyId, stale.version, "Changed independently")
+                }
+                val updated = fixture.catalog()
+                dialogAction("Move 2 photos here")
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                assertEquals(updated.dehydrate(), fixture.catalog().dehydrate())
+
+                chooseGroup()
+                dialogAction("Move 2 photos here")
+                awaitText("2 photos moved.")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(originalId))
+                compose.onNodeWithTag(Tags.item(originalId)).assertIsDisplayed().assertIsSelected()
+                compose.onNodeWithTag(Tags.item(uncheckedId)).assertDoesNotExist()
+                moved = fixture.catalog()
+                listOf(originalId, copyId).forEach { id ->
+                    val old = requireNotNull(updated.item(id))
+                    assertEquals(old.copy(folderId = toId, version = old.version + 1), moved.item(id))
+                    assertEquals(updated.sourceAsset(old.sourceAssetId), moved.sourceAsset(old.sourceAssetId))
+                }
+                assertEquals(updated.item(uncheckedId), moved.item(uncheckedId))
+                assertEquals(updated.collection(collectionId), moved.collection(collectionId))
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                enterFolders()
+                dialogAction("Destination folder")
+                dialogAction("Show folder photos")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(copyId))
+                compose.onNodeWithTag(Tags.item(copyId)).assertIsDisplayed()
+                assertEquals(moved.dehydrate(), fixture.catalog().dehydrate())
+                assertArrayEquals(originalBytes, fixture.read(originalUri))
+                assertArrayEquals(uncheckedBytes, fixture.read(uncheckedUri))
+            }
+        }
+    }
+
     @Test fun catalogFoldersKeepNamedOrganizationSeparateFromCollectionsAndOriginals() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
