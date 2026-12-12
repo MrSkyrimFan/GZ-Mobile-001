@@ -1,0 +1,11 @@
+{
+  "verdict": "CLEAR_PHASE_CORRECTION_ROOT_AND_AUTHOR",
+  "author": "gif_fixture",
+  "rootExactReconstruction": true,
+  "preimage": "29fe8cb5b325d9b2e9a00ce3c88b3b0b160ef28b",
+  "candidate": "73988d2e73fcc7393c2af10ef3163ebda60173d0",
+  "delta": "Move two unchanged waitText assertions to selected saved-entry phase after successful Save and unchanged preflight. Netline0,13waitText intact,15sec unchanged, all remaining old/new body/helper bytes unchanged.",
+  "trace": "Actual draft vs saved-entry branches, save selects entry and clears draft/preflight, all remaining review/stale/refusal/atomic/history/named/export phases traced against source and nearest passing controls. No additional concrete issue.",
+  "failedPhases": "Both tiers fail first assertion2338 before name/Save; five controls each pass. Only this method rerun with required setup to reach unreached phases; input gate rebuilds changed test APK.",
+  "runtime": "PENDING"
+}

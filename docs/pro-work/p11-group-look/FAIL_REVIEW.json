@@ -1,0 +1,5 @@
+{
+  "verdict": "CLEAR_SOURCE_PARTIAL_PASS_PRESERVATION",
+  "reviewer": "gif_ci_scope",
+  "scope": "Code only; noCI/artifact access. Exact six starts/completions with only newmethod-2, matching JUnit6/1/1/0, archive/source/selector/hashes/signers/freshinstall/exits/API35proof. Emits failedrun, carries only status0 methods."
+}

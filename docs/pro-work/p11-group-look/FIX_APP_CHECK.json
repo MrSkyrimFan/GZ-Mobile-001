@@ -1,0 +1,122 @@
+{
+  "app": {
+    "branch": "gpt/pro-p11-group-fix",
+    "commit": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+    "tree": "307d6dea4bc4b5b6f45160e6ac2fb211f83dad93",
+    "parent": "1f1a86fbc0d4782abe267f94268763faac806c4c",
+    "parentTree": "110a2e19630edacacddddcdb6287f3b7cdcfd7e7",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "0de8433babf360deacccb39f82808ae9a2f3b399",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "944682be7f4dc451b6c20cba19b700894395d259",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "0cc2bae6db238d737611f43392734ab9e3a45cb1",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "eb6f30c038590193a931adcb09c485039e470dea",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "73988d2e73fcc7393c2af10ef3163ebda60173d0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
+      }
+    ],
+    "primaryApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+    "wireApplication": "3e012e93839d6eda4460d671210069bc6361a4f3",
+    "status": "CORRECTED_SOURCE_REVIEWED_RUNTIME_PENDING"
+  },
+  "check": {
+    "branch": "gpt/check-p11-group-fix",
+    "commit": "60a0c7441c2eb5eee9271a55f304bf5371779681",
+    "tree": "c53828ae592ab1c68b1f3234f7ee91070cf300b8",
+    "parent": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+    "paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8a11fdaeb31046bcbc7123af1af11d34f0729c9f"
+      }
+    ],
+    "wrapper": "8a11fdaeb31046bcbc7123af1af11d34f0729c9f",
+    "wrapperBase": "4f934b841597035f446321ac81d4e1210ab51464",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "selectors": 1,
+    "selectorBytes": 130,
+    "published": false,
+    "inputCeilingMinutes": 35,
+    "mountedCeilingMinutes": 25,
+    "api29Route": "short",
+    "api35Route": "durable selector-file"
+  }
+}

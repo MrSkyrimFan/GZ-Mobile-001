@@ -1,5 +1,5 @@
 {
-  "status": "PRIMARY_ANDROID_RUNNING_SUPPLEMENTAL_DISPATCHED",
+  "status": "PRIMARY_FAILURE_RETAINED_AFFECTED_RETRY_PREPARING",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -186,14 +186,14 @@
   },
   "integration": {
     "owner": "Sol",
-    "occupiedPr": 374,
+    "occupiedPr": 375,
     "slotAcknowledgment": null,
     "pr": null,
-    "lastKnownMain": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+    "lastKnownMain": "1f1a86fbc0d4782abe267f94268763faac806c4c",
     "note": "#373 merged. No P11 READY/slot yet; read live queue before any PR. Acknowledged reservation persists across base motion/turn end."
   },
   "handset": "HELD",
-  "next": "Root verifies primary signed input archive while both Android tiers run; observe separate wire scope and preserve per-run evidence. No primary repeats.",
+  "next": "Finish independent corrected one-method binding and dispatch; retain five controls and wire-only proof at actual signed inputs. No broad retry, no READY until affected workflow complete.",
   "g01": {
     "merge": {
       "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
@@ -265,7 +265,10 @@
     "attempt": 1,
     "created": "2026-12-12T22:29:51Z",
     "evidenceOwner": "root",
-    "archives": "None downloaded yet"
+    "archives": "All3 archives downloaded once and verified; signed input and per-tier failure/partial pass proofs saved.",
+    "status": "completed",
+    "conclusion": "failure",
+    "updated": "2026-12-12T22:41:44Z"
   },
   "supplemental": {
     "status": "SIGNED_SINGLE_METHOD_DISPATCHED",
@@ -450,15 +453,302 @@
       },
       "reuse": "Nine already reviewed Rating/docs leaves plus only three-line nonselected test method change from primary signed app. Six original selected methods and helpers and six candidate blobs identical; credit each run to its own signed inputs.",
       "runtime": "PENDING"
+    },
+    "run": {
+      "id": 49035499516,
+      "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49035499516",
+      "head": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a",
+      "branch": "gpt/check-p11-wire",
+      "event": "push",
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "attempt": 1,
+      "created": "2026-12-12T22:38:42Z",
+      "evidenceOwner": "root",
+      "archives": "None downloaded yet"
     }
   },
   "currentInstructions": {
-    "agents": "1ac08707390cc38c8ae3f40d8e554124b725787f",
-    "parallel": "69532e53992c1f7251d895671adc135cae891e0a",
-    "actualMerge": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+    "agents": "cddb2585886d1b16795968d69e895f56ee2137f1",
+    "parallel": "2e88251ad9c4c719d8308903d7c3d59cab07660c",
+    "actualMerge": "1f1a86fbc0d4782abe267f94268763faac806c4c",
     "liveClarifications": [
-      7661125283,
-      7661191597
+      7661378835
     ]
+  },
+  "qualificationResult": {
+    "status": "FAILED_RUN_WITH_VERIFIED_PARTIAL_PASSES",
+    "run": 49034615108,
+    "perApi": {
+      "29": {
+        "pass": 5,
+        "failed": 1,
+        "skipped": 0,
+        "junitErrors": 1,
+        "seconds": 106.011
+      },
+      "35": {
+        "pass": 5,
+        "failed": 1,
+        "skipped": 0,
+        "junitErrors": 1,
+        "seconds": 141.705
+      }
+    },
+    "failureComment": 7661360431,
+    "correctivePlanComment": 7661409545
+  },
+  "failure": {
+    "run": 49034615108,
+    "application": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+    "check": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+    "api35": {
+      "artifact": 16643151806,
+      "archiveSha256": "b581b6b60a671f87b20ae00b57204f55c4b407024f5aab489e2b29e4e9762261",
+      "raw": {
+        "started": 6,
+        "passed": 5,
+        "failed": 1,
+        "skipped": 0
+      },
+      "xml": {
+        "tests": 6,
+        "failures": 1,
+        "errors": 1,
+        "skipped": 0,
+        "systemError": "Successful runner summary does not match completed tests: []"
+      },
+      "failedSelector": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+      "firstBoundary": {
+        "file": "AndroidProEffectActionRouteTest.kt",
+        "line": 2338,
+        "reason": "ComposeTimeoutException: Condition still not satisfied after 15000 ms",
+        "matchCount": "Not reported",
+        "phase": "After Save group appearance action draft title, before entering action name or saving."
+      },
+      "exits": {
+        "launcher": 0,
+        "capture": 0,
+        "guest": 0,
+        "terminal": 0
+      },
+      "lastReached": "Named donor opened; Group selected; Actions open; StartSave accepted; draft title visible.",
+      "unreached": "Action save, target review/replay, stale/incompatible refusals, Undo/Redo, named result reopen, decoded export and final custody.",
+      "seconds": 141.705
+    },
+    "api29": {
+      "artifact": 16643425420,
+      "archiveSha256": "bcfc147e0c8b2e34c2da7409e874458abb5a3dd0b9fca498a9e12cbe8d609a75",
+      "raw": {
+        "started": 6,
+        "passed": 5,
+        "failed": 1,
+        "skipped": 0
+      },
+      "xml": {
+        "tests": 6,
+        "failures": 1,
+        "errors": 1,
+        "skipped": 0,
+        "systemError": "Successful runner summary does not match completed tests: []"
+      },
+      "failedSelector": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+      "firstBoundary": {
+        "file": "AndroidProEffectActionRouteTest.kt",
+        "line": 2338,
+        "reason": "ComposeTimeoutException: Condition still not satisfied after 15000 ms",
+        "matchCount": "Not reported",
+        "phase": "After Save group appearance action draft title, before entering action name or saving."
+      },
+      "exits": {
+        "launcher": 0,
+        "capture": 0,
+        "guest": 0,
+        "terminal": 0
+      },
+      "lastReached": "Named donor opened; Group selected; Actions open; StartSave accepted; draft title visible.",
+      "unreached": "Action save, target review/replay, stale/incompatible refusals, Undo/Redo, named result reopen, decoded export and final custody.",
+      "seconds": 106.011
+    },
+    "diagnosis": "Fixture requests saved-entry summary and ordered-effect labels while still in save draft. Draft renders instruction and name only. The labels exist in selected available saved action. Production branches show this deterministically; nearest passing photo combined workflow saves before review.",
+    "correction": "Move both summary/order waits to immediately after successful Save action and unchanged-preflight review. Preserve all assertions, limits, app code and old methods. Retry only this one affected method on each failed tier after both outcomes reviewed. Wire run remains separate and valid, no repeated five controls.",
+    "matrixComplete": true,
+    "partialProof": "FAIL_RECEIPTS.json verified exact hashes/signers/raw/JUnit/exits; five controls retained perAPI",
+    "correctedCandidate": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+    "correctedFixture": "73988d2e73fcc7393c2af10ef3163ebda60173d0"
+  },
+  "corrective": {
+    "status": "SOURCE_REVIEWED_BINDING_PENDING",
+    "app": {
+      "branch": "gpt/pro-p11-group-fix",
+      "commit": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+      "tree": "307d6dea4bc4b5b6f45160e6ac2fb211f83dad93",
+      "parent": "1f1a86fbc0d4782abe267f94268763faac806c4c",
+      "parentTree": "110a2e19630edacacddddcdb6287f3b7cdcfd7e7",
+      "paths": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+          "sha": "0de8433babf360deacccb39f82808ae9a2f3b399",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+          "sha": "944682be7f4dc451b6c20cba19b700894395d259",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+          "sha": "0cc2bae6db238d737611f43392734ab9e3a45cb1",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "eb6f30c038590193a931adcb09c485039e470dea",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+          "sha": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+          "sha": "73988d2e73fcc7393c2af10ef3163ebda60173d0",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4d7936fcafb167c5cc172a7b1d2d5dc62eeb8485"
+        }
+      ],
+      "primaryApplication": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+      "wireApplication": "3e012e93839d6eda4460d671210069bc6361a4f3",
+      "status": "CORRECTED_SOURCE_REVIEWED_RUNTIME_PENDING"
+    },
+    "check": {
+      "branch": "gpt/check-p11-group-fix",
+      "commit": "60a0c7441c2eb5eee9271a55f304bf5371779681",
+      "tree": "c53828ae592ab1c68b1f3234f7ee91070cf300b8",
+      "parent": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+      "paths": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8a11fdaeb31046bcbc7123af1af11d34f0729c9f"
+        }
+      ],
+      "wrapper": "8a11fdaeb31046bcbc7123af1af11d34f0729c9f",
+      "wrapperBase": "4f934b841597035f446321ac81d4e1210ab51464",
+      "changedLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "selectors": 1,
+      "selectorBytes": 130,
+      "published": false,
+      "inputCeilingMinutes": 35,
+      "mountedCeilingMinutes": 25,
+      "api29Route": "short",
+      "api35Route": "durable selector-file"
+    },
+    "review": {
+      "verdict": "CLEAR_PHASE_CORRECTION_ROOT_AND_AUTHOR",
+      "author": "gif_fixture",
+      "rootExactReconstruction": true,
+      "preimage": "29fe8cb5b325d9b2e9a00ce3c88b3b0b160ef28b",
+      "candidate": "73988d2e73fcc7393c2af10ef3163ebda60173d0",
+      "delta": "Move two unchanged waitText assertions to selected saved-entry phase after successful Save and unchanged preflight. Netline0,13waitText intact,15sec unchanged, all remaining old/new body/helper bytes unchanged.",
+      "trace": "Actual draft vs saved-entry branches, save selects entry and clears draft/preflight, all remaining review/stale/refusal/atomic/history/named/export phases traced against source and nearest passing controls. No additional concrete issue.",
+      "failedPhases": "Both tiers fail first assertion2338 before name/Save; five controls each pass. Only this method rerun with required setup to reach unreached phases; input gate rebuilds changed test APK.",
+      "runtime": "PENDING"
+    },
+    "scope": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups"
+    ]
+  },
+  "signedInputs": {
+    "run": 49034615108,
+    "application": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+    "applicationTree": "85cdaf210fd1639e068e0d90ab5e45f58c8a38d1",
+    "check": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupActionAppliesAtomicallyToSelectedSiblingGroups",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedRangedOffsetShadowReplaysWithExactPixelsAfterNamedReopen",
+      "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo"
+    ],
+    "archive": {
+      "id": 16642347505,
+      "bytes": 211444040,
+      "sha256": "5e453b429f82f289efa589ead5c70f4af254b42a8b0ac410ac34526839ec1b8c",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "c3afabff91658164bf6516d7f10a5a2acaa230d534dd80c9808844e7264f42a4",
+        "bytes": 69853632
+      },
+      "test.apk": {
+        "sha256": "8463a8e74581544cdfa7e3fdca21c8687e2ec57d501fa962f71d5cbb2e7d1601",
+        "bytes": 190262987
+      }
+    },
+    "singleMatchingV2Signer": "b678fcc3e73f461e30e5ea684e019361d6b4c98939a39fa8dbeacf4cfbcd040e",
+    "signatureEvidence": "CI apksigner reports verified; independently checked actual APK hashes match those signed inputs"
+  },
+  "signatureAudit": {
+    "verdict": "CLEAR",
+    "limit": "CI apksigner; full chunked APK content digest not independently recomputed"
   }
 }

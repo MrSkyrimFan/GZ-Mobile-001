@@ -1,0 +1,76 @@
+{
+  "run": 49034615108,
+  "application": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+  "applicationTree": "85cdaf210fd1639e068e0d90ab5e45f58c8a38d1",
+  "check": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupActionAppliesAtomicallyToSelectedSiblingGroups",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedRangedOffsetShadowReplaysWithExactPixelsAfterNamedReopen",
+    "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo"
+  ],
+  "artifacts": {
+    "inputs": {
+      "id": 16642347505,
+      "node_id": "MDg6QXJ0aWZhY3QxNjY0MjM0NzUwNQ==",
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 211444040,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16642347505",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16642347505/zip",
+      "expired": false,
+      "digest": "sha256:5e453b429f82f289efa589ead5c70f4af254b42a8b0ac410ac34526839ec1b8c",
+      "created_at": "2026-12-12T22:36:40Z",
+      "updated_at": "2026-12-12T22:36:40Z",
+      "expires_at": "2027-03-12T22:29:52Z",
+      "workflow_run": {
+        "id": 49034615108,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-p11-group-look",
+        "head_sha": "74e1a2b41cd736d1143bfe99961d2acbe213d05d"
+      }
+    },
+    "api35": {
+      "id": 16643151806,
+      "node_id": "MDg6QXJ0aWZhY3QxNjY0MzE1MTgwNg==",
+      "name": "pilot-precheck-api-35",
+      "size_in_bytes": 712079,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16643151806",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16643151806/zip",
+      "expired": false,
+      "digest": "sha256:b581b6b60a671f87b20ae00b57204f55c4b407024f5aab489e2b29e4e9762261",
+      "created_at": "2026-12-12T22:41:20Z",
+      "updated_at": "2026-12-12T22:41:20Z",
+      "expires_at": "2027-03-12T22:29:52Z",
+      "workflow_run": {
+        "id": 49034615108,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-p11-group-look",
+        "head_sha": "74e1a2b41cd736d1143bfe99961d2acbe213d05d"
+      }
+    },
+    "api29": {
+      "id": 16643425420,
+      "node_id": "MDg6QXJ0aWZhY3QxNjY0MzQyNTQyMA==",
+      "name": "pilot-precheck-api-29",
+      "size_in_bytes": 473431,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16643425420",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16643425420/zip",
+      "expired": false,
+      "digest": "sha256:bcfc147e0c8b2e34c2da7409e874458abb5a3dd0b9fca498a9e12cbe8d609a75",
+      "created_at": "2026-12-12T22:41:41Z",
+      "updated_at": "2026-12-12T22:41:41Z",
+      "expires_at": "2027-03-12T22:29:52Z",
+      "workflow_run": {
+        "id": 49034615108,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-p11-group-look",
+        "head_sha": "74e1a2b41cd736d1143bfe99961d2acbe213d05d"
+      }
+    }
+  }
+}

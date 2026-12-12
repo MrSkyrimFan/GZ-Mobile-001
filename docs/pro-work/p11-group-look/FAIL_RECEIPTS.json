@@ -1,0 +1,133 @@
+{
+  "verdict": "FAILED_RUN_VERIFIED_PARTIAL_PASSES_ONLY",
+  "run": 49034615108,
+  "application": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+  "applicationTree": "85cdaf210fd1639e068e0d90ab5e45f58c8a38d1",
+  "check": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+  "archives": {
+    "inputs": {
+      "id": 16642347505,
+      "bytes": 211444040,
+      "sha256": "5e453b429f82f289efa589ead5c70f4af254b42a8b0ac410ac34526839ec1b8c",
+      "entries": 8,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api29": {
+      "id": 16643425420,
+      "bytes": 473431,
+      "sha256": "bcfc147e0c8b2e34c2da7409e874458abb5a3dd0b9fca498a9e12cbe8d609a75",
+      "entries": 23,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    },
+    "api35": {
+      "id": 16643151806,
+      "bytes": 712079,
+      "sha256": "b581b6b60a671f87b20ae00b57204f55c4b407024f5aab489e2b29e4e9762261",
+      "entries": 39,
+      "crc": "PASS",
+      "githubDigestMatched": true
+    }
+  },
+  "apks": {
+    "app.apk": {
+      "sha256": "c3afabff91658164bf6516d7f10a5a2acaa230d534dd80c9808844e7264f42a4",
+      "bytes": 69853632
+    },
+    "test.apk": {
+      "sha256": "8463a8e74581544cdfa7e3fdca21c8687e2ec57d501fa962f71d5cbb2e7d1601",
+      "bytes": 190262987
+    }
+  },
+  "signer": "b678fcc3e73f461e30e5ea684e019361d6b4c98939a39fa8dbeacf4cfbcd040e",
+  "apis": {
+    "29": {
+      "total": 6,
+      "passed": 5,
+      "failed": 1,
+      "skipped": 0,
+      "seconds": 106.011,
+      "rawStatuses": {
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 0,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedRangedOffsetShadowReplaysWithExactPixelsAfterNamedReopen": 0,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen": 0,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups": -2,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupActionAppliesAtomicallyToSelectedSiblingGroups": 0,
+        "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo": 0
+      },
+      "rawStartsAndCompletions": "EXACT",
+      "junit": {
+        "tests": 6,
+        "failures": 1,
+        "errors": 1,
+        "skipped": 0,
+        "systemError": "Successful runner summary does not match completed tests: []"
+      },
+      "failure": {
+        "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+        "message": "Android test status -2",
+        "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest.waitText(AndroidProEffectActionRouteTest.kt:3406)\n\tat com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest.savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups(AndroidProEffectActionRouteTest.kt:2338)\n"
+      },
+      "sourceTreeSelectorsApksSigners": "EXACT",
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "durableTerminal": "NOT_APPLICABLE_INITIALIZED_GUEST_PROOF_NOT_INDEPENDENT",
+      "carryablePasses": [
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedRangedOffsetShadowReplaysWithExactPixelsAfterNamedReopen",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupActionAppliesAtomicallyToSelectedSiblingGroups",
+        "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo"
+      ]
+    },
+    "35": {
+      "total": 6,
+      "passed": 5,
+      "failed": 1,
+      "skipped": 0,
+      "seconds": 141.705,
+      "rawStatuses": {
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 0,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedRangedOffsetShadowReplaysWithExactPixelsAfterNamedReopen": 0,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen": 0,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups": -2,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupActionAppliesAtomicallyToSelectedSiblingGroups": 0,
+        "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo": 0
+      },
+      "rawStartsAndCompletions": "EXACT",
+      "junit": {
+        "tests": 6,
+        "failures": 1,
+        "errors": 1,
+        "skipped": 0,
+        "systemError": "Successful runner summary does not match completed tests: []"
+      },
+      "failure": {
+        "id": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+        "message": "Android test status -2",
+        "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest.waitText(AndroidProEffectActionRouteTest.kt:3406)\n\tat com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest.savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups(AndroidProEffectActionRouteTest.kt:2338)\n"
+      },
+      "sourceTreeSelectorsApksSigners": "EXACT",
+      "installation": "SUCCESS_ON_VERIFIED_FRESH_GUEST",
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "durableTerminal": "ZERO",
+      "carryablePasses": [
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedRangedOffsetShadowReplaysWithExactPixelsAfterNamedReopen",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupActionAppliesAtomicallyToSelectedSiblingGroups",
+        "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#savedPassThroughOpacityReplaysAcrossNamedNestedGroupsWithOneUndo"
+      ]
+    }
+  },
+  "limits": "Host installed-input hashes and fresh installation verified; installed /data/app files not independently pulled/hashed. One failed application method and converter system-error remain in each original receipt."
+}

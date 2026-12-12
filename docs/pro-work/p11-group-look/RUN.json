@@ -8,5 +8,8 @@
   "attempt": 1,
   "created": "2026-12-12T22:29:51Z",
   "evidenceOwner": "root",
-  "archives": "None downloaded yet"
+  "archives": "All3 archives downloaded once and verified; signed input and per-tier failure/partial pass proofs saved.",
+  "status": "completed",
+  "conclusion": "failure",
+  "updated": "2026-12-12T22:41:44Z"
 }

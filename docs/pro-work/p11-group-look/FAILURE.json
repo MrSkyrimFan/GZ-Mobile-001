@@ -1,0 +1,79 @@
+{
+  "run": 49034615108,
+  "application": "a4bae8b66f8f81beeedc517833d0b4dae20924f2",
+  "check": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+  "api35": {
+    "artifact": 16643151806,
+    "archiveSha256": "b581b6b60a671f87b20ae00b57204f55c4b407024f5aab489e2b29e4e9762261",
+    "raw": {
+      "started": 6,
+      "passed": 5,
+      "failed": 1,
+      "skipped": 0
+    },
+    "xml": {
+      "tests": 6,
+      "failures": 1,
+      "errors": 1,
+      "skipped": 0,
+      "systemError": "Successful runner summary does not match completed tests: []"
+    },
+    "failedSelector": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+    "firstBoundary": {
+      "file": "AndroidProEffectActionRouteTest.kt",
+      "line": 2338,
+      "reason": "ComposeTimeoutException: Condition still not satisfied after 15000 ms",
+      "matchCount": "Not reported",
+      "phase": "After Save group appearance action draft title, before entering action name or saving."
+    },
+    "exits": {
+      "launcher": 0,
+      "capture": 0,
+      "guest": 0,
+      "terminal": 0
+    },
+    "lastReached": "Named donor opened; Group selected; Actions open; StartSave accepted; draft title visible.",
+    "unreached": "Action save, target review/replay, stale/incompatible refusals, Undo/Redo, named result reopen, decoded export and final custody.",
+    "seconds": 141.705
+  },
+  "api29": {
+    "artifact": 16643425420,
+    "archiveSha256": "bcfc147e0c8b2e34c2da7409e874458abb5a3dd0b9fca498a9e12cbe8d609a75",
+    "raw": {
+      "started": 6,
+      "passed": 5,
+      "failed": 1,
+      "skipped": 0
+    },
+    "xml": {
+      "tests": 6,
+      "failures": 1,
+      "errors": 1,
+      "skipped": 0,
+      "systemError": "Successful runner summary does not match completed tests: []"
+    },
+    "failedSelector": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedGroupAppearanceReplaysOrderedEffectsAndOpacityAcrossNamedGroups",
+    "firstBoundary": {
+      "file": "AndroidProEffectActionRouteTest.kt",
+      "line": 2338,
+      "reason": "ComposeTimeoutException: Condition still not satisfied after 15000 ms",
+      "matchCount": "Not reported",
+      "phase": "After Save group appearance action draft title, before entering action name or saving."
+    },
+    "exits": {
+      "launcher": 0,
+      "capture": 0,
+      "guest": 0,
+      "terminal": 0
+    },
+    "lastReached": "Named donor opened; Group selected; Actions open; StartSave accepted; draft title visible.",
+    "unreached": "Action save, target review/replay, stale/incompatible refusals, Undo/Redo, named result reopen, decoded export and final custody.",
+    "seconds": 106.011
+  },
+  "diagnosis": "Fixture requests saved-entry summary and ordered-effect labels while still in save draft. Draft renders instruction and name only. The labels exist in selected available saved action. Production branches show this deterministically; nearest passing photo combined workflow saves before review.",
+  "correction": "Move both summary/order waits to immediately after successful Save action and unchanged-preflight review. Preserve all assertions, limits, app code and old methods. Retry only this one affected method on each failed tier after both outcomes reviewed. Wire run remains separate and valid, no repeated five controls.",
+  "matrixComplete": true,
+  "partialProof": "FAIL_RECEIPTS.json verified exact hashes/signers/raw/JUnit/exits; five controls retained perAPI",
+  "correctedCandidate": "ef31ea4cbb6d2061dfcbad2a62cef152de712066",
+  "correctedFixture": "73988d2e73fcc7393c2af10ef3163ebda60173d0"
+}

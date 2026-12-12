@@ -1,0 +1,10 @@
+[
+  {
+    "status": "CORRECTED_BEFORE_NETWORK_IO",
+    "event": "Private download descriptor used name/bytes instead of FETCH.py destination/expected_bytes; local KeyError at line12 before opening any URL or file. Corrected descriptor to existing verifier contract; no CI, APK, source or remote artifact change and no repeated artifact fetch."
+  },
+  {
+    "status": "CORRECTED_LOCAL_ARCHIVE_CAPTURE",
+    "event": "V2 audit returned CLEAR to stdout; subsequent archival reader expected SIGNERS.json which the print-only script does not create. Saved exact fresh local read-only audit output by stdout redirection. APK/archive/source/CI inputs unchanged; no new CI run or archive download."
+  }
+]

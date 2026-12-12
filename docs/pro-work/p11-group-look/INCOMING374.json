@@ -42,5 +42,11 @@
   "sourceApplicability": "Four exact previously reviewed RAW-set paths; no additional production/test delta. Pro shared host boundary unchanged.",
   "g01": "Bounded engineering row Qualified; prior narrative exact; physical positive Main10/codec/provider/sustained workload and G02/G08/B2/F03 open. Ledger zero deletions, preserves48025452466 failure and48029841486 correction.",
   "instructions": "Root read reported changed operative paragraphs; acknowledged Pro READY reservation persists across base/turn; full new board/openPR/unresolvedhold check before submission; separate Solpremerge; exact raw/JUnit/signed/exits and scope by phase/tier; one evidence owner; Pro stop only Pro; lead/Pro helper settings unchanged.",
-  "limit": "Actual merge still must be bound before carry."
+  "limit": "Actual merge still must be bound before carry.",
+  "actualMerge": "1f1a86fbc0d4782abe267f94268763faac806c4c",
+  "actualParents": [
+    "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+    "610177dad7030cd256fb30e9635aabfd735a3fe4"
+  ],
+  "actualTreeVerified": true
 }
