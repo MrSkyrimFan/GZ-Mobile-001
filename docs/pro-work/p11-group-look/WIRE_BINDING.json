@@ -1,0 +1,26 @@
+{
+  "verdict": "CLEAR_PUBLISH_SUPPLEMENTAL",
+  "root": "Exact seven source leaves / seven check overlays / all paths modes types and parents verified.",
+  "independent": "gif_ci_scope independently verified source correction, exact fulltrees/live source ref/one annotated selector/wrapper five-line delta/frozen scripts and original six-method applicability.",
+  "application": "3e012e93839d6eda4460d671210069bc6361a4f3",
+  "check": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a",
+  "leaves": {
+    "application": 1056,
+    "check": 1062
+  },
+  "scope": [
+    "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps"
+  ],
+  "scopeHash": {
+    "selectorBytes": 117,
+    "sha256": "b94c4737ff946ec1dceb6f1e17ef74ec5550bfc1ad53b602ae02af3ca9f2a258",
+    "extraProofChangedLines": [
+      33,
+      34,
+      35,
+      36
+    ]
+  },
+  "reuse": "Nine already reviewed Rating/docs leaves plus only three-line nonselected test method change from primary signed app. Six original selected methods and helpers and six candidate blobs identical; credit each run to its own signed inputs.",
+  "runtime": "PENDING"
+}

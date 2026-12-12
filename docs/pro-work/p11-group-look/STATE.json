@@ -1,5 +1,5 @@
 {
-  "status": "PRIMARY_SIGNED_INPUTS_RUNNING_SUPPLEMENTAL_FIXTURE_PREPARING",
+  "status": "PRIMARY_ANDROID_RUNNING_SUPPLEMENTAL_DISPATCHED",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -193,7 +193,7 @@
     "note": "#373 merged. No P11 READY/slot yet; read live queue before any PR. Acknowledged reservation persists across base motion/turn end."
   },
   "handset": "HELD",
-  "next": "Read own exact push run identity; root sole CI observer/download owner, poll around 3–5 minutes. No application changes while qualifying.",
+  "next": "Root verifies primary signed input archive while both Android tiers run; observe separate wire scope and preserve per-run evidence. No primary repeats.",
   "g01": {
     "merge": {
       "commit": "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
@@ -268,7 +268,7 @@
     "archives": "None downloaded yet"
   },
   "supplemental": {
-    "status": "SOURCE_BOUND_INDEPENDENT_REVIEW_PENDING",
+    "status": "SIGNED_SINGLE_METHOD_DISPATCHED",
     "claim": {
       "id": 7661207953,
       "base": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
@@ -394,7 +394,7 @@
       ],
       "selectors": 1,
       "selectorBytes": 117,
-      "published": false,
+      "published": true,
       "inputCeilingMinutes": 35,
       "mountedCeilingMinutes": 25,
       "api29Route": "short",
@@ -424,6 +424,32 @@
         35,
         36
       ]
+    },
+    "binding": {
+      "verdict": "CLEAR_PUBLISH_SUPPLEMENTAL",
+      "root": "Exact seven source leaves / seven check overlays / all paths modes types and parents verified.",
+      "independent": "gif_ci_scope independently verified source correction, exact fulltrees/live source ref/one annotated selector/wrapper five-line delta/frozen scripts and original six-method applicability.",
+      "application": "3e012e93839d6eda4460d671210069bc6361a4f3",
+      "check": "bccc62411d9fdfd2c8e61121a9b54a13d9ea382a",
+      "leaves": {
+        "application": 1056,
+        "check": 1062
+      },
+      "scope": [
+        "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps"
+      ],
+      "scopeHash": {
+        "selectorBytes": 117,
+        "sha256": "b94c4737ff946ec1dceb6f1e17ef74ec5550bfc1ad53b602ae02af3ca9f2a258",
+        "extraProofChangedLines": [
+          33,
+          34,
+          35,
+          36
+        ]
+      },
+      "reuse": "Nine already reviewed Rating/docs leaves plus only three-line nonselected test method change from primary signed app. Six original selected methods and helpers and six candidate blobs identical; credit each run to its own signed inputs.",
+      "runtime": "PENDING"
     }
   },
   "currentInstructions": {

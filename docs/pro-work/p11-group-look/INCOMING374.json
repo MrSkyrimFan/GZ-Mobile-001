@@ -1,0 +1,46 @@
+{
+  "verdict": "CLEAR_PREPARED_SOURCE_P11_APPLICABILITY",
+  "reviewer": "gif_gate_audit",
+  "head": "610177dad7030cd256fb30e9635aabfd735a3fe4",
+  "parent": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+  "tree": "110a2e19630edacacddddcdb6287f3b7cdcfd7e7",
+  "delta": [
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "cf3da93ef7506c8656a53ec5247ef7c90e194420"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "192e20d034c6904a88757318c1fb9fd34d32a0dd"
+    ],
+    [
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogPanel.kt",
+      "60e6d324841445f88f113c9e4907f4e9c925033f"
+    ],
+    [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "6046653b8f3cccad9af0bed424a34b327472fd89"
+    ],
+    [
+      "AGENTS.md",
+      "cddb2585886d1b16795968d69e895f56ee2137f1"
+    ],
+    [
+      "docs/PARALLEL_HANDOFF.md",
+      "2e88251ad9c4c719d8308903d7c3d59cab07660c"
+    ],
+    [
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "06aed3f90775d6f5bb15f7be791887d28218f87c"
+    ],
+    [
+      "docs/WORK_LEDGER.md",
+      "c1988168bb50e362f7ebcb7b8df122504d952b10"
+    ]
+  ],
+  "sevenPreimagesExact": true,
+  "sourceApplicability": "Four exact previously reviewed RAW-set paths; no additional production/test delta. Pro shared host boundary unchanged.",
+  "g01": "Bounded engineering row Qualified; prior narrative exact; physical positive Main10/codec/provider/sustained workload and G02/G08/B2/F03 open. Ledger zero deletions, preserves48025452466 failure and48029841486 correction.",
+  "instructions": "Root read reported changed operative paragraphs; acknowledged Pro READY reservation persists across base/turn; full new board/openPR/unresolvedhold check before submission; separate Solpremerge; exact raw/JUnit/signed/exits and scope by phase/tier; one evidence owner; Pro stop only Pro; lead/Pro helper settings unchanged.",
+  "limit": "Actual merge still must be bound before carry."
+}
