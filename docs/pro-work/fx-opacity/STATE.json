@@ -1,0 +1,18 @@
+{
+  "status": "SOURCE_READY_FOR_FINAL_PREFLIGHT_NOT_QUALIFIED",
+  "delivery_start_utc": "2026-12-12T23:23:44Z",
+  "intake_cutoff_utc": "2026-12-13T01:15:00Z",
+  "application_ref": "gpt/pro-fx-opacity",
+  "application_head": "d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6",
+  "application_tree": "37cf88454f1b2f06a7b43f4c34b5fef17e9e49b4",
+  "check_ref": "gpt/check-fx-opacity",
+  "check_object": "334397bb79cd9fcae8e6fe9fa978b009d09463d3",
+  "check_submitted": false,
+  "run_id": null,
+  "evidence_owner": "GPT-6 PRO root",
+  "standard_owner": "Sol",
+  "standard_reservation": false,
+  "apk": "HELD",
+  "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
+  "next_safe_action": "Finish independent combined preflight, read board for holds, publish isolated check ref once, record accepted run and exact per-tier results."
+}
