@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_PAIR_DISPATCHED",
+  "status": "PRIMARY_SIGNED_INPUTS_RUNNING_SUPPLEMENTAL_FIXTURE_PREPARING",
   "interval": {
     "startUtc": "2026-12-12T21:28:17Z",
     "newAssignmentCutoffUtc": "2026-12-12T23:15:00Z",
@@ -186,9 +186,11 @@
   },
   "integration": {
     "owner": "Sol",
-    "occupiedPr": 373,
+    "occupiedPr": null,
     "slotAcknowledgment": null,
-    "pr": null
+    "pr": null,
+    "lastKnownMain": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+    "note": "#373 merged. No P11 READY/slot yet; read live queue before any PR. Acknowledged reservation persists across base motion/turn end."
   },
   "handset": "HELD",
   "next": "Read own exact push run identity; root sole CI observer/download owner, poll around 3–5 minutes. No application changes while qualifying.",
@@ -218,9 +220,10 @@
     "residualDecisionComment": 7661124979,
     "notes": {
       "branch": "gpt/gif-g01-notes",
-      "commit": "9d38c5190bbd26a8a43abab382949556dc5adf3c",
-      "tree": "6aefc4aebd128c8bae516f3a5b813e9c8b77573d"
-    }
+      "commit": "01f58897137afaf4125878c223e9bf536733bfe9",
+      "tree": "f77470711784daa22b840ee4da2746f775244f76"
+    },
+    "acceptedDispositionComment": 7661152452
   },
   "binding": {
     "verdict": "CLEAR_FULL_TREE_PARENT_IDENTITIES",
@@ -251,5 +254,40 @@
       "currentAnnotatedMethods": 20,
       "runtime": "PENDING"
     }
+  },
+  "run": {
+    "id": 49034615108,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49034615108",
+    "head": "74e1a2b41cd736d1143bfe99961d2acbe213d05d",
+    "branch": "gpt/check-p11-group-look",
+    "event": "push",
+    "path": ".github/workflows/android-sharded-pilot.yml",
+    "attempt": 1,
+    "created": "2026-12-12T22:29:51Z",
+    "evidenceOwner": "root",
+    "archives": "None downloaded yet"
+  },
+  "supplemental": {
+    "status": "SOURCE_PREPARING_NOT_DISPATCHED",
+    "claim": {
+      "id": 7661207953,
+      "base": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+      "tree": "3d8e52e8cfd6a059a8711eb9f7007a574be3127c",
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+      "preimage": "1f603727d7a0e16a874a5dbfece80267c5fe9423",
+      "assignment": 7661152452
+    },
+    "author": "gif_fixture",
+    "selector": "com.greenezone.gzphotoeditor.ProPassOpacityUiTest#passThroughWireKeepsTheExactIsolatedContractAndReportsUnknownSteps",
+    "reason": "Astra7661152452 after frozen first pair: distinguish existing v14 wrong-step refusal from genuinely future Int.MAX_VALUE version refusal. No production change or first-pair replay."
+  },
+  "currentInstructions": {
+    "agents": "1ac08707390cc38c8ae3f40d8e554124b725787f",
+    "parallel": "69532e53992c1f7251d895671adc135cae891e0a",
+    "actualMerge": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+    "liveClarifications": [
+      7661125283,
+      7661191597
+    ]
   }
 }

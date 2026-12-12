@@ -1,0 +1,8 @@
+{
+  "id": 7661207953,
+  "base": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+  "tree": "3d8e52e8cfd6a059a8711eb9f7007a574be3127c",
+  "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPassOpacityUiTest.kt",
+  "preimage": "1f603727d7a0e16a874a5dbfece80267c5fe9423",
+  "assignment": 7661152452
+}

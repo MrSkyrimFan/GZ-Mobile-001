@@ -45,5 +45,11 @@
   "sixPreimagesExact": true,
   "protectedLeavesUnchanged": 348,
   "sourceApplicability": "Only selected Catalog rating metadata/item versions and Regular UI callbacks. No native/source/Pro/action/history/named/render/output changes. PhotoEditorScreen unchanged. Role docs read by root; Sol staffing1–3 update, Pro ownership/boundary/slot/hold unchanged.",
-  "limit": "Prepared source applicability; actual merge must match before reuse."
+  "limit": "Prepared source applicability; actual merge must match before reuse.",
+  "actualMerge": "279870a1de588bb2c4039ba17dd04b67dbe867ab",
+  "actualParents": [
+    "24770a3fbdd1cd33a81b4501d5d3e6fba7900423",
+    "efcc7046ec22c24549a39e5f1c6e9e81450198df"
+  ],
+  "actualTreeVerified": true
 }
