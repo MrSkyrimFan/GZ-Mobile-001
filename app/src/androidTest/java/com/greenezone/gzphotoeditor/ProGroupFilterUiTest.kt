@@ -242,6 +242,7 @@ class ProGroupFilterUiTest {
         hardBrush()
         progress("pro-effect-mask-opacity", 40f)
         tag("pro-mask-flow-build-up")
+        progress("pro-mask-brush-flow", 25f)
         progress("pro-mask-brush-flow", 50f)
         rule.runOnIdle {
             assertEquals(beforeFlow.document, work.document.value)
