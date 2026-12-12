@@ -383,9 +383,15 @@ class ProGroupFilterUiTest {
         assertEquals(2, work.outputPickers)
     }
 
-    private fun tag(id: String) =
-        rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+    private fun tag(id: String) {
+        val node = rule.onNodeWithTag(id)
+        if (id.startsWith("pro-mask-flow-") || id.startsWith("pro-effect-instance-")) {
+            // Bring the horizontal choice row into the vertical deck before scrolling within it.
+            node.onParent().performScrollTo()
+        }
+        node.performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
+    }
 
     private fun canvasPixel(x: Float, y: Float): Int {
         val image = canvas.captureToImage()
