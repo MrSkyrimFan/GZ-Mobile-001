@@ -1,0 +1,57 @@
+{
+  "root": {
+    "reviewer": "root",
+    "verdict": "CLEAR",
+    "blob": "79e1431deb7f856d72d074a019fd5f6c0e315d4d",
+    "reconstruction": {
+      "original": "8d4f90565b4397d25cc0655cb4c8cedbee70278f",
+      "candidate": "79e1431deb7f856d72d074a019fd5f6c0e315d4d",
+      "newMethods": [
+        "rootRectangleCloneBelow",
+        "rootRectangleCloneVisible",
+        "rootRectangleHealBelow",
+        "rootRectangleHealVisible",
+        "rootInvertedRectangleCloneBelow",
+        "rootInvertedRectangleCloneVisible",
+        "rootInvertedRectangleHealBelow",
+        "rootInvertedRectangleHealVisible",
+        "rootEllipseCloneBelow",
+        "rootEllipseCloneVisible",
+        "rootEllipseHealBelow",
+        "rootEllipseHealVisible",
+        "rootInvertedEllipseCloneBelow",
+        "rootInvertedEllipseCloneVisible",
+        "rootInvertedEllipseHealBelow",
+        "rootInvertedEllipseHealVisible",
+        "rootLassoCloneBelow",
+        "rootLassoCloneVisible",
+        "rootLassoHealBelow",
+        "rootLassoHealVisible",
+        "rootInvertedLassoCloneBelow",
+        "rootInvertedLassoCloneVisible",
+        "rootInvertedLassoHealBelow",
+        "rootInvertedLassoHealVisible"
+      ],
+      "insertedLines": 866,
+      "changedAssertions": 4,
+      "baseMethods": 40,
+      "totalMethods": 64,
+      "selected": 50,
+      "unaffectedCarried": 14,
+      "result": "EXACT"
+    },
+    "details": "Read all866addedlines. Dynamic donor/target indices cover bothpaintorders; both-mode rawrender uses healed=false; exactmaskowner/selectedhistory preserved;source mutation andopaque refusals; realMaskInvert retainsfeather; namedreopen retainsfrozentargetpatch; Clone explicitchangedrow andHealrearm useindependentfulloracle,3/6bounds andexactdonorarrays; finaldecodedoutputs/sourcebytes. Rectangle46/47/48 decodedwitnesscentersinsidefullhardbrush. Metadataonly3M/12M/controltargetsconfirmed."
+  },
+  "independent": {
+    "verdict": "CLEAR",
+    "reviewer": "root_donor_render",
+    "blob": "79e1431deb7f856d72d074a019fd5f6c0e315d4d",
+    "reconstruction": "866 insertedlines+4 changedrefusal assertions only; exactoriginalreconstruction",
+    "matrix": "3shapes×2polarities×2tools×2modes",
+    "oracle": "LiteralnativePath/Canvas independentalpha; rectanglestraightedge,ellipseequation,lasso3x+2y=183.5;64×32footprint andbothpolarityexactalpha",
+    "scope": "Both scopedrenders and exactIDs/tree, upperroot maskedit excludedonlyCurrentBelow, sourceownership preserved",
+    "math": "Raw stack stripe50/200fallback and200/100donor,Visible0.6*contribution+56;Heal80+center−5x5mean withradius2 from.04*64*.75. Fixed3/6bounds disjointmodeandbbox predictions. Decodedwitnessesfullbrushhardness.",
+    "limits": "root-targetrefusal,nestedtargetpositive,upperinvalidscope,3Mcanvas/12Msourcepositive,>3M/15Msource negative;1024²childfeatherpositive/1700²childfeathernegative/hardpositive",
+    "runtime": "NOT_YET_RUN"
+  }
+}

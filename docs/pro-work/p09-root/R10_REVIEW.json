@@ -1,0 +1,40 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "root_donor_render",
+  "base": "4749241e255929dc851041d0e186ed3c6f899672",
+  "head": "001b6298743c52a19bd9bcf2170010300e278038",
+  "tree": "9ebcdd2f7b3d42744e5082cc43725a7a08db3b5e",
+  "leaves": 1056,
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "sha": "99fac971530719117665c3d8c6ceba0474244659"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCatalog.kt",
+      "sha": "6d8ee0ac49a43a811ded40060a560861d911075c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "f2e0ef693060338c114d9ab6dfbd8904c6d0a5be"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogFolders.kt",
+      "sha": "64a6b25b4ff4fe084fc880387863f8b2870c01b9"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCatalogOverlay.kt",
+      "sha": "b064bf84b53b8cf3147d3cf89c7734e6a032200a"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "be203d69dcec7cc6cf6593f96e2f05aab17fd4b0"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "111a7b6c0f02fad9f4f36351c71f98146b5afc69"
+    }
+  ],
+  "applicability": "Regular Catalog group move transaction and explicit showMovedFolder branch only. P09 directly mounts ProWorkspaceScreenContent and uses ProStore; Pro/native/source/PNG/history/build leaves unchanged. No Sol runtime reaudited.",
+  "actualMergePending": true
+}

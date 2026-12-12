@@ -1,0 +1,21 @@
+{
+  "branch": "gpt/pro-root-feather",
+  "commit": "3aab22b3bca94bc6341951b63a40970cc6dca206",
+  "tree": "8d43b9befd0f6d0a4f58384e5bb1533c66889ce3",
+  "base": "bc574efa54739fedcd97990c2da8e66f362ee7b4",
+  "baseTree": "9ebcdd2f7b3d42744e5082cc43725a7a08db3b5e",
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d21e7abfc619a4859b89a21902615b71385049e3"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "79e1431deb7f856d72d074a019fd5f6c0e315d4d"
+    }
+  ]
+}

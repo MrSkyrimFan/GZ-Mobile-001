@@ -1,0 +1,67 @@
+{
+  "branch": "gpt/check-root-feather",
+  "commit": "f306d76593885a59656228b36006be26fbb38e66",
+  "tree": "95adc76d3daed0445ded32fece0501fae4d0e767",
+  "parent": "3aab22b3bca94bc6341951b63a40970cc6dca206",
+  "wrapperBlob": "78816193aa117ba4dea9a16b4976cb42bd1d58a8",
+  "wrapperChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100,
+    179
+  ],
+  "paths": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "78816193aa117ba4dea9a16b4976cb42bd1d58a8"
+    }
+  ],
+  "selectors": 50,
+  "selectorBytes": 3719,
+  "published": false,
+  "jobCeiling": {
+    "minutes": 55,
+    "oldMinutes": 25,
+    "reason": "Combined50methods instead of28. All6runner scripts and application/test thresholds unchanged; frozenAPI35deadline46m30s unchanged."
+  }
+}

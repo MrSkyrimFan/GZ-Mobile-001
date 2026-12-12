@@ -1,0 +1,32 @@
+{
+  "verdict": "CLEAR",
+  "reviewer": "root_donor_render",
+  "application": "25742fb90338bec94a126dab25ed736193b93f5a",
+  "tree": "d690686d9eff7effb9118093843fd9e69f3edc71",
+  "parent": "001b6298743c52a19bd9bcf2170010300e278038",
+  "leaves": 1056,
+  "paths": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+      "sha": "4a723b164984fa9138a98570db2ce7dea6ad95a5"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "sha": "28a87b19d0889824d22fa8dc9d4e8cf329ebf9b6"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt",
+      "sha": "75cfbb0b02e6e4fff20d286ade15a8b03fd5588e"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "859c29e8250fc83a5761516a2e1340c19f52ec67"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPhotoDock.kt",
+      "sha": "0ddec575b0a2e2218d8f1fac7085499ff99786d5"
+    }
+  ],
+  "applicability": "OptionalCollagechildCropcheckpoint only. Nullableparams/defaultStraighten unchangedwithoutcallback. EntireSingleAdjustment andfollowinghelpersbyteidentical. ProWorkspaceScreenhasnoreferencetochangedRegular/Collageentrypoints. AllPro/source/codec/PNG/history/build leaves unchanged.",
+  "boundary": "Candidate sourceapplicability only, actualPR/merge andadditionaldocsdeltaneedbinding. Sol standaloneS03newNativeWorkCodecinputnotyetreviewed."
+}
