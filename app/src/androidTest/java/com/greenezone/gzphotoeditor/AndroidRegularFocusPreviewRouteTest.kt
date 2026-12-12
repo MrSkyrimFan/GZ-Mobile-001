@@ -1320,7 +1320,13 @@ class AndroidRegularFocusPreviewRouteTest {
         }
     }
 
-    @Test fun savedFocusCanExcludeOneUnassignedDonorAndReopenBothNamedStacks() {
+    @Test fun savedFocusCanExcludeOneUnassignedDonorAndReopenBothNamedStacks() =
+        verifySavedFocusExclusion(clearAssignedRegions = false)
+
+    @Test fun savedFocusCanExcludeAnAssignedDonorAndClearOnlyItsManualRegions() =
+        verifySavedFocusExclusion(clearAssignedRegions = true)
+
+    private fun verifySavedFocusExclusion(clearAssignedRegions: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val nativeRoot = File(context.filesDir, "regular-focus-v1")
         fun stages() = nativeRoot.listFiles().orEmpty().filter { it.extension == "gzfocus" }.toSet()
@@ -1353,7 +1359,11 @@ class AndroidRegularFocusPreviewRouteTest {
 
         val originals = listOf(source(0, 0), source(2, -1, bias = .025f), source(1, -1, sharpBand = true))
         val (referenceHash, retainedHash, excludedHash) = originals.map(::sha)
-        val region = RegularFocusStack.ManualRegion(retainedHash, RegularFocusStack.Region(0, 0, 25, 63))
+        val retainedRegion = RegularFocusStack.ManualRegion(
+            retainedHash, RegularFocusStack.Region(0, 0, 25, 63), id = if (clearAssignedRegions) 2 else 1
+        )
+        val removedRegion = RegularFocusStack.ManualRegion(excludedHash, RegularFocusStack.Region(26, 0, 42, 63))
+        val originalRegions = if (clearAssignedRegions) listOf(removedRegion, retainedRegion) else listOf(retainedRegion)
         val offsets = mapOf(
             referenceHash to RegularHdrAlignment.Offset(0, 0),
             retainedHash to RegularHdrAlignment.Offset(2, -1),
@@ -1376,7 +1386,23 @@ class AndroidRegularFocusPreviewRouteTest {
                     touchTag("regular-focus-create-1-y-minus", scroll = true)
                     touchTag("regular-focus-create-2-x-plus", scroll = true)
                     touchTag("regular-focus-create-2-y-minus", scroll = true)
-                    configureManualRegion()
+                    if (clearAssignedRegions) {
+                        fun assignRegion(tag: String, index: Int, left: String, right: String) {
+                            touchTag(tag, scroll = true)
+                            touchTag("regular-focus-region-source-$index", scroll = true)
+                            listOf(left, "0", right, "100").forEachIndexed { edge, value ->
+                                compose.onNodeWithTag("regular-focus-region-edge-$edge")
+                                    .performScrollTo().performTextReplacement(value)
+                            }
+                            touchTag("regular-focus-region-apply")
+                        }
+                        assignRegion("regular-focus-region", 2, "42", "67")
+                        waitText("Edit focus region…")
+                        assignRegion("regular-focus-region-2", 1, "0", "40")
+                        waitText("Edit second focus region…")
+                    } else {
+                        configureManualRegion()
+                    }
                     touchTag("regular-focus-preview-build")
                     waitText("Aligned focus preview · 62 × 63")
                     touchTag("regular-focus-stack-submit")
@@ -1393,10 +1419,11 @@ class AndroidRegularFocusPreviewRouteTest {
                 val recipe = stack.recipe
                 assertEquals(RegularHdrAlignment.Crop(0, 1, 62, 63), recipe.crop)
                 assertEquals(referenceHash, recipe.referenceSha256)
-                assertEquals(listOf(region), recipe.manualRegions)
+                assertEquals(originalRegions, recipe.manualRegions)
                 assertEquals(offsets, recipe.inputs.associate { it.identity.sha256 to it.offset })
                 val originalDonor = stack.contribution(26, 21)
-                assertEquals(RegularFocusStack.Decision.SHARPEST, originalDonor.decision)
+                assertEquals(if (clearAssignedRegions) RegularFocusStack.Decision.MANUAL
+                    else RegularFocusStack.Decision.SHARPEST, originalDonor.decision)
                 assertEquals(excludedHash, originalDonor.source.identity.sha256)
                 val originalRow = FloatArray(recipe.crop.width * 3)
                 stack.copyRow(21, originalRow)
@@ -1410,14 +1437,41 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertArrayEquals(originalBytes, fixture.read(reopened.uri))
                     val existingStages = stages()
                     command("focus_map")
-                    fun excludeTag(hash: String) =
-                        "regular-focus-exclusion-revise-${recipe.inputs.indexOfFirst { it.identity.sha256 == hash }}"
+                    fun excludeTag(hash: String, assigned: Boolean = false): String {
+                        val prefix = if (assigned) "regular-focus-assigned-exclusion-revise" else "regular-focus-exclusion-revise"
+                        return "$prefix-${recipe.inputs.indexOfFirst { it.identity.sha256 == hash }}"
+                    }
                     compose.onNodeWithTag(excludeTag(referenceHash)).assertDoesNotExist()
+                    compose.onNodeWithTag(excludeTag(referenceHash, assigned = true)).assertDoesNotExist()
                     compose.onNodeWithTag(excludeTag(retainedHash)).assertDoesNotExist()
-                    touchTag(excludeTag(excludedHash), scroll = true)
-                    compose.onNodeWithTag(previewTag).assertIsDisplayed()
-                    waitText("Aligned focus preview · 62 × 63")
-                    compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
+                    fun showExclusionPreview() {
+                        touchTag(excludeTag(excludedHash, assigned = clearAssignedRegions), scroll = true)
+                        compose.onNodeWithTag(previewTag).assertIsDisplayed()
+                        waitText("Aligned focus preview · 62 × 63")
+                        if (clearAssignedRegions) {
+                            val photoNumber = recipe.inputs.indexOfFirst { it.identity.sha256 == excludedHash } + 1
+                            waitText("Exclude Focus photo $photoNumber and clear its manual regions in this copy. " +
+                                "The original stack stays available.")
+                        }
+                        compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
+                    }
+                    if (clearAssignedRegions) {
+                        compose.onNodeWithTag(excludeTag(excludedHash)).assertDoesNotExist()
+                        showExclusionPreview()
+                        val staleAdopt = requireNotNull(compose.onNodeWithTag("$previewTag-adopt").performScrollTo()
+                            .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                        val close = requireNotNull(compose.onNodeWithText("Close").fetchSemanticsNode()
+                            .config[SemanticsActions.OnClick].action)
+                        compose.runOnIdle {
+                            close()
+                            staleAdopt()
+                        }
+                        compose.waitUntil(15_000) { stages() == existingStages }
+                        assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+                        assertArrayEquals(originalBytes, fixture.read(reopened.uri))
+                        compose.onNodeWithTag("regular-focus-map").assertIsDisplayed()
+                    }
+                    showExclusionPreview()
                     assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
                     assertArrayEquals(originalBytes, fixture.read(reopened.uri))
                     val staged = (stages() - existingStages).single().readBytes()
@@ -1431,12 +1485,14 @@ class AndroidRegularFocusPreviewRouteTest {
                     val revised = RegularFocusSource.open(copyBytes.inputStream(), copy.precision)
                     assertEquals(recipe.crop, revised.recipe.crop)
                     assertEquals(referenceHash, revised.recipe.referenceSha256)
-                    assertEquals(listOf(region), revised.recipe.manualRegions)
+                    assertEquals(listOf(retainedRegion), revised.recipe.manualRegions)
                     assertEquals(recipe.inputs.filterNot { it.identity.sha256 == excludedHash }, revised.recipe.inputs)
                     val protected = revised.contribution(16, 21)
                     assertEquals(RegularFocusStack.Decision.MANUAL, protected.decision)
                     assertEquals(retainedHash, protected.source.identity.sha256)
-                    assertEquals(referenceHash, revised.contribution(26, 21).source.identity.sha256)
+                    val freed = revised.contribution(26, 21)
+                    assertNotEquals(RegularFocusStack.Decision.MANUAL, freed.decision)
+                    assertEquals(referenceHash, freed.source.identity.sha256)
                     assertArrayEquals(originalBytes, fixture.read(original.uri))
                     save(copyName)
                     savedCopy = awaitRegular(fixture.store) {
