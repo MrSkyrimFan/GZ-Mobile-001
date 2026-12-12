@@ -3839,7 +3839,8 @@ class ProMaskedDonorTest {
 
         // Independent native-mask oracle: literal artboard bounds and platform Canvas only.
         // No production selection, path, transform or raster helper supplies these expected alphas.
-        fun maskAlpha(soft: Boolean, inverse: Boolean, boundingBox: Boolean = false): IntArray {
+        fun maskAlpha(soft: Boolean, inverse: Boolean, boundingBox: Boolean = false,
+            projected: Boolean = true): IntArray {
             val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
             try {
                 val path = android.graphics.Path().apply {
@@ -3859,6 +3860,12 @@ class ProMaskedDonorTest {
                         lineTo(12.5f, 25.5f)
                         close()
                     }
+                }
+                // API29 draws a bare addRect through an integer Region. The anchored route
+                // uses the fractional Path, even for an identity transform. Keep both native
+                // routes in this literal oracle without production geometry helpers.
+                if (kind == ProSelectionKind.RECTANGLE && projected) {
+                    path.transform(android.graphics.Matrix())
                 }
                 if (soft) {
                     bitmap.eraseColor(if (inverse) Color.WHITE else Color.TRANSPARENT)
@@ -3965,8 +3972,10 @@ class ProMaskedDonorTest {
             donorFootprint(initialMaskAlpha), donorAlpha(donor))
         assertArrayEquals("Opposite polarity keeps the same root placement",
             donorFootprint(changedMaskAlpha), donorAlpha(changedDonor))
-        assertArrayEquals("An absent anchor has the same unrotated native placement",
-            donorFootprint(initialMaskAlpha), donorAlpha(unanchored))
+        val unanchoredMaskAlpha = if (kind == ProSelectionKind.RECTANGLE)
+            maskAlpha(soft = true, inverse = inverted, projected = false) else initialMaskAlpha
+        assertArrayEquals("An absent anchor keeps the platform's unprojected mask route",
+            donorFootprint(unanchoredMaskAlpha), donorAlpha(unanchored))
         assertArrayEquals("Zero Feather obeys the independent hard root mask",
             donorFootprint(if (inverted) hardInverseAlpha else hardNormalAlpha), donorAlpha(hardDonor))
 
