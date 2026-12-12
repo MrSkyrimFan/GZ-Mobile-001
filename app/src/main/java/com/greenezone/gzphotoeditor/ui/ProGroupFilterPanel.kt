@@ -60,7 +60,7 @@ internal fun ProGroupFilterPanel(
         inspectionReady = inspectionReady, enabled = available && !editor.drawing && editRequest == null,
         maskEnabled = mask.enabled, hasRefinedRange = false, canCopyRange = false, copyingRange = false,
         onCopyRange = {}, onView = { if (canAct()) editor.view = it },
-        onBrush = { if (canAct()) editor.brush = it.copy(opacityPercent = 100) },
+        onBrush = { if (canAct()) editor.brush = it },
         onClose = { if (canAct()) close() },
         onSetMaskEnabled = { update(mask.copy(enabled = it)) }, onRemove = { update(null) },
         groupOutput = true, groupMaskLinked = mask.placement.linked,

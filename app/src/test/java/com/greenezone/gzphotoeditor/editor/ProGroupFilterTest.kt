@@ -139,6 +139,63 @@ class ProGroupFilterTest {
         assertFalse(ProMath.valid(aboveLimit))
     }
 
+    @Test fun effectOwnedOpacityKeepsTargetAndRejectsCompositionReuse() {
+        val before = document(listOf(effect, other))
+        val reduced = ProMaskStroke(listOf(ProMaskPoint(.75f, .5f)), .05f, 0, opacityPercent = 50)
+        val mask = ProGroupMask(id(21), groupId, size,
+            coverage = ProMaskCoverage(listOf(reduced)), effectId = effect.id)
+        val after = requireNotNull(before.withGroupEffectMask(groupId, effect.id, null, mask))
+        val group = after.layerTree!!.node(groupId) as ProLayerNode.Group
+        assertSame(composition, group.mask)
+        assertSame(other, group.effectStack!!.effects[1])
+        assertSame(mask, group.effectStack!!.effects[0].groupMask)
+        assertEquals(before.layers, after.layers)
+        assertEquals(before.layerTree!!.node(id(2)), after.layerTree!!.node(id(2)))
+        assertNull(before.withGroupEffectMask(groupId, other.id, null, mask))
+        assertNull(after.withGroupEffectMask(groupId, effect.id, mask.copy(), null))
+        assertNull(after.layerTree!!.groupMask(groupId, mask))
+        assertThrows(IllegalArgumentException::class.java) { document(listOf(effect, other), mask) }
+        assertThrows(IllegalArgumentException::class.java) {
+            other.copy(maskId = mask.id, groupMask = mask)
+        }
+        val history = ProHistory().checkpoint(before, after)
+        assertEquals(1, history.undo.size)
+        val (undone, redo) = requireNotNull(history.undo(after))
+        assertEquals(before, undone)
+        assertEquals(after, redo.redo(undone)?.first)
+
+        val points = List(ProMaskCoverage.MAX_POINTS_PER_STROKE) { ProMaskPoint(.5f, .5f) }
+        val full = ProMaskCoverage(List(ProMaskCoverage.MAX_POINTS / points.size) {
+            ProMaskStroke(points, .05f, 0, opacityPercent = 50)
+        })
+        val bounded = mask.copy(coverage = full)
+        assertNull(bounded.append(reduced))
+        val compositionFull = composition.copy(coverage = ProMaskCoverage(full.strokes.map {
+            ProMaskStroke(it.points, it.radius, it.target)
+        }))
+        val atLimit = document(listOf(effect.copy(maskId = bounded.id, groupMask = bounded)), compositionFull)
+        assertEquals(ProMath.MAX_PAINTED_POINTS, ProMath.paintedPointCount(atLimit))
+        assertTrue(ProMath.valid(atLimit))
+        val extra = ProGroupMask(id(22), groupId, size,
+            coverage = ProMaskCoverage(listOf(reduced)), effectId = other.id)
+        val overflow = document(listOf(effect.copy(maskId = bounded.id, groupMask = bounded),
+            other.copy(maskId = extra.id, groupMask = extra)), compositionFull)
+        assertFalse(ProMath.valid(overflow))
+        val path = listOf(ProMaskPoint(0f, .5f), ProMaskPoint(1f, .5f))
+        val excessive = ProMaskStroke(path, 1f / 8192, 0, opacityPercent = 50, flowPercent = 50)
+        assertNull("Reduced opacity cannot evade a single-stroke dab limit",
+            mask.copy(coverage = ProMaskCoverage()).append(excessive))
+        val flow = ProMaskStroke(path, 1f / 1024, 0, opacityPercent = 50, flowPercent = 50)
+        assertEquals(2050, flow.reservedDabs(size))
+        fun flowDocument(count: Int): ProDocument {
+            val painted = mask.copy(coverage = ProMaskCoverage(List(count) { flow }))
+            return document(listOf(effect.copy(maskId = painted.id, groupMask = painted)))
+        }
+        assertTrue(ProMath.valid(flowDocument(15)))
+        assertEquals(32800, ProMath.maskDabCount(flowDocument(16)))
+        assertFalse("Reduced opacity cannot evade the whole-document dab limit", ProMath.valid(flowDocument(16)))
+    }
+
     private fun document(effects: List<ProEffectInstance>, groupMask: ProGroupMask = composition): ProDocument {
         val layers = listOf(
             ProLayer("content://fixture/filter/first", layerId = id(1), sourceSize = size),

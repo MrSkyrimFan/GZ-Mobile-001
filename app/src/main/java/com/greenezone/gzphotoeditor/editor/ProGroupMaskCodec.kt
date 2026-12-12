@@ -132,13 +132,17 @@ internal object ProGroupMaskCodec {
     private const val SCALE_WIRE_VERSION = 7
     private const val ROTATION_WIRE_VERSION = 8
     private const val CANVAS_EXTENT_WIRE_VERSION = 9
+    private const val EFFECT_OPACITY_WIRE_VERSION = 10
+    private const val EFFECT = "effect"
     private const val CANVAS_EXTENT = "canvasExtent"
     private const val PIXEL_BASE = "pixelBase"
     private const val PLACEMENT = "placement"
 
     private fun wireVersion(
-        refined: Boolean, pressured: Boolean, flow: Boolean, pixelBase: Boolean, placement: ProGroupMaskPlacement
+        refined: Boolean, pressured: Boolean, flow: Boolean, pixelBase: Boolean, placement: ProGroupMaskPlacement,
+        effectOwned: Boolean = false
     ): Int = when {
+        effectOwned -> EFFECT_OPACITY_WIRE_VERSION
         placement.canvasExtent != null -> CANVAS_EXTENT_WIRE_VERSION
         placement.isRotated -> ROTATION_WIRE_VERSION
         placement.isScaled -> SCALE_WIRE_VERSION
@@ -150,36 +154,43 @@ internal object ProGroupMaskCodec {
         else -> ProGroupMask.VERSION
     }
 
-    fun encode(mask: ProGroupMask): JSONObject = JSONObject()
-        .put("version", wireVersion(mask.selection?.refinement != null, mask.hasPressure, mask.hasFlow,
-            mask.pixelBase != null, mask.placement))
-        .put("id", mask.id).put("group", mask.groupId)
-        .put("artboard", JSONObject().put("width", mask.artboard.width).put("height", mask.artboard.height))
-        .put("enabled", mask.enabled).put("density", mask.density).put("inverted", mask.inverted)
-        .put("strokes", ProMaskStrokeCodec.encode(mask.coverage, allowPressure = mask.hasPressure, allowFlow = mask.hasFlow))
-        .apply {
-            if (!mask.placement.isDefault) {
-                put(PLACEMENT, JSONObject().put("x", mask.placement.x).put("y", mask.placement.y)
-                    .put("linked", mask.placement.linked).apply {
-                        if (mask.placement.isScaled) put("scalePercent", mask.placement.scalePercent)
-                        if (mask.placement.isRotated) put("rotationHundredths", mask.placement.rotationHundredths)
-                        mask.placement.canvasExtent?.let { extent ->
-                            put(CANVAS_EXTENT, JSONObject()
-                                .put("referenceWidth", extent.reference.width).put("referenceHeight", extent.reference.height)
-                                .put("canvasWidth", extent.canvas.width).put("canvasHeight", extent.canvas.height))
-                        }
-                    })
+    fun encode(mask: ProGroupMask): JSONObject = encode(mask, expectedEffectId = null)
+
+    fun encode(mask: ProGroupMask, expectedEffectId: String?): JSONObject {
+        require(mask.effectId == null || mask.effectId == expectedEffectId)
+        return JSONObject()
+            .put("version", wireVersion(mask.selection?.refinement != null, mask.hasPressure, mask.hasFlow,
+                mask.pixelBase != null, mask.placement, effectOwned = mask.effectId != null))
+            .put("id", mask.id).put("group", mask.groupId)
+            .put("artboard", JSONObject().put("width", mask.artboard.width).put("height", mask.artboard.height))
+            .put("enabled", mask.enabled).put("density", mask.density).put("inverted", mask.inverted)
+            .put("strokes", ProMaskStrokeCodec.encode(mask.coverage, allowOpacity = mask.effectId != null,
+                allowPressure = mask.hasPressure, allowFlow = mask.hasFlow))
+            .apply {
+                mask.effectId?.let { put(EFFECT, it) }
+                if (!mask.placement.isDefault) {
+                    put(PLACEMENT, JSONObject().put("x", mask.placement.x).put("y", mask.placement.y)
+                        .put("linked", mask.placement.linked).apply {
+                            if (mask.placement.isScaled) put("scalePercent", mask.placement.scalePercent)
+                            if (mask.placement.isRotated) put("rotationHundredths", mask.placement.rotationHundredths)
+                            mask.placement.canvasExtent?.let { extent ->
+                                put(CANVAS_EXTENT, JSONObject()
+                                    .put("referenceWidth", extent.reference.width).put("referenceHeight", extent.reference.height)
+                                    .put("canvasWidth", extent.canvas.width).put("canvasHeight", extent.canvas.height))
+                            }
+                        })
+                }
+                mask.pixelBase?.let { base ->
+                    put(PIXEL_BASE, JSONObject().put("left", base.left).put("top", base.top)
+                        .put("width", base.plane.size.width).put("height", base.plane.size.height)
+                        .put("plane", ProImportedPixelMaskCodec.encode(base.plane)))
+                }
+                mask.selection?.let { selection ->
+                    put("operations", ProCompoundMaskCodec.encodeOperations(selection))
+                    selection.refinement?.let { put(ProAuthoredRefinementCodec.FIELD, ProAuthoredRefinementCodec.encode(it)) }
+                }
             }
-            mask.pixelBase?.let { base ->
-                put(PIXEL_BASE, JSONObject().put("left", base.left).put("top", base.top)
-                    .put("width", base.plane.size.width).put("height", base.plane.size.height)
-                    .put("plane", ProImportedPixelMaskCodec.encode(base.plane)))
-            }
-            mask.selection?.let { selection ->
-                put("operations", ProCompoundMaskCodec.encodeOperations(selection))
-                selection.refinement?.let { put(ProAuthoredRefinementCodec.FIELD, ProAuthoredRefinementCodec.encode(it)) }
-            }
-        }
+    }
 
     private fun artboard(json: JSONObject): ProPixelSize {
         val size = json.field<JSONObject>("artboard")
@@ -259,22 +270,29 @@ internal object ProGroupMaskCodec {
         allowInversion: Boolean = false, allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false,
         allowExtendedCoverage: Boolean = false, allowCoverageFeather: Boolean = false,
         allowCoverageGrowShrink: Boolean = false, allowPlacement: Boolean = false, allowScale: Boolean = false,
-        allowRotation: Boolean = false, allowCanvasExtent: Boolean = false
+        allowRotation: Boolean = false, allowCanvasExtent: Boolean = false,
+        allowEffectOpacity: Boolean = false, expectedEffectId: String? = null
     ): ProGroupMask {
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val hasOperations = json.has("operations")
         val hasPixelBase = json.has(PIXEL_BASE)
         val hasPlacement = json.has(PLACEMENT)
+        val hasEffect = json.has(EFFECT)
+        val effectId = if (hasEffect) json.field<String>(EFFECT).also {
+            require(allowEffectOpacity && expectedEffectId == it)
+        } else null
         val placement = readPlacement(json, allowPlacement, allowScale, allowRotation, allowCanvasExtent)
         require(refinement == null || hasOperations)
         require(!hasPixelBase || allowPixelBase)
         require(json.length() == 8 + (if (hasOperations) 1 else 0) +
-            (if (refinement != null) 1 else 0) + (if (hasPixelBase) 1 else 0) + (if (hasPlacement) 1 else 0))
+            (if (refinement != null) 1 else 0) + (if (hasPixelBase) 1 else 0) + (if (hasPlacement) 1 else 0) +
+            (if (hasEffect) 1 else 0))
         val strokes = json.field<JSONArray>("strokes")
         val pressured = ProMaskStrokeCodec.hasPressure(strokes)
         val flow = ProMaskStrokeCodec.hasFlow(strokes)
         require((!pressured || allowPressure) && (!flow || allowFlow))
-        val version = wireVersion(refinement != null, pressured, flow, hasPixelBase, placement).toLong()
+        val version = wireVersion(refinement != null, pressured, flow, hasPixelBase, placement,
+            effectOwned = hasEffect).toLong()
         exactInteger(json.field("version"), version..version)
         val owner = json.field<String>("group")
         require(expectedGroupId == null || expectedGroupId == owner) { "Group-mask owner does not match" }
@@ -282,10 +300,11 @@ internal object ProGroupMaskCodec {
             id = json.field("id"), groupId = owner, artboard = artboard(json),
             enabled = json.field("enabled"),
             density = exactInteger(json.field("density"), 0L..255L).toInt(),
-            inverted = json.field("inverted"), placement = placement
+            inverted = json.field("inverted"), placement = placement, effectId = effectId
         )
         val operations = if (hasOperations) json.field<JSONArray>("operations") else null
-        ProMaskStrokeCodec.validateBudget(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow)
+        ProMaskStrokeCodec.validateBudget(strokes, strictFields = true, allowOpacity = hasEffect,
+            allowPressure = pressured, allowFlow = flow)
         operations?.let {
             ProCompoundMaskCodec.validateOperationBudget(it, allowInversion, allowRefinedInversion, allowGroup, allowCoverage, allowExtendedCoverage, allowCoverageFeather, allowCoverageGrowShrink)
         }
@@ -296,7 +315,8 @@ internal object ProGroupMaskCodec {
             selection = operations?.let {
                 ProCompoundMaskCodec.decodeOperations(it, refinement, allowInversion, allowRefinedInversion, allowGroup, allowCoverage, allowExtendedCoverage, allowCoverageFeather, allowCoverageGrowShrink)
             },
-            coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow),
+            coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true, allowOpacity = hasEffect,
+                allowPressure = pressured, allowFlow = flow),
             pixelBase = pixelBase
         )
     }

@@ -87,7 +87,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                         require(groups <= MAX_GROUPS && depth <= MAX_GROUP_DEPTH)
                         require(node.name.isNotBlank() && node.name.length <= 42 && node.opacity in 0f..1f)
                         node.mask?.let { mask ->
-                            require(mask.groupId == node.id)
+                            require(mask.groupId == node.id && mask.effectId == null)
                             masks += mask
                         }
                         node.effectStack?.let { stack ->

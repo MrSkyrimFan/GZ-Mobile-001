@@ -57,7 +57,8 @@ data class ProEffectInstance(
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
         require(groupMask == null || (paintedMask == null && acceptsGroupMask &&
-            groupMask.id == maskId && groupMask.isEditableEffectMask()))
+            groupMask.id == maskId && (groupMask.effectId == null || groupMask.effectId == id) &&
+            groupMask.isEditableEffectMask()))
         paintedMask?.refinedRange?.let { range ->
             require(acceptsRefinedMaskRange && (!isSpatial || range.fixedAttachment == null))
         }
