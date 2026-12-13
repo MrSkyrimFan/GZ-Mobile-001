@@ -1,0 +1,303 @@
+{
+  "assignment": 7679751001,
+  "ack": 7679784807,
+  "priorClaim": 7679540686,
+  "priorHalt": 7679646022,
+  "startedAt": "2026-12-13 20:27:46 UTC",
+  "intakeCutoff": "2026-12-13T22:15:00Z",
+  "stage": "Recreating only missing model/tests; preserved UI components reused; combined preflight pending",
+  "baseline": {
+    "sha": "299ad31902c50a45b569851f5bf6f340da85aac8",
+    "tree": "ed54662e142e4ae0636d4084d1f4cfe7dfdfd5e2",
+    "rules": "6ff0427fca205498a872db9ab3f9ab2958d95cc6",
+    "roles": "9b0f065c609e6f1180acb8b183ce434b91c56bdf"
+  },
+  "memoryRecovery": {
+    "model": "p09healNewModel absent perownerp04_import",
+    "jvm": "p09healNewTests absent perownerp04_import",
+    "android": "p09rev:testCode absent perownerp04_verifiers",
+    "panelReview": "p04_scope retains implementation/audit context; immutable components preserved",
+    "checkedOnce": true,
+    "rootStore": "prior root functions stores absent after update",
+    "recreateOnlyThreeMissingDrafts": true
+  },
+  "exactPaths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProHealDonorRevise.kt",
+      "preimage": null
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+      "preimage": "8dab90abda2c7a40156779fe30c73c49135cd4fb"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "preimage": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProHealDonorTest.kt",
+      "preimage": null
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHealReviseTest.kt",
+      "preimage": null
+    }
+  ],
+  "components": {
+    "workspace": {
+      "commit": "13380661b535ae8e3a4d3441ab0cd30378c15ea7",
+      "tree": "3388a2dfd7c150cbb7dc2b0d570f639e9ccf3cbf",
+      "blob": "12f556e88c31293cd0cc9ef081d78da62b815fa9",
+      "reused": true
+    },
+    "panel": {
+      "commit": "4c7ea947e3f55cd55f6376692685b80865ea7868",
+      "tree": "197eef27ae8054486fba457eb9f033aa2adb2695",
+      "blob": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+      "reused": true
+    },
+    "model": {
+      "sha": "8615f1b5482aa11c4b098dd0f7a544779b0fe5b0",
+      "tree": "fd0f5ba93d68695aaaa29941ebf4c7a7f2d73830",
+      "parent": "299ad31902c50a45b569851f5bf6f340da85aac8",
+      "model": "5eb599b93913ab27da58397d5a2b94e35091209a",
+      "jvm": "44e551e830ab98746d1aea4ce33ebfeefd564e13"
+    },
+    "android": "missing draft recreation in progress"
+  },
+  "sourceBinding": [
+    {
+      "path": "app/build.gradle.kts",
+      "expected": "c64530fb080bb243c18581888c97615aa874f3af",
+      "actual": "c64530fb080bb243c18581888c97615aa874f3af",
+      "match": true
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProContinuousCloneGestureTest.kt",
+      "expected": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+      "actual": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+      "match": true
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSampledHealGestureTest.kt",
+      "expected": "60ea66d203c2527a51633ea16ebbbc0b44330721",
+      "actual": "60ea66d203c2527a51633ea16ebbbc0b44330721",
+      "match": true
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "expected": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
+      "actual": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImageExportWriter.kt",
+      "expected": "f019889d70d96873b155d25af52d6d3254ceb05f",
+      "actual": "f019889d70d96873b155d25af52d6d3254ceb05f",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImagePipeline.kt",
+      "expected": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91",
+      "actual": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+      "expected": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+      "actual": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PendingExportJournal.kt",
+      "expected": "6c6c33387db709a6e4b693bc8c0add30576b4176",
+      "actual": "6c6c33387db709a6e4b693bc8c0add30576b4176",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PendingProExportRecipe.kt",
+      "expected": "85f48d7d613c03754121b1079e44b820247be943",
+      "actual": "85f48d7d613c03754121b1079e44b820247be943",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PhotoGeometryPlan.kt",
+      "expected": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+      "actual": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredClone.kt",
+      "expected": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+      "actual": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredCloneCodec.kt",
+      "expected": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+      "actual": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+      "expected": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+      "actual": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneRetouch.kt",
+      "expected": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+      "actual": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "expected": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+      "actual": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMask.kt",
+      "expected": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+      "actual": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskCodec.kt",
+      "expected": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+      "actual": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt",
+      "expected": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+      "actual": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerPrecision.kt",
+      "expected": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+      "actual": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerTree.kt",
+      "expected": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9",
+      "actual": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProMaskSource.kt",
+      "expected": "c031888bb7dbcfb04d62dbaa270db2763e40be10",
+      "actual": "c031888bb7dbcfb04d62dbaa270db2763e40be10",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt",
+      "expected": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+      "actual": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt",
+      "expected": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+      "actual": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProSampledHealing.kt",
+      "expected": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+      "actual": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+      "expected": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+      "actual": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProTools.kt",
+      "expected": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+      "actual": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+      "expected": "aca3186804991e04c26ca70addf235c9e9c6d0da",
+      "actual": "aca3186804991e04c26ca70addf235c9e9c6d0da",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+      "expected": "8dab90abda2c7a40156779fe30c73c49135cd4fb",
+      "actual": "8dab90abda2c7a40156779fe30c73c49135cd4fb",
+      "match": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "expected": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661",
+      "actual": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661",
+      "match": true
+    },
+    {
+      "path": "build.gradle.kts",
+      "expected": "516d052a76f6945cbef487619a0e002ce57e7583",
+      "actual": "516d052a76f6945cbef487619a0e002ce57e7583",
+      "match": true
+    },
+    {
+      "path": "gradle.properties",
+      "expected": "fad00d3097c02b0abf449a54d694bc5770203635",
+      "actual": "fad00d3097c02b0abf449a54d694bc5770203635",
+      "match": true
+    },
+    {
+      "path": "gradle/wrapper/gradle-wrapper.properties",
+      "expected": "89e243465ee515c38d0174b2c6f62e5a51530198",
+      "actual": "89e243465ee515c38d0174b2c6f62e5a51530198",
+      "match": true
+    },
+    {
+      "path": "settings.gradle.kts",
+      "expected": "4df6bee575ea824d04fe176cca88f11dc0f87045",
+      "actual": "4df6bee575ea824d04fe176cca88f11dc0f87045",
+      "match": true
+    }
+  ],
+  "verifiers": {
+    "apk": "60eb0b9fb7356bf9f36850ab9a86f1c4e1e487c483ad59c43b9d9860ce69aac6",
+    "inputs": "0b654100753259ed13c16b3105fac1d603380c1b703a8631ac93f486c885381a",
+    "receipts": "29e27f9ce8c87ed083a55964ec8c945ef37cbc6c4f03f3e7699de25833e5ec1f",
+    "reuse": "same corrected private verifiers; each upcoming pair checked against its own cert, no prior signer constant"
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+  ],
+  "check": {
+    "owner": "root only",
+    "published": false,
+    "run": null,
+    "planned": "one combined signed app/test pair; exact four methods once per tier on original candidate"
+  },
+  "helpers": {
+    "p04_import": "two recreated files returned, source/arithmetic preflight only; no CI",
+    "p04_scope": "read-only integration/model review active; panel reused",
+    "p04_verifiers": "only missing Android fixture recreation active; no CI"
+  },
+  "occupiedSlot": {
+    "pr": 412,
+    "head": "3453c00d061180cd9fb08ba1994a6cb89c0a6d19",
+    "owner": "Sol",
+    "observation": "2026-12-13 20:27:46 UTC",
+    "ProReservation": false
+  },
+  "preservedFailures": "Prior stopped notes f5db9754 and own original P04/verifier failures unchanged. No P09 build/runtime failure or passing claim yet.",
+  "notesBranch": "gpt/pro-p03-notes",
+  "handset": "HELD",
+  "noAutonomousRestart": true,
+  "updatedAt": "2026-12-13 20:33:22 UTC"
+}
