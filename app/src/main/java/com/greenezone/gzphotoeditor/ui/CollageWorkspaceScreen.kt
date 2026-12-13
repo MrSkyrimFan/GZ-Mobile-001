@@ -17,11 +17,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -2405,63 +2405,77 @@ internal fun CollageWorkspaceScreenContent(
                         if (!hasCurrentWork()) "No active collage to delete." else null) { requestDeleteWork() },
                     WorkspaceCommand(WorkspaceCommandId.HELP, "Help", !busy()) { showHelp = true }
                 )
+                val hasPhotos = document.photos.isNotEmpty()
+                val controlsVisible = hasPhotos && toolsExpanded
+                val safeDrawing = WindowInsets.safeDrawing
+                val horizontalInsets = safeDrawing.only(WindowInsetsSides.Horizontal)
                 Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxWidth().windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    )) {
-                        EditorWorkspaceHeader(
-                            workspace = WorkspaceMode.COLLAGE, commands = commands,
-                            canUndo = history.undo.isNotEmpty() && !busy(),
-                            canRedo = history.redo.isNotEmpty() && !busy(),
-                            onUndo = ::undoCollage, onRedo = ::redoCollage,
-                            onChooseWorkspace = ::requestSwitch,
-                            menuExpanded = menuExpanded, onMenuExpandedChange = { menuExpanded = it },
-                            enabled = !busy(), onBack = ::requestBack
-                        )
-                        if (notice.isNotBlank()) Text(notice, color = EditorMuted, fontSize = 11.sp,
-                            modifier = Modifier.fillMaxWidth().background(EditorSurface).padding(horizontal = 12.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                    val hasPhotos = document.photos.isNotEmpty()
-                    Column(Modifier.fillMaxWidth().testTag("collage-controls-dock").background(EditorSurface)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (hasPhotos && toolsExpanded) {
-                            val displayedEntry = tileEntry()
-                            val relinkEntry = displayedEntry?.takeIf(::canRelink)
-                            val displayedOwner = documentId
-                            val displayedRevision = contentRevision
-                            val displayedSelection = tileSelection
-                            val controlsScroll = rememberScrollState()
-                            LaunchedEffect(section) { controlsScroll.scrollTo(0) }
-                            // Keep the Tools bar visible when enlarged controls need to scroll.
-                            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(controlsScroll)) {
-                                CollageControls(
-                                    document = document, selected = selected, section = section, control = control,
-                                    enabled = !busy(),
-                                    onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
-                                    onLayoutFinished = ::finishLayout,
-                                    onSection = { section = it }, onControl = { control = it },
-                                    onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
-                                    onReplace = ::requestReplace,
-                                    relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
-                                    onRelink = relinkEntry?.let { entry ->
-                                        { requestRelink(entry, displayedRevision, displayedSelection) }
-                                    },
-                                    tileTarget = displayedEntry?.let {
-                                        CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
-                                    },
-                                    onEdit = ::requestEditingTile,
-                                    onMove = ::moveSelectedTile,
-                                    onRemove = ::removeSelectedTile
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()
+                        .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Top))) {
+                        // The unweighted Tools row and bottom inset are measured before this area.
+                        // Reserve room for the scrollable controls before measuring the header.
+                        val reservedControlsHeight = if (controlsVisible) minOf(96.dp, maxHeight / 2f) else 0.dp
+                        val headerMaxHeight = maxHeight - reservedControlsHeight
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.fillMaxWidth().windowInsetsPadding(horizontalInsets)
+                                .heightIn(max = headerMaxHeight).verticalScroll(rememberScrollState())) {
+                                EditorWorkspaceHeader(
+                                    workspace = WorkspaceMode.COLLAGE, commands = commands,
+                                    canUndo = history.undo.isNotEmpty() && !busy(),
+                                    canRedo = history.redo.isNotEmpty() && !busy(),
+                                    onUndo = ::undoCollage, onRedo = ::redoCollage,
+                                    onChooseWorkspace = ::requestSwitch,
+                                    menuExpanded = menuExpanded, onMenuExpandedChange = { menuExpanded = it },
+                                    enabled = !busy(), onBack = ::requestBack
                                 )
+                                if (notice.isNotBlank()) Text(notice, color = EditorMuted, fontSize = 11.sp,
+                                    modifier = Modifier.fillMaxWidth().background(EditorSurface).padding(horizontal = 12.dp))
+                            }
+                            if (controlsVisible) {
+                                val displayedEntry = tileEntry()
+                                val relinkEntry = displayedEntry?.takeIf(::canRelink)
+                                val displayedOwner = documentId
+                                val displayedRevision = contentRevision
+                                val displayedSelection = tileSelection
+                                val controlsScroll = rememberScrollState()
+                                LaunchedEffect(section) { controlsScroll.scrollTo(0) }
+                                val controlsEnabled = !busy()
+                                Column(Modifier.weight(1f, fill = false).fillMaxWidth()
+                                    .background(EditorSurface).testTag("collage-controls-dock")
+                                    .windowInsetsPadding(horizontalInsets).verticalScroll(controlsScroll)) {
+                                    CollageControls(
+                                        document = document, selected = selected, section = section, control = control,
+                                        enabled = controlsEnabled,
+                                        onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
+                                        onLayoutFinished = ::finishLayout,
+                                        onControl = { control = it },
+                                        onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
+                                        onReplace = ::requestReplace,
+                                        relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
+                                        onRelink = relinkEntry?.let { entry ->
+                                            { requestRelink(entry, displayedRevision, displayedSelection) }
+                                        },
+                                        tileTarget = displayedEntry?.let {
+                                            CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
+                                        },
+                                        onEdit = ::requestEditingTile,
+                                        onMove = ::moveSelectedTile,
+                                        onRemove = ::removeSelectedTile
+                                    )
+                                    CollageSectionStrip(section, controlsEnabled, onSection = { section = it })
+                                }
                             }
                         }
+                    }
+                    Column(Modifier.fillMaxWidth().background(EditorSurface)
+                        .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .then(if (controlsVisible) Modifier.padding(top = 6.dp)
+                            else Modifier.testTag("collage-controls-dock")),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!hasPhotos) Text("© 2026 Greenezone Software LLC", color = EditorMuted,
                             fontSize = 10.sp, modifier = Modifier.padding(start = 16.dp, top = 7.dp))
                         Box {
-                            WorkspaceToolsBar(expanded = hasPhotos && toolsExpanded,
+                            WorkspaceToolsBar(expanded = controlsVisible,
                                 onOpenTools = { toolsMenuOpen = true },
                                 onToggleExpanded = { toolsExpanded = !toolsExpanded },
                                 target = if (hasPhotos) section.label else "Add photos to edit",
@@ -2856,7 +2870,6 @@ private fun CollageControls(
     onLayout: (CollageLayout) -> Unit,
     onSlideLayout: (CollageLayout) -> Unit,
     onLayoutFinished: () -> Unit,
-    onSection: (CollageSection) -> Unit,
     onControl: (FrameControl) -> Unit,
     onSelect: (String) -> Unit,
     onReplace: (MountedCollageTileAction) -> Unit,
@@ -3008,7 +3021,10 @@ private fun CollageControls(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
+}
 
+@Composable
+private fun CollageSectionStrip(section: CollageSection, enabled: Boolean, onSection: (CollageSection) -> Unit) {
     LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-sections"),
         contentPadding = PaddingValues(horizontal = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
