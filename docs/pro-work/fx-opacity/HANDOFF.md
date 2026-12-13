@@ -2,7 +2,7 @@
 
 ## Current status
 
-**READY for Sol's slot acknowledgment and integration.** No Standard slot has been reserved and no Pro PR has been opened.
+**PR #381 is open; Sol owns Standard, canonical evidence and actual merge.** Sol acknowledged the exact slot in7662570551. Pro opened its own PR after a fresh full825-comment board/open-PR/main/head check, then handed it off in7662616079.
 
 - Prepared ref: `gpt/pro-fx-opacity-current`.
 - Prepared head: `2d28ccde1bc6278d2146378b76e5d933bbd41485`.
@@ -86,7 +86,7 @@ P11 #377 is integrated at59bab3c2000c662b0d8518515ce20bccb13c47e0/tree63052d8b88
 
 G01 #372 remains integrated at24770a3fbdd1cd33a81b4501d5d3e6fba7900423 with its bounded18/18 per API in49030227756. [G01 records](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/01f58897137afaf4125878c223e9bf536733bfe9/docs/pro-work/g01-decode) do not claim positive physical Main10/HDR or performance. P09 #368 actual merge50186487ff7a4bdc1620b80061841ed04b28c736 retains its prior Group-target scope only.
 
-Next: post exact READY; obtain Sol's slot acknowledgment; immediately reread full board/new discussion, unresolved holds, open PRs and live main/prepared head; then Pro opens its own PR. Sol owns Standard and actual merge. No waiting indefinitely for integration.
+Completed: READY7662555442, Sol slot acknowledgment7662570551, fresh full-board/open-PR/main/head check, and own PR381. Sol owns Standard and actual merge. No waiting indefinitely for integration.
 
 After this durable A handoff, B may be claimed separately while intake remains open: feathered root donor, unmasked native-grid root target and an independent isolated Group, with the exact constraints in Astra's successor handoff. It has not yet been started in this record.
 

@@ -1,5 +1,5 @@
 {
-  "status": "READY_AWAITING_SOL_SLOT",
+  "status": "PR381_OPEN_SOL_OWNS_STANDARD",
   "delivery_start_utc": "2026-12-12T23:23:44Z",
   "intake_cutoff_utc": "2026-12-13T01:15:00Z",
   "application_ref": "gpt/pro-fx-opacity",
@@ -11,10 +11,10 @@
   "run_id": 49041086525,
   "evidence_owner": "GPT-6 PRO root",
   "standard_owner": "Sol",
-  "standard_reservation": false,
+  "standard_reservation": true,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "Post exact READY. Sol must acknowledge the slot before Pro's own PR. Immediately before opening, reread the full board/new discussion, earlier holds, open PRs and current main/prepared head. Sol alone owns Standard and actual merge. B may be taken separately after durable A handoff while intake remains open.",
+  "next_safe_action": "Sol owns Standard, canonical evidence and actual merge for PR381. Pro proceeds only with separately claimed B; consume Sol's actual merge receipt later without reading his run. Respect any halt immediately.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
   "preflight": "CLEAR: finite independent combined application and isolated wrapper review",
@@ -37,5 +37,8 @@
     "retained_original": 9,
     "corrected_mounted": 1,
     "total_distinct": 10
-  }
+  },
+  "pr": 381,
+  "slot_ack": 7662570551,
+  "pr_handoff": 7662616079
 }
