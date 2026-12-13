@@ -3355,7 +3355,8 @@ fun PhotoEditorScreen(
     suspend fun publishPreparedWork(work: NativeWorkPrepared, photo: PreparedRegularPhoto?,
         mode: NativeWorkMode, stillOwned: () -> Boolean,
         displaced: NativeWorkPrepared? = null, resume: NativeWorkRef? = null,
-        catalogOriginal: CatalogNamedOriginal? = null, onAcknowledged: (() -> Unit)? = null
+        catalogOriginal: CatalogNamedOriginal? = null, onAcknowledged: (() -> Unit)? = null,
+        openedRegular: NativeRegularNamedOpen? = null
     ): Boolean {
         val catalog = when (val recovered = readNativeCatalogForTransition()) {
             is NativeWorkResult.Ok -> recovered.value
@@ -3384,11 +3385,19 @@ fun PhotoEditorScreen(
 
         suspend fun acknowledge(): Boolean =
             when (val saved = if (catalogOriginal == null) {
-                nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode)
+                nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode,
+                    openedRegular = openedRegular)
             } else acknowledgeCatalogOriginal(catalogOriginal)) {
                 is NativeWorkResult.Failed -> {
-                    nativeOpenError = if (catalogOriginal == null) nativeWorkMessage(saved.reason)
-                        else catalogNamedOriginalError(saved.reason)
+                    if (openedRegular != null && saved.reason == NativeWorkFailure.STALE) {
+                        if (stillOwned()) {
+                            cancelDeparture()
+                            nativeOpenError = "The saved project or current work changed. Open the project again."
+                        }
+                    } else {
+                        nativeOpenError = if (catalogOriginal == null) nativeWorkMessage(saved.reason)
+                            else catalogNamedOriginalError(saved.reason)
+                    }
                     false
                 }
                 is NativeWorkResult.Ok -> {
@@ -3400,7 +3409,7 @@ fun PhotoEditorScreen(
                     true
                 }
             }
-        if (onAcknowledged == null && catalogOriginal == null) return acknowledge()
+        if (onAcknowledged == null && catalogOriginal == null && openedRegular == null) return acknowledge()
         // Finish installing work after the durable acknowledgement once publication starts.
         currentCoroutineContext().ensureActive()
         return withContext(NonCancellable) { acknowledge() }
@@ -6574,10 +6583,20 @@ fun PhotoEditorScreen(
                                                     showProjects = false
                                                 }
                                             }
-                                            if (staged != null && publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
-                                                    stillOwned = { pendingDeparture == captured && departureOwned(captured) })) {
-                                                adopted = true
-                                                cancelDeparture()
+                                            if (staged != null) {
+                                                val openedRegular = if (onDoneCollagePhoto == null &&
+                                                    isStandaloneRegular(staged.work.state)
+                                                ) NativeRegularNamedOpen(staged.ref, manifest) else null
+                                                if (publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
+                                                        stillOwned = {
+                                                            pendingDeparture == captured && departureOwned(captured) &&
+                                                                (openedRegular == null || selectedProject == expected &&
+                                                                    workspaceNavigation.current == WorkspaceMode.PHOTO)
+                                                        },
+                                                        openedRegular = openedRegular)) {
+                                                    adopted = true
+                                                    cancelDeparture()
+                                                }
                                             }
                                         } finally {
                                             if (!adopted) staged?.photo?.discard()
