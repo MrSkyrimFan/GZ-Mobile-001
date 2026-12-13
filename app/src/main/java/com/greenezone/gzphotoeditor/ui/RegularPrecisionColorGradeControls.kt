@@ -46,6 +46,8 @@ internal fun RegularPrecisionColorGradeControls(
     DisposableEffect(Unit) { onDispose { mounted = false } }
     val liveEnabled by rememberUpdatedState(enabled)
     val liveActive by rememberUpdatedState(isActive)
+    val liveGrade by rememberUpdatedState(grade)
+    val hasGrade = !grade.isNeutral
     val selectedBand = band
     val selectedChannel = channel
     val capturedGeneration = generation
@@ -98,6 +100,11 @@ internal fun RegularPrecisionColorGradeControls(
                     generation++
                     channel = option
                 }
+            }
+        }
+        DockChip("Reset color grade", selected = false, enabled = enabled && hasGrade) {
+            if (hasGrade && ownsControl() && liveGrade == grade) {
+                onCommit(RegularPrecisionColorGradeEdits.NEUTRAL)
             }
         }
     }

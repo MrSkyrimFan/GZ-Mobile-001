@@ -40,6 +40,14 @@ internal object RegularFocusDevelop {
 
     data class VerifiedManualSelection(val selection: ManualSelection, val expected: RegularPrecisionSource.Identity)
 
+    data class ManualRotation(val sourceIndex: Int, val quarterDegrees: Int) {
+        init {
+            require(quarterDegrees in -MAX_ROTATION_QUARTERS..MAX_ROTATION_QUARTERS && quarterDegrees != 0) {
+                "Use a focus rotation within two degrees of the reference."
+            }
+        }
+    }
+
     private const val FORMAT_ERROR = "Use opaque 16-bit RGB PNG or TIFF focus photos with a verified sRGB or Display P3 profile."
 
     fun openSlice(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularDevelopSource {
@@ -81,12 +89,20 @@ internal object RegularFocusDevelop {
     fun prepare(
         slices: List<Slice>, referenceIndex: Int, manualSelections: List<VerifiedManualSelection>,
         manualOffsets: List<RegularHdrAlignment.Offset>?, checkActive: () -> Unit
+    ): Prepared = prepare(slices, referenceIndex, manualSelections, manualOffsets, null, checkActive)
+
+    fun prepare(
+        slices: List<Slice>, referenceIndex: Int, manualSelections: List<VerifiedManualSelection>,
+        manualOffsets: List<RegularHdrAlignment.Offset>?, manualRotation: ManualRotation?, checkActive: () -> Unit
     ): Prepared {
         require(slices.size in 2..RegularFocusSource.MAX_INPUTS && referenceIndex in slices.indices)
         val zeroOffset = RegularHdrAlignment.Offset(0, 0)
         require(manualOffsets == null ||
             (manualOffsets.size == slices.size && manualOffsets[referenceIndex] == zeroOffset)
         ) { "The focus reference must stay at zero offset." }
+        require(manualRotation == null || (manualOffsets != null && manualRotation.sourceIndex in slices.indices &&
+            manualRotation.sourceIndex != referenceIndex)
+        ) { "Rotate only a non-reference focus photo in manual alignment." }
         require(manualSelections.size <= RegularFocusStack.MAX_MANUAL_REGIONS)
         require(slices[referenceIndex].exposure == null) { "The focus reference defines zero exposure correction." }
         for (slice in slices) {
@@ -127,11 +143,13 @@ internal object RegularFocusDevelop {
                 }
             }
         }
-        val crop = RegularHdrAlignment.commonCrop(width, height, offsets)
-        val inputs = slices.zip(offsets).map { (slice, offset) ->
+        val offsetCrop = RegularHdrAlignment.commonCrop(width, height, offsets)
+        val inputs = slices.zip(offsets).mapIndexed { index, (slice, offset) ->
+            val angle = manualRotation?.takeIf { it.sourceIndex == index }?.quarterDegrees ?: 0
             RegularFocusSource.Input(slice.uri, slice.source.identity, offset, slice.exposureQuarterStops,
-                slice.source.format, requireNotNull(slice.source.focusSourceColorSpace()))
+                slice.source.format, requireNotNull(slice.source.focusSourceColorSpace()), angle)
         }.sortedBy { it.identity.sha256 }
+        val crop = if (manualRotation == null) offsetCrop else rotationCrop(offsetCrop, inputs)
         val regions = manualSelections.zip(manualSlices).mapIndexed { index, (selected, slice) ->
             RegularFocusStack.ManualRegion(slice.source.identity.sha256, selected.selection.pixels(crop), id = index + 1)
         }
@@ -264,6 +282,20 @@ internal object RegularFocusDevelop {
         val (before, after) = changes.singleOrNull() ?: return false
         return after.exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS &&
             before.copy(exposureQuarterStops = after.exposureQuarterStops) == after
+    }
+
+    private fun rotationCrop(
+        offsetCrop: RegularHdrAlignment.Crop, inputs: List<RegularFocusSource.Input>
+    ): RegularHdrAlignment.Crop {
+        val maxInset = (minOf(offsetCrop.width, offsetCrop.height) - RegularHdrAlignment.MIN_EDGE / 2) / 2
+        for (inset in 0..maxInset) {
+            val candidate = RegularHdrAlignment.Crop(
+                offsetCrop.left + inset, offsetCrop.top + inset,
+                offsetCrop.width - 2 * inset, offsetCrop.height - 2 * inset
+            )
+            if (coversSavedCrop(candidate, inputs)) return candidate
+        }
+        throw IllegalArgumentException("The rotated focus photos have too little common coverage.")
     }
 
     internal fun coversSavedCrop(crop: RegularHdrAlignment.Crop, inputs: List<RegularFocusSource.Input>): Boolean {

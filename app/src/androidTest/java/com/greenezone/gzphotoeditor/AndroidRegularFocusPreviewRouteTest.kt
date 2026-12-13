@@ -274,6 +274,129 @@ class AndroidRegularFocusPreviewRouteTest {
         }
     }
 
+    @Test fun freshManualFocusRotatesOneDonorAndReopensTheExactNamedStack() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.applicationContext.filesDir, "regular-focus-v1")
+        fun stages() = folder.listFiles().orEmpty().filter { it.extension == "gzfocus" }.toSet()
+        val inherited = stages()
+        val owned = linkedSetOf<File>()
+        val referenceBytes = source(true, 0, 0)
+        val donorBytes = source(false, 1, 1)
+        val referenceHash = sha(referenceBytes)
+        val donorHash = sha(donorBytes)
+        val project = "Fresh focus rotation"
+        val protected = EditDocument(grade = Grade(exposure = .25f))
+        val marker = byteArrayOf(37, 49, 61)
+        try {
+            RegularDngWorkspace(context).use { fixture ->
+                val reference = fixture.png("focus-fresh-reference", referenceBytes)
+                val donor = fixture.png("focus-fresh-donor", donorBytes)
+                val output = fixture.png("focus-fresh-rotated", marker)
+                assertTrue(ProjectStore.save(fixture.storage, PREVIOUS, reference, protected))
+                lateinit var named: NativeRegularState
+                lateinit var exact: ByteArray
+                mount(fixture) { pickers ->
+                    openNamed(PREVIOUS)
+                    val prior = awaitRegular(fixture.store) {
+                        it.uri == reference && it.document == protected && it.savedRef != null
+                    }
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, listOf(reference, donor))
+                    touchText("Manual", scroll = true)
+                    compose.onNodeWithTag("regular-focus-create-0-rotation-plus").assertDoesNotExist()
+                    touchTag("regular-focus-create-1-x-plus", scroll = true)
+                    touchTag("regular-focus-create-1-y-plus", scroll = true)
+                    configureManualRegion()
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 63 × 63")
+                    owned += (stages() - inherited).single()
+                    val retiredOpen = requireNotNull(compose.onNodeWithTag("regular-focus-stack-submit")
+                        .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+                    val increaseRotation = "regular-focus-create-1-rotation-plus"
+                    touchTag(increaseRotation, scroll = true)
+                    compose.onNodeWithText("Rotation: 0.25°").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithTag("regular-focus-preview-ready").assertDoesNotExist()
+                    compose.onNodeWithText("Open previewed stack").assertDoesNotExist()
+                    compose.runOnIdle { retiredOpen() }
+                    compose.onNodeWithTag("regular-focus-preview-build").assertIsEnabled()
+                    assertEquals(inherited, stages())
+                    assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
+
+                    repeat(7) { touchTag(increaseRotation, scroll = true) }
+                    compose.onNodeWithText("Rotation: 2.00°").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithTag(increaseRotation).assertIsNotEnabled()
+                    compose.onNodeWithTag("regular-focus-create-1-rotation-minus").assertIsEnabled()
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 59 × 59")
+                    compose.onNodeWithTag("regular-focus-preview-manual").performScrollTo().assertIsDisplayed()
+                    val stage = (stages() - inherited).single()
+                    owned += stage
+                    exact = stage.readBytes()
+                    assertEquals(8, exact[5].toInt())
+                    touchTag("regular-focus-stack-submit")
+                    val accepted = awaitRegular(fixture.store) {
+                        it.ownerId != prior.ownerId && it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT
+                    }
+                    assertEquals(stage.name, accepted.uri.lastPathSegment)
+                    assertArrayEquals(exact, fixture.read(accepted.uri))
+                    val focus = RegularFocusSource.open(exact.inputStream(), accepted.precision)
+                    assertEquals(RegularHdrAlignment.Crop(2, 2, 59, 59), focus.recipe.crop)
+                    assertEquals(referenceHash, focus.recipe.referenceSha256)
+                    val referenceInput = focus.recipe.inputs.single { it.identity.sha256 == referenceHash }
+                    val donorInput = focus.recipe.inputs.single { it.identity.sha256 == donorHash }
+                    assertEquals(reference.toString(), referenceInput.uri)
+                    assertEquals(RegularHdrAlignment.Offset(0, 0), referenceInput.offset)
+                    assertEquals(0, referenceInput.angleQuarterDegrees)
+                    assertEquals(donor.toString(), donorInput.uri)
+                    assertEquals(RegularHdrAlignment.Offset(1, 1), donorInput.offset)
+                    assertEquals(8, donorInput.angleQuarterDegrees)
+                    assertEquals(listOf(RegularFocusStack.ManualRegion(donorHash, RegularFocusStack.Region(0, 0, 24, 59))),
+                        focus.recipe.manualRegions)
+                    assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(16, 21).decision)
+                    assertEquals(donorHash, focus.contribution(16, 21).source.identity.sha256)
+                    command("save")
+                    waitText("Save editable project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                    touchText("Save")
+                    waitText("Project saved on your phone")
+                    named = awaitRegular(fixture.store) { it.ownerId == accepted.ownerId && it.savedRef?.name == project }
+                }
+                mount(fixture) { pickers ->
+                    val cold = awaitRegular(fixture.store) { it.ownerId == named.ownerId && it.savedRef == named.savedRef }
+                    openNamed(project)
+                    val reopened = awaitRegular(fixture.store) {
+                        it.ownerId != cold.ownerId && it.savedRef == named.savedRef && it.uri == named.uri
+                    }
+                    assertEquals(named.precision, reopened.precision)
+                    assertArrayEquals(exact, fixture.read(reopened.uri))
+                    command("export")
+                    assertArrayEquals(marker, fixture.read(output))
+                    deliver(pickers, Pick.PNG, output)
+                    waitText("Saved 59 × 59 · 16-bit PNG", substring = true)
+                }
+                val row = focusPng16Row(fixture.read(output), 59, 59, 21)
+                val unrotatedDonor = focusPng16Row(donorBytes, 64, 64, 24)
+                // The 2° inverse transform maps (16,21) and (17,21) to
+                // (18.745868,24.440813) and (19.745259,24.405913) in the original donor.
+                // Bilinear interpolation in linear light gives sRGB codes 46321 and 44201.
+                listOf(46_321, 44_201).forEachIndexed { index, expected ->
+                    for (channel in 0..2) {
+                        val actual = focusPngSample(row, 16 + index, channel)
+                        assertEquals("Rotated native PNG sample", expected.toDouble(), actual.toDouble(), 1.0)
+                        assertTrue(abs(actual - focusPngSample(unrotatedDonor, 19 + index, channel)) > 300)
+                    }
+                }
+                assertArrayEquals(referenceBytes, fixture.read(reference))
+                assertArrayEquals(donorBytes, fixture.read(donor))
+                assertEquals(protected, ProjectStore.loadNamed(fixture.storage, PREVIOUS)?.content?.document)
+            }
+        } finally {
+            owned.forEach { it.delete() }
+        }
+    }
+
     @Test fun focusCreationCanChangeRegionPriorityWhileKeepingTheCurrentPhoto() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val folder = File(context.applicationContext.filesDir, "regular-focus-v1")

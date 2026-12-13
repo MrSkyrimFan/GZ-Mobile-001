@@ -94,7 +94,8 @@ internal object RegularDevelopLooks {
     private const val DIGEST_BYTES = 32
     private const val MAX_RECORDS = 20
     private const val LEGACY_MAX_RECIPE_BYTES = 2304
-    private const val DETAIL_MAX_RECIPE_BYTES = 2350
+    // A nonneutral Texture appends one comma and at most eleven signed bit digits.
+    private const val DETAIL_MAX_RECIPE_BYTES = 2362
     // A canonical White Balance field and version can add up to 48 ASCII bytes.
     private const val WHITE_BALANCE_MAX_RECIPE_BYTES = DETAIL_MAX_RECIPE_BYTES + 48
     private const val MAX_FILE_BYTES = 49 * 1024
@@ -198,7 +199,7 @@ internal object RegularDevelopLooks {
         }
     }
 
-    private fun encode(looks: List<RegularDevelopLook>): ByteArray {
+    internal fun encode(looks: List<RegularDevelopLook>): ByteArray {
         require(looks.size <= MAX_RECORDS)
         require(looks.map { RegularLookFile.nameKey(it.name) }.distinct().size == looks.size)
         val version = when {
@@ -236,7 +237,7 @@ internal object RegularDevelopLooks {
         return body + RegularLookFile.digest(body)
     }
 
-    private fun decode(bytes: ByteArray): List<RegularDevelopLook> {
+    internal fun decode(bytes: ByteArray): List<RegularDevelopLook> {
         val body = bytes.copyOf(bytes.size - DIGEST_BYTES)
         require(MessageDigest.isEqual(RegularLookFile.digest(body), bytes.copyOfRange(body.size, bytes.size)))
         val looks = DataInputStream(ByteArrayInputStream(body)).use { input ->

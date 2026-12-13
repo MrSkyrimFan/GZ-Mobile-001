@@ -70,7 +70,7 @@ internal enum class DevelopControl(val label: String) {
     RED("Red fringe"),
     BLUE("Blue fringe"),
     LIGHT("Vignette"),
-    LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
+    LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"), TEXTURE("Texture"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
     WARMTH("Warmth"), TINT("Tint"), CONTRAST("Contrast"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
     WHITES("Whites"), BLACKS("Blacks"), GAMMA("Gamma"), SATURATION("Saturation"), COLOR_GRADE("Color grade")

@@ -246,10 +246,13 @@ internal class RegularBatchExportStore(
         if (before.revision == Long.MAX_VALUE || after.revision != before.revision + 1 ||
             before.snapshot.rendering != after.snapshot.rendering || before.items.size != after.items.size ||
             before.snapshot.copy(revision = after.revision) == after.snapshot) return false
+        val canceledFreshCopy = before.status == RegularBatchExport.JobStatus.CANCELED &&
+            after.status == RegularBatchExport.JobStatus.CANCEL_REQUESTED
         if (before.status != after.status && when (before.status) {
             RegularBatchExport.JobStatus.ACTIVE -> false
             RegularBatchExport.JobStatus.CANCEL_REQUESTED -> after.status != RegularBatchExport.JobStatus.CANCELED
-            RegularBatchExport.JobStatus.CANCELED -> after.status != RegularBatchExport.JobStatus.ACTIVE
+            RegularBatchExport.JobStatus.CANCELED -> after.status != RegularBatchExport.JobStatus.ACTIVE &&
+                !canceledFreshCopy
         }) return false
         val canRegenerate = before.status == RegularBatchExport.JobStatus.ACTIVE &&
             after.status == RegularBatchExport.JobStatus.ACTIVE
@@ -264,8 +267,19 @@ internal class RegularBatchExportStore(
                     val replacement = next.outputs[j]
                     if (previous != replacement) changedRows++
                     if (previous.plan != replacement.plan) planChanged = true
-                    preservesOutput(previous, replacement, canRegenerate)
+                    val preservesCanceledRows = !canceledFreshCopy || previous == replacement ||
+                        (previous.phase == RegularBatchExport.Phase.UNCERTAIN &&
+                            replacement == previous.copy(
+                                phase = RegularBatchExport.Phase.COPYING, attempts = replacement.attempts
+                            ) && previous.currentAttempt?.destination?.scopeUri !=
+                            replacement.currentAttempt?.destination?.scopeUri)
+                    preservesCanceledRows && preservesOutput(previous, replacement, canRegenerate)
                 }
+        }
+        if (canceledFreshCopy) {
+            return preservesRows && changedRows == 1 && before.snapshot.copy(
+                revision = after.revision, status = after.status, items = after.items
+            ) == after.snapshot
         }
         if (!preservesRows || !planChanged) return preservesRows
         return changedRows == 1 &&

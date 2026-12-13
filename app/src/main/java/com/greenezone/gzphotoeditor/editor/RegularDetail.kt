@@ -42,6 +42,7 @@ internal class RegularDetail(
         for (sampleY in top..bottom) loadRow(sampleY, checkActive)
         val center = rows[y % rows.size]
         val centerLumas = lumas[y % rows.size]
+        val textureActive = edits.texture != 0f
         for (x in 0 until width) {
             if (x % 32 == 0) checkActive()
             val offset = x * channels
@@ -65,6 +66,10 @@ internal class RegularDetail(
             var chromaWeight = 0.0
             var sharpDelta = 0.0
             var sharpWeight = 0.0
+            var textureInnerDelta = 0.0
+            var textureInnerWeight = 0.0
+            var textureOuterDelta = 0.0
+            var textureOuterWeight = 0.0
             val left = maxOf(0, x - 2)
             val right = minOf(width - 1, x + 2)
             for (sampleY in top..bottom) {
@@ -96,6 +101,14 @@ internal class RegularDetail(
                         sharpWeight += spatial
                         sharpDelta += spatial * difference
                     }
+                    if (textureActive) {
+                        textureOuterWeight += alpha
+                        textureOuterDelta += alpha * difference
+                        if (dx <= 1 && dy <= 1) {
+                            textureInnerWeight += alpha
+                            textureInnerDelta += alpha * difference
+                        }
+                    }
                 }
             }
             val denoised = lumaDelta / lumaWeight * edits.luminanceNoise
@@ -105,9 +118,17 @@ internal class RegularDetail(
             val red = if (chromaWeight > 0.0) redDelta / chromaWeight * edits.colorNoise else 0.0
             val blue = if (chromaWeight > 0.0) blueDelta / chromaWeight * edits.colorNoise else 0.0
             val green = -(red * lumaRed + blue * lumaBlue) / lumaGreen
-            output[offset] = (center[offset] + denoised + lift + red).toFloat()
-            output[offset + 1] = (center[offset + 1] + denoised + lift + green).toFloat()
-            output[offset + 2] = (center[offset + 2] + denoised + lift + blue).toFloat()
+            val textureLift = if (textureActive) {
+                // The center has positive coverage and belongs to both neighborhoods.
+                val band = textureInnerDelta / textureInnerWeight - textureOuterDelta / textureOuterWeight
+                val midtone = (1.0 - abs(luma - .5) * 1.4).coerceIn(.25, 1.0)
+                band * edits.texture * .9 * midtone
+            } else 0.0
+            fun withTexture(value: Double): Float =
+                if (textureLift == 0.0) value.toFloat() else (value + textureLift).toFloat()
+            output[offset] = withTexture(center[offset] + denoised + lift + red)
+            output[offset + 1] = withTexture(center[offset + 1] + denoised + lift + green)
+            output[offset + 2] = withTexture(center[offset + 2] + denoised + lift + blue)
             if (hasAlpha) output[offset + 3] = center[offset + 3]
         }
         checkActive()
