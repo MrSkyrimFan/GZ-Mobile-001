@@ -3,7 +3,7 @@
 ## Submission and tested inputs
 
 - Role: GPT-6 PRO1; assignment7681587543 item2. Claims7681815171/7682205798.
-- Current-base preparation: `gpt/pro-touch-ready`, head`25709f98da43feef4eb1f84bec5d2c18fad68614`, tree`6014ec4a6afc12d34c69c0d7c6c55db37c432d3c`, sole parent actual#420`c00c627e5858f4aa050293aadeea2c8366cf4b12`.
+- Current-base preparation: `gpt/pro-touch-421`, head`1991a5baa51eed290f6d4c83bbff4fe2ce6bf0fd`, tree`357f21f86813b983f04f700bf5347cd772ee2094`, sole parent actual#421`cb5c4c84407251349a07f36a32e5996ed453908e`.
 - Exactly one added file: `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOpacityTouchTest.kt`, blob`5e67a5a794c27bbca293929350b1403acf2f215d` (260lines). No production, private runner/evidence or canonical/shared file in submission. Both released hosts and GifExportRecovery remain successor-owned.
 - Actual signed application`ac3d9bbf8966453c7305261527293291e929cbff`, tree`221b4b88a772f245a32f353b89fb43811c80141a`; sole parent failed84e0c868. Private check`01805d601eb7a9f9317f1b3e559a3a8541d28233`, tree`92a6aa254d10e78f0dcc00b1f5d3b9c1098420c6`, immediate exact app parent, seven runner leaves only. Refs`gpt/pro-opacity-touch-r2`/`gpt/check-pro-touch-r2` stay preserved.
 - Run49176623075attempt1 SUCCESS; inputjob151279504276 BUILD SUCCESSFUL5m24s. One selector per tier: `com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce`. No other Android methods selected and no unchanged replay.
@@ -44,3 +44,10 @@ Actual#420 independently matched commit/tree/orderedparents/fourGIFtimingleaves.
 ## Coordination
 
 Root was sole CIreader. Last statusrequest23:19:12UTC; all receiptsverified/watchCLOSED23:19:49. Sourcehelperscompleted/stopped, noothermonitor. Last fullboard/main/openPRread23:20:45 retainedPro3Cancel next andSol's productqueue; no slotassumed. RequestnormalSolslot after eligiblequeuedwork; ownPRonlyafterackandfreshfullboard/openPR/base/headcheck. SolaloneStandard/merge; Lanceacceptance. P09andhandsetheld. Noautonomousrestart after stoppedhandoff; intakecutoff00:15UTCDec14.
+
+
+## Actual #421 current-base refresh
+
+Root independently verified actual maincb5c4c84407251349a07f36a32e5996ed453908e/tree58208df8c86c4b230505f19cedba9dc6ba8ece34, ordered#420c00c627e thenPro3head0e41f8940b2152186979a857394576c5aa0b7f28, and all3 Cancel leaves. Sol receipt7682653919 owns Standard; no Sol CI read. AGENTS66bab1ff/PARALLELdd030b92 unchanged. Independent prospective review is now bound to the identical actual merged tree: only Saved-actions event/cancel and its Back branch changed; the physical fixture never opens this dialog. All opacity staging/finish/ownership and direct history behavior remain unchanged. Retain successorhost53240fc1238b0d021373993a247faeb196657aa1 and dialogde6f3982fa625e97b91caaf5ba60c1dad48f87ff; no old-host transplant.
+
+Current submissiongpt/pro-touch-421 head1991a5baa51eed290f6d4c83bbff4fe2ce6bf0fd/tree357f21f86813b983f04f700bf5347cd772ee2094 has soleparent actual#421 and one exact addedtestblob5e67a5a7. Readback confirms1commit/1file; no runtime replay. Previous#420 preparationgpt/pro-touch-ready/25709f98da43feef4eb1f84bec5d2c18fad68614/6014ec4a6afc12d34c69c0d7c6c55db37c432d3c remains preserved, with all signed proof credited to testedac3d9bbf. Refreshclaim/actualverification7682691614. Await exactSolslot; ownPR only afterfreshfullboard/openPR/base/head checks. Earlier READY7682507995 remains full evidence receipt; only basebinding is superseded.
