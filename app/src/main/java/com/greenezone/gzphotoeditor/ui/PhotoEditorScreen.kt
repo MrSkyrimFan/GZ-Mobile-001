@@ -3341,14 +3341,17 @@ fun PhotoEditorScreen(
 
     fun eligibleCatalogNamedState(state: NativeWorkState, named: NamedProjectRef): NativeRegularState? {
         if (state.mode != NativeWorkMode.REGULAR || state.pro != null || state.link != null) return null
-        return state.regular?.takeIf {
-            it.savedRef == named && it.precisionFormat == RegularPrecisionFormat.PNG16 && it.precision != null &&
-                it.sourceId.startsWith(CATALOG_SOURCE_PREFIX)
+        val regular = state.regular ?: return null
+        if (regular.savedRef != named || regular.precision == null ||
+            !regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) return null
+        return when (regular.precisionFormat) {
+            RegularPrecisionFormat.PNG16, RegularPrecisionFormat.TIFF16, RegularPrecisionFormat.DNG -> regular
+            else -> null
         }
     }
 
     fun matchesCatalogNamedSource(regular: NativeRegularState, asset: RegularCatalog.SourceAsset): Boolean =
-        regular.sourceId == CATALOG_SOURCE_PREFIX + asset.id && asset.precisionFormat == RegularPrecisionFormat.PNG16 &&
+        regular.sourceId == CATALOG_SOURCE_PREFIX + asset.id && asset.precisionFormat == regular.precisionFormat &&
             regular.precision == asset.precisionIdentity() &&
             regular.uri.normalizeScheme() != Uri.parse(asset.uri).normalizeScheme()
 
