@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_CHECK_RUNNING",
+  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_RUNNING",
   "assignment": "C / P09 Ellipse and Freehand root donors",
   "assignment_comment": 7663061428,
   "claim": 7663109567,
@@ -46,5 +46,9 @@
     "tree": "61ee5d2d4590e0aa6d8b31091ce09ede0ede97c4",
     "parent": "045f18687610bbf79a8867421ad02c7a6b894199",
     "actual_merge_bound": false
-  }
+  },
+  "input_job": 150871083434,
+  "input_artifact": 16648183607,
+  "api29_job": 150872782590,
+  "api35_job": 150872782531
 }
