@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -53,6 +54,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
@@ -682,6 +684,114 @@ class AndroidRegularPrecisionRouteTest {
                 ), intent = 0)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
+    @Test fun nativeTextureKeepsSignedMidFrequencyAndAlphaThroughNamedReopen() {
+        val original = texturePatchPng16()
+        val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 5, 5)
+        val neutral = EditDocument()
+        val positive = neutral.copy(precisionDetail = RegularDetailEdits(texture = 1f))
+        val negative = neutral.copy(precisionDetail = RegularDetailEdits(texture = -1f))
+        val project = "Native Texture"
+        RegularDngWorkspace(target).use { fixture ->
+            val source = fixture.png("texture-source", original)
+            val ordinary = fixture.png("texture-ordinary", sourcePng(8))
+            val enhanced = fixture.png("texture-enhanced", SENTINEL)
+            val neutralOutput = fixture.png("texture-reset", SENTINEL)
+            val softened = fixture.png("texture-softened", SENTINEL)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(source, scrollToCommand = true)
+                val mounted = editor.awaitRegular { it.uri == source && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.PNG16, mounted.precisionFormat)
+                assertEquals(neutral, mounted.document)
+                editor.exposureValue("+0.00")
+
+                val texture = compose.onNode(hasText("Texture", substring = false) and
+                    hasAnyAncestor(hasTestTag("regular-develop-tools")))
+                texture.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+                    .performClick().assertIsSelected()
+                val slider = compose.onNodeWithContentDescription("Adjust Texture", substring = false)
+                fun adjust(amount: Float, document: EditDocument): NativeRegularState {
+                    slider.assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(amount)) }
+                    return editor.awaitRegular { it.ownerId == mounted.ownerId && it.document == document }
+                }
+
+                fun export(destination: Uri, state: NativeRegularState, center: Int) {
+                    editor.sendExport(destination) {
+                        assertArrayEquals(SENTINEL, fixture.read(destination))
+                        val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                        val recipe = requireNotNull(PhotoExportRequest.decode(pending))
+                        assertEquals(state.ownerId, pending.nativeOwnerId)
+                        assertEquals(identity, recipe.precision)
+                        assertEquals(RegularPrecisionFormat.PNG16, recipe.precisionFormat)
+                        assertEquals(state.document, recipe.edits)
+                    }
+                    editor.waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
+                    val pixels = readPrecisionOutput(fixture.read(destination), intent = 0, width = 5, height = 5)
+                    for (channel in 0..2) {
+                        assertEquals("center RGB channel $channel", center.toDouble(),
+                            pixels[48 + channel].toDouble(), if (center == 49_152) 0.0 else 1.0)
+                    }
+                    for (y in 0..4) for (x in 0..4) {
+                        val expectedAlpha = when {
+                            x == 1 && y == 1 -> 0
+                            x == 2 && y == 2 -> 32_769
+                            else -> 65_535
+                        }
+                        assertEquals("straight alpha at $x,$y", expectedAlpha, pixels[(y * 5 + x) * 4 + 3])
+                    }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    assertArrayEquals(original, fixture.read(source))
+                }
+
+                val raised = adjust(1f, positive)
+                assertEquals(listOf(neutral), raised.history.undo)
+                editor.exposureValue("+1.00")
+                export(enhanced, raised, 56_185)
+
+                val lowered = adjust(-1f, negative)
+                assertEquals(listOf(neutral, positive), lowered.history.undo)
+                editor.exposureValue("-1.00")
+                compose.onNode(hasText("Reset", substring = false) and hasClickAction())
+                    .assertIsDisplayed().assertIsEnabled().performClick()
+                val reset = editor.awaitRegular { it.ownerId == mounted.ownerId && it.document == neutral }
+                assertTrue(reset.document.precisionDetail.isNeutral)
+                assertEquals(listOf(neutral, positive, negative), reset.history.undo)
+                editor.exposureValue("+0.00")
+                export(neutralOutput, reset, 49_152)
+
+                editor.undo()
+                editor.awaitRegular { it.ownerId == mounted.ownerId && it.document == negative }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == mounted.ownerId && it.document == neutral }
+                editor.undo()
+                val toSave = editor.awaitRegular { it.ownerId == mounted.ownerId && it.document == negative }
+                editor.saveProject(project, scrollToCommand = true)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(project, saved.project.name)
+                assertEquals(source, saved.content.image)
+                assertEquals(negative, saved.content.document)
+                val savedWorking = editor.awaitRegular {
+                    it.ownerId == toSave.ownerId && it.savedRef == saved.project && it.clean == negative
+                }
+
+                editor.openOrdinary(ordinary, scrollToCommand = true)
+                val other = editor.awaitRegular { it.uri == ordinary && it.precision == null }
+                editor.openProject(saved.project.name, scrollToCommand = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != savedWorking.ownerId && it.ownerId != other.ownerId &&
+                        it.savedRef == saved.project && it.uri == source && it.precision == identity
+                }
+                assertEquals(negative, reopened.document)
+                assertEquals(negative, reopened.clean)
+                assertEquals(savedWorking.history, reopened.history)
+                export(softened, reopened, 40_474)
+                editor.assertLaunchCounts(dng = 0, ordinary = 2, destination = 3)
             }
         }
     }
@@ -1896,6 +2006,45 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
+    private fun texturePatchPng16(): ByteArray {
+        val header = ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use {
+                it.writeInt(5)
+                it.writeInt(5)
+                it.write(byteArrayOf(16, 6, 0, 0, 0))
+            }
+        }
+        val compressed = ByteArrayOutputStream()
+        DataOutputStream(DeflaterOutputStream(compressed)).use { rows ->
+            for (y in 0..4) {
+                rows.writeByte(0)
+                for (x in 0..4) {
+                    val transparent = x == 1 && y == 1
+                    val gray = when {
+                        transparent -> 65_535
+                        x in 1..3 && y in 1..3 -> 49_152
+                        else -> 32_768
+                    }
+                    repeat(3) { rows.writeShort(gray) }
+                    rows.writeShort(when {
+                        transparent -> 0
+                        x == 2 && y == 2 -> 32_769
+                        else -> 65_535
+                    })
+                }
+            }
+        }
+        return ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use { png ->
+                png.write(SIGNATURE)
+                chunk(png, "IHDR", header.toByteArray())
+                chunk(png, "sRGB", byteArrayOf(0))
+                chunk(png, "IDAT", compressed.toByteArray())
+                chunk(png, "IEND", ByteArray(0))
+            }
+        }.toByteArray()
+    }
+
     private fun perspectiveGridPng(horizontal: Boolean, alpha: Int = 65_535, blueBand: Boolean = false): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
@@ -2009,6 +2158,17 @@ class AndroidRegularPrecisionRouteTest {
         width: Int = 3,
         height: Int = 1
     ) {
+        val actual = readPrecisionOutput(bytes, intent, width, height)
+        assertEquals(actual.size, expected.size)
+        val stride = width * 4
+        for (row in 0 until height) {
+            val start = row * stride
+            assertArrayEquals("PNG16 row $row", expected.copyOfRange(start, start + stride),
+                actual.copyOfRange(start, start + stride))
+        }
+    }
+
+    private fun readPrecisionOutput(bytes: ByteArray, intent: Byte, width: Int, height: Int): IntArray {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { reader ->
@@ -2040,15 +2200,15 @@ class AndroidRegularPrecisionRouteTest {
             }
         }
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks)
-        assertEquals(width * height * 4, expected.size)
-        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { pixels ->
+        return DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { pixels ->
             val rowSamples = width * 4
+            val result = IntArray(rowSamples * height)
             for (row in 0 until height) {
                 assertEquals(0, pixels.readUnsignedByte())
-                assertArrayEquals("PNG16 row $row", expected.copyOfRange(row * rowSamples, (row + 1) * rowSamples),
-                    IntArray(rowSamples) { pixels.readUnsignedShort() })
+                for (column in 0 until rowSamples) result[row * rowSamples + column] = pixels.readUnsignedShort()
             }
             assertEquals(-1, pixels.read())
+            result
         }
     }
 
