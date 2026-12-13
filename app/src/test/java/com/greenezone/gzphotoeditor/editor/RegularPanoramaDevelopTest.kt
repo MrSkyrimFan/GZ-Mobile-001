@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.nio.ByteBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -220,6 +221,50 @@ class RegularPanoramaDevelopTest {
         assertThrows(IllegalArgumentException::class.java) {
             RegularPanoramaDevelop.revisedRecipe(original, 16, emptyList(), seams, excluded = 2)
         }
+    }
+
+    @Test
+    fun turnedPairWritesCanonicalV7AndRestoresExactZeroTurnEncoding() {
+        val shots = listOf(
+            read("left", frame(72, 60) { x, y -> scene(x, y) }),
+            read("right", frame(72, 60) { x, y -> scene(x + 42, y - 3) })
+        )
+        val original = RegularPanoramaDevelop.prepare(shots, RegularPanoramaSource.Direction.HORIZONTAL,
+            42, 16, listOf(RegularPanoramaSource.Position(42, -3)))
+        fun encode(prepared: RegularPanoramaDevelop.Prepared): ByteArray = ByteArrayOutputStream().let { buffer ->
+            RegularPanoramaSource.write(buffer, prepared.recipe, prepared.plan)
+            buffer.toByteArray()
+        }
+
+        val originalBytes = encode(original)
+        assertEquals(1, originalBytes[5].toInt())
+        val retained = RegularPanoramaSource.open(originalBytes.inputStream())
+        assertEquals(0, retained.recipe.turnDegrees)
+        val turnedBytes = encode(RegularPanoramaDevelop.reblend(
+            retained, shots, 16, emptyList(), emptyMap(), null, 5
+        ) {})
+        assertEquals(7, turnedBytes[5].toInt())
+        val turned = RegularPanoramaSource.open(turnedBytes.inputStream())
+        assertEquals(5, turned.recipe.turnDegrees)
+        assertEquals(RegularPanoramaMerge.Bounds(0, -7, 117, 68), turned.recipe.bounds)
+        assertArrayEquals(originalBytes, encode(RegularPanoramaDevelop.reblend(
+            turned, shots, 16, emptyList(), emptyMap(), null, 0
+        ) {}))
+
+        val turnOffset = Int.SIZE_BYTES + Short.SIZE_BYTES + 4
+        for (invalidTurn in listOf(0, -6, 6)) {
+            val malformed = turnedBytes.copyOf().also { it[turnOffset] = invalidTurn.toByte() }
+            assertThrows(IllegalArgumentException::class.java) { RegularPanoramaSource.open(malformed.inputStream()) }
+        }
+        val widthOffset = turnOffset + Byte.SIZE_BYTES + 2 * Int.SIZE_BYTES
+        val wrongBounds = turnedBytes.copyOf().also { ByteBuffer.wrap(it).putInt(widthOffset, 116) }
+        assertThrows(IllegalArgumentException::class.java) { RegularPanoramaSource.open(wrongBounds.inputStream()) }
+
+        val manual = RegularPanoramaDevelop.revisedRecipe(retained.recipe, 16, emptyList(), seamPercent = 50)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularPanoramaDevelop.revisedRecipe(manual, 16, emptyList(), turnDegrees = 5)
+        }
+        assertEquals(mapOf(0 to 50), manual.seamPositions())
     }
 
     private fun shot(label: String, left: Int, top: Int) =
