@@ -1308,7 +1308,11 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
                     assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
                     val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
-                    val extension = if (expectTiffDestination) "tif" else "png"
+                    val extension = when {
+                        expectTiffDestination && expectOrdinaryDestination -> "tiff"
+                        expectTiffDestination -> "tif"
+                        else -> "png"
+                    }
                     assertEquals(expectedMime, intent.type)
                     val stem = when {
                         expectHdrSdrDestination -> "GZEditorPro_HDR_to_SDR"
