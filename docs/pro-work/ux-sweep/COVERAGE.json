@@ -19,8 +19,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 2
   },
   {
     "area": "GIF palette, keys and existing playback/output",
@@ -48,8 +51,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 5
   },
   {
     "area": "GIF export retry",
@@ -69,8 +75,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 1
   },
   {
     "area": "GIF older checkpoints and missing sources",
@@ -99,8 +108,15 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+      "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource"
+    ],
+    "failedSelectors": [],
+    "overallScopedPassed": 5
   },
   {
     "area": "Pro guidance, effects, masks and precision",
@@ -127,8 +143,13 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit"
+    ],
+    "failedSelectors": [],
+    "overallScopedPassed": 4
   },
   {
     "area": "Pro saved selections",
@@ -148,8 +169,13 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+    ],
+    "overallScopedPassed": 0
   },
   {
     "area": "Pro tone limits",
@@ -169,8 +195,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 1
   },
   {
     "area": "Pro partial imports",
@@ -192,8 +221,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 2
   },
   {
     "area": "Pro fixed versus retryable Save",
@@ -215,8 +247,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 2
   },
   {
     "area": "GIF fixed versus retryable Save",
@@ -238,8 +273,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 2
   },
   {
     "area": "Legacy GIF corrected copy control",
@@ -259,8 +297,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 1
   },
   {
     "area": "Pro accessible targets and availability",
@@ -284,8 +325,11 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 3
   },
   {
     "area": "GIF accessible overlay targets",
@@ -305,7 +349,10 @@
     "followupInput": {
       "run": 49170225349,
       "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
-      "status": "pending"
-    }
+      "status": "failed aggregate; scoped4pass1fail perAPI"
+    },
+    "followupPassedSelectors": [],
+    "failedSelectors": [],
+    "overallScopedPassed": 1
   }
 ]
