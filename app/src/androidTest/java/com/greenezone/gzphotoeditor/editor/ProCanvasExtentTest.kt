@@ -510,24 +510,25 @@ class ProCanvasExtentTest {
         }
         fun reference(coverage: IntArray, size: ProPixelSize, photo: RectF, opacity: Int): IntArray {
             val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-            val mask = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-            val opaquePhoto = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
             try {
-                mask.setPixels(IntArray(coverage.size) { Color.argb(coverage[it], 255, 255, 255) },
-                    0, size.width, 0, 0, size.width, size.height)
-                val canvas = Canvas(bitmap)
-                val saved = canvas.saveLayer(0f, 0f, size.width.toFloat(), size.height.toFloat(),
-                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = opacity })
+                val mask = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
                 try {
-                    canvas.drawBitmap(opaquePhoto, null, photo, Paint(Paint.FILTER_BITMAP_FLAG))
-                    canvas.drawBitmap(mask, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
-                } finally { canvas.restoreToCount(saved) }
-                return alphas(bitmap)
-            } finally {
-                opaquePhoto.recycle()
-                mask.recycle()
-                bitmap.recycle()
-            }
+                    val opaquePhoto = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                    try {
+                        opaquePhoto.eraseColor(Color.WHITE)
+                        mask.setPixels(IntArray(coverage.size) { Color.argb(coverage[it], 255, 255, 255) },
+                            0, size.width, 0, 0, size.width, size.height)
+                        val canvas = Canvas(bitmap)
+                        val saved = canvas.saveLayer(0f, 0f, size.width.toFloat(), size.height.toFloat(),
+                            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = opacity })
+                        try {
+                            canvas.drawBitmap(opaquePhoto, null, photo, Paint(Paint.FILTER_BITMAP_FLAG))
+                            canvas.drawBitmap(mask, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
+                        } finally { canvas.restoreToCount(saved) }
+                        return alphas(bitmap)
+                    } finally { opaquePhoto.recycle() }
+                } finally { mask.recycle() }
+            } finally { bitmap.recycle() }
         }
         fun nativeAlpha(coverage: Int, opacity: Int): Int =
             reference(intArrayOf(coverage), ProPixelSize(1, 1), RectF(0f, 0f, 1f, 1f), opacity).single()
