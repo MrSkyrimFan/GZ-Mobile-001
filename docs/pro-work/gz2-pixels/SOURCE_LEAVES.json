@@ -173,9 +173,10 @@
   },
   "correction": "Exactly one explicit Any? type argument; no behavior, production, assertion, gate or selector changes. Root and independent source review.",
   "ready": {
-    "head": "4a4aa2185a5d490a4b8ea6bc58b78e2c019efef0",
-    "tree": "90f98ab89ed9768628eaee005ba4bd92ecaa39a8",
-    "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "head": "f99b42e8924e11b85d2d61da53f1a25db6ca859b",
+    "tree": "157c468d9eaf317684bce345a52c53e4f1d46f64",
+    "base": "cb5c4c84407251349a07f36a32e5996ed453908e",
+    "branch": "gpt/gz2-pixels-421",
     "leaves": [
       {
         "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoPixelPins.kt",
@@ -321,5 +322,33 @@
     ],
     "review": "Root and timing_review independently traced exact tree delta. Of 22 upstream changes only EditorDialogs.SaveNameDialog is reached; the eleven-to-fifteen ASCII names remain unchanged and enabled. All other reached GIF and build leaves match.",
     "scope": "Retained exact tested passes; no current-main runtime rerun claimed."
+  },
+  "previous_ready": {
+    "head": "4a4aa2185a5d490a4b8ea6bc58b78e2c019efef0",
+    "tree": "90f98ab89ed9768628eaee005ba4bd92ecaa39a8",
+    "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "branch": "gpt/gz2-pixels-ready",
+    "comment": 7682644601
+  },
+  "post420_applicability": {
+    "main": "cb5c4c84407251349a07f36a32e5996ed453908e",
+    "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
+    "changes": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "before": "cc9aa044f5e1f5f65d7a17d422883e0795f72d25",
+        "after": "de6f3982fa625e97b91caaf5ba60c1dad48f87ff"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "before": "48f17a02949f63099665becbe49cf710bc4c1866",
+        "after": "53240fc1238b0d021373993a247faeb196657aa1"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionCancelTest.kt",
+        "after": "463032ed6afe3e39b307571f73de0a5b93235fae"
+      }
+    ],
+    "reason": "Only ProWorkspaceScreen, ProEffectActionDialog and new ProActionCancelTest; no calls composed or executed by direct ComponentActivity GifMaker fixture. GIF/SaveNameDialog/build inputs unchanged."
   }
 }

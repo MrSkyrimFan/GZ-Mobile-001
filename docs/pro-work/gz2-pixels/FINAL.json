@@ -1,6 +1,6 @@
 {
-  "state": "READY_AWAITING_SOL_SLOT",
-  "updated_utc": "2026-12-13 23:32:13 UTC",
+  "state": "STOPPED_READY_PENDING_SOL_SLOT",
+  "updated_utc": "2026-12-13 23:40:30 UTC",
   "assignment": 7681924316,
   "base_application": "5e4610c2425cb2349ae87c264d4d152605a91b7b",
   "base_tree": "f13c2dbf146fe24decfd745de0feb5fb747f0af9",
@@ -10,7 +10,7 @@
   "run": 49177731558,
   "reader": "Pro2 root",
   "intake_cutoff_utc": "2026-12-13T23:45:00Z",
-  "interval_active": true,
+  "interval_active": false,
   "application": "62514572b525d3d6609166758063ebf0fd5c4ad7",
   "application_tree": "4a7d780a9881396a8d89d998943aa2074ba23c2c",
   "check": "52259f7f66cc9139b6abac7bc7eb70e3d18df7ea",
@@ -23,10 +23,10 @@
   ],
   "dispatch_utc": "2026-12-13 23:16:55 UTC",
   "last_lookup_utc": "2026-12-13 23:28:27 UTC",
-  "helpers": "all completed/stopped",
+  "helpers": "clock_review, recovery_review and timing_review all completed/stopped; final inventory confirmed",
   "failed_run": 49176517155,
   "failure_comment": 7682367630,
-  "monitoring": "CLOSED; all jobs and final run complete, exact archives reconciled",
+  "monitoring": "CLOSED; no active own CI reader, polling, helper or background work",
   "failed_notes": "9d843c5054c1fbe7da41002e71154bd63a5ddd30",
   "timing_dependency_merged": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
   "monitoring_closed_utc": "2026-12-13 23:30:25 UTC",
@@ -127,10 +127,10 @@
       "sha": "76537291df7d527bba803309ce49149a203d17bd"
     }
   ],
-  "ready_head": "4a4aa2185a5d490a4b8ea6bc58b78e2c019efef0",
-  "ready_tree": "90f98ab89ed9768628eaee005ba4bd92ecaa39a8",
-  "ready_base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
-  "ready_branch": "gpt/gz2-pixels-ready",
+  "ready_head": "f99b42e8924e11b85d2d61da53f1a25db6ca859b",
+  "ready_tree": "157c468d9eaf317684bce345a52c53e4f1d46f64",
+  "ready_base": "cb5c4c84407251349a07f36a32e5996ed453908e",
+  "ready_branch": "gpt/gz2-pixels-421",
   "applicability": {
     "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
     "base_tree": "52ee03baa4ff1699fb09a88ce09f143449c1184a",
@@ -262,5 +262,60 @@
     "review": "Root and timing_review independently traced exact tree delta. Of 22 upstream changes only EditorDialogs.SaveNameDialog is reached; the eleven-to-fifteen ASCII names remain unchanged and enabled. All other reached GIF and build leaves match.",
     "scope": "Retained exact tested passes; no current-main runtime rerun claimed."
   },
-  "next": "Sol slot acknowledgement; refresh against actual current main before opening own PR. Sol alone Standard and merge."
+  "next": "Sol slot acknowledgement; refresh against actual current main before opening own PR. Sol alone Standard and merge.",
+  "intake_closed": true,
+  "intake_closed_by": 7682638580,
+  "submission_last_read_utc": "2026-12-13 23:39:10 UTC",
+  "unfinished_step": "After Sol completes prior #422, reconcile actual main/current rules/full #251 and preserve all newer changes. Refresh these three exact qualified blobs as applicable, receive Sol's exact slot acknowledgment, then Pro2 opens its own prepared PR. Sol alone reads Standard and integrates.",
+  "submission_slot_owner": "Sol",
+  "submission_author": "Pro2 (stopped; ownership persists across break)",
+  "stopped_utc": "2026-12-13 23:40:30 UTC",
+  "previous_ready": {
+    "head": "4a4aa2185a5d490a4b8ea6bc58b78e2c019efef0",
+    "tree": "90f98ab89ed9768628eaee005ba4bd92ecaa39a8",
+    "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "branch": "gpt/gz2-pixels-ready",
+    "comment": 7682644601
+  },
+  "post420_applicability": {
+    "main": "cb5c4c84407251349a07f36a32e5996ed453908e",
+    "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
+    "changes": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "before": "cc9aa044f5e1f5f65d7a17d422883e0795f72d25",
+        "after": "de6f3982fa625e97b91caaf5ba60c1dad48f87ff"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "before": "48f17a02949f63099665becbe49cf710bc4c1866",
+        "after": "53240fc1238b0d021373993a247faeb196657aa1"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionCancelTest.kt",
+        "after": "463032ed6afe3e39b307571f73de0a5b93235fae"
+      }
+    ],
+    "reason": "Only ProWorkspaceScreen, ProEffectActionDialog and new ProActionCancelTest; no calls composed or executed by direct ComponentActivity GifMaker fixture. GIF/SaveNameDialog/build inputs unchanged."
+  },
+  "last_observed_main": "cb5c4c84407251349a07f36a32e5996ed453908e",
+  "blocking_pr": 422,
+  "blocking_head": "1991a5baa51eed290f6d4c83bbff4fe2ce6bf0fd",
+  "blocking_slot_comment": 7682727032,
+  "pr": null,
+  "prepared_pr": {
+    "title": "Keep repeated photo sources consistent during GIF export",
+    "body": "## Why\n\nAn unverified photo URI can be read more than once while preparing a GIF. If its provider changes the photo between visits, one completed GIF can contain different decoded revisions of that same original. The existing verified-source and shared-palette paths already bind their reads; ordinary recurring photos need a consistency check without imposing a new encoded-file size or cache requirement.\n\n## Changes\n\nCompare decoded dimensions and pixel components for recurring photo locators during one export, immediately after each existing decode and before captions or edits. Include ping-pong returns and mixed verified/unverified occurrences. Keep at most 20 small fingerprints and 20 KiB of reusable scratch; add no provider reads, full-source cache, stored identity, schema or admission limit. Preserve the existing verified-source and shared-adaptive checks.\n\nOn changed decoded content, stop before completed-stage publication, explain the refusal and retain the captured export for the existing Retry flow. The loader releases its bitmap on check failure or cancellation. High-bit software sources use precise component reads with any temporary metadata restored in finally before the bitmap leaves the check.\n\n## Verification\n\nThree mounted cases cover legacy A/B/A, mixed verified A/B/unverified A with distinct occurrence captions, and native ping-pong A/B/C/B. An owned provider substitutes independently decoded immutable originals only after the intervening frame. The checks require refusal without a published stage or destination write, exact pending/current/history/named/original protection, then real stable-source Retry and Save with independent GIF delay/loop/pixel checks and byte-identical staged/delivered output. The mixed case also checks immutable F16 and API35 10-bit low-component differences, raw-byte/color-space preservation and cancellation.\n\nQualified on exact app `62514572b525d3d6609166758063ebf0fd5c4ad7` / tree `4a7d780a9881396a8d89d998943aa2074ba23c2c`, private check `52259f7f66cc9139b6abac7bc7eb70e3d18df7ea`, [run49177731558](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49177731558) attempt1. JVM/build passed4m48s. API29:3/3 in38.352s at256m; API35:3/3 in44.246s at192m. No failures, errors or skips. Independent archives/signatures/raw instrumentation/JUnit/clean installs/guest exits, including durableAPI35terminal/dispatch, agree. [Exact proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7682617407); [durable records](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/0577c0edb42f67e69a8b7c062be086f8303eba1c/docs/pro-work/gz2-pixels).\n\nCurrent-main carry retains exactly the three qualified source blobs. Root and an independent source reviewer traced all22 other upstream differences: only SaveNameDialog is reached by these methods; each11–15-character ASCII fixture name is accepted identically by its new explicit validator. GIF decode, encoding, pending journal, named store, timing, masks, current/history and build inputs otherwise match. These are retained passes on the tested input, with source applicability reviewed; no post-carry Android rerun is claimed.\n\nThe first input stopped at Android-test compilation because a heterogeneous MatrixCursor row inferred a forbidden reified intersection type. The corrected input changes only that row to an explicit Array<Any?>; all production code, assertions and budgets remain identical. Original failed run49176517155 and its complete job text remain preserved in #2517682367630 and the private handoff. No Android methods ran in that failed input.\n\nTiming prerequisite #420 is integrated. This change retains only its separate source-consistency scope. Sol alone integrates; handset, Video, publication and P09 holds remain.\n\n## Current-base handoff\n\nPrepared on actual #421 `cb5c4c84407251349a07f36a32e5996ed453908e`, with exactly the three qualified leaves. Root verified its ordered merge parents and complete Pro-only Cancel delta; the direct GIF fixture does not compose or call those paths. That applicability extends the earlier current-main review. The prior #420 carry remains preserved. Sol's earlier Pro1 physical return keeps priority; opening this PR requires his explicit slot acknowledgment and a fresh actual-main/#251 check.\n",
+    "branch": "gpt/gz2-pixels-421",
+    "base": "main",
+    "draft": false
+  },
+  "holds": [
+    "No handset/APK delivery",
+    "No Video",
+    "No publication",
+    "P09 parked",
+    "No other-lane CI reads or duplication",
+    "No new intake after Astra hold"
+  ]
 }

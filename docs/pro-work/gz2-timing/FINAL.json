@@ -1,6 +1,6 @@
 {
   "status": "SCOPED_QUALIFIED_PARENT_PENDING",
-  "interval_active": true,
+  "interval_active": false,
   "new_intake_cutoff": "2026-12-13T23:45:00Z",
   "application": "5e4610c2425cb2349ae87c264d4d152605a91b7b",
   "application_tree": "f13c2dbf146fe24decfd745de0feb5fb747f0af9",
@@ -171,5 +171,9 @@
     "independent_verification": "Actual main/tree/ordered parents/all four blobs verified via connector. Sol alone read Standard; Android proof remains signed2/2 per tier49171595571.",
     "verified_utc": "2026-12-13 23:20:51 UTC"
   },
-  "merged_comment": 7682472793
+  "merged_comment": 7682472793,
+  "interval_stopped_utc": "2026-12-13 23:40:30 UTC",
+  "helpers": "completed/stopped",
+  "monitoring": "CLOSED",
+  "next": "Timing return integrated as #420; no pending timing action. Separate source return is STOPPED_READY_PENDING_SOL_SLOT in ../gz2-pixels/FINAL.json."
 }
