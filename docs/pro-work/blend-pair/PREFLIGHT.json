@@ -1,0 +1,124 @@
+{
+  "source": {
+    "head": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
+    "tree": "2c29bd04e12b74db7134cca915b640e12608fe6e",
+    "parent": "87e614b2a0ee29ea1de32748c5186144e794eadd",
+    "branch": "gpt/pro-blend-pair",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "4f368861ed73abc6f6d6b3f23f2177923d1a52f7"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "a88cb979c716570b24ed40b4737ecd03790493cc"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "8decb4babd45580c4bc99b379dec831582cb8c8a"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
+      }
+    ],
+    "exactOnlySixLeaves": true
+  },
+  "check": {
+    "head": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+    "tree": "a3832c3904bf484b935d34be3cf5342f77d4c430",
+    "parent": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
+    "branch": "gpt/check-blend-pair",
+    "published": false,
+    "template": "1090634d33c7fc0b129f3cc44005f8f757df4276",
+    "changedOnlySevenGithubLeaves": [
+      ".github/scripts/android-test-with-receipts.sh",
+      ".github/scripts/android-attach-logcat-timings.py",
+      ".github/scripts/android-instrumentation-receipt.py",
+      ".github/scripts/android-process-recovery.sh",
+      ".github/scripts/android-shard-inventory.py",
+      ".github/scripts/android-shard-runner.sh",
+      ".github/workflows/android-sharded-pilot.yml"
+    ],
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ]
+  },
+  "scope": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+  ],
+  "rationale": "Two new workflows plus existing Photo Appearance because the photo action dialog layout now contains a further save control. Existing Group appearance and prior wire controls retain their previous exact input attribution; no broad repeated sweep.",
+  "sourceReview": {
+    "root": "All model/codec/UI/mounted deltas reviewed, exact six leaves bound to app tree.",
+    "independentCodec": "UI helper mechanically removed only v17 additions and restored previous max version; old codec byte-equal.",
+    "mounted": "Root and independent UI helper reviewed effect-free public entry, enabled async library boundaries, Save before named record read, blank remount document+savedRef, stale callback ownership, exact pixel oracle and cleanup.",
+    "preDispatchCorrection": "Only three enabled-tag readiness waits added before first run; no gate weakened or runtime failure."
+  },
+  "tiers": {
+    "API29": {
+      "heap": "256m",
+      "methods": 3,
+      "recovery": false
+    },
+    "API35": {
+      "heap": "192m",
+      "methods": 3,
+      "durableGuest": true,
+      "recovery": false
+    },
+    "ceilingsMinutes": {
+      "inputs": 35,
+      "eachTier": 25
+    }
+  },
+  "owner": "root only for run/jobs/artifacts",
+  "priorP11": {
+    "notes": "14d90c03face495f761e8d6e56d335c4d519f6dc/docs/pro-work/p11-group-look",
+    "originalFailureRun": 49034615108,
+    "wireRun": 49035499516,
+    "correctedGroupRun": 49036556598,
+    "qualifiedMethodsPerTierAcrossThreeInputs": 7
+  },
+  "noDuplicate": {
+    "checkBranchAbsent": true,
+    "priorCheckRunCount": 0
+  },
+  "queue": {
+    "slot": null,
+    "occupied": "Sol #386",
+    "handset": "HELD"
+  }
+}
