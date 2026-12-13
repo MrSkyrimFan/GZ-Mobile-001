@@ -4,7 +4,7 @@
   "claim": 7677917065,
   "start": "2026-12-13T18:31:04.576Z",
   "intakeCutoff": "2026-12-13T20:15:00Z",
-  "status": "Run accepted, input build pending",
+  "status": "Qualified five methods per API on one signed pair; preparing current-base READY",
   "base": {
     "sha": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
     "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b"
@@ -353,7 +353,7 @@
     "owner": "root only"
   },
   "acceptedComment": 7677967849,
-  "lastStatusRequestAt": "2026-12-13 18:36:22 UTC",
+  "lastStatusRequestAt": "2026-12-13 18:46:02 UTC",
   "helpers": {
     "p04_import": "completed source-only CLEAR; stopped",
     "p04_scope": "completed original-requirement conditional disposition; stopped",
@@ -370,9 +370,11 @@
       "owner": "root only"
     },
     "boundRequestAt": "2026-12-13 18:39:37 UTC",
-    "lastStatusRequestAt": "2026-12-13 18:39:37 UTC",
-    "status": "in_progress",
-    "conclusion": null
+    "lastStatusRequestAt": "2026-12-13 18:46:02 UTC",
+    "status": "completed",
+    "conclusion": "success",
+    "watchClosedAt": "2026-12-13 18:46:24 UTC",
+    "watchClosed": true
   },
   "verifiers": {
     "verify_apks.py": {
@@ -395,5 +397,127 @@
     "oldTransientInspectorsAbsent": true,
     "oldHashesNotReused": true,
     "scope": "No APK certificate trust, v1/v3/v4 or installability claim from independent v2 tool; real Android install checked in per-tier receipts."
+  },
+  "inputProof": {
+    "artifact": {
+      "id": 16690657411,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 212115598,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411/zip",
+      "expired": false,
+      "created_at": "2026-12-13T18:41:47Z",
+      "expires_at": "2027-03-13T18:36:24Z",
+      "updated_at": "2026-12-13T18:41:47Z",
+      "digest": "sha256:b77bb0e3cc4c29a93dd9cf53630882b9fdbc97ccd03d2462ede7be44abc0e251",
+      "workflow_run": {
+        "id": 49147862595,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-hard-resume",
+        "head_sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f"
+      }
+    },
+    "appSha": "95b8cc14e7a69bd0df904aef9b58e18d7bfcd3d59f9415bdfde249271343d3d9",
+    "testSha": "c6d925126fb82ce7f51bbaf9bc46d79855dd47975800b7b1c21fd4f6e645e5ec",
+    "signer": "d27a9d592aa895f649bb4091d5ea2bbb4e2de2c3be9bddd448638a35c2529093"
+  },
+  "verifierFailure": {
+    "original": {
+      "phase": "independent signed-input verification",
+      "time": "2026-12-13 18:45:10 UTC",
+      "run": 49147862595,
+      "attempt": 1,
+      "application": "060fb1b39b665fb41152206cccf6bbdd8cb81107",
+      "check": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
+      "artifact": {
+        "id": 16690657411,
+        "name": "pilot-signed-inputs-and-shard-plan",
+        "size_in_bytes": 212115598,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411/zip",
+        "expired": false,
+        "created_at": "2026-12-13T18:41:47Z",
+        "expires_at": "2027-03-13T18:36:24Z",
+        "updated_at": "2026-12-13T18:41:47Z",
+        "digest": "sha256:b77bb0e3cc4c29a93dd9cf53630882b9fdbc97ccd03d2462ede7be44abc0e251",
+        "workflow_run": {
+          "id": 49147862595,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-hard-resume",
+          "head_sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f"
+        }
+      },
+      "archiveHashAndSizeMatched": true,
+      "verifier": "verify_apks.py",
+      "verifierSha256": "f84a0161c38fc881d4a7b8dcd9486c870ac54c5b031df1fafad3b695d797a596",
+      "orchestrator": "verify_inputs.py",
+      "orchestratorSha256": "0b654100753259ed13c16b3105fac1d603380c1b703a8631ac93f486c885381a",
+      "result": {
+        "passed": false,
+        "error_type": "ValueError",
+        "error": "signed data: trailing bytes"
+      },
+      "runtimeFailure": false,
+      "action": "Preserve failure; root alone inspect exact signed tail, helper official parser research without artifact reads. No CI retry."
+    },
+    "closure": "Documented empty fourth field supported by bounded parser; same immutable archive now fully verifies; no app/check/CI retry",
+    "correctedSha": "60eb0b9fb7356bf9f36850ab9a86f1c4e1e487c483ad59c43b9d9860ce69aac6"
+  },
+  "runtimeProof": {
+    "api29": {
+      "artifact": {
+        "id": 16690548508,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 389259,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690548508",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690548508/zip",
+        "expired": false,
+        "created_at": "2026-12-13T18:44:29Z",
+        "expires_at": "2027-03-13T18:36:24Z",
+        "updated_at": "2026-12-13T18:44:29Z",
+        "digest": "sha256:b6ff4c7ab2d4f64e4316e82c57835d276e53c63c345f7ea57c958f0c64c1d0ca",
+        "workflow_run": {
+          "id": 49147862595,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-hard-resume",
+          "head_sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f"
+        }
+      },
+      "methods": 5,
+      "passes": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "api35": {
+      "artifact": {
+        "id": 16690458220,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1349112,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690458220",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690458220/zip",
+        "expired": false,
+        "created_at": "2026-12-13T18:44:56Z",
+        "expires_at": "2027-03-13T18:36:24Z",
+        "updated_at": "2026-12-13T18:44:56Z",
+        "digest": "sha256:b87b96a79acfdd08707f0eb7279624f3544b902a0393ba6d2906393afa82b24d",
+        "workflow_run": {
+          "id": 49147862595,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-hard-resume",
+          "head_sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f"
+        }
+      },
+      "methods": 5,
+      "passes": 5,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "durableTerminal": 0
+    }
   }
 }

@@ -1,0 +1,153 @@
+{
+  "passed": true,
+  "issues": [],
+  "api": "35",
+  "archive_sha256": "b87b96a79acfdd08707f0eb7279624f3544b902a0393ba6d2906393afa82b24d",
+  "archive_size": 1349112,
+  "archive_crc": "PASS",
+  "input_archive_sha256": "b77bb0e3cc4c29a93dd9cf53630882b9fdbc97ccd03d2462ede7be44abc0e251",
+  "checkout": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
+  "application_tree": "ce794923b086e6c0a297dbf399e53826f3919daf",
+  "methods": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+  ],
+  "heap": "192m",
+  "apk_sha256": {
+    "app.apk": "95b8cc14e7a69bd0df904aef9b58e18d7bfcd3d59f9415bdfde249271343d3d9",
+    "test.apk": "c6d925126fb82ce7f51bbaf9bc46d79855dd47975800b7b1c21fd4f6e645e5ec"
+  },
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction": 1
+  },
+  "raw_non_success_events": [],
+  "raw_other_findings": [],
+  "instrumentation_result_fields": {
+    "stream": "\n\nTime: 48.237\n\nOK (5 tests)\n\n"
+  },
+  "final_instrumentation_codes": [
+    -1
+  ],
+  "raw_time_seconds": [
+    "48.237"
+  ],
+  "junit": {
+    "tests": 5,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ],
+    "cases": [
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction"
+    ],
+    "failure_records": []
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0\n"
+  },
+  "critical_witnesses": {
+    "checkout.txt": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f\n",
+    "application-tree.txt": "ce794923b086e6c0a297dbf399e53826f3919daf\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap\n",
+    "api-level.txt": "35\n",
+    "heap.txt": "192m\n",
+    "apks.sha256": "95b8cc14e7a69bd0df904aef9b58e18d7bfcd3d59f9415bdfde249271343d3d9  pilot-input/app.apk\nc6d925126fb82ce7f51bbaf9bc46d79855dd47975800b7b1c21fd4f6e645e5ec  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d27a9d592aa895f649bb4091d5ea2bbb4e2de2c3be9bddd448638a35c2529093\nSigner #1 certificate SHA-1 digest: fb0f985bdfd2af19d67aceaa3c794bb7ab1d9963\nSigner #1 certificate MD5 digest: 65c3b6cc443b21a3189241281ac1179c\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e81aac46707f182ae38bbc0edb11831eaa5ccb3be052f07039a797ef3f547636\nSigner #1 public key SHA-1 digest: 63b854739c058ba7501f1b81fe925dc360f0ecbf\nSigner #1 public key MD5 digest: 2bc93adb1c4b5f7abd87e4ccca60fb2f\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d27a9d592aa895f649bb4091d5ea2bbb4e2de2c3be9bddd448638a35c2529093\nSigner #1 certificate SHA-1 digest: fb0f985bdfd2af19d67aceaa3c794bb7ab1d9963\nSigner #1 certificate MD5 digest: 65c3b6cc443b21a3189241281ac1179c\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e81aac46707f182ae38bbc0edb11831eaa5ccb3be052f07039a797ef3f547636\nSigner #1 public key SHA-1 digest: 63b854739c058ba7501f1b81fe925dc360f0ecbf\nSigner #1 public key MD5 digest: 2bc93adb1c4b5f7abd87e4ccca60fb2f\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "guest-terminal.txt": "0\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest:\nINSTRUMENTATION_STATUS: test=imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.editor.ProCanvasExtentTest:\nINSTRUMENTATION_STATUS: test=hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=5\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 48.237\n\nOK (5 tests)\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"5\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\" name=\"imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\" name=\"hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\" name=\"imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\" name=\"featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\" name=\"invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\" />\n</testsuite>"
+  },
+  "file_sha256": {
+    "api-level.txt": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+    "apks.sha256": "41f8a2afa40f0cbb64ee93c06e4b122b0f5c4ee0cf0d53026b8f0dd123a006e6",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "a42a0ada86a0f8ad79b697eb55424734215decc39ce7ace5e738c64cda43f066",
+    "application-tree.txt": "dee689490d0790429472aba94187774edd13849debe81962b34eb1c5309491cf",
+    "checkout.txt": "169e6533124120a93cf74a3e8fc6e3d5798674a1eda4c9803b47a7f77301220d",
+    "guest-capture-status.txt": "ab6a86545c4577411d25db316a0ed7b9821624faa6fd88ca092521261f0f9ce8",
+    "guest-dispatch.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "guest-dispatch.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-instrumentation.sh": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+    "guest-launch-readiness.txt": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f",
+    "guest-launcher.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-script-push.txt": "d61c0b38e104d9f9d51136285f77e9e42304451499396046514d592906d61324",
+    "guest-stderr-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-stdout-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "heap.txt": "2238a6f7142b72b929ff11ffcc9cf5d767de89c691de8cd94936653a9386751a",
+    "home-readiness.txt": "c8a9e72c9be7a8ccd05459bf0117d424f1f0602eb84969055413905d3da3bac4",
+    "launch-readiness.txt": "3004afd9d71e02ffa22696d2e45d2422d9c7d4a20667764a5152faf95eda5a1f",
+    "methods.csv": "00c6d46a4af975ab3ae29dcf43bcf9ef077df78437999feff7add93edc0e6a80",
+    "ordinary-legacy-shell-readiness.txt": "0a5d17a8c88866323de304ec5aaddf23c2eeb9c14227f77f3f39717da3ac4d08",
+    "ordinary-shell-readiness.txt": "401db0ef1ff87d2e468d8e9d2e8120e8b9fbc290433e10acef0f4a6f0c8d4211",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "5bdc74e85cabd340de96c9da8e069abcaa6d4e0c6c095b97def5f035cefd2fbf",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.txt": "2da2e1ef73985d6c4a114b42696e5c9c46df9226deebc6664c6bc5d32bce306e",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "1a335e35fd1955ebccff7bd621622ace8939c62f65c4c420bea555c8e7fb19f9",
+    "ordinary.selector-transfer.txt": "545ae460a1edfc2545cfac74e2d9d83e1e8060d188456d770bdf2282dd54c04a",
+    "ordinary/TEST-android-shard.xml": "0c424a776c464d39c82a468325e055340bdd4e020550fee43ada465d69441284",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "a42a0ada86a0f8ad79b697eb55424734215decc39ce7ace5e738c64cda43f066"
+  },
+  "scope": "Exact own-input binding, raw/JUnit identities and exits; APK cryptography is verified separately",
+  "artifact": {
+    "id": 16690458220,
+    "name": "pilot-precheck-api-35",
+    "size_in_bytes": 1349112,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690458220",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690458220/zip",
+    "expired": false,
+    "created_at": "2026-12-13T18:44:56Z",
+    "expires_at": "2027-03-13T18:36:24Z",
+    "updated_at": "2026-12-13T18:44:56Z",
+    "digest": "sha256:b87b96a79acfdd08707f0eb7279624f3544b902a0393ba6d2906393afa82b24d",
+    "workflow_run": {
+      "id": 49147862595,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-hard-resume",
+      "head_sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "job": 151187651683,
+  "run": 49147862595,
+  "attempt": 1,
+  "logLines": 2396,
+  "requiredEvidence": [
+    "2026-12-13T18:40:13.9019472Z > Task :app:assembleDebug",
+    "2026-12-13T18:40:38.4912736Z > Task :app:testDebugUnitTest",
+    "2026-12-13T18:41:39.1930057Z > Task :app:assembleDebugAndroidTest",
+    "2026-12-13T18:41:39.1934724Z BUILD SUCCESSFUL in 4m 33s",
+    "2026-12-13T18:41:40.3306232Z Verified using v2 scheme (APK Signature Scheme v2): true"
+  ],
+  "status": "completed",
+  "conclusion": "success"
+}
