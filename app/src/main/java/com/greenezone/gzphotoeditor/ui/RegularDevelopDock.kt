@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -432,9 +432,10 @@ internal fun RegularDevelopDock(
             {
                 TextButton(
                     onClick = onAutoTone, enabled = enabled,
-                    modifier = Modifier.height(44.dp).testTag("regular-develop-auto-tone"),
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("regular-develop-auto-tone"),
                     contentPadding = PaddingValues(horizontal = 8.dp)
-                ) { Text("Auto tone", maxLines = 1) }
+                ) { Text("Auto tone") }
             }
         } else null
         SingleAdjustment(label, value, min, max, enabled && calibratedAvailability == null,

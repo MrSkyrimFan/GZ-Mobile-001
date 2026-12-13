@@ -20,16 +20,27 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,6 +75,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPerspectiveEdits
+import com.greenezone.gzphotoeditor.ui.EditTab
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
@@ -81,6 +93,7 @@ import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
@@ -95,6 +108,204 @@ class AndroidRegularPrecisionRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     private val target get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun compactOrdinaryAndNativeAdjustmentsKeepReachableResetAutoToneAndUndo() {
+        for (native in listOf(false, true)) {
+            val route = if (native) "Native" else "Ordinary"
+            WorkspaceFixture(target).use { fixture ->
+                val bytes = compactToneSource(if (native) 16 else 8)
+                val source = fixture.createMedia("compact-tone", bytes)
+                val identity = if (native) RegularPrecisionSource.Identity(sha256(bytes), bytes.size.toLong(), 16, 16)
+                    else null
+                val pickers = EditorPickers()
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val hostTag = "compact-adjustment-host"
+                    val controlsTag = "regular-compact-controls"
+                    val summary = hasTestTag("regular-adjustment-summary")
+                    var mountedDensity = 0f
+                    var mountedFontScale = 0f
+                    host.onActivity { activity ->
+                        val storage = fixture.contextFor(activity)
+                        activity.setContent {
+                            val density = LocalDensity.current.density
+                            CompositionLocalProvider(LocalContext provides storage,
+                                LocalActivityResultRegistryOwner provides pickers,
+                                LocalDensity provides Density(density, fontScale = 2f)) {
+                                val actualDensity = LocalDensity.current
+                                SideEffect {
+                                    mountedDensity = actualDensity.density
+                                    mountedFontScale = actualDensity.fontScale
+                                }
+                                MaterialTheme(colorScheme = darkColorScheme()) {
+                                    Box(Modifier.requiredSize(320.dp, 360.dp).testTag(hostTag)) {
+                                        PhotoEditorScreen(recoverStandaloneRegular = true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val open = if (native) "Open 16-bit PNG…" else "New Photo"
+                    compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    val command = compose.onNodeWithText(open, substring = false)
+                    if (!command.isDisplayed()) command.performScrollTo()
+                    command.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    compose.waitUntil(15_000) { pickers.photoReady }
+                    compose.runOnIdle { pickers.deliverPhoto(source) }
+                    val initial = awaitRegular(fixture.store) {
+                        it.uri == source && it.precision == identity && it.document == EditDocument()
+                    }
+                    waitText("Media opened")
+
+                    val compact = compose.onNodeWithTag(hostTag).fetchSemanticsNode().boundsInRoot
+                    val (density, fontScale) = compose.runOnIdle { mountedDensity to mountedFontScale }
+                    assertEquals("$route width", 320f * density, compact.width, 1f)
+                    assertEquals("$route height", 360f * density, compact.height, 1f)
+                    assertEquals("$route font scale", 2f, fontScale, 0f)
+                    val minTouch = 48f * density
+
+                    fun reachable(label: String, target: SemanticsNodeInteraction): Rect {
+                        target.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        val node = target.fetchSemanticsNode()
+                        val controls = compose.onNodeWithTag(controlsTag).fetchSemanticsNode().boundsInRoot
+                        val header = compose.onNodeWithTag("workspace-header").fetchSemanticsNode().boundsInRoot
+                        val tools = compose.onNodeWithTag("workspace-tools-bar").fetchSemanticsNode().boundsInRoot
+                        assertFalse("$route Controls overlap the header", controls.overlaps(header))
+                        assertFalse("$route Controls overlap the Tools bar", controls.overlaps(tools))
+                        val scrollParents = generateSequence(node.parent) { it.parent }
+                            .filter {
+                                SemanticsProperties.HorizontalScrollAxisRange in it.config ||
+                                    SemanticsProperties.VerticalScrollAxisRange in it.config
+                            }.toList()
+                        val hit = scrollParents.fold(node.touchBoundsInRoot.intersect(compact).intersect(controls)) {
+                                area, parent ->
+                            val clip = parent.boundsInRoot
+                            val horizontal = SemanticsProperties.HorizontalScrollAxisRange in parent.config
+                            val vertical = SemanticsProperties.VerticalScrollAxisRange in parent.config
+                            area.intersect(Rect(
+                                if (horizontal) clip.left else area.left, if (vertical) clip.top else area.top,
+                                if (horizontal) clip.right else area.right, if (vertical) clip.bottom else area.bottom
+                            ))
+                        }
+                        val visual = node.boundsInRoot
+                        assertTrue("$route $label measured ${node.size}; clipped=$visual, touch=${node.touchBoundsInRoot}, " +
+                            "reachable=$hit, controls=$controls", node.size.width + 1f >= minTouch &&
+                            node.size.height + 1f >= minTouch && hit.width + 1f >= minTouch &&
+                            hit.height + 1f >= minTouch && hit.contains(visual.center))
+                        return hit
+                    }
+
+                    fun pointer(label: String, target: SemanticsNodeInteraction) {
+                        val hit = reachable(label, target)
+                        compose.onRoot().performTouchInput { click(Offset(hit.center.x, hit.bottom - 4f * density)) }
+                    }
+
+                    fun readable(text: String, container: SemanticsMatcher = summary) {
+                        val node = compose.onNode(hasText(text, substring = false) and hasAnyAncestor(container),
+                            useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                            assertTrue("$route $text has a measured text layout", it(layouts))
+                        }
+                        assertFalse("$route $text overflowed its text layout", layouts.single().hasVisualOverflow)
+                    }
+
+                    fun revision(previous: NativeRegularState, expected: EditDocument): NativeRegularState {
+                        val next = awaitRegular(fixture.store) {
+                            it.ownerId == initial.ownerId && it.contentRevision == previous.contentRevision + 1 &&
+                                it.document == expected
+                        }
+                        assertEquals(initial.uri, next.uri)
+                        assertEquals(initial.sourceId, next.sourceId)
+                        assertEquals(initial.sourceRevision, next.sourceRevision)
+                        assertEquals(initial.precision, next.precision)
+                        assertEquals(initial.precisionFormat, next.precisionFormat)
+                        assertEquals(initial.ordinaryOriginalProof, next.ordinaryOriginalProof)
+                        assertEquals(initial.savedRef, next.savedRef)
+                        assertEquals(initial.entry, next.entry)
+                        assertEquals(initial.clean, next.clean)
+                        return next
+                    }
+
+                    if (!native) {
+                        val strip = hasTestTag("photo-tools")
+                        val dock = hasTestTag(controlsTag)
+                        fun revealTab(tab: EditTab): SemanticsNodeInteraction {
+                            compose.onNode(strip).performScrollTo().performScrollToIndex(tab.ordinal)
+                            return compose.onNode(hasText(tab.title, substring = false) and hasClickAction() and
+                                hasAnyAncestor(strip)).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        }
+                        fun scrollRange() = compose.onNode(dock).fetchSemanticsNode()
+                            .config[SemanticsProperties.VerticalScrollAxisRange]
+
+                        revealTab(EditTab.LIGHT).performTouchInput { click(center) }.assertIsSelected()
+                        val color = revealTab(EditTab.COLOR)
+                        val scrolled = scrollRange()
+                        assertTrue("Light must be scrolled to reach Color", scrolled.value() > 0f)
+                        color.performTouchInput { click(center) }
+
+                        // Check the new dock before any helper scrolls it. Both tools have overflow,
+                        // so merely clamping the old offset cannot account for a reset to zero.
+                        val colorTop = compose.onNode(hasText("Auto white balance", substring = false) and
+                            hasAnyAncestor(dock))
+                        compose.waitUntil("the Color controls open at the top", 15_000) {
+                            val range = scrollRange()
+                            range.maxValue() > 0f && range.value() == 0f && colorTop.isDisplayed()
+                        }
+                        colorTop.assertIsDisplayed().assertIsEnabled()
+                        revealTab(EditTab.LIGHT).performTouchInput { click(center) }.assertIsSelected()
+                    }
+                    val slider = compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                    val controls = hasTestTag(controlsTag)
+                    val reset = compose.onNode(hasText("Reset", substring = false) and hasClickAction() and
+                        hasAnyAncestor(controls))
+                    val auto = if (native) compose.onNodeWithTag("regular-develop-auto-tone")
+                        else compose.onNode(hasText("Auto tone", substring = false) and hasClickAction() and
+                            hasAnyAncestor(controls))
+                    val undo = compose.onNodeWithContentDescription("Undo")
+                    readable("Exposure")
+                    readable("+0.00")
+                    reachable("Exposure slider", slider)
+                    slider.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
+                    val exposedDocument = initial.document.copy(grade = initial.document.grade.copy(exposure = 1f))
+                    val exposed = revision(initial, exposedDocument)
+                    assertEquals(initial.history.undo + initial.document, exposed.history.undo)
+                    assertTrue(exposed.history.redo.isEmpty())
+                    readable("+1.00")
+
+                    readable("Reset", controls)
+                    pointer("Reset", reset)
+                    val resetState = revision(exposed, initial.document)
+                    assertEquals(exposed.history.undo + exposed.document, resetState.history.undo)
+                    assertTrue(resetState.history.redo.isEmpty())
+
+                    undo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    val restored = revision(resetState, exposedDocument)
+                    assertEquals(exposed.history.undo, restored.history.undo)
+                    assertEquals(listOf(resetState.document), restored.history.redo)
+                    undo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    val neutral = revision(restored, initial.document)
+                    assertEquals(initial.history.undo, neutral.history.undo)
+                    assertEquals(2, neutral.history.redo.size)
+
+                    readable("Auto tone", controls)
+                    pointer("Auto tone", auto)
+                    waitText("Auto tone applied")
+                    val expectedAuto = if (native) initial.document.copy(
+                        grade = initial.document.grade.copy(exposure = .45f),
+                        precisionTone = initial.document.precisionTone.copy(shadowsEv = .12f)
+                    ) else initial.document.copy(grade = initial.document.grade.copy(
+                        exposure = (ln(1.35f.toDouble()) / ln(2.0)).toFloat(), contrast = .35f, shadows = .11f
+                    ))
+                    val toned = revision(neutral, expectedAuto)
+                    assertEquals(neutral.history.undo + neutral.document, toned.history.undo)
+                    assertTrue(toned.history.redo.isEmpty())
+                    assertPrecisionSourceBytes(source, bytes)
+                }
+            }
+        }
+    }
 
     @Test fun precisionEntryExposureHistoryNamedReopenAndExportKeepTheExactSource() {
         when (val phase = InstrumentationRegistry.getArguments().getString("precisionProcessPhase")) {
@@ -111,6 +322,9 @@ class AndroidRegularPrecisionRouteTest {
             val destination = fixture.createMedia("output", SENTINEL)
             val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 1)
             val pickers = EditorPickers()
+            val exportTag = "workspace-command-export"
+            val exportDetail = "16-bit PNG. For TIFF, use Export 16-bit TIFF."
+            val detailInExport = hasText(exportDetail, substring = false) and hasAnyAncestor(hasTestTag(exportTag))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     val isolatedContext = fixture.contextFor(activity)
@@ -186,6 +400,9 @@ class AndroidRegularPrecisionRouteTest {
                 assertEquals(EditDocument(), ordinaryWork.document)
 
                 tap("Options")
+                compose.onNodeWithTag(exportTag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                compose.onNodeWithText(exportDetail, substring = false, useUnmergedTree = true).assertDoesNotExist()
+                compose.onNodeWithTag("workspace-command-open_project").performScrollTo()
                 tap("Open project…")
                 waitText(PROJECT)
                 compose.onNodeWithText(PROJECT, substring = false).performScrollTo().performClick()
@@ -202,6 +419,15 @@ class AndroidRegularPrecisionRouteTest {
                 assertEquals(listOf(EditDocument()), reopened.history.undo)
 
                 tap("Options")
+                val export = compose.onNodeWithTag(exportTag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                compose.onNode(detailInExport, useUnmergedTree = true).assertIsDisplayed()
+                compose.onNodeWithTag("workspace-command-export_alternate").performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().assertTextContains("Export 16-bit TIFF…")
+                compose.runOnIdle {
+                    assertFalse(pickers.destinationReady)
+                    assertEquals(0, pickers.destinationLaunches)
+                }
+                export.performScrollTo()
                 tap("Export image…")
                 compose.waitUntil(15_000) { pickers.destinationReady }
                 assertArrayEquals(SENTINEL, fixture.read(destination))
@@ -2316,6 +2542,39 @@ class AndroidRegularPrecisionRouteTest {
                 chunk(it, "sRGB", byteArrayOf(2))
                 chunk(it, "IDAT", compressed.toByteArray())
                 chunk(it, "IEND", byteArrayOf())
+            }
+        }.toByteArray()
+    }
+
+    private fun compactToneSource(depth: Int): ByteArray {
+        val edge = 16
+        // Four equally weighted opaque gray bands give fixed low, middle and high percentiles.
+        val bands = intArrayOf(16, 32, 64, 160)
+        val header = ByteArrayOutputStream()
+        DataOutputStream(header).use {
+            it.writeInt(edge)
+            it.writeInt(edge)
+            it.write(byteArrayOf(depth.toByte(), 2, 0, 0, 0))
+        }
+        val compressed = ByteArrayOutputStream()
+        DataOutputStream(DeflaterOutputStream(compressed)).use { output ->
+            repeat(edge) {
+                output.writeByte(0)
+                for (x in 0 until edge) {
+                    val gray = bands[x / 4]
+                    repeat(3) {
+                        if (depth == 16) output.writeShort(gray * 257) else output.writeByte(gray)
+                    }
+                }
+            }
+        }
+        return ByteArrayOutputStream().also {
+            DataOutputStream(it).use { png ->
+                png.write(SIGNATURE)
+                chunk(png, "IHDR", header.toByteArray())
+                chunk(png, "sRGB", byteArrayOf(0))
+                chunk(png, "IDAT", compressed.toByteArray())
+                chunk(png, "IEND", byteArrayOf())
             }
         }.toByteArray()
     }

@@ -111,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
 import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -344,6 +345,12 @@ private data class CollageCompletedTileTarget(
     val snapshot: CollageRootRecoveryStore.Snapshot,
     val restoreMatchingRoot: Boolean
 )
+
+private const val LINKED_COLLAGE_CUSTOM_STICKER_REASON = "Custom stickers require Save collage with originals…"
+
+private fun CollageDocument.hasCustomStickers(): Boolean = photos.any { photo ->
+    photo.edits.creative.stickers.any { it.artwork.pack == RegularCustomStickerStore.PACK_ID }
+}
 
 private data class CollageLinkedTransfer(
     val token: WorkspaceOperationToken,
@@ -1034,7 +1041,12 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     fun startLinkedTransfer(action: CollageFileAction) {
-        if (busy() || pendingDeparture != null || saveAttempt != null || editingTile != null || cancelLayout()) return
+        if (busy() || pendingDeparture != null || saveAttempt != null || editingTile != null) return
+        if (action is LinkedCollageAction.Save && action.document.hasCustomStickers()) {
+            notice = LINKED_COLLAGE_CUSTOM_STICKER_REASON
+            return
+        }
+        if (cancelLayout()) return
         savedList = false
         linkedTransfer = CollageLinkedTransfer(WorkspaceOperationToken(documentId, contentRevision), action)
     }
@@ -2476,6 +2488,11 @@ internal fun CollageWorkspaceScreenContent(
             val chrome = toolsVisible || document.photos.isEmpty()
             if (chrome) {
                 val canSave = CollageMath.validCount(document.photos.size)
+                val linkedSaveUnavailable = when {
+                    !canSave -> "Add at least one photo before saving."
+                    document.hasCustomStickers() -> LINKED_COLLAGE_CUSTOM_STICKER_REASON
+                    else -> null
+                }
                 val commands = listOf(
                     WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Add photos…",
                         !busy() && document.photos.size < CollageMath.MAX_PHOTOS,
@@ -2503,7 +2520,7 @@ internal fun CollageWorkspaceScreenContent(
                         }
                     },
                     WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Save linked collage file…",
-                        !busy() && canSave, if (!canSave) "Add at least one photo before saving." else null) {
+                        !busy() && linkedSaveUnavailable == null, linkedSaveUnavailable) {
                         startLinkedTransfer(LinkedCollageAction.Save(latestDocument))
                     },
                     WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_COLLAGE, "Save collage with originals…",
@@ -2745,6 +2762,8 @@ internal fun CollageWorkspaceScreenContent(
                     savedNames.forEach { name ->
                         DockChip(name, savedChoice == name, !loadingProject) { savedChoice = name }
                     }
+                    Text("Portable files restore the layout and applied edits. Undo starts with new edits.",
+                        color = EditorMuted)
                     TextButton(enabled = !loadingProject, onClick = { startLinkedTransfer(LinkedCollageAction.Open) }) {
                         Text("Open linked collage file…")
                     }

@@ -62,7 +62,8 @@ fun EditorWorkspaceHeader(
     allowWhileBusy: Set<WorkspaceCommandId> = emptySet(),
     animateOptionsDismissal: Boolean = true,
     hideOptionsWindowForExport: Boolean = false,
-    deleteScope: String? = null
+    deleteScope: String? = null,
+    exportDetail: String? = null
 ) {
     require(commands.map { it.id }.distinct().size == commands.size) {
         "A workspace command must have exactly one Options entry."
@@ -114,6 +115,9 @@ fun EditorWorkspaceHeader(
                                         Text(command.label)
                                         if (command.id == WorkspaceCommandId.DELETE && deleteScope != null) {
                                             Text(deleteScope, fontSize = 12.sp)
+                                        }
+                                        if (commandEnabled && command.id == WorkspaceCommandId.EXPORT && exportDetail != null) {
+                                            Text(exportDetail, fontSize = 12.sp)
                                         }
                                         if (!commandEnabled) {
                                             Text(command.disabledReason ?: "Wait for the current operation.", fontSize = 12.sp)

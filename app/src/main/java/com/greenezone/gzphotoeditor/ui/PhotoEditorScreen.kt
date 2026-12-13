@@ -5157,6 +5157,8 @@ fun PhotoEditorScreen(
         busy = busy,
         exporting = exporting,
         collageChildTool = selectedTab.takeIf { onDoneCollagePhoto != null },
+        standaloneToolScrollKey = if (onDoneCollagePhoto != null) null
+            else if (precisionSource == null) selectedTab else dockPrecisionControl.takeIf { recoverStandaloneRegular },
         onHeaderHeight = { topChromeHeight = it },
         onDockHeight = { bottomChromeHeight = it },
         canvas = {
@@ -5581,7 +5583,10 @@ fun PhotoEditorScreen(
                 onBack = if (child) ::requestTileBack else if (hasPhoto ||
                     workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
                 workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null,
-                deleteScope = if (child) "Clears the entire working collage and its pending photo edits." else null
+                deleteScope = if (child) "Clears the entire working collage and its pending photo edits." else null,
+                exportDetail = if (hasPhoto && !child && precisionSource != null && !isHdrSource) {
+                    "16-bit PNG. For TIFF, use Export 16-bit TIFF."
+                } else null
             )
             if (isHdrSource) {
                 val sourceLabel = if (isHdrMerge) "Scene-linear HDR" else "HDR PQ source"
