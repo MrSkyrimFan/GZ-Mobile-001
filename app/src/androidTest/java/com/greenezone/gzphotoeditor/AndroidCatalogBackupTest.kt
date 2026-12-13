@@ -277,6 +277,95 @@ class AndroidCatalogBackupTest {
         }
     }
 
+    @Test fun refusesCatalogBackupChangedAfterReview() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            withArchive(context) { archive ->
+                val liveBytes = greenPng(Color.BLUE)
+                val firstBytes = greenPng()
+                val secondBytes = RegularDngTestBytes.regularPng()
+                val liveUri = fixture.png("unchanged-catalog-original", liveBytes)
+                val firstUri = fixture.png("first-backup-original", firstBytes)
+                val secondUri = fixture.png("newer-backup-original", secondBytes)
+                val liveSource = source(liveUri, liveBytes)
+                val firstSource = source(firstUri, firstBytes)
+                val secondSource = source(secondUri, secondBytes)
+                val liveId = UUID.randomUUID()
+                val firstId = UUID.randomUUID()
+                val secondId = UUID.randomUUID()
+                val before = accept(RegularCatalog.empty().importOriginal(liveSource, liveId,
+                    UUID.randomUUID(), "Current photo"))
+                val reviewed = accept(RegularCatalog.empty().importOriginal(firstSource, firstId,
+                    UUID.randomUUID(), "Reviewed photo"))
+                val replacement = accept(reviewed.importOriginal(secondSource, secondId,
+                    UUID.randomUUID(), "Newer archive photo"))
+                fun encode(catalog: RegularCatalog): ByteArray = ByteArrayOutputStream().use { output ->
+                    RegularCatalogCodec.write(catalog, output)
+                    output.toByteArray()
+                }
+                val reviewedBytes = encode(reviewed)
+                val replacementBytes = encode(replacement)
+                fun replaceArchive(bytes: ByteArray) {
+                    requireNotNull(context.contentResolver.openOutputStream(archive, "wt")).use { it.write(bytes) }
+                }
+
+                val store = RegularCatalogStore(fixture.storage)
+                val initial = runBlocking { (store.commit(null, before) as RegularCatalogStore.Result.Ok).value }
+                fun current() = runBlocking { (store.load() as RegularCatalogStore.Result.Ok).value }
+
+                replaceArchive(reviewedBytes)
+                val pickers = OpenDocuments()
+                withCatalogHost(fixture, pickers) {
+                    openCatalog()
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                    click(Tags.BACKUP)
+
+                    fun reviewItems(count: Int) {
+                        click(CatalogBackupTags.READ)
+                        deliver(pickers, archive, listOf(RegularCatalogBackupIo.MIME, "application/octet-stream"))
+                        waitText("$count catalog items · 0 collections")
+                        compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsEnabled()
+                    }
+
+                    fun refuseChangedArchive() {
+                        click(CatalogBackupTags.RESTORE)
+                        waitText("The catalog backup changed. Choose it again to review.")
+                    }
+
+                    reviewItems(1)
+                    replaceArchive(replacementBytes)
+                    refuseChangedArchive()
+                    assertEquals(initial.identity, current().identity)
+                    assertEquals(before.dehydrate(), current().catalog.dehydrate())
+                    assertArrayEquals(replacementBytes, fixture.read(archive))
+
+                    reviewItems(2)
+                    click(CatalogBackupTags.RESTORE)
+                    waitText("Catalog backup restored.")
+                    val restored = current()
+                    assertEquals(before.item(liveId), restored.catalog.item(liveId))
+                    assertEquals(replacement.item(firstId), restored.catalog.item(firstId))
+                    assertEquals(replacement.item(secondId), restored.catalog.item(secondId))
+                    assertEquals(liveSource, restored.catalog.sourceAsset(liveSource.id))
+                    assertEquals(firstSource, restored.catalog.sourceAsset(firstSource.id))
+                    assertEquals(secondSource, restored.catalog.sourceAsset(secondSource.id))
+                    assertEquals(3, restored.catalog.itemCount)
+
+                    reviewItems(2)
+                    replaceArchive(reviewedBytes)
+                    refuseChangedArchive()
+                    val after = current()
+                    assertEquals(restored.identity, after.identity)
+                    assertEquals(restored.catalog.dehydrate(), after.catalog.dehydrate())
+                }
+                assertArrayEquals(reviewedBytes, fixture.read(archive))
+                assertArrayEquals(liveBytes, fixture.read(liveUri))
+                assertArrayEquals(firstBytes, fixture.read(firstUri))
+                assertArrayEquals(secondBytes, fixture.read(secondUri))
+            }
+        }
+    }
+
     private fun withCatalogHost(fixture: RegularDngWorkspace, pickers: OpenDocuments, block: () -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { host ->
             host.onActivity { activity ->
