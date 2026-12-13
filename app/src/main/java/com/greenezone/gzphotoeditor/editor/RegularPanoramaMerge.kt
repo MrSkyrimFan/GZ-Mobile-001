@@ -128,6 +128,7 @@ internal object RegularPanoramaMerge {
             val count = IntArray(bounds.width)
             val sourceHits = IntArray(placements.size)
             val rgba = FloatArray(4)
+            val local = DoubleArray(2)
             val sample = Sample()
             var uncovered = 0
             var overlap = 0
@@ -152,7 +153,9 @@ internal object RegularPanoramaMerge {
                         break
                     }
                     for (i in placements.indices) {
-                        val sourcePriority = placements[i].sample(worldX, worldY, lineage.featherPixels, rgba, sample, checkActive)
+                        val sourcePriority = placements[i].sample(
+                            worldX, worldY, lineage.featherPixels, local, rgba, sample, checkActive
+                        )
                         if (sourcePriority <= 0.0) continue
                         maxAlpha = maxOf(maxAlpha, sample.alpha)
                         sources++
@@ -206,19 +209,12 @@ internal object RegularPanoramaMerge {
                 require(ordered.map { it.contribution.source.sha256 }.toSet().size == ordered.size) {
                     "The panorama source identities must be distinct."
                 }
-                val placements = ordered.map(::preparePlacement)
-                val left = floor(placements.minOf { it.footprint.left }).toInt()
-                val top = floor(placements.minOf { it.footprint.top }).toInt()
-                val right = ceil(placements.maxOf { it.footprint.right }).toInt()
-                val bottom = ceil(placements.maxOf { it.footprint.bottom }).toInt()
-                val width = right - left
-                val height = bottom - top
-                require(width in 1..MAX_OUTPUT_SIDE && height in 1..MAX_OUTPUT_SIDE &&
-                    width.toLong() * height <= MAX_OUTPUT_PIXELS) { "The measured panorama exceeds its output bounds." }
+                val placements = ordered.map { image -> Placement(image, measureGeometry(image.contribution)) }
+                val bounds = measureBounds(placements.map { it.footprint })
                 val measured = placements.map { MeasuredContribution(it.image.contribution, it.footprint) }
                 require(seams.size < images.size && seams.map { it.earlierSha256 to it.laterSha256 }.distinct().size == seams.size)
                 val measuredSeams = seams.map { pair -> measureSeam(placements, pair, featherPixels) }
-                return Plan(Lineage(Bounds(left, top, width, height), space, featherPixels, measured, seams),
+                return Plan(Lineage(bounds, space, featherPixels, measured, seams),
                     placements, measuredSeams)
             }
 
@@ -299,21 +295,35 @@ internal object RegularPanoramaMerge {
         }
     }
 
-    private class Placement(val image: Image, val footprint: Footprint, private val inverse: DoubleArray) {
-        private val width = image.contribution.source.width
-        private val height = image.contribution.source.height
-
-        fun sample(
-            worldX: Double, worldY: Double, feather: Double,
-            rgba: FloatArray, out: Sample, checkActive: () -> Unit
-        ): Double {
+    internal class SourceGeometry(
+        val width: Int, val height: Int, val footprint: Footprint, private val inverse: DoubleArray
+    ) {
+        /** The same edge-coordinate coverage test is used for sampling and native receipt validation. */
+        fun locate(worldX: Double, worldY: Double, local: DoubleArray): Boolean {
             if (worldX < footprint.left || worldX > footprint.right || worldY < footprint.top ||
-                worldY > footprint.bottom) return 0.0
+                worldY > footprint.bottom) return false
             val w = inverse[6] * worldX + inverse[7] * worldY + inverse[8]
-            if (abs(w) <= 1e-14) return 0.0
+            if (abs(w) <= 1e-14) return false
             val x = (inverse[0] * worldX + inverse[1] * worldY + inverse[2]) / w
             val y = (inverse[3] * worldX + inverse[4] * worldY + inverse[5]) / w
-            if (x < 0.0 || x >= width || y < 0.0 || y >= height) return 0.0
+            if (x < 0.0 || x >= width || y < 0.0 || y >= height) return false
+            local[0] = x
+            local[1] = y
+            return true
+        }
+    }
+
+    private class Placement(val image: Image, private val geometry: SourceGeometry) {
+        val footprint: Footprint get() = geometry.footprint
+
+        fun sample(
+            worldX: Double, worldY: Double, feather: Double, local: DoubleArray,
+            rgba: FloatArray, out: Sample, checkActive: () -> Unit
+        ): Double {
+            if (!geometry.locate(worldX, worldY, local)) return 0.0
+            val (x, y) = local
+            val width = geometry.width
+            val height = geometry.height
             val u = (x - .5).coerceIn(0.0, width - 1.0)
             val v = (y - .5).coerceIn(0.0, height - 1.0)
             val x0 = u.toInt()
@@ -348,8 +358,7 @@ internal object RegularPanoramaMerge {
         }
     }
 
-    private fun preparePlacement(image: Image): Placement {
-        val input = image.contribution
+    internal fun measureGeometry(input: Contribution): SourceGeometry {
         val h = input.sourceToWorld
         val inverse = invert(h)
         val width = input.source.width.toDouble()
@@ -372,7 +381,19 @@ internal object RegularPanoramaMerge {
             bottom = maxOf(bottom, vy)
         }
         require(left < right && top < bottom) { "A panorama source has no measurable area." }
-        return Placement(image, Footprint(left, top, right, bottom), inverse)
+        return SourceGeometry(input.source.width, input.source.height, Footprint(left, top, right, bottom), inverse)
+    }
+
+    internal fun measureBounds(footprints: List<Footprint>): Bounds {
+        val left = floor(footprints.minOf { it.left }).toInt()
+        val top = floor(footprints.minOf { it.top }).toInt()
+        val right = ceil(footprints.maxOf { it.right }).toInt()
+        val bottom = ceil(footprints.maxOf { it.bottom }).toInt()
+        val width = right - left
+        val height = bottom - top
+        require(width in 1..MAX_OUTPUT_SIDE && height in 1..MAX_OUTPUT_SIDE &&
+            width.toLong() * height <= MAX_OUTPUT_PIXELS) { "The measured panorama exceeds its output bounds." }
+        return Bounds(left, top, width, height)
     }
 
     /** Adjugate coefficients are sufficient for homogeneous inverse sampling. */
