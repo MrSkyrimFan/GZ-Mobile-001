@@ -3,8 +3,12 @@
   "acknowledgment": 7664891435,
   "claim": 7664905782,
   "interval": {
-    "start": "2026-12-13T03:07:00Z",
-    "cutoff": "2026-12-13T05:00:00Z"
+    "start": "2026-12-13T03:06:30Z",
+    "cutoff": "2026-12-13T05:00:00Z",
+    "deliveryReceipt": 7664907550,
+    "firstRead": "2026-12-13T03:07:00Z",
+    "acknowledged": "2026-12-13T03:07:36Z",
+    "clockCorrectedFromApproximation": true
   },
   "stage": "ACTIVE source implementation",
   "base": {
@@ -131,8 +135,136 @@
         "sha": "6d4c4cc6c6f858fd6466f679323f377d68935767"
       }
     ],
-    "status": "Root source applicability review complete; actual integration not yet bound",
+    "status": "Complete source applicability review and actual tree/parents/preimages bound to7664912044",
     "ciRead": false,
     "sharedReview": "PhotoEditorScreen adds optional Collage-only callbacks default false/null and tileExit Keep action. Pro branch/callbacks unchanged and return before Collage exit controls. WorkspaceDepartureDialog adds nullable optional Keep action, absent for existing Pro calls. Collage checkpoint/screen/test changes separate. No Pro/native decode/render/store/budget/build input changes. Canonical evidence additions scoped; revised Sol helper handoff paragraph read."
+  },
+  "components": {
+    "production": {
+      "head": "3823b6767b77fd9e94a4cfc18f73009d31752758",
+      "tree": "9c046b285035cebd03906ebebbeed85cc33ef86b",
+      "blob": "b956557b43307134caff875a9ef3afbe2ec1513e",
+      "review": "Root and independent mounted helper clear;21unaffectedfunctions exact, max2rows4centers, exactnative tail; A8/ARGBboundary remains assigned runtimeguard"
+    },
+    "mounted": {
+      "head": "e690fdda650c050105427e2f92107acaa6741974",
+      "tree": "74ab0bca838d2341a11475798787106cb923e7f4",
+      "blob": "5484f3f33bd248a4f5a5a4dc0ac3b4a2f8ac920f",
+      "review": "Root and independent model helper complete preflight clear; positivedefaultfalse behavior retained; independent128gridPNG oracle plus guardbothgridnative proof"
+    },
+    "guards": {
+      "status": "implementation in progress; four-method scoped batch not yet ready"
+    }
+  },
+  "actual393": {
+    "sha": "939c3cb6eb67646cac876abf61aa37f4f7b70967",
+    "tree": "dac8d6e0486ded1a41bbe5a4cbf297070d505577",
+    "parents": [
+      "8cdcfdf5f23244230c5f678d928ea83505b08523",
+      "1fd8afc4ed0ebd18f83362ff57c9263b3fa35105"
+    ],
+    "receipt": 7664912044,
+    "allThreePreimagesExact": true,
+    "rootReadSolCi": false,
+    "sourceReview": "Complete eight-leaf carry reviewed before actual binding"
+  },
+  "incoming394": {
+    "head": "b4e029183dbba9e0a469ef49af1a1b44de9616b7",
+    "tree": "2c7590f4922f65cd12678c27feed3fc2f45354e7",
+    "files": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchRunnerTest.kt",
+        "sha": "12b9d0a104221ec66fa96041e77f52a4ade048ec"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+        "sha": "fbdd9dfe1c0012812ff6fe0097cd95c0223ae1b0"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPngWorkingProfileRouteTest.kt",
+        "sha": "8ef8ef1b87f1f20f32b4b6ffc3d92736e835d1ce"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16.kt",
+        "sha": "b5a0fb2bad7bd88f5fecb4146e6bd5ec832ffde3"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16Test.kt",
+        "sha": "3b5211e0db9956527ccc9f2f863f000cb791b8b3"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "e0a0127529b977ee589981d70a7c0b4905d7c34f"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "5c44c98871bc51ae0974a8764b81d9505fe58f57"
+      }
+    ],
+    "status": "Complete seven-leaf source review; actual binding pending",
+    "sharedChange": "PrecisionPng16.readCatalog delegates existing readManaged to admit explicit sRGB grayscale. Ordinary read, SDR guard/output, encoder and native Pro raster are unchanged. Current ordinary8bit PNG fixture/ProImageSize precision exclusion does not enter Catalog/native16 path.",
+    "ciRead": false
+  },
+  "checkPlan": {
+    "template": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+    "onlyWorkflowChanges": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runnerBlobs": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "published": false,
+    "heaps": {
+      "api29": "256m",
+      "api35": "192m"
+    },
+    "limits": {
+      "inputsMinutes": 35,
+      "tiersMinutes": 25
+    },
+    "inspectors": {
+      "signedApk": "0b2b1d1eef0f181db077cc2142b09c384c7bf9e1cc67132d5105d5bf6e74e4af",
+      "receipt": "1209d53e1a3fe41275d41658048ba6ea36a66c08d2be2131d548949c6c899a66",
+      "scope": "Existing evidence-only tools, checked unchanged; positional args; each new input signer must match own archived receipts"
+    }
   }
 }

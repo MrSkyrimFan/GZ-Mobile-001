@@ -1,0 +1,12 @@
+{
+  "sha": "939c3cb6eb67646cac876abf61aa37f4f7b70967",
+  "tree": "dac8d6e0486ded1a41bbe5a4cbf297070d505577",
+  "parents": [
+    "8cdcfdf5f23244230c5f678d928ea83505b08523",
+    "1fd8afc4ed0ebd18f83362ff57c9263b3fa35105"
+  ],
+  "receipt": 7664912044,
+  "allThreePreimagesExact": true,
+  "rootReadSolCi": false,
+  "sourceReview": "Complete eight-leaf carry reviewed before actual binding"
+}

@@ -2,7 +2,7 @@
 
 ## Authority and exact scope
 
-Fresh authorized interval starts03:07UTC December13,2026; new intake ends05:00UTC. Assignment7664872553, acknowledgment7664891435, exact pre-edit claim7664905782. GitHub connector is the only source workspace. Sol owns shared files, Standard and integration; Lance acceptance; handset HELD. No Pro reservation.
+Fresh authorized interval starts03:06:30UTC December13,2026, confirmed by Astra7664907550; new intake ends05:00UTC. First read03:07UTC and acknowledgment03:07:36UTC remain recorded separately. Assignment7664872553, acknowledgment7664891435, exact pre-edit claim7664905782. GitHub connector is the only source workspace. Sol owns shared files, Standard and integration; Lance acceptance; handset HELD. No Pro reservation.
 
 Base is verified actual#3928cdcfdf5f23244230c5f678d928ea83505b08523/treec73d5b6f33f841656ea73760a74614a2f79f9756. Exact three paths/preimages and isolated component owners are in STATE.json. The complete feasibility source is00132e6abacec0a3f6d0ea0bb480bb8134397a79/docs/pro-work/feather-size/INVERTED_FEASIBILITY.md. Initial recovery found no matching inverse refs or accepted runs; previous helpers had completed.
 
@@ -28,7 +28,7 @@ Complete source preflight before a single exact check publication. No CI retry w
 
 ## Incoming integration
 
-Sol#393 is occupied at intake. Its complete source diff is reviewed in STATE.json: Collage Keep/Resume and optional shared UI callbacks, with unchanged Pro route and default behavior. Actual merge binding remains pending. Root will reconcile incoming main and exact preimages before assembly/qualification and again before READY/current preparation. Shared work requests, if needed, go to Sol.
+Sol#393 was occupied at intake and is now bound to actual939c3cb6eb67646cac876abf61aa37f4f7b70967/treedac8d6e0486ded1a41bbe5a4cbf297070d505577 via7664912044. Its complete source diff is reviewed in STATE.json: Collage Keep/Resume and optional shared UI callbacks, with unchanged Pro route and default behavior. Incoming#394 has a complete seven-leaf applicability review and awaits actual binding. Root will reconcile incoming main and exact preimages before assembly/qualification and again before READY/current preparation. Shared work requests, if needed, go to Sol.
 
 ## Next actions
 

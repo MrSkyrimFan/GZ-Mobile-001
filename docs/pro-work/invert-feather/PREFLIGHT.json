@@ -1,0 +1,99 @@
+{
+  "status": "in progress; guard component pending",
+  "base": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+  "production": {
+    "head": "3823b6767b77fd9e94a4cfc18f73009d31752758",
+    "blob": "b956557b43307134caff875a9ef3afbe2ec1513e",
+    "reviewers": [
+      "root",
+      "p11_mounted"
+    ],
+    "unchangedFunctions": 21,
+    "admission": "positive Feather only for inversion; hard inversion excluded",
+    "bounded": "2rows/4fullpixelcenters max pergrid, halfopen source ownership, realdecode drop first, bothnative grids",
+    "lifecycle": "unchangedband.use andnativePixel.finally.recycle; noaddedIO/sourcealpha/fullscan"
+  },
+  "mounted": {
+    "head": "e690fdda650c050105427e2f92107acaa6741974",
+    "blob": "5484f3f33bd248a4f5a5a4dc0ac3b4a2f8ac920f",
+    "reviewers": [
+      "root",
+      "p11_model"
+    ],
+    "delta": "+70/-10 onefile",
+    "independentOracle": "128px literal white+DST_OUT blur thenliteralphotoDST_IN thenNormalopacity128; primaryRGBseam48 avoided; radius6.4 vswrong12.8",
+    "beforeGrid": "actualrender/decode/Undo reference; independent256gridalpha is guardresponsibility",
+    "actualDecode": "loaderasserts250x250->125x125",
+    "ownership": "captured UI document/workId/contentRevision source guard unchanged; one atomiccommit and exactstate/mask/source retention",
+    "controls": "realCanvas/pro-image-size/enabledApply/analyticFeather tags traced; unchanged15swaits",
+    "names": "22and27chars;bothactualstorednamesasserted;realblankremount/owner-generation",
+    "cleanup": "existingCloseable soleprovider/savedfolderowner;neworaclebitmapsnestedfinally",
+    "positiveCarry": "original2publicselectors unchanged;defaultinvertedfalse followsoriginalmask,math,assertions,UI,cleanup;onlystrongerstorednameasserts, sooriginalsignedpositiveproof retained"
+  },
+  "guard": {
+    "status": "pending",
+    "sourcePreflightRefinement": "Initial speculative full-canvas/tinyblur fringe visibility assumption withdrawn before any commit/dispatch; separate independent literal contour crossesphoto's fractionalfringe. Mustmeasureproperties in native test, notclaimpass now."
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction"
+  ],
+  "wrapper": {
+    "template": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+    "changedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runnerBlobs": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "budgetsUnchanged": true,
+    "dispatched": false
+  },
+  "receiptCorrection": {
+    "actual392": 7664786490,
+    "historicalOpening392": 7664701170
+  },
+  "nativeRemaining": "A8 inverseband versus actualARGBphoto-mask and both-gridpostopacityboundary mustpass perAPI beforeREADY",
+  "ciReader": "root only"
+}
