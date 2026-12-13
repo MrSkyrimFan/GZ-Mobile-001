@@ -42,7 +42,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
     private val outputs = items.flatMap { it.outputs }.associateBy { it.plan.id }
 
     enum class JobStatus { ACTIVE, CANCEL_REQUESTED, CANCELED }
-    enum class Phase { PLANNED, STAGED, COPYING, VERIFIED, UNCERTAIN, FAILED, CANCELED }
+    enum class Phase { PLANNED, STAGED, COPYING, VERIFIED, UNCERTAIN, FAILED, CANCELED, SKIPPED }
     enum class Failure { SOURCE_UNAVAILABLE, SOURCE_CHANGED, LOW_STORAGE, ENCODE_FAILED }
     enum class Rejection { STALE, MISSING, WRONG_PHASE, ID_COLLISION, UNSAFE_DESTINATION, EVIDENCE_MISMATCH, LIMIT }
     enum class Rendering { REGULAR_SRGB_STRIP_INPUT_METADATA_V1 }
@@ -146,6 +146,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val currentAttempt: Attempt? get() = attempts.lastOrNull()
 
         internal val canRedirectStage: Boolean get() = phase == Phase.STAGED && stage != null && attempts.isEmpty()
+
+        internal val canSkipFailedPreparation: Boolean
+            get() = phase == Phase.FAILED && failure != null && failure != Failure.LOW_STORAGE &&
+                stage == null && attempts.isEmpty() && publication == null
     }
 
     data class FrozenItem internal constructor(
@@ -206,6 +210,12 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         editOutput(expected, outputId) { output ->
             need(status == JobStatus.ACTIVE && output.phase == Phase.FAILED, Rejection.WRONG_PHASE)
             output.copy(phase = Phase.PLANNED, failure = null)
+        }
+
+    internal fun skipFailedPreparation(expected: Long, outputId: UUID): Update =
+        editOutput(expected, outputId) { output ->
+            need(status == JobStatus.ACTIVE && output.canSkipFailedPreparation, Rejection.WRONG_PHASE)
+            output.copy(phase = Phase.SKIPPED)
         }
 
     /** Restarts only preparation rows that stopped before any provider attempt. */
@@ -566,7 +576,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         Phase.COPYING -> copying = true
                         Phase.CANCELED -> canceled = true
                         Phase.PLANNED, Phase.STAGED -> pending = true
-                        Phase.VERIFIED, Phase.UNCERTAIN, Phase.FAILED -> Unit
+                        Phase.VERIFIED, Phase.UNCERTAIN, Phase.FAILED, Phase.SKIPPED -> Unit
                     }
                     output.copy(attempts = immutable(output.attempts))
                 }
@@ -603,10 +613,11 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             }
             val attempt = output.currentAttempt
             val receipt = output.publication
-            require((output.phase == Phase.FAILED) == (output.failure != null))
+            require((output.phase == Phase.FAILED || output.phase == Phase.SKIPPED) == (output.failure != null))
             require((output.phase == Phase.VERIFIED) == (receipt != null))
             require(when (output.phase) {
                 Phase.PLANNED, Phase.FAILED -> stage == null && attempt == null
+                Phase.SKIPPED -> stage == null && attempt == null && output.failure != Failure.LOW_STORAGE
                 Phase.STAGED -> stage != null && attempt == null
                 Phase.CANCELED -> attempt == null
                 Phase.COPYING, Phase.UNCERTAIN -> stage != null && attempt != null
