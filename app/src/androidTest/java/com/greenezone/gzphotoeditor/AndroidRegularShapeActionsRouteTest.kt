@@ -57,6 +57,7 @@ import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -486,6 +487,142 @@ class AndroidRegularShapeActionsRouteTest {
         }
     }
 
+    @Test fun flipSelectedShapeInPlaceKeepsItsAnchorAndSurvivesNamedOpen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource(width = 384, height = 288)
+        val sentinel = byteArrayOf(22, 15, 40)
+        val name = "Shape flip in place"
+        val arrow = ShapeOverlay(kind = ShapeKind.ARROW, x = .25f, y = .375f, width = .28f, height = .20f,
+            rotation = 45f, color = Red)
+        val flippedArrow = arrow.copy(rotation = 135f)
+        val sibling = ShapeOverlay(kind = ShapeKind.ELLIPSE, color = Blue, filled = true)
+        val flipTag = "regular-shape-action-flip-horizontal"
+
+        fun hasShapeSelection(state: NativeRegularState, owner: String, index: Int): Boolean =
+            state.ownerId == owner && state.viewport?.let {
+                it.tool == "SHAPES" && it.selectedObjectIndex == index
+            } == true
+
+        fun assertExactState(step: String, expected: NativeRegularState, actual: NativeRegularState) {
+            if (expected == actual) return
+            val changed = mapOf(
+                "owner" to (expected.ownerId != actual.ownerId),
+                "original" to (expected.sourceId != actual.sourceId || expected.sourceRevision != actual.sourceRevision ||
+                    expected.uri != actual.uri || expected.ordinaryOriginalProof != actual.ordinaryOriginalProof ||
+                    expected.precision != actual.precision || expected.precisionFormat != actual.precisionFormat),
+                "contentRevision" to (expected.contentRevision != actual.contentRevision),
+                "document" to (expected.document != actual.document),
+                "history" to (expected.history != actual.history),
+                "entry/clean/reset" to (expected.entry != actual.entry || expected.clean != actual.clean ||
+                    expected.reset != actual.reset),
+                "savedRef" to (expected.savedRef != actual.savedRef),
+                "viewport" to (expected.viewport != actual.viewport)
+            ).filterValues { it }.keys
+            throw AssertionError("$step changed ${changed.joinToString()}. " +
+                "Revision ${expected.contentRevision} → ${actual.contentRevision}. " +
+                "Viewport ${expected.viewport} → ${actual.viewport}.")
+        }
+
+        RegularDngWorkspace(target).use { fixture ->
+            val source = fixture.png("shape-flip-source", original)
+            val beforeOutput = fixture.png("shape-flip-before", sentinel)
+            val afterOutput = fixture.png("shape-flip-after", sentinel)
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openOrdinary(source, scrollToCommand = true)
+                val opened = editor.awaitRegular { it.uri == source }
+                selectShapes()
+                tap("+ Rectangle")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes.size == 1 }
+                openShapeActions()
+                shapeAction("change-kind")
+                compose.onNodeWithTag("regular-shape-kind-ARROW").performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().performTouchInput { click(center) }
+                color("Red")
+                openPreciseShape()
+                setShapePlacement("x", "25")
+                setShapePlacement("y", "37.5")
+                setShapePlacement("width", "28")
+                setShapePlacement("height", "20")
+                setShapePlacement("rotation", "45")
+                applyShapePlacement()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes == listOf(arrow) }
+
+                tap("+ Ellipse")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes.size == 2 }
+                color("Blue")
+                fillShape()
+                val before = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.creative.shapes == listOf(arrow, sibling)
+                }
+                editor.sendOrdinaryPng(beforeOutput) { assertArrayEquals(sentinel, fixture.read(beforeOutput)) }
+                editor.waitText("Saved 384 × 288", substring = true)
+                assertInPlaceArrowFlipPixels(fixture.read(beforeOutput), redX = 127, clearX = 64)
+
+                val siblingChip = compose.onNodeWithText("Ellipse 2", substring = false)
+                compose.onNodeWithTag("regular-shape-layers").performScrollToNode(hasText("Ellipse 2", substring = false))
+                val selectSibling = requireNotNull(siblingChip.assertIsDisplayed().assertIsSelected().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                val ellipseBaseline = editor.awaitRegular { hasShapeSelection(it, opened.ownerId, 1) }
+                assertExactState("Settled Ellipse", before.copy(viewport = ellipseBaseline.viewport), ellipseBaseline)
+
+                selectShape("Arrow 1")
+                val arrowSelected = editor.awaitRegular { hasShapeSelection(it, opened.ownerId, 0) }
+                val arrowViewport = requireNotNull(ellipseBaseline.viewport).copy(selectedObjectIndex = 0)
+                assertExactState("Settled Arrow", ellipseBaseline.copy(viewport = arrowViewport), arrowSelected)
+
+                openShapeActions()
+                val held = requireNotNull(compose.onNodeWithTag(flipTag).performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.runOnIdle {
+                    assertTrue(selectSibling())
+                    assertTrue(held())
+                }
+                siblingChip.assertIsDisplayed().assertIsSelected()
+                val afterHeld = editor.awaitRegular { hasShapeSelection(it, opened.ownerId, 1) }
+                assertExactState("Held Arrow action after selecting Ellipse", ellipseBaseline, afterHeld)
+
+                selectShape("Arrow 1")
+                openShapeActions()
+                compose.onNodeWithTag(flipTag).performScrollTo()
+                shapeAction("flip-horizontal")
+                val expected = before.document.copy(creative = before.document.creative.copy(
+                    shapes = listOf(flippedArrow, sibling)
+                ))
+                val flipped = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected }
+                assertEquals(before.history.undo + before.document, flipped.history.undo)
+                assertTrue(flipped.history.redo.isEmpty())
+                assertEquals(source, flipped.uri)
+                editor.undo()
+                val undone = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == before.document }
+                assertEquals(before.history.undo, undone.history.undo)
+                assertEquals(listOf(expected), undone.history.redo)
+                editor.redo()
+                val redone = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected }
+                assertEquals(flipped.history, redone.history)
+
+                editor.saveProject(name, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(expected, named.content.document)
+                assertEquals(source, named.content.image)
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == expected }
+            }, afterRecreate = { editor ->
+                val cold = editor.awaitRegular {
+                    it.savedRef?.name == name && it.document.creative.shapes == listOf(flippedArrow, sibling)
+                }
+                val saved = requireNotNull(cold.savedRef)
+                editor.openProject(saved.name, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != cold.ownerId && it.savedRef == saved && it.uri == source && it.document == cold.document
+                }
+                assertEquals(listOf(flippedArrow, sibling), reopened.document.creative.shapes)
+                editor.sendOrdinaryPng(afterOutput) { assertArrayEquals(sentinel, fixture.read(afterOutput)) }
+                editor.waitText("Saved 384 × 288", substring = true)
+                assertInPlaceArrowFlipPixels(fixture.read(afterOutput), redX = 64, clearX = 127)
+            })
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
     @Test fun precisePlacementStaysWithTheSelectedCollageTileAcrossDoneAndNamedOpen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val original = solidSource()
@@ -816,6 +953,24 @@ class AndroidRegularShapeActionsRouteTest {
                 bitmap.recycle()
             }
         }.toByteArray()
+
+    private fun assertInPlaceArrowFlipPixels(bytes: ByteArray, redX: Int, clearX: Int) {
+        val output = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        try {
+            assertEquals(384, output.width)
+            assertEquals(288, output.height)
+            // The two centers are reflections about x=96. The red sample is 0.12 px
+            // from the upper barb. The other is over 30 px from the reflected arrow.
+            assertEquals(Red, output.getPixel(redX, 119))
+            assertEquals(Base, output.getPixel(clearX, 119))
+            val shaftX = if (redX > 96) 96 else 95
+            assertEquals(Red, output.getPixel(shaftX, 108))
+            assertEquals(Blue, output.getPixel(192, 144))
+            assertEquals(Base, output.getPixel(5, 5))
+        } finally {
+            output.recycle()
+        }
+    }
 
     private fun assertMirroredArrow(bytes: ByteArray, headX: Int, clearX: Int) {
         val output = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))

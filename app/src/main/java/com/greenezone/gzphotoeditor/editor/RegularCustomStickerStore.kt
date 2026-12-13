@@ -38,6 +38,8 @@ internal class RegularCustomStickerStore(private val context: Context) {
 
     data class Listing(val active: List<RegularStickerChoice>, val retired: List<RegularStickerChoice>)
 
+    data class RepairTarget internal constructor(val choice: RegularStickerChoice, internal val bytes: Long)
+
     class PortableArtwork internal constructor(private val file: File, val length: Long) {
         fun source(): InputStream = file.inputStream()
     }
@@ -157,6 +159,26 @@ internal class RegularCustomStickerStore(private val context: Context) {
         checkActive()
         Os.rename(prepared.stage.path, file.path)
         NativeWorkFiles.syncDirectory(directory)
+    }
+
+    fun repairTarget(choice: RegularStickerChoice, checkActive: () -> Unit): RepairTarget? = synchronized(guard) {
+        checkActive()
+        if (choice.ref.pack != PACK_ID || choice.ref.artwork != choice.sha256) return@synchronized null
+        val record = read(choice.ref.artwork)?.takeIf { it.active && it.choice == choice } ?: return@synchronized null
+        if (eligibleOriginals(choice.sha256).any {
+                it.length() == record.bytes && matches(it, choice.sha256, checkActive)
+            }) return@synchronized null
+        RepairTarget(record.choice, record.bytes)
+    }
+
+    /** The exact active asset may be repaired without adding it to a photo or changing library metadata. */
+    fun repairExact(target: RepairTarget, prepared: Prepared, checkActive: () -> Unit): Boolean = synchronized(guard) {
+        if (repairTarget(target.choice, checkActive) != target) return@synchronized false
+        if (prepared.choice.sha256 != target.choice.sha256 || prepared.bytes != target.bytes) {
+            throw IOException("The selected file is not the exact original sticker.")
+        }
+        retain(prepared, checkActive)
+        true
     }
 
     /** The owner calls this immediately after the guarded insertion accepts the artwork. */
