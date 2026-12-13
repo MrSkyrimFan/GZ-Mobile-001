@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
@@ -142,7 +144,10 @@ internal fun GifTimedCaptionDeck(
         Text("Front to back", modifier = Modifier.padding(horizontal = 10.dp))
     }
     val rows = stackOrder?.asReversed()?.map { id -> items.first { it.id == id } } ?: items
-    for (item in rows) key(item.id) {
+    for ((rowIndex, item) in rows.withIndex()) key(item.id) {
+        val range = seconds(item.start) + "–" + seconds(item.end) + " s"
+        val kind = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "color bar" else "caption " + item.text
+        val targetDescription = "overlay ${rowIndex + 1}, $kind, $range"
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("gif-overlay-row-${item.id}"),
             verticalAlignment = Alignment.CenterVertically) {
             val label = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "Color bar" else item.text
@@ -157,12 +162,12 @@ internal fun GifTimedCaptionDeck(
                     },
                     modifier = Modifier.weight(1f).testTag("gif-select-overlay-${item.id}"),
                     label = {
-                        val range = seconds(item.start) + "–" + seconds(item.end) + " s"
                         Text("$label · $range", maxLines = 1)
                     })
             }
             TextButton(enabled = enabled && item.start < duration,
-                onClick = { if (canActOnList()) onInspect(item, null) }) {
+                onClick = { if (canActOnList()) onInspect(item, null) },
+                modifier = Modifier.semantics { contentDescription = "Preview $targetDescription" }) {
                 Text("Preview")
             }
             TextButton(enabled = enabled, onClick = {
@@ -181,7 +186,9 @@ internal fun GifTimedCaptionDeck(
                     initialTone = item.initialTone,
                     textSizePercent = (item.textSizePercent ?: GifTimedCaption.DEFAULT_TEXT_SIZE).toString(),
                     barOpacityPercent = item.barOpacityPercent.toString())
-            }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
+            }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}").semantics {
+                contentDescription = "Edit $targetDescription"
+            }) { Text("Edit") }
         }
         if (stackOrder != null && item.id == selectedId) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
@@ -200,7 +207,10 @@ internal fun GifTimedCaptionDeck(
                 for ((index, appearance) in appearances.withIndex()) {
                     TextButton(enabled = enabled && canInspectKey(item, appearance),
                         onClick = { if (canActOnList()) onInspect(item, appearance) },
-                        modifier = Modifier.testTag("gif-preview-appearance-key-$index")) {
+                        modifier = Modifier.testTag("gif-preview-appearance-key-$index").semantics {
+                            contentDescription = "Preview key ${index + 1} for $targetDescription, at " +
+                                seconds(item.start + appearance.offset) + " s"
+                        }) {
                         Text("Preview key ${index + 1}")
                     }
                 }

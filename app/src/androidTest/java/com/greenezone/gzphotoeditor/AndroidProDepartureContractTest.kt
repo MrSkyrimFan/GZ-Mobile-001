@@ -16,7 +16,6 @@ import org.junit.Assert.assertNull
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.text.AnnotatedString
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
