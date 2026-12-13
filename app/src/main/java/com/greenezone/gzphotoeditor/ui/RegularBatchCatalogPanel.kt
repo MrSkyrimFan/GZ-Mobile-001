@@ -137,6 +137,10 @@ private class BatchOutputNameRequest(
     var basename by mutableStateOf(output.plan.fileName.removeSuffix("." + extension))
 }
 
+private class BatchDestinationSkipRequest(
+    val displayed: RegularBatchRunner.State, val output: RegularBatchExport.Output, val reservationId: UUID
+)
+
 internal val LocalRegularBatchRunnerFactory = staticCompositionLocalOf<(Context) -> RegularBatchRunner> {
     { context -> RegularBatchRunner(context) }
 }
@@ -201,12 +205,13 @@ internal fun RegularBatchCatalogPanel(
     }
     var folder by remember(mountedView) { mutableStateOf<BatchFolderRequest?>(null) }
     var rename by remember(mountedView) { mutableStateOf<BatchOutputNameRequest?>(null) }
+    var destinationSkip by remember(mountedView) { mutableStateOf<BatchDestinationSkipRequest?>(null) }
     DisposableEffect(mountedView) {
         mountedView.value = true
         onDispose { mountedView.value = false }
     }
 
-    fun isBusy() = loading || running || canceling || folder != null || rename != null
+    fun isBusy() = loading || running || canceling || folder != null || rename != null || destinationSkip != null
     val busy = isBusy()
 
     fun closePanel() {
@@ -382,6 +387,38 @@ internal fun RegularBatchCatalogPanel(
             },
             dismissButton = {
                 TextButton(onClick = ::dismissName, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+    destinationSkip?.let { request ->
+        fun ownsConfirmation() = mountedView.value && destinationSkip === request && current === request.displayed &&
+            !loading && !running && !canceling && !newPlan && folder == null && rename == null
+        fun dismissConfirmation() { if (destinationSkip === request) destinationSkip = null }
+        AlertDialog(
+            onDismissRequest = ::dismissConfirmation,
+            title = { Text("Skip unconfirmed output?") },
+            text = {
+                Text("The folder may already contain “${request.output.plan.fileName}”. " +
+                    "Skipping keeps any existing file and your prepared copy.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (ownsConfirmation()) {
+                        dismissConfirmation()
+                        launchWork {
+                            runner.skipUnconfirmedDestination(request.displayed.job.jobId,
+                                request.displayed.job.revision, request.output.plan.id, request.reservationId)
+                        }
+                    }
+                }, enabled = ownsConfirmation(),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-confirm-unconfirmed-skip")) {
+                    Text("Skip output")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = ::dismissConfirmation, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Cancel")
                 }
             }
@@ -945,6 +982,21 @@ internal fun RegularBatchCatalogPanel(
                                     }
                                 }
                             }
+                            val reservationId = displayed.skippableReservations[output.plan.id]
+                            if (!busy && reservationId != null) {
+                                key(job.jobId, job.revision, output.plan.id, reservationId) {
+                                    var mountedSkip by remember { mutableStateOf(true) }
+                                    DisposableEffect(Unit) { onDispose { mountedSkip = false } }
+                                    TextButton(onClick = skip@{
+                                        if (!mountedSkip || !mountedView.value || isBusy() || newPlan ||
+                                            current !== displayed) return@skip
+                                        destinationSkip = BatchDestinationSkipRequest(displayed, output, reservationId)
+                                    }, modifier = Modifier.heightIn(min = 48.dp)
+                                        .testTag("regular-batch-skip-unconfirmed-output-${output.plan.id}")) {
+                                        Text("Skip unconfirmed output…")
+                                    }
+                                }
+                            }
                             val attempt = output.currentAttempt
                             if (!busy && output.phase == Phase.UNCERTAIN && attempt != null) {
                                 key(job.jobId, job.revision, output.plan.id, attempt.id) {
@@ -989,7 +1041,8 @@ private fun BatchStatus(value: String) {
 }
 
 private fun batchOutputStatus(output: RegularBatchExport.Output, unresolvedCreation: Boolean): String =
-    if (unresolvedCreation) "Destination setup unconfirmed. Check the selected folder."
+    if (output.skippedDestinationSetup != null) "Skipped · Destination setup unconfirmed"
+    else if (unresolvedCreation) "Destination setup unconfirmed. Check the selected folder."
     else when (output.phase) {
         Phase.PLANNED -> "Waiting to prepare"
         Phase.STAGED -> "Prepared"

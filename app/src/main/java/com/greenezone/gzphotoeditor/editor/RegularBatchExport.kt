@@ -140,12 +140,20 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val stage: Stage? = null,
         val attempts: List<Attempt> = emptyList(),
         val publication: Publication? = null,
-        val failure: Failure? = null
+        val failure: Failure? = null,
+        val skippedDestinationSetup: UUID? = null
     ) {
         /** Earlier attempts remain unresolved after an explicitly requested fresh destination. */
         val currentAttempt: Attempt? get() = attempts.lastOrNull()
 
         internal val canRedirectStage: Boolean get() = phase == Phase.STAGED && stage != null && attempts.isEmpty()
+
+        internal val canSkipUnconfirmedDestination: Boolean
+            get() = stage != null && when (phase) {
+                Phase.STAGED, Phase.CANCELED -> attempts.isEmpty()
+                Phase.UNCERTAIN -> attempts.isNotEmpty()
+                else -> false
+            }
 
         internal val canSkipFailedPreparation: Boolean
             get() = phase == Phase.FAILED && failure != null && failure != Failure.LOW_STORAGE &&
@@ -216,6 +224,15 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         editOutput(expected, outputId) { output ->
             need(status == JobStatus.ACTIVE && output.canSkipFailedPreparation, Rejection.WRONG_PHASE)
             output.copy(phase = Phase.SKIPPED)
+        }
+
+    /** Records the user disposition while retaining the unacknowledged create, stage, and prior attempts. */
+    internal fun skipUnconfirmedDestination(expected: Long, outputId: UUID, reservationId: UUID): Update =
+        editOutput(expected, outputId) { output ->
+            need((status == JobStatus.ACTIVE || status == JobStatus.CANCELED) &&
+                output.canSkipUnconfirmedDestination, Rejection.WRONG_PHASE)
+            need(validId(reservationId) && newId(reservationId), Rejection.EVIDENCE_MISMATCH)
+            output.copy(phase = Phase.SKIPPED, skippedDestinationSetup = reservationId)
         }
 
     /** Restarts only preparation rows that stopped before any provider attempt. */
@@ -329,7 +346,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
     private fun newId(id: UUID): Boolean = id != jobId &&
         items.none { it.id == id || it.revisionId == id || it.source.id == id } &&
-        outputs.values.none { it.plan.id == id || it.stage?.id == id || it.attempts.any { a -> a.id == id } }
+        outputs.values.none {
+            it.plan.id == id || it.stage?.id == id || it.skippedDestinationSetup == id ||
+                it.attempts.any { attempt -> attempt.id == id }
+        }
 
     private inline fun editOutput(expected: Long, outputId: UUID, edit: (Output) -> Output): Update = change(expected) {
         val current = outputs[outputId] ?: throw RejectedTransition(Rejection.MISSING)
@@ -563,6 +583,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         "The batch filename is invalid or duplicated."
                     }
                     output.stage?.let { claim(it.id) }
+                    output.skippedDestinationSetup?.let { claim(it) }
                     require(output.attempts.size <= MAX_ATTEMPTS_PER_OUTPUT)
                     for ((index, attempt) in output.attempts.withIndex()) {
                         claim(attempt.id)
@@ -613,11 +634,17 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             }
             val attempt = output.currentAttempt
             val receipt = output.publication
-            require((output.phase == Phase.FAILED || output.phase == Phase.SKIPPED) == (output.failure != null))
+            val skippedReservation = output.skippedDestinationSetup
+            require(skippedReservation == null || (output.phase == Phase.SKIPPED && validId(skippedReservation)))
+            val failedPreparation = output.phase == Phase.FAILED ||
+                (output.phase == Phase.SKIPPED && skippedReservation == null)
+            require(failedPreparation == (output.failure != null))
             require((output.phase == Phase.VERIFIED) == (receipt != null))
             require(when (output.phase) {
                 Phase.PLANNED, Phase.FAILED -> stage == null && attempt == null
-                Phase.SKIPPED -> stage == null && attempt == null && output.failure != Failure.LOW_STORAGE
+                Phase.SKIPPED -> if (skippedReservation == null) {
+                    attempt == null && stage == null && output.failure != Failure.LOW_STORAGE
+                } else stage != null
                 Phase.STAGED -> stage != null && attempt == null
                 Phase.CANCELED -> attempt == null
                 Phase.COPYING, Phase.UNCERTAIN -> stage != null && attempt != null
