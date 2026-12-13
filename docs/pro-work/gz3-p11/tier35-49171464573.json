@@ -1,0 +1,83 @@
+{
+  "artifact_id": 16700806314,
+  "archive_bytes": 1213153,
+  "archive_sha256": "b54a89fcc3411f5256f8e1e2366dfe627b19f5840fee8fbd1a46492a30fab897",
+  "crc_verified": true,
+  "api": 35,
+  "heap": "192m",
+  "check": "c419ab9784b4e6eb6b648505541df205dd5b09fb",
+  "application_tree": "169402d7857c8d77c6a3c3ad8db8498d88fb0da8",
+  "input_artifact_id": 16700711526,
+  "apks": {
+    "app.apk": "02fef29353a46c0eef44c07ce98111035cbe037b408ea51df2dd2c84cea20b71",
+    "test.apk": "c7c25cf524e25b9c4403bb1b8174329fdfb22ee5ec4b42569e1a0b00be76db70"
+  },
+  "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+  ],
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+  ],
+  "raw_passes": [
+    "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+  ],
+  "raw_failures": [],
+  "raw_terminal_codes": [
+    -1
+  ],
+  "junit": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "junit_cases": [
+    {
+      "method": "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    }
+  ],
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0",
+    "guest-dispatch.exit-code.txt": "0"
+  },
+  "checks": {
+    "app-install.txt": true,
+    "test-install.txt": true,
+    "required_exits": true,
+    "durable_capture": true,
+    "raw_starts": true,
+    "raw_completions": true,
+    "raw_no_failure_skip": true,
+    "raw_terminal": true,
+    "junit_counts": true,
+    "junit_methods": true,
+    "junit_no_failure_skip": true,
+    "runner_status": true
+  },
+  "passed": true
+}
