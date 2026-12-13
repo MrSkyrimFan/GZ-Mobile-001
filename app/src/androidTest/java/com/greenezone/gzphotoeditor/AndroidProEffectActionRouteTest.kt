@@ -3426,6 +3426,10 @@ class AndroidProEffectActionRouteTest {
             tag("pro-effect-actions-open")
             waitText("Saved actions")
             rule.onNodeWithTag("pro-photo-appearance-action-save-open").assertDoesNotExist()
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-photo-blend-opacity-action-save-open") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             tag("pro-photo-blend-opacity-action-save-open")
             waitText("Save blend and opacity action")
             waitText("Photo blend + opacity · Multiply · 50%")
@@ -3483,6 +3487,10 @@ class AndroidProEffectActionRouteTest {
             tag("pro-layer-1")
             tag("pro-effect-actions-multi")
             waitText("Saved actions")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-effect-action-${action.id}") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             tag("pro-effect-action-${action.id}")
             waitText("Set blend and opacity on 2 of 2 selected photos.")
             waitText("Each photo keeps its own effects.")
@@ -3683,6 +3691,10 @@ class AndroidProEffectActionRouteTest {
             fun review() {
                 tag("pro-effect-actions-multi")
                 waitText("Saved actions")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("pro-effect-action-${action.id}") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
                 tag("pro-effect-action-${action.id}")
             }
             review()
