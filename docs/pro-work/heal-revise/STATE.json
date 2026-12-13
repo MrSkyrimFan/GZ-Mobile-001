@@ -5,7 +5,7 @@
   "priorHalt": 7679646022,
   "startedAt": "2026-12-13 20:27:46 UTC",
   "intakeCutoff": "2026-12-13T22:15:00Z",
-  "stage": "First combined check ref published; awaiting initial run discovery",
+  "stage": "Own combined signed check running",
   "baseline": {
     "sha": "299ad31902c50a45b569851f5bf6f340da85aac8",
     "tree": "ed54662e142e4ae0636d4084d1f4cfe7dfdfd5e2",
@@ -295,11 +295,14 @@
       "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
     ],
     "published": true,
-    "run": null,
+    "run": 49161502175,
+    "attempt": 1,
+    "lastStatusRequestAt": "2026-12-13 20:47:50 UTC",
     "discovery": {
       "head": "589877adbdfadf077a7d516d03886e7d9777f083",
       "event": "push",
-      "requestStartedAt": "2026-12-13 20:44:31 UTC"
+      "requestStartedAt": "2026-12-13 20:47:50 UTC",
+      "firstRequestStartedAt": "2026-12-13 20:44:31 UTC"
     }
   },
   "helpers": {
@@ -318,7 +321,7 @@
   "notesBranch": "gpt/pro-p03-notes",
   "handset": "HELD",
   "noAutonomousRestart": true,
-  "updatedAt": "2026-12-13 20:46:06 UTC",
+  "updatedAt": "2026-12-13 20:49:16 UTC",
   "basePreparation": {
     "base": "64ca82dc5eb10e276824d80c67d8f10921802bfe",
     "tree": "6b261132abe2852b8436e33c7de671c89acfc3df",
