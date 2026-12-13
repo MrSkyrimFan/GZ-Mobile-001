@@ -1,0 +1,82 @@
+{
+  "artifact": {
+    "id": 16657498151,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212030148,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16657498151",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16657498151/zip",
+    "expired": false,
+    "created_at": "2026-12-13T05:19:34Z",
+    "expires_at": "2027-03-13T05:12:47Z",
+    "updated_at": "2026-12-13T05:19:34Z",
+    "digest": "sha256:ea33b1801e0593408bb99c6c3c3ef52da5dd3d7f62cad79fdc4d85f49de91c0d",
+    "workflow_run": {
+      "id": 49070476841,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-brush-cache",
+      "head_sha": "b71dd98be9ddf4aa1b324fb274586849c9bef90b"
+    }
+  },
+  "run": 49070476841,
+  "attempt": 1,
+  "archive_sha256": "ea33b1801e0593408bb99c6c3c3ef52da5dd3d7f62cad79fdc4d85f49de91c0d",
+  "archive_size": 212030148,
+  "archive_crc": "PASS",
+  "unique_entries": 8,
+  "metadata": {
+    "apks.sha256": "b6132e0818a53419ef2af4c11e0801c7cdd04208d23550e856158c33b1dfa716  app.apk\n7131a12f1c64ab78518cb6b61c47e9d46315323c76f3ff1ce8622fee74042404  test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 753abd44bfea2ad4ead9303e7f8bb223bbc19dcf70c4960ada08b3845ac561eb\nSigner #1 certificate SHA-1 digest: f3476bc4358d7b1e0d7a0ad0d3e529929bf67c88\nSigner #1 certificate MD5 digest: ab1364cfded42278b5e2d5ea000c2691\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ceab5bc25cd6bf70b8ca0c8f4a04d083b9cf032cb4a5b747913bc48bf1270590\nSigner #1 public key SHA-1 digest: de34a5264870d280e9d366023dc51e2b5599be51\nSigner #1 public key MD5 digest: e6985131f2368f8721a638ec690843b0\n",
+    "application-tree.txt": "e5cbfdda618dd706d140c811f537a4f1e0fdd2d9\n",
+    "pilot-checkout.txt": "b71dd98be9ddf4aa1b324fb274586849c9bef90b\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 753abd44bfea2ad4ead9303e7f8bb223bbc19dcf70c4960ada08b3845ac561eb\nSigner #1 certificate SHA-1 digest: f3476bc4358d7b1e0d7a0ad0d3e529929bf67c88\nSigner #1 certificate MD5 digest: ab1364cfded42278b5e2d5ea000c2691\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ceab5bc25cd6bf70b8ca0c8f4a04d083b9cf032cb4a5b747913bc48bf1270590\nSigner #1 public key SHA-1 digest: de34a5264870d280e9d366023dc51e2b5599be51\nSigner #1 public key MD5 digest: e6985131f2368f8721a638ec690843b0\n",
+    "precheck-methods.csv": "com.greenezone.gzphotoeditor.ProGroupCacheParityTest#brushCacheBoundsDecodesAndRetainsIndependentPreviewFinalPixels\n"
+  },
+  "selector_csv_sha256": "fab11ed423141bdec5bbfd925cb17cfe6278773da8e554b788bf8bb8f74877d5",
+  "inspect_signed_apk_script_sha256": "0b2b1d1eef0f181db077cc2142b09c384c7bf9e1cc67132d5105d5bf6e74e4af",
+  "inspect_receipt_script_sha256": "1209d53e1a3fe41275d41658048ba6ea36a66c08d2be2131d548949c6c899a66",
+  "app": {
+    "file": "verification/brush-cache/app.apk",
+    "size": 70436556,
+    "sha256": "b6132e0818a53419ef2af4c11e0801c7cdd04208d23550e856158c33b1dfa716",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "v2_signers": [
+      {
+        "certificate_sha256": "753abd44bfea2ad4ead9303e7f8bb223bbc19dcf70c4960ada08b3845ac561eb",
+        "public_key_sha256": "ceab5bc25cd6bf70b8ca0c8f4a04d083b9cf032cb4a5b747913bc48bf1270590",
+        "signed_data_tail_hex": "00000000",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "d8ae4aabd7fa7f9a8ad5cd7e9e196804cb95039450dee2f7ce6739aeab40955e"
+          }
+        ]
+      }
+    ]
+  },
+  "test": {
+    "file": "verification/brush-cache/test.apk",
+    "size": 191303203,
+    "sha256": "7131a12f1c64ab78518cb6b61c47e9d46315323c76f3ff1ce8622fee74042404",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "v2_signers": [
+      {
+        "certificate_sha256": "753abd44bfea2ad4ead9303e7f8bb223bbc19dcf70c4960ada08b3845ac561eb",
+        "public_key_sha256": "ceab5bc25cd6bf70b8ca0c8f4a04d083b9cf032cb4a5b747913bc48bf1270590",
+        "signed_data_tail_hex": "00000000",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "4668eef3a27649141fcd2b91e3157f277ca20f99cc7940c4890dd5d34924c8e0"
+          }
+        ]
+      }
+    ]
+  },
+  "signer": "753abd44bfea2ad4ead9303e7f8bb223bbc19dcf70c4960ada08b3845ac561eb",
+  "signer_binding": "Each independently extracted certificate equals its own archived signature receipt; current app and test match. No prior-run signer constant."
+}

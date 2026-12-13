@@ -24,9 +24,9 @@
   ],
   "handset": "HELD",
   "priorNotes": "c8940af52898e8ee91b856f0b323eeb479e0640c",
-  "currentMain": "f417416b48c0afd15815a611662f4deb048642d4",
-  "boardLastReviewed": 7666485758,
-  "solQueue": "#401 independent and occupied; no Pro reservation",
+  "currentMain": "7381248c882f029bcf3285661124586c8a1ce610",
+  "boardLastReviewed": 7666620337,
+  "solQueue": "R12 Skip integration active; no Pro reservation",
   "sourceWorkspace": "GitHub connector only; no application clone/mirror",
   "priorRunWatches": "closed; none reopened",
   "reviewCiReads": 0,
@@ -134,15 +134,17 @@
     "id": 49070476841,
     "attempt": 1,
     "owner": "root only",
-    "lastStatusRequestAt": "2026-12-13 05:12:49 UTC",
+    "lastStatusRequestAt": "2026-12-13 05:19:57 UTC",
     "discovery": {
       "requestStart": "2026-12-13 05:12:49 UTC",
       "expectedHead": "b71dd98be9ddf4aa1b324fb274586849c9bef90b",
       "expectedEvent": "push",
       "owner": "root only"
     },
-    "status": "queued",
-    "watchClosed": false
+    "status": "in_progress",
+    "watchClosed": false,
+    "headBound": true,
+    "inputsVerified": true
   },
   "dispatchComment": 7666531169,
   "dispatchAt": "2026-12-13 05:12:44 UTC",
