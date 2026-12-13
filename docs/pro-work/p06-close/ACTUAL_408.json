@@ -1,0 +1,36 @@
+{
+  "actual": "9a1f5da250b517de99b0a3caffa5c0e713bd03de",
+  "tree": "8c87a75713040ff56afda7268582bee6c6b44a6c",
+  "parents": [
+    "b154494155115c36a86c1b9f9d5b53f516f11109",
+    "02bc4f6ea2d03cc702134ce7cb618961f091a692"
+  ],
+  "pr": 408,
+  "head": "02bc4f6ea2d03cc702134ce7cb618961f091a692",
+  "allLeaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageTwentyTileCustodyTest.kt",
+      "before": "89c782308e452da24038304073eb7c75e36695d8",
+      "after": "b389bfc1221ebb375a8a63c9b9c65f933e6e7de1"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+      "before": "ac5ed3ea65a2dac7c0d9bc163f4dd9e506611ac0",
+      "after": "96c9ecbcee447fef6f26efdc2852d09cc9f778ac"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "before": "e4f0e42310802dee89e9e5f49bdc91b06978249d",
+      "after": "c3fd99009b30a8f86718a73e275fef56df83c7d0"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "before": "ab90ca8951f1dcbfb4e86afc10aad2cc7ae4abee",
+      "after": "9ac385c51b1db31f11df76902c1dde637c709f39"
+    }
+  ],
+  "treeEntries": 1119,
+  "review": "Incoming fixed input source applicability retained; both selected P06 methods mount unchanged Pro host. Root no Sol CI read.",
+  "canonical": "P04/P05 approved scoped engineering rows integrated.",
+  "solReceipt": 7678751546
+}

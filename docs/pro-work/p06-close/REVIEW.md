@@ -4,7 +4,7 @@
 
 Assignment7678413552, acknowledgment7678428190. Original contract review and current public controls show the declared bounded P06 production outcomes are implemented. The first three engineering rows already hold Qualified status. The fourth, “Perspective and inverse mapping beyond the vector subset,” has accumulated photo/mask/Group evidence that supersedes its old broad opening.
 
-Current source review found two stale Android negative controls. Claim7678527492 fixes only those controls and qualifies exactly two affected methods per tier. Until that signed check is verified and the exact fixture change integrated, the current evidence correction remains pending. No production capability or unsupported permutation is added.
+Current source review found two stale Android negative controls. Claim7678527492 fixes only those controls and qualifies exactly two affected methods per tier. Run49152203787 attempt1 now independently verifies the exact signed pair and2/2 methods per API. The exact fixture correction awaits Sol's integration. No production capability or unsupported permutation is added.
 
 Source baseline actual407 `b154494155115c36a86c1b9f9d5b53f516f11109`, tree `38ec8d1873ca4999362716fe445326a7c651d11a`. Exact candidate/check and all decision inputs are in PREFLIGHT.json and STATE.json. Root owns the check; Sol owns Standard, canonical dispositions and integration.
 
@@ -71,7 +71,7 @@ Only AndroidProAdvancedTransformTest.kt changes, from preimageed7aea77b922c52cbc
 
 The two current methods retain independent homography corners at1e-8, feather reference tolerance7.0, alpha12–230, RGB≥247, original point locations/zoom650ms holds, all UI readiness and native93/109 guards, both nested clipping refusals, unanchored mask refusal, history, native/portable reopen, editable Feather and exact originals. New positive controls establish model admission only; they do not add a mounted depth2 rendering scenario.
 
-The two-method signed check is required for actual compilation/platform rendering/completion. No older P04/P05/P03 or unrelated P06 selector is included.
+The two-method signed check49152203787 passed JVM/app/test compilation and2/2 exact starts/completions/JUnit results per Android10/API29 and Android15/API35, with all required exits zero and full own-input signature/receipt binding. INPUTS.json, API29.json, API35.json and QUALIFIED.json preserve the evidence. No older P04/P05/P03 or unrelated P06 selector is included.
 
 ## Failure history retained
 
