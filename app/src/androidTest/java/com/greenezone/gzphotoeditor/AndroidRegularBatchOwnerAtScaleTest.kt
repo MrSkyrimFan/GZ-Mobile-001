@@ -971,6 +971,95 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun verifiesOnlyTheDisplayedExistingBatchOutputWithoutRewritingIt() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(2)
+            val folder = Uri.parse("content://media/tree/batch-verify-existing")
+            val documents = MediaDocuments(fixture, obstructReadAfterWrite = true)
+            val runner = RegularBatchRunner(fixture.storage, documents)
+            val started = runner.start(fixture.catalogStore, inputs.targets, folder, ImageExportFormat.PNG).job
+            val (selected, sibling) = started.items.map { it.outputs.single() }
+            val waiting = runner.runOutput(started.jobId, selected.plan.id) {}.job
+            val uncertain = requireNotNull(waiting.output(selected.plan.id))
+            val stage = requireNotNull(uncertain.stage)
+            val attempt = uncertain.attempts.single()
+            val outputUri = Uri.parse(attempt.destination.uri)
+            val completedBytes = fixture.read(outputUri)
+            val measured = RegularBatchExport.Bytes(sha256(completedBytes), completedBytes.size.toLong())
+            assertEquals(Phase.UNCERTAIN, uncertain.phase)
+            assertEquals(stage.bytes, measured)
+            assertEquals(sibling, waiting.output(sibling.plan.id))
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+            assertEquals(1, documents.readCalls)
+            assertEquals(1, documents.scopeClaims)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker()) { RegularBatchRunner(it, documents) }
+                openBatch()
+                val outputs = compose.onNodeWithTag("regular-batch-outputs")
+                val verifyTag = "regular-batch-verify-output-${selected.plan.id}"
+                outputs.performScrollToKey(selected.plan.id)
+                await("Destination uncertain").assertIsDisplayed()
+                compose.onNodeWithTag(verifyTag).assertIsDisplayed().assertIsEnabled()
+
+                val canceled = runner.cancel(started.jobId).job
+                assertEquals(JobStatus.CANCELED, canceled.status)
+                assertTrue(canceled.revision > waiting.revision)
+                assertEquals(uncertain, canceled.output(selected.plan.id))
+                assertEquals(sibling.copy(phase = Phase.CANCELED), canceled.output(sibling.plan.id))
+                touchTag(verifyTag)
+                await("The batch changed. Review this output before verifying.").assertIsDisplayed()
+                assertEquals(canceled.snapshot, requireNotNull(runner.active()).job.snapshot)
+                assertEquals(1, documents.readCalls)
+                assertEquals(1, documents.createCalls)
+                assertEquals(1, documents.writeCalls)
+                assertEquals(1, documents.scopeClaims)
+                assertTrue(fixture.stage(started.jobId, stage).isFile)
+                assertArrayEquals(completedBytes, fixture.read(outputUri))
+
+                outputs.performScrollToKey(selected.plan.id)
+                touchTag(verifyTag)
+                await("1 of 2 verified").assertIsDisplayed()
+                val verified = requireNotNull(runner.active()).job
+                val receipt = RegularBatchExport.Publication(attempt.id, attempt.destination, measured)
+                val expectedItems = canceled.items.map { item ->
+                    item.copy(outputs = item.outputs.map { output ->
+                        if (output.plan.id == selected.plan.id) {
+                            uncertain.copy(phase = Phase.VERIFIED, publication = receipt)
+                        } else output
+                    })
+                }
+                assertEquals(canceled.snapshot.copy(revision = canceled.revision + 1, items = expectedItems),
+                    verified.snapshot)
+                assertEquals(2, documents.readCalls)
+                assertEquals(1, documents.createCalls)
+                assertEquals(1, documents.writeCalls)
+                assertEquals(1, documents.scopeClaims)
+                assertFalse(fixture.stage(started.jobId, stage).exists())
+            }
+
+            fun pixels(bytes: ByteArray): IntArray {
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                try {
+                    assertEquals(3, bitmap.width)
+                    assertEquals(2, bitmap.height)
+                    return IntArray(6).also { bitmap.getPixels(it, 0, 3, 0, 0, 3, 2) }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            val selectedItem = started.items.single { item -> item.outputs.any { it.plan.id == selected.plan.id } }
+            val sourceIndex = inputs.uris.indexOf(Uri.parse(selectedItem.source.uri))
+            val actual = fixture.read(outputUri)
+            assertArrayEquals(completedBytes, actual)
+            assertArrayEquals(pixels(inputs.sourceBytes[sourceIndex]), pixels(actual))
+            inputs.uris.forEachIndexed { index, uri ->
+                assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri))
+            }
+        }
+    }
+
     @Test fun canceledBatchRetriesOnlyTheUncertainOutputThroughTheFolderPicker() = runBlocking {
         Fixture().use { fixture ->
             val inputs = fixture.catalog(2)

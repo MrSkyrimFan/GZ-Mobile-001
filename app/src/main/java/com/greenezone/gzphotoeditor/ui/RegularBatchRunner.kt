@@ -316,13 +316,17 @@ internal class RegularBatchRunner(
         state(requireNotNull(committed(store, requireNotNull(opened.identity), skipped.job).job))
     }
 
-    /** Reconciliation reads an existing exact target. It never opens a destination for writing. */
-    suspend fun reconcile(jobId: UUID, outputId: UUID): State = serialized {
+    /** Reconciliation reads the exact displayed target without opening it for writing. */
+    suspend fun reconcile(jobId: UUID, revision: Long, outputId: UUID, attemptId: UUID): State = serialized {
+        if (activeId() != jobId) throw IOException("This batch is no longer active.")
         val store = store(jobId)
-        val current = requireNotNull(read(store).job)
-        val output = requireNotNull(current.output(outputId))
-        val attempt = output.currentAttempt?.takeIf { output.phase == Phase.UNCERTAIN }
+        val opened = read(store)
+        val current = requireNotNull(opened.job)
+        if (current.revision != revision) throw IOException("The batch changed. Review this output before verifying.")
+        val output = current.output(outputId)?.takeIf { it.phase == Phase.UNCERTAIN }
             ?: throw IOException("This output has no uncertain write to verify.")
+        val attempt = output.currentAttempt?.takeIf { it.id == attemptId }
+            ?: throw IOException("The batch changed. Review this output before verifying.")
         val stage = requireNotNull(output.stage)
         val job = currentCoroutineContext()
         fun measure(input: InputStream): Bytes {
@@ -356,9 +360,11 @@ internal class RegularBatchRunner(
             }
         } else documents.read(attempt.destination).use(::measure)
         if (measured != stage.bytes) throw IOException("The destination could not be verified. It was left untouched.")
-        val verified = change(store) { it.verify(it.revision, outputId, Publication(attempt.id, attempt.destination, measured)) }
+        val verified = current.verify(revision, outputId, Publication(attempt.id, attempt.destination, measured))
+            as? Update.Accepted ?: throw IOException("The batch changed. Review this output before verifying.")
+        val saved = committed(store, requireNotNull(opened.identity), verified.job)
         stages(jobId).removeStage(stage)
-        state(verified)
+        state(requireNotNull(saved.job))
     }
 
     suspend fun redirectStaged(jobId: UUID, revision: Long, outputId: UUID, tree: Uri): State = serialized {
