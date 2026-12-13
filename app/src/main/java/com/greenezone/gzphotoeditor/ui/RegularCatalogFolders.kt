@@ -33,6 +33,7 @@ private class FolderDraft(val folder: RegularCatalog.Folder?, val parentId: UUID
 private data class PhotoMoveDraft(
     val lead: RegularCatalog.Item,
     val photos: List<RegularCatalog.Item>,
+    val returnFolderId: UUID?,
     val checked: Set<UUID> = setOf(lead.id),
     val choosingDestination: Boolean = false
 )
@@ -71,6 +72,22 @@ internal fun RegularCatalogFolders(
     val moveDraft = moving
     val moveTarget = moveDraft?.folder
     val photoDraft = photoMove
+    fun closeOrCancelMove() {
+        if (!enabled || photoMove !== photoDraft || moving !== moveDraft ||
+            naming !== nameDraft || removing !== removeDraft) return
+        when {
+            photoDraft != null -> {
+                location = photoDraft.returnFolderId
+                photoMove = null
+            }
+            moveTarget != null -> {
+                location = moveTarget.id
+                moving = null
+            }
+            else -> onClose()
+        }
+    }
+
     val peers = remember(catalog, selectedPhoto) {
         if (selectedPhoto == null) emptyList()
         else catalog.query(RegularCatalog.Query(folderId = selectedPhoto.folderId))
@@ -78,7 +95,7 @@ internal fun RegularCatalogFolders(
     }
     when {
         photoDraft != null && !photoDraft.choosingDestination -> AlertDialog(
-            onDismissRequest = { if (enabled) photoMove = null },
+            onDismissRequest = ::closeOrCancelMove,
             title = { Text("Choose photos to move") },
             text = {
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
@@ -113,9 +130,7 @@ internal fun RegularCatalogFolders(
                 }) { Text("Choose destination") }
             },
             dismissButton = {
-                TextButton(enabled = enabled, onClick = { if (photoMove === photoDraft) photoMove = null }) {
-                    Text("Cancel")
-                }
+                TextButton(enabled = enabled, onClick = ::closeOrCancelMove) { Text("Cancel") }
             }
         )
         nameDraft != null -> AlertDialog(
@@ -160,7 +175,7 @@ internal fun RegularCatalogFolders(
             dismissButton = { TextButton(onClick = { removing = null }, enabled = enabled) { Text("Cancel") } }
         )
         else -> AlertDialog(
-            onDismissRequest = onClose,
+            onDismissRequest = ::closeOrCancelMove,
             title = {
                 Text(when {
                     photoDraft != null -> "Move photos"
@@ -207,7 +222,7 @@ internal fun RegularCatalogFolders(
                         }
                         if (selectedPhoto != null && peers.size >= 2) {
                             FolderButton("Move photos together…", enabled) {
-                                photoMove = PhotoMoveDraft(selectedPhoto, peers)
+                                photoMove = PhotoMoveDraft(selectedPhoto, peers, location)
                             }
                         }
                         if (selectedPhoto != null && selectedPhoto.folderId != folder?.id) {
@@ -248,16 +263,9 @@ internal fun RegularCatalogFolders(
                 }
             },
             dismissButton = {
-                TextButton(enabled = enabled, onClick = {
-                    if (photoDraft != null) {
-                        location = initialFolder
-                        photoMove = null
-                    } else if (moveTarget == null) onClose()
-                    else {
-                        location = moveTarget.id
-                        moving = null
-                    }
-                }) { Text(if (moveTarget == null && photoDraft == null) "Close" else "Cancel move") }
+                TextButton(enabled = enabled, onClick = ::closeOrCancelMove) {
+                    Text(if (moveTarget == null && photoDraft == null) "Close" else "Cancel move")
+                }
             }
         )
     }

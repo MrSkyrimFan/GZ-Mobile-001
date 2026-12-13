@@ -129,6 +129,7 @@ import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectSaveFailure
+import com.greenezone.gzphotoeditor.editor.requestedName
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
@@ -323,7 +324,8 @@ private data class CollageSaveAttempt(
     val history: CollageHistory,
     val target: NamedProjectRef?,
     val asCopy: Boolean,
-    val departureToken: String?
+    val departureToken: String?,
+    val newNameAfterConflict: String? = null
 )
 
 private data class CollageExport(
@@ -444,8 +446,10 @@ internal fun CollageWorkspaceScreenContent(
     var saveIntent by remember { mutableStateOf<ProjectSaveIntent?>(null) }
     var saveConfirmation by remember { mutableStateOf(false) }
     var saveCollision by remember { mutableStateOf<NamedProjectRef?>(null) }
+    var changedSaveName by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf("") }
     var saveError by remember { mutableStateOf<String?>(null) }
+    var saveFailure by remember { mutableStateOf<ProjectSaveFailure?>(null) }
     var savedList by remember { mutableStateOf(false) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var savedChoice by remember { mutableStateOf<String?>(null) }
@@ -1106,13 +1110,23 @@ internal fun CollageWorkspaceScreenContent(
         saveIntent = null
         saveConfirmation = false
         saveCollision = null
+        changedSaveName = null
         saveError = null
+        saveFailure = null
         clearDeparture()
     }
 
     fun performSave(intent: ProjectSaveIntent) {
         val attempt = saveAttempt ?: return
-        if (writingProject || attempt.ownerId != documentId) return
+        if (writingProject || attempt.ownerId != documentId || changedSaveName != null) return
+        val changedName = attempt.newNameAfterConflict
+        if (changedName != null) {
+            if (intent !is ProjectSaveIntent.Create) return
+            if (CollageStore.normalizedName(intent.name) == CollageStore.normalizedName(changedName)) {
+                saveError = "Enter a new name for this collage."
+                return
+            }
+        }
         val targetToOpen = (pendingDeparture?.destination as? CollageDestination.Open)?.project?.project
         if (intent is ProjectSaveIntent.Replace && targetToOpen != null &&
             intent.expected.id == targetToOpen.id && attempt.target?.id != targetToOpen.id) {
@@ -1125,6 +1139,7 @@ internal fun CollageWorkspaceScreenContent(
         saveConfirmation = false
         saveCollision = null
         saveError = null
+        saveFailure = null
         writingProject = true
         scope.launch {
             try {
@@ -1153,20 +1168,36 @@ internal fun CollageWorkspaceScreenContent(
                         }
                     }
                     is ProjectSaveResult.Exists -> {
-                        if (attempt.asCopy && result.project.id == attempt.target?.id) {
+                        if (attempt.newNameAfterConflict != null) {
+                            saveIntent = null
+                            saveError = "That name is already in use. Choose a new name."
+                        } else if (attempt.asCopy && result.project.id == attempt.target?.id) {
                             saveIntent = null
                             saveError = "Save as needs a different name from this project's current name."
                         } else saveCollision = result.project
                     }
                     is ProjectSaveResult.Rejected -> {
-                        if (result.reason == ProjectSaveFailure.INVALID_NAME) saveIntent = null
+                        saveFailure = result.reason
                         saveError = when (result.reason) {
-                        ProjectSaveFailure.FULL -> "Twelve collages are already saved. Delete a saved project or replace one explicitly."
-                        ProjectSaveFailure.TOO_LARGE -> "This collage has too many saved edit details. Your current work is still open."
-                        ProjectSaveFailure.TARGET_CHANGED -> "That saved project changed. Cancel and reopen it, or use Save project as."
-                        ProjectSaveFailure.INVALID_NAME -> "Enter a project name."
-                        ProjectSaveFailure.INVALID_DOCUMENT -> "Add at least one photo before saving this collage."
-                        ProjectSaveFailure.STORAGE_FAILURE -> "Could not save the collage. Your edits are still open. Check local storage and retry."
+                            ProjectSaveFailure.FULL -> "All 12 saved collage slots are full. Free a slot in Saved collages " +
+                                "before saving a new project. Your current edits are still open."
+                            ProjectSaveFailure.TOO_LARGE -> "This collage is too large to save. Return to the collage " +
+                                "to simplify its edits or remove a photo before saving again."
+                            ProjectSaveFailure.TARGET_CHANGED -> {
+                                changedSaveName = intent.requestedName
+                                saveIntent = null
+                                null
+                            }
+                            ProjectSaveFailure.INVALID_NAME -> {
+                                saveIntent = null
+                                "Enter a project name."
+                            }
+                            ProjectSaveFailure.INVALID_DOCUMENT -> if (!CollageMath.validCount(attempt.content.photos.size)) {
+                                "Keep one to twenty photos in the collage before saving again."
+                            } else {
+                                "A tile uses a photo reference that cannot be saved. Replace it with a local photo before saving again."
+                            }
+                            ProjectSaveFailure.STORAGE_FAILURE -> "Could not save the collage. Your edits are still open. Check local storage and retry."
                         }
                     }
                 }
@@ -1187,7 +1218,9 @@ internal fun CollageWorkspaceScreenContent(
         }
         showDeparture = false
         naming = if (asCopy) "" else savedProject?.name.orEmpty()
+        changedSaveName = null
         saveError = null
+        saveFailure = null
         val attempt = CollageSaveAttempt(documentId, content,
             departure?.candidateHistory ?: history, savedProject, asCopy, departure?.token?.operationId)
         saveAttempt = attempt
@@ -1657,8 +1690,13 @@ internal fun CollageWorkspaceScreenContent(
                 val before = latestDocument
                 commit(before.copy(photos = before.photos + added))
                 selectPhoto(before.photos.size)
-                notice = if (uris.size > remaining) "Only the first twenty photos were added."
-                    else (before.photos.size + added.size).toString() + " photos in collage"
+                notice = if (uris.size > remaining) {
+                    val skipped = uris.size - added.size
+                    val addedPhotos = if (added.size == 1) "1 photo" else "${added.size} photos"
+                    val skippedPhotos = if (skipped == 1) "1 photo" else "$skipped photos"
+                    "Added $addedPhotos. Skipped $skippedPhotos because the collage reached its " +
+                        "${CollageMath.MAX_PHOTOS}-photo limit."
+                } else (before.photos.size + added.size).toString() + " photos in collage"
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: OutOfMemoryError) { notice = "Not enough memory to open these photos. Your collage is unchanged." }
             catch (_: Exception) { notice = "A selected photo could not be opened. Your collage is unchanged." }
@@ -2086,7 +2124,7 @@ internal fun CollageWorkspaceScreenContent(
             } catch (error: Exception) {
                 retainExportForRetry(pending, "Export failed: " + (error.message ?: "unavailable photo"))
             } catch (_: OutOfMemoryError) {
-                retainExportForRetry(pending, "Not enough memory. Try Standard or High quality.")
+                retainExportForRetry(pending, "There is not enough memory for this collage export.")
             } finally {
                 exporting = false
             }
@@ -2552,6 +2590,7 @@ internal fun CollageWorkspaceScreenContent(
 
     val attempt = saveAttempt
     val collision = saveCollision
+    val changedName = changedSaveName
     if (writingProject && attempt != null) {
         AlertDialog(onDismissRequest = {}, title = { Text("Saving collage…") },
             text = { Text("Publishing the editable project. Your current work stays open until saving finishes.") },
@@ -2573,11 +2612,45 @@ internal fun CollageWorkspaceScreenContent(
             text = { Text("Update the editable project “${attempt.target?.name.orEmpty()}” with the current collage.") },
             confirmButton = { TextButton(onClick = { saveIntent?.let(::performSave) }) { Text("Save") } },
             dismissButton = { TextButton(onClick = ::cancelSave) { Text("Cancel") } })
+    } else if (attempt != null && changedName != null) {
+        AlertDialog(
+            onDismissRequest = ::cancelSave,
+            title = { Text("Collage not saved") },
+            text = {
+                Text("That saved collage changed or is no longer available. Your current edits are still open. " +
+                    "Save under a new name to keep them separately.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (!writingProject && saveAttempt === attempt && attempt.ownerId == documentId &&
+                        changedSaveName == changedName) {
+                        saveAttempt = attempt.copy(asCopy = true, newNameAfterConflict = changedName)
+                        naming = ""
+                        changedSaveName = null
+                    }
+                }) { Text("Save as") }
+            },
+            dismissButton = { TextButton(onClick = ::cancelSave) { Text("Cancel") } },
+        )
     } else if (attempt != null && saveIntent != null && saveError != null) {
+        val retryIntent = saveIntent?.takeIf { saveFailure == ProjectSaveFailure.STORAGE_FAILURE }
         AlertDialog(onDismissRequest = ::cancelSave, title = { Text("Collage not saved") },
             text = { Text(saveError.orEmpty()) },
-            confirmButton = { TextButton(onClick = { saveIntent?.let(::performSave) }) { Text("Retry") } },
-            dismissButton = { TextButton(onClick = ::cancelSave) { Text("Cancel") } })
+            confirmButton = {
+                if (retryIntent == null) {
+                    TextButton(onClick = ::cancelSave) { Text("Back to collage") }
+                } else {
+                    TextButton(onClick = {
+                        if (saveAttempt === attempt && saveIntent == retryIntent &&
+                            saveFailure == ProjectSaveFailure.STORAGE_FAILURE) {
+                            performSave(retryIntent)
+                        }
+                    }) { Text("Retry") }
+                }
+            },
+            dismissButton = {
+                if (retryIntent != null) TextButton(onClick = ::cancelSave) { Text("Cancel") }
+            })
     } else if (attempt != null) {
         SaveNameDialog(
             title = if (attempt.asCopy) "Save collage as" else "Save editable collage",
@@ -2761,7 +2834,8 @@ internal fun CollageWorkspaceScreenContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Selected for editing: $selectedTile")
                     Text("Saved draft: $savedTile$savedOwner")
-                    Text("Discard draft removes the saved edits and opens the selected tile.")
+                    Text("Discard draft removes only the unapplied draft for $savedTile$savedOwner " +
+                        "and opens the selected tile. Separately saved photo projects stay intact.")
                 }
             },
             confirmButton = {
@@ -2800,6 +2874,8 @@ internal fun CollageWorkspaceScreenContent(
     val recovery = pendingExport
     if (editingTile == null && showExportRecovery && recovery != null && !exporting) {
         val canRecover = remember(recovery.id) { CollageExport.decode(recovery) != null }
+        val guidance = "Retry export keeps the saved settings. To change size or quality, " +
+            "choose Discard request and start a new export."
         RecoverableExportDialog(
             request = recovery,
             onRetry = {
@@ -2824,8 +2900,10 @@ internal fun CollageWorkspaceScreenContent(
             },
             onDismiss = { showExportRecovery = false },
             unavailable = if (canRecover) null
-                else "The saved collage export recipe could not be read. Discard this request to export the current collage.",
-            failure = exportRecoveryError
+                else "The saved collage export recipe could not be read. Choose Discard request, then start a new export.",
+            failure = if (canRecover) {
+                exportRecoveryError?.let { "$it\n\n$guidance" } ?: guidance
+            } else exportRecoveryError
         )
     }
     if (editingTile == null && showExport) {

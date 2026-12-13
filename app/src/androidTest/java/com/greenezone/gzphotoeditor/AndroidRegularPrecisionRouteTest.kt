@@ -1083,6 +1083,13 @@ class AndroidRegularPrecisionRouteTest {
             val profile = fixture.createCalibration(profileBytes)
             val wrongSize = fixture.createCalibration(pinholeCalibration(width = 6))
             val fisheye = fixture.createCalibration(pinholeCalibration(fisheye = 1))
+            // At the farthest corner, the normalized radius squared is 2, so 3 × 2 × .15 = .9.
+            // The profile passes the warp limit with no remaining radial correction for the two controls.
+            val limitedProfileBytes = pinholeCalibration(
+                cameraMatrix = "2.5, 0, 2, 0, 2.5, 2, 0, 0, 1",
+                coefficients = "0.15, 0, 0, 0, 0"
+            )
+            val limitedProfile = fixture.createCalibration(limitedProfileBytes)
             val destination = fixture.createMedia("calibrated-lens-output", SENTINEL)
             val vignetteDestination = fixture.createMedia("calibrated-vignette-output", SENTINEL)
             val project = "Calibrated lens fixture"
@@ -1090,6 +1097,17 @@ class AndroidRegularPrecisionRouteTest {
             lateinit var corrected: EditDocument
             val lightViewport = NativeRegularViewport(tool = "LOOKS", zoom = 1f, panX = 0f, panY = 0f,
                 precisionControl = DevelopControl.LIGHT)
+            val rejection = "Could not open calibration. Use a supported pinhole OpenCV JSON calibration " +
+                "for the developed 5 × 5 pixel grid."
+            val fringeUnavailable = "This profile has no remaining safe fringe adjustment."
+            val distortionUnavailable = "This profile has no remaining safe distortion adjustment."
+
+            fun calibrationText(label: String): SemanticsNodeInteraction {
+                waitText(label)
+                val node = compose.onNodeWithText(label, substring = false)
+                if (!node.isDisplayed()) node.performScrollTo()
+                return node.assertIsDisplayed()
+            }
 
             withPerspectiveEditor(fixture) { pickers ->
                 openPhoto("Open 16-bit PNG…", pickers, source)
@@ -1109,14 +1127,15 @@ class AndroidRegularPrecisionRouteTest {
                 }
 
                 developChoice("Lens calibration")
+                calibrationText("Pinhole OpenCV JSON must match the developed 5 × 5 pixel grid.")
                 chooseCalibration(pickers, null)
                 assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
                 chooseCalibration(pickers, wrongSize)
-                waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                calibrationText(rejection)
                 compose.onNodeWithText("Apply calibration", substring = false).assertDoesNotExist()
                 assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
                 chooseCalibration(pickers, fisheye)
-                waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                calibrationText(rejection)
                 assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
 
                 chooseCalibration(pickers, profile)
@@ -1147,6 +1166,10 @@ class AndroidRegularPrecisionRouteTest {
                 assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
                 applyCalibration.performTouchInput { click() }
                 waitText("Calibration active · 5 × 5")
+                calibrationText("Use Red/Blue fringe with calibration").assertIsEnabled()
+                calibrationText("Use Distortion with calibration").assertIsEnabled()
+                compose.onNodeWithText(fringeUnavailable, substring = false).assertDoesNotExist()
+                compose.onNodeWithText(distortionUnavailable, substring = false).assertDoesNotExist()
                 val edited = awaitRegular(fixture.store) {
                     it.ownerId == opened.ownerId && it.document.precisionLens.calibrationProfile != null &&
                         it.viewport == lightViewport
@@ -1375,9 +1398,31 @@ class AndroidRegularPrecisionRouteTest {
                     it.document.precisionLens.calibrationProfile == null }
                 assertEquals(.5f, removed.document.precisionLens.edgeLight, 0f)
                 assertFalse(removed.document.precisionLens.useVignetteWithCalibration)
+
+                chooseCalibration(pickers, limitedProfile)
+                waitText("Apply lens calibration?")
+                tap("Apply calibration")
+                val limitedDigest = sha256(limitedProfileBytes)
+                val limited = awaitRegular(fixture.store) {
+                    it.ownerId == removed.ownerId && it.document.precisionLens.calibrationProfile?.sha256 == limitedDigest
+                }
+                val limitedLens = limited.document.precisionLens
+                assertEquals(removed.precision, limited.precision)
+                assertEquals(removed.document, limited.document.copy(
+                    precisionLens = limitedLens.copy(calibrationProfile = null)))
+                assertEquals(removed.history.undo + removed.document, limited.history.undo)
+                assertFalse(limitedLens.calibratedFringeAvailable)
+                assertFalse(limitedLens.calibratedDistortionAvailable)
+                calibrationText("Use Vignette with calibration").assertIsEnabled()
+                calibrationText("Use Red/Blue fringe with calibration").assertIsNotEnabled()
+                calibrationText("Use Distortion with calibration").assertIsNotEnabled()
+                calibrationText(fringeUnavailable)
+                calibrationText(distortionUnavailable)
+                assertEquals(limited, awaitRegular(fixture.store) { it.ownerId == removed.ownerId })
             }
             assertArrayEquals(photo, fixture.read(source))
             assertArrayEquals(profileBytes, fixture.read(profile))
+            assertArrayEquals(limitedProfileBytes, fixture.read(limitedProfile))
         }
     }
 
@@ -1675,15 +1720,20 @@ class AndroidRegularPrecisionRouteTest {
         compose.runOnIdle { pickers.deliverCalibration(result) }
     }
 
-    private fun pinholeCalibration(width: Int = 5, fisheye: Int = 0) = """
+    private fun pinholeCalibration(
+        width: Int = 5,
+        fisheye: Int = 0,
+        cameraMatrix: String = "6, 0, 2, 0, 5, 1.5, 0, 0, 1",
+        coefficients: String = "-0.12, 0.015, 0.008, -0.004, -0.001"
+    ) = """
         {
           "image_width": $width,
           "image_height": 5,
           "fisheye_model": $fisheye,
           "camera_matrix": {"type_id": "opencv-matrix", "rows": 3, "cols": 3, "dt": "d",
-              "data": [6, 0, 2, 0, 5, 1.5, 0, 0, 1]},
+              "data": [$cameraMatrix]},
           "distortion_coefficients": {"rows": 1, "cols": 5, "dt": "d",
-              "data": [-0.12, 0.015, 0.008, -0.004, -0.001]}
+              "data": [$coefficients]}
         }
     """.trimIndent().toByteArray(Charsets.UTF_8)
 

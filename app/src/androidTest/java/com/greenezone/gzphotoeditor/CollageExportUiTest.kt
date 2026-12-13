@@ -301,6 +301,9 @@ class CollageExportUiTest {
         assertNotNull(journal.read(ExportWorkspace.COLLAGE))
         assertArrayEquals(prior, read(destination))
         assertArrayEquals(siblingBytes, read(sibling))
+        rule.onNode(hasText("Retry export keeps the saved settings. To change size or quality, " +
+            "choose Discard request and start a new export.", substring = true) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed()
 
         rewrite(original, fixture)
         rule.onNodeWithText("Retry export").performClick()

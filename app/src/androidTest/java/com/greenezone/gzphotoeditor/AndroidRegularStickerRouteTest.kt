@@ -150,9 +150,34 @@ class AndroidRegularStickerRouteTest {
                 val pair = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document.creative.stickers.size == 2 }
                 val other = pair.document.creative.stickers.last()
                 assertEquals(RegularStickerRef("fluent-3d-v1", "1fad0"), other.artwork)
-                action(5, "Move sticker down")
-                val ordered = awaitRegular(fixture) { it.document.creative.stickers.map { layer -> layer.id } ==
-                    listOf(other.id, avocado.id) }
+                val layerActions = hasTestTag("regular-sticker-layer-actions")
+                fun orderControl(index: Int, label: String): SemanticsNodeInteraction {
+                    compose.onNode(layerActions).performScrollToIndex(index)
+                    return compose.onNode(hasText(label, substring = false) and hasAnyAncestor(layerActions))
+                }
+
+                val moveLayerBack = orderControl(5, "Move sticker layer toward back")
+                compose.onNode(hasText("Move sticker down", substring = false) and hasAnyAncestor(layerActions))
+                    .assertDoesNotExist()
+                moveLayerBack.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val backByOne = pair.document.copy(creative = pair.document.creative.copy(stickers = listOf(other, avocado)))
+                val movedBack = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document == backByOne }
+                assertEquals(pair.history.undo + pair.document, movedBack.history.undo)
+                assertTrue(movedBack.history.redo.isEmpty())
+
+                val moveLayerFront = orderControl(6, "Move sticker layer toward front")
+                compose.onNode(hasText("Move sticker up", substring = false) and hasAnyAncestor(layerActions))
+                    .assertDoesNotExist()
+                moveLayerFront.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val movedFront = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document == pair.document }
+                assertEquals(movedBack.history.undo + movedBack.document, movedFront.history.undo)
+                assertTrue(movedFront.history.redo.isEmpty())
+                pressHistory("Undo")
+                val ordered = awaitRegular(fixture) {
+                    it.ownerId == start.ownerId && it.document == backByOne && it.history.redo == listOf(movedFront.document)
+                }
+                assertEquals(movedBack.history.undo, ordered.history.undo)
+
                 action(4, "Duplicate sticker")
                 val duplicate = awaitRegular(fixture) { it.document.creative.stickers.size == 3 }
                 val copied = duplicate.document.creative.stickers.last()
@@ -184,6 +209,21 @@ class AndroidRegularStickerRouteTest {
                     assertFalse(staleMove())
                     assertFalse(staleResize())
                 }
+                val canvasActions = stickerCanvas().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+                assertTrue(canvasActions.any { it.label == "Move sticker up" })
+                val moveDown = canvasActions.single { it.label == "Move sticker down" }
+                compose.runOnIdle { assertTrue(moveDown.action()) }
+                val downDocument = ordered.document.copy(creative = ordered.document.creative.copy(
+                    stickers = listOf(other, avocado.copy(y = .55f))))
+                val movedDown = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document == downDocument }
+                assertEquals(afterDelete.history.undo + ordered.document, movedDown.history.undo)
+                assertTrue(movedDown.history.redo.isEmpty())
+                pressHistory("Undo")
+                awaitRegular(fixture) {
+                    it.ownerId == start.ownerId && it.document == ordered.document &&
+                        it.history.undo == afterDelete.history.undo && it.history.redo == listOf(downDocument)
+                }
+
                 val freshMove = moveRightAction()
                 compose.runOnIdle { assertTrue(freshMove()) }
                 val moved = awaitRegular(fixture) {
@@ -219,11 +259,6 @@ class AndroidRegularStickerRouteTest {
                 val backStack = listOf(marker) + styled.document.creative.stickers
                 assertEquals(frontStack, three.document.creative.stickers)
 
-                fun orderControl(index: Int, label: String): SemanticsNodeInteraction {
-                    val row = hasTestTag("regular-sticker-layer-actions")
-                    compose.onNode(row).performScrollToIndex(index)
-                    return compose.onNode(hasText(label, substring = false) and hasAnyAncestor(row))
-                }
                 fun retainSendBack(): () -> Boolean = requireNotNull(orderControl(8, "Send sticker to back")
                     .assertIsDisplayed().assertIsEnabled()
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)

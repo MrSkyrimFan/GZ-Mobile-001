@@ -8,6 +8,7 @@ import android.system.OsConstants
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 /** Copy a checked package into a new regular provider document, then verify the same inode. */
 internal object VerifiedNewDocument {
@@ -33,6 +34,7 @@ internal object VerifiedNewDocument {
             }
             return stat.st_dev to stat.st_ino
         }
+        var writeAttempted = false
         fun copyAndCheck(input: InputStream, output: java.io.OutputStream? = null): Boolean {
             val proof = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(65_536)
@@ -42,7 +44,10 @@ internal object VerifiedNewDocument {
                 val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                 if (count <= 0) return false
                 proof.update(buffer, 0, count)
-                output?.write(buffer, 0, count)
+                if (output != null) {
+                    writeAttempted = true
+                    output.write(buffer, 0, count)
+                }
                 remaining -= count
             }
             return input.read() == -1 && proof.digest().hex() == sha256
@@ -72,28 +77,41 @@ internal object VerifiedNewDocument {
 
         checkActive()
         onWriting()
-        val target = resolver.openFileDescriptor(uri, "rw")
-            ?: throw IOException("The new $label destination could not be opened.")
-        target.use {
-            if (checkedEmpty(it) != before) throw IOException("The $label destination changed before writing.")
-            ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(it.fileDescriptor)).use { output ->
-                if (!source().use { input -> copyAndCheck(input, output) }) {
-                    throw IOException("The prepared $label changed before it could be written.")
+        try {
+            val target = resolver.openFileDescriptor(uri, "rw")
+                ?: throw IOException("The new $label destination could not be opened.")
+            target.use {
+                if (checkedEmpty(it) != before) throw IOException("The $label destination changed before writing.")
+                ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(it.fileDescriptor)).use { output ->
+                    if (!source().use { input -> copyAndCheck(input, output) }) {
+                        val message = if (writeAttempted) {
+                            "The prepared $label could not be verified."
+                        } else {
+                            "The prepared $label supplied no data before writing."
+                        }
+                        throw IOException(message)
+                    }
+                    output.flush()
+                    it.fileDescriptor.sync()
                 }
-                output.flush()
-                it.fileDescriptor.sync()
             }
+            checkActive()
+            val readDescriptor = resolver.openFileDescriptor(uri, "r")
+                ?: throw IOException("The $label destination could not be reopened.")
+            val observed = ParcelFileDescriptor.AutoCloseInputStream(readDescriptor).use { input ->
+                val stat = Os.fstat(readDescriptor.fileDescriptor)
+                if (!OsConstants.S_ISREG(stat.st_mode) || before != (stat.st_dev to stat.st_ino) ||
+                    stat.st_size != bytes) throw IOException("The $label destination did not match on readback.")
+                copyAndCheck(input)
+            }
+            if (!observed) throw IOException("The $label write did not match the expected bytes.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (!writeAttempted) throw failure
+            throw IOException("The $label copy could not be verified. The destination may contain part or all of the copy. " +
+                "Choose a new, empty document to try again.", failure)
         }
-        checkActive()
-        val readDescriptor = resolver.openFileDescriptor(uri, "r")
-            ?: throw IOException("The $label destination could not be reopened.")
-        val observed = ParcelFileDescriptor.AutoCloseInputStream(readDescriptor).use { input ->
-            val stat = Os.fstat(readDescriptor.fileDescriptor)
-            if (!OsConstants.S_ISREG(stat.st_mode) || before != (stat.st_dev to stat.st_ino) ||
-                stat.st_size != bytes) throw IOException("The $label destination changed during readback.")
-            copyAndCheck(input)
-        }
-        if (!observed) throw IOException("The $label write could not be verified.")
     }
 
     private fun ByteArray.hex(): String = joinToString("") {
