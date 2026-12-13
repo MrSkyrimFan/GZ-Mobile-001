@@ -48,6 +48,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -80,7 +81,9 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
+import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
 import com.greenezone.gzphotoeditor.editor.RegularStickerRef
+import com.greenezone.gzphotoeditor.editor.RegularStickerUsage
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
@@ -88,12 +91,14 @@ import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Locale
+import java.util.zip.CRC32
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -735,6 +740,201 @@ class AndroidRegularStickerRouteTest {
         }
     }
 
+    @Test fun unavailableCustomArtworkCanBeRepairedWithoutAnotherLayer() {
+        Fixture(target).use { fixture ->
+            val project = "Custom artwork repair"
+            val receiverProject = "Sticker repair receiver"
+            val photo = originalPng()
+            val source = fixture.media("repair-photo", photo)
+            val receiver = fixture.media("repair-receiver", photo)
+            val baseArtwork = transparentCustomPng()
+            val terminal = baseArtwork.size - 12
+            assertArrayEquals("IEND".toByteArray(), baseArtwork.copyOfRange(terminal + 4, terminal + 8))
+            // Change only valid PNG text so the mismatching choice has the same size and pixels.
+            fun withNote(note: String): ByteArray {
+                val type = "tEXt".toByteArray()
+                val payload = "Comment\u0000$note".toByteArray()
+                val crc = CRC32().apply { update(type); update(payload) }
+                return ByteArrayOutputStream().also { bytes ->
+                    DataOutputStream(bytes).use { out ->
+                        out.write(baseArtwork, 0, terminal)
+                        out.writeInt(payload.size)
+                        out.write(type)
+                        out.write(payload)
+                        out.writeInt(crc.value.toInt())
+                        out.write(baseArtwork, terminal, 12)
+                    }
+                }.toByteArray()
+            }
+            val artwork = withNote("first")
+            val replacement = withNote("other")
+            assertEquals(artwork.size, replacement.size)
+            assertFalse(artwork.contentEquals(replacement))
+            val imported = fixture.media("exact-repair-sticker", artwork)
+            val different = fixture.media("different-repair-sticker", replacement)
+            val destination = fixture.media("repaired-sticker-output", byteArrayOf(6, 19, 33))
+            val digest = NamedProjectIdentity.version(artwork)
+            val ref = RegularStickerRef(RegularCustomStickerStore.PACK_ID, digest)
+            val custom = RegularCustomStickerStore(fixture.storage)
+            val usage = RegularStickerUsage(fixture.storage)
+
+            fun save(name: String) {
+                option("Save project")
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+                tap("Save")
+                waitText("Project saved on your phone")
+            }
+
+            withActivity(fixture, Pickers(source, imported)) {
+                option("New Photo")
+                awaitRegular(fixture) { it.uri == source }
+                selectStickers()
+                tap("+ Add sticker")
+                tap("Import PNG or WebP…")
+                val owner = awaitRegular(fixture) { it.document.creative.stickers.singleOrNull()?.artwork == ref }
+                save(project)
+                awaitRegular(fixture) {
+                    it.ownerId == owner.ownerId && it.savedRef?.name == project && it.clean == owner.document
+                }
+            }
+
+            val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+            val layer = named.content.document.creative.stickers.single()
+            val libraryBefore = custom.listing()
+            val differentRecent = RegularStickerRef(RegularStickerLibrary.PACK_ID, "1f951")
+            val usageBefore = usage.notePlacement(differentRecent)
+            assertEquals(listOf(differentRecent, ref), usageBefore.recent)
+
+            val artDirectory = File(fixture.storage.filesDir, "regular-custom-stickers-v1")
+            val retained = File(artDirectory, digest + ".art")
+            val foreign = File(artDirectory, NamedProjectIdentity.version(replacement) + ".art")
+            val repairTag = "regular-sticker-repair-" + digest
+            val pickers = Pickers(receiver, deferSticker = true)
+            withActivity(fixture, pickers) {
+                awaitRegular(fixture) { it.savedRef == named.project }
+                option("New Photo")
+                val receiving = awaitRegular(fixture) { it.uri == receiver }
+                tap("Golden")
+                val edited = awaitRegular(fixture) {
+                    it.ownerId == receiving.ownerId && it.document != receiving.document
+                }
+                save(receiverProject)
+                val savedReceiver = awaitRegular(fixture) {
+                    it.ownerId == edited.ownerId && it.clean == edited.document && it.savedRef?.name == receiverProject
+                }
+                selectStickers()
+                val prior = awaitRegular(fixture) {
+                    it.ownerId == savedReceiver.ownerId && it.viewport?.tool == "STICKERS"
+                }
+                assertEquals(savedReceiver.copy(viewport = prior.viewport), prior)
+                val priorRecord = requireNotNull(ProjectStore.loadNamed(fixture.storage, receiverProject))
+                assertTrue(prior.history.undo.isNotEmpty())
+                fun currentWork() = runBlocking {
+                    val recovered = fixture.store.recover()
+                    requireNotNull((recovered as? NativeWorkResult.Ok)?.value?.active?.ref)
+                }
+                val priorWork = currentWork()
+                assertArrayEquals(artwork, retained.readBytes())
+                assertTrue(retained.delete())
+                assertThrows(IOException::class.java) { custom.portable(digest) {} }
+
+                fun assertCustody() {
+                    assertEquals(prior, awaitRegular(fixture) { it.ownerId == prior.ownerId })
+                    assertEquals(priorWork, currentWork())
+                    assertEquals(priorRecord, ProjectStore.loadNamed(fixture.storage, receiverProject))
+                    assertEquals(named, ProjectStore.loadNamed(fixture.storage, project))
+                    assertEquals(usageBefore, usage.load())
+                    assertEquals(libraryBefore, custom.listing())
+                    assertFalse(foreign.exists())
+                }
+
+                fun openRepairCard() {
+                    tap("+ Add sticker")
+                    chooseCategory("Custom")
+                    val ready = hasTestTag(repairTag) and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().size == 1 }
+                    compose.onNodeWithTag("regular-sticker-" + digest).assertIsDisplayed().assertIsNotEnabled()
+                }
+
+                fun beginRepair() {
+                    val ready = hasTestTag(repairTag) and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().size == 1 }
+                    compose.onNode(ready).assertIsDisplayed().performTouchInput { click(center) }
+                    compose.waitUntil(15_000) { pickers.sticker != null }
+                }
+
+                openRepairCard()
+                beginRepair()
+                compose.runOnIdle { pickers.deliverSticker(null) }
+                compose.onNodeWithTag(repairTag).assertIsEnabled()
+                assertFalse(retained.exists())
+                assertCustody()
+
+                beginRepair()
+                tap("Close")
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("regular-sticker-browser").fetchSemanticsNodes().isEmpty()
+                }
+                compose.runOnIdle { pickers.deliverSticker(imported) }
+                assertFalse(retained.exists())
+                assertCustody()
+
+                openRepairCard()
+                beginRepair()
+                compose.runOnIdle { pickers.deliverSticker(different) }
+                waitText("The selected file is not the exact original sticker.")
+                assertFalse(retained.exists())
+                assertCustody()
+
+                beginRepair()
+                compose.runOnIdle { pickers.deliverSticker(imported) }
+                waitText("Custom sticker original repaired.")
+                assertChoice(digest)
+                compose.onNodeWithTag(repairTag).assertDoesNotExist()
+                assertArrayEquals(artwork, retained.readBytes())
+                assertCustody()
+
+                tap("Close")
+                option("Open project…")
+                val savedRow = compose.onNodeWithText(project, substring = false)
+                compose.waitUntil(15_000) { compose.onAllNodesWithText(project, substring = false).fetchSemanticsNodes().isNotEmpty() }
+                savedRow.performScrollTo().assertIsDisplayed().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(fixture) {
+                    it.ownerId != prior.ownerId && it.savedRef == named.project && it.uri == source
+                }
+                assertEquals(named.content.document, reopened.document)
+                assertEquals(layer, reopened.document.creative.stickers.single())
+
+                option("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                tap("Save PNG")
+                compose.waitUntil(15_000) { pickers.output != null }
+                compose.runOnIdle { pickers.destination(destination) }
+                waitText("Saved 320 × 320", substring = true)
+                val exported = fixture.read(destination)
+                val image = requireNotNull(BitmapFactory.decodeByteArray(exported, 0, exported.size))
+                try {
+                    assertEquals(320, image.width)
+                    assertEquals(320, image.height)
+                    assertEquals(Color.RED, image.getPixel(160, 160))
+                    assertEquals(BASE, image.getPixel(35, 35))
+                } finally {
+                    image.recycle()
+                }
+                assertEquals(named, ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(usageBefore, usage.load())
+                assertArrayEquals(artwork, retained.readBytes())
+                assertArrayEquals(artwork, fixture.read(imported))
+                assertArrayEquals(replacement, fixture.read(different))
+                assertArrayEquals(photo, fixture.read(source))
+                assertArrayEquals(photo, fixture.read(receiver))
+            }
+        }
+    }
+
     @Test fun actualStickerHandlesRotateAndResizeOneOwnerThroughExportAndNamedReopen() {
         Fixture(target).use { fixture ->
             val original = originalPng()
@@ -1250,7 +1450,13 @@ class AndroidRegularStickerRouteTest {
         }
     }
 
-    private class Pickers(private val source: Uri, private val custom: Uri? = null) : ActivityResultRegistryOwner {
+    private class Pickers(
+        private val source: Uri,
+        private val custom: Uri? = null,
+        private val deferSticker: Boolean = false
+    ) : ActivityResultRegistryOwner {
+        @Volatile var sticker: Int? = null
+            private set
         @Volatile var output: Int? = null
             private set
         override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -1262,7 +1468,10 @@ class AndroidRegularStickerRouteTest {
                         dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(source))
                     is ActivityResultContracts.OpenDocument -> {
                         assertTrue((input as Array<*>).contentEquals(arrayOf("image/png", "image/webp")))
-                        dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(requireNotNull(custom)))
+                        if (deferSticker) {
+                            check(sticker == null)
+                            sticker = requestCode
+                        } else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(requireNotNull(custom)))
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
@@ -1273,6 +1482,13 @@ class AndroidRegularStickerRouteTest {
                     else -> error("Unexpected picker: " + contract.javaClass.name)
                 }
             }
+        }
+
+        fun deliverSticker(uri: Uri?) {
+            val selected = requireNotNull(sticker)
+            sticker = null
+            activityResultRegistry.dispatchResult(selected, if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK,
+                uri?.let { Intent().setData(it) })
         }
 
         fun destination(uri: Uri) {
