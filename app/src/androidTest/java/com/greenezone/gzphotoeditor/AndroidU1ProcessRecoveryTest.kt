@@ -70,6 +70,8 @@ class AndroidU1ProcessRecoveryTest {
                 reopenStandaloneRegular()
                 runBlocking { AndroidRegularBatchPairProcessRecovery(target).reopen() }
             }
+            "r12-after-close-seed" -> runBlocking { AndroidRegularBatchAfterCloseProcessRecovery(target).seed() }
+            "r12-after-close-reopen" -> runBlocking { AndroidRegularBatchAfterCloseProcessRecovery(target).reopen() }
             "standalone-sticker-seed" -> seedStandaloneSticker()
             "standalone-sticker-reopen" -> reopenStandaloneSticker()
             "standalone-shape-seed" -> seedStandaloneOrdinal(StandaloneOrdinal.SHAPE)

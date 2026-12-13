@@ -947,9 +947,18 @@ internal fun RegularBatchCatalogPanel(
                             }
                             val attempt = output.currentAttempt
                             if (!busy && output.phase == Phase.UNCERTAIN && attempt != null) {
-                                TextButton(onClick = {
-                                    launchWork { runner.reconcile(job.jobId, output.plan.id) }
-                                }) { Text("Verify existing output") }
+                                key(job.jobId, job.revision, output.plan.id, attempt.id) {
+                                    var mountedVerify by remember { mutableStateOf(true) }
+                                    DisposableEffect(Unit) { onDispose { mountedVerify = false } }
+                                    TextButton(onClick = verify@{
+                                        if (!mountedVerify || !mountedView.value || isBusy() || newPlan ||
+                                            current !== displayed) return@verify
+                                        launchWork { runner.reconcile(job.jobId, job.revision, output.plan.id, attempt.id) }
+                                    }, modifier = Modifier.heightIn(min = 48.dp)
+                                        .testTag("regular-batch-verify-output-${output.plan.id}")) {
+                                        Text("Verify existing output")
+                                    }
+                                }
                                 if (!creationUnresolved &&
                                     (job.status == JobStatus.ACTIVE || job.status == JobStatus.CANCELED)) {
                                     key(job.jobId, output.plan.id, attempt.id) {
