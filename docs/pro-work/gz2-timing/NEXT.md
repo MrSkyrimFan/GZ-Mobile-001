@@ -1,48 +1,99 @@
-# Pro 2 — GIF legacy timing
+# Pro 2 — GIF legacy timing and source verification
 
-## Active interval
+## Active interval and coordination
 
-Lance activated Pro 2 under Astra. Startup delivered 2026-12-13 21:57:42 UTC per #251 comment 7681199580; intake acknowledged at 21:58:48 UTC in 7681181449. New intake closes at 23:45 UTC on December 13, or an earlier hold. Sol alone integrates. No handset, Video, publication or parked P09 work.
+Lance activated Pro 2 under Astra. Startup delivered 2026-12-13 21:57:42 UTC per #251 comment 7681199580; intake acknowledged at 21:58:48 in 7681181449. New intake closes 23:45 UTC on December 13, or an earlier hold. Sol alone integrates. No handset, Video, publication or parked P09 work. Use #251 for coordination and gpt/gz2-* refs.
 
-Actual intake main: 2a8a6317c589181b6f7c5df439e70291aa5ab0f0 (#415), tree c67771db9dbb9b821b67b110251e02e8b7f6b8d7. Read root AGENTS.md and docs/PARALLEL_HANDOFF.md. Assignment 7681154192 and sweep 7680235721 control. Pro 1 retains its frozen 29 files and sole reader ownership of 49167632756; all five reported failures remain Pro 1's responsibility. No reads/retries of those runs or diagnosis of its three failed GIF methods.
+Assignment: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7681154192
+Rolling sweep: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7680235721
 
-## Existing source recovery coverage
+Intake main #415: 2a8a6317c589181b6f7c5df439e70291aa5ab0f0, tree c67771db9dbb9b821b67b110251e02e8b7f6b8d7.
+Independently verified actual #416: eeb30c41f39138aa9f05cb0465ba3afbd8519ab5, tree 86f670b797b9bb2d562b3db2304f6d47526f59be. Updated AGENTS.md and docs/PARALLEL_HANDOFF.md read; the six #416 leaves are outside the frozen Pro 1 work.
 
-Source review found no confirmed wrong-frame/canceled-relink defect at intake main. GifMediaPicker keys each registration by operation ID. Its selected-photo request captures stable frame ID; post-IO adoption checks owner/revision and the captured document reference. Cold recovery rebinds owner + original locator + source identity, stages all missing originals privately, and checks snapshot version before publication.
+Pro 1's source engineering closed at 22:14:38 UTC. Its 7681451640 explicitly released GifMakerScreen.kt blob 3915ae4e58b62d0cc6f2fd57b79ee833508fc3b7 to Pro 2. Pro 2 acknowledged/claimed the exact preimage in 7681498296. Pro 1's frozen 29 paths and its five-method evidence are not ours. No reads or retries of runs 49167632756 or 49170225349. Its reported remaining Pro export-selector failure in 7681490818 is NOT diagnosed here.
+
+## Recovery/relink review, existing evidence retained
+
+Source review found no confirmed wrong-frame/canceled-relink defect. GifMediaPicker keys registrations by operation ID. Selected-photo requests capture stable frame ID; post-IO adoption checks owner/revision and exact captured document reference. Cold recovery rebinds owner + locator + fingerprint, stages all missing originals privately and checks snapshot version before publication.
 
 Existing source/tests, not newly executed evidence:
-- AndroidGifDepartureContractTest#canceledReplacementPreservesEditsAndAnOldPickerCannotSatisfyTheNextRequest checks late canceled replacement picker results, current edits/history, distinct new request and original bytes.
-- AndroidGifDepartureContractTest#verifiedPhotoRelinksOnlyExactBytesAndKeepsTheSavedSequence checks distinct 230/470 ms frames, changed bytes, real preview refusal, exact original replacement, history, named reopen and byte-identical actual output.
-- AndroidGifProjectRecoveryTest cold multi-original methods preserve Cancel, incorrect second selection, named baseline, identity, holds and histories until all originals verify.
-- AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling is already in Pro 1's owned sweep; do not duplicate it.
-- AndroidLinkedGifVideoWorkflowTest#linkedPhotosRestoreTypedOrderAndHoldsFromFilesSelectedInAnyOrder checks distinct original matching, reverse ping-pong, named reopen and independently decoded 310/210/110/210 ms output.
-Retained canonical G04 signed receipts: 47658560169 (atomic two missing originals), 47707125267 (history-only original). Their limits remain attached to their own exact inputs. Current source review does not imply a new passing run.
+- AndroidGifDepartureContractTest#canceledReplacementPreservesEditsAndAnOldPickerCannotSatisfyTheNextRequest: late canceled picker responses, edits/history, distinct new request and originals.
+- AndroidGifDepartureContractTest#verifiedPhotoRelinksOnlyExactBytesAndKeepsTheSavedSequence: distinct 230/470 ms frames, changed bytes, real preview refusal, exact replacement, history, named reopen, byte-identical output.
+- AndroidGifProjectRecoveryTest cold multi-original methods: Cancel, incorrect second selection, named baseline, identity, holds and histories until every original verifies.
+- AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling remains Pro 1's current evidence, not duplicated.
+- AndroidLinkedGifVideoWorkflowTest#linkedPhotosRestoreTypedOrderAndHoldsFromFilesSelectedInAnyOrder: distinct matching, reverse ping-pong, named reopen and decoded 310/210/110/210 ms output.
 
-## Confirmed separate source timing finding
+Retained canonical G04 receipts: 47658560169 (atomic two missing originals), 47707125267 (history-only original). Their exact inputs/limitations remain attached; no new pass is inferred from source review. Finding reported in 7681235696.
 
-Reported #251 comment 7681235696. GifStore restores arbitrary integer delayMs in the supported 100..1500 range. A legacy document with no photoTrack or timed captions and delayMs=105 remains admitted. GifMakerScreen's legacy loop at main line 1342 delays raw 105 ms. GifEncoder.write forwards the raw hold and writeSourceFrames converts using GifCaptionSchedule.toTicks, producing 11 centiseconds (110 ms). Three distinct frames therefore have nominal preview315 versus output330 ms per cycle. repeatCount=2 adds two cycles, making nominal totals945 versus990 ms.
+## Two related confirmed defects
 
-The current slider already quantizes to10 ms. Do not call this a newly authored slider defect. Modern photo tracks round cumulative boundaries once and preview/output consume the same plan; no defect found in that route. Loop extra-repeat, long hold splitting and imported-GIF controls remain protected.
+1. Admitted legacy no-track/no-caption delayMs=105 is stored as105. GifMakerScreen delayed raw105 while GifEncoder.writeSourceFrames rounds each frame using GifCaptionSchedule.toTicks, producing110ms. Three-frame nominal preview315 versus output330 per cycle. The current slider already quantizes10ms: this is an older-record route, not a new-slider defect.
 
-Smallest proposed fix: replace the one raw legacy playback delay with GifCaptionSchedule.toTicks(document.delayMs) * 10L. Preserve stored105, supported legacy admission, originals, named identity and history. Do not normalize saved data or change correct encoder policy to avoid an ownership intersection.
+2. Verify original photo implicitly calls GifPhotoTrack.fromLegacy and commits a native track. Copying three raw105 holds into a modern cumulative plan changed encoded [110,110,110] to [110,100,110]ms. Set individual holds uses the same migration. Verification must preserve cadence. Reported/claimed in 7681432794 before edits.
 
-## Ownership and next decision
+Fixes:
+- GifMakerScreen legacy branch delays GifCaptionSchedule.toTicks(document.delayMs) * 10L; one import/one line.
+- GifPhotoTrack.fromLegacy seeds each adopted hold with that same encoded duration. Raw document.delayMs remains105; modern authored tracks retain cumulative rounding, IDs/order/initial absent identities remain.
+- Existing LinkedGifPhotosFile off-grid legacy refusal remains; no linked acceptance expansion.
 
-Claims posted in 7681252395:
-- New app/src/androidTest/java/com/greenezone/gzphotoeditor/GifLegacyTimingTest.kt, source branch gpt/gz2-legacy-timing.
-- This private docs/pro-work/gz2-timing/NEXT.md, notes branch gpt/gz2-notes.
-No production path is claimed or edited. GifMakerScreen.kt belongs to frozen Pro 1; wait for exact release and Astra/Sol single-writer routing, then acknowledge released blob and claim before writing. Never edit a frozen branch.
+Boundary unit controls explicitly cover100,101,104,105,109,110,1494,1495,1499,1500 plus invalid99/1501. Existing modern101/109/120 test unchanged. Root and independent reviewer checked all migration callers.
 
-New fixture design is in progress: actual admitted legacy record, distinct frames, controlled preview schedule (no 5 ms wall-clock tolerance), independently decoded output delay and finite repeat, named reopen/history and originals. Review nearest compiled call/import declarations before dispatch. Clock semantics are being checked against primary Compose references.
+## Frozen application and dependency
 
-No app commit, check ref, run, artifact, PR or slot exists yet. Root owns combined writes and any new CI evidence. Helpers have only bounded source/test-design duties and no CI ownership.
+Application branch: gpt/gz2-legacy-timing
+Application: 5e4610c2425cb2349ae87c264d4d152605a91b7b
+Tree: f13c2dbf146fe24decfd745de0feb5fb747f0af9
+Parent/dependency: Pro 1 current-#416 preparation e0a46816ba25d833b471ffe6a1ebe83712d25023
+Dependency tree: 79b364a14277f55a60dfb4fd6f423b92fcca89d4
+Dependency parent: actual #416 eeb30c41f39138aa9f05cb0465ba3afbd8519ab5
 
-## Source identities
+All 29 dependency leaves independently enumerated, preserving Pro 1 source. This is NOT an integration or qualification claim for those changes. Sol must route carry against a verified relevant base.
 
-- GifMakerScreen.kt (frozen main preimage): 266cf225009cf7794d0e602e8dd592a49467d9d4
-- GifStore.kt: 884a9fce7acaa3116a9ae99f4e79ccc85ee023ab
-- GifModel.kt: 7e61e3605b47690a2fc6f877bb4588d915ee3f4a
-- GifTimedCaptions.kt: 5969a7debd693d780e2828dceb7abf6574c0b77f
-- GifEncoder.kt: 58f50ace1a7c7f5bd443628a77061f54868dc5fb
+Exactly four Pro 2 leaves relative to dependency:
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt — 4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a
+- app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrack.kt — 35c731f24acd251ea239f3d12871a8b210949899
+- app/src/test/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrackTest.kt — 051f671abb989cb2015d9da84fc110390ad8eb93
+- app/src/androidTest/java/com/greenezone/gzphotoeditor/GifLegacyTimingTest.kt — 771beccddc7c11e7b579db99bccc2582444418b9
 
-Check-wrapper source template (source read only, no run read): 8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3. Reuse existing private seven .github leaves, changing only new branch, exact application pins and genuinely affected selectors on a new gpt/gz2-* check ref. No Standard claim. Verify signed app/test pair, each current certificate/public-key receipt, exact source/build, raw method starts/completions, JUnit and required exits. Poll a run only as sole reader at meaningful milestones, default3–5 minutes and record start before lookup.
+Reusable components:
+- Migration + unit: e3cef61f98476e3251d96495c277a3d4881cd20d, gpt/gz2-legacy-adopt, tree c1dd24b75979068f3e47e1356bcdf66e946473e0.
+- Final extended Android fixture: e0086306fcc51bec8b150a4468f2c863c7bbf8f0, gpt/gz2-legacy-fixture, tree4537084dd6be779025445a930a5a4964ff96f7db.
+- Prior fixture201cd358e4abd80b0e5170c791f45ae7cc570ff8 was source-reviewed before promotion extension; not executed.
+
+## Focused actual-workflow proof
+
+Exact selectors:
+com.greenezone.gzphotoeditor.GifLegacyTimingTest#legacyOffGridPreviewMatchesOutput
+com.greenezone.gzphotoeditor.GifLegacyTimingTest#onGridPreviewKeepsExactTiming
+
+Both mount the real screen with admitted legacy saved105 or110 and three distinct red/green/blue originals. Actual Repeat19 controls, Undo/Redo and separate named Save/reopen retain raw delay/no-track shape. Controlled Compose time proves still playing6400ms and stopped6704ms (correct total6600, old105 total6300), with actual first/final preview pixels. Controls use actionable semantic selectors; preview chrome is hidden for sampling.
+
+First real destination export retains sentinel before picker delivery, parses [11,11,11] centiseconds +19 extra repeats, independently decodes RGB/dimensions/duration via Android Movie. Then actual Photo1 Verify original creates all110ms holds, only selected source identity, same owner/order; Undo restores exact legacy, Redo exact track IDs. Third named Save, fresh session/reopen, second distinct picker launch/output must be byte-identical. All three named records and every original byte array are protected.
+
+Source preflight completed by root, fixture writer and independent review. No runtime pass is claimed until receipts finish. Official MainTestClock documentation confirms virtual delay scheduling; no5ms wall-clock threshold.
+
+## First private signed check
+
+Check branch: gpt/gz2-check-legacy
+Check: b016b08f94e392a62a96a2715d0e477862f3293d
+Check tree: bd7dbf7e15e2d8a75114614975c6eb0341b192b3
+Immediate parent is exact application5e4610c2425cb2349ae87c264d4d152605a91b7b. Only seven claimed .github leaves differ. Template source8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3; no template run was read. Existing wrapper gates/heaps/signing/runner unchanged, parameterized only workflow name, push branch, source/tree and two selectors.
+
+Run: https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49171595571
+Attempt1; push created2026-12-13T22:18:49Z.
+CI lookup start before discovery2026-12-13 22:19:04 UTC; head/branch/event matched.
+Pro2 root is SOLE reader. Keep 3–5 minute status cadence. Required JVM and app/test build precede one signed pair forAPI29 (256m) andAPI35 (192m), raw starts/completions, JUnit, installs, captures/launcher/guest exits and API35 durable terminal proof.
+
+At this checkpoint: build/input and Android outcomes pending. No READY, PR or Standard slot. Application/source remains frozen during this check. Do not read another lane's CI.
+
+## Receipt tooling and next actions
+
+Prepared local evidence-only scripts from docs/pro-work/p04-hard at114acd1eb58f087a5bf2b0a969fb3b77012aad81; no application checkout or mirror:
+- verify_apks.py blob2e9c1d68a248293564fcbb58dccc6c402beb1d16, SHA25660eb0b9fb7356bf9f36850ab9a86f1c4e1e487c483ad59c43b9d9860ce69aac6.
+- verify_inputs.py blob76cefc72a15ed93e88b8f58ff14a2f9845dd14c3, SHA2560b654100753259ed13c16b3105fac1d603380c1b703a8631ac93f486c885381a.
+- verify_receipts.py blobadc961bfb9f2e1310c752ca87b6bae0cdf49f051, SHA25629e27f9ce8c87ed083a55964ec8c945ef37cbc6c4f03f3e7699de25833e5ec1f.
+Expected app package com.greenezone.gzphotoeditor.phonetest.v29, test suffix.test from exact app/build.gradle.kts.
+
+Download only our artifacts, verify published size/digest/ZIPCRC/exact entries, current APKv2 protected content, manifest/package and each archived current signer/certificate/public key. Do not compare signer to an old run's random debug key. Verify each tier against the same signed input and exact selectors. Retain any initial failure before an affected correction/retry. No broad rerun.
+
+After qualification, post exact READY and current-base dependency analysis in#251. Own PR only after Sol's Standard acknowledgment. Sol alone merges. If blocked by Pro1 dependency, keep explicit qualified delta and report the base decision rather than silently carrying unrelated work. At intake cutoff/hold, safely finish current evidence/handoff, save exact checkpoint, stop helpers/monitoring, final chat reply and no autonomous restart.
