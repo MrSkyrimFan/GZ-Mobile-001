@@ -1,5 +1,10 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.graphics.Bitmap
+import android.graphics.BlendMode
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.RectF
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -52,10 +57,21 @@ internal object ProImageSize {
     private fun supportsAnalyticReduction(document: ProDocument, layer: ProLayer): Boolean {
         val mask = layer.mask ?: return true
         val anchor = mask.anchor ?: return false
-        return mask.kind != ProSelectionKind.LASSO && !mask.inverted && mask.feather == 0f &&
+        val aligned = mask.kind != ProSelectionKind.LASSO && !mask.inverted &&
             layer.rotationDegrees == 0f && layer.advancedPrecision == null &&
             anchor.rotation == 0f && anchor.precision == null &&
             document.layerTree?.groupMasks?.isNotEmpty() != true
+        return aligned && (mask.feather == 0f ||
+            mask.feather > 0f && supportsRootFeatherReduction(document, layer))
+    }
+
+    private fun supportsRootFeatherReduction(document: ProDocument, layer: ProLayer): Boolean {
+        if (document.layers.size != 1 || layer.kind != ProLayerKind.IMAGE ||
+            layer.blend != ProBlend.NORMAL || layer.effect != ProPixelEffect.NONE ||
+            layer.precisionPng16 != null || layer.paintedMask != null || layer.compoundMask != null) return false
+        val roots = document.layerTree?.roots ?: return true
+        val root = roots.singleOrNull() as? ProLayerNode.Layer ?: return false
+        return root.id == layer.layerId && root.clippingBase == null
     }
 
     private fun supportsSamplingGroups(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
@@ -169,6 +185,12 @@ internal object ProImageSize {
             val alpha = opacityByte(layer.opacity)
             val analytic = layer.mask
             if (analytic != null) {
+                if (analytic.feather > 0f) {
+                    val contribution = featheredAnalyticAlpha(layer, analytic, previous, previousSample, alpha)
+                    if (contribution == 0) return 0
+                    val nextSample = exportSampleSize(layer, next)
+                    return if (featheredAnalyticAlpha(layer, analytic, next, nextSample, alpha) > 0) contribution else 0
+                }
                 return if (hasAnalyticSample(layer, analytic, previous, previousSample)) alpha else 0
             }
             if (layer.paintedMask == null) return alpha
@@ -293,6 +315,61 @@ internal object ProImageSize {
         }
         val sample = photo.pointAt(x, y) ?: return false
         return sample.x < 1f && sample.y < 1f
+    }
+
+    private fun featheredAnalyticAlpha(
+        layer: ProLayer, mask: ProSelection, output: ProPixelSize, decoded: ProPixelSize, opacity: Int
+    ): Int {
+        val photo = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
+        val canvas = photo.canvasBounds()
+        val frame = ProMath.bounds(layer, output.width, output.height)
+        fun firstCenter(edge: Float): Int = ceil(edge - .5f).toInt()
+        // Keep centers inside the photo's half-open aperture. Feather can contribute
+        // beyond the selection's hard outline, so that outline does not clip this window.
+        val left = maxOf(canvas.left, firstCenter(frame.left))
+        val top = maxOf(canvas.top, firstCenter(frame.top))
+        val right = minOf(canvas.right, firstCenter(frame.right))
+        val bottom = minOf(canvas.bottom, firstCenter(frame.bottom))
+        if (left >= right || top >= bottom) return 0
+        val aperture = RectF()
+        ProToolMath.projectedPath(mask, layer, output.width, output.height).computeBounds(aperture, true)
+        val centerX = (aperture.centerX() - .5f).roundToInt().coerceIn(left, right - 1)
+        val centerY = (aperture.centerY() - .5f).roundToInt().coerceIn(top, bottom - 1)
+        val columns = (centerX - 1..centerX + 1).filter { it in left until right }
+        val rows = (centerY - 1..centerY + 1).filter { it in top until bottom }
+        val coverage = IntArray(output.width)
+        // A finite positive witness reads at most three rows from the renderer's
+        // bounded alpha band without decoding the source. No witness means conservative
+        // refusal, not an exhaustive search over every native raster sample.
+        val nativePixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        try {
+            val nativeCanvas = Canvas(nativePixel)
+            val nativePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = opacity.coerceIn(0, 255)
+                blendMode = BlendMode.SRC_OVER
+            }
+            ProRaster.FeatherCoverage(layer, output.width, output.height).use { feather ->
+                for (y in rows) {
+                    feather.readRow(y, coverage)
+                    for (x in columns) {
+                        val point = photo.pointAt(x + .5f, y + .5f) ?: continue
+                        if (point.x >= 1f || point.y >= 1f) continue
+                        if (scaleAlpha(coverage[x], opacity) == 0) continue
+                        // An opaque photo masked by this coverage reaches the Normal
+                        // opacity save-layer with this alpha. Confirm native rounding
+                        // with one reusable pixel before calling it a visible witness.
+                        nativePixel.eraseColor(Color.TRANSPARENT)
+                        val saved = nativeCanvas.saveLayer(0f, 0f, 1f, 1f, nativePaint)
+                        try {
+                            nativeCanvas.drawColor(Color.argb(coverage[x], 255, 255, 255))
+                        } finally { nativeCanvas.restoreToCount(saved) }
+                        val alpha = nativePixel.getPixel(0, 0) ushr 24
+                        if (alpha > 0) return alpha
+                    }
+                }
+            }
+        } finally { nativePixel.recycle() }
+        return 0
     }
 
     private fun hasVisibleSample(
