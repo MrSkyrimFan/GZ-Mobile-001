@@ -2435,27 +2435,31 @@ internal fun CollageWorkspaceScreenContent(
                             val displayedSelection = tileSelection
                             val controlsScroll = rememberScrollState()
                             LaunchedEffect(section) { controlsScroll.scrollTo(0) }
-                            // Keep the Tools bar visible when enlarged controls need to scroll.
-                            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(controlsScroll)) {
-                                CollageControls(
-                                    document = document, selected = selected, section = section, control = control,
-                                    enabled = !busy(),
-                                    onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
-                                    onLayoutFinished = ::finishLayout,
-                                    onSection = { section = it }, onControl = { control = it },
-                                    onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
-                                    onReplace = ::requestReplace,
-                                    relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
-                                    onRelink = relinkEntry?.let { entry ->
-                                        { requestRelink(entry, displayedRevision, displayedSelection) }
-                                    },
-                                    tileTarget = displayedEntry?.let {
-                                        CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
-                                    },
-                                    onEdit = ::requestEditingTile,
-                                    onMove = ::moveSelectedTile,
-                                    onRemove = ::removeSelectedTile
-                                )
+                            val controlsEnabled = !busy()
+                            // Keep the section strip and Tools bar visible while controls scroll.
+                            Column(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(controlsScroll)) {
+                                    CollageControls(
+                                        document = document, selected = selected, section = section, control = control,
+                                        enabled = controlsEnabled,
+                                        onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
+                                        onLayoutFinished = ::finishLayout,
+                                        onControl = { control = it },
+                                        onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
+                                        onReplace = ::requestReplace,
+                                        relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
+                                        onRelink = relinkEntry?.let { entry ->
+                                            { requestRelink(entry, displayedRevision, displayedSelection) }
+                                        },
+                                        tileTarget = displayedEntry?.let {
+                                            CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
+                                        },
+                                        onEdit = ::requestEditingTile,
+                                        onMove = ::moveSelectedTile,
+                                        onRemove = ::removeSelectedTile
+                                    )
+                                }
+                                CollageSectionStrip(section, controlsEnabled, onSection = { section = it })
                             }
                         }
                         if (!hasPhotos) Text("© 2026 Greenezone Software LLC", color = EditorMuted,
@@ -2856,7 +2860,6 @@ private fun CollageControls(
     onLayout: (CollageLayout) -> Unit,
     onSlideLayout: (CollageLayout) -> Unit,
     onLayoutFinished: () -> Unit,
-    onSection: (CollageSection) -> Unit,
     onControl: (FrameControl) -> Unit,
     onSelect: (String) -> Unit,
     onReplace: (MountedCollageTileAction) -> Unit,
@@ -3008,7 +3011,10 @@ private fun CollageControls(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
+}
 
+@Composable
+private fun CollageSectionStrip(section: CollageSection, enabled: Boolean, onSection: (CollageSection) -> Unit) {
     LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-sections"),
         contentPadding = PaddingValues(horizontal = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
