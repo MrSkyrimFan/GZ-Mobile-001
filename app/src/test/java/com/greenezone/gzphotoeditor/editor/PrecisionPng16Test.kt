@@ -260,6 +260,63 @@ class PrecisionPng16Test {
         }
     }
 
+    @Test fun managedSrgbGrayscaleUsesEncodedFilterStrideAndPreservesNativeSamples() {
+        data class Layout(val colorType: Int, val scanlines: ByteArray, val expected: IntArray)
+        // Hand-encoded Sub and Paeth rows. Gray uses two bytes per pixel; gray + alpha uses four.
+        val layouts = listOf(
+            Layout(0, hex("""
+                01 80 00 00 01 4a fd
+                04 91 22 22 00 c4 57
+            """), intArrayOf(
+                0x8000, 0x8000, 0x8000, 0x8001, 0x8001, 0x8001, 0xcafe, 0xcafe, 0xcafe,
+                0x1122, 0x1122, 0x1122, 0x3322, 0x3322, 0x3322, 0x4455, 0x4455, 0x4455
+            )),
+            Layout(4, hex("""
+                01 80 00 30 39 00 01 00 01 4a fd ba 27
+                04 91 22 d0 c7 22 00 80 01 c4 57 15 c5
+            """), intArrayOf(
+                0x8000, 0x8000, 0x8000, 0x3039, 0x8001, 0x8001, 0x8001, 0x303a, 0xcafe, 0xcafe, 0xcafe, 0xea61,
+                0x1122, 0x1122, 0x1122, 0, 0x3322, 0x3322, 0x3322, 0x8001, 0x4455, 0x4455, 0x4455, 0xffff
+            ))
+        )
+        for (layout in layouts) {
+            val compressed = compress(layout.scanlines)
+            val head = header(width = 3, height = 2, colorType = layout.colorType)
+            val data = listOf(Chunk("IDAT", compressed.copyOfRange(0, 3)),
+                Chunk("IDAT", compressed.copyOfRange(3, compressed.size)), end)
+            fun input(vararg metadata: Chunk) = assemble(listOf(head) + metadata.toList() + data)
+            val tagged = input(srgb(2))
+            val picked = RegularPrecisionSource.openForPicker(tagged.inputStream())
+                as RegularPrecisionSource.OpenResult.Opened
+            val reopened = RegularPrecisionSource.openManaged(tagged.inputStream(), picked.source.identity) {}
+            val hasAlpha = layout.colorType == 4
+            val expectedInfo = PrecisionPng16.Info(3, 2, hasAlpha, 2)
+            assertEquals(expectedInfo, (picked.source as RegularPrecisionSource).frame.info)
+            assertEquals(expectedInfo, reopened.frame.info)
+            assertEquals(picked.source.identity, reopened.identity)
+            val destination = ByteArrayOutputStream()
+            reopened.frame.writePng(destination, exposureEv = 0f)
+            val decoded = readOutput(destination.toByteArray())
+            assertEquals(16, decoded.depth)
+            assertEquals(if (hasAlpha) 6 else 2, decoded.colorType)
+            assertEquals(2, decoded.intent)
+            assertArrayEquals(layout.expected, decoded.samples)
+
+            assertThrows(IOException::class.java) { PrecisionPng16.read(tagged.inputStream()) }
+            assertThrows(IOException::class.java) { RegularPrecisionSource.openCatalog(tagged.inputStream()) }
+            assertThrows(IOException::class.java) {
+                PrecisionPng16.Frame.readAssigned(tagged.inputStream(), PrecisionTiff16.ColorSpace.SRGB) {}
+            }
+            assertThrows(IOException::class.java) { PrecisionPng16.Rec2020PqFrame.read(tagged.inputStream()) {} }
+            assertThrows(IOException::class.java) { RegularPrecisionSource.openForPicker(input().inputStream()) }
+            val p3 = icc(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3))
+            assertThrows(IOException::class.java) { RegularPrecisionSource.openForPicker(input(p3).inputStream()) }
+            assertThrows(IOException::class.java) {
+                RegularPrecisionSource.openForPicker(input(srgb(2), Chunk("tRNS", byteArrayOf(0, 0))).inputStream())
+            }
+        }
+    }
+
     @Test fun cancellationBeforeEncodeDoesNotWriteToDestination() {
         val valid = fixture(header(), unfiltered(1, 1, 4, intArrayOf(1, 2, 3, 4)))
         var endRead = false
