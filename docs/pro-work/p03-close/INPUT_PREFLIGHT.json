@@ -1,0 +1,29 @@
+{
+  "expectedApp": "9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+  "expectedCheck": "b71dd98be9ddf4aa1b324fb274586849c9bef90b",
+  "expectedTree": "e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+  "expectedSelectors": [
+    "com.greenezone.gzphotoeditor.ProGroupCacheParityTest#brushCacheBoundsDecodesAndRetainsIndependentPreviewFinalPixels"
+  ],
+  "inspectors": {
+    "signedApk": "0b2b1d1eef0f181db077cc2142b09c384c7bf9e1cc67132d5105d5bf6e74e4af",
+    "receipt": "1209d53e1a3fe41275d41658048ba6ea36a66c08d2be2131d548949c6c899a66",
+    "scope": "Existing evidence-only tools, checked unchanged; positional args; each new input signer must match own archived receipts"
+  },
+  "required": [
+    "artifact SHA256 and size",
+    "unique ZIP entries and CRC",
+    "exact checkout and app tree",
+    "one exact selector CSV",
+    "independent APK v2 whole-file digest and cryptographic signature",
+    "per-APK own archive certificate binding",
+    "matching app/test cert",
+    "APK hashes and binary packages"
+  ],
+  "forbiddenAssumptions": [
+    "prior signer constant",
+    "installed byte pull",
+    "pending phase pass",
+    "combined old runs as one"
+  ]
+}

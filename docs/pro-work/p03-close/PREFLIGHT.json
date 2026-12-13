@@ -1,0 +1,174 @@
+{
+  "application": {
+    "sha": "9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "tree": "e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "parent": "f417416b48c0afd15815a611662f4deb048642d4",
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupCacheParityTest.kt",
+    "blob": "929ae0b335873090530d67b3bdb65673284e4bfe"
+  },
+  "check": {
+    "sha": "b71dd98be9ddf4aa1b324fb274586849c9bef90b",
+    "tree": "2f9dcd0fb6dfb866e2f4ac599af6fc9eb39bef12",
+    "parent": "9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProGroupCacheParityTest#brushCacheBoundsDecodesAndRetainsIndependentPreviewFinalPixels"
+    ],
+    "runnerBlobs": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "workflowChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ]
+  },
+  "reviews": {
+    "root": {
+      "verdict": "CLEAR",
+      "sourceHead": "9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+      "blob": "929ae0b335873090530d67b3bdb65673284e4bfe",
+      "onlyOneTestPath": true,
+      "oldMethodByteIdentical": true,
+      "helperDefaultsPreserved": true,
+      "constructorContext": true,
+      "realWriterAndReaderDimensions": 1024,
+      "decode640": {
+        "ordinary": 832,
+        "retained": 512,
+        "retainedBytes": 8388608
+      },
+      "decode320": {
+        "ordinary": 416,
+        "retained": 416,
+        "retainedBytes": 5537792
+      },
+      "nineLeaves": true,
+      "explicitGroupScratch": 1638400,
+      "immutableCaches": true,
+      "independentColors": true,
+      "lifecycleAndPng": true,
+      "physicalClaim": false,
+      "rootSolCiRead": false,
+      "current401Carry": {
+        "tree": "4039fb6c13ae197b089dedd0428226bcd8bf6296",
+        "all11LeavesBound": true,
+        "applicationInputImpact": "Regular HDR JPEG/Caption paths and DNG fixture only; ordinary Pro fixture has no precision/HDR/caption and does not use PhotoExportController. Canonical instructions read; Pro production/test/build inputs unchanged."
+      },
+      "oldMethodBodyBytes": 9651,
+      "oldMethodBodyExact": true
+    },
+    "p11_mounted": "CLEAR exact committed file",
+    "p11_ui": "CLEAR exact committed file",
+    "oldMethodExact": true,
+    "fixtureLimitsChecked": true
+  },
+  "current401": {
+    "sha": "7381248c882f029bcf3285661124586c8a1ce610",
+    "tree": "4039fb6c13ae197b089dedd0428226bcd8bf6296",
+    "parents": [
+      "f417416b48c0afd15815a611662f4deb048642d4",
+      "3b76567ffc282ab5a3eeee28fc9b0d39237a86c0"
+    ],
+    "receipt": 7666444443,
+    "delta": [
+      {
+        "path": "AGENTS.md",
+        "sha": "ea39c9c645a9fd93655ca4653c91717fe93639bd"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCaptionOrderRouteTest.kt",
+        "sha": "c5a509f6de9dd4e2ce04f52c7e564a8f30ffd6fd"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngFixture.kt",
+        "sha": "94278d4d038a8afd078ad01a7cb28f48a2ba318e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularHdrRouteTest.kt",
+        "sha": "de9f0fdc82db2cff502deeb7c9842ee1a7f96b2c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularHdrSdrDevelop.kt",
+        "sha": "d69308ddf4ee61aa89f4008c992d73f823f822f0"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPrecisionDelivery.kt",
+        "sha": "e34e0d0f16a3999140cb758f8bc57b938acf55cc"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoExportController.kt",
+        "sha": "c57ca284f5e3674526d71312386c94a1d839bfa8"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularCaptionOrderMenu.kt",
+        "sha": "3034d81c3e7f8ecd4a64cdf78e073644b639d962"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularHdrSdrExportDialog.kt",
+        "sha": "bea604ba8181730105154682a40bc589b9d3f874"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "3cbab24b5ad96177296ea457f8a8a0a4006da23f"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "809a66952abf6d9eaf41fbb1da3dae83a28d0efa"
+      }
+    ],
+    "noSolCiRead": true,
+    "AGENTS": "ea39c9c645a9fd93655ca4653c91717fe93639bd"
+  },
+  "run": {
+    "id": 49070476841,
+    "attempt": 1,
+    "owner": "root only",
+    "lastStatusRequestAt": "2026-12-13 05:12:49 UTC",
+    "discovery": {
+      "requestStart": "2026-12-13 05:12:49 UTC",
+      "expectedHead": "b71dd98be9ddf4aa1b324fb274586849c9bef90b",
+      "expectedEvent": "push",
+      "owner": "root only"
+    },
+    "status": "queued",
+    "watchClosed": false
+  },
+  "cutoff": "2026-12-13T06:45:00Z"
+}
