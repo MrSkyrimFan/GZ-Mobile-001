@@ -1,5 +1,5 @@
 {
-  "status": "API29_QUALIFIED_API35_RUNNING",
+  "status": "READY_AWAITING_SOL_SLOT",
   "assignment": "C / P09 Ellipse and Freehand root donors",
   "assignment_comment": 7663061428,
   "claim": 7663109567,
@@ -28,7 +28,7 @@
   "standard_owner": "Sol",
   "standard_reservation": false,
   "apk": "HELD",
-  "next_safe_action": "Root reads terminal API35job150872782531 for existing run49048337400, without redispatch. API29 original receipt is already independently verified and durable. If API35 passes, complete READY with exact inputs and current-base preparation then await Sol slot before own PR. At01:15 preserve exact pending state and stop helpers/monitoring.",
+  "next_safe_action": "Post exact C READY and request Sol acknowledgment for prepared head33d069f47f52a4b64def786fe91df1fc626f443b. Only after acknowledgment, read full #251/open PRs/main/head immediately before own source-only PR. Sol owns Standard/merge. No new intake; finish current handoff then stop helpers/polling and end without indefinite integration wait. Handset held.",
   "fixture_head": "e2ad7dab58554d69218ffa21e95659bc19a34dea",
   "fixture_tree": "e1cdc9a077f19953f023020b34897836e9748be5",
   "fixture_blob": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
@@ -60,7 +60,16 @@
   "api29": {
     "job": 150872782590,
     "artifact": 16648314648,
-    "archive": "eaed23c91e5d159a8483feb690147576787455b39fec93280bc8cbdaec177587",
-    "result": "10/10; raw/JUnit10/0/0/0; required exits0; signed inputs/fresh install matched"
-  }
+    "result": "10/10; JUnit10/0/0/0; required exits0"
+  },
+  "evidence_watch_completed_utc": "2026-12-13 01:13:55 UTC",
+  "qualification_run": 49048337400,
+  "api35": {
+    "job": 150872782531,
+    "artifact": 16648219365,
+    "result": "10/10; JUnit10/0/0/0; required exits0; durableguest0"
+  },
+  "original_ci_failures": [],
+  "ci_retries": 0,
+  "interval_close_directive": 7663396807
 }

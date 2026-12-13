@@ -1,5 +1,5 @@
 {
-  "status": "CHECK_RUNNING",
+  "status": "QUALIFIED_FIRST_ATTEMPT",
   "base": "413a009163fa00f199d68881b360ba42ce82a244",
   "base_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
   "claim": 7663109567,

@@ -1,5 +1,5 @@
 {
-  "status": "PREPARED_RUNTIME_PENDING",
+  "status": "READY_CURRENT_BASE_PREPARED",
   "ref": "gpt/pro-root-shapes-current",
   "head": "33d069f47f52a4b64def786fe91df1fc626f443b",
   "tree": "19b9fd9b5199c0f63ad85b10e988a1d518aaa04e",
