@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_CHECK_RUNNING",
+  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_RUNNING",
   "assignment": "B / P09 root donor and root repair target",
   "claim": 7662639135,
   "base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
@@ -35,6 +35,14 @@
     "head": "46e6767338be87719bbf057fb0a73716df765eb5",
     "tree": "efa0eaa3de01ee6ce771f2f70bf0e9c6f0937f97",
     "parent": "df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5",
-    "actual_merge_bound": false
-  }
+    "actual_merge_bound": true,
+    "actual_merge": "1808d0c86bb267af89a5a2dddac18d8ee784795b",
+    "merge_receipt": 7662928887
+  },
+  "input_job": 150862481254,
+  "input_artifact": 16647307625,
+  "prepared_head": "413a009163fa00f199d68881b360ba42ce82a244",
+  "prepared_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
+  "prepared_base": "1808d0c86bb267af89a5a2dddac18d8ee784795b",
+  "prepared_ref": "gpt/pro-root-pair-current"
 }
