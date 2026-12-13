@@ -1,0 +1,127 @@
+{
+  "api": "35",
+  "archive_sha256": "4cbcf15545ed93761c344746deb4bf96d9f81491b3dab529031c613179a6c07d",
+  "input_archive_sha256": "1e7e389255445d0a18bdba8b408242f62a15a6ff207df7c22ef09e546f79d888",
+  "checkout": "174d7a912c5ef34889e2653260db21ad2155159f",
+  "application_tree": "8bd3d5bddeddb11a23eb6bc666abab6f3dc02044",
+  "apk_sha256_lines": [
+    "d51ed851fd3e74c1b06dcc7c0a53603d029516fe948ffaace21f963babbd1fa7  pilot-input/app.apk",
+    "6785845bd8a6a2d5c20748c3daed70e9b722a54e60f368e2b6d675fa4dadfe88  pilot-input/test.apk"
+  ],
+  "heap": "192m",
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuFindsAnInvertedFeatherReductionFromA4096Canvas": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuFindsAnInvertedFeatherReductionFromA4096Canvas": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap": 1
+  },
+  "junit": {
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ]
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0\n"
+  },
+  "raw_sha256": "e234bbcb73f39dceffb17e4c117363ffd019fb769591c8b1c45cdd7d0d1d082d",
+  "file_sha256": {
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "7a6d6fd2755f6d1b8695587c57aaf8864bb93cc1c9e2fc15244e110aa68e0211",
+    "api-level.txt": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+    "apks.sha256": "9c708859ce1376649f0fdfad68f41ff66eb8cf218b110ddc4ca0ba1a03d07faf",
+    "application-tree.txt": "1ad560789cfc5e056f3e2235e1c9c54d5620e6681aa2d576a70ed31330a4f1ef",
+    "guest-capture-status.txt": "ab6a86545c4577411d25db316a0ed7b9821624faa6fd88ca092521261f0f9ce8",
+    "checkout.txt": "a93f82eb5bb2fae0868b16765e257e8a269966b3b28d7c5b1ecb327e6c094598",
+    "guest-dispatch.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "guest-dispatch.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-instrumentation.sh": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+    "guest-launch-readiness.txt": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f",
+    "guest-launcher.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-script-push.txt": "29507544a67bf2b61daf21cb897b208d88182fba679e890b7c83af1283bfe034",
+    "guest-stderr-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-stdout-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "heap.txt": "2238a6f7142b72b929ff11ffcc9cf5d767de89c691de8cd94936653a9386751a",
+    "home-readiness.txt": "6b173741ef5eacc5d8aed7e0604500336795f84e01435d21d895e60c9476f1bc",
+    "launch-readiness.txt": "dec262d28408613770f313ccba81016b68a8a3f1534f3af99a9be825a4f663ea",
+    "methods.csv": "39ece36aa28c340c5d2d154db4a57280ed0990e4335ee80e327846749e975d10",
+    "ordinary/TEST-android-shard.xml": "b17f4545145c3ee4109c9ac0327af0dd8a6bc4be43d7b3535b46abd01b1f0418",
+    "ordinary-legacy-shell-readiness.txt": "0a5d17a8c88866323de304ec5aaddf23c2eeb9c14227f77f3f39717da3ac4d08",
+    "ordinary-shell-readiness.txt": "401db0ef1ff87d2e468d8e9d2e8120e8b9fbc290433e10acef0f4a6f0c8d4211",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "e234bbcb73f39dceffb17e4c117363ffd019fb769591c8b1c45cdd7d0d1d082d",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.txt": "a34c6fa9ece845347a2df2c0f2f659e4dc2ec23a15dc54c0a2f3b92568d7228a",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "b8db03a46aed4a523a470800ac89a057ade4e930bfb4459341d4ceb83f70d200",
+    "ordinary.selector-transfer.txt": "033c114cc0592644e19ecb32366569ef7ecd0d33f4bb40f6a708e30c9db58403",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "7a6d6fd2755f6d1b8695587c57aaf8864bb93cc1c9e2fc15244e110aa68e0211"
+  },
+  "raw_time_seconds": [
+    "37.322"
+  ],
+  "artifact": {
+    "id": 16656212707,
+    "name": "pilot-precheck-api-35",
+    "size_in_bytes": 1161294,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16656212707",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16656212707/zip",
+    "expired": false,
+    "created_at": "2026-12-13T04:27:15Z",
+    "expires_at": "2027-03-13T04:17:51Z",
+    "updated_at": "2026-12-13T04:27:15Z",
+    "digest": "sha256:4cbcf15545ed93761c344746deb4bf96d9f81491b3dab529031c613179a6c07d",
+    "workflow_run": {
+      "id": 49065880021,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-menu-size",
+      "head_sha": "174d7a912c5ef34889e2653260db21ad2155159f"
+    }
+  },
+  "archive_size": 1161294,
+  "archive_crc": "PASS",
+  "unique_entries": 39,
+  "device_measurements": [
+    "12-13 04:27:08.476  3255  3531 I GZProMenuGuard: memoryClass=192 budget=6710886 effective=ProPixelSize(width=2590, height=2590) midpoint=ProPixelSize(width=1295, height=1295)",
+    "12-13 04:26:49.998  3255  3531 I GZImageSizeMenu: memoryClass=192 budget=6710886 effective=ProPixelSize(width=2590, height=2590) midpoint=ProPixelSize(width=1295, height=1295) decodedInitial=ProPixelSize(width=256, height=256) decodedMidpoint=ProPixelSize(width=256, height=256) decodedTarget=ProPixelSize(width=125, height=125)"
+  ],
+  "critical_selected": {
+    "api-level.txt": "35\n",
+    "apks.sha256": "d51ed851fd3e74c1b06dcc7c0a53603d029516fe948ffaace21f963babbd1fa7  pilot-input/app.apk\n6785845bd8a6a2d5c20748c3daed70e9b722a54e60f368e2b6d675fa4dadfe88  pilot-input/test.apk\n",
+    "application-tree.txt": "8bd3d5bddeddb11a23eb6bc666abab6f3dc02044\n",
+    "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+    "checkout.txt": "174d7a912c5ef34889e2653260db21ad2155159f\n",
+    "guest-dispatch.exit-code.txt": "0\n",
+    "guest-terminal-retrieval.stderr.txt": "",
+    "guest-terminal.txt": "0\n",
+    "heap.txt": "192m\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuFindsAnInvertedFeatherReductionFromA4096Canvas,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n"
+  },
+  "readinessReview": {
+    "stockHomeInputFocus": "verified",
+    "launcherRestarted": false,
+    "sourceFile": "home-readiness.txt",
+    "sha256": "6b173741ef5eacc5d8aed7e0604500336795f84e01435d21d895e60c9476f1bc"
+  }
+}
