@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** Resample the whole editable photo composition on its existing normalized poses. */
@@ -57,11 +58,11 @@ internal object ProImageSize {
     private fun supportsAnalyticReduction(document: ProDocument, layer: ProLayer): Boolean {
         val mask = layer.mask ?: return true
         val anchor = mask.anchor ?: return false
-        val aligned = mask.kind != ProSelectionKind.LASSO && !mask.inverted &&
+        val aligned = mask.kind != ProSelectionKind.LASSO &&
             layer.rotationDegrees == 0f && layer.advancedPrecision == null &&
             anchor.rotation == 0f && anchor.precision == null &&
             document.layerTree?.groupMasks?.isNotEmpty() != true
-        return aligned && (mask.feather == 0f ||
+        return aligned && (mask.feather == 0f && !mask.inverted ||
             mask.feather > 0f && supportsRootFeatherReduction(document, layer))
     }
 
@@ -324,19 +325,27 @@ internal object ProImageSize {
         val canvas = photo.canvasBounds()
         val frame = ProMath.bounds(layer, output.width, output.height)
         fun firstCenter(edge: Float): Int = ceil(edge - .5f).toInt()
-        // Keep centers inside the photo's half-open aperture. Feather can contribute
-        // beyond the selection's hard outline, so that outline does not clip this window.
-        val left = maxOf(canvas.left, firstCenter(frame.left))
-        val top = maxOf(canvas.top, firstCenter(frame.top))
-        val right = minOf(canvas.right, firstCenter(frame.right))
-        val bottom = minOf(canvas.bottom, firstCenter(frame.bottom))
+        // Inverted witnesses need whole pixel footprints inside the photo, avoiding
+        // fractional photo-edge coverage. Positive masks keep their half-open centers.
+        // Feather can contribute beyond the selection's hard outline.
+        val left = maxOf(canvas.left, if (mask.inverted) ceil(frame.left).toInt() else firstCenter(frame.left))
+        val top = maxOf(canvas.top, if (mask.inverted) ceil(frame.top).toInt() else firstCenter(frame.top))
+        val right = minOf(canvas.right, if (mask.inverted) floor(frame.right).toInt() else firstCenter(frame.right))
+        val bottom = minOf(canvas.bottom, if (mask.inverted) floor(frame.bottom).toInt() else firstCenter(frame.bottom))
         if (left >= right || top >= bottom) return 0
-        val aperture = RectF()
-        ProToolMath.projectedPath(mask, layer, output.width, output.height).computeBounds(aperture, true)
-        val centerX = (aperture.centerX() - .5f).roundToInt().coerceIn(left, right - 1)
-        val centerY = (aperture.centerY() - .5f).roundToInt().coerceIn(top, bottom - 1)
-        val columns = (centerX - 1..centerX + 1).filter { it in left until right }
-        val rows = (centerY - 1..centerY + 1).filter { it in top until bottom }
+        val columns: List<Int>
+        val rows: List<Int>
+        if (mask.inverted) {
+            columns = listOf(left, right - 1).distinct()
+            rows = listOf(top, bottom - 1).distinct()
+        } else {
+            val aperture = RectF()
+            ProToolMath.projectedPath(mask, layer, output.width, output.height).computeBounds(aperture, true)
+            val centerX = (aperture.centerX() - .5f).roundToInt().coerceIn(left, right - 1)
+            val centerY = (aperture.centerY() - .5f).roundToInt().coerceIn(top, bottom - 1)
+            columns = (centerX - 1..centerX + 1).filter { it in left until right }
+            rows = (centerY - 1..centerY + 1).filter { it in top until bottom }
+        }
         val coverage = IntArray(output.width)
         // A finite positive witness reads at most three rows from the renderer's
         // bounded alpha band without decoding the source. No witness means conservative
