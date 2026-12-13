@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -31,6 +32,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
+import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -43,6 +45,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.text.NumberFormat
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -74,14 +77,43 @@ class AndroidRegularCustomExportSizeTest {
                 tap("Custom dimensions")
                 val width = compose.onNodeWithTag("export-custom-width").performScrollTo()
                 val height = compose.onNodeWithTag("export-custom-height")
-                compose.onNodeWithText("Save PNG", substring = false).assertIsNotEnabled()
-                width.performTextReplacement("5001")
+                val save = compose.onNodeWithText("Save PNG", substring = false)
+                save.assertIsNotEnabled()
+
+                fun assertSizeRejected(message: String) {
+                    compose.onNodeWithText(message, substring = false).performScrollTo().assertIsDisplayed()
+                    save.assertIsNotEnabled()
+                    assertFalse(pickers.waitingForDestination)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                }
+
+                val maxEdge = ExportPixelSize.MAX_EDGE
+                width.performTextReplacement((maxEdge + 1).toString())
                 height.performTextReplacement("13")
-                compose.onNodeWithText("Enter 1–5000 pixels per side within this device's export limit.")
-                    .performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText("Save PNG", substring = false).assertIsNotEnabled()
+                assertSizeRejected("Enter a width from 1 to $maxEdge pixels.")
+
                 width.performScrollTo().performTextReplacement("17")
+                height.performTextReplacement("0")
+                assertSizeRejected("Enter a height from 1 to $maxEdge pixels.")
+
+                val memoryClass = (target.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
+                val pixelLimit = minOf(GeometryMath.safeExportPixels(memoryClass), ExportPixelSize.MAX_PIXELS)
+                val withinEdge = maxEdge - 1
+                assertTrue(withinEdge.toLong() * withinEdge > pixelLimit)
+                width.performScrollTo().performTextReplacement(withinEdge.toString())
+                height.performTextReplacement(withinEdge.toString())
+                val numbers = NumberFormat.getIntegerInstance()
+                val formattedLimit = numbers.format(pixelLimit)
+                val maxHeight = numbers.format(pixelLimit / withinEdge)
+                val pixelLimitMessage = "This device can export up to $formattedLimit total pixels. " +
+                    "At this width, enter a height of $maxHeight pixels or less."
+                assertSizeRejected(pixelLimitMessage)
+
+                width.performScrollTo().performTextReplacement("17")
+                height.performTextReplacement("13")
+                compose.onNodeWithText(pixelLimitMessage, substring = false).assertDoesNotExist()
                 compose.onNodeWithText("Output: 17 × 13 pixels").performScrollTo().assertIsDisplayed()
+                save.assertIsEnabled()
                 tap("Black  ▾")
                 tap("Transparent")
                 tap("Save PNG")

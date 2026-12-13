@@ -20,7 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -176,25 +178,53 @@ class AndroidExportRecoveryTest {
             assertNull(recipe.precision)
             assertFalse(recipe.sharpenSdrPng)
 
-            val refusal = "Export destination cannot overwrite the original."
+            val insideDialog = hasAnyAncestor(isDialog())
+            val refusal = "Export failed: Export destination cannot overwrite the original."
+            val headerRefusal = hasText(refusal, substring = false) and !insideDialog
+            val modalRefusal = hasText(refusal, substring = true) and insideDialog
+            val modalRetry = hasText("Retry export", substring = false) and insideDialog
             rule.runOnIdle { registry.deliver(Activity.RESULT_OK, alias) }
             rule.waitUntil(15_000) {
-                rule.onAllNodesWithText(refusal, substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                rule.onAllNodes(headerRefusal).fetchSemanticsNodes().isNotEmpty() ||
                     rule.onAllNodesWithText("Saved 256 × 128", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             assertArrayEquals(original, read(source))
             assertArrayEquals(SENTINEL, read(destination))
             assertArrayEquals(SENTINEL, read(duplicateDestination))
-            assertEquals(picking.copy(phase = PendingExportPhase.RETRY, destination = alias.toString()),
-                journal.read(ExportWorkspace.PHOTO))
-            assertTrue(rule.onAllNodesWithText(refusal, substring = true).fetchSemanticsNodes().isNotEmpty())
+            val refused = picking.copy(phase = PendingExportPhase.RETRY, destination = alias.toString())
+            assertEquals(refused, journal.read(ExportWorkspace.PHOTO))
+            rule.onNode(headerRefusal).assertExists()
+            rule.onNode(modalRefusal).assertIsDisplayed()
+            rule.waitUntil(15_000) { rule.onAllNodes(headerRefusal).fetchSemanticsNodes().isEmpty() }
+            rule.onNode(modalRefusal).assertIsDisplayed()
+            assertEquals(refused, journal.read(ExportWorkspace.PHOTO))
 
-            rule.onNodeWithText("Retry export", substring = false).performClick()
+            rule.onNode(modalRetry).performClick()
             rule.runOnIdle { assertEquals(1, registry.launches) }
             val retry = requireNotNull(journal.read(ExportWorkspace.PHOTO))
             assertNotEquals(picking.id, retry.id)
             assertEquals(picking.copy(id = retry.id, nativeOwnerId = picking.nativeOwnerId ?: picking.id), retry)
             assertEquals(recipe, PhotoExportRequest.decode(retry))
+            rule.onNode(modalRefusal).assertDoesNotExist()
+
+            val missingDestination = hasText("The export destination or recipe could not be restored.",
+                substring = true) and insideDialog
+            rule.runOnIdle { registry.deliver(Activity.RESULT_OK, null) }
+            rule.waitUntil(15_000) { rule.onAllNodes(missingDestination).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(missingDestination).assertIsDisplayed()
+            rule.onNode(modalRefusal).assertDoesNotExist()
+            assertEquals(retry.copy(phase = PendingExportPhase.RETRY), journal.read(ExportWorkspace.PHOTO))
+            assertArrayEquals(original, read(source))
+            assertArrayEquals(SENTINEL, read(destination))
+            assertArrayEquals(SENTINEL, read(duplicateDestination))
+
+            rule.onNode(modalRetry).performClick()
+            rule.runOnIdle { assertEquals(2, registry.launches) }
+            val fresh = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+            assertNotEquals(retry.id, fresh.id)
+            assertEquals(retry.copy(id = fresh.id), fresh)
+            assertEquals(recipe, PhotoExportRequest.decode(fresh))
+            rule.onNode(missingDestination).assertDoesNotExist()
 
             rule.runOnIdle { registry.deliver(Activity.RESULT_OK, destination) }
             rule.waitUntil(15_000) {
@@ -212,6 +242,8 @@ class AndroidExportRecoveryTest {
             assertArrayEquals(original, read(source))
             assertArrayEquals(SENTINEL, read(duplicateDestination))
             assertNull(journal.read(ExportWorkspace.PHOTO))
+            rule.onNode(modalRefusal).assertDoesNotExist()
+            rule.onNode(missingDestination).assertDoesNotExist()
         }
     }
 

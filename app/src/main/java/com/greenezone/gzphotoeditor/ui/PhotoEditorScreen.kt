@@ -840,6 +840,10 @@ fun PhotoEditorScreen(
     lateinit var continueDeparture: () -> Unit
     lateinit var performPhotoSave: (ProjectSaveIntent) -> Unit
     var showSaveLook by remember { mutableStateOf(false) }
+    var lookSaveToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var lookSaveTarget by remember { mutableStateOf<SavedLooks.SaveTarget?>(null) }
+    var lookSaveError by remember { mutableStateOf<String?>(null) }
+    var writingLook by remember { mutableStateOf(false) }
     var showSaveProject by remember { mutableStateOf(false) }
     var projectSaveError by remember { mutableStateOf<String?>(null) }
     var showProjects by remember { mutableStateOf(false) }
@@ -1711,10 +1715,59 @@ fun PhotoEditorScreen(
     fun openPicker() {
         requestDeparture(PhotoDepartureKind.PICK_PHOTO, null, null)
     }
+    fun closeLookSave() {
+        showSaveLook = false
+        lookSaveToken = null
+        lookSaveTarget = null
+        lookSaveError = null
+    }
     fun saveLook() {
-        if (cancelDraft()) return
+        if (writingLook || cancelDraft()) return
         draftName = ""
+        lookSaveError = null
+        lookSaveTarget = null
+        lookSaveToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
         showSaveLook = true
+    }
+    fun publishLook(token: WorkspaceOperationToken, name: String, target: SavedLooks.SaveTarget?) {
+        if (!showSaveLook || writingLook || lookSaveToken !== token || lookSaveTarget !== target) return
+        if (token.ownerId != photoOwnerId || token.contentRevision != contentRevision || name != draftName) {
+            lookSaveTarget = null
+            lookSaveError = "The photo changed. Open Save my look again to save its current settings."
+            return
+        }
+        val grade = document.grade
+        writingLook = true
+        scope.launch {
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    if (target == null) SavedLooks.save(context, name, grade)
+                    else SavedLooks.replace(context, target, grade)
+                }
+                if (lookSaveToken !== token) return@launch
+                when (outcome) {
+                    SavedLooks.SaveResult.Saved -> {
+                        savedLooks = SavedLooks.load(context)
+                        closeLookSave()
+                        notice = if (target == null) "Custom look saved" else "Custom look replaced"
+                    }
+                    is SavedLooks.SaveResult.Conflict -> lookSaveTarget = outcome.target
+                    else -> {
+                        lookSaveTarget = null
+                        lookSaveError = when (outcome) {
+                            SavedLooks.SaveResult.InvalidName -> "Enter a valid look name."
+                            SavedLooks.SaveResult.Full -> "The twenty-look library is full. Use an existing name to replace that look."
+                            SavedLooks.SaveResult.AmbiguousName -> "Several looks use this name. Enter the exact existing name or choose a new one."
+                            SavedLooks.SaveResult.Stale -> "The saved look changed. Review its name and try again."
+                            SavedLooks.SaveResult.Storage -> "Could not save the look. Try again."
+                            else -> error("Unexpected look save result.")
+                        }
+                    }
+                }
+            } finally {
+                writingLook = false
+            }
+        }
     }
     fun saveProject(saveAs: Boolean = false) {
         if (busy || exporting || cancelDraft()) return
@@ -6329,22 +6382,48 @@ fun PhotoEditorScreen(
                     onDismiss = { showTextDialog = false }
                 )
             }
-            if (showSaveLook) {
-                SaveNameDialog(
-                    title = "Save my look",
-                    description = "Save your color and curve settings for other photos. " +
-                        "Your original remains unchanged.",
-                    name = draftName,
-                    onName = { draftName = it },
-                    onSave = {
-                        if (SavedLooks.save(context, draftName, document.grade)) {
-                            savedLooks = SavedLooks.load(context)
-                            showSaveLook = false
-                            notice = "Custom look saved"
-                        } else notice = "Give the look a name (up to twenty saved)."
-                    },
-                    onDismiss = { showSaveLook = false }
-                )
+            if (showSaveLook) lookSaveToken?.let { token ->
+                val name = draftName
+                val target = lookSaveTarget
+                if (target == null) {
+                    SaveNameDialog(
+                        title = "Save my look",
+                        description = "Save your color and curve settings for other photos. " +
+                            "Your original remains unchanged.",
+                        name = name,
+                        onName = {
+                            if (lookSaveToken === token && !writingLook) {
+                                draftName = it
+                                lookSaveError = null
+                            }
+                        },
+                        onSave = { publishLook(token, name, null) },
+                        onDismiss = { if (lookSaveToken === token && !writingLook) closeLookSave() },
+                        error = lookSaveError,
+                        enabled = !writingLook,
+                        validateName = {
+                            if (it.length > SavedLooks.NAME_LIMIT) "Use a name up to ${SavedLooks.NAME_LIMIT} characters long."
+                            else null
+                        }
+                    )
+                } else {
+                    fun cancelReplace() {
+                        if (lookSaveToken === token && lookSaveTarget === target && !writingLook) lookSaveTarget = null
+                    }
+                    AlertDialog(
+                        onDismissRequest = ::cancelReplace,
+                        title = { Text("Replace saved look?") },
+                        text = { Text("Replace “${target.name}” with this photo’s current color and curve settings?") },
+                        confirmButton = {
+                            TextButton(onClick = { publishLook(token, name, target) }, enabled = !writingLook) {
+                                Text("Replace look")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = ::cancelReplace, enabled = !writingLook) { Text("Cancel") }
+                        }
+                    )
+                }
             }
         },
         projects = {
