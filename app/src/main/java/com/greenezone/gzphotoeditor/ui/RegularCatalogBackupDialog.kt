@@ -314,6 +314,12 @@ internal fun RegularCatalogBackupDialog(
                     return@launch
                 }
                 val archive = request.archive
+                val backupChanged = "The catalog backup changed. Choose it again to review."
+                val verifyBackup: (suspend () -> Boolean)? = archive?.let { reviewed ->
+                    val uri = requireNotNull(request.archiveUri)
+                    val verify: suspend () -> Boolean = { io.verifyArchive(uri, reviewed.identity) }
+                    verify
+                }
                 val next = if (archive == null) {
                     io.prepareLiveRepair(current.catalog, request.links.filter { it.uri != null })
                 } else {
@@ -323,8 +329,13 @@ internal fun RegularCatalogBackupDialog(
                 if (!targetIsCurrent()) return@launch
                 val unmodified = if (request.repair) next === current.catalog else next === request.expected.catalog
                 if (unmodified) {
+                    val backupIsCurrent = verifyBackup?.invoke() != false
                     val latest = (store.load() as? RegularCatalogStore.Result.Ok)?.value
-                    if (latest != null && latest.identity == request.expected.identity) {
+                    if (!mounted || review !== request || !targetIsCurrent()) return@launch
+                    if (!backupIsCurrent && latest != null && latest.identity == request.expected.identity) {
+                        review = null
+                        status = backupChanged
+                    } else if (latest != null && latest.identity == request.expected.identity) {
                         completeReview(request, latest, changed = false, keptMissing = canKeepMissing)
                     } else {
                         latest?.let(onSnapshot)
@@ -333,11 +344,17 @@ internal fun RegularCatalogBackupDialog(
                     }
                     return@launch
                 }
-                when (val result = store.commit(request.expected.identity, next, checkActive = {
+                val checkReview = {
                     if (!mounted || review !== request || !targetIsCurrent()) {
                         throw CancellationException("Catalog link review closed.")
                     }
-                })) {
+                }
+                val result = if (verifyBackup == null) {
+                    store.commit(request.expected.identity, next, checkReview)
+                } else {
+                    store.restoreBackup(request.expected.identity, next, verifyBackup, checkReview)
+                }
+                when (result) {
                     is RegularCatalogStore.Result.Ok -> {
                         onSnapshot(result.value)
                         completeReview(request, result.value, changed = true, keptMissing = canKeepMissing)
@@ -349,7 +366,9 @@ internal fun RegularCatalogBackupDialog(
                             completeReview(request, latest, changed = true, keptMissing = canKeepMissing)
                         } else {
                             status = when (result.reason) {
-                                RegularCatalogStore.Failure.STALE -> changedMessage
+                                RegularCatalogStore.Failure.STALE ->
+                                    if (verifyBackup != null && latest != null &&
+                                        latest.identity == request.expected.identity) backupChanged else changedMessage
                                 RegularCatalogStore.Failure.PUBLICATION_UNVERIFIED -> if (request.repair)
                                     "The link repair could not be confirmed. Check the catalog before retrying."
                                     else "The restore could not be confirmed. Check the catalog before retrying."

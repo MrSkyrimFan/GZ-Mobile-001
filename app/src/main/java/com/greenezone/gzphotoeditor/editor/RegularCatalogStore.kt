@@ -85,6 +85,22 @@ internal class RegularCatalogStore(
         expected: RegularCatalogCodec.Identity?,
         catalog: RegularCatalog,
         checkActive: () -> Unit = {}
+    ): Result = commitReviewed(expected, catalog, checkActive)
+
+    suspend fun restoreBackup(
+        expected: RegularCatalogCodec.Identity?,
+        catalog: RegularCatalog,
+        verifyBackup: suspend () -> Boolean,
+        checkActive: () -> Unit
+    ): Result = commitReviewed(expected, catalog, checkActive) {
+        if (!verifyBackup()) throw RegularCatalogCodec.Stale()
+    }
+
+    private suspend fun commitReviewed(
+        expected: RegularCatalogCodec.Identity?,
+        catalog: RegularCatalog,
+        checkActive: () -> Unit,
+        beforeReplace: suspend () -> Unit = {}
     ): Result = locked {
         val check = publicationCheck(checkActive)
         check()
@@ -94,7 +110,7 @@ internal class RegularCatalogStore(
             return@locked Result.Failed(Failure.CORRUPT)
         }
         if (current != expected) return@locked Result.Failed(Failure.STALE)
-        publish(catalog, check)
+        publish(catalog, check, beforeReplace)
     }
 
     /** Replaces only the reviewed unreadable file after retaining a distinct durable copy of its bytes. */
