@@ -1,0 +1,15 @@
+# Pro 2 repeated-source export consistency
+
+Status: source components in preflight; no CI or runtime claim yet.
+
+Assignment #2517681924316; explicit frozen-host release7681942392; root host acknowledgment7682077787; new component claims7682006738; private runner/evidence claims7682110861. Starting source is first qualified timing app5e4610c2425cb2349ae87c264d4d152605a91b7b/treef13c2dbf146fe24decfd745de0feb5fb747f0af9. First four timing leaves and evidence stay frozen/separate; their parent is Pro1 PR419 and Sol alone integrates.
+
+Ordinary repeated unverified source A/B/A can decode different A contents on separate visits. Compare actual decoded source dimensions/pixels before any edits/captions for recurrent playback locators, including ping-pong and mixed declared identities. Do not add full encoded-file cache, provider opens, source-byte cap, saved identity, schema or alter shared-adaptive/declared identity protections. Operation-scoped small fingerprints and bounded scratch only. On mismatch refuse before completed-stage publication. Preserve pending recipe/current/history/named work and original bytes; stable-source Retry must succeed with independently decoded output. Legitimate occurrence captions may differ.
+
+Guard helper owns only new editor/GifPhotoPixelPins.kt on gpt/gz2-pixel-guard (initial component0c46cc577a868b24c82b02731a0b75884b8cb6c2, blob b7e67ebb19314ada3c7009bc5bbb3a69f6a79465); precision-path review pending before freeze. Root alone owns GifExportRecovery loader hunk from f529da6a, component525c664536f49c7813ee1212e0350d594c46cb16/tree e02ea7cf8bc2b1c2a0a3d92f5e96ffd442f8f2b1, blob7a25c6b0d5176862c75093ce469c308a3ec0c5c7. It decodes exactly once, checks before encoder ownership, and recycles on any guard failure including cancellation.
+
+Fixture helper owns only new GifPhotoSourceExportTest.kt on gpt/gz2-pixel-fixture. Uses test-owned provider via API29 ContentResolver.wrap and isolated ContextWrapper without manifest/build change; immutable backingfiles, arm after mounted preview. Three planned methods: legacyRepeatedSourceRetriesSafely, mixedIdentityCaptionedSourceRetriesSafely, pingPongSourceRetriesSafely. Encoded preview refusal before destination, pending Retry recipe, clean stage, stable Retry/save independent output and original/named protection. Mixed adds distinct occurrence captions.
+
+Next: independent guard/wiring/fixture and mechanical imports/callsite preflight; freeze exact three-leaf successor; private wrapper with only the three new selectors; root sole CI reader, 3–5min status cadence, record lookup time first. Independently verify new signed APK pair and input/tier archive digests, raw methods, installs, JUnit, all exits and heap256m/192m. Preserve any first failure before correction. Do not reread other runs or closed first49171595571. Qualified first timing return remains priority.
+
+Stop new intake23:45UTC2026-12-13 or earlier hold. Finish safe exact handoff, stop helpers/monitoring, post#251 and final chat. APK/owner/Video/publication/P09 holds remain.

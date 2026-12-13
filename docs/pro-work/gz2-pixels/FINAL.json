@@ -1,0 +1,14 @@
+{
+  "state": "COMPONENT_PREFLIGHT_NO_RUN",
+  "updated_utc": "2026-12-13T22:57:14Z",
+  "assignment": 7681924316,
+  "base_application": "5e4610c2425cb2349ae87c264d4d152605a91b7b",
+  "base_tree": "f13c2dbf146fe24decfd745de0feb5fb747f0af9",
+  "guard_component": "0c46cc577a868b24c82b02731a0b75884b8cb6c2",
+  "wire_component": "525c664536f49c7813ee1212e0350d594c46cb16",
+  "fixture_component": null,
+  "run": null,
+  "reader": "Pro2 root",
+  "intake_cutoff_utc": "2026-12-13T23:45:00Z",
+  "interval_active": true
+}

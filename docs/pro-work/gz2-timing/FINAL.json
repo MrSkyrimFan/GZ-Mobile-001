@@ -118,5 +118,17 @@
       "owner_decision": "Astra/Sol admission/resource and exact frozen-path routing before full-byte pinning; no edit or exploratory CI",
       "limit": "Existing pinning adds56MiB/full-cache-file contract; decoded-pixel consistency alternative is not implemented or equivalent to saved byte identity."
     }
-  ]
+  ],
+  "parent_pr": 419,
+  "parent_ready": "d6de157a83d8b949afa30809c912e554674f6ef8",
+  "parent_tree": "a9d9f07c13ce03a7a2429f473d024e88573acf67",
+  "latest_main": "891761e18422cc9bad9c9b09fb2cf7a35ca7b8b3",
+  "second_work": {
+    "assignment": 7681924316,
+    "release": 7681942392,
+    "host_claim": 7682077787,
+    "component_claim": 7682006738,
+    "private_claim": 7682110861,
+    "state": "COMPONENT_PREFLIGHT_NO_RUN"
+  }
 }
