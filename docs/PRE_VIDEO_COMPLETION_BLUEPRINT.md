@@ -65,7 +65,7 @@ Do not expose two independently editable controls for the same property. A task 
 
 From an expanded dock: one tap changes to any visible peer tool; one tap selects a visible layer; one deliberate target action selects content or mask. Tool selection and panel expansion create no content history. The first shape still moves immediately. A beginner must be able to find masking, know which image it affects, undo it and save without opening a directory of other directories.
 
-For changed interactions, record before/after screens and real pointer routes in the affected workspaces at matched window sizes and insets. Retain original Regular controls, layer selection during held Save and linked-finish native entry as regression checks. Integrated handset usability and accessibility stay open for full panels, portrait and landscape, larger text, reachable targets, keyboard and Back precedence, and TalkBack. [P01 child dispositions](PRE_VIDEO_CHILD_EVIDENCE.md#current-pro-dispositions) · [Release gates](RELEASE_GATE.md).
+Record before/after rendered screens and actual pointer routes for Regular and Pro at the same window and insets. Check original Regular controls, layer selection during held Save, linked-finish native entry, keyboard and Back precedence, landscape busy states and full large-text decks. Require rendered screens and physical pointer evidence in both modes. Integrated handset usability and accessibility remain open for full panels, portrait and landscape, larger text, reachable targets, keyboard and Back precedence, and TalkBack. [P01 child dispositions](PRE_VIDEO_CHILD_EVIDENCE.md#current-pro-dispositions) · [Release gates](RELEASE_GATE.md).
 
 ## 3. Native foundations shared by all completion work
 
@@ -163,7 +163,7 @@ Selected Collage tiles inherit compatible Regular development and creative tools
 
 ## 6. Finish GIF and Collage without restarting their passed workflows
 
-Preserve the qualified GIF and Collage behavior in the contracts below. Use the [GIF](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions) and [Collage](PRE_VIDEO_CHILD_EVIDENCE.md#collage-child-dispositions) child tables for open implementation, qualification and device evidence.
+Preserve qualified behavior and complete the remaining requirements identified in the child tables. At the v28 intake, Lance reported that the GIF workflow exercised on his phone worked. Preserve that scoped owner observation. Use the [GIF](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions) and [Collage](PRE_VIDEO_CHILD_EVIDENCE.md#collage-child-dispositions) child tables for open implementation, qualification and device evidence.
 
 | Workspace | Enduring contract |
 | --- | --- |
@@ -175,7 +175,7 @@ Preserve the qualified GIF and Collage behavior in the contracts below. Use the 
 
 The qualified **New photo sequence** action takes the empty workspace through the real source picker to a fresh editable sequence. Opening an existing sequence remains a separate action. Preserve qualified per-frame holds through stable frame and segment identity, timeline edits, named reopen and independently decoded timing. Keep global delay and per-frame holds distinct. The earlier PRO-01 restriction on new source routes applied to that historical repair. [G06 evidence](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions).
 
-The qualified emulator Save results cover their measured fixture boundaries. Retain those results and the earlier misses. Preserve the 6-second sampled-motion and 15-second Save fixture gates, and independently decode the output to verify dimensions, complete frame schedule, delays and color. Preserve staged and provider byte checks and the existing cancellation and worker-stop checks. [G08 emulator evidence](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions).
+The qualified emulator Save results cover their measured fixture boundaries. Retain those results and the earlier misses. Preserve the 6-second sampled-motion and 15-second Save fixture gates, and independently decode the output to verify dimensions, complete frame schedule, delays and color. Preserve staged and provider byte checks and the existing cancellation and worker-stop checks. Keep the requested image quality, dimensions and frame schedule intact. Reuse the successful prior GIF script as evidence for unchanged behavior, and run the affected checks when the work changes or a required gate calls for them. [G08 emulator evidence](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions).
 
 The reported 120–300 seconds before the picker remains open physical B2/F03 evidence. Use an actual or justified equivalent rights-cleared source, device and provider. Record the recipe, output, thermal conditions and workload targets. Measure Save-to-acknowledgement and the app stages to the picker request, observed picker visibility separately, and provider copy from destination acceptance to completion. Time cancellation acknowledgement and actual worker stop separately. Use the measured bottleneck to guide any correction with output fidelity and the existing resource limits intact. [Physical workload contract](WORK_LEDGER.md#b2--measured-gif-correction-independent-work-may-overlap-b1).
 
