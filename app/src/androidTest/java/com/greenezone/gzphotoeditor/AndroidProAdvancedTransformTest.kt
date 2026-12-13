@@ -467,8 +467,13 @@ class AndroidProAdvancedTransformTest {
         val maskedGroup = ProLayerNode.Group(id(4), "Masked group", listOf(ProLayerNode.Layer(id(1))),
             mask = ProGroupMask(id(5), id(4), size))
         val nestedMaskedGroup = ProLayerNode.Group(id(8), "Nested masked group", listOf(maskedGroup))
-        assertFalse(ProMath.valid(authored.document.withLayerTree(
-            ProLayerTree(listOf(ProLayerNode.Layer(id(3)), nestedMaskedGroup)))))
+        val nestedMaskedTree = ProLayerTree(listOf(ProLayerNode.Layer(id(3)), nestedMaskedGroup))
+        assertTrue("Two isolated ancestors retain the admitted Group mask",
+            ProMath.valid(authored.document.withLayerTree(nestedMaskedTree)))
+        val tooDeepMaskedGroup = ProLayerNode.Group(id(9), "Too deep masked group", listOf(nestedMaskedGroup))
+        assertFalse("Masked ancestry at depth three remains outside photo perspective admission",
+            ProMath.valid(authored.document.withLayerTree(
+                ProLayerTree(listOf(ProLayerNode.Layer(id(3)), tooDeepMaskedGroup)))))
         val clippingRun = listOf(ProLayerNode.Layer(id(3)), ProLayerNode.Layer(id(1), clippingBase = id(3)))
         assertTrue(ProMath.valid(authored.document.withLayerTree(ProLayerTree(clippingRun))))
         val nestedClippingRun = ProLayerTree(listOf(ProLayerNode.Group(id(4), "Nested clipping", clippingRun)))
@@ -1504,15 +1509,19 @@ class AndroidProAdvancedTransformTest {
         val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
         val expected = initial.copy(layers = listOf(witness, masked.copy(advancedPrecision = pose)))
         assertTrue(ProLayerPrecision.supportsPerspective(initial, masked))
+        val nestedUnclippedGroup = ProLayerNode.Group(id(94), "Outer", listOf(
+            ProLayerNode.Group(id(95), "Nested", listOf(ProLayerNode.Layer(id(91))))
+        ))
+        assertTrue("Two isolated ancestors retain the admitted feathered photo mask",
+            ProMath.valid(expected.withLayerTree(
+                ProLayerTree(listOf(ProLayerNode.Layer(id(93)), nestedUnclippedGroup)))))
         val unsupportedTrees = listOf(
             ProLayerTree(listOf(ProLayerNode.Group(id(94), "Nested clipping",
                 listOf(ProLayerNode.Layer(id(93)), ProLayerNode.Layer(id(91), clippingBase = id(93)))))),
             ProLayerTree(listOf(ProLayerNode.Group(id(94), "Nested clipping",
                 listOf(ProLayerNode.Layer(id(91)), ProLayerNode.Layer(id(93), clippingBase = id(91)))))),
             ProLayerTree(listOf(ProLayerNode.Layer(id(93)),
-                ProLayerNode.Group(id(94), "Outer", listOf(
-                    ProLayerNode.Group(id(95), "Nested", listOf(ProLayerNode.Layer(id(91))))
-                ))))
+                ProLayerNode.Group(id(96), "Too deep feathered photo", listOf(nestedUnclippedGroup))))
         )
         for (tree in unsupportedTrees) assertFalse(ProMath.valid(expected.withLayerTree(tree)))
 
