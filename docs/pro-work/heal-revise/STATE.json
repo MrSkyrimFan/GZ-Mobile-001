@@ -5,7 +5,7 @@
   "priorHalt": 7679646022,
   "startedAt": "2026-12-13 20:27:46 UTC",
   "intakeCutoff": "2026-12-13T22:15:00Z",
-  "stage": "Combined candidate read back; first affected signed check prepared",
+  "stage": "First combined check ref published; awaiting initial run discovery",
   "baseline": {
     "sha": "299ad31902c50a45b569851f5bf6f340da85aac8",
     "tree": "ed54662e142e4ae0636d4084d1f4cfe7dfdfd5e2",
@@ -294,8 +294,13 @@
       "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen",
       "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
     ],
-    "published": false,
-    "run": null
+    "published": true,
+    "run": null,
+    "discovery": {
+      "head": "589877adbdfadf077a7d516d03886e7d9777f083",
+      "event": "push",
+      "requestStartedAt": "2026-12-13 20:44:31 UTC"
+    }
   },
   "helpers": {
     "p04_import": "completed/stopped",
@@ -313,7 +318,7 @@
   "notesBranch": "gpt/pro-p03-notes",
   "handset": "HELD",
   "noAutonomousRestart": true,
-  "updatedAt": "2026-12-13 20:43:57 UTC",
+  "updatedAt": "2026-12-13 20:46:06 UTC",
   "basePreparation": {
     "base": "64ca82dc5eb10e276824d80c67d8f10921802bfe",
     "tree": "6b261132abe2852b8436e33c7de671c89acfc3df",
@@ -438,5 +443,25 @@
       "Actual Heal reentry after Save retires private subtool"
     ],
     "noRuntimeClaim": true
+  },
+  "sourceRef": {
+    "ref": "refs/heads/gpt/pro-heal-revise",
+    "node_id": "REF_kwDOV2KYW75yZWZzL2hlYWRzL2dwdC9wcm8taGVhbC1yZXZpc2U",
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs/heads/gpt/pro-heal-revise",
+    "object": {
+      "sha": "06322c5b47d133b8a4fae1a0ec9de4202d9b221c",
+      "type": "commit",
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/06322c5b47d133b8a4fae1a0ec9de4202d9b221c"
+    }
+  },
+  "checkRef": {
+    "ref": "refs/heads/gpt/check-heal-revise",
+    "node_id": "REF_kwDOV2KYW9oAIHJlZnMvaGVhZHMvZ3B0L2NoZWNrLWhlYWwtcmV2aXNl",
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs/heads/gpt/check-heal-revise",
+    "object": {
+      "sha": "589877adbdfadf077a7d516d03886e7d9777f083",
+      "type": "commit",
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/589877adbdfadf077a7d516d03886e7d9777f083"
+    }
   }
 }
