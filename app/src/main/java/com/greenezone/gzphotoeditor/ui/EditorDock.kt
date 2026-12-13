@@ -198,7 +198,8 @@ fun EditorDock(
     onFrameControl: ((RegularFrameControl) -> Unit)? = null,
     cropAdjustment: CropAdjustment? = null,
     onCropAdjustment: ((CropAdjustment) -> Unit)? = null,
-    allowEdgeLightening: Boolean = false
+    allowEdgeLightening: Boolean = false,
+    ownsCaptionNumericGesture: ((EditDocument, EditDocument?) -> Boolean)? = null
 ) {
     Column(
         modifier = Modifier
@@ -235,7 +236,8 @@ fun EditorDock(
             EditTab.TEXT -> TextDeck(
                 document, creativeTool, onCreativeTool, !busy, onNewText, onEditText,
                 onCommit, onSlide, onSlideFinished,
-                onParagraphAlignment = onParagraphAlignment, onCommitAndSelect = onCommitAndSelect
+                onParagraphAlignment = onParagraphAlignment, onCommitAndSelect = onCommitAndSelect,
+                ownsCaptionNumericGesture = ownsCaptionNumericGesture
             )
             EditTab.STICKERS -> RegularStickerDeck(document, creativeTool, !busy, onCreativeTool, onAddSticker,
                 onSlide, onSlideFinished, onCommitAndSelect)

@@ -53,7 +53,7 @@ internal class RegularLensProfileAccess(
     val setOption: (RegularLensProfileTarget, RegularCalibratedLensOption, Boolean) -> Boolean
 )
 
-private data class VerifiedCalibration(val target: RegularLensProfileTarget, val profile: RegularLensProfile)
+private class VerifiedCalibration(val target: RegularLensProfileTarget, val profile: RegularLensProfile)
 
 // Keep provider reads serial even if a provider ignores interruption when
 // the panel is left. A new mounted panel must wait for the old stream to close.
@@ -67,6 +67,7 @@ internal fun RegularLensProfilePanel(
     val scope = rememberCoroutineScope()
     val liveAccess by rememberUpdatedState(access)
     val liveIsVisible by rememberUpdatedState(isVisible)
+    val liveEnabled by rememberUpdatedState(enabled)
     var requested by remember { mutableStateOf<RegularLensProfileTarget?>(null) }
     var verified by remember { mutableStateOf<VerifiedCalibration?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -172,19 +173,28 @@ internal fun RegularLensProfilePanel(
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
     verified?.takeIf { it.target == target }?.let { captured ->
-        AlertDialog(
-            onDismissRequest = { verified = null },
-            title = { Text("Apply lens calibration?") },
-            text = {
-                Text("Use this ${captured.profile.width} × ${captured.profile.height} profile if it belongs to the camera and lens used for this photo. Manual lens settings stay saved while the calibration is active.")
-            },
-            confirmButton = {
-                TextButton(enabled = enabled, onClick = {
-                    liveAccess.apply(captured.target, captured.profile)
-                    verified = null
-                }) { Text("Apply calibration") }
-            },
-            dismissButton = { TextButton(onClick = { verified = null }) { Text("Cancel") } }
-        )
+        // Reopening the same verified profile does not authorize the preceding dialog's actions.
+        key(captured) {
+            fun dismiss() {
+                if (verified === captured) verified = null
+            }
+
+            AlertDialog(
+                onDismissRequest = ::dismiss,
+                title = { Text("Apply lens calibration?") },
+                text = {
+                    Text("Use this ${captured.profile.width} × ${captured.profile.height} profile if it belongs to the camera and lens used for this photo. Manual lens settings stay saved while the calibration is active.")
+                },
+                confirmButton = {
+                    TextButton(enabled = enabled, onClick = {
+                        if (verified !== captured || !scope.isActive || !liveIsVisible() || !liveEnabled ||
+                            liveAccess.target() != captured.target) return@TextButton
+                        dismiss()
+                        liveAccess.apply(captured.target, captured.profile)
+                    }) { Text("Apply calibration") }
+                },
+                dismissButton = { TextButton(onClick = ::dismiss) { Text("Cancel") } }
+            )
+        }
     }
 }
