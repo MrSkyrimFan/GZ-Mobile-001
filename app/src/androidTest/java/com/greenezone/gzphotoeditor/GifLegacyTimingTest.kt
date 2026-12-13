@@ -111,7 +111,7 @@ class GifLegacyTimingTest {
             openNamed(seedName, initial)
             awaitPreview(Color.RED)
 
-            rule.onNodeWithText("Timing", substring = false).performScrollTo().assertIsEnabled().performClick()
+            selectTool("Timing")
             rule.onNodeWithText("Repeat…", substring = false).performScrollTo().assertIsEnabled().performClick()
             rule.onNode(hasSetTextAction()).performTextReplacement("19")
             rule.onNodeWithText("Apply repeats", substring = false).assertIsEnabled().performClick()
@@ -150,7 +150,7 @@ class GifLegacyTimingTest {
                 retained.identity?.project == saved.project &&
                     retained.identity?.ownerId != previousOwner
             }
-            rule.onNodeWithText("Photos", substring = false).performScrollTo().assertIsEnabled().performClick()
+            selectTool("Photos")
             rule.onNodeWithText("Photo 1", substring = false).performScrollTo().assertIsEnabled().performClick()
             awaitPreview(Color.RED)
 
@@ -239,20 +239,29 @@ class GifLegacyTimingTest {
     }
 
     private fun option(label: String) {
-        rule.onNodeWithText("Options", substring = false).assertIsEnabled().performClick()
-        rule.onNodeWithText(label, substring = false).assertIsEnabled().performClick()
+        val options = hasText("Options", substring = false) and hasClickAction() and isEnabled()
+        rule.waitUntil(15_000) { rule.onAllNodes(options).fetchSemanticsNodes().size == 1 }
+        rule.onNode(options).performClick()
+        val action = hasText(label, substring = false) and hasClickAction() and isEnabled()
+        rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().size == 1 }
+        rule.onNode(action).performClick()
+    }
+
+    private fun selectTool(label: String) {
+        // The same label also appears in the non-actionable Tools-bar summary.
+        val action = hasText(label, substring = false) and hasClickAction() and isEnabled()
+        rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().size == 1 }
+        rule.onNode(action).performScrollTo().performClick()
     }
 
     private fun openNamed(name: String, expected: GifDocument) {
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("Options", substring = false).fetchSemanticsNodes().isNotEmpty()
-        }
         option("Open project…")
-        rule.onNodeWithText(name, substring = false).assertIsEnabled().performClick()
+        val savedRow = hasText(name, substring = false) and hasClickAction() and isEnabled()
+        rule.waitUntil(15_000) { rule.onAllNodes(savedRow).fetchSemanticsNodes().size == 1 }
+        rule.onNode(savedRow).performScrollTo().performClick()
         rule.waitUntil(20_000) { current == expected && retained.identity?.project?.name == name }
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("Photos", substring = false).fetchSemanticsNodes().isNotEmpty()
-        }
+        val photos = hasText("Photos", substring = false) and hasClickAction() and isEnabled()
+        rule.waitUntil(15_000) { rule.onAllNodes(photos).fetchSemanticsNodes().size == 1 }
     }
 
     private fun awaitPreview(color: Int) {
