@@ -26,16 +26,17 @@
   ],
   "dispatchAt": "2026-12-13 22:32:36 UTC",
   "discoveryStart": "2026-12-13 22:32:50 UTC",
-  "lastStatusRequestAt": "2026-12-13 22:32:53 UTC",
+  "lastStatusRequestAt": "2026-12-13 22:44:55 UTC",
   "evidenceOwner": "root only",
-  "stage": "building; no signed or runtime credit",
+  "stage": "READY: remaining saved-selection method qualified on both tiers; current-#417 source preparation complete",
   "retained": {
     "compileFailure": 49166508959,
     "firstSigned": 49167632756,
     "affectedFive": 49170225349,
-    "distinctPassedPerTier": 29,
+    "distinctPassedPerTier": 30,
     "fullPriorNotes": "bb862fa8e095687143fea9a84aebfdf035a526dc",
-    "physicalOpacity": "original physical endpoint failed; accessible SetProgress passed on affectedFive only"
+    "physicalOpacity": "original physical endpoint failed; accessible SetProgress passed on affectedFive only",
+    "counting": "25 prior successes +4 affected-five successes +1 current affected-method success; earlier aggregate failures retained"
   },
   "currentMain": {
     "commit": "2a5cfe9ae4b788bc4a556fdf53750537901c7ae6",
@@ -70,5 +71,522 @@
     "regularRecovery": "One selected GIF recovery mounts PhotoEditorScreen but journal retry avoids changed transfer/canvas branches",
     "newRuntimeNeededForDelta": false,
     "standard": "Sol only"
-  }
+  },
+  "inputArtifact": {
+    "id": 16700159181,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212524083,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16700159181",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16700159181/zip",
+    "expired": false,
+    "created_at": "2026-12-13T22:38:38Z",
+    "expires_at": "2027-03-13T22:32:39Z",
+    "updated_at": "2026-12-13T22:38:38Z",
+    "digest": "sha256:916ceee80f4c5412fd4c121da47d55cd85391b23d033e17aff91b6016e92ae7c",
+    "workflow_run": {
+      "id": 49173068120,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-pro-select",
+      "head_sha": "58a9b888ffd7c058171ad8d369740db585f85ee0"
+    }
+  },
+  "inputVerified": {
+    "archive": "916ceee80f4c5412fd4c121da47d55cd85391b23d033e17aff91b6016e92ae7c",
+    "app": "c168dd9c63cfc29299697cda73590efc9f435ceef2c5c11c272661ac3ef17d07",
+    "test": "171d28e7cb7872f989ea3b516ef17b0d5bca0d5317e282f79cb1031de505ba47",
+    "signer": "3021717237570081100474a7b761981a828e7471e42716a62e43282394a98d7b",
+    "publicKey": "a62da38c03a7da8b16b5507be7f6c63856740f683f81a2a9a12717176802f5d7",
+    "proof": "INPUT_PROOF.json"
+  },
+  "watchClosedAt": "2026-12-13 22:45:26 UTC",
+  "submission": {
+    "branch": "gpt/pro-sweep-ready",
+    "head": "99138f26aac24decf8b36c8be08fb298bbbb8b8d",
+    "tree": "d1f4a8ecfd782ddf412a820be7da717559177cc8",
+    "parent": "2a5cfe9ae4b788bc4a556fdf53750537901c7ae6",
+    "slot": "none; #418 occupied at22:45:38",
+    "pr": null
+  },
+  "runtime": {
+    "29": {
+      "artifact": {
+        "id": 16700852624,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 407194,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16700852624",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16700852624/zip",
+        "expired": false,
+        "created_at": "2026-12-13T22:42:05Z",
+        "expires_at": "2027-03-13T22:32:39Z",
+        "updated_at": "2026-12-13T22:42:05Z",
+        "digest": "sha256:064ea2694dfad227ed1a69fdb17c092a7d23f6e1014b13951e42425d4b2c4e56",
+        "workflow_run": {
+          "id": 49173068120,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-pro-select",
+          "head_sha": "58a9b888ffd7c058171ad8d369740db585f85ee0"
+        }
+      },
+      "passed": true,
+      "rawStarts": {
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory": 1
+      },
+      "rawSuccess": {
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory": 1
+      },
+      "junit": {
+        "tests": 1,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ],
+        "cases": [
+          "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+        ],
+        "failure_records": []
+      },
+      "heap": "256m",
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "seconds": [
+        "22.297"
+      ],
+      "proof": "API29_RECEIPTS.json"
+    },
+    "35": {
+      "artifact": {
+        "id": 16701430950,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1133603,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16701430950",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16701430950/zip",
+        "expired": false,
+        "created_at": "2026-12-13T22:41:43Z",
+        "expires_at": "2027-03-13T22:32:39Z",
+        "updated_at": "2026-12-13T22:41:43Z",
+        "digest": "sha256:656d0e0d87e63d2129a88ea24449b2427d3de40b73c3084f1dbd9a1f09a8562c",
+        "workflow_run": {
+          "id": 49173068120,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-pro-select",
+          "head_sha": "58a9b888ffd7c058171ad8d369740db585f85ee0"
+        }
+      },
+      "passed": true,
+      "rawStarts": {
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory": 1
+      },
+      "rawSuccess": {
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory": 1
+      },
+      "junit": {
+        "tests": 1,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ],
+        "cases": [
+          "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+        ],
+        "failure_records": []
+      },
+      "heap": "192m",
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0",
+        "guest-terminal.txt": "0\n"
+      },
+      "seconds": [
+        "32.372"
+      ],
+      "proof": "API35_RECEIPTS.json"
+    }
+  },
+  "gifRecoveryRelease": {
+    "at": "2026-12-13 22:46:08 UTC",
+    "blob": "f529da6a1dca7d5969a1fa4937c2c21ef3472055",
+    "comment": 7681942392
+  },
+  "physicalOpacity": {
+    "run": 49174306101,
+    "status": "separate active check; no runtime credit or dependency on parent READY",
+    "originalTap": "still failed/unexplained at old scope",
+    "accessible": "passed SetProgress on49170225349"
+  },
+  "coverage": [
+    {
+      "area": "GIF trim and partial imports",
+      "methods": 2,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder"
+      ],
+      "scope": "actual picker/trim controls, retained refusal start, correct accepted range and counts, frame order, history and originals",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 2
+    },
+    {
+      "area": "GIF palette, keys and existing playback/output",
+      "methods": 5,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds"
+      ],
+      "scope": "palette resets and key admission; physical playback/reverse and independent encoded overlay pixels",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 5
+    },
+    {
+      "area": "GIF export retry",
+      "methods": 1,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination"
+      ],
+      "scope": "frozen prepared output, ambiguous previous copy and deliberately chosen destination",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 1
+    },
+    {
+      "area": "GIF older checkpoints and missing sources",
+      "methods": 5,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+        "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource"
+      ],
+      "scope": "real failed latest checkpoint, older-copy review/Cancel, correct root owner, named timeline and verified relink",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork"
+      ],
+      "followupSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+        "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource"
+      ],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+        "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource"
+      ],
+      "failedSelectors": [],
+      "overallScopedPassed": 5
+    },
+    {
+      "area": "Pro guidance, effects, masks and precision",
+      "methods": 4,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable"
+      ],
+      "scope": "large-text panel controls, eligibility/refusals, zero opacity targeted history, real16-bit canvas and layered-export refusal",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable"
+      ],
+      "followupSelectors": [
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit"
+      ],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit"
+      ],
+      "failedSelectors": [],
+      "overallScopedPassed": 4
+    },
+    {
+      "area": "Pro saved selections",
+      "methods": 1,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+      ],
+      "scope": "Actual Save/Replace clearing and identical no-op, exact history, cold named reopen/Recall, actual export refusal without writes, active-only Discard, saved channel retention and independently decoded PNG with originals/named/current custody",
+      "retainedPassedSelectors": [],
+      "followupSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+      ],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+      ],
+      "overallScopedPassed": 1,
+      "currentInput": {
+        "run": 49173068120,
+        "application": "3efef2e9e1887f37faa573dd9723df8c468f18c0"
+      },
+      "currentPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+      ]
+    },
+    {
+      "area": "Pro tone limits",
+      "methods": 1,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork"
+      ],
+      "scope": "photo320 and document960 point limits plus8 strokes, settled refused work/history/source",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 1
+    },
+    {
+      "area": "Pro partial imports",
+      "methods": 2,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos"
+      ],
+      "scope": "actual11+3 and10+3 picker routes, native placement IDs, accepted prefix/order, history and originals",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 2
+    },
+    {
+      "area": "Pro fixed versus retryable Save",
+      "methods": 2,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed"
+      ],
+      "scope": "stale named version, explicit new copy,12-project capacity recovery, storage retry, retired callbacks and full settled snapshots",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 2
+    },
+    {
+      "area": "GIF fixed versus retryable Save",
+      "methods": 2,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries"
+      ],
+      "scope": "actual stale Update/Replace, explicit new copies,12-project capacity/delete, real storage obstruction/retry, retired dialog callbacks",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 2
+    },
+    {
+      "area": "Legacy GIF corrected copy control",
+      "methods": 1,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes"
+      ],
+      "scope": "Create-only name, exact source verification, changed-source refusal, restored-source retry, named original and output",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 1
+    },
+    {
+      "area": "Pro accessible targets and availability",
+      "methods": 3,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement"
+      ],
+      "scope": "same-name leaf ordinals, own visibility separate from hidden parent, physical locked refusal, Off effect still selectable; actual busy/old-owner controls",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 3
+    },
+    {
+      "area": "GIF accessible overlay targets",
+      "methods": 1,
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder"
+      ],
+      "scope": "duplicate captions/bars, exact0.25/0.15 key inspection, native green/red frame distinction, no publication on Cancel, reorder/reopen/decoded output",
+      "retainedPassedSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder"
+      ],
+      "followupSelectors": [],
+      "retainedInput": {
+        "run": 49167632756,
+        "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+      },
+      "followupInput": {
+        "run": 49170225349,
+        "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+        "status": "failed aggregate; scoped4pass1fail perAPI"
+      },
+      "followupPassedSelectors": [],
+      "failedSelectors": [],
+      "overallScopedPassed": 1
+    }
+  ]
 }
