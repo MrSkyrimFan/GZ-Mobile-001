@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlendMode
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
@@ -5831,7 +5832,13 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen() =
         verifyRootFeatherImageSize(ProSelectionKind.ELLIPSE)
 
-    private fun verifyRootFeatherImageSize(kind: ProSelectionKind) =
+    @Test fun imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen() =
+        verifyRootFeatherImageSize(ProSelectionKind.RECTANGLE, inverted = true)
+
+    @Test fun imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen() =
+        verifyRootFeatherImageSize(ProSelectionKind.ELLIPSE, inverted = true)
+
+    private fun verifyRootFeatherImageSize(kind: ProSelectionKind, inverted: Boolean = false) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             require(kind == ProSelectionKind.RECTANGLE || kind == ProSelectionKind.ELLIPSE)
             val originalBytes = bytes(work.photo)
@@ -5845,7 +5852,7 @@ class AndroidProAdvancedTransformTest {
                     opacity = 128f / 255f, originalIdentity = original.source).withNewLayerId(), sourceSize
             )
             val mask = ProToolMath.applySelection(ProSelection(kind, centerX = .5f, centerY = .5f,
-                width = .5f, height = .5f, feather = .05f), imported, 1f)
+                width = .5f, height = .5f, feather = .05f, inverted = inverted), imported, 1f)
             assertNotNull(mask.anchor)
             val photo = imported.copy(mask = mask)
             val canvas = ProDocument(layers = listOf(photo), background = ProBackground.TRANSPARENT,
@@ -5860,6 +5867,7 @@ class AndroidProAdvancedTransformTest {
             assertTrue(work.name.length <= 28 && seedName.length <= 28)
             assertTrue(ProStore.save(work.context, seedName, initial, neutral))
             val originalNamed = requireNotNull(ProStore.loadNamed(work.context, seedName))
+            assertEquals(seedName, originalNamed.project.name)
 
             fun openNamed(name: String, document: ProDocument) {
                 rule.waitUntil(15_000) {
@@ -5898,7 +5906,43 @@ class AndroidProAdvancedTransformTest {
 
             // Literal output geometry: photo x=0..96, y=16..112; the source color seam is x=48.
             // The authored mask is x=32..96, y=32..96. No production path or coverage helper is an oracle.
+            fun invertedReference(ellipse: Boolean, radius: Float): IntArray {
+                val coverage = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                try {
+                    // Draw native inversion on a white field; complementing the positive
+                    // alpha would assume the very DST_OUT rounding this route must verify.
+                    coverage.eraseColor(Color.WHITE)
+                    val outline = Path().apply {
+                        val bounds = RectF(32f, 32f, 96f, 96f)
+                        if (ellipse) addOval(bounds, Path.Direction.CW) else addRect(bounds, Path.Direction.CW)
+                    }
+                    Canvas(coverage).drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        blendMode = BlendMode.DST_OUT
+                        maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+                    })
+                    val result = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                    try {
+                        val output = Canvas(result)
+                        val saved = output.saveLayer(0f, 0f, 128f, 128f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                            alpha = 128
+                            blendMode = BlendMode.SRC_OVER
+                        })
+                        try {
+                            // Independent literal opaque photo aperture. Apply the mask
+                            // before the final Normal-opacity restore, as native rendering does.
+                            output.drawRect(RectF(0f, 16f, 96f, 112f), Paint().apply { color = Color.WHITE })
+                            output.drawBitmap(coverage, null, RectF(0f, 0f, 128f, 128f),
+                                Paint().apply { blendMode = BlendMode.DST_IN })
+                        } finally { output.restoreToCount(saved) }
+                        return IntArray(128 * 128) { index ->
+                            Color.alpha(result.getPixel(index % 128, index / 128))
+                        }
+                    } finally { result.recycle() }
+                } finally { coverage.recycle() }
+            }
             fun reference(ellipse: Boolean, radius: Float = 6.4f): IntArray {
+                if (inverted) return invertedReference(ellipse, radius)
                 val coverage = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
                 try {
                     val path = Path().apply {
@@ -5923,10 +5967,18 @@ class AndroidProAdvancedTransformTest {
             val unchangedRadius = reference(ellipse, radius = 12.8f)
             val points = listOf(12 to 64, 28 to 64, 31 to 64, 32 to 64, 36 to 64, 44 to 64,
                 64 to 64, 38 to 38, 80 to 40, 80 to 64, 100 to 64)
-            assertEquals(0, oracle[64 * 128 + 12])
-            assertEquals(128, oracle[64 * 128 + 64])
-            assertTrue("Feather spills beyond the contour", oracle[64 * 128 + 28] in 1..127)
-            assertTrue("The contour edge remains fractional", oracle[64 * 128 + 32] in 1..127)
+            if (inverted) {
+                assertEquals(128, oracle[64 * 128 + 12])
+                assertEquals(0, oracle[64 * 128 + 64])
+                assertTrue("Inverted Feather partly conceals beyond the contour", oracle[64 * 128 + 28] in 1..127)
+                assertTrue("The inverted contour edge remains fractional", oracle[64 * 128 + 32] in 1..127)
+                assertEquals(0, oracle[64 * 128 + 100])
+            } else {
+                assertEquals(0, oracle[64 * 128 + 12])
+                assertEquals(128, oracle[64 * 128 + 64])
+                assertTrue("Feather spills beyond the contour", oracle[64 * 128 + 28] in 1..127)
+                assertTrue("The contour edge remains fractional", oracle[64 * 128 + 32] in 1..127)
+            }
             assertTrue("Rectangle and Ellipse must produce different corner coverage",
                 kotlin.math.abs(oracle[38 * 128 + 38] - otherShape[38 * 128 + 38]) >= 32)
             assertTrue("The 128px output must not retain the 256px feather radius",
@@ -6026,6 +6078,7 @@ class AndroidProAdvancedTransformTest {
                 .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
             val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(work.name, saved.project.name)
             assertEquals(expected, saved.content.document)
             assertEquals(neutral, saved.content.resetDocument)
             assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
@@ -6063,10 +6116,17 @@ class AndroidProAdvancedTransformTest {
             assertEquals(beforeFeather.session.sourceRevision, edited.session.sourceRevision)
             assertEquals(beforeFeather.session.saveTarget, edited.session.saveTarget)
             val hardPng = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
-            assertEquals(0, Color.alpha(hardPng[64 * 128 + 28]))
-            assertEquals(128, Color.alpha(hardPng[64 * 128 + 64]))
-            assertEquals(if (ellipse) 0 else 128, Color.alpha(hardPng[38 * 128 + 38]))
-            assertTrue(Color.alpha(png[64 * 128 + 28]) > Color.alpha(hardPng[64 * 128 + 28]))
+            if (inverted) {
+                assertEquals(128, Color.alpha(hardPng[64 * 128 + 28]))
+                assertEquals(0, Color.alpha(hardPng[64 * 128 + 64]))
+                assertEquals(if (ellipse) 128 else 0, Color.alpha(hardPng[38 * 128 + 38]))
+                assertTrue(Color.alpha(png[64 * 128 + 28]) < Color.alpha(hardPng[64 * 128 + 28]))
+            } else {
+                assertEquals(0, Color.alpha(hardPng[64 * 128 + 28]))
+                assertEquals(128, Color.alpha(hardPng[64 * 128 + 64]))
+                assertEquals(if (ellipse) 0 else 128, Color.alpha(hardPng[38 * 128 + 38]))
+                assertTrue(Color.alpha(png[64 * 128 + 28]) > Color.alpha(hardPng[64 * 128 + 28]))
+            }
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == expected }
             assertEquals(beforeFeather.session.history.undo, snapshot(work).session.history.undo)
