@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -73,6 +74,7 @@ import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EmbeddedProProjectFile
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ProCompoundMask
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProCubicContour
@@ -6132,6 +6134,263 @@ class AndroidProAdvancedTransformTest {
             assertEquals(beforeFeather.session.history.undo, snapshot(work).session.history.undo)
             assertEquals(sampled.first, decoded(snapshot(work).document).first)
             assertArrayEquals(png, exportPng(work, owned, chooseFormat = false, expectedSize = targetSize))
+            assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
+            assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+            assertArrayEquals(originalBytes, bytes(work.photo))
+        }
+
+
+    @Test
+    fun imageSizeMenuFindsAnInvertedFeatherReductionFromA4096Canvas() =
+        withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
+            val sourceSize = ProPixelSize(256, 256)
+            val canvasSize = ProPixelSize(4096, 4096)
+            val targetSize = ProPixelSize(128, 128)
+            val memoryClass = (work.context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
+            val exportBudget = GeometryMath.safeExportPixels(memoryClass)
+            val effective = canvasSize.within(ProMath.MAX_EXPORT_EDGE, exportBudget)
+            val midpoint = ProPixelSize(effective.width / 2, effective.height / 2)
+            val originalBytes = bytes(work.photo)
+            val source = ProMaskSource.open(work.context, work.photo, sourceSize.edge, sourceSize.pixelCount)
+            val identity = source.source
+            try { assertEquals(sourceSize, ProPixelSize(source.bitmap.width, source.bitmap.height)) }
+            finally { source.bitmap.recycle() }
+            val imported = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Large canvas photo", x = .375f, scale = .75f,
+                    opacity = 128f / 255f, originalIdentity = identity).withNewLayerId(), sourceSize)
+            val mask = ProToolMath.applySelection(ProSelection(ProSelectionKind.ELLIPSE,
+                centerX = .5f, centerY = .5f, width = .5f, height = .5f,
+                feather = .05f, inverted = true), imported, 1f)
+            val photo = imported.copy(mask = mask)
+            val canvas = ProDocument(layers = listOf(photo), background = ProBackground.TRANSPARENT,
+                canvasSize = canvasSize, sourceAspectRatio = 1f,
+                layerTree = ProLayerTree(listOf(ProLayerNode.Layer(requireNotNull(photo.layerId)))))
+            val initial = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            val expected = initial.copy(canvasSize = targetSize)
+            assertTrue(ProMath.valid(initial))
+            assertNotNull(mask.anchor)
+            assertEquals(midpoint, midpoint.within(ProMath.MAX_EXPORT_EDGE, exportBudget))
+            assertEquals(ProCanvasExtentChange.Declined(
+                "Choose a size that reduces sampling of at least one visible photo."),
+                ProImageSize.downsample(initial, midpoint, exportBudget))
+            assertEquals(ProCanvasExtentChange.Changed(expected), ProImageSize.resize(initial, targetSize, exportBudget))
+            fun sourceAt(size: ProPixelSize): ProPixelSize {
+                val (edge, pixels) = ProRaster.imageDecodeBudget(photo, size.width, size.height, preview = false)
+                val opened = ProMaskSource.open(work.context, work.photo, edge, pixels, identity)
+                return try { ProPixelSize(opened.bitmap.width, opened.bitmap.height) }
+                finally { opened.bitmap.recycle() }
+            }
+            val midpointSample = sourceAt(midpoint)
+            assertEquals(sourceSize, midpointSample)
+            val neutral = requireNotNull(ProImageGeometry.reset(initial))
+            val seedName = "${work.name} seed"
+            assertTrue(work.name.length <= 28 && seedName.length <= 28)
+            assertTrue(ProStore.save(work.context, seedName, initial, neutral))
+            val originalNamed = requireNotNull(ProStore.loadNamed(work.context, seedName))
+            assertEquals(seedName, originalNamed.project.name)
+            fun openNamed(name: String, document: ProDocument) {
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasText("Options") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+                option("Open project…")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasText(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+                tapText(name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == document && work.session.value.saveTarget.savedRef?.name == name
+                }
+                waitForEditableCanvas()
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            openNamed(seedName, initial)
+            fun points(size: ProPixelSize): List<Pair<Int, Int>> =
+                listOf(12 to 64, 28 to 64, 32 to 64, 36 to 64, 44 to 64,
+                    64 to 64, 38 to 38, 80 to 40, 80 to 64, 100 to 64).map { (x, y) ->
+                    (x * size.width / 128) to (y * size.height / 128)
+                }
+            fun decoded(document: ProDocument): Pair<ProPixelSize, IntArray> {
+                // Match the real export cap. Never retain a 4096-sized pixel array.
+                val size = requireNotNull(document.canvasSize).within(ProMath.MAX_EXPORT_EDGE, exportBudget)
+                val seen = mutableListOf<ProPixelSize>()
+                val image = ProRaster.renderWithLoader(document, size.width, size.height, preview = false) { layer, edge, pixels ->
+                    assertEquals(photo.uri, layer.uri)
+                    assertEquals(identity, layer.originalIdentity)
+                    ProMaskSource.open(work.context, Uri.parse(layer.uri), edge, pixels, identity).bitmap.also {
+                        seen += ProPixelSize(it.width, it.height)
+                    }
+                }
+                return try {
+                    val values = if (size == targetSize) IntArray(128 * 128).also {
+                        image.getPixels(it, 0, 128, 0, 0, 128, 128)
+                    } else points(size).map { (x, y) -> image.getPixel(x, y) }.toIntArray()
+                    seen.single() to values
+                } finally { image.recycle() }
+            }
+            fun nativeAlpha(size: ProPixelSize, x: Int, y: Int): Int {
+                // Literal global photo/ellipse geometry; the integer translation keeps
+                // fractional coordinates. A three-radius halo bounds each independent tile.
+                val radius = .05f * minOf(size.width, size.height)
+                val halo = kotlin.math.ceil(3f * radius).toInt() + 2
+                val edge = halo * 2 + 1
+                val originX = x - halo
+                val originY = y - halo
+                val coverage = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888)
+                try {
+                    coverage.eraseColor(Color.WHITE)
+                    val outline = Path().apply {
+                        addOval(RectF(size.width * .25f, size.height * .25f,
+                            size.width * .75f, size.height * .75f), Path.Direction.CW)
+                    }
+                    Canvas(coverage).apply {
+                        translate(-originX.toFloat(), -originY.toFloat())
+                        drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.WHITE
+                            blendMode = BlendMode.DST_OUT
+                            maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+                        })
+                    }
+                    val result = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888)
+                    try {
+                        val output = Canvas(result)
+                        val isolated = output.saveLayer(0f, 0f, edge.toFloat(), edge.toFloat(),
+                            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 128 })
+                        try {
+                            val placed = output.save()
+                            try {
+                                output.translate(-originX.toFloat(), -originY.toFloat())
+                                output.drawRect(RectF(0f, size.height * .125f,
+                                    size.width * .75f, size.height * .875f), Paint().apply { color = Color.WHITE })
+                            } finally { output.restoreToCount(placed) }
+                            output.drawBitmap(coverage, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
+                        } finally { output.restoreToCount(isolated) }
+                        return Color.alpha(result.getPixel(halo, halo))
+                    } finally { result.recycle() }
+                } finally { coverage.recycle() }
+            }
+            fun assertPixels(values: IntArray, size: ProPixelSize) {
+                val locations = points(size)
+                assertEquals(if (size == targetSize) 128 * 128 else locations.size, values.size)
+                for ((index, point) in locations.withIndex()) {
+                    val (x, y) = point
+                    val value = if (size == targetSize) values[y * size.width + x] else values[index]
+                    val alpha = nativeAlpha(size, x, y)
+                    assertEquals("Independent inverse alpha at ${size.width}:$x,$y",
+                        alpha.toDouble(), Color.alpha(value).toDouble(), 1.0)
+                    if (alpha == 0) assertEquals(Color.TRANSPARENT, value)
+                    else {
+                        val color = if (x < size.width * .375f) RED else BLUE
+                        assertEquals(Color.red(color), Color.red(value))
+                        assertEquals(Color.green(color), Color.green(value))
+                        assertEquals(Color.blue(color), Color.blue(value))
+                    }
+                }
+            }
+            assertEquals(128, nativeAlpha(targetSize, 12, 64))
+            assertEquals(0, nativeAlpha(targetSize, 64, 64))
+            assertTrue(nativeAlpha(targetSize, 28, 64) in 1..127)
+            assertTrue(nativeAlpha(targetSize, 32, 64) in 1..127)
+            val decodedBefore = decoded(initial)
+            assertEquals(sourceSize, decodedBefore.first)
+            assertPixels(decodedBefore.second, effective)
+            rule.openProTool("Canvas")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-image-size") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Image size · 4096 × 4096", substring = false).performScrollTo().assertIsDisplayed()
+            val before = snapshot(work)
+            fun enterSize() {
+                rule.onNodeWithTag("pro-image-size-width").assertIsEnabled().performTextReplacement("128")
+                rule.onNodeWithTag("pro-image-size-height").assertIsEnabled().performTextReplacement("128")
+            }
+            tag("pro-image-size")
+            enterSize()
+            val staleApply = requireNotNull(rule.onNodeWithText("Apply image size", substring = false)
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            tapText("Cancel")
+            val cancelled = snapshot(work)
+            assertEquals(before.document, cancelled.document)
+            assertEquals(before.session.history, cancelled.session.history)
+            assertEquals(before.session.contentRevision, cancelled.session.contentRevision)
+            assertEquals(before.session.sourceRevision, cancelled.session.sourceRevision)
+            assertEquals(before.session.saveTarget, cancelled.session.saveTarget)
+            tag("pro-image-size")
+            rule.runOnIdle { staleApply() }
+            val stale = snapshot(work)
+            assertEquals(before.document, stale.document)
+            assertEquals(before.session.history, stale.session.history)
+            assertEquals(before.session.contentRevision, stale.session.contentRevision)
+            assertEquals(before.session.sourceRevision, stale.session.sourceRevision)
+            assertEquals(before.session.saveTarget, stale.session.saveTarget)
+            rule.onNodeWithTag("pro-image-size-width").assertTextContains("4096")
+            enterSize()
+            tapText("Apply image size")
+            rule.waitUntil(15_000) {
+                val history = work.session.value.history
+                work.document.value == expected && history.undo.size == before.session.history.undo.size + 1 &&
+                    history.undo.lastOrNull()?.document == before.document &&
+                    history.undo.dropLast(1) == before.session.history.undo && history.redo.isEmpty()
+            }
+            val resized = snapshot(work)
+            assertEquals(before.session.contentRevision + 1, resized.session.contentRevision)
+            assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
+            assertEquals(before.session.saveTarget, resized.session.saveTarget)
+            assertSame(before.document.layers, resized.document.layers)
+            assertSame(before.document.layerTree, resized.document.layerTree)
+            assertEquals(photo, resized.layer)
+            assertEquals(mask.anchor, resized.layer.mask!!.anchor)
+            assertEquals(before.document.sourceCanvasSetup, resized.document.sourceCanvasSetup)
+            assertEquals(JSONObject(ProStore.encode(initial)).getInt("version"),
+                JSONObject(ProStore.encode(resized.document)).getInt("version"))
+            val sampled = decoded(resized.document)
+            android.util.Log.i("GZImageSizeMenu",
+                "memoryClass=$memoryClass budget=$exportBudget effective=$effective midpoint=$midpoint " +
+                    "decodedInitial=${decodedBefore.first} decodedMidpoint=$midpointSample decodedTarget=${sampled.first}")
+            assertEquals(ProPixelSize(125, 125), sampled.first)
+            assertTrue(sampled.first.pixelCount < decodedBefore.first.pixelCount)
+            assertPixels(sampled.second, targetSize)
+            val pickerCount = work.outputPickers
+            val png = exportPng(work, owned, chooseFormat = true, expectedSize = targetSize)
+            assertEquals(pickerCount + 1, work.outputPickers)
+            assertPixels(png, targetSize)
+            assertArrayEquals(sampled.second, png)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == before.document }
+            assertEquals(before.session.history.undo, snapshot(work).session.history.undo)
+            assertEquals(sourceSize, sourceAt(effective))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == expected }
+            assertEquals(resized.session.history.undo, snapshot(work).session.history.undo)
+            assertEquals(before.session.sourceRevision, snapshot(work).session.sourceRevision)
+            val redone = decoded(snapshot(work).document)
+            assertEquals(sampled.first, redone.first)
+            assertArrayEquals(sampled.second, redone.second)
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(work.name, saved.project.name)
+            assertEquals(expected, saved.content.document)
+            assertEquals(neutral, saved.content.resetDocument)
+            assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            openNamed(work.name, expected)
+            assertEquals(saved.project, snapshot(work).session.saveTarget.savedRef)
+            val reopened = decoded(snapshot(work).document)
+            assertEquals(sampled.first, reopened.first)
+            assertArrayEquals(sampled.second, reopened.second)
+            assertPixels(reopened.second, targetSize)
+            assertArrayEquals(png, exportPng(work, owned, chooseFormat = true, expectedSize = targetSize))
             assertEquals(originalNamed, ProStore.loadNamed(work.context, seedName))
             assertEquals(saved, ProStore.loadNamed(work.context, work.name))
             assertArrayEquals(originalBytes, bytes(work.photo))
