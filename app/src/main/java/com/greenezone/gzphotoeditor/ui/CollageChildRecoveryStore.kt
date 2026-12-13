@@ -278,6 +278,20 @@ internal object CollageChildRecoveryStore {
         return publish(context, expectedVersion, draft, checkActive).also { mounted.lastCheckpoint = it }
     }
 
+    @Synchronized fun pauseMountedDraft(context: Context, mounted: MountedCheckpoint, expected: Snapshot) {
+        val draft = checkNotNull(expected.draft)
+        check(expected.version != null && !mounted.closing && mounted.lastCheckpoint == expected &&
+            read(file(context)) == expected) { "The saved tile draft changed." }
+        check(!superseded(draft.anchor, CollageTileRecoveryStore.read(context))) {
+            "A later completed tile edit already exists."
+        }
+        mounted.closing = true
+    }
+
+    @Synchronized fun resumeMountedDraft(mounted: MountedCheckpoint, expected: Snapshot) {
+        if (mounted.lastCheckpoint == expected) mounted.closing = false
+    }
+
     @Synchronized fun retire(context: Context, anchor: Anchor, expectedVersion: String?): Retirement? {
         val path = file(context)
         val current = read(path)
