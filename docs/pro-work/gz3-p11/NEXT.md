@@ -10,7 +10,7 @@ Confirmed source defects: both editable layered export adapters called every Gro
 
 Three exact new Android methods cover populated Group refusal and separate supported Cancel; mixed 64-record action library including a recognized first step followed by an unsupported second step; and a smaller all-unavailable dialog control. Original bytes, prior project/history and action records remain guarded. Production guards, supported subsets and capacities are unchanged.
 
-Source reviewed by component owners and root. Independent cross-review is pending; no compilation or runtime pass is claimed. Private runner uses the existing six scripts and parameterized workflow from exact check `8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3`; it will select only these three new methods on API29 and API35 with one immutable signed pair. Pro 3 root alone owns discovery, status, logs and artifacts. No prior Pro 1 check is duplicated or read.
+Source reviewed by component owners, root and independent cross-review; no source-preflight blocker found. No compilation or runtime pass is claimed. Check `b5d481065ba8b98b49bae8800d8c150b223e7518`, tree `ed41299fb253057f6820356dc6c3f6d2f5e03c1c`, is submitted on `gpt/gz3-check-p11`; it has the app as immediate parent and exactly seven runner-only changes. Private runner uses the existing six scripts and parameterized workflow from exact check `8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3`; it will select only these three new methods on API29 and API35 with one immutable signed pair. Pro 3 root alone owns discovery, status, logs and artifacts. No prior Pro 1 check is duplicated or read.
 
 ## Assigned next correction
 

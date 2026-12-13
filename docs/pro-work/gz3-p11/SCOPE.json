@@ -37,7 +37,7 @@
     "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
     "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
   ],
-  "status": "source prepared; independent preflight pending; no CI or runtime result",
+  "status": "source cross-reviewed; exact check submitted; runtime pending",
   "root_evidence_owner": "Pro 3 root only",
   "held": [
     "Pro 1-owned host release required for stale Cancel successor",
@@ -53,5 +53,8 @@
     "routing": 7681236663,
     "recovery": 7681264337,
     "verification_claim": 7681310154
-  }
+  },
+  "check": "b5d481065ba8b98b49bae8800d8c150b223e7518",
+  "check_tree": "ed41299fb253057f6820356dc6c3f6d2f5e03c1c",
+  "last_run_discovery_request_utc": "2026-12-13 22:07:22 UTC"
 }
