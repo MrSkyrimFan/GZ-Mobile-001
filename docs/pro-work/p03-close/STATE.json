@@ -4,7 +4,7 @@
   "claim": 7666417688,
   "start": "2026-12-13T04:54:08.735Z",
   "cutoff": "2026-12-13T06:45:00Z",
-  "stage": "A one-method signed check accepted; B read-only",
+  "stage": "A gap qualified on both APIs; current-base READY prepared; B preflight complete",
   "base": "f417416b48c0afd15815a611662f4deb048642d4",
   "baseTree": "ef411883beb251f8d590314b610df14bafca132d",
   "sourceBranch": "gpt/pro-brush-cache",
@@ -25,8 +25,8 @@
   "handset": "HELD",
   "priorNotes": "c8940af52898e8ee91b856f0b323eeb479e0640c",
   "currentMain": "7381248c882f029bcf3285661124586c8a1ce610",
-  "boardLastReviewed": 7666620337,
-  "solQueue": "R12 Skip integration active; no Pro reservation",
+  "boardLastReviewed": 7666667761,
+  "solQueue": "#402 occupied; Pro requests next eligible slot after READY",
   "sourceWorkspace": "GitHub connector only; no application clone/mirror",
   "priorRunWatches": "closed; none reopened",
   "reviewCiReads": 0,
@@ -134,17 +134,19 @@
     "id": 49070476841,
     "attempt": 1,
     "owner": "root only",
-    "lastStatusRequestAt": "2026-12-13 05:19:57 UTC",
+    "lastStatusRequestAt": "2026-12-13 05:23:03 UTC",
     "discovery": {
       "requestStart": "2026-12-13 05:12:49 UTC",
       "expectedHead": "b71dd98be9ddf4aa1b324fb274586849c9bef90b",
       "expectedEvent": "push",
       "owner": "root only"
     },
-    "status": "in_progress",
-    "watchClosed": false,
+    "status": "completed",
+    "watchClosed": true,
     "headBound": true,
-    "inputsVerified": true
+    "inputsVerified": true,
+    "conclusion": "success",
+    "watchClosedAt": "2026-12-13 05:23:39 UTC"
   },
   "dispatchComment": 7666531169,
   "dispatchAt": "2026-12-13 05:12:44 UTC",
@@ -205,5 +207,12 @@
     "noSolCiRead": true,
     "AGENTS": "ea39c9c645a9fd93655ca4653c91717fe93639bd"
   },
-  "acceptedComment": 7666537609
+  "acceptedComment": 7666537609,
+  "prepared": {
+    "head": "f632101244cdafbd71fc76258154e32ad0287ec0",
+    "tree": "7e2d13748c4276c57788fe699eaae57db0df5b30",
+    "base": "7381248c882f029bcf3285661124586c8a1ce610",
+    "branch": "gpt/pro-cache-ready",
+    "sameQualifiedBlob": true
+  }
 }

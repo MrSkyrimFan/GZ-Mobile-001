@@ -1,0 +1,167 @@
+{
+  "run": 49070476841,
+  "job": 150942631830,
+  "status": "completed",
+  "conclusion": "success",
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+    },
+    {
+      "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+    },
+    {
+      "name": "Verify the application source pin",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3
+    },
+    {
+      "name": "Check the two runner selector modes before provisioning an emulator",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+    },
+    {
+      "name": "Select the exact affected mounted tests",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+    },
+    {
+      "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6
+    },
+    {
+      "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+    },
+    {
+      "name": "Run sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\"",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+    },
+    {
+      "name": "Run gradle/actions/setup-gradle@v4",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9
+    },
+    {
+      "name": "Verify brand and no forbidden permissions",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10
+    },
+    {
+      "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+    },
+    {
+      "name": "Extract the six unchanged raw camera originals from the verified test APK",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+    },
+    {
+      "name": "Verify existing and provision missing RAW fixtures",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13
+    },
+    {
+      "name": "Verify JVM and assemble one exact app and instrumentation pair",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+    },
+    {
+      "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+    },
+    {
+      "name": "Post Run gradle/actions/setup-gradle@v4",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 28
+    },
+    {
+      "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 29
+    },
+    {
+      "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 30
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 31
+    }
+  ],
+  "logLineCount": 2391,
+  "requiredTasks": [
+    "2026-12-13T05:13:22.6468954Z \u001b[36;1mgrep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt\u001b[0m",
+    "2026-12-13T05:17:28.8980675Z > Task :app:assembleDebug",
+    "2026-12-13T05:18:01.2908947Z > Task :app:testDebugUnitTest",
+    "2026-12-13T05:19:22.9963376Z > Task :app:assembleDebugAndroidTest",
+    "2026-12-13T05:19:23.0905240Z BUILD SUCCESSFUL in 6m",
+    "2026-12-13T05:19:24.7438322Z Verified using v2 scheme (APK Signature Scheme v2): true"
+  ],
+  "relevantLogLines": [
+    "2026-12-13T05:12:52.4468345Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:12:52.4468998Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:12:54.7359717Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:12:54.7360676Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:12:54.8541035Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:12:54.8541624Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:12:54.9200569Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:12:54.9201164Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:12:54.9389099Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:12:54.9389628Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:12:55.1437517Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:12:55.1438258Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:13:01.5686725Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:13:01.5687738Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:13:03.2111574Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:13:03.2112102Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:13:11.7124718Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:13:11.7125477Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:13:11.7868363Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:13:11.7869000Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:13:14.0657388Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:13:14.0658019Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:13:14.7336881Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:13:14.7337374Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:13:22.6468954Z \u001b[36;1mgrep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt\u001b[0m",
+    "2026-12-13T05:13:22.6494159Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:13:22.6494653Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9",
+    "2026-12-13T05:17:28.8980675Z > Task :app:assembleDebug",
+    "2026-12-13T05:18:01.2908947Z > Task :app:testDebugUnitTest",
+    "2026-12-13T05:19:22.9963376Z > Task :app:assembleDebugAndroidTest",
+    "2026-12-13T05:19:23.0905240Z BUILD SUCCESSFUL in 6m",
+    "2026-12-13T05:19:24.7438322Z Verified using v2 scheme (APK Signature Scheme v2): true",
+    "2026-12-13T05:19:25.4204792Z   PILOT_APP_COMMIT: 9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d",
+    "2026-12-13T05:19:25.4205308Z   EXPECTED_APPLICATION_TREE: e5cbfdda618dd706d140c811f537a4f1e0fdd2d9"
+  ]
+}
