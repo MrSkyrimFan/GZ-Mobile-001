@@ -160,6 +160,7 @@ object ProStore {
     private const val GROUP_FILTER_SELECTION_VERSION = 138
     private const val GROUP_BEVEL_MASK_VERSION = 139
     private const val GROUP_FREEHAND_MASK_VERSION = 140
+    private const val GROUP_FILTER_OPACITY_VERSION = 141
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -508,6 +509,7 @@ object ProStore {
                         require(mask.get("group") == node.get("id"))
                         if (mask.has("operations")) countVector(mask)
                         countPaint(mask.getJSONArray("strokes"), strict = true,
+                            allowOpacity = version >= GROUP_FILTER_OPACITY_VERSION && mask.has("effect"),
                             allowPressure = true, allowFlow = true)
                     }
                 }
@@ -1084,7 +1086,9 @@ object ProStore {
                                 stack.effects.forEach { effect ->
                                     instances.put(effect.toNativeEffectHeader().apply {
                                         effect.brightnessRange?.let { put(BRIGHTNESS_RANGE, it.toNativeJson()) }
-                                        effect.groupMask?.let { put(GROUP_FILTER_MASK, ProGroupMaskCodec.encode(it)) }
+                                        effect.groupMask?.let {
+                                            put(GROUP_FILTER_MASK, ProGroupMaskCodec.encode(it, expectedEffectId = effect.id))
+                                        }
                                         if (effect.groupBevelLight != ProGroupBevelLight.UPPER_LEFT) {
                                             put(GROUP_BEVEL_LIGHT, effect.groupBevelLight.name)
                                         }
@@ -1119,8 +1123,11 @@ object ProStore {
         val placed = has("placement")
         val selected = has("operations")
         val refined = has(ProAuthoredRefinementCodec.FIELD)
+        val effectOwned = has("effect")
+        require(!effectOwned || version >= GROUP_FILTER_OPACITY_VERSION)
         require(version >= GROUP_FILTER_MASK_VERSION &&
-            length() == 8 + (if (placed) 1 else 0) + (if (selected) 1 else 0) + (if (refined) 1 else 0) &&
+            length() == 8 + (if (placed) 1 else 0) + (if (selected) 1 else 0) + (if (refined) 1 else 0) +
+                (if (effectOwned) 1 else 0) &&
             !has("pixelBase") && (!refined || selected))
         require((!selected && !refined) || version >= GROUP_FILTER_SELECTION_VERSION)
         if (placed) {
@@ -1129,7 +1136,7 @@ object ProStore {
         }
     }
 
-    private fun JSONObject.readGroupFilterMask(groupId: String, version: Int): ProGroupMask {
+    private fun JSONObject.readGroupFilterMask(groupId: String, effectId: String, version: Int): ProGroupMask {
         requireGroupFilterMaskFields(version)
         val allowPlacement = version >= GROUP_FILTER_PLACEMENT_VERSION
         val allowSelection = version >= GROUP_FILTER_SELECTION_VERSION
@@ -1138,7 +1145,8 @@ object ProStore {
             allowRefinedInversion = allowSelection, allowGroup = allowSelection,
             allowCoverage = allowSelection, allowExtendedCoverage = allowSelection,
             allowCoverageFeather = allowSelection, allowCoverageGrowShrink = allowSelection,
-            allowPlacement = allowPlacement, allowScale = allowPlacement, allowRotation = allowPlacement)
+            allowPlacement = allowPlacement, allowScale = allowPlacement, allowRotation = allowPlacement,
+            allowEffectOpacity = version >= GROUP_FILTER_OPACITY_VERSION, expectedEffectId = effectId)
             .also { require(when {
                 allowSelection -> it.isEditableEffectMask()
                 allowPlacement -> it.isPlacedEffectMask()
@@ -1206,7 +1214,7 @@ object ProStore {
                     .also { require(it != ProGroupBevelLight.UPPER_LEFT) }
             } else ProGroupBevelLight.UPPER_LEFT
             val filterMask = if (hasFilterMask) {
-                item.getJSONObject(GROUP_FILTER_MASK).readGroupFilterMask(groupId, version)
+                item.getJSONObject(GROUP_FILTER_MASK).readGroupFilterMask(groupId, effectId, version)
             } else null
             ProEffectInstance(effectId, kind, effectAmount(item),
                 exactInteger(item.get("strength"), 0L..255L).toInt(), item.get("enabled") as Boolean,
@@ -1432,6 +1440,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectMasks?.any { it.effectId != null } == true -> GROUP_FILTER_OPACITY_VERSION
                 ProLayerPrecision.hasGroupedFreehandPhotoPerspective(document) -> GROUP_FREEHAND_MASK_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupBevelMask } == true -> GROUP_BEVEL_MASK_VERSION
                 document.layerTree?.groupEffectMasks?.any { it.selection != null } == true ->
@@ -1797,7 +1806,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_FREEHAND_MASK_VERSION) return null
+            if (version !in 1..GROUP_FILTER_OPACITY_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1843,6 +1852,8 @@ object ProStore {
                     allowGroupPressure = version >= GROUP_STROKE_PRESSURE_VERSION,
                     version = version, effectIds = effectIds)
             }
+            if (version == GROUP_FILTER_OPACITY_VERSION &&
+                tree?.groupEffectMasks?.any { it.effectId != null } != true) return null
             if (version == GROUP_BEVEL_MASK_VERSION &&
                 tree?.groupEffectStacks?.any { it.hasGroupBevelMask } != true) return null
             if (version == GROUP_FILTER_SELECTION_VERSION &&

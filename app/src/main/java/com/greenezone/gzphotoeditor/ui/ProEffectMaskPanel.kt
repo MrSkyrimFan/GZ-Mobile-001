@@ -151,13 +151,11 @@ internal fun ProEffectMaskPanel(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .testTag("pro-effect-mask-coverage").semantics { contentDescription = "Effect mask coverage" })
         }
-        if (!groupOutput) {
-            Text("Brush opacity · ${brush.opacityPercent}%", color = EditorWhite, fontSize = 13.sp)
-            Slider(brush.opacityPercent.toFloat(), { onBrush(brush.copy(opacityPercent = it.roundToInt())) },
-                enabled = enabled, valueRange = 1f..100f,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .testTag("pro-effect-mask-opacity").semantics { contentDescription = "Effect mask brush opacity" })
-        }
+        Text("Brush opacity · ${brush.opacityPercent}%", color = EditorWhite, fontSize = 13.sp)
+        Slider(brush.opacityPercent.toFloat(), { onBrush(brush.copy(opacityPercent = it.roundToInt())) },
+            enabled = enabled, valueRange = 1f..100f,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("pro-effect-mask-opacity").semantics { contentDescription = "Effect mask brush opacity" })
         Text("Brush radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
         Slider(brush.radius, { onBrush(brush.copy(radius = it)) }, enabled = enabled,
             valueRange = .01f..0.5f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)

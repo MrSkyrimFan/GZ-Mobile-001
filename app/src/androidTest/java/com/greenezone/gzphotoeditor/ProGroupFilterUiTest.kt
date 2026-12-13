@@ -84,6 +84,7 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionKind
 import com.greenezone.gzphotoeditor.editor.ProToolMath
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionTile
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
 import java.util.UUID
@@ -140,6 +141,29 @@ class ProGroupFilterUiTest {
         fun effects() = (work.document.value.layerTree?.node(groupId) as ProLayerNode.Group)
             .effectStack!!.effects
         fun mask(id: String) = effects().single { it.id == id }.groupMask
+        fun coverageAt(effectId: String, x: Int, y: Int): Int {
+            val values = ByteArray(1)
+            requireNotNull(mask(effectId)!!.samplerFor(groupId, size))
+                .fill(ProSelectionTile(1, 1, x, y), values)
+            return values.single().toInt() and 255
+        }
+        fun assertUnchangedOwners(document: ProDocument) {
+            val actual = document.layerTree!!.node(groupId) as ProLayerNode.Group
+            val actualEffects = actual.effectStack!!.effects
+            assertEquals(group.copy(effectStack = actual.effectStack), actual)
+            assertEquals(group.opacity, actual.opacity, 0f)
+            assertEquals(compositionMask, actual.mask)
+            assertEquals(listOf(first.id, second.id), actualEffects.map { it.id })
+            for ((original, current) in listOf(first, second).zip(actualEffects)) {
+                assertEquals(original.copy(maskId = current.maskId, groupMask = current.groupMask), current)
+                current.groupMask?.let {
+                    assertEquals(groupId, it.groupId)
+                    assertEquals(current.maskId, it.id)
+                }
+            }
+            assertEquals(sibling, document.layerTree!!.node(sibling.id))
+            assertEquals(baseline.layers, document.layers)
+        }
         fun openEffects() {
             rule.openProTool("Layers")
             tag("pro-group-$groupId")
@@ -170,31 +194,113 @@ class ProGroupFilterUiTest {
         waitForEditableCanvas()
         waitText("Effect coverage · Fixed to canvas")
         rule.waitUntil(15_000) { mask(second.id) != null }
+        val beforeBrush = snapshot(work)
         hardBrush()
+        progress("pro-effect-mask-opacity", 40f)
+        tag("pro-mask-flow-continuous")
         val empty = snapshot(work)
-        stroke(.35f, .5f, .60f, .5f)
+        assertEquals(beforeBrush.document, empty.document)
+        assertEquals(beforeBrush.session.history, empty.session.history)
+        // One continuous gesture retraces the same center three times. Its opacity is
+        // applied once: round(255 + (0 - 255) * .4) = 153, not repeated Flow deposits.
+        canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            val a = center + Offset((.35f - .5f) * edge, 0f)
+            val b = center + Offset((.60f - .5f) * edge, 0f)
+            down(a)
+            moveTo(b, 200)
+            moveTo(a, 200)
+            moveTo(b, 200)
+            up()
+        }
+        val opacityPixel = Color.rgb(115, 115, 115)
         rule.waitUntil(15_000) { mask(second.id)?.coverage?.strokes?.size == 1 &&
-            canvasPixel(.5f, .5f) == INVERTED }
-        val paintedSecond = snapshot(work)
-        assertEquals(empty.session.history.undo.size + 1, paintedSecond.session.history.undo.size)
-        assertEquals(empty.document, paintedSecond.session.history.undo.last().document)
+            canvasPixel(.5f, .5f) == opacityPixel }
+        val continuousPaint = snapshot(work)
+        assertEquals(empty.session.history.undo.size + 1, continuousPaint.session.history.undo.size)
+        assertEquals(empty.document, continuousPaint.session.history.undo.last().document)
+        assertEquals(153, coverageAt(second.id, 32, 32))
+        assertEquals(second.id, mask(second.id)!!.effectId)
+        assertEquals(40, mask(second.id)!!.coverage.strokes.single().opacityPercent)
+        assertNull(mask(second.id)!!.coverage.strokes.single().flowPercent)
         assertNull(mask(first.id))
+        assertUnchangedOwners(continuousPaint.document)
         assertEquals(BACKDROP, canvasPixel(.125f, .5f))
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == empty.document && canvasPixel(.5f, .5f) == BACKDROP }
         history("Redo")
-        rule.waitUntil(15_000) { work.document.value == paintedSecond.document && canvasPixel(.5f, .5f) == INVERTED }
+        rule.waitUntil(15_000) { work.document.value == continuousPaint.document &&
+            canvasPixel(.5f, .5f) == opacityPixel }
 
-        // Reopen the selected mask after history navigation, and retain its old Remove callback.
+        // History closes the editor. Reopen it and explicitly restore the transient brush
+        // parameters before testing Flow and Partial independently on untouched pixels.
         openEffects()
         tag("pro-effect-instance-" + second.id)
         tag("pro-group-effect-mask-open")
         waitForEditableCanvas()
+        val beforeFlow = snapshot(work)
+        hardBrush()
+        progress("pro-effect-mask-opacity", 40f)
+        tag("pro-mask-flow-build-up")
+        progress("pro-mask-brush-flow", 25f)
+        progress("pro-mask-brush-flow", 50f)
+        rule.runOnIdle {
+            assertEquals(beforeFlow.document, work.document.value)
+            assertEquals(beforeFlow.session.history, work.session.value.history)
+        }
+        // A down/up click has one retained point and therefore one 50% Flow dab.
+        // Opacity 40% limits that deposit to 20%: remaining mask coverage is 204.
+        canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            click(center + Offset(0f, (.2f - .5f) * edge))
+        }
+        val flowPixel = Color.rgb(89, 89, 89)
+        rule.waitUntil(15_000) { mask(second.id)?.coverage?.strokes?.size == 2 &&
+            canvasPixel(.5f, .2f) == flowPixel }
+        val flowPaint = snapshot(work)
+        assertEquals(beforeFlow.session.history.undo.size + 1, flowPaint.session.history.undo.size)
+        assertEquals(beforeFlow.document, flowPaint.session.history.undo.last().document)
+        assertEquals(1, mask(second.id)!!.coverage.strokes.last().points.size)
+        assertEquals(204, coverageAt(second.id, 32, 12))
+        assertEquals(153, coverageAt(second.id, 32, 32))
+        assertEquals(opacityPixel, canvasPixel(.5f, .5f))
+
+        tag("pro-mask-flow-continuous")
+        tapText("Partial effect", scroll = true)
+        progress("pro-effect-mask-coverage", 64f)
+        rule.runOnIdle {
+            assertEquals(flowPaint.document, work.document.value)
+            assertEquals(flowPaint.session.history, work.session.value.history)
+        }
+        // Partial is the coverage target, independent of stroke opacity:
+        // round(255 + (64 - 255) * .4) = 179.
+        canvas.performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            click(center + Offset(0f, (.8f - .5f) * edge))
+        }
+        val partialOpacityPixel = Color.rgb(102, 102, 102)
+        rule.waitUntil(15_000) { mask(second.id)?.coverage?.strokes?.size == 3 &&
+            canvasPixel(.5f, .8f) == partialOpacityPixel }
+        val paintedSecond = snapshot(work)
+        assertEquals(flowPaint.session.history.undo.size + 1, paintedSecond.session.history.undo.size)
+        assertEquals(flowPaint.document, paintedSecond.session.history.undo.last().document)
+        assertEquals(179, coverageAt(second.id, 32, 51))
+        assertEquals(204, coverageAt(second.id, 32, 12))
+        assertEquals(153, coverageAt(second.id, 32, 32))
+        assertEquals(listOf(Triple(0, 40, null), Triple(0, 40, 50), Triple(64, 40, null)),
+            mask(second.id)!!.coverage.strokes.map { Triple(it.target, it.opacityPercent, it.flowPercent) })
+        assertEquals(second.id, mask(second.id)!!.effectId)
+        assertUnchangedOwners(paintedSecond.document)
+
+        // Hold callbacks from the second mask, switch owners, then refuse both stale edits.
+        val staleOpacity = requireNotNull(rule.onNodeWithTag("pro-effect-mask-opacity").performScrollTo()
+            .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
         val staleRemove = requireNotNull(rule.onNodeWithTag("pro-effect-mask-remove").performScrollTo()
             .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         tag("pro-effect-mask-back")
         tag("pro-effect-instance-" + first.id)
         rule.runOnIdle {
+            staleOpacity(90f)
             staleRemove()
             assertEquals(paintedSecond.document, work.document.value)
             assertEquals(paintedSecond.session.history, work.session.value.history)
@@ -203,10 +309,13 @@ class ProGroupFilterUiTest {
         waitForEditableCanvas()
         rule.waitUntil(15_000) { mask(first.id) != null }
         assertNotEquals(mask(first.id)!!.id, mask(second.id)!!.id)
+        assertEquals(100f, rule.onNodeWithTag("pro-effect-mask-opacity").performScrollTo()
+            .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
         hardBrush()
         stroke(.18f, .30f, .18f, .70f)
         rule.waitUntil(15_000) { mask(first.id)?.coverage?.strokes?.size == 1 &&
             canvasPixel(.18f, .5f) == INVERTED }
+        assertEquals(100, mask(first.id)!!.coverage.strokes.single().opacityPercent)
         tapText("Reveal effect", scroll = true)
         canvas.performTouchInput {
             val edge = minOf(width, height).toFloat()
@@ -222,6 +331,7 @@ class ProGroupFilterUiTest {
         rule.waitUntil(15_000) { mask(first.id)?.coverage?.strokes?.size == 3 &&
             kotlin.math.abs(Color.red(canvasPixel(.18f, .5f)) - 127) <= 1 }
         val completed = snapshot(work)
+        assertUnchangedOwners(completed.document)
         assertEquals(paintedSecond.document.layerTree!!.node(sibling.id), completed.document.layerTree!!.node(sibling.id))
         assertEquals(compositionMask, (completed.document.layerTree!!.node(groupId) as ProLayerNode.Group).mask)
         assertEquals(baseline.layers, completed.document.layers)
@@ -236,7 +346,7 @@ class ProGroupFilterUiTest {
         tag("pro-effect-mask-view-mask_only")
         rule.waitUntil(15_000) { kotlin.math.abs(Color.red(canvasPixel(.18f, .5f)) - 128) <= 1 }
         tag("pro-effect-mask-view-composite")
-        rule.waitUntil(15_000) { canvasPixel(.5f, .5f) == INVERTED }
+        rule.waitUntil(15_000) { canvasPixel(.5f, .5f) == opacityPixel }
         tag("pro-effect-mask-toggle")
         rule.waitUntil(15_000) { mask(first.id)?.enabled == false && canvasPixel(.18f, .5f) == BACKDROP }
         tag("pro-effect-mask-toggle")
@@ -245,7 +355,9 @@ class ProGroupFilterUiTest {
 
         val finalDocument = rule.runOnIdle { work.document.value }
         val pixels = exportPng(work, outputFolder, chooseFormat = true)
-        assertEquals(INVERTED, pixels[32 * EDGE + 32])
+        assertEquals(opacityPixel, pixels[32 * EDGE + 32])
+        assertEquals(flowPixel, pixels[12 * EDGE + 32])
+        assertEquals(partialOpacityPixel, pixels[51 * EDGE + 32])
         assertEquals(BACKDROP, pixels[32 * EDGE + 44])
         assertEquals(Color.TRANSPARENT, pixels[32 * EDGE + 55])
         assertTrue(kotlin.math.abs(Color.red(pixels[32 * EDGE + 11]) - 127) <= 1)
@@ -253,7 +365,7 @@ class ProGroupFilterUiTest {
         waitText("Editable Pro project saved")
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
         assertEquals(finalDocument, saved.content.document)
-        assertEquals(136, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        assertEquals(141, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
         rule.runOnIdle {
             work.document.value = ProDocument()
             work.session.value = ProWorkspaceSession()
@@ -271,9 +383,15 @@ class ProGroupFilterUiTest {
         assertEquals(2, work.outputPickers)
     }
 
-    private fun tag(id: String) =
-        rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+    private fun tag(id: String) {
+        val node = rule.onNodeWithTag(id)
+        if (id.startsWith("pro-mask-flow-") || id.startsWith("pro-effect-instance-")) {
+            // Bring the horizontal choice row into the vertical deck before scrolling within it.
+            node.onParent().performScrollTo()
+        }
+        node.performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
+    }
 
     private fun canvasPixel(x: Float, y: Float): Int {
         val image = canvas.captureToImage()
