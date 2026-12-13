@@ -1,0 +1,55 @@
+{
+  "assignment": 7666255460,
+  "claim": 7666684145,
+  "stage": "three components implementing under claimed exact base",
+  "base": "7381248c882f029bcf3285661124586c8a1ce610",
+  "baseTree": "4039fb6c13ae197b089dedd0428226bcd8bf6296",
+  "sourceBranch": "gpt/pro-hard-size",
+  "checkBranch": "gpt/check-hard-size",
+  "notesBranch": "gpt/pro-p03-notes",
+  "components": [
+    {
+      "owner": "p11_model",
+      "branch": "gpt/pro-hard-model",
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "preimage": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+      "head": "e79c4d9e3ff76bd5811e6431265d416430434e48",
+      "tree": "30d0e2f3edc5277e4c08d402eab439d02f49fecf",
+      "blob": "7ca217fd2ab33fd227758ef4822eb8b52b048005",
+      "rootReview": {
+        "verdict": "CLEAR",
+        "head": "e79c4d9e3ff76bd5811e6431265d416430434e48",
+        "tree": "30d0e2f3edc5277e4c08d402eab439d02f49fecf",
+        "blob": "7ca217fd2ab33fd227758ef4822eb8b52b048005",
+        "positiveHardHelperByteExact": true,
+        "featherHelperByteExact": true,
+        "eligibility": "New hard inverse requires existing single ordinary root-photo predicate; valid document, shape, attachment, alpha, source geometry and composition gates retained",
+        "native": "Full-grid path; integer-translated 1px destination; clipOutPath and direct opaque bitmap paint with rounded opacity, Normal SRC_OVER; both actual output grids after strict metadata sample decrease",
+        "resource": "At most4whole-photo-cell corner probes per grid, two1pxARGB=8explicitpixelbytes, nestedfinally recycling; no source decode/full raster/row band",
+        "fallback": "Existing bounded ceiling-halving loop unchanged; at mostone additional full admission",
+        "limits": [
+          "opaque-source witness does not inspect arbitrary encoded source alpha",
+          "no whole-cell witness means conservative refusal",
+          "no physical-capacity claim"
+        ]
+      }
+    },
+    {
+      "owner": "p11_ui",
+      "branch": "gpt/pro-hard-guards",
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "preimage": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70"
+    },
+    {
+      "owner": "p11_mounted",
+      "branch": "gpt/pro-hard-mounted",
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "preimage": "d07a7d990976408f0d2ba98712fb0825366c3d80"
+    }
+  ],
+  "sourceWorkspace": "GitHub connector only, no local application clone/checkout/mirror",
+  "evidenceOwner": "root only; no run yet",
+  "cutoff": "2026-12-13T06:45:00Z",
+  "priorReceiptsRetained": true,
+  "handset": "HELD"
+}

@@ -1,0 +1,17 @@
+{
+  "verdict": "CLEAR",
+  "head": "e79c4d9e3ff76bd5811e6431265d416430434e48",
+  "tree": "30d0e2f3edc5277e4c08d402eab439d02f49fecf",
+  "blob": "7ca217fd2ab33fd227758ef4822eb8b52b048005",
+  "positiveHardHelperByteExact": true,
+  "featherHelperByteExact": true,
+  "eligibility": "New hard inverse requires existing single ordinary root-photo predicate; valid document, shape, attachment, alpha, source geometry and composition gates retained",
+  "native": "Full-grid path; integer-translated 1px destination; clipOutPath and direct opaque bitmap paint with rounded opacity, Normal SRC_OVER; both actual output grids after strict metadata sample decrease",
+  "resource": "At most4whole-photo-cell corner probes per grid, two1pxARGB=8explicitpixelbytes, nestedfinally recycling; no source decode/full raster/row band",
+  "fallback": "Existing bounded ceiling-halving loop unchanged; at mostone additional full admission",
+  "limits": [
+    "opaque-source witness does not inspect arbitrary encoded source alpha",
+    "no whole-cell witness means conservative refusal",
+    "no physical-capacity claim"
+  ]
+}
