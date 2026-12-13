@@ -1,6 +1,6 @@
 # Pro 2 repeated-source export consistency
 
-Status: source components in preflight; no CI or runtime claim yet.
+Current status: corrected check49177731558 is building; no Android result yet. Original failed compile49176517155 is preserved below.
 
 Assignment #2517681924316; explicit frozen-host release7681942392; root host acknowledgment7682077787; new component claims7682006738; private runner/evidence claims7682110861. Starting source is first qualified timing app5e4610c2425cb2349ae87c264d4d152605a91b7b/treef13c2dbf146fe24decfd745de0feb5fb747f0af9. First four timing leaves and evidence stay frozen/separate; their parent is Pro1 PR419 and Sol alone integrates.
 
@@ -23,3 +23,7 @@ Applicationf3c3e1f900249377730b54dcacd2ae97908e2d6f,tree886821c9a4e4174e4d959234
 ## First run failed before Android; preserved before correction
 
 Run49176517155/inputjob151279167174 endedcompileDebugAndroidTestKotlin failure at fixture529:21, implicitintersectiontypeatqueryrow.toTypedArray(). BUILD FAILED3m52s/exit1. Production/JVMtasksreached, no signedinputarchive or Androidmethod. Rootmissedinpreflight. Fulljob retainedFAILED_INPUTS_LOG.txt and exactFAILED_BUILD.json. Frozenappf3c3e1f/checkde024 unchanged. Monitoringclosedat23:12:54. Rootownsone-lineexplicittoTypedArray<Any?> fixturefix and same3-selector retry onlyafter readbackdiff. Failurecomment7682367630.
+
+## Corrected input dispatched
+
+Failure was preserved at9d843c5054c1fbe7da41002e71154bd63a5ddd30 before root changed a single toTypedArray<Any?>() line. Independent review confirmed Array<Any?> is MatrixCursor Object[] and all other bytes/values/ordering/assertions/budgets unchanged. Correctedapp62514572b525d3d6609166758063ebf0fd5c4ad7/tree4a7d780a9881396a8d89d998943aa2074ba23c2c; check52259f7f66cc9139b6abac7bc7eb70e3d18df7ea/tree1a5f0c3997c241016dce90f591a0e0d6f6290ff8. Same3selectors. Dispatched23:16:55, run49177731558attempt1/push/gpt/gz2-check-pixels-r2identityverified23:17:13. Rootsole reader, nextstatus>=23:20:13; helpersstopped. No input/Androidpassyet. FirstPR420 isSolownedStandard; no overlappingpipelineorparentrunreads.

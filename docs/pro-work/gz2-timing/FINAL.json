@@ -94,7 +94,7 @@
   "app_apk": "8f97c3a33ba09c97854184cfab41785eb868cece9b618765719fbe8ee20ce657",
   "test_apk": "b7e54af404a087c8324cee643ca61edb011b2257c1da8c4d0ca2a812bf36af99",
   "ci_monitoring_closed": "2026-12-13 22:33:18 UTC",
-  "pr": null,
+  "pr": 420,
   "standard_slot": null,
   "integration_owner": "Sol",
   "handoff": "Own delta only; retain parent dependency until Sol's relevant-base routing.",
@@ -131,12 +131,14 @@
     "private_claim": 7682110861,
     "state": "COMPONENT_PREFLIGHT_NO_RUN"
   },
-  "state": "READY_CURRENT_BASE",
+  "state": "PR_OPEN_SOL_STANDARD",
   "parent_merged": true,
   "ready_branch": "gpt/gz2-legacy-ready",
   "ready_head": "7ff397b8437d6e34a649176a5939360c948fb781",
   "ready_tree": "52ee03baa4ff1699fb09a88ce09f143449c1184a",
   "ready_base": "015e1fe683c142be16ac9788f2be04218680800f",
   "carry_verified_utc": "2026-12-13 23:07:26 UTC",
-  "first_run_monitoring": "CLOSED"
+  "first_run_monitoring": "CLOSED",
+  "slot_comment": 7682275196,
+  "pr_comment": 7682320213
 }
