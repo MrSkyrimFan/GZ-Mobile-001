@@ -1013,13 +1013,16 @@ class AndroidRegularBatchRunnerTest {
             val publishedBytes = fixture.read(destination)
             val legitimateUncertain = journalPath.readBytes()
             installIncorrectReceipt(uncertain)
-            val rejected = runCatching { resumed.reconcile(plan.jobId, outputId) }.exceptionOrNull()
+            val attempt = requireNotNull(written.currentAttempt)
+            val rejected = runCatching {
+                resumed.reconcile(plan.jobId, uncertain.revision, outputId, attempt.id)
+            }.exceptionOrNull()
             assertTrue(rejected is IOException && rejected.message.orEmpty().contains("dimensions do not match"))
             assertEquals(Phase.UNCERTAIN, resumed.active()?.job?.output(outputId)?.phase)
             assertArrayEquals(publishedBytes, fixture.read(destination))
 
             journalPath.writeBytes(legitimateUncertain)
-            val recovered = resumed.reconcile(plan.jobId, outputId)
+            val recovered = resumed.reconcile(plan.jobId, uncertain.revision, outputId, attempt.id)
             assertEquals(Phase.VERIFIED, recovered.job.output(outputId)?.phase)
             assertEquals(priorStage, recovered.job.output(outputId)?.stage)
             assertEquals(1, documents.createCalls)
@@ -1066,7 +1069,8 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(2, docs.createCalls)
             assertEquals(1, docs.writeCalls)
 
-            val verified = reopened.reconcile(start.job.jobId, first)
+            val firstAttempt = requireNotNull(read.job.output(first)?.currentAttempt)
+            val verified = reopened.reconcile(start.job.jobId, read.job.revision, first, firstAttempt.id)
             val receipt = requireNotNull(verified.job.output(first)?.publication)
             assertEquals(Phase.VERIFIED, verified.job.output(first)?.phase)
             assertArrayEquals(expectedPixels(20), decode(fixture.read(Uri.parse(receipt.destination.uri))))
