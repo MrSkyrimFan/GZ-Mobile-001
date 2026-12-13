@@ -1,7 +1,7 @@
 {
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663863925",
   "claim": 7664066531,
-  "stage": "SIGNED CHECK RUNNING",
+  "stage": "QUALIFIED; preparing READY",
   "interval": {
     "start": "2026-12-13T01:23:55Z",
     "cutoff": "2026-12-13T03:15:00Z",
@@ -42,7 +42,7 @@
   },
   "evidence": {
     "owner": "root only",
-    "status": "in_progress",
+    "status": "completed/success; exact3/3 each tier independently verified",
     "selectors": [
       "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen",
       "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen",
@@ -57,15 +57,87 @@
     "acceptedComment": 7664287349,
     "input": {
       "job": 150894998059,
-      "status": "last observed running JVM/app/test assembly",
-      "observedAt": "2026-12-13 02:22:24 UTC"
+      "artifact": 16652021267,
+      "archiveSha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+      "appSha256": "c00b9dab8d5a1fdee656a4058ed273bdc699378ec42a4bac28dcf1dcccf23ee3",
+      "testSha256": "d69bc175d30e3d823b8917e47067de99ccd4367041c52675b85d67b9f512b2b5",
+      "signer": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+      "build": "BUILD SUCCESSFUL in6m50s; required full JVM/app/test assembly and v2 signing",
+      "jvmXmlCollected": false
     },
     "api29": {
-      "status": "pending"
+      "job": 150897245673,
+      "artifact": 16651992095,
+      "sha256": "4398c670d8720faf0a9103a4fb80b5ede82aa028df34e72996af22ff822ac564",
+      "raw": "3starts/3successes once each",
+      "junit": {
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "timeSeconds": "37.902"
     },
     "api35": {
-      "status": "pending"
-    }
+      "job": 150897245695,
+      "artifact": 16651479053,
+      "sha256": "c86a0ac63452a51599730b37d70507c9b1a1e12d7ff87455cb1f627a5ff1c0d9",
+      "raw": "3starts/3successes once each",
+      "junit": {
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "timeSeconds": "68.432",
+      "preInstrumentationIncident": {
+        "kind": "Stock launcher ANR",
+        "recoveredBy": "unchanged existing readiness path before instrumentation",
+        "original": "home-readiness.txt",
+        "fileSha256": "886fdbbe5414a3196a3d98b0a32d2ec65ab14eca38b305bb0c3cac0023b8b467",
+        "applicationFailure": false,
+        "additionalCiDispatch": false
+      }
+    },
+    "applicationFailures": [],
+    "localVerifierFailures": [
+      {
+        "kind": "local input-verifier caller assertion",
+        "at": "2026-12-13T02:32:29Z",
+        "run": 49055663323,
+        "artifact": 16652021267,
+        "archiveSha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+        "exception": "AssertionError at inline Python line34; hard-coded comparison to previous P11 input signer",
+        "expectedWrong": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb",
+        "currentArchiveAppAndTestSigner": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+        "reached": [
+          "archive digest matched official artifact metadata",
+          "ZIP unique entries and CRC passed",
+          "both APKs extracted",
+          "source/tree/selectors and package assertions passed",
+          "independent inspect_signed_apk completed both signature and full-content-digest validations"
+        ],
+        "unfinished": [
+          "caller comparison to current archived signer",
+          "declared APK digest comparisons",
+          "input-proof JSON serialization"
+        ],
+        "resolution": "Keep existing bytes; compare each independently extracted certificate to its matching current archived apksigner receipt and require current app/test signer equality. Do not impose another input's debug certificate. Existing inspector remains unchanged.",
+        "ciRetry": false,
+        "artifactRedownload": false,
+        "applicationChange": false
+      }
+    ],
+    "ciRetries": 0,
+    "artifactDownloadsEach": 1,
+    "watchClosedAt": "2026-12-13 02:37:07 UTC",
+    "localVerifierDisposition": "Corrected caller binds own input certificate; identical bytes and unchanged independent inspectors, no CI re-dispatch."
   },
   "limits": {
     "scope": "one ordinary root photo, attached non-inverted axis-aligned feathered Rectangle or Ellipse, proportional reduction",
@@ -82,7 +154,7 @@
     "p11": "PR389 run49052124381; separate3/3 API29/35 with original signed inputs",
     "closedInterval": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md"
   },
-  "next": "Finish three disjoint leaves, review actual source/native/fixture and selector scope, record exact preflight before sole signed publication.",
+  "next": "Post READY with exact signed proof and current390 preparation, request slot after occupied391; no PR before Sol acknowledgment and final full board/holds/open-PR/main/head check.",
   "assemblyBase": {
     "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
     "tree": "1a4f867354a4578b90cfff75335f650db1761558",
@@ -237,7 +309,7 @@
         "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
       }
     ],
-    "status": "Source preparation; signed runtime qualification still pending"
+    "status": "Qualified three-leaf carry preparation; Sol acknowledgment and final board/refs check required"
   },
   "currentCarryReview": {
     "head": "635e1a94ad08d0089c127040b0e128fed594696f",

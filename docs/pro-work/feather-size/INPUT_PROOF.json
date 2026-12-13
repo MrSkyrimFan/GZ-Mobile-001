@@ -1,0 +1,89 @@
+{
+  "artifact": 16652021267,
+  "archive_sha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+  "archive_size": 211806506,
+  "archive_crc": "passed on initial inspection",
+  "unique_entries": true,
+  "app": {
+    "file": "verification/feather-size/app.apk",
+    "size": 70190796,
+    "sha256": "c00b9dab8d5a1fdee656a4058ed273bdc699378ec42a4bac28dcf1dcccf23ee3",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "v2_signers": [
+      {
+        "certificate_sha256": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+        "public_key_sha256": "97121ec4f6b5800ad885fab9a9c02d8beda16efd7e3771eb03be58227df5c274",
+        "signed_data_tail_hex": "00000000",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "188d8e44b11c27d4272a58a4d8b34e9492f73033fe254d81d5be3c767dcac398"
+          }
+        ]
+      }
+    ]
+  },
+  "test": {
+    "file": "verification/feather-size/test.apk",
+    "size": 190886639,
+    "sha256": "d69bc175d30e3d823b8917e47067de99ccd4367041c52675b85d67b9f512b2b5",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "v2_signers": [
+      {
+        "certificate_sha256": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+        "public_key_sha256": "97121ec4f6b5800ad885fab9a9c02d8beda16efd7e3771eb03be58227df5c274",
+        "signed_data_tail_hex": "00000000",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "d1103dd28105a25faa2f4eaf4750b94f215795f5cb78666eee02d760f3f522e1"
+          }
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "apks.sha256": "c00b9dab8d5a1fdee656a4058ed273bdc699378ec42a4bac28dcf1dcccf23ee3  app.apk\nd69bc175d30e3d823b8917e47067de99ccd4367041c52675b85d67b9f512b2b5  test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205\nSigner #1 certificate SHA-1 digest: 50d7a5965576e4c5dc3c4cebf22dab59e6a9915e\nSigner #1 certificate MD5 digest: f6ae85294d327b9f80c66f4111a2857f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 97121ec4f6b5800ad885fab9a9c02d8beda16efd7e3771eb03be58227df5c274\nSigner #1 public key SHA-1 digest: 82667c2e79b8dd18f8fe50bb7c4aec70814e63ce\nSigner #1 public key MD5 digest: 35b7edba798b22e828e3d1b98a38205c\n",
+    "application-tree.txt": "923455c8b7412e13a4d6920f9db01a370acc9bdf\n",
+    "pilot-checkout.txt": "abc22dd6230a149872d0ab9e893e26eb54f57ba1\n",
+    "precheck-methods.csv": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen,com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205\nSigner #1 certificate SHA-1 digest: 50d7a5965576e4c5dc3c4cebf22dab59e6a9915e\nSigner #1 certificate MD5 digest: f6ae85294d327b9f80c66f4111a2857f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 97121ec4f6b5800ad885fab9a9c02d8beda16efd7e3771eb03be58227df5c274\nSigner #1 public key SHA-1 digest: 82667c2e79b8dd18f8fe50bb7c4aec70814e63ce\nSigner #1 public key MD5 digest: 35b7edba798b22e828e3d1b98a38205c\n"
+  },
+  "selector_csv_sha256": "79b716e98743e4bba9aa4608968812068a0ee9f03dcc0de04605c1e54070567f",
+  "signer_binding": "Independently extracted certificate equals its own archived signer receipt; app and test match",
+  "signer": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+  "local_verifier_failure": {
+    "kind": "local input-verifier caller assertion",
+    "at": "2026-12-13T02:32:29Z",
+    "run": 49055663323,
+    "artifact": 16652021267,
+    "archiveSha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+    "exception": "AssertionError at inline Python line34; hard-coded comparison to previous P11 input signer",
+    "expectedWrong": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb",
+    "currentArchiveAppAndTestSigner": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+    "reached": [
+      "archive digest matched official artifact metadata",
+      "ZIP unique entries and CRC passed",
+      "both APKs extracted",
+      "source/tree/selectors and package assertions passed",
+      "independent inspect_signed_apk completed both signature and full-content-digest validations"
+    ],
+    "unfinished": [
+      "caller comparison to current archived signer",
+      "declared APK digest comparisons",
+      "input-proof JSON serialization"
+    ],
+    "resolution": "Keep existing bytes; compare each independently extracted certificate to its matching current archived apksigner receipt and require current app/test signer equality. Do not impose another input's debug certificate. Existing inspector remains unchanged.",
+    "ciRetry": false,
+    "artifactRedownload": false,
+    "applicationChange": false
+  },
+  "failure_board_comment": 7664457886,
+  "inspect_signed_apk_script_sha256": "0b2b1d1eef0f181db077cc2142b09c384c7bf9e1cc67132d5105d5bf6e74e4af",
+  "inspect_receipt_script_sha256": "1209d53e1a3fe41275d41658048ba6ea36a66c08d2be2131d548949c6c899a66"
+}

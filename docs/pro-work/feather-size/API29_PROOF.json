@@ -1,0 +1,86 @@
+{
+  "api": "29",
+  "archive_sha256": "4398c670d8720faf0a9103a4fb80b5ede82aa028df34e72996af22ff822ac564",
+  "input_archive_sha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+  "checkout": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+  "application_tree": "923455c8b7412e13a4d6920f9db01a370acc9bdf",
+  "apk_sha256_lines": [
+    "c00b9dab8d5a1fdee656a4058ed273bdc699378ec42a4bac28dcf1dcccf23ee3  pilot-input/app.apk",
+    "d69bc175d30e3d823b8917e47067de99ccd4367041c52675b85d67b9f512b2b5  pilot-input/test.apk"
+  ],
+  "heap": "256m",
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1
+  },
+  "junit": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ]
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0"
+  },
+  "raw_sha256": "db169e96d3b06fc0b46bc590c50d0415b7c29514242011eb5959ce547f4ea83f",
+  "file_sha256": {
+    "api-level.txt": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+    "apks.sha256": "b497cfbf7ecaff559bb13af23996cb881052924e76ab231637015175e60c5c27",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "c8fcb9662e6a1cce7bb03dd35035fd877912e7084c0669bec4da68e1f55ab233",
+    "application-tree.txt": "cae02430ed91800693343b1225c99939aa0d030ab7af8318fcb662e9b320bebe",
+    "checkout.txt": "44ffa54d972db68b2ffe0faa35b719c9e384c52c1bbf6f76ac6815c494ef5be2",
+    "guest-setup.txt": "04433f88038e5a90b928b9795c0ab60288198c179c2bf53b030fa00b10ff7330",
+    "heap.txt": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d",
+    "methods.csv": "79b716e98743e4bba9aa4608968812068a0ee9f03dcc0de04605c1e54070567f",
+    "ordinary/TEST-android-shard.xml": "7413c7e7a77ad39703e57250619320a6f693a4c69589de2db6d98a12fe7ebcf0",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "db169e96d3b06fc0b46bc590c50d0415b7c29514242011eb5959ce547f4ea83f",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "a0d26e0d9baf7d262b884df42d207e8e9492bb5d85617e1a0773aaf5377824d2",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "pre-instrumentation-dex-verification.txt": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006",
+    "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "c8fcb9662e6a1cce7bb03dd35035fd877912e7084c0669bec4da68e1f55ab233"
+  },
+  "raw_time_seconds": [
+    "37.902"
+  ],
+  "artifact": 16651992095,
+  "archive_size": 410044,
+  "archive_crc": "passed",
+  "unique_entries": true,
+  "critical_selected": {
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "guest-setup.txt": "restarting adbd as root\ninitial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1665 secondary=1666 system_server=1913\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=1665 secondary=none system_server=1913 primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3694 secondary=3695 system_server=3740 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=3694 secondary=3695 system_server=3740 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=3740 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+    "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+    "ordinary.launch.stderr.txt": "",
+    "ordinary.logcat.stderr.txt": ""
+  },
+  "readinessAudit": {
+    "preinstallAbsence": true,
+    "freshInstallSuccess": true,
+    "packageAndRunnerExact": true,
+    "archivedSignerEqualsVerifiedInput": true,
+    "requiredExitsZero": true,
+    "sourceTreeSelectorsExact": true,
+    "dexVerification": true
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "local input-verifier caller assertion",
+  "at": "2026-12-13T02:32:29Z",
+  "run": 49055663323,
+  "artifact": 16652021267,
+  "archiveSha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+  "exception": "AssertionError at inline Python line34; hard-coded comparison to previous P11 input signer",
+  "expectedWrong": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb",
+  "currentArchiveAppAndTestSigner": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+  "reached": [
+    "archive digest matched official artifact metadata",
+    "ZIP unique entries and CRC passed",
+    "both APKs extracted",
+    "source/tree/selectors and package assertions passed",
+    "independent inspect_signed_apk completed both signature and full-content-digest validations"
+  ],
+  "unfinished": [
+    "caller comparison to current archived signer",
+    "declared APK digest comparisons",
+    "input-proof JSON serialization"
+  ],
+  "resolution": "Keep existing bytes; compare each independently extracted certificate to its matching current archived apksigner receipt and require current app/test signer equality. Do not impose another input's debug certificate. Existing inspector remains unchanged.",
+  "ciRetry": false,
+  "artifactRedownload": false,
+  "applicationChange": false
+}
