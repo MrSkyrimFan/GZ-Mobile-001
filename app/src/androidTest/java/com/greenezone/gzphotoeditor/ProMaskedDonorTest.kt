@@ -3656,10 +3656,29 @@ class ProMaskedDonorTest {
         verifyRootFeather(kind = ProSelectionKind.LASSO, healing = true,
             sampling = ProCloneSampling.VISIBLE, inverted = true)
 
-    private fun verifyRootFeather(kind: ProSelectionKind, healing: Boolean, sampling: ProCloneSampling, inverted: Boolean) = withWork { work ->
+    @Test fun rootTargetCloneBelow() =
+        verifyRootFeather(kind = ProSelectionKind.RECTANGLE, healing = false,
+            sampling = ProCloneSampling.CURRENT_AND_BELOW, inverted = false, repairAtRoot = true)
+
+    @Test fun rootTargetCloneVisible() =
+        verifyRootFeather(kind = ProSelectionKind.RECTANGLE, healing = false,
+            sampling = ProCloneSampling.VISIBLE, inverted = false, repairAtRoot = true)
+
+    @Test fun rootTargetHealBelow() =
+        verifyRootFeather(kind = ProSelectionKind.RECTANGLE, healing = true,
+            sampling = ProCloneSampling.CURRENT_AND_BELOW, inverted = false, repairAtRoot = true)
+
+    @Test fun rootTargetHealVisible() =
+        verifyRootFeather(kind = ProSelectionKind.RECTANGLE, healing = true,
+            sampling = ProCloneSampling.VISIBLE, inverted = false, repairAtRoot = true)
+
+    private fun verifyRootFeather(
+        kind: ProSelectionKind, healing: Boolean, sampling: ProCloneSampling, inverted: Boolean,
+        repairAtRoot: Boolean = false
+    ) = withWork { work ->
         fun gray(value: Int) = Color.rgb(value, value, value)
         val below = sampling == ProCloneSampling.CURRENT_AND_BELOW
-        val donorAbove = !below
+        val donorAbove = !repairAtRoot && !below
         val donorIndex = if (donorAbove) 2 else 1
         val targetIndex = if (donorAbove) 1 else 2
         val size = ProPixelSize(EDGE, EDGE)
@@ -3691,8 +3710,11 @@ class ProMaskedDonorTest {
         val upper = ProImageGeometry.recordImport(
             ProLayer(upperUri.toString(), name = "Upper overlay", y = .25f, opacity = .4f).withNewLayerId(), half)
         fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
-        val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Target Group", listOf(node(target)))
-        val tree = ProLayerTree(if (donorAbove) listOf(node(lower), group, node(donor), node(upper))
+        val group = ProLayerNode.Group(UUID.randomUUID().toString(),
+            if (repairAtRoot) "Independent Group" else "Target Group",
+            listOf(node(if (repairAtRoot) lower else target)))
+        val tree = ProLayerTree(if (repairAtRoot) listOf(group, node(donor), node(target), node(upper))
+            else if (donorAbove) listOf(node(lower), group, node(donor), node(upper))
             else listOf(node(lower), node(donor), group, node(upper)))
         val baseline = ProDocument(if (donorAbove) listOf(lower, target, donor, upper)
             else listOf(lower, donor, target, upper), background = ProBackground.WHITE,
@@ -3700,7 +3722,8 @@ class ProMaskedDonorTest {
         fun replacing(document: ProDocument, layer: ProLayer) =
             document.copy(layers = document.layers.map { if (it.layerId == layer.layerId) layer else it })
         fun expectedTree(mode: ProCloneSampling) = if (mode == ProCloneSampling.VISIBLE) tree
-            else ProLayerTree(if (donorAbove) listOf(node(lower), group) else listOf(node(lower), node(donor), group))
+            else ProLayerTree(if (repairAtRoot) listOf(group, node(donor), node(target))
+                else if (donorAbove) listOf(node(lower), group) else listOf(node(lower), node(donor), group))
         fun expectedParticipants(mode: ProCloneSampling) = if (mode == ProCloneSampling.VISIBLE) baseline.layers
             else if (donorAbove) listOf(lower, target) else listOf(lower, donor, target)
         assertTrue(ProMath.valid(baseline))
@@ -3710,6 +3733,18 @@ class ProMaskedDonorTest {
         assertEquals(participants.map { it.layerId }, armed.document.layers.map { it.layerId })
         assertEquals(expectedTree(sampling), armed.document.layerTree)
         assertTrue(armed.ownsGraph(baseline, target))
+        if (repairAtRoot) {
+            assertEquals(group, armed.document.layerTree!!.node(group.id))
+            assertTrue(armed.document.layerTree!!.roots.any { it.id == donor.layerId })
+            assertTrue(armed.document.layerTree!!.roots.any { it.id == target.layerId })
+            val groupAboveTarget = baseline.copy(layerTree = ProLayerTree(
+                listOf(node(lower), node(donor), node(target), group.copy(children = listOf(node(upper))))))
+            assertTrue(ProMath.valid(groupAboveTarget))
+            assertNull("Below still refuses when its prefix excludes the only Group",
+                ProCloneStackSample.prepare(groupAboveTarget, target, ProCloneSampling.CURRENT_AND_BELOW, healing))
+            assertNotNull("Visible retains the independent Group above the root target",
+                ProCloneStackSample.prepare(groupAboveTarget, target, ProCloneSampling.VISIBLE, healing))
+        }
         for (participant in armed.document.layers) {
             val original = originals.getValue(Uri.parse(participant.uri))
             val identity = requireNotNull(participant.originalIdentity)
@@ -3719,16 +3754,38 @@ class ProMaskedDonorTest {
                 .joinToString("") { "%02x".format(it) }, identity.sha256)
         }
 
-        // Both polarities keep the native placement, target Group and capacity boundaries.
+        // Both polarities keep native placement and capacity boundaries. The new root-target
+        // case is Rectangle-only; the existing Group-target shape coverage remains unchanged.
         val unanchored = donor.copy(mask = mask.copy(anchor = null))
-        for (accepted in listOf(donor, unanchored, donor.copy(mask = mask.copy(inverted = !inverted)),
-                donor.copy(mask = mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList())),
-                donor.copy(mask = mask.copy(kind = ProSelectionKind.ELLIPSE, points = emptyList())),
-                donor.copy(mask = mask.copy(feather = .01f)), donor.copy(mask = mask.copy(feather = .2f)))) {
+        val acceptedDonors = listOf(donor, unanchored, donor.copy(mask = mask.copy(inverted = !inverted)),
+            donor.copy(mask = mask.copy(kind = ProSelectionKind.RECTANGLE, points = emptyList())),
+            donor.copy(mask = mask.copy(feather = .01f)), donor.copy(mask = mask.copy(feather = .2f))) +
+            if (repairAtRoot) emptyList() else listOf(
+                donor.copy(mask = mask.copy(kind = ProSelectionKind.ELLIPSE, points = emptyList())))
+        for (accepted in acceptedDonors) {
             val document = replacing(baseline, accepted)
             assertTrue(ProMath.valid(document))
             assertTrue(ProRaster.supportsGroupComposition(document, size))
             assertNotNull(ProCloneStackSample.prepare(document, target, sampling, healing))
+        }
+        if (repairAtRoot) {
+            val unsupportedShapes = listOf(
+                geometry.copy(kind = ProSelectionKind.ELLIPSE, points = emptyList()),
+                ProSelection(ProSelectionKind.LASSO, centerX = 33f / EDGE, centerY = 16.75f / EDGE,
+                    width = 49f / EDGE, height = 28.5f / EDGE, feather = 1f / EDGE,
+                    points = listOf(BrushPoint(8.5f / EDGE, 2.5f / EDGE), BrushPoint(57.5f / EDGE, 5.5f / EDGE),
+                        BrushPoint(40.5f / EDGE, 31f / EDGE), BrushPoint(12.5f / EDGE, 25.5f / EDGE))))
+            for (shape in unsupportedShapes) for (inverse in listOf(false, true)) {
+                val unsupported = plainDonor.copy(mask = ProToolMath.applySelection(
+                    shape.copy(inverted = inverse), plainDonor, canvasAspect = 1f))
+                val document = replacing(baseline, unsupported)
+                assertTrue(ProMath.valid(document))
+                assertTrue(ProRaster.supportsGroupComposition(document, size))
+                for (mode in listOf(ProCloneSampling.CURRENT_AND_BELOW, ProCloneSampling.VISIBLE)) {
+                    assertNull("Root-target Feather remains Rectangle-only: ${shape.kind}, inverse=$inverse, $mode",
+                        ProCloneStackSample.prepare(document, target, mode, healing))
+                }
+            }
         }
         val precision = ProPrecisionTransform(skewX = .125)
         val refused = listOf(
@@ -3748,21 +3805,30 @@ class ProMaskedDonorTest {
         val maskedTarget = target.copy(mask = ProToolMath.applySelection(geometry, target, 1f))
         assertNull(ProCloneStackSample.prepare(replacing(baseline, maskedTarget), maskedTarget, sampling, healing))
 
-        // Root membership is admitted only for donors of a target inside an eligible Group.
-        // This unrelated Group participates even in the root target's Current-and-below scope.
+        // This independent Group participates even in the root target's Current-and-below scope.
+        // Only Rectangle Feather broadens the formerly refused root-donor/root-target graph.
         val rootTarget = baseline.copy(layers = listOf(lower, donor, upper, target),
             layerTree = ProLayerTree(listOf(node(lower), node(donor),
                 group.copy(children = listOf(node(upper))), node(target))))
         assertTrue(ProMath.valid(rootTarget))
         assertTrue(ProRaster.supportsGroupComposition(rootTarget, size))
         for (mode in listOf(ProCloneSampling.CURRENT_AND_BELOW, ProCloneSampling.VISIBLE)) {
-            assertNull("An unrelated Group does not broaden root-target admission",
-                ProCloneStackSample.prepare(rootTarget, target, mode, healing))
+            if (kind == ProSelectionKind.RECTANGLE) {
+                assertNotNull("An independent Group permits the bounded root Rectangle pair",
+                    ProCloneStackSample.prepare(rootTarget, target, mode, healing))
+            } else {
+                assertNull("An independent Group does not admit other feathered root shapes",
+                    ProCloneStackSample.prepare(rootTarget, target, mode, healing))
+            }
         }
         val outer = ProLayerNode.Group(UUID.randomUUID().toString(), "Outer Group", listOf(group))
         val nested = baseline.copy(layerTree = ProLayerTree(tree.roots.map { if (it.id == group.id) outer else it }))
         assertTrue(ProMath.valid(nested))
-        assertNotNull(ProCloneStackSample.prepare(nested, target, sampling, healing))
+        if (repairAtRoot) {
+            assertNull(ProCloneStackSample.prepare(nested, target, sampling, healing))
+        } else {
+            assertNotNull(ProCloneStackSample.prepare(nested, target, sampling, healing))
+        }
         val softUpper = upper.copy(mask = ProToolMath.applySelection(geometry, upper, 1f))
         for (deniedUpper in listOf(
             softUpper.copy(rotationDegrees = 90f),
@@ -3812,13 +3878,15 @@ class ProMaskedDonorTest {
             val photos = List(participantCount) {
                 ProImageGeometry.recordImport(ProLayer(lowerUri.toString()).withNewLayerId(), native)
             }
-            val first = photos.first()
-            val masked = first.copy(mask = ProToolMath.applySelection(geometry, first, native.aspect))
-            val layers = listOf(masked) + photos.drop(1)
+            val donorPosition = if (repairAtRoot) 1 else 0
+            val originalDonor = photos[donorPosition]
+            val masked = originalDonor.copy(mask = ProToolMath.applySelection(geometry, originalDonor, native.aspect))
+            val layers = photos.mapIndexed { index, layer -> if (index == donorPosition) masked else layer }
             val targetGroup = ProLayerNode.Group(UUID.randomUUID().toString(), "Native target",
-                listOf(node(layers.last())))
+                listOf(node(if (repairAtRoot) layers.first() else layers.last())))
             return ProDocument(layers, canvasSize = native,
-                layerTree = ProLayerTree(layers.dropLast(1).map(::node) + targetGroup))
+                layerTree = ProLayerTree(if (repairAtRoot) listOf(targetGroup) + layers.drop(1).map(::node)
+                    else layers.dropLast(1).map(::node) + targetGroup))
         }
         val nativeLimit = rootBudget(4)
         val participantLimit = rootBudget(5)
@@ -4141,6 +4209,18 @@ class ProMaskedDonorTest {
             }
             val expectedBelow = expectedModePixel(alpha, 55, donorRow, sampledBelow = true)
             val expectedVisible = expectedModePixel(alpha, 55, donorRow, sampledBelow = false)
+            if (repairAtRoot) {
+                // Outside the normal Rectangle, the independent Group contributes stripe50,
+                // rather than background255. Visible adds upper140 at 40%: .6 * 50 + 56 = 86.
+                // Heal preserves the stripe contrast around target80 using the independent 5x5 mean.
+                val literals = if (maskInverted) {
+                    if (healing) 120 to 104 else 200 to 176
+                } else {
+                    if (healing) 20 to 44 else 50 to 86
+                }
+                assertEquals("Independent Group and sampling literal, Below", literals.first, expectedBelow)
+                assertEquals("Independent Group and sampling literal, Visible", literals.second, expectedVisible)
+            }
             assertTrue("Below and Visible predictions have disjoint intervals",
                 kotlin.math.abs(expectedBelow - expectedVisible) > 2 * tolerance)
             assertGray(if (below) expectedBelow else expectedVisible, donorPixel(operation, 55, donorRow),
@@ -4212,7 +4292,8 @@ class ProMaskedDonorTest {
         }
 
         // A soft mask and translucent Visible overlay cannot make a donor opaque without fallback.
-        val translucent = replacing(baseline, lower.copy(visible = false)).copy(background = ProBackground.TRANSPARENT)
+        val translucentLower = if (repairAtRoot) lower.copy(opacity = 0.5f) else lower.copy(visible = false)
+        val translucent = replacing(baseline, translucentLower).copy(background = ProBackground.TRANSPARENT)
         assertTrue(ProMath.valid(translucent))
         assertNotNull(ProCloneStackSample.prepare(translucent, target, sampling, healing))
         assertTrue(work.name.length <= 28)
