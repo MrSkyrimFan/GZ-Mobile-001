@@ -1,0 +1,84 @@
+{
+  "verdict": "source-compatible, no applicability blocker",
+  "reviewer": "p11_model (finite read-only, no CI)",
+  "base": {
+    "head": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+    "tree": "1a4f867354a4578b90cfff75335f650db1761558"
+  },
+  "head": "635e1a94ad08d0089c127040b0e128fed594696f",
+  "tree": "3ef1dd5ffe5e3cf3c1f6dafd604bf4dd0a19a3a9",
+  "parents": [
+    "bdf95b72341caa70235f6f6871d8e0c5e093cb19"
+  ],
+  "fullTreesUntruncated": true,
+  "changedLeaves": [
+    {
+      "path": "AGENTS.md",
+      "sha": "3c32aff24aee8d9e46e5775f83b838df184cdc4a"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngRouteTest.kt",
+      "sha": "72d00fa3475ae8978466039b6bb32c3e9d275ff3"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/DngCalibrationIlluminant.kt",
+      "sha": "2905fbfe9619d9ba7adf710402d0e92b91818dec"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/DngSensor.kt",
+      "sha": "970419243632aac5a187a0f63b1864cb050e30f3"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/DngSensorTest.kt",
+      "sha": "8607ad80acbdf0d2b46194b19a49cc177311286e"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "dd087314abcea9eedb888881134ac3d6ce5f2b60"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "38b0a9b2579cfba487d8ab9fad5d862626afed88"
+    }
+  ],
+  "threePreimagesExact": true,
+  "all179ProProductionLeavesUnchanged": true,
+  "ordinaryPngRoute": "ProMaskSource.Snapshot.decode -> ImagePipeline.decodeSource -> software sRGB ImageDecoder; no DngSensor/calibration enum call",
+  "unchanged": [
+    "ProRaster",
+    "ProPaintedMaskProjection",
+    "ProTools",
+    "ProCanvasExtent",
+    "ImagePipeline",
+    "ProMaskSource",
+    "ProModel",
+    "ProStore",
+    "ImageExportWriter",
+    "ProCanvasSizeDialog",
+    "ProWorkspaceScreen",
+    "ProImageGeometry",
+    "ProImageSizeOverlap",
+    "PrecisionPng16",
+    "PendingProExportRecipe",
+    "PendingExportJournal",
+    "StagedImageExport",
+    "PhotoExportController",
+    "ProjectStore",
+    "NativeWork*",
+    "build/manifest/workflows"
+  ],
+  "changedSemantics": "D50 tag23 registration/chromaticity and refusal strings; raw consumer lookup by declared tag, not ordinal. Tests add independent positive while preserving tag24 rejection. No effect on ordinary PNG photo fixture/renderer.",
+  "rolesDelta": "Inherited interacting inputs and independent rejection; actual owning menu/dialog/confirmation and stored display-name preflight. No ownership/gate/authority change. Root read exact AGENTS diff.",
+  "actualMergePending": false,
+  "actual": {
+    "sha": "d871cd20397e9c86e541e557a0571e8918cd1953",
+    "tree": "3ef1dd5ffe5e3cf3c1f6dafd604bf4dd0a19a3a9",
+    "parents": [
+      "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+      "635e1a94ad08d0089c127040b0e128fed594696f"
+    ],
+    "receipt": 7664343086,
+    "pr": 390,
+    "rootReadSolCi": false
+  }
+}
