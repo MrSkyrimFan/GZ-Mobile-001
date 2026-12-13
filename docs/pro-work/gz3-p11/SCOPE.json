@@ -90,5 +90,16 @@
   "cancelApp": "4c8e2069257c741892b452ba74913782eac12da2",
   "cancelRun": 49172025491,
   "cancelClosed": true,
-  "activeSourceQuestion": 7681762709
+  "activeSourceQuestion": 7681762709,
+  "guidancePR": 418,
+  "guidancePRHead": "41a437c55b8c7f41d506fb4f986893bb84442fd9",
+  "guidanceSlotAcknowledgment": 7681783176,
+  "guidanceSubmissionComment": 7681806877,
+  "recoveryDispositionComment": 7681836551,
+  "helpers": {
+    "actions_review": "completed and stopped",
+    "interchange_review": "completed and stopped",
+    "recovery_review": "completed and stopped"
+  },
+  "ownCIMonitors": "closed after terminal verification; Sol owns PR Standard"
 }

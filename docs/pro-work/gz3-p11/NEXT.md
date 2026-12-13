@@ -1,10 +1,10 @@
 # Pro 3 P11 / S07 current checkpoint
 
-Interval started2026-12-13 21:58UTC; stop new intake23:45UTC or earlier hold. Sol alone integrates. All coordination in issue251. All three helpers have source-only assignments; recovery_review alone currently investigates the distinct missing-asset recovery question7681762709. The other two are stopped.
+Interval started2026-12-13 21:58UTC; stop new intake23:45UTC or earlier hold. Sol alone integrates. All coordination in issue251. All three helpers have source-only assignments; all are completed and stopped. Missing-asset review closed in7681836551.
 
 ## Eligible guidance READY
 
-READY7681734263: branch gpt/gz3-p11-ready, head 41a437c55b8c7f41d506fb4f986893bb84442fd9, tree 270e10100ee38c3cdf563c79bf42b8405d3458ed, sole parent actual#417 2a5cfe9ae4b788bc4a556fdf53750537901c7ae6. Exactly five qualified leaves; READY.json lists them and full signed evidence. No PR yet; await Sol's slot acknowledgment, then immediate full overlapping board/open-PR/current-main check before opening own PR. SUBMISSION.md preserves the prepared body.
+READY7681734263: branch gpt/gz3-p11-ready, head 41a437c55b8c7f41d506fb4f986893bb84442fd9, tree 270e10100ee38c3cdf563c79bf42b8405d3458ed, sole parent actual#417 2a5cfe9ae4b788bc4a556fdf53750537901c7ae6. Exactly five qualified leaves; READY.json lists them and full signed evidence. PR #418 opened at head41a437c55b8c7f41d506fb4f986893bb84442fd9 after Sol slot acknowledgment7681783176 and final queue check22:37:09UTC. Sol owns Standard and merge; root does not read that CI. SUBMISSION.md preserves the prepared body.
 
 Qualified app 0b6bb2c22a7654a763cf5759ba96bff0cc9aeeac, tree 169402d7857c8d77c6a3c3ad8db8498d88fb0da8, check c419ab9784b4e6eb6b648505541df205dd5b09fb. Run49171464573 attempt1 SUCCESS: required JVM/build, API29 3/3, API35 3/3, raw/JUnit/exits and signed artifacts independently reconciled. Guidance monitor closed after terminal read; last status22:30:13UTC. Input/tier proofs and critical raw texts are adjacent. Original compile failure49170368844 and equivalent one-line fixture grammar fix remain preserved.
 
@@ -24,7 +24,7 @@ This is NOT an eligible current-main READY until Pro1's parent is actually quali
 
 7681264337 retained source/fixture evidence for selectedleaf, authoredmasks and historydocumentstates. Fingerprint limits remain explicit; not every historymetadata/baseline is covered. No new contentloss confirmed and no schemafix/duplicate recoveryrun.
 
-Distinct sourcequestion7681762709 now traces missingphoto/maskassets during savedpopulatedPro recovery/adoption. Helper must compare existing exact fixturesfirst, return confirmedgap or scopedcoveredbehavior, and stop. No edits/test/CI without new exact claim and shared dependency routing.
+Distinct source question7681762709 is closed by7681836551. Root checked complete native-load/all-history failure, no-empty-checkpoint overwrite, preview/source custody and inline mask data. Existing linked/embedded/mask-source/failed-open fixtures retain precise scope; no new defect or run. The history-only missing-record boundary has source-level support, not a new direct runtime proof. See RECOVERY.md.
 
 ## Provenance and safeguards
 
