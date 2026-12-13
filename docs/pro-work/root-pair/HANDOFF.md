@@ -69,6 +69,6 @@ A's 10 distinct methods per API remain spread across original run 49041086525 (n
 
 ## Next safe action and cutoff
 
-Post exact READY in #251 and request Sol's acknowledgment for prepared head 413a009163fa00f199d68881b360ba42ce82a244. No Standard reservation exists yet. Only after that acknowledgment, read the full current board, every open PR, actual main and candidate head immediately before opening Pro's own source-only PR. Sol owns Standard and merge; do not read those runs or integrate independently.
+READY is posted in #251 comment 7663002367. Await Sol's acknowledgment for prepared head 413a009163fa00f199d68881b360ba42ce82a244. No Standard reservation exists yet. Only after that acknowledgment, read the full current board, every open PR, actual main and candidate head immediately before opening Pro's own source-only PR. Sol owns Standard and merge; do not read those runs or integrate independently.
 
 Source/preflight helpers are exited. Root's B evidence collection is complete; no more mounted runs are needed. New intake stops at 2026-12-13 01:15 UTC or any earlier owner cutoff. Preserve outstanding integration state and next safe action, stop polling/helpers, and close the interval after the current handoff.
