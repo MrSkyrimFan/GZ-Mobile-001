@@ -2,13 +2,18 @@ package com.greenezone.gzphotoeditor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.icu.text.BreakIterator
+import android.icu.util.ULocale
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageDocument
@@ -23,6 +28,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
 import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextArc
 import com.greenezone.gzphotoeditor.editor.TextDirection
@@ -201,6 +207,119 @@ class AndroidRegularTextParagraphPixelsTest {
             assertTrue("Right alignment must preserve the shaped ink: $rightOverlap", rightOverlap > .8)
         } finally {
             listOf(reference, center, left, right).forEach(Bitmap::recycle)
+        }
+    }
+
+    @Test fun spacedBasicDevanagariCaptionKeepsConjunctsInDecodedPng() {
+        assertLegacyLatinTracking()
+        val width = 1024
+        val height = 400
+        val glyphSize = 36f
+        val tracking = .22f
+        val content = "क्षि त्र ज्ञ श्र प्रज्ञा AV क्षि"
+        val font = TextFont.NOTO_SANS_DEVANAGARI_2_007
+        val face = RegularBundledTypeface.get(font, isBold = false, isItalic = false)
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = face
+            textSize = glyphSize
+            color = Color.WHITE
+            letterSpacing = tracking
+            isDither = true
+        }
+        val referenceWidth = ceil(Layout.getDesiredWidth(content, paint)).toInt() + 16
+        val reference = StaticLayout.Builder.obtain(content, 0, content.length, paint, referenceWidth)
+            .setTextDirection(TextDirectionHeuristics.LTR)
+            .setIncludePad(false)
+            .build()
+        assertEquals(1, reference.lineCount)
+        assertTrue(referenceWidth < .94f * .85f * width)
+        val left = reference.getLineLeft(0)
+        val lineWidth = reference.getLineRight(0) - left
+        val baseline = -(paint.ascent() + paint.descent()) / 2f
+        val expected = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val actual = draw(TextOverlay(content = content, font = font, width = .85f,
+            height = .82f, size = glyphSize / height, letterSpacing = tracking), width, height)
+        try {
+            val canvas = Canvas(expected)
+            canvas.translate(width / 2f, height / 2f)
+            canvas.translate(-lineWidth / 2f - left, baseline - reference.getLineBaseline(0))
+            reference.draw(canvas)
+            assertTrue("The shaped reference must contain visible glyphs.", ink(expected).size > 250)
+            val authoredPixels = pixels(expected)
+            val legacy = legacyTrackedCaption(content, face, width, height, glyphSize, tracking)
+            try {
+                val legacyPixels = pixels(legacy)
+                val changed = authoredPixels.indices.count { authoredPixels[it] != legacyPixels[it] }
+                Log.i("RegularTypography", "Devanagari legacy tracking difference: API ${Build.VERSION.SDK_INT}, $changed pixels")
+            } finally {
+                legacy.recycle()
+            }
+            val output = ByteArrayOutputStream()
+            assertTrue(ImageExportWriter.write(actual, ExportSettings(format = ImageExportFormat.PNG), output))
+            val bytes = output.toByteArray()
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(width, decoded.width)
+                assertEquals(height, decoded.height)
+                assertArrayEquals(authoredPixels, pixels(decoded))
+            } finally {
+                decoded.recycle()
+            }
+        } finally {
+            actual.recycle()
+            expected.recycle()
+        }
+    }
+
+    private fun assertLegacyLatinTracking() {
+        val content = "AV WIDE"
+        val glyphSize = 36f
+        val tracking = .22f
+        val width = 640
+        val height = 400
+        val expected = legacyTrackedCaption(content, Typeface.create("sans-serif", Typeface.NORMAL),
+            width, height, glyphSize, tracking)
+        val actual = draw(TextOverlay(content = content, size = glyphSize / height,
+            letterSpacing = tracking), width, height)
+        try {
+            assertTrue(ink(expected).size > 200)
+            assertArrayEquals(pixels(expected), pixels(actual))
+        } finally {
+            actual.recycle()
+            expected.recycle()
+        }
+    }
+
+    private fun legacyTrackedCaption(
+        content: String, face: Typeface, width: Int, height: Int, size: Float, tracking: Float
+    ): Bitmap {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = face
+            color = Color.WHITE
+            textSize = size
+            isDither = true
+        }
+        val boundaries = BreakIterator.getCharacterInstance(ULocale.ROOT).apply { setText(content) }
+        val glyphs = buildList {
+            var start = boundaries.first()
+            var end = boundaries.next()
+            while (end != BreakIterator.DONE) {
+                add(content.substring(start, end))
+                start = end
+                end = boundaries.next()
+            }
+        }
+        val gap = tracking * size
+        val advance = glyphs.sumOf { paint.measureText(it).toDouble() }.toFloat() + (glyphs.size - 1) * gap
+        val baseline = -(paint.ascent() + paint.descent()) / 2f
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            canvas.translate(width / 2f, height / 2f)
+            var x = -advance / 2f
+            for (glyph in glyphs) {
+                canvas.drawText(glyph, x, baseline, paint)
+                x += paint.measureText(glyph) + gap
+            }
         }
     }
 
