@@ -97,6 +97,7 @@ private enum class BatchFormatChoice(
     WEBP_LOSSLESS("Lossless WebP", listOf(ImageExportFormat.WEBP_LOSSLESS)),
     BMP("BMP", listOf(ImageExportFormat.BMP)),
     TIFF("8-bit TIFF", listOf(ImageExportFormat.TIFF)),
+    JPEG_TIFF("JPEG + 8-bit TIFF", listOf(ImageExportFormat.JPEG, ImageExportFormat.TIFF)),
     PDF("PDF", listOf(ImageExportFormat.PDF))
 }
 
@@ -439,7 +440,8 @@ internal fun RegularBatchCatalogPanel(
                 val displayedCopyright = embedCatalogCopyright
                 val displayedTitleCaption = embedCatalogTitleCaption
                 val jpegOutput = ImageExportFormat.JPEG in displayedFormat.formats
-                val ordinaryTiffOutput = displayedFormat == BatchFormatChoice.TIFF
+                val ordinaryTiffOutput = !nativePrecision && ImageExportFormat.TIFF in displayedFormat.formats
+                val pairedOrdinaryJpegTiff = jpegOutput && ordinaryTiffOutput
                 val displayedTiffOptions = ordinaryTiffOptions
                 val ordinaryPngOutput = !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats
                 val displayedPngOptions = ordinaryPngOptions
@@ -484,7 +486,7 @@ internal fun RegularBatchCatalogPanel(
                                     else embedCatalogCredit = !embedCatalogCredit
                                 }
                             },
-                            label = { Text("Embed catalog credit") },
+                            label = { Text(if (pairedOrdinaryJpegTiff) "Embed JPEG catalog credit" else "Embed catalog credit") },
                             modifier = Modifier.testTag(if (nativePrecision) "regular-batch-embed-native-credit"
                                 else "regular-batch-embed-jpeg-credit"),
                             enabled = !busy
@@ -497,7 +499,7 @@ internal fun RegularBatchCatalogPanel(
                                     else embedCatalogCopyright = !embedCatalogCopyright
                                 }
                             },
-                            label = { Text("Embed catalog copyright") },
+                            label = { Text(if (pairedOrdinaryJpegTiff) "Embed JPEG catalog copyright" else "Embed catalog copyright") },
                             modifier = Modifier.testTag(if (nativePrecision) "regular-batch-embed-native-copyright"
                                 else "regular-batch-embed-jpeg-copyright"),
                             enabled = !busy
@@ -525,13 +527,18 @@ internal fun RegularBatchCatalogPanel(
                                     embedCatalogTitleCaption = !displayedTitleCaption
                                 }
                             },
-                            label = { Text("Embed Catalog title and caption") },
+                            label = { Text(if (pairedOrdinaryJpegTiff) "Embed JPEG title and caption" else "Embed Catalog title and caption") },
                             modifier = Modifier.testTag("regular-batch-embed-jpeg-title"),
                             enabled = !busy
                         )
                     }
                     if (ordinaryTiffOutput || ordinaryPngOutput) {
                         val outputTag = if (ordinaryPngOutput) "png" else "tiff"
+                        val labelFormat = when {
+                            ordinaryPngOutput -> " PNG"
+                            pairedOrdinaryJpegTiff -> " TIFF"
+                            else -> ""
+                        }
                         val displayedOptions = if (ordinaryPngOutput) displayedPngOptions else displayedTiffOptions
                         fun updateOptions(options: RegularBatchCatalogMetadataOptions) {
                             val currentOptions = if (ordinaryPngOutput) ordinaryPngOptions else ordinaryTiffOptions
@@ -542,21 +549,24 @@ internal fun RegularBatchCatalogPanel(
                         FilterChip(
                             selected = displayedOptions.includeCredit,
                             onClick = { updateOptions(displayedOptions.copy(includeCredit = !displayedOptions.includeCredit)) },
-                            label = { Text(if (ordinaryPngOutput) "Embed PNG catalog credit" else "Embed catalog credit") },
+                            label = { Text("Embed$labelFormat catalog credit") },
                             modifier = Modifier.testTag("regular-batch-$outputTag-credit"),
                             enabled = !busy
                         )
                         FilterChip(
                             selected = displayedOptions.includeCopyright,
                             onClick = { updateOptions(displayedOptions.copy(includeCopyright = !displayedOptions.includeCopyright)) },
-                            label = { Text(if (ordinaryPngOutput) "Embed PNG catalog copyright" else "Embed catalog copyright") },
+                            label = { Text("Embed$labelFormat catalog copyright") },
                             modifier = Modifier.testTag("regular-batch-$outputTag-copyright"),
                             enabled = !busy
                         )
                         FilterChip(
                             selected = displayedOptions.includeTitleCaption,
                             onClick = { updateOptions(displayedOptions.copy(includeTitleCaption = !displayedOptions.includeTitleCaption)) },
-                            label = { Text(if (ordinaryPngOutput) "Embed PNG title and caption" else "Embed Catalog title and caption") },
+                            label = {
+                                Text(if (labelFormat.isEmpty()) "Embed Catalog title and caption"
+                                    else "Embed$labelFormat title and caption")
+                            },
                             modifier = Modifier.testTag("regular-batch-$outputTag-title"),
                             enabled = !busy
                         )
