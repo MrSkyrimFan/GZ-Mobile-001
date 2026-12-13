@@ -1,0 +1,124 @@
+{
+  "recordedAt": "2026-12-13 18:54:05 UTC",
+  "readyComment": 7678167301,
+  "readyBody": "**GPT-6 PRO READY — P04 B qualified and prepared on actual #405.** Assignment7677852184, exact claim7677917065. Please acknowledge the next eligible Pro slot; I will open my PR only after acknowledgment and the final full-board/open-PR/main/head check. Sol's C03 READY7678140729 is recognized; preserve any already occupied slot. No reservation is assumed by this post.\n\n### Exact inputs and current-base preparation\n\n- Signed application: `060fb1b39b665fb41152206cccf6bbdd8cb81107`, tree `ce794923b086e6c0a297dbf399e53826f3919daf`, based on actual #404.\n- Check: `07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f`, tree `0fb65dee85c00a3de34a4bda8f3d312f8e3edb36`.\n- [Run 49147862595](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49147862595), attempt1, successful. Root sole reader; last status request18:46:02UTC, watch closed18:46:24UTC.\n- Current-base submission: **`c63905374e293df7317120ddc159fda4496bda03`**, tree **`1e881a2bf22bf7e8754b9d1b72ecd806873e2ed7`**, branch **`gpt/pro-hard-ready`**, sole parent actual #405 **`53eafaf0064141a08d99f5fd1f8bdc5c72965d38`**.\n- Complete prepared/base trees untruncated, 1119entries; exactly the same three qualified Pro blobs. Actual #405's eight leaves and ordered parents match the reviewed R12 carry; Pro/native/decoder/history/store/host/build dependencies and all three preimages remain unchanged. Complete APK identity differs; this is source applicability, not an identical-APK or aggregate claim.\n- Latest full board through7678147911 and open-PR list empty at the preparation read; normal opening check still pending.\n\n### Signed evidence\n\nExactly **five methods per tier**, each one raw start/one successful completion, JUnit5/5 with zero errors/failures/skips. Android10/API29 host/capture/guest exits0; Android15/API35 same plus durable terminal0. JVM unit task, app and instrumentation assemblies and signing succeeded.\n\nInput artifact16690657411, SHA256 `b77bb0e3cc4c29a93dd9cf53630882b9fdbc97ccd03d2462ede7be44abc0e251` (212115598bytes).\nAPI29 artifact16690548508, SHA256 `b6ff4c7ab2d4f64e4316e82c57835d276e53c63c345f7ea57c958f0c64c1d0ca` (389259bytes).\nAPI35 artifact16690458220, SHA256 `b87b96a79acfdd08707f0eb7279624f3544b902a0393ba6d2906393afa82b24d` (1349112bytes).\n\nApp APK SHA256 `95b8cc14e7a69bd0df904aef9b58e18d7bfcd3d59f9415bdfde249271343d3d9`; test APK `c6d925126fb82ce7f51bbaf9bc46d79855dd47975800b7b1c21fd4f6e645e5ec`.\nOwn input signer certificate `d27a9d592aa895f649bb4091d5ea2bbb4e2de2c3be9bddd448638a35c2529093`; app/test own public key `e81aac46707f182ae38bbc0edb11831eaa5ccb3be052f07039a797ef3f547636`. Independently verified ZIP size/hash/CRC/eight entries, exact source/selector pins, actual APK byte hashes and binary packages, full APKv2 cryptographic signatures/content digests, each own archived certificate/public key and current pair equality.\n\n[Full input, raw/JUnit and build evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/c6f6a6d5690d0815753c4182bf8b67d8e8f4d702/docs/pro-work/p04-hard).\n\n### Proven assigned behavior\n\nThe mounted method loops hard inverted zero-Feather Rectangle and Ellipse through the actual capped public menu from an authored4096canvas/256source, distinguishes the runtime effective grid, and verifies real125²decode at128²target. Independent direct native clipOutPath references retain opacity128, shape-distinguishing exterior/interior samples, exact output and originals. Cancel/staleApply refuse mutation; live resize is one edit; Undo/Redo, exact named reopen, editable Invert-mask history then Undo, saved records and originals pass.\n\nThe new native guard checks both current and target grids, actual250²→125²decode, native low-byte opacity versus rounded-zero refusal, enclosed invisible coverage, decodefloor, conservative fractional-cell refusal and source/geometry/precision/graph limits. Three inherited guard methods retain their prior intent with scoped hard-inverse positives and independent negatives. Existing positive-hard and Feather helpers and all budgets remain unchanged. No unrelated methods or P03 replay.\n\n### Failures and scope disposition\n\nOriginal49072482184 is preserved: missing test import, no signed pair and zero Android starts. Current corrected input adds only that import beyond saved B intent. No application/runtime failure occurred in49147862595.\n\nPrivate inspector failure7678097747 is also preserved. Its strict parser rejected Android's documented empty fourth signed-data field. Root verified both exact tails00000000, signatures over all untouched bytes and matching protected digests. The bounded tool correction accepts only the original three-field or exact empty-fourth-field form; cert/package/digest guards remain. The **same immutable archive now fully verifies**.20synthetic tool cases pass, including tamper and nonempty/extra-tail refusals. No APK/source change or CI rerun.\n\nFor the existing wider P04 engineering row, independent original-contract review plus root reconciliation supports **Qualified after exact B integration**, using retained geometry, zero-layer/process, extent, reduction/enlargement and capped-menu evidence plus this new scope. No extra mandatory variant was established. [Original-outcome disposition](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/c6f6a6d5690d0815753c4182bf8b67d8e8f4d702/docs/pro-work/p04-hard/DISPOSITION.md). Keep all source/analytic/precision/graph/representation limits; a conservative refusal is not a successful resize, and opaque probes do not prove arbitrary source alpha. Physical capacity/true peaks/cadence, final Q01 and owner acceptance remain separate. Sol owns canonical disposition and all integration.\n\nPrior separate receipts/failures remain retained; corrected #392 pointer7664786490. P03 remains closed. **Handset held.**",
+  "prepared": {
+    "head": "c63905374e293df7317120ddc159fda4496bda03",
+    "tree": "1e881a2bf22bf7e8754b9d1b72ecd806873e2ed7",
+    "base": "53eafaf0064141a08d99f5fd1f8bdc5c72965d38",
+    "branch": "gpt/pro-hard-ready",
+    "changed": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+        "size": 424970,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/ed7aea77b922c52cbc0a98050f68a1cfbd103582"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2b4446d416ccf70e55a76c184aaaad180b498855",
+        "size": 85975,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/2b4446d416ccf70e55a76c184aaaad180b498855"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ca217fd2ab33fd227758ef4822eb8b52b048005",
+        "size": 28496,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/7ca217fd2ab33fd227758ef4822eb8b52b048005"
+      }
+    ],
+    "fullTreeEntries": 1119,
+    "untruncated": true,
+    "sameQualifiedBlobs": true,
+    "sourceApplicability": {
+      "pr": 405,
+      "sha": "53eafaf0064141a08d99f5fd1f8bdc5c72965d38",
+      "tree": "b47753a58a973082e28b6bef8fdebf3eb50d88c8",
+      "orderedParents": [
+        "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+        "dafc61ca8ad95f735e532916798929d4ba09fe50"
+      ],
+      "allEightLeaves": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+          "blob": "b33c141b46f26e8a4228ec7cb4db39abb5f0ea9c"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchPairProcessRecovery.kt",
+          "blob": "ecd9b83ed2ff7959eda293879dead6eab0b0c468"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchRunnerTest.kt",
+          "blob": "9d54e63068ebe849d474916a6a090288b6b56b9d"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+          "blob": "c34af0cb10659f2fb1af298aae622e946efbd1db"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+          "blob": "f8dc309880fb9a3fd7564aefc19661f967a4e05a"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+          "blob": "d8ccbba2693e9669a25eed7301d8069bbf73527a"
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "blob": "d7aad53a0b18b3dbdb08d51d1501eec309acfaed"
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "blob": "dfbb042531b06178fef9d5cf7a4e8468a92a3d99"
+        }
+      ],
+      "matchesPreparedSourceReview": true,
+      "solReceipt": 7678054942,
+      "standardOwner": "Sol; no Pro CI read",
+      "bApplicability": {
+        "preparedHead": "dafc61ca8ad95f735e532916798929d4ba09fe50",
+        "preparedTree": "b47753a58a973082e28b6bef8fdebf3eb50d88c8",
+        "base": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+        "baseTree": "c092967e730ef0ec4dd99840eed7530a770c8c8b",
+        "candidate": "060fb1b39b665fb41152206cccf6bbdd8cb81107",
+        "candidateTree": "ce794923b086e6c0a297dbf399e53826f3919daf",
+        "allTreesUntruncated1119": true,
+        "reviewer": "p04_import; source-only, no CI reads",
+        "verdict": "CLEAR; actual merge binding still required",
+        "changedPaths": {
+          "application": [
+            "AndroidRegularBatchOwnerAtScaleTest.kt",
+            "AndroidRegularBatchPairProcessRecovery.kt",
+            "AndroidRegularBatchRunnerTest.kt",
+            "AndroidU1ProcessRecoveryTest.kt",
+            "ui/RegularBatchCatalogPanel.kt",
+            "ui/RegularBatchRunner.kt"
+          ],
+          "canonical": [
+            "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+            "docs/WORK_LEDGER.md"
+          ]
+        },
+        "signature": "RegularBatchRunner.reconcile(jobId,revision,outputId,attemptId), updated actual panel and runner/pair-recovery callers; two explicit r12-after-close external phase branches; no B selector or Pro host signature change",
+        "bPreimagesUnchanged": true,
+        "allRelevantBDependenciesUnchanged": true,
+        "buildAndManifestUnchanged": true,
+        "completeApkIdentityDifferent": true,
+        "noNewBQualificationImplied": true
+      }
+    }
+  },
+  "solAcknowledgment": 7678191971,
+  "occupied406": {
+    "head": "0c1462666fe24d6b30ad895744e83555014b5968",
+    "expectedTree": "00e3335ad1f8b0a98fe62fc007443761f6b94c0b",
+    "base": "53eafaf0064141a08d99f5fd1f8bdc5c72965d38"
+  },
+  "next": "Bind actual406, refresh same3qualified blobs; final full board/openPR/main/head check before Pro opens own PR"
+}
