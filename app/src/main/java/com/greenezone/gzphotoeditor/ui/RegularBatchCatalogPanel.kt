@@ -806,12 +806,14 @@ internal fun RegularBatchCatalogPanel(
                 val job = displayed.job
                 val outputs = remember(job) { job.items.flatMap { it.outputs } }
                 val verified = outputs.count { it.phase == Phase.VERIFIED }
+                val skipped = outputs.count { it.phase == Phase.SKIPPED }
                 val complete = RegularBatchRunner.complete(job)
                 val canResume = job.status != JobStatus.ACTIVE || outputs.any {
                     it.phase == Phase.COPYING || ((it.phase == Phase.PLANNED || it.phase == Phase.STAGED) &&
                         it.plan.id !in displayed.unresolvedCreations)
                 }
-                BatchStatus(verified.toString() + " of " + outputs.size + " verified")
+                val progress = "$verified of ${outputs.size} verified"
+                BatchStatus(if (skipped == 0) progress else "$progress · $skipped skipped")
                 status?.let { BatchStatus(it) }
                 if (job.awaitingStorage && !running && !canceling) {
                     Column(Modifier.fillMaxWidth()) {
@@ -928,6 +930,21 @@ internal fun RegularBatchCatalogPanel(
                                     else -> Unit
                                 }
                             }
+                            if (!busy && !creationUnresolved && job.status == JobStatus.ACTIVE &&
+                                output.canSkipFailedPreparation) {
+                                key(job.jobId, job.revision, output.plan.id) {
+                                    var mountedSkip by remember { mutableStateOf(true) }
+                                    DisposableEffect(Unit) { onDispose { mountedSkip = false } }
+                                    TextButton(onClick = skip@{
+                                        if (!mountedSkip || !mountedView.value || isBusy() || newPlan ||
+                                            current !== displayed) return@skip
+                                        launchWork { runner.skipFailedPreparation(job.jobId, job.revision, output.plan.id) }
+                                    }, modifier = Modifier.heightIn(min = 48.dp)
+                                        .testTag("regular-batch-skip-output-${output.plan.id}")) {
+                                        Text("Skip this output")
+                                    }
+                                }
+                            }
                             val attempt = output.currentAttempt
                             if (!busy && output.phase == Phase.UNCERTAIN && attempt != null) {
                                 TextButton(onClick = {
@@ -970,14 +987,17 @@ private fun batchOutputStatus(output: RegularBatchExport.Output, unresolvedCreat
         Phase.COPYING -> "Writing to the selected folder"
         Phase.VERIFIED -> "Verified"
         Phase.UNCERTAIN -> "Destination uncertain"
-        Phase.FAILED -> when (output.failure) {
-            RegularBatchExport.Failure.SOURCE_UNAVAILABLE -> "Source unavailable"
-            RegularBatchExport.Failure.SOURCE_CHANGED -> "Source changed since it was cataloged"
-            RegularBatchExport.Failure.LOW_STORAGE -> "Not enough private staging space"
-            RegularBatchExport.Failure.ENCODE_FAILED, null ->
-                if (output.plan.settings.preset == SocialPreset.ORIGINAL && output.plan.settings.customSize == null) {
-                    "Could not prepare the original-size output"
-                } else "Could not prepare the selected output size"
+        Phase.FAILED, Phase.SKIPPED -> {
+            val reason = when (output.failure) {
+                RegularBatchExport.Failure.SOURCE_UNAVAILABLE -> "Source unavailable"
+                RegularBatchExport.Failure.SOURCE_CHANGED -> "Source changed since it was cataloged"
+                RegularBatchExport.Failure.LOW_STORAGE -> "Not enough private staging space"
+                RegularBatchExport.Failure.ENCODE_FAILED, null ->
+                    if (output.plan.settings.preset == SocialPreset.ORIGINAL && output.plan.settings.customSize == null) {
+                        "Could not prepare the original-size output"
+                    } else "Could not prepare the selected output size"
+            }
+            if (output.phase == Phase.SKIPPED) "Skipped · $reason" else reason
         }
         Phase.CANCELED -> "Canceled"
     }

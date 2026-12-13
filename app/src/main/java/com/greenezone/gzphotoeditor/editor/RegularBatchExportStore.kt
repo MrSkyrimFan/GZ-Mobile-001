@@ -254,10 +254,11 @@ internal class RegularBatchExportStore(
             RegularBatchExport.JobStatus.CANCELED -> after.status != RegularBatchExport.JobStatus.ACTIVE &&
                 !canceledFreshCopy
         }) return false
-        val canRegenerate = before.status == RegularBatchExport.JobStatus.ACTIVE &&
+        val staysActive = before.status == RegularBatchExport.JobStatus.ACTIVE &&
             after.status == RegularBatchExport.JobStatus.ACTIVE
         var changedRows = 0
         var planChanged = false
+        var outputSkipped = false
         val preservesRows = before.items.indices.all { i ->
             val old = before.items[i]
             val next = after.items[i]
@@ -267,13 +268,15 @@ internal class RegularBatchExportStore(
                     val replacement = next.outputs[j]
                     if (previous != replacement) changedRows++
                     if (previous.plan != replacement.plan) planChanged = true
+                    if (previous.phase != RegularBatchExport.Phase.SKIPPED &&
+                        replacement.phase == RegularBatchExport.Phase.SKIPPED) outputSkipped = true
                     val preservesCanceledRows = !canceledFreshCopy || previous == replacement ||
                         (previous.phase == RegularBatchExport.Phase.UNCERTAIN &&
                             replacement == previous.copy(
                                 phase = RegularBatchExport.Phase.COPYING, attempts = replacement.attempts
                             ) && previous.currentAttempt?.destination?.scopeUri !=
                             replacement.currentAttempt?.destination?.scopeUri)
-                    preservesCanceledRows && preservesOutput(previous, replacement, canRegenerate)
+                    preservesCanceledRows && preservesOutput(previous, replacement, staysActive)
                 }
         }
         if (canceledFreshCopy) {
@@ -281,16 +284,20 @@ internal class RegularBatchExportStore(
                 revision = after.revision, status = after.status, items = after.items
             ) == after.snapshot
         }
-        if (!preservesRows || !planChanged) return preservesRows
+        if (!preservesRows || (!planChanged && !outputSkipped)) return preservesRows
         return changedRows == 1 &&
             before.snapshot.copy(revision = after.revision, items = after.items) == after.snapshot
     }
 
     private fun preservesOutput(
-        before: RegularBatchExport.Output, after: RegularBatchExport.Output, canRegenerate: Boolean
+        before: RegularBatchExport.Output, after: RegularBatchExport.Output, staysActive: Boolean
     ): Boolean {
+        if (before.phase != RegularBatchExport.Phase.SKIPPED && after.phase == RegularBatchExport.Phase.SKIPPED) {
+            return staysActive && before.canSkipFailedPreparation &&
+                after == before.copy(phase = RegularBatchExport.Phase.SKIPPED)
+        }
         if (before.plan != after.plan) {
-            if (!canRegenerate || !before.canRedirectStage) return false
+            if (!staysActive || !before.canRedirectStage) return false
             val original = before.plan
             val next = after.plan
             val expected = if (original.scopeUri != next.scopeUri) {
@@ -305,7 +312,7 @@ internal class RegularBatchExportStore(
         if (before.phase == RegularBatchExport.Phase.STAGED && after.phase == RegularBatchExport.Phase.PLANNED) {
             // Regeneration may clear only the unpublished stage. A provider attempt
             // or any additional recipe or evidence change keeps this edge closed.
-            return canRegenerate && before.stage != null && before.attempts.isEmpty() &&
+            return staysActive && before.stage != null && before.attempts.isEmpty() &&
                 before.plan.basenameOverride == null &&
                 after == before.copy(phase = RegularBatchExport.Phase.PLANNED, stage = null)
         }
@@ -321,7 +328,7 @@ internal class RegularBatchExportStore(
             RegularBatchExport.Phase.FAILED -> after.phase == RegularBatchExport.Phase.PLANNED
             RegularBatchExport.Phase.CANCELED -> after.phase ==
                 if (before.stage == null) RegularBatchExport.Phase.PLANNED else RegularBatchExport.Phase.STAGED
-            RegularBatchExport.Phase.VERIFIED -> false
+            RegularBatchExport.Phase.VERIFIED, RegularBatchExport.Phase.SKIPPED -> false
         }
         if (!reachable || (before.stage != null && before.stage != after.stage)) return false
         val preceding = before.attempts

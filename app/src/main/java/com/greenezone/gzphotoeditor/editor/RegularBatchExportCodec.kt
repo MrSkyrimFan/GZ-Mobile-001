@@ -60,6 +60,7 @@ internal object RegularBatchExportCodec {
     private const val ORDINARY_TIFF_CATALOG_METADATA_VERSION = 24
     private const val ORDINARY_PNG_CATALOG_METADATA_VERSION = 25
     private const val OUTPUT_BASENAME_VERSION = 26
+    private const val SKIPPED_PREPARATION_VERSION = 27
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -152,7 +153,10 @@ internal object RegularBatchExportCodec {
             hasOrdinaryMetadata -> ORDINARY_TIFF_CATALOG_METADATA_VERSION
             else -> schema
         }
-        out.writeShort(if (hasBasenameOverrides) OUTPUT_BASENAME_VERSION else declaredSchema)
+        val outputLayout = if (hasBasenameOverrides) OUTPUT_BASENAME_VERSION else declaredSchema
+        val skipped = hasSkippedOutputs(snapshot.items)
+        out.writeShort(if (skipped) SKIPPED_PREPARATION_VERSION else outputLayout)
+        if (skipped) out.writeByte(outputLayout)
         if (hasBasenameOverrides) out.writeByte(declaredSchema)
         if (hasOrdinaryMetadata) out.writeByte(schema)
         if (hasTitleCaption) out.writeByte(rightsLayout)
@@ -237,7 +241,9 @@ internal object RegularBatchExportCodec {
         val digest = DigestInputStream(counter, hash)
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
-        val outerSchema = input.readUnsignedShort()
+        val storedSchema = input.readUnsignedShort()
+        val skipped = storedSchema == SKIPPED_PREPARATION_VERSION
+        val outerSchema = if (skipped) input.readUnsignedByte() else storedSchema
         val hasBasenameOverrides = outerSchema == OUTPUT_BASENAME_VERSION
         val declaredSchema = if (hasBasenameOverrides) input.readUnsignedByte() else outerSchema
         val expectsPngMetadata = declaredSchema == ORDINARY_PNG_CATALOG_METADATA_VERSION
@@ -382,6 +388,7 @@ internal object RegularBatchExportCodec {
         require(!hasNativeRights || items.any { item -> item.outputs.any { it.plan.nativeRights != null } }) {
             "The batch journal has no frozen 16-bit output rights."
         }
+        require(skipped == hasSkippedOutputs(items)) { "Skipped outputs do not match the batch journal layout." }
         require(!hasBasenameOverrides || items.any { item -> item.outputs.any { it.plan.basenameOverride != null } }) {
             "The batch journal has no output basename override."
         }
@@ -523,7 +530,7 @@ internal object RegularBatchExportCodec {
             uuid(publication.attemptId)
             bytes(publication.independentlyRead)
         }
-        if (output.phase == Phase.FAILED) text(requireNotNull(output.failure).name)
+        if (output.phase == Phase.FAILED || output.phase == Phase.SKIPPED) text(requireNotNull(output.failure).name)
     }
 
     private fun DataInputStream.readFlag(field: String): Boolean = when (readUnsignedByte()) {
@@ -589,13 +596,16 @@ internal object RegularBatchExportCodec {
             val target = attempts.lastOrNull() ?: throw Malformed("The batch receipt has no attempt.")
             Publication(uuid(), target.destination, bytes())
         } else null
-        val failure = if (phase == Phase.FAILED) enumeration<Failure>() else null
+        val failure = if (phase == Phase.FAILED || phase == Phase.SKIPPED) enumeration<Failure>() else null
         val native = png16 || tiffProfile != null
         return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile, copyright,
             nativeRights, jpegTitleCaption = titleCaption.takeUnless { native },
             nativeTitleCaption = titleCaption.takeIf { native },
             ordinaryCatalogMetadata = ordinaryMetadata, basenameOverride = basename), phase, stage, attempts, receipt, failure)
     }
+
+    private fun hasSkippedOutputs(items: List<FrozenItem>): Boolean =
+        items.any { item -> item.outputs.any { it.phase == Phase.SKIPPED } }
 
     private fun hasCustomSizes(items: List<FrozenItem>): Boolean =
         items.any { item -> item.outputs.any { it.plan.settings.customSize != null } }
