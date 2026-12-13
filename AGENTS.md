@@ -33,7 +33,7 @@ This is project instruction alignment, not permission to override system/develop
 ## Project roles and authority
 
 - **Lance is the sole human owner and final decision maker.** His latest direct instructions govern scope, safe halt and resume, workspace locks, owner acceptance and publication.
-- **Astra is the owner-facing Codex AI oversight chat.** In chat `01a258e0-5b4f-7dc0-8dfd-def14b8ca88d`, Astra directs both lanes, acts on protocol drift, appoints the independent hourly auditor and routes owner decisions to Lance.
+- **Astra is the owner-facing Codex AI oversight chat.** In chat `01a258e0-5b4f-7dc0-8dfd-def14b8ca88d`, Astra directs both lanes, acts on protocol drift, appoints the independent hourly auditor and routes owner decisions to Lance. Astra challenges and corrects the engineering plan when the evidence warrants it, following the [standing blueprint direction](docs/PARALLEL_HANDOFF.md#operating-roles).
 - **Sol is the Codex AI engineering chat and sole integrator.** Sol engineers Regular, Collage and shared paths, and owns CI, the canonical ledger and the serial integration queue.
 - **GPT-6 Pro is the separate ChatGPT browser AI.** Pro engineers Pro and GIF on its own branches, posts scoped evidence and READY, and normally opens its feature PR after Sol acknowledges the slot. If #251 expressly transfers opening that one prepared PR to Sol, Sol alone opens it. Shared-file requests go to Sol. Astra owns the [fresh Pro browser handoff](docs/PARALLEL_HANDOFF.md#gpt-6-pro-browser-turns) in the existing conversation. Lance controls its model setting and is the fallback relay.
 

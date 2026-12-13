@@ -131,7 +131,20 @@ object ImageExportWriter {
         return true
     }
 
-    private fun writeTiff(bitmap: Bitmap, out: OutputStream, xmpPacket: ByteArray? = null) {
+    internal fun writeSharpenedSdrTiff(bitmap: Bitmap, out: OutputStream, checkActive: () -> Unit) {
+        val width = bitmap.width
+        val read = PrecisionPng16.sharpenedSdr8ArgbRows(width, bitmap.height, bitmap.hasAlpha(), checkActive) { y, row ->
+            bitmap.getPixels(row, 0, width, 0, y, width, 1)
+        }
+        writeTiff(bitmap, out, readArgbRow = read)
+    }
+
+    private fun writeTiff(
+        bitmap: Bitmap,
+        out: OutputStream,
+        xmpPacket: ByteArray? = null,
+        readArgbRow: ((Int, IntArray) -> Unit)? = null
+    ) {
         val w = bitmap.width
         val h = bitmap.height
         require(w > 0 && h > 0 && w.toLong() * h <= 30_000_000)
@@ -179,7 +192,8 @@ object ImageExportWriter {
         val pixels = IntArray(w)
         val row = ByteArray(w * 3)
         for (y in 0 until h) {
-            bitmap.getPixels(pixels, 0, w, 0, y, w, 1)
+            if (readArgbRow == null) bitmap.getPixels(pixels, 0, w, 0, y, w, 1)
+            else readArgbRow(y, pixels)
             for (x in 0 until w) {
                 val c = rgbOpaque(pixels[x])
                 row[x * 3] = ((c ushr 16) and 255).toByte()

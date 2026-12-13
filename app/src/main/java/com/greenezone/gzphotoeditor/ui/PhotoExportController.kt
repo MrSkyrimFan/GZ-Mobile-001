@@ -43,6 +43,8 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeRevisionRef
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
@@ -132,6 +134,7 @@ private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val OUTPUT_SHARPENING_FIELD = "outputSharpening"
 private const val SDR_PNG_OUTPUT_FIELD = "sdrPngOutputSharpening"
+private const val SDR_TIFF_OUTPUT_FIELD = "sdrTiffOutputSharpening"
 private const val LINEAR_LUMA_SHARPENING = "linear-luma-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
 private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
@@ -151,7 +154,7 @@ private val precisionExportSettings = ExportSettings(
     background = ExportBackground.TRANSPARENT
 )
 
-private fun canSharpenSdrPng(source: Uri?): Boolean =
+private fun canSharpenOrdinaryOutput(source: Uri?): Boolean =
     source != null && source.scheme == "content" && !source.authority.isNullOrEmpty()
 
 internal data class PhotoExportRequest(
@@ -173,7 +176,8 @@ internal data class PhotoExportRequest(
     val sharpenSdrPng: Boolean = false,
     val sizedPrecision: Boolean = false,
     val layeredPrecisionParent: NativeRevisionRef? = null,
-    val nativeRights: RegularJpegRights? = null
+    val nativeRights: RegularJpegRights? = null,
+    val sharpenSdrTiff: ProMaskSourceRef? = null
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
@@ -235,8 +239,14 @@ internal data class PhotoExportRequest(
             edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral && edits.precisionSaturation.isNeutral &&
             edits.precisionComponentCurves.isNeutral && edits.precisionColorMixer.isNeutral))
         require(!sharpenSdrPng || (precision == null && settings.format == ImageExportFormat.PNG &&
-            canSharpenSdrPng(source))) {
+            canSharpenOrdinaryOutput(source))) {
             "Ordinary output sharpening requires an SDR PNG export."
+        }
+        require(sharpenSdrTiff == null || (precision == null && settings.format == ImageExportFormat.TIFF &&
+            canSharpenOrdinaryOutput(source) &&
+            (catalogIdentity == null || (catalogIdentity.sha256 == sharpenSdrTiff.sha256 &&
+                catalogIdentity.byteLength == sharpenSdrTiff.bytes)))) {
+            "TIFF output sharpening requires a verified ordinary original."
         }
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
@@ -292,6 +302,12 @@ internal data class PhotoExportRequest(
                 put("jpegMetadata", selection.encode())
             }
             if (sharpenSdrPng) put(SDR_PNG_OUTPUT_FIELD, LINEAR_LUMA_SHARPENING)
+            sharpenSdrTiff?.let { proof ->
+                put(SDR_TIFF_OUTPUT_FIELD, JSONObject()
+                    .put("algorithm", LINEAR_LUMA_SHARPENING)
+                    .put("sha256", proof.sha256).put("bytes", proof.bytes)
+                    .put("width", proof.size.width).put("height", proof.size.height))
+            }
         } else JSONObject().apply {
             put("precisionSchema", when {
                 hdrWhitePoint != null && tiffColorSpace != null -> HDR_SDR_TIFF_SCHEMA
@@ -380,6 +396,10 @@ internal data class PhotoExportRequest(
                     decodeSdrPngOutput(photo, image.settings)?.takeIf {
                         it.mime == pending.mime && it.encode() == pending.recipe
                     }
+                } else if (photo.has(SDR_TIFF_OUTPUT_FIELD)) {
+                    decodeSdrTiffOutput(photo, image.settings)?.takeIf {
+                        it.mime == pending.mime && it.encode() == pending.recipe
+                    }
                 } else if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
                     photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective") ||
                     photo.has("lensCalibration") || photo.has("whiteBalance") || photo.has("tone") ||
@@ -421,6 +441,24 @@ internal data class PhotoExportRequest(
             val edits = EditDocumentCodec.decode(photo.get("edits") as String) ?: return null
             return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits,
                 catalogIdentity = catalog, sharpenSdrPng = true)
+        }
+
+        private fun decodeSdrTiffOutput(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
+            val hasCatalog = photo.has("catalogSchema") || photo.has("catalogSource")
+            if (settings.format != ImageExportFormat.TIFF || photo.length() != (if (hasCatalog) 5 else 3)) return null
+            val proof = photo.getJSONObject(SDR_TIFF_OUTPUT_FIELD)
+            if (proof.length() != 5 || proof.get("algorithm") != LINEAR_LUMA_SHARPENING) return null
+            val bytes = when (val count = proof.get("bytes")) {
+                is Int -> count.toLong()
+                is Long -> count
+                else -> return null
+            }
+            val identity = ProMaskSourceRef(proof.get("sha256") as String, bytes,
+                ProPixelSize(proof.get("width") as Int, proof.get("height") as Int))
+            val catalog = if (hasCatalog) decodeCatalogIdentity(photo) ?: return null else null
+            val edits = EditDocumentCodec.decode(photo.get("edits") as String) ?: return null
+            return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits,
+                catalogIdentity = catalog, sharpenSdrTiff = identity)
         }
 
         private fun decodeCatalog(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
@@ -712,10 +750,11 @@ internal class PhotoExportController(
         nativeOwnerId: String? = null,
         catalogIdentity: CatalogMediaIdentity? = null,
         jpegMetadata: RegularJpegMetadata.Selection? = null,
-        sharpenSdrPng: Boolean = false
+        sharpenSdrPng: Boolean = false,
+        sharpenSdrTiff: ProMaskSourceRef? = null
     ) = requestExport(source, nativeOwnerId) {
         PhotoExportRequest(it, settings, document, catalogIdentity = catalogIdentity,
-            jpegMetadata = jpegMetadata, sharpenSdrPng = sharpenSdrPng)
+            jpegMetadata = jpegMetadata, sharpenSdrPng = sharpenSdrPng, sharpenSdrTiff = sharpenSdrTiff)
     }
 
     fun requestPrecision(
@@ -1133,6 +1172,7 @@ internal class PhotoExportController(
         output: Uri, source: StructStat, aliasMessage: String, record: PendingExport,
         sourceToRecheck: Uri?, sourceChangedMessage: String,
         exactSource: RegularPrecisionSource.Identity?, layeredOriginals: List<ProLayer> = emptyList(),
+        exactOrdinarySource: ProMaskSourceRef? = null,
         checkActive: () -> Unit
     ): OutputStream {
         // Open without truncation. The descriptor we verify must be the descriptor we write.
@@ -1149,9 +1189,11 @@ internal class PhotoExportController(
                 val matches = resolver.openAssetFileDescriptor(sourceToRecheck, "r")?.use { original ->
                     val current = regularFileStat(original.parcelFileDescriptor) ?: return@use false
                     if (current.st_dev != source.st_dev || current.st_ino != source.st_ino) return@use false
-                    exactSource == null || original.createInputStream().use { input ->
+                    val sha = exactSource?.sha256 ?: exactOrdinarySource?.sha256
+                    val byteLength = exactSource?.byteLength ?: exactOrdinarySource?.bytes
+                    sha == null || original.createInputStream().use { input ->
                         RegularCatalogSourceBytes.matches(
-                            input, exactSource.sha256, exactSource.byteLength, ByteArray(32 * 1024), checkActive
+                            input, sha, requireNotNull(byteLength), ByteArray(32 * 1024), checkActive
                         )
                     }
                 } == true
@@ -1261,10 +1303,11 @@ internal class PhotoExportController(
     }
 
     private suspend fun export(output: Uri, request: PhotoExportRequest, record: PendingExport): String {
-        if (!request.sharpenSdrPng) return exportOrdinary(output, request, record)
+        if (!request.sharpenSdrPng && request.sharpenSdrTiff == null) return exportOrdinary(output, request, record)
         return withContext(Dispatchers.IO) {
+            val format = if (request.sharpenSdrTiff == null) "PNG" else "TIFF"
             val lease = resolver.openAssetFileDescriptor(request.source, "r")
-                ?: throw IOException("The original is unavailable for protected PNG export.")
+                ?: throw IOException("The original is unavailable for protected $format export.")
             lease.use { original ->
                 val stat = regularFileStat(original.parcelFileDescriptor)
                     ?: throw IOException("Output sharpening needs an original stored as a regular document.")
@@ -1287,6 +1330,10 @@ internal class PhotoExportController(
             } else null
             val metadata = request.jpegMetadata
             val source = when {
+                request.sharpenSdrTiff != null -> withContext(Dispatchers.IO) {
+                    ProMaskSource.open(context, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels,
+                        request.sharpenSdrTiff) { ensureActive() }.bitmap.also { decoded = it }
+                }
                 metadata != null -> withContext(Dispatchers.IO) {
                     RegularJpegMetadata.decodeVerified(context, request.source, metadata.source,
                         ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels) { ensureActive() }.also { decoded = it }
@@ -1320,6 +1367,7 @@ internal class PhotoExportController(
                             sourceToRecheck = request.source,
                             sourceChangedMessage = "The original changed while preparing export. Open the photo again.",
                             exactSource = null,
+                            exactOrdinarySource = request.sharpenSdrTiff,
                             checkActive = { ensureActive() }
                         )
                     } else {
@@ -1335,6 +1383,9 @@ internal class PhotoExportController(
                             ) { y, row ->
                                 photo.getPixels(row, 0, photo.width, 0, y, photo.width, 1)
                             }
+                            true
+                        } else if (request.sharpenSdrTiff != null) {
+                            ImageExportWriter.writeSharpenedSdrTiff(photo, stream) { ensureActive() }
                             true
                         } else ImageExportWriter.write(photo, request.settings, stream)
                     }
@@ -1409,7 +1460,8 @@ internal fun PhotoExportDialogs(
     busy: Boolean,
     notice: String,
     nativeOwnerId: String? = null,
-    catalogIdentity: CatalogMediaIdentity? = null
+    catalogIdentity: CatalogMediaIdentity? = null,
+    ordinaryOriginalProof: ProMaskSourceRef? = null
 ) {
     val recovery = owner.pending
     if (owner.recoveryVisible && recovery != null && !busy && !owner.inProgress.value) {
@@ -1427,15 +1479,20 @@ internal fun PhotoExportDialogs(
     val photo = Triple(source, nativeOwnerId, catalogIdentity)
     val livePhoto by rememberUpdatedState(photo)
     if (dialogId != null) {
-        fun ownsDialog() = owner.dialogId === dialogId && livePhoto == photo
+        val tiffSource = if (catalogIdentity == null) ordinaryOriginalProof else sourceSize?.let { (width, height) ->
+            ProMaskSourceRef(catalogIdentity.sha256, catalogIdentity.byteLength, ProPixelSize(width, height))
+        }
+        val liveTiffSource by rememberUpdatedState(tiffSource)
+        fun ownsDialog() = owner.dialogId === dialogId && livePhoto == photo && liveTiffSource == tiffSource
         var metadata by remember(dialogId, photo) { mutableStateOf<RegularJpegMetadata.Selection?>(null) }
         var editingMetadata by remember(dialogId, photo) { mutableStateOf(false) }
         var sharpenSdrPng by remember(dialogId, photo) { mutableStateOf(false) }
+        var sharpenSdrTiff by remember(dialogId, photo, tiffSource) { mutableStateOf(false) }
         var formatMount by remember(dialogId, photo) { mutableStateOf(Any()) }
         val visibleMount = formatMount
         val format = owner.settings.format
         val jpeg = format == ImageExportFormat.JPEG
-        val sharpeningAvailable = canSharpenSdrPng(source)
+        val sharpeningAvailable = canSharpenOrdinaryOutput(source)
         fun ownsFormat() = ownsDialog() && formatMount === visibleMount && owner.settings.format == format
         fun ownsForm() = ownsFormat() && !editingMetadata
         if (editingMetadata && source != null && jpeg) {
@@ -1463,7 +1520,10 @@ internal fun PhotoExportDialogs(
                 onSave = {
                     if (ownsForm()) {
                         owner.request(source, document, nativeOwnerId, catalogIdentity, metadata.takeIf { jpeg },
-                            sharpenSdrPng && sharpeningAvailable && format == ImageExportFormat.PNG)
+                            sharpenSdrPng = sharpenSdrPng && sharpeningAvailable && format == ImageExportFormat.PNG,
+                            sharpenSdrTiff = tiffSource.takeIf {
+                                sharpenSdrTiff && sharpeningAvailable && format == ImageExportFormat.TIFF
+                            })
                     }
                 },
                 onDismiss = { if (ownsForm()) owner.closeDialog() },
@@ -1491,6 +1551,17 @@ internal fun PhotoExportDialogs(
                             }
                         }) {
                             Text(if (sharpenSdrPng) "Output sharpening · On" else "Output sharpening · Off")
+                        }
+                    }
+                },
+                tiffOutputControl = if (!sharpeningAvailable || tiffSource == null) null else {
+                    {
+                        TextButton(onClick = {
+                            if (ownsForm() && format == ImageExportFormat.TIFF) {
+                                sharpenSdrTiff = !sharpenSdrTiff
+                            }
+                        }) {
+                            Text(if (sharpenSdrTiff) "Output sharpening · On" else "Output sharpening · Off")
                         }
                     }
                 }

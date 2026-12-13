@@ -430,6 +430,28 @@ internal object PrecisionPng16 {
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
         cancelCheck: () -> Unit, readSrgbArgbRow: (Int, IntArray) -> Unit
     ) {
+        val readSharpened = sharpenedSdr8ArgbRows(width, height, hasAlpha, cancelCheck, readSrgbArgbRow)
+        val pixels = IntArray(width)
+        val channels = if (hasAlpha) 4 else 3
+        val info = Info(width, height, hasAlpha, renderingIntent = 0)
+        encode(info, destination, cancelCheck, bitDepth = 8) { y, row ->
+            readSharpened(y, pixels)
+            for (x in 0 until width) {
+                if (x and 511 == 0) cancelCheck()
+                val pixel = pixels[x]
+                val index = x * channels
+                row[index + 1] = (pixel ushr 16).toByte()
+                row[index + 2] = (pixel ushr 8).toByte()
+                row[index + 3] = pixel.toByte()
+                if (hasAlpha) row[index + 4] = (pixel ushr 24).toByte()
+            }
+        }
+    }
+
+    internal fun sharpenedSdr8ArgbRows(
+        width: Int, height: Int, hasAlpha: Boolean, cancelCheck: () -> Unit,
+        readSrgbArgbRow: (Int, IntArray) -> Unit
+    ): (Int, IntArray) -> Unit {
         require(width in 1..ImagePipeline.EXPORT_MAX_EDGE)
         val source = IntArray(width)
         val channels = if (hasAlpha) 4 else 3
@@ -445,17 +467,18 @@ internal object PrecisionPng16 {
             }
         }
         val linear = FloatArray(width * channels)
-        val info = Info(width, height, hasAlpha, renderingIntent = 0)
-        encode(info, destination, cancelCheck, bitDepth = 8) { y, row ->
+        fun encoded(value: Float): Int =
+            (encodeSdr(value.toDouble().coerceIn(0.0, 1.0)) * 255).roundToInt()
+        return { y, pixels ->
             sharpen.writeRow(y, linear, cancelCheck)
             for (x in 0 until width) {
                 if (x and 511 == 0) cancelCheck()
                 val index = x * channels
-                for (channel in 0..2) {
-                    val clipped = linear[index + channel].toDouble().coerceIn(0.0, 1.0)
-                    row[index + channel + 1] = (encodeSdr(clipped) * 255).roundToInt().toByte()
-                }
-                if (hasAlpha) row[index + 4] = (linear[index + 3] * 255).roundToInt().toByte()
+                val alpha = if (hasAlpha) (linear[index + 3] * 255).roundToInt() else 255
+                val red = encoded(linear[index])
+                val green = encoded(linear[index + 1])
+                val blue = encoded(linear[index + 2])
+                pixels[x] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
             }
         }
     }
