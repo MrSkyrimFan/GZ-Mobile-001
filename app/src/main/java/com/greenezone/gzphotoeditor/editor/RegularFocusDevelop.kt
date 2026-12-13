@@ -4,9 +4,15 @@ import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** Tagged opaque RGB16 sources with a fixed reference exposure and bounded translation alignment. */
+/** Tagged opaque RGB16 sources with a fixed reference exposure and bounded alignment. */
 internal object RegularFocusDevelop {
+    const val MAX_ROTATION_QUARTERS = 8
+
     data class Slice(
         val uri: String, val source: RegularDevelopSource, val exposure: VerifiedExposure? = null
     ) {
@@ -189,6 +195,31 @@ internal object RegularFocusDevelop {
         return revised.takeIf { canAdoptRevision(retained, it) }
     }
 
+    fun canReviseRotation(retained: RegularFocusSource.Recipe, sourceSha256: String, quarterDegrees: Int): Boolean =
+        rotationRevision(retained, sourceSha256, quarterDegrees) != null
+
+    fun reviseRotation(
+        retained: RegularFocusSource.Recipe, slices: List<Slice>, sourceSha256: String, quarterDegrees: Int,
+        checkActive: () -> Unit
+    ): Prepared {
+        val revised = requireNotNull(rotationRevision(retained, sourceSha256, quarterDegrees)) {
+            "Rotate one retained non-reference focus photo within the saved crop."
+        }
+        return plan(revised, slices, checkActive)
+    }
+
+    private fun rotationRevision(
+        retained: RegularFocusSource.Recipe, sourceSha256: String, quarterDegrees: Int
+    ): RegularFocusSource.Recipe? {
+        if (sourceSha256 == retained.referenceSha256 ||
+            quarterDegrees !in -MAX_ROTATION_QUARTERS..MAX_ROTATION_QUARTERS) return null
+        val inputs = retained.inputs.map { input ->
+            if (input.identity.sha256 == sourceSha256) input.copy(angleQuarterDegrees = quarterDegrees) else input
+        }
+        val revised = RegularFocusSource.Recipe(retained.crop, retained.referenceSha256, inputs, retained.manualRegions)
+        return revised.takeIf { canAdoptRevision(retained, it) }
+    }
+
     fun excludingDonor(
         retained: RegularFocusSource.Recipe, sourceSha256: String, clearAssignedRegions: Boolean = false
     ): RegularFocusSource.Recipe? {
@@ -221,14 +252,101 @@ internal object RegularFocusDevelop {
         if (revised.manualRegions != retained.manualRegions) return revised.inputs == retained.inputs
         val changes = retained.inputs.zip(revised.inputs).filter { (before, after) -> before != after }
         if (changes.any { (before, _) -> before.identity.sha256 == retained.referenceSha256 }) return false
+        if (changes.any { (before, after) -> before.angleQuarterDegrees != after.angleQuarterDegrees }) {
+            val (before, after) = changes.singleOrNull() ?: return false
+            return before.copy(angleQuarterDegrees = after.angleQuarterDegrees) == after &&
+                coversSavedCrop(revised.crop, revised.inputs)
+        }
         if (changes.any { (before, after) -> before.offset != after.offset }) {
-            val first = retained.inputs.first().identity
             return changes.all { (before, after) -> before.copy(offset = after.offset) == after } &&
-                RegularHdrAlignment.coversCrop(first.width, first.height, retained.crop, revised.inputs.map { it.offset })
+                coversSavedCrop(revised.crop, revised.inputs)
         }
         val (before, after) = changes.singleOrNull() ?: return false
         return after.exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS &&
             before.copy(exposureQuarterStops = after.exposureQuarterStops) == after
+    }
+
+    internal fun coversSavedCrop(crop: RegularHdrAlignment.Crop, inputs: List<RegularFocusSource.Input>): Boolean {
+        val first = inputs.first().identity
+        val rotated = inputs.filter { it.angleQuarterDegrees != 0 }
+        return rotated.size <= 1 && RegularHdrAlignment.coversCrop(first.width, first.height, crop,
+            inputs.filter { it.angleQuarterDegrees == 0 }.map { it.offset }) &&
+            rotated.all { SamplingGeometry(it, crop).covers(crop.width, crop.height) }
+    }
+
+    internal class SamplingGeometry(input: RegularFocusSource.Input, crop: RegularHdrAlignment.Crop) {
+        private val width = input.identity.width
+        private val height = input.identity.height
+        private val xStart = crop.left + input.offset.dx
+        private val yStart = crop.top + input.offset.dy
+        private val centerX = (width - 1) * .5
+        private val centerY = (height - 1) * .5
+        private val radians = input.angleQuarterDegrees * (Math.PI / 720.0)
+        private val cosine = cos(radians)
+        private val sine = sin(radians)
+
+        val sourceToGrid = if (input.angleQuarterDegrees == 0) {
+            RegularFocusStack.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble())
+        } else {
+            RegularFocusStack.Alignment(
+                cosine, -sine, centerX - xStart - cosine * centerX + sine * centerY,
+                sine, cosine, centerY - yStart - sine * centerX - cosine * centerY
+            )
+        }
+
+        fun sourceX(x: Int, y: Int) = centerX + cosine * (x + xStart - centerX) + sine * (y + yStart - centerY)
+
+        fun sourceY(x: Int, y: Int) = centerY - sine * (x + xStart - centerX) + cosine * (y + yStart - centerY)
+
+        fun covers(cropWidth: Int, cropHeight: Int): Boolean =
+            listOf(0, cropWidth - 1).all { x ->
+                listOf(0, cropHeight - 1).all { y ->
+                    sourceX(x, y) in 0.0..(width - 1).toDouble() &&
+                        sourceY(x, y) in 0.0..(height - 1).toDouble()
+                }
+            }
+
+        fun rowBufferSize(cropWidth: Int): Int = ceil((cropWidth - 1) * abs(sine)).toInt() + 2
+    }
+
+    private fun rotatedRows(
+        geometry: SamplingGeometry, cropWidth: Int, sourceWidth: Int,
+        readRow: (Int, FloatArray, () -> Unit) -> Unit
+    ): RegularFocusStack.Rows {
+        val cache = Array(geometry.rowBufferSize(cropWidth)) { FloatArray(sourceWidth * 3) }
+        val rowIndices = IntArray(cache.size) { -1 }
+        fun row(y: Int, active: () -> Unit): FloatArray {
+            val slot = y % cache.size
+            if (rowIndices[slot] != y) {
+                readRow(y, cache[slot], active)
+                rowIndices[slot] = y
+            }
+            return cache[slot]
+        }
+        return RegularFocusStack.Rows { y, out, active ->
+            for (x in 0 until cropWidth) {
+                if (x % 256 == 0) active()
+                // Coverage has been proved at the crop corners. Read only the taps with nonzero weights.
+                val sx = geometry.sourceX(x, y)
+                val sy = geometry.sourceY(x, y)
+                val x0 = sx.toInt()
+                val y0 = sy.toInt()
+                val fx = sx - x0
+                val fy = sy - y0
+                val x1 = if (fx == 0.0) x0 else x0 + 1
+                val low = row(y0, active)
+                val high = if (fy == 0.0) low else row(y0 + 1, active)
+                val to = x * 4
+                for (channel in 0..2) {
+                    val left = x0 * 3 + channel
+                    val right = x1 * 3 + channel
+                    val a = low[left] + (low[right].toDouble() - low[left]) * fx
+                    val b = high[left] + (high[right].toDouble() - high[left]) * fx
+                    out[to + channel] = (a + (b - a) * fy).toFloat()
+                }
+                out[to + 3] = 1f
+            }
+        }
     }
 
     private fun plan(
@@ -237,6 +355,7 @@ internal object RegularFocusDevelop {
         val byHash = slices.associateBy { it.source.identity.sha256 }
         require(slices.size == recipe.inputs.size && byHash.size == slices.size)
         val crop = recipe.crop
+        require(coversSavedCrop(crop, recipe.inputs)) { "The focus inputs do not cover the saved crop." }
         val grid = RegularFocusStack.Grid(crop.width, crop.height, RegularFocusStack.Space.LINEAR_SRGB)
         val images = recipe.inputs.map { input ->
             checkActive()
@@ -246,8 +365,8 @@ internal object RegularFocusDevelop {
             }
             val xStart = crop.left + input.offset.dx
             val yStart = crop.top + input.offset.dy
-            val source = RegularFocusStack.Source(input.identity.focusIdentity(),
-                RegularFocusStack.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble()),
+            val geometry = SamplingGeometry(input, crop)
+            val source = RegularFocusStack.Source(input.identity.focusIdentity(), geometry.sourceToGrid,
                 input.exposureQuarterStops)
             val precision = slice.source
             precision.opaqueFocusRows(checkActive)
@@ -257,6 +376,9 @@ internal object RegularFocusDevelop {
                     precision.writeWorkingRow(y, row, PrecisionTiff16.ColorSpace.SRGB, active)
                 }
                 else -> throw IllegalArgumentException(FORMAT_ERROR)
+            }
+            if (input.angleQuarterDegrees != 0) {
+                return@map RegularFocusStack.Image(source, grid, rotatedRows(geometry, crop.width, input.identity.width, readRow))
             }
             val row = FloatArray(input.identity.width * 3)
             RegularFocusStack.Image(source, grid) { y, out, active ->

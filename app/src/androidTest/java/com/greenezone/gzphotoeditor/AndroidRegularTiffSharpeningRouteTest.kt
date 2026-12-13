@@ -82,6 +82,8 @@ import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeManifestRef
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -3747,6 +3749,172 @@ class AndroidRegularTiffSharpeningRouteTest {
             assertOrdinaryDetail(encoded, 84, 166)
             assertOrdinaryDetail(fixture.read(plain), 96, 160)
             assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    @Test fun ordinaryTiff8SharpeningUsesFinalPixelsAndSurvivesColdRetry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = ordinaryDetailChart()
+        val proof = ProMaskSourceRef(NativeWorkFiles.digest(original), original.size.toLong(), ProPixelSize(16, 8))
+        val format = ImageExportFormat.TIFF
+        val project = "TIFF delivery detail"
+        val finish = "Saved 8 × 4 • Original unchanged"
+
+        fun touch(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun assertTiff(bytes: ByteArray, dark: Int, light: Int) {
+            val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            fun scalar(tag: Int): Int = header.getInt(tiffFieldOffset(header, tag))
+            assertEquals(8, scalar(256))
+            assertEquals(4, scalar(257))
+            assertEquals(1, scalar(259))
+            assertEquals(2, scalar(262))
+            assertEquals(3, scalar(277))
+            assertEquals(4, scalar(278))
+            assertEquals(8 * 4 * 3, scalar(279))
+            val directory = header.getInt(4)
+            val count = header.getShort(directory).toInt()
+            val bits = (0 until count).map { directory + 2 + 12 * it }
+                .single { header.getShort(it).toInt() == 258 }
+            assertEquals(3, header.getInt(bits + 4))
+            val bitsOffset = header.getInt(bits + 8)
+            for (channel in 0..2) assertEquals(8, header.getShort(bitsOffset + channel * 2).toInt())
+
+            val start = scalar(273)
+            assertEquals(bytes.size, start + 8 * 4 * 3)
+            fun gray(x: Int, y: Int, expected: Int) {
+                val pixel = start + (y * 8 + x) * 3
+                for (channel in 0..2) {
+                    assertEquals("TIFF channel $channel at ($x,$y)", expected, bytes[pixel + channel].toInt() and 255)
+                }
+            }
+            gray(0, 1, 96)
+            gray(3, 1, dark)
+            gray(4, 1, light)
+            gray(5, 1, 160)
+            gray(7, 0, 207)
+            gray(7, 3, 255)
+        }
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("sdr-tiff-original", original)
+            val alias = sameProviderFileAlias(context, source)
+            val plain = fixture.tiff("sdr-tiff-plain", SENTINEL)
+            val sharpened = fixture.tiff("sdr-tiff-sharpened", SENTINEL)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var master: NativeRegularState
+            lateinit var failed: PendingExport
+
+            fun requestTiff(editor: RegularDngEditor, destination: Uri, sharpen: Boolean, inspect: () -> Unit) {
+                editor.openMountedPhotoOption("Export image…")
+                val jpegButton = compose.onNodeWithText("JPEG · JPG  ▾", substring = false)
+                val tiffButton = compose.onNodeWithText(format.label + "  ▾", substring = false)
+                compose.waitUntil(15_000) { jpegButton.isDisplayed() || tiffButton.isDisplayed() }
+                if (jpegButton.isDisplayed()) {
+                    touch("JPEG · JPG  ▾")
+                    touch(format.label)
+                }
+                if (!sharpen) {
+                    touch("Original dimensions  ▾")
+                    touch("Custom dimensions")
+                    compose.onNodeWithTag("export-custom-width").performScrollTo().assertIsEnabled()
+                        .performTextReplacement("8")
+                    compose.onNodeWithTag("export-custom-height").performScrollTo().assertIsEnabled()
+                        .performTextReplacement("4")
+                    touch("Black  ▾")
+                    touch("Transparent")
+                }
+                compose.onNodeWithText("Output: 8 × 4 pixels", substring = false).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Output sharpening · Off", substring = false)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                if (sharpen) {
+                    touch("Output sharpening · Off")
+                    compose.onNodeWithText("Output sharpening · On", substring = false).assertIsDisplayed()
+                }
+                editor.expectOrdinaryTiffDestination()
+                touch("Save " + format.extension.uppercase())
+                editor.deliverPngExport(destination, inspect)
+            }
+
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openOrdinary(source, scrollToCommand = true)
+                val opened = editor.awaitRegular {
+                    it.uri == source && it.precision == null && it.ordinaryOriginalProof == proof
+                }
+                val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+                compose.waitUntil(15_000) { options.isDisplayed() }
+                editor.saveProject(project, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                master = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project }
+
+                requestTiff(editor, plain, sharpen = false) {
+                    val pending = read(journal)
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(format, request.settings.format)
+                    assertNull(request.sharpenSdrTiff)
+                    assertFalse(request.sharpenSdrPng)
+                    assertEquals(ExportPixelSize(8, 4), request.settings.customSize)
+                    assertEquals(ExportPlacement.FIT, request.settings.placement)
+                    assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
+                    assertArrayEquals(SENTINEL, fixture.read(plain))
+                }
+                editor.waitText(finish)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertTiff(fixture.read(plain), 96, 160)
+
+                requestTiff(editor, alias, sharpen = true) {
+                    val pending = read(journal)
+                    assertEquals("image/tiff", pending.mime)
+                    assertEquals(master.ownerId, pending.nativeOwnerId)
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(proof, request.sharpenSdrTiff)
+                    assertNull(request.precision)
+                    assertFalse(request.sharpenSdrPng)
+                    assertEquals(source, request.source)
+                    assertEquals(master.document, request.edits)
+                    assertEquals(ExportPixelSize(8, 4), request.settings.customSize)
+                    assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
+                    assertEquals(pending.recipe, request.encode())
+                    val image = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+                    val payload = JSONObject(image.payload)
+                    payload.getJSONObject("sdrTiffOutputSharpening").put("algorithm", "unknown")
+                    assertNull(PhotoExportRequest.decode(pending.copy(
+                        recipe = image.copy(payload = payload.toString()).encode()
+                    )))
+                }
+                editor.waitText("Export failed: Export destination cannot overwrite the original.", substring = true)
+                failed = read(journal)
+                assertEquals(PendingExportPhase.RETRY, failed.phase)
+                assertEquals(alias.toString(), failed.destination)
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(original, fixture.read(alias))
+                assertArrayEquals(SENTINEL, fixture.read(sharpened))
+            }, afterRecreate = { editor ->
+                assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
+                editor.waitText("Resume export")
+                editor.expectOrdinaryTiffDestination()
+                touch("Retry export")
+                editor.deliverPngExport(sharpened) {
+                    val retry = read(journal)
+                    assertNotEquals(failed.id, retry.id)
+                    assertEquals(failed.recipe, retry.recipe)
+                    assertEquals(master.ownerId, retry.nativeOwnerId)
+                    assertArrayEquals(SENTINEL, fixture.read(sharpened))
+                }
+                editor.waitText(finish)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertTiff(fixture.read(sharpened), 84, 166)
+                assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(master.savedRef, named.project)
+                assertEquals(master.document, named.content.document)
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(original, fixture.read(alias))
+            })
         }
     }
 

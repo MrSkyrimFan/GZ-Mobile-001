@@ -5768,7 +5768,8 @@ fun PhotoEditorScreen(
     RegularPhotoOverlayLayers(
         editor = {
             if (onDoneCollagePhoto == null) {
-                PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
+                PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice,
+                    photoOwnerId, catalogIdentity, ordinaryOriginalProof = collageSourceIdentity)
             }
             precisionSourceProfileChoice?.takeIf(::ownsPrecisionSourceProfileChoice)?.let { choice ->
                 fun dismissChoice() {
