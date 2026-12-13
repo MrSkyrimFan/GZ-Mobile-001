@@ -182,6 +182,90 @@ class AndroidRegularPngWorkingProfileRouteTest {
         }
     }
 
+    @Test fun actualSrgbGrayAlphaPngKeepsNativeSamplesThroughNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val originalBytes = independentlyPackedSrgbGrayAlphaPng16()
+        val untaggedBytes = independentlyPackedSrgbGrayAlphaPng16(tagged = false)
+        val truncatedBytes = originalBytes.copyOf(originalBytes.size - 1)
+        val identity = RegularPrecisionSource.Identity(sha256(originalBytes), originalBytes.size.toLong(), 3, 2)
+        val adjusted = EditDocument(grade = Grade(exposure = -1f))
+        val sentinel = byteArrayOf(41, 23, 70, 99)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val input = fixture.png("gray-alpha-source", originalBytes)
+            val untagged = fixture.png("gray-alpha-untagged", untaggedBytes)
+            val truncated = fixture.png("gray-alpha-truncated", truncatedBytes)
+            val output = fixture.png("gray-alpha-output", sentinel)
+            val reopenedOutput = fixture.png("gray-alpha-reopened-output", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var expectedOutput: ByteArray
+
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(input, scrollToCommand = true)
+                val opened = editor.awaitRegular { it.uri == input && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.PNG16, opened.precisionFormat)
+                assertEquals(EditDocument(), opened.document)
+                editor.exposureValue("+0.00")
+                editor.setExposure(-1f, "-1.00")
+                val edited = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == adjusted }
+                assertEquals(listOf(EditDocument()), edited.history.undo)
+                editor.saveProject(GrayAlphaProject, scrollToCommand = true)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, GrayAlphaProject))
+                assertEquals(input, saved.content.image)
+                assertEquals(adjusted, saved.content.document)
+                val savedWorking = editor.awaitRegular {
+                    it.ownerId == edited.ownerId && it.savedRef == saved.project &&
+                        it.precision == identity && it.clean == adjusted
+                }
+
+                editor.openMountedPrecisionPng(untagged)
+                editor.waitText("16-bit grayscale PNG requires an explicit sRGB chunk.", substring = true)
+                assertEquals(savedWorking, editor.awaitRegular { it.ownerId == savedWorking.ownerId })
+                editor.openMountedPrecisionPng(truncated)
+                editor.waitText("Truncated 16-bit PNG.", substring = true)
+                assertEquals(savedWorking, editor.awaitRegular { it.ownerId == savedWorking.ownerId })
+
+                editor.sendExport(output) {
+                    assertArrayEquals(sentinel, fixture.read(output))
+                    val held = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val pending = requireNotNull(PhotoExportRequest.decode(held))
+                    assertEquals(savedWorking.ownerId, held.nativeOwnerId)
+                    assertEquals(identity, pending.precision)
+                    assertEquals(RegularPrecisionFormat.PNG16, pending.precisionFormat)
+                    assertEquals(adjusted, pending.edits)
+                }
+                editor.waitText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                expectedOutput = fixture.read(output)
+                val rgba = independentlyReadProfilePng16(expectedOutput)
+                assertSamples(GrayAlphaMinusOneEv, rgba)
+                assertNotEquals("Two source levels within the same 8-bit code must remain distinct", rgba[0], rgba[4])
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                editor.assertLaunchCounts(dng = 0, ordinary = 3, destination = 1)
+            }
+            fixture.withEditor(compose) { editor ->
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, GrayAlphaProject))
+                val recovered = editor.awaitRegular { it.savedRef == saved.project && it.precision == identity }
+                editor.openProject(GrayAlphaProject, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != recovered.ownerId &&
+                    it.savedRef == saved.project && it.uri == input && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.PNG16, reopened.precisionFormat)
+                assertEquals(adjusted, reopened.document)
+                assertEquals(adjusted, reopened.clean)
+                assertEquals(listOf(EditDocument()), reopened.history.undo)
+                editor.exposureValue("-1.00")
+                editor.sendExport(reopenedOutput) { assertArrayEquals(sentinel, fixture.read(reopenedOutput)) }
+                editor.waitText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                assertArrayEquals(expectedOutput, fixture.read(reopenedOutput))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(saved.project, ProjectStore.loadNamed(fixture.storage, GrayAlphaProject)?.project)
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 1)
+            }
+            assertArrayEquals(originalBytes, fixture.read(input))
+            assertArrayEquals(untaggedBytes, fixture.read(untagged))
+            assertArrayEquals(truncatedBytes, fixture.read(truncated))
+        }
+    }
+
     private fun selectProfile() {
         compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText("Color profile"))
         compose.onNodeWithText("Color profile", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
@@ -228,6 +312,13 @@ class AndroidRegularPngWorkingProfileRouteTest {
 
     private companion object {
         const val Project = "Display P3 PNG checkpoint"
+        const val GrayAlphaProject = "Gray and alpha PNG checkpoint"
+
+        // Independent IEC sRGB transfer with a .5 linear multiplier. Alpha stays in source code units.
+        val GrayAlphaMinusOneEv = intArrayOf(
+            23_644, 23_644, 23_644, 12_345, 23_646, 23_646, 23_646, 12_346, 38_053, 38_053, 38_053, 54_321,
+            160, 160, 160, 32_769, 161, 161, 161, 65_535, 29_062, 29_062, 29_062, 1
+        )
         const val ProfileSummary = "Source · Display P3   Interpreted · Display P3   Working · Automatic"
 
         // IEC transfer after .5 linear exposure. The sRGB oracle additionally composes the
@@ -250,35 +341,53 @@ private val DisplayP3FixtureSamples = intArrayOf(
     20_000, 45_000, 12_000, 0, 1_000, 20_000, 42_000, 32_768, 65_535, 32_768, 32_770, 20_221
 )
 
-internal fun independentlyPackedDisplayP3Png16(icc: ByteArray, conflict: Boolean = false): ByteArray = ByteArrayOutputStream().also { output ->
+internal fun independentlyPackedDisplayP3Png16(icc: ByteArray, conflict: Boolean = false): ByteArray =
+    independentlyPackedPng16(colorType = 6, channels = 4, samples = DisplayP3FixtureSamples) { png ->
+        png.writeFixtureChunk("iCCP",
+            "Display P3 fixture".encodeToByteArray() + byteArrayOf(0, 0) + compressPngFixture(icc))
+        if (conflict) png.writeFixtureChunk("sRGB", byteArrayOf(0))
+    }
+
+private fun independentlyPackedSrgbGrayAlphaPng16(tagged: Boolean = true): ByteArray =
+    independentlyPackedPng16(colorType = 4, channels = 2, samples = intArrayOf(
+        32_768, 12_345, 32_770, 12_346, 52_001, 54_321,
+        320, 32_769, 321, 65_535, 40_000, 1
+    )) { png ->
+        if (tagged) png.writeFixtureChunk("sRGB", byteArrayOf(0))
+    }
+
+private fun independentlyPackedPng16(
+    colorType: Int, channels: Int, samples: IntArray, colorChunks: (DataOutputStream) -> Unit
+): ByteArray = ByteArrayOutputStream().also { output ->
     DataOutputStream(output).use { png ->
         png.writeLong(0x89504E470D0A1A0AUL.toLong())
-        fun chunk(type: String, payload: ByteArray) {
-            val name = type.encodeToByteArray()
-            png.writeInt(payload.size)
-            png.write(name)
-            png.write(payload)
-            val crc = CRC32().apply {
-                update(name)
-                update(payload)
-            }
-            png.writeInt(crc.value.toInt())
-        }
-        chunk("IHDR", ByteBuffer.allocate(13).putInt(3).putInt(2)
-            .put(16).put(6).put(0).put(0).put(0).array())
-        chunk("iCCP", "Display P3 fixture".encodeToByteArray() + byteArrayOf(0, 0) + compressDisplayP3Fixture(icc))
-        if (conflict) chunk("sRGB", byteArrayOf(0))
-        val rows = ByteBuffer.allocate(2 * (1 + 3 * 8))
+        png.writeFixtureChunk("IHDR", ByteBuffer.allocate(13).putInt(3).putInt(2)
+            .put(16).put(colorType.toByte()).put(0).put(0).put(0).array())
+        colorChunks(png)
+        val rowSamples = 3 * channels
+        val rows = ByteBuffer.allocate(2 * (1 + rowSamples * 2))
         repeat(2) { y ->
             rows.put(0)
-            for (index in y * 12 until (y + 1) * 12) rows.putShort(DisplayP3FixtureSamples[index].toShort())
+            for (x in 0 until rowSamples) rows.putShort(samples[y * rowSamples + x].toShort())
         }
-        chunk("IDAT", compressDisplayP3Fixture(rows.array()))
-        chunk("IEND", ByteArray(0))
+        png.writeFixtureChunk("IDAT", compressPngFixture(rows.array()))
+        png.writeFixtureChunk("IEND", ByteArray(0))
     }
 }.toByteArray()
 
-private fun compressDisplayP3Fixture(data: ByteArray): ByteArray = ByteArrayOutputStream().also { output ->
+private fun DataOutputStream.writeFixtureChunk(type: String, payload: ByteArray) {
+    val name = type.encodeToByteArray()
+    writeInt(payload.size)
+    write(name)
+    write(payload)
+    val crc = CRC32().apply {
+        update(name)
+        update(payload)
+    }
+    writeInt(crc.value.toInt())
+}
+
+private fun compressPngFixture(data: ByteArray): ByteArray = ByteArrayOutputStream().also { output ->
     DeflaterOutputStream(output).use { it.write(data) }
 }.toByteArray()
 
