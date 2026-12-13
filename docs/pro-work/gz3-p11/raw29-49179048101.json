@@ -1,0 +1,8 @@
+{
+  "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest:\nINSTRUMENTATION_STATUS: test=sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 14.344\n\nOK (1 test)\n\n\nINSTRUMENTATION_CODE: -1\n",
+  "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\" name=\"sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan\" />\n</testsuite>",
+  "ordinary.exit-code.txt": "0\n",
+  "ordinary.capture-exit-code.txt": "0\n",
+  "ordinary.guest-exit-proof.txt": "0\n",
+  "runner-status.txt": "ordinary=0\nrecovery=not-requested\n"
+}
