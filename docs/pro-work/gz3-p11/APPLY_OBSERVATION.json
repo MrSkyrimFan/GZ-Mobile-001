@@ -1,0 +1,66 @@
+{
+  "status": "dispatched; no runtime result yet",
+  "role": "GPT-6 PRO 3",
+  "app": "8d44bf1550b18e3d1f78057936076bbf5d49b991",
+  "application_tree": "aba32e494477febafcb6efe83d5724ab1b9ebbbd",
+  "parent": "4c8e2069257c741892b452ba74913782eac12da2",
+  "fixture": {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+    "preimage": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63",
+    "blob": "5cdae3cab0bf00c44541914f8e162d9c76ced8f6",
+    "added": 259,
+    "deleted": 0
+  },
+  "selector": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan",
+  "check": "bbc6359d02b9e6b3addf66d6e5876ebdc6e448d0",
+  "check_tree": "f75c0eaf4e4b1cfa0124dff77741e10d4163c3de",
+  "check_branch": "gpt/gz3-check-apply-observe",
+  "workflow_blob": "f3210f19f1e73e9c534e0012e2bc664b5ef8ba0c",
+  "scripts": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "run": 49177638255,
+  "attempt": 1,
+  "dispatched": "2026-12-13 23:16:00 UTC",
+  "last_request": "2026-12-13 23:16:37 UTC",
+  "reader": "Pro3 root only",
+  "cadence": "3–5 minutes",
+  "preflight_comment": 7682400196,
+  "observations": "Retained actual Apply semantics after same-view A→B and Replace→Append; custody assertions followed by fresh success/history/named reopen/independently decoded PNG. First failure stops later checks; deliberate stale semantics, not physical timing.",
+  "limits": "Production unchanged. Pinned framework binary provenance not established by source review. No runtime defect/pass claimed."
+}
