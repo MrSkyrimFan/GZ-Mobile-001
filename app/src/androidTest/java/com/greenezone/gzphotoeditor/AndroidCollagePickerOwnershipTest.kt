@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -98,6 +99,47 @@ class AndroidCollagePickerOwnershipTest {
         deliver(picker, picker.codes[1], obsolete)
         assertEquals("Duplicate completion must not import another photo", completed, current)
         rule.onNodeWithContentDescription("Undo").performClick()
+        rule.runOnIdle { assertEquals(initial, current) }
+        originals.forEach { (uri, expected) -> assertArrayEquals(expected, bytes(uri)) }
+    }
+
+    @Test fun addPhotosOverflowReportsCountsAndKeepsPickerOrder() = isolated { storage ->
+        val original = photo("gz-limit-retained.png", Color.RED)
+        val skipped = photo("gz-limit-skipped.png", Color.YELLOW)
+        val second = photo("gz-limit-second.png", Color.BLUE)
+        val first = photo("gz-limit-first.png", Color.GREEN)
+        val originals = media.associateWith(::bytes)
+        val originalIdentity = identity(originals.getValue(original))
+        val retained = CollagePhoto(original.toString(), EditDocument(mirrored = true), sourceIdentity = originalIdentity)
+        val initial = CollageDocument(photos = listOf(retained) +
+            List(17) { CollagePhoto(original.toString(), sourceIdentity = originalIdentity) })
+        val picker = DelayedPicker()
+        mount(storage.filesDir, initial, picker)
+
+        option("Add photos…")
+        awaitLaunches(picker, 1)
+        val result = Intent().apply {
+            clipData = ClipData.newRawUri("Selected photos", first).apply {
+                addItem(ClipData.Item(second))
+                addItem(ClipData.Item(skipped))
+            }
+        }
+        rule.runOnIdle {
+            picker.activityResultRegistry.dispatchResult(picker.codes.single(), Activity.RESULT_OK, result)
+        }
+        rule.waitUntil(15_000) { current.photos.size == 20 }
+        rule.onNodeWithText("Added 2 photos. Skipped 1 photo because the collage reached its 20-photo limit.",
+            substring = false).assertIsDisplayed()
+
+        val imported = current
+        assertEquals(initial.photos, imported.photos.take(initial.photos.size))
+        assertEquals(initial.layout, imported.layout)
+        val added = imported.photos.drop(initial.photos.size)
+        assertEquals(listOf(first.toString(), second.toString()), added.map { it.uri })
+        assertEquals(listOf(identity(originals.getValue(first)), identity(originals.getValue(second))),
+            added.map { it.sourceIdentity })
+
+        rule.onNodeWithContentDescription("Undo").assertIsDisplayed().assertIsEnabled().performClick()
         rule.runOnIdle { assertEquals(initial, current) }
         originals.forEach { (uri, expected) -> assertArrayEquals(expected, bytes(uri)) }
     }

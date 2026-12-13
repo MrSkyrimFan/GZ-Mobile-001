@@ -464,6 +464,12 @@ internal fun RegularCatalogBackupDialog(
                             Text("${archive.itemCount} catalog items · ${archive.collectionCount} collections",
                                 style = MaterialTheme.typography.titleSmall)
                         }
+                        if (unreadable == null) {
+                            item(key = "backup-merge") {
+                                Text("Restore merges this backup into your current catalog. A conflict stops the restore.",
+                                    style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     } else if (candidate.canApply) {
                         val verified = candidate.links.size - missing.size
                         item(key = "repair-summary") {
@@ -477,6 +483,11 @@ internal fun RegularCatalogBackupDialog(
                             val label = if (missing.size == 1) "One original photo needs relinking."
                                 else "${missing.size} original photos need relinking."
                             Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (archive != null && unreadable == null) {
+                            item(key = "backup-relink-options") {
+                                Text("Choose matching originals now or relink them later.", style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
                     if (archive != null && missing.isNotEmpty()) {

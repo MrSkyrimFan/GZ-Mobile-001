@@ -24,7 +24,7 @@ enum class WorkspaceMode(val label: String, val shortLabel: String, val hint: St
     PHOTO("Photo editing", "Photo", "Quick edits, Looks and simple corrections"),
     PRO("Photo editing Pro", "Photo Pro", "Layers, selections, masking, retouch and painting"),
     COLLAGE("Collage maker", "Collage", "Combine and independently edit up to 20 photos"),
-    GIF("GIF maker", "GIF", "Pick one video, trim, play and save an animated GIF"),
+    GIF("GIF maker", "GIF", "Make GIFs from a video, an animated GIF or a photo sequence"),
     VIDEO("Video editing", "Video", "Coming soon · planned last", false)
 }
 
