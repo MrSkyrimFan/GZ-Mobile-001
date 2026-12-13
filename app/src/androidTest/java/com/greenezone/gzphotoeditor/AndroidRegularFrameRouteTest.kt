@@ -29,6 +29,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.CollageLayout
@@ -36,6 +37,7 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
+import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.CropRatio
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
@@ -46,7 +48,10 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularFrame
+import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
+import com.greenezone.gzphotoeditor.ui.DevelopDockTarget
+import com.greenezone.gzphotoeditor.ui.EditTab
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
@@ -769,6 +774,151 @@ class AndroidRegularFrameRouteTest {
                 compose.onNodeWithContentDescription("Adjust Frame width", substring = false).assertIsDisplayed()
                 compose.onNodeWithText("+9.00%", substring = false).assertIsDisplayed()
                 assertEquals(framed, observed.get())
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    @Test fun selectedDuplicateCollageTileKeepsEdgeLighteningThroughCropUndoAndPng() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val sourceWidth = 64
+        val sourceHeight = 128
+        val gray = Color.rgb(112, 112, 112)
+        val original = solidPng(sourceWidth, sourceHeight, gray)
+        val sentinel = byteArrayOf(53, 29, 41)
+        val name = "Tile edge lightening"
+        RegularDngWorkspace(target).use { fixture ->
+            val uri = fixture.png("collage-edge-original", original)
+            val destination = fixture.png("collage-edge-output", sentinel)
+            val digest = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") {
+                "%02x".format(it.toInt() and 255)
+            }
+            val proof = ProMaskSourceRef(digest, original.size.toLong(), ProPixelSize(sourceWidth, sourceHeight))
+            val first = CollagePhoto(uri.toString(), sourceIdentity = proof)
+            val second = CollagePhoto(uri.toString(), sourceIdentity = proof)
+            assertNotEquals(first.id, second.id)
+            val initial = CollageDocument(listOf(first, second), CollageLayout(
+                template = CollageTemplate.SIDE_BY_SIDE, aspect = CollageAspect.SQUARE,
+                gap = 0f, margin = 0f, cornerRadius = 0f, quality = CollageQuality.STANDARD
+            ))
+            val cropped = second.edits.copy(crop = CropRatio.FREE, cropFrame = CropFrame(.08f, .08f, .92f, .92f))
+            val corrected = cropped.copy(edgeLightening = 1f)
+            val expected = initial.copy(photos = listOf(first, second.copy(edits = corrected)))
+            assertTrue(CollageStore.save(fixture.storage, name, initial))
+            val named = requireNotNull(CollageStore.loadNamed(fixture.storage, name))
+
+            fun checkpoint(edits: EditDocument): CollageChildRecoveryStore.Draft {
+                var matched: CollageChildRecoveryStore.Draft? = null
+                compose.waitUntil(20_000) {
+                    val draft = CollageChildRecoveryStore.read(fixture.storage).draft
+                    if (draft != null && draft.anchor.tileId == second.id && draft.child.edits == edits) matched = draft
+                    matched != null
+                }
+                return requireNotNull(matched)
+            }
+
+            mountCollage(fixture, destination) { observed ->
+                openCollage(name)
+                compose.waitUntil(15_000) { observed.get() == initial }
+                editSecondTile()
+
+                fun selectTool(label: String) {
+                    compose.onNodeWithTag("photo-tools").performScrollToNode(hasText(label, substring = false))
+                    tap(label)
+                }
+
+                selectTool("Crop")
+                compose.waitUntil(15_000) { compose.onNodeWithTag("crop-frame").isDisplayed() }
+                val ratios = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText(CropRatio.ORIGINAL.label, substring = false))
+                compose.waitUntil(15_000) { compose.onAllNodes(ratios).fetchSemanticsNodes().size == 1 }
+                compose.onNode(ratios).performSemanticsAction(SemanticsActions.ScrollToIndex) { scroll ->
+                    assertTrue(scroll(CropRatio.FREE.ordinal))
+                }
+                val freeform = hasText(CropRatio.FREE.label, substring = false) and hasClickAction() and isEnabled()
+                compose.waitUntil(15_000) { compose.onNode(freeform).isDisplayed() }
+                compose.onNode(freeform).assertIsDisplayed().assertIsEnabled().performClick()
+                val cropCheckpoint = checkpoint(cropped)
+                assertEquals(listOf(second.edits), cropCheckpoint.child.history.undo)
+                assertEquals(initial, observed.get())
+
+                selectTool("Effects")
+                val effects = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText("Fade", substring = false) or hasText("Vignette", substring = false) or
+                        hasText("Grain", substring = false) or hasText("Edge lightening", substring = false))
+                val edgeChip = hasText("Edge lightening", substring = false) and hasClickAction()
+                compose.waitUntil(15_000) { compose.onAllNodes(effects).fetchSemanticsNodes().size == 1 }
+                compose.onNode(effects).performScrollToNode(edgeChip)
+                compose.onNode(edgeChip).assertIsDisplayed().assertIsEnabled().performClick()
+                val slider = hasContentDescription("Adjust Edge lightening", substring = false) and
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) and isEnabled()
+                compose.waitUntil(15_000) { compose.onNode(slider).isDisplayed() }
+                compose.onNode(slider).assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                    assertTrue(set(1f))
+                }
+                val edgeCheckpoint = checkpoint(corrected)
+                assertEquals(cropCheckpoint.child.editorOwner, edgeCheckpoint.child.editorOwner)
+                assertEquals(cropCheckpoint.child.revision + 1, edgeCheckpoint.child.revision)
+                assertEquals(listOf(second.edits, cropped), edgeCheckpoint.child.history.undo)
+                assertTrue(edgeCheckpoint.child.history.redo.isEmpty())
+                assertEquals(DevelopDockTarget.Slider(EditTab.EFFECTS, "Edge lightening"),
+                    edgeCheckpoint.child.developTarget)
+
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                val undone = checkpoint(cropped)
+                assertEquals(cropCheckpoint.child.history.undo, undone.child.history.undo)
+                assertEquals(listOf(corrected), undone.child.history.redo)
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+                assertEquals(edgeCheckpoint.child.history, checkpoint(corrected).child.history)
+                assertEquals(initial, observed.get())
+                assertEquals(named, CollageStore.loadNamed(fixture.storage, name))
+
+                tap("Done")
+                compose.waitUntil(20_000) { observed.get() == expected }
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == initial }
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == expected }
+
+                chooseCommand("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                assertArrayEquals(sentinel, fixture.read(destination))
+                tap("Save PNG")
+                compose.waitUntil(45_000) {
+                    compose.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                        fixture.read(destination).size > sentinel.size
+                }
+                val bytes = fixture.read(destination)
+                val options = BitmapFactory.Options()
+                val png = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+                try {
+                    assertEquals("image/png", options.outMimeType)
+                    assertEquals(CollageQuality.STANDARD.maxEdge, png.width)
+                    assertEquals(png.width, png.height)
+                    val cellWidth = png.width / 2
+                    // Freeform rounds to [5, 59) × [10, 118). Both tile content aspects match their cells.
+                    fun checkSource(x: Int, y: Int, selectedGray: Int) {
+                        val untouched = png.getPixel(((x + .5) * cellWidth / sourceWidth).toInt(),
+                            ((y + .5) * png.height / sourceHeight).toInt())
+                        val selected = png.getPixel(cellWidth + ((x - 5 + .5) * cellWidth / 54).toInt(),
+                            ((y - 10 + .5) * png.height / 108).toInt())
+                        assertEquals("Photo 1 source ($x, $y)", gray, untouched)
+                        val channels = listOf(Color.red(selected), Color.green(selected), Color.blue(selected))
+                        assertTrue("Photo 2 source ($x, $y) expected RGB $selectedGray ±1, got $channels",
+                            channels.all { it in (selectedGray - 1)..(selectedGray + 1) })
+                        assertEquals("Photo 2 source ($x, $y) alpha", 255, Color.alpha(selected))
+                    }
+                    // Independent linear-sRGB gain at the original pixel centers. Crop-first edges would be 144 and 141.
+                    checkSource(7, 14, 132)
+                    checkSource(32, 64, 112)
+                    checkSource(55, 112, 130)
+                } finally {
+                    png.recycle()
+                }
+                assertEquals(expected, observed.get())
+                assertEquals(named, CollageStore.loadNamed(fixture.storage, name))
             }
             assertArrayEquals(original, fixture.read(uri))
         }
