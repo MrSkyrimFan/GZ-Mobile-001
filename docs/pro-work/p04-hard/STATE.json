@@ -1,7 +1,7 @@
 {
   "assignment": 7666255460,
   "claim": 7666684145,
-  "stage": "Combined source and check preflight CLEAR; not dispatched",
+  "stage": "Signed check bound; build/Android qualification pending",
   "base": "7381248c882f029bcf3285661124586c8a1ce610",
   "baseTree": "4039fb6c13ae197b089dedd0428226bcd8bf6296",
   "sourceBranch": "gpt/pro-hard-size",
@@ -204,5 +204,30 @@
       }
     ]
   },
-  "boardLastReviewed": 7666784644
+  "boardLastReviewed": 7666784644,
+  "run": {
+    "id": 49072482184,
+    "attempt": 1,
+    "owner": "root only",
+    "lastStatusRequestAt": "2026-12-13 05:40:01 UTC",
+    "discovery": {
+      "requestStart": "2026-12-13 05:36:45 UTC",
+      "expectedHead": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+      "expectedEvent": "push",
+      "owner": "root only"
+    },
+    "boundAt": "2026-12-13 05:40:01 UTC",
+    "status": "in_progress",
+    "watchClosed": false
+  },
+  "dispatchAt": "2026-12-13 05:36:44 UTC",
+  "dispatchComment": 7666823398,
+  "acceptedComment": 7666826260,
+  "discovery": {
+    "requestStart": "2026-12-13 05:36:45 UTC",
+    "expectedHead": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+    "expectedEvent": "push",
+    "owner": "root only"
+  },
+  "mapCorrection": "Source exclusions reclassified as protected current boundaries, not automatically mandatory variants; wider row requires original-requirement evidence disposition after B"
 }

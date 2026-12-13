@@ -1,6 +1,6 @@
 # P04 coverage map — assignment7666255460 B
 
-Read-only map prepared in parallel with A. Reviewed#3993ad9f493 and carried unchanged to actual#400f417416b. B edits require A's concrete disposition and the separate exact three-path claim. No further variants are authorized by this map.
+Read-only map prepared in parallel with A. Reviewed#3993ad9f493 and carried through actual#4017381248 and#40229573d9. A reached supported terminal qualification; B claim7666684145 covers the exact three paths. B applicationc2ecb02fdc2df565e089ecf84db0d28241806dee is under signed run49072482184. No further variants are authorized by this map.
 
 | Required route | Disposition |
 | --- | --- |
@@ -12,7 +12,22 @@ Read-only map prepared in parallel with A. Reviewed#3993ad9f493 and carried unch
 | Source-aware menu | #399's authored4096/source256 route retains actual3172/API29 and2590/API35 effective grids and256→125 decode for requested128. |
 | Assigned missing route | Eligible root zero-Feather inverted Rectangle/Ellipse reduction, including capped-menu reachability. |
 
-The original “Wider canvas sizing and explicit image resampling” row remains implementation-open after this route. Current source excludes whole-composition ordered effects/Group stacks, clone/heal/retouch/liquify/localtone, compound masks/saved ranges; native drawing/adjustment compositions; wider analytic reduction poses/owners; and representation-sensitive extent cases. These are concrete current boundaries of the already-required wider workflow, not a new Cartesian test matrix or authorization for more variants. Keep them protected until a bounded assignment or supported constraint disposition.
+## Corrected remaining-exit classification
+
+The original “Wider canvas sizing and explicit image resampling” row still records Implementation remaining. Its broad historical graph/sampling wording requires a requirement/evidence disposition after B; it cannot be silently retired because many scoped checks exist.
+
+The earlier version of this private map overstated the source exclusions as mandatory remaining workflows. That inference is withdrawn. Original P04 names source/layer/canvas/viewport geometry, distinct canvas extent versus pixel resampling, deliberate zero-layer lifecycle and disclosed output limits. Blueprint§4 and roadmapR2 do not enumerate every layer-kind/effect/mask/owner combination as a required resize variant.
+
+Current source excludes whole-composition ordered effects/Group stacks, clone/heal/retouch/liquify/localtone, compound masks/saved ranges, native drawing/adjustment compositions, wider analytic reduction poses/owners and representation-sensitive extent cases. These are **protected current support boundaries**. Their relationship to a still-unmet user-visible requirement must be established before choosing another implementation batch. They neither automatically create new assignments nor authorize permanent reduction of the professional scope.
+
+The only specifically established missing Image size workflow in this bounded assignment is B: eligible hard inverted Rectangle/Ellipse reduction plus capped-menu reachability, pending exact runtime/integration disposition. Existing geometry, zero-layer, extent, reduction and enlargement proof remains credited. No additional concrete defect or mandatory code variant is established by the final bounded review. Sol/Astra own the wider-row disposition; identify any remaining original outcome and its evidence, or record supported closure. Keep physical larger-capacity evidence separately mandatory and all caps intact.
+
+Primary requirement inputs:
+- [Original P04 family](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3ad9f4934e1fda0c696546d9baa1609fab89f24b/docs/PRO_WORKSPACE_BLUEPRINT.md#all-sixteen-existing-pro-families-and-required-children), blobb17dd0318cd6a7d9dc4947bd2946a7faf1886f23.
+- [Composition and rendering contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3ad9f4934e1fda0c696546d9baa1609fab89f24b/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md#composition-and-rendering--p01p04), blob94d39df4406434fb96a394dd5653b21ec4c214db.
+- [R2](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3ad9f4934e1fda0c696546d9baa1609fab89f24b/docs/GZ_ENGINEERING_ROADMAP.md#r2--pro-document-and-compositing-foundation), blob0fccf4bf74c0168b1e9f0b931fceb39072b85129.
+- [Assigned B](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7666255460) and [remaining-work policy](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7666184074).
+
 
 Safety/external boundaries remain distinct: real source-sample decrease, positive native contribution, exact ratio, attachment/source identity, representable geometry, Group scratch and precision preservation, bounded work. Finite witnesses may conservatively refuse other active coverage. Physical capacity and sustained memory/thermal/cancellation remain separate P03/R2 evidence; keep12-layer/4096 limits and handset hold.
 
