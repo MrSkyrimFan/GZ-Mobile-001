@@ -111,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
 import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -296,11 +297,60 @@ private data class CollageChildRelink(
     val sharedOriginal: CollageRootRecoveryStore.UnavailableOriginal? = null
 )
 
+private fun savedOriginalPhotoPositions(
+    draft: CollageRootRecoveryStore.Draft?,
+    original: CollageRootRecoveryStore.UnavailableOriginal
+): String? {
+    val positions = draft?.document?.photos.orEmpty().mapIndexedNotNull { index, photo ->
+        (index + 1).takeIf { photo.uri == original.uri && photo.sourceIdentity == original.identity }
+    }
+    return when (positions.size) {
+        0 -> null
+        1 -> "Photo ${positions.single()}"
+        else -> "Photos ${positions.dropLast(1).joinToString(", ")} and ${positions.last()}"
+    }
+}
+
+private const val SAVED_ORIGINAL_WITHOUT_POSITION =
+    "The original is used in an earlier saved state or edit history and has no photo position in the saved layout."
+
+@Composable
+private fun CollageOriginalRecoveryDialog(
+    title: String,
+    source: String,
+    ownsRequest: () -> Boolean,
+    onResult: (Uri?) -> Unit
+) {
+    var choosing by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), onResult)
+    if (!choosing) {
+        AlertDialog(
+            onDismissRequest = { onResult(null) },
+            title = { Text(title) },
+            text = { Text(source) },
+            confirmButton = { TextButton(onClick = {
+                if (!choosing && ownsRequest()) {
+                    choosing = true
+                    try { picker.launch(arrayOf("image/*")) }
+                    catch (_: Exception) { onResult(null) }
+                } else if (!choosing) onResult(null)
+            }) { Text("Choose original") } },
+            dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Cancel") } }
+        )
+    }
+}
+
 private data class CollageCompletedTileTarget(
     val slot: CollageRootRecoveryStore.Slot,
     val snapshot: CollageRootRecoveryStore.Snapshot,
     val restoreMatchingRoot: Boolean
 )
+
+private const val LINKED_COLLAGE_CUSTOM_STICKER_REASON = "Custom stickers require Save collage with originals…"
+
+private fun CollageDocument.hasCustomStickers(): Boolean = photos.any { photo ->
+    photo.edits.creative.stickers.any { it.artwork.pack == RegularCustomStickerStore.PACK_ID }
+}
 
 private data class CollageLinkedTransfer(
     val token: WorkspaceOperationToken,
@@ -800,7 +850,7 @@ internal fun CollageWorkspaceScreenContent(
                         if (failure is CollageRootRecoveryStore.UnavailableOriginal &&
                             destination is CollageDestination.RecoverRoot && !hasCurrentWork() &&
                             destination.snapshot.canRelink(failure, allowNamed = true)) {
-                            notice = "Locate the original photo to recover this collage."
+                            notice = ""
                             rootRelink = CollageRootRelink(departure.token, destination, failure)
                             return@launch
                         }
@@ -810,12 +860,21 @@ internal fun CollageWorkspaceScreenContent(
                             }
                             val separate = failure is CollageChildRecoveryStore.UnavailableChildOriginal
                             if (shared != null || separate) {
-                                notice = "Locate the tile editor’s original photo to resume editing."
+                                notice = ""
                                 childRelink = CollageChildRelink(departure.token, destination, shared)
                                 return@launch
                             }
                         }
-                        conflictNotice = if (failure is CollageRootRecoveryStore.RecoveryCopiesOccupied) {
+                        val blockedOriginal = failure as? CollageRootRecoveryStore.UnavailableOriginal
+                        val blockedRoot = when (destination) {
+                            is CollageDestination.RecoverRoot -> destination.snapshot.draft
+                            is CollageDestination.ResumeChild -> destination.snapshot.draft?.parent
+                            else -> null
+                        }
+                        conflictNotice = if (blockedOriginal != null && blockedRoot != null &&
+                            savedOriginalPhotoPositions(blockedRoot, blockedOriginal) == null) {
+                            "$SAVED_ORIGINAL_WITHOUT_POSITION Your current collage is unchanged."
+                        } else if (failure is CollageRootRecoveryStore.RecoveryCopiesOccupied) {
                             "Both collage recovery copies are occupied. Open one under Recover collage, save it if needed, then delete its working copy to free a place."
                         } else if (destination is CollageDestination.Linked) {
                             if (destination.embedded == null) "An original photo changed. Your current collage is still open."
@@ -982,7 +1041,12 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     fun startLinkedTransfer(action: CollageFileAction) {
-        if (busy() || pendingDeparture != null || saveAttempt != null || editingTile != null || cancelLayout()) return
+        if (busy() || pendingDeparture != null || saveAttempt != null || editingTile != null) return
+        if (action is LinkedCollageAction.Save && action.document.hasCustomStickers()) {
+            notice = LINKED_COLLAGE_CUSTOM_STICKER_REASON
+            return
+        }
+        if (cancelLayout()) return
         savedList = false
         linkedTransfer = CollageLinkedTransfer(WorkspaceOperationToken(documentId, contentRevision), action)
     }
@@ -1295,6 +1359,7 @@ internal fun CollageWorkspaceScreenContent(
         recoveringTileEdit = true
         scope.launch {
             var next: CollageRootRelink? = null
+            var blockedWithoutPosition = false
             try {
                 rootRecoveryMutation.withLock {
                     val adopted = withContext(Dispatchers.IO) {
@@ -1324,13 +1389,16 @@ internal fun CollageWorkspaceScreenContent(
                             }
                             rebound.verify(context, selected to request.original.identity) { job.ensureActive() }
                         } catch (failure: CollageRootRecoveryStore.UnavailableOriginal) {
-                            if (failure.uri != selected && failure.uri !in request.repaired &&
-                                pending.copy(draft = rebound).canRelink(failure, allowNamed = true)) {
-                                next = request.copy(
-                                    owner = WorkspaceOperationToken(request.owner.ownerId, request.owner.contentRevision),
-                                    original = failure, staged = rebound, repaired = request.repaired + selected,
-                                    leases = leases.toList()
-                                )
+                            if (failure.uri != selected && failure.uri !in request.repaired) {
+                                if (pending.copy(draft = rebound).canRelink(failure, allowNamed = true)) {
+                                    next = request.copy(
+                                        owner = WorkspaceOperationToken(request.owner.ownerId, request.owner.contentRevision),
+                                        original = failure, staged = rebound, repaired = request.repaired + selected,
+                                        leases = leases.toList()
+                                    )
+                                } else {
+                                    blockedWithoutPosition = savedOriginalPhotoPositions(rebound, failure) == null
+                                }
                             }
                             throw failure
                         }
@@ -1350,9 +1418,11 @@ internal fun CollageWorkspaceScreenContent(
                 val further = next
                 if (further != null && ownsRequest()) {
                     currentCoroutineContext().ensureActive()
-                    notice = "Locate the next original photo to finish recovering this collage."
+                    notice = ""
                     rootRelink = further
-                } else notice = "Could not verify the original photo. The collage recovery copy is unchanged."
+                } else notice = if (blockedWithoutPosition) {
+                    "$SAVED_ORIGINAL_WITHOUT_POSITION The collage recovery copy is unchanged."
+                } else "Could not verify the original photo. The collage recovery copy is unchanged."
             } finally {
                 if (next == null || rootRelink !== next) leases.forEach(ProLinkGrantLeases.Lease::close)
                 recoveringTileEdit = false
@@ -1451,25 +1521,37 @@ internal fun CollageWorkspaceScreenContent(
 
     childRelink?.let { request ->
         key(request.owner.operationId) {
-            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                relinkChild(request, uri)
+            val saved = checkNotNull(request.target.snapshot.draft)
+            val parent = saved.parent.takeIf { it.session.documentId == saved.anchor.parentId }
+            val shared = request.sharedOriginal
+            val source = if (shared != null) {
+                val positions = savedOriginalPhotoPositions(parent, shared)
+                if (positions == null) SAVED_ORIGINAL_WITHOUT_POSITION
+                else "The requested original is used by $positions in the saved collage and by the saved tile edit."
+            } else {
+                val index = parent?.document?.photos?.indexOfFirst { it.id == saved.anchor.tileId } ?: -1
+                val tile = if (index >= 0) " for Photo ${index + 1}" else ""
+                "The saved tile edit$tile needs its original. The collage’s originals were already checked."
             }
-            LaunchedEffect(request) {
-                try { picker.launch(arrayOf("image/*")) }
-                catch (_: Exception) { relinkChild(request, null) }
-            }
+            CollageOriginalRecoveryDialog("Locate an original to resume tile editing", source,
+                ownsRequest = {
+                    childRelink === request && request.owner.ownerId == documentId &&
+                        request.owner.contentRevision == contentRevision && !hasCurrentWork()
+                }) { relinkChild(request, it) }
         }
     }
 
     rootRelink?.let { request ->
         key(request.owner.operationId) {
-            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                relinkRoot(request, uri)
-            }
-            LaunchedEffect(request) {
-                try { picker.launch(arrayOf("image/*")) }
-                catch (_: Exception) { relinkRoot(request, null) }
-            }
+            val positions = savedOriginalPhotoPositions(request.staged ?: request.target.snapshot.draft, request.original)
+            val source = if (positions == null) SAVED_ORIGINAL_WITHOUT_POSITION
+                else "The requested original is used by $positions in the saved collage."
+            val title = if (request.staged == null) "Locate an original to recover the collage" else "Locate the next original"
+            CollageOriginalRecoveryDialog(title, source,
+                ownsRequest = {
+                    rootRelink === request && request.owner.ownerId == documentId &&
+                        request.owner.contentRevision == contentRevision && !hasCurrentWork()
+                }) { relinkRoot(request, it) }
         }
     }
 
@@ -2314,6 +2396,7 @@ internal fun CollageWorkspaceScreenContent(
             selectPhoto(error.position)
             section = CollageSection.TILES
             toolsVisible = true
+            toolsExpanded = true
             notice = "Photo " + (error.position + 1) +
                 " is inaccessible. Relink its source or replace the tile."
         } catch (error: Exception) {
@@ -2405,6 +2488,11 @@ internal fun CollageWorkspaceScreenContent(
             val chrome = toolsVisible || document.photos.isEmpty()
             if (chrome) {
                 val canSave = CollageMath.validCount(document.photos.size)
+                val linkedSaveUnavailable = when {
+                    !canSave -> "Add at least one photo before saving."
+                    document.hasCustomStickers() -> LINKED_COLLAGE_CUSTOM_STICKER_REASON
+                    else -> null
+                }
                 val commands = listOf(
                     WorkspaceCommand(WorkspaceCommandId.OPEN_MEDIA, "Add photos…",
                         !busy() && document.photos.size < CollageMath.MAX_PHOTOS,
@@ -2432,7 +2520,7 @@ internal fun CollageWorkspaceScreenContent(
                         }
                     },
                     WorkspaceCommand(WorkspaceCommandId.EXPORT_ALTERNATE, "Save linked collage file…",
-                        !busy() && canSave, if (!canSave) "Add at least one photo before saving." else null) {
+                        !busy() && linkedSaveUnavailable == null, linkedSaveUnavailable) {
                         startLinkedTransfer(LinkedCollageAction.Save(latestDocument))
                     },
                     WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_COLLAGE, "Save collage with originals…",
@@ -2674,6 +2762,8 @@ internal fun CollageWorkspaceScreenContent(
                     savedNames.forEach { name ->
                         DockChip(name, savedChoice == name, !loadingProject) { savedChoice = name }
                     }
+                    Text("Portable files restore the layout and applied edits. Undo starts with new edits.",
+                        color = EditorMuted)
                     TextButton(enabled = !loadingProject, onClick = { startLinkedTransfer(LinkedCollageAction.Open) }) {
                         Text("Open linked collage file…")
                     }

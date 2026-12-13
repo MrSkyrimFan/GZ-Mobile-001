@@ -152,6 +152,7 @@ internal fun RegularBatchCatalogPanel(
     selectedItemId: UUID?,
     catalogStore: RegularCatalogStore,
     filters: RegularCatalogFilters,
+    sort: RegularCatalog.SortOrder,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -159,8 +160,8 @@ internal fun RegularBatchCatalogPanel(
     val createRunner = LocalRegularBatchRunnerFactory.current
     val runner = remember(context, createRunner) { createRunner(context) }
     val scope = rememberCoroutineScope()
-    val visible = remember(catalog, selectedCollectionId, filters) {
-        catalog.query(filters.query(selectedCollectionId))
+    val visible = remember(catalog, selectedCollectionId, filters, sort) {
+        catalog.query(filters.query(selectedCollectionId), sort)
     }
     var selected by remember(catalog, selectedCollectionId, selectedItemId) {
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
@@ -776,6 +777,8 @@ internal fun RegularBatchCatalogPanel(
                     Text(when {
                         rawCount > 0 && rawCount != selectedShown -> "Select $rawLabel photos separately for Batch export."
                         rawCount > 0 -> "Choose 16-bit PNG or TIFF for $rawLabel photos."
+                        managedCount in 1 until selectedShown ->
+                            "Select ordinary and 16-bit Catalog photos separately for Batch export."
                         nativePrecision -> "Select compatible 16-bit Catalog photos or only RAW originals."
                         else -> "Choose a 16-bit output profile for native Catalog photos."
                     })
@@ -821,7 +824,7 @@ internal fun RegularBatchCatalogPanel(
                     ) { Text("Choose output folder…") }
                 }
                 status?.let { BatchStatus(it) }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("regular-batch-items")) {
                     items(visible, key = { it.id }) { item ->
                         val checked = item.id in selected
                         Row(

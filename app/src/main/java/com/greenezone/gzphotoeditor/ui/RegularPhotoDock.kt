@@ -14,6 +14,7 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.RegularFrameControl
+import com.greenezone.gzphotoeditor.editor.SavedLooks
 import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 
 internal class RegularDockState(
@@ -34,7 +35,8 @@ internal class RegularDockState(
     val mixerTarget: MixerTarget? = null,
     val developTarget: DevelopDockTarget? = null,
     val frameControl: RegularFrameControl? = null,
-    val cropAdjustment: CropAdjustment? = null
+    val cropAdjustment: CropAdjustment? = null,
+    val savedLookRevision: Long = SavedLooks.revisions.value
 )
 
 internal class RegularDockActions(
@@ -80,7 +82,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
     var showLookFiles by remember(context, state.lookSource) { mutableStateOf(false) }
     if (showLookFiles && state.tab == EditTab.LOOKS) {
         RegularLookFilesDialog(state.savedLooks, state.lookSource, onLibraryChanged = actions.onSavedLooksChanged,
-            onClose = { showLookFiles = false })
+            onClose = { showLookFiles = false }, savedLookRevision = state.savedLookRevision)
     }
     EditorDock(
         tab = state.tab,

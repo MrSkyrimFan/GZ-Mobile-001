@@ -181,25 +181,45 @@ class AndroidCollageRootRecoveryTest {
                     rule.onNodeWithText("Collage from resumed tile").assertIsDisplayed().performClick()
                 }
             }
+            fun chooseOriginal(positions: String, expectedLaunches: Int, next: Boolean = false) {
+                waitText(if (next) "Locate the next original" else "Locate an original to recover the collage")
+                rule.onNodeWithText("The requested original is used by $positions in the saved collage.").assertIsDisplayed()
+                rule.runOnIdle { assertEquals(expectedLaunches, launches) }
+                assertUnchanged()
+                dialogAction("Choose original")
+            }
+            fun startOriginalRecovery(expectedLaunches: Int) {
+                openRecovery()
+                chooseOriginal("Photos 1 and 2", expectedLaunches)
+            }
             rule.runOnIdle { mounted.value = true }
             openRecovery()
+            waitText("Locate an original to recover the collage")
+            rule.onNodeWithText("The requested original is used by Photos 1 and 2 in the saved collage.").assertIsDisplayed()
+            dialogAction("Cancel")
+            waitText("Original selection canceled. You can recover this collage again.")
+            rule.runOnIdle { assertEquals(0, launches) }
+            assertUnchanged()
+            startOriginalRecovery(0)
             waitText("Original selection canceled. You can recover this collage again.")
             assertUnchanged()
             rule.runOnIdle {
                 assertEquals(CollageDocument(), displayed.value)
                 picked = uri(changed)
             }
-            openRecovery()
+            startOriginalRecovery(1)
             waitText("Could not verify the original photo. The collage recovery copy is unchanged.")
             assertUnchanged()
             val replacementUri = uri(replacement).toString()
             if (secondMissing) {
                 rule.runOnIdle { answers = listOf(uri(replacement), null) }
-                openRecovery()
+                startOriginalRecovery(2)
+                chooseOriginal("Photo 4", 3, next = true)
                 waitText("Original selection canceled. You can recover this collage again.")
                 assertUnchanged()
                 rule.runOnIdle { answers = listOf(uri(replacement), uri(changed)) }
-                openRecovery()
+                startOriginalRecovery(4)
+                chooseOriginal("Photo 4", 5, next = true)
                 waitText("Could not verify the original photo. The collage recovery copy is unchanged.")
                 assertUnchanged()
             }
@@ -208,7 +228,8 @@ class AndroidCollageRootRecoveryTest {
                 if (secondMissing) answers = listOf(uri(replacement), uri(secondReplacement))
                 else picked = uri(replacement)
             }
-            openRecovery()
+            startOriginalRecovery(if (secondMissing) 6 else 2)
+            if (secondMissing) chooseOriginal("Photo 4", 7, next = true)
             waitText("Collage recovered")
             val photos = listOf(first.copy(uri = replacementUri), second.copy(uri = replacementUri), independent) +
                 extra.map { it.copy(uri = uri(secondReplacement).toString()) }
@@ -266,6 +287,34 @@ class AndroidCollageRootRecoveryTest {
             if (secondMissing) {
                 assertArrayEquals(extraBytes, secondReplacement.readBytes())
                 assertEquals(otherCopy, recovery.read(storage, primary))
+
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+                val checkpoint = recovery.read(storage, slot)
+                val session = requireNotNull(checkpoint.draft).session
+                val layoutWithoutLastPhoto = rebound.copy(photos = photos.dropLast(1))
+                val historyOnly = recovery.publish(storage, checkpoint, CollageRootRecoveryStore.Draft(
+                    layoutWithoutLastPhoto, session.copy(entryDocument = layoutWithoutLastPhoto,
+                        entryHistory = CollageHistory(), history = CollageHistory(undo = listOf(rebound)),
+                        contentRevision = session.contentRevision + 1)
+                ), slot) {}
+                assertTrue(secondReplacement.delete())
+                rule.runOnIdle {
+                    displayed.value = CollageDocument()
+                    mounted.value = true
+                }
+                openRecovery()
+                waitText("Work preserved")
+                rule.onNodeWithText("The original is used in an earlier saved state or edit history and has no " +
+                    "photo position in the saved layout. Your current collage is unchanged.").assertIsDisplayed()
+                rule.onNodeWithText("Choose original").assertDoesNotExist()
+                rule.runOnIdle {
+                    assertEquals(8, launches)
+                    assertEquals(CollageDocument(), displayed.value)
+                }
+                assertEquals(historyOnly, recovery.read(storage, slot))
+                assertEquals(otherCopy, recovery.read(storage, primary))
+                dialogAction("Keep editing")
             }
         } finally {
             rule.runOnIdle { mounted.value = false }

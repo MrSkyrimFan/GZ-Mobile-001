@@ -791,6 +791,17 @@ class AndroidRegularFocusPreviewRouteTest {
                         assertEquals(sha(firstBytes), originalSource.contribution(16, 21).source.identity.sha256)
                     } else assertSingleRegionNative(originalBytes, original, firstBytes, secondBytes)
                     val priorFiles = stages()
+                    val donor = originalSource.recipe.inputs.indexOfFirst { it.identity.sha256 == sha(secondBytes) }
+                    val expectedRegion = RegularFocusStack.ManualRegion(
+                        sha(secondBytes), RegularFocusStack.Region(0, 0, rightEdge, 63)
+                    )
+
+                    fun renderDraftPreview() {
+                        touchTag("regular-focus-region-revision-preview", scroll = true)
+                        waitText("Aligned focus preview · 62 × 63")
+                        compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
+                        assertEquals(original, awaitRegular(fixture.store) { it.ownerId == original.ownerId })
+                    }
 
                     fun previewRevision() {
                         if (addFirstRegion) {
@@ -800,7 +811,6 @@ class AndroidRegularFocusPreviewRouteTest {
                         if (addFirstRegion) {
                             val selector = compose.onNodeWithTag("regular-focus-region-revision-preview")
                             selector.performScrollTo().assertIsNotEnabled()
-                            val donor = originalSource.recipe.inputs.indexOfFirst { it.identity.sha256 == sha(secondBytes) }
                             assertTrue(donor >= 0)
                             touchTag("regular-focus-region-revision-source-$donor", scroll = true)
                             selector.performScrollTo().assertIsNotEnabled()
@@ -812,19 +822,29 @@ class AndroidRegularFocusPreviewRouteTest {
                         right.performTextReplacement(rightEdge.toString())
                         touchTag("regular-focus-region-bounds-apply")
                         compose.onNodeWithText("Region · 0, 0 to $rightEdge, 63 px").performScrollTo().assertIsDisplayed()
-                        touchTag("regular-focus-region-revision-preview", scroll = true)
-                        waitText("Aligned focus preview · 62 × 63")
-                        compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
-                        assertEquals(original, awaitRegular(fixture.store) { it.ownerId == original.ownerId })
+                        renderDraftPreview()
                     }
 
                     command("focus_map")
                     previewRevision()
                     if (addFirstRegion) {
-                        touchText("Close")
+                        compose.onNodeWithText("Region edits stay in this draft.", substring = false)
+                            .performScrollTo().assertIsDisplayed()
+                        touchText("Clear preview", scroll = true)
+                        compose.onNodeWithTag("regular-focus-preview-ready").assertDoesNotExist()
+                        compose.onNodeWithTag("regular-focus-region-revision-adopt").assertDoesNotExist()
                         compose.waitUntil(15_000) { stages() == priorFiles }
+                        compose.onNodeWithTag("regular-focus-region-revision").assertIsDisplayed()
+                        compose.onNodeWithTag("regular-focus-region-revision-source-$donor")
+                            .performScrollTo().assertIsDisplayed().assertIsSelected()
+                        compose.onNodeWithText("Region · 0, 0 to $rightEdge, 63 px").performScrollTo().assertIsDisplayed()
+                        assertEquals(original, awaitRegular(fixture.store) { it.ownerId == original.ownerId })
                         assertArrayEquals(originalBytes, fixture.read(original.uri))
-                        previewRevision()
+
+                        renderDraftPreview()
+                        (stages() - priorFiles).single().inputStream().use {
+                            assertEquals(listOf(expectedRegion), RegularFocusSource.open(it).recipe.manualRegions)
+                        }
                         fun replaceDonor(bytes: ByteArray) {
                             requireNotNull(context.contentResolver.openOutputStream(second, "wt")).use { it.write(bytes) }
                         }
@@ -856,9 +876,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertEquals(originalSource.recipe.inputs, copy.recipe.inputs)
                     assertEquals(originalSource.recipe.referenceSha256, copy.recipe.referenceSha256)
                     assertEquals(originalSource.recipe.crop, copy.recipe.crop)
-                    assertEquals(RegularFocusStack.ManualRegion(
-                        sha(secondBytes), RegularFocusStack.Region(0, 0, rightEdge, 63)
-                    ), copy.recipe.manualRegion)
+                    assertEquals(expectedRegion, copy.recipe.manualRegion)
                     assertEquals(rightEdge * 63, copy.count(RegularFocusStack.Decision.MANUAL))
                     val inside = if (addFirstRegion) 16 else 4
                     val outside = if (addFirstRegion) 26 else 16
@@ -1165,14 +1183,17 @@ class AndroidRegularFocusPreviewRouteTest {
                     preview()
                     val staleAdopt = requireNotNull(compose.onNodeWithTag(adoptTag).performScrollTo()
                         .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
-                    val close = requireNotNull(compose.onNodeWithText("Close").fetchSemanticsNode()
-                        .config[SemanticsActions.OnClick].action)
+                    val discard = requireNotNull(compose.onNodeWithText("Discard revision", substring = false)
+                        .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
                     compose.runOnIdle {
-                        close()
+                        assertTrue(discard())
                         staleAdopt()
                     }
                     compose.waitUntil(15_000) { stages() == kept }
                     assertEquals(original, awaitRegular(fixture.store) { it.ownerId == original.ownerId })
+                    assertArrayEquals(originalBytes, fixture.read(original.uri))
+                    compose.onNodeWithTag("regular-focus-exposure-revision").assertDoesNotExist()
                     compose.onNodeWithTag("regular-focus-map").assertIsDisplayed()
                     touchText("Close")
 

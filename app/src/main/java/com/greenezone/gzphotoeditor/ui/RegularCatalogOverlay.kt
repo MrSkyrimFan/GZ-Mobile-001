@@ -51,6 +51,7 @@ internal data class RegularCatalogMutation(
     val selectedTarget: RegularCatalogItemTarget? = null,
     val selectedCollectionTarget: RegularCatalogCollectionTarget? = null,
     val showMovedFolder: Boolean = false,
+    val unchanged: String? = null,
     val change: suspend (RegularCatalog) -> RegularCatalog.Update
 )
 
@@ -107,10 +108,11 @@ internal fun RegularCatalogOverlay(
         selectCollectionAfter: UUID? = null,
         selectedTarget: RegularCatalogItemTarget? = null,
         selectedCollectionTarget: RegularCatalogCollectionTarget? = null,
+        unchanged: String? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         onMutation(RegularCatalogMutation(success, selectAfter, selectCollectionAfter, selectedTarget,
-            selectedCollectionTarget, change = change))
+            selectedCollectionTarget, unchanged = unchanged, change = change))
     }
 
     var originalExif by remember { mutableStateOf<RegularCatalogItemTarget?>(null) }
@@ -170,6 +172,7 @@ internal fun RegularCatalogOverlay(
             selectedItemId = selectedItemId,
             catalogStore = catalogStore,
             filters = filters,
+            sort = sort,
             onClose = onCloseBatch,
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
         )
@@ -232,12 +235,14 @@ internal fun RegularCatalogOverlay(
                     }
                 },
                 onRatePhotos = { photos, rating ->
-                    mutateRegularCatalog("Ratings updated.") { catalog ->
+                    mutateRegularCatalog("Ratings updated.",
+                        unchanged = "The selected photos already match the chosen rating.") { catalog ->
                         catalog.rateItems(photos.associate { it.itemId to it.itemVersion }, rating)
                     }
                 },
                 onLabelPhotos = { photos, label ->
-                    mutateRegularCatalog("Color labels updated.") { catalog ->
+                    mutateRegularCatalog("Color labels updated.",
+                        unchanged = "The selected photos already match the chosen color label.") { catalog ->
                         for (target in photos) {
                             val item = catalog.item(target.itemId)
                                 ?: return@mutateRegularCatalog RegularCatalog.Update.Rejected(RegularCatalog.Rejection.MISSING)
@@ -249,7 +254,8 @@ internal fun RegularCatalogOverlay(
                     }
                 },
                 onFlagPhotos = { photos, flag ->
-                    mutateRegularCatalog("Flags updated.") { catalog ->
+                    mutateRegularCatalog("Flags updated.",
+                        unchanged = "The selected photos already match the chosen flag.") { catalog ->
                         for (target in photos) {
                             val item = catalog.item(target.itemId)
                                 ?: return@mutateRegularCatalog RegularCatalog.Update.Rejected(RegularCatalog.Rejection.MISSING)
