@@ -19,10 +19,10 @@ The separate native reduction implementation is already integrated as **#397**, 
 | Check | `174d7a912c5ef34889e2653260db21ad2155159f` |
 | Check tree | `1b250bdada87e81b4366bc606e6d2ab32e4757b0` |
 | Check branch | `gpt/check-menu-size` |
-| Current-base preparation | `06bfe948ae5bade370c9ddee8ee0c5b74c76bd40` |
-| Preparation parent | actual #397 `237095ed5f67590e705338818c0f6bfab5cd3c56` |
-| Preparation tree | `8bd3d5bddeddb11a23eb6bc666abab6f3dc02044`, exactly the signed application tree |
-| Preparation branch | `gpt/pro-menu-397` |
+| Current-base preparation | `2c7f9bbb7611e549291f595b47f21cfbcf38be56` |
+| Preparation parent | actual #398 `966f51e28ad885c08153aa03e2d751ef1e065efe` |
+| Preparation tree | `c969ec0f5bb1df2b9815716fd79bf3dc32ccb3e1`; only the24 reviewed #398 leaves differ from the signed tree |
+| Preparation branch | `gpt/pro-menu-398` |
 | Signed run | [49065880021](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49065880021), attempt 1 |
 | Input job | `150927961051` |
 
@@ -117,11 +117,11 @@ Root alone owned this run. Discovery start04:17:55UTC was recorded against expec
 
 ## Current integration preparation
 
-The current-base preparation on actual#397 has exactly the signed application tree and the three qualified leaves. Sol's#398 is the occupied Standard. All24 incoming#398 leaves have now received a split source review: root reviewed five Regular production paths; independent reviewers covered four shared/Regular model paths, six Batch/control paths, six Android tests, one JVM test and two canonical additions. The three Pro preimages, direct native/decoder/UI/storage/export/build dependencies and role instructions remain exact.
+The current-base preparation on actual#398 carries exactly the three qualified Pro leaves. The preceding actual#397 preparation06bfe948 remains preserved and has exactly the signed application tree. Sol merged#398; its actual commit, tree, ordered parents and24 leaves match the reviewed proposal. All24 incoming#398 leaves have now received a split source review: root reviewed five Regular production paths; independent reviewers covered four shared/Regular model paths, six Batch/control paths, six Android tests, one JVM test and two canonical additions. The three Pro preimages, direct native/decoder/UI/storage/export/build dependencies and role instructions remain exact.
 
 Two shared model types do change semantically: `DevelopControl.TEXTURE` is added, and `RegularDetailEdits.texture` defaults to zero. The unchanged codec persists control names rather than ordinals. Neutral defaults, old three-field detail wires, old reads and the P04 neutral-edit gate preserve this ordinary proof. Nonzero Texture can reach precision Pro/linked-finish routes; that belongs to Sol's qualification and remains outside this P04 scope. No statement that every shared input is byte-identical is made.
 
-The actual#398 commit/tree/ordered parents must still be bound after Sol merges, and the exact three menu blobs carried onto that actual base before opening a Pro PR. No Sol CI, job or artifact has been read by Pro. Request the next eligible Pro slot after#398; prepare the PR/body before final full board/edits/holds/open-PR/main/head reconciliation. Sol alone owns Standard and merge.
+Actual#398 is966f51e28ad885c08153aa03e2d751ef1e065efe/tree2c8adc66f8821f4d5987904bf39a1ed5185b8c28, ordered parents237095ed5f67590e705338818c0f6bfab5cd3c56 and56195ccc3c2215142adeeb12d7371878b4846dc5, receipt7665951716. Root checked the untruncated1119-entry actual tree, all24 reviewed leaves and three exact preimages. The prepared current tree differs from the signed tree only in those24 reviewed leaves. No Sol CI, job or artifact has been read by Pro. READY7665970832 requests the next eligible slot. The PR and body are prepared; wait for Sol's acknowledgment and then perform final full board/edits/holds/open-PR/main/head reconciliation. Sol alone owns Standard and merge.
 
 ## Preserved evidence and limits
 

@@ -3,7 +3,7 @@
   "claim": 7665686267,
   "base": "924bd7717a20024df05e4ed5db997ec3577e78fa",
   "tree": "be387b5c3cc40be6fa0d644f36142335de981c34",
-  "stage": "READY: two new methods per API verified, no retry",
+  "stage": "READY on actual398, awaiting Sol slot acknowledgment",
   "cutoff": "2026-12-13T05:00:00Z",
   "sourceBranches": [
     "gpt/pro-menu-model",
@@ -358,11 +358,12 @@
     }
   },
   "currentPreparation": {
-    "head": "06bfe948ae5bade370c9ddee8ee0c5b74c76bd40",
-    "tree": "8bd3d5bddeddb11a23eb6bc666abab6f3dc02044",
-    "parent": "237095ed5f67590e705338818c0f6bfab5cd3c56",
-    "branch": "gpt/pro-menu-397",
-    "exactSignedApplicationTree": true
+    "head": "2c7f9bbb7611e549291f595b47f21cfbcf38be56",
+    "tree": "c969ec0f5bb1df2b9815716fd79bf3dc32ccb3e1",
+    "parent": "966f51e28ad885c08153aa03e2d751ef1e065efe",
+    "branch": "gpt/pro-menu-398",
+    "exactThreeProBlobs": true,
+    "fromSignedTreeOnlyReviewed398Leaves": 24
   },
   "incoming398": {
     "head": "56195ccc3c2215142adeeb12d7371878b4846dc5",
@@ -599,6 +600,354 @@
       "noSolCiRead": true
     },
     "status": "All24leaves reviewed, ordinary neutral P04 applicability clear; actual merge binding pending",
+    "noSolCiRead": true
+  },
+  "readyComment": 7665970832,
+  "actual398": {
+    "sha": "966f51e28ad885c08153aa03e2d751ef1e065efe",
+    "tree": "2c8adc66f8821f4d5987904bf39a1ed5185b8c28",
+    "parents": [
+      "237095ed5f67590e705338818c0f6bfab5cd3c56",
+      "56195ccc3c2215142adeeb12d7371878b4846dc5"
+    ],
+    "receipt": 7665951716,
+    "leaves": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+        "sha": "3c961894bfaeb783fdfac0085165d3ac9a87711c"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+        "sha": "cb85846e6028f3f7c2b0046d63fe61c93398cc32"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPrecisionRouteTest.kt",
+        "sha": "d5f8e1b88c9f20e9f5a02e306cb269dc830d5a10"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularShapeActionsRouteTest.kt",
+        "sha": "89b02634c02545d59fa0a070f0e503084d888c17"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
+        "sha": "cbee4e91f59e387bb7dd8ce78a8e762caa305ba3"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularToneRouteTest.kt",
+        "sha": "58fefc7f31fc72fade68c2ab9630f80d1a774466"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "sha": "547860374ba103fa767835cc1fd545a5add18b70"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+        "sha": "f063d813d53f6c14d38e496bceb7db2ab667bd66"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+        "sha": "609cdaff2b119bff42b73812b8405c4142b26526"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCustomStickerStore.kt",
+        "sha": "20149ac3f1139a712474beb1f29732aa57361a90"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDetail.kt",
+        "sha": "384ddaf23fdf9b5daa2f383ebcd8cbc9ac17a7ea"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDetailEdits.kt",
+        "sha": "91516f9c987ccdb8558e9505d490062e604516cc"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDevelopLooks.kt",
+        "sha": "bad39e1cff97ee31a1f8b4490f86e9468289613b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+        "sha": "46edc8024972fd72687c9528e8b2bfed2dcacc21"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+        "sha": "46bc4a88ec05230e43d0d05686e08791370b2fbe"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+        "sha": "e5787663dd878399a4f65f907c8ade115f1a0240"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularDevelopDock.kt",
+        "sha": "05bd873126135242cc1b19f819239a680fdd67d2"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+        "sha": "1930ee986e04329947bf8ff04a11ee673c2d062c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPrecisionColorGradeControls.kt",
+        "sha": "0ae6a64239d07b34870de58b63fbc332285238d9"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularShapeActionsMenu.kt",
+        "sha": "5f844e239d476337985bd6099c82cc176d4a2953"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularStickerBrowser.kt",
+        "sha": "022d1070a1c40a3ed4d96ba52e93444132d21143"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularDetailTest.kt",
+        "sha": "e2ffe8da300b3f9833b9ddea89a7f320502bb904"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "014f83e46b7db7d2d6f2ed2c4495441c13f1ce42"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "1e56eb9b1b55de4f2e27469b651221c174640763"
+      }
+    ],
+    "fullTreeCount": 1119,
+    "preimagesExact": true,
+    "sourceApplicability": {
+      "head": "56195ccc3c2215142adeeb12d7371878b4846dc5",
+      "tree": "2c8adc66f8821f4d5987904bf39a1ed5185b8c28",
+      "base": "237095ed5f67590e705338818c0f6bfab5cd3c56",
+      "leaves": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+          "sha": "3c961894bfaeb783fdfac0085165d3ac9a87711c"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+          "sha": "cb85846e6028f3f7c2b0046d63fe61c93398cc32"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPrecisionRouteTest.kt",
+          "sha": "d5f8e1b88c9f20e9f5a02e306cb269dc830d5a10"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularShapeActionsRouteTest.kt",
+          "sha": "89b02634c02545d59fa0a070f0e503084d888c17"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
+          "sha": "cbee4e91f59e387bb7dd8ce78a8e762caa305ba3"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularToneRouteTest.kt",
+          "sha": "58fefc7f31fc72fade68c2ab9630f80d1a774466"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "sha": "547860374ba103fa767835cc1fd545a5add18b70"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+          "sha": "f063d813d53f6c14d38e496bceb7db2ab667bd66"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+          "sha": "609cdaff2b119bff42b73812b8405c4142b26526"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCustomStickerStore.kt",
+          "sha": "20149ac3f1139a712474beb1f29732aa57361a90"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDetail.kt",
+          "sha": "384ddaf23fdf9b5daa2f383ebcd8cbc9ac17a7ea"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDetailEdits.kt",
+          "sha": "91516f9c987ccdb8558e9505d490062e604516cc"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDevelopLooks.kt",
+          "sha": "bad39e1cff97ee31a1f8b4490f86e9468289613b"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+          "sha": "46edc8024972fd72687c9528e8b2bfed2dcacc21"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+          "sha": "46bc4a88ec05230e43d0d05686e08791370b2fbe"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+          "sha": "e5787663dd878399a4f65f907c8ade115f1a0240"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularDevelopDock.kt",
+          "sha": "05bd873126135242cc1b19f819239a680fdd67d2"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+          "sha": "1930ee986e04329947bf8ff04a11ee673c2d062c"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPrecisionColorGradeControls.kt",
+          "sha": "0ae6a64239d07b34870de58b63fbc332285238d9"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularShapeActionsMenu.kt",
+          "sha": "5f844e239d476337985bd6099c82cc176d4a2953"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularStickerBrowser.kt",
+          "sha": "022d1070a1c40a3ed4d96ba52e93444132d21143"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularDetailTest.kt",
+          "sha": "e2ffe8da300b3f9833b9ddea89a7f320502bb904"
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "sha": "014f83e46b7db7d2d6f2ed2c4495441c13f1ce42"
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "sha": "1e56eb9b1b55de4f2e27469b651221c174640763"
+        }
+      ],
+      "root": {
+        "head": "56195ccc3c2215142adeeb12d7371878b4846dc5",
+        "files": [
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularCustomStickerStore.kt",
+            "sha": "20149ac3f1139a712474beb1f29732aa57361a90"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularFocusDevelop.kt",
+            "sha": "46edc8024972fd72687c9528e8b2bfed2dcacc21"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFocusStackPanel.kt",
+            "sha": "1930ee986e04329947bf8ff04a11ee673c2d062c"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularShapeActionsMenu.kt",
+            "sha": "5f844e239d476337985bd6099c82cc176d4a2953"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularStickerBrowser.kt",
+            "sha": "022d1070a1c40a3ed4d96ba52e93444132d21143"
+          }
+        ],
+        "status": "CLEAR for Pro applicability",
+        "scope": "Regular custom sticker exact asset repair and async owner guards; Regular Focus creation/revision defaults and bounded manual rotation; Regular shape-only local flip helper preserves old mirror placement. No Pro entry, raster, source decoder, masks, image size, history or ProStore code touched. Full five patches read.",
+        "runtimeCredit": "Sol's existing scoped receipts only; no second CI read"
+      },
+      "shared": {
+        "reviewer": "p11_model",
+        "status": "CLEAR for ordinary neutral Pro P04 scope",
+        "head": "56195ccc3c2215142adeeb12d7371878b4846dc5",
+        "files": [
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+            "sha": "547860374ba103fa767835cc1fd545a5add18b70"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDetail.kt",
+            "sha": "384ddaf23fdf9b5daa2f383ebcd8cbc9ac17a7ea"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDetailEdits.kt",
+            "sha": "91516f9c987ccdb8558e9505d490062e604516cc"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularDevelopLooks.kt",
+            "sha": "bad39e1cff97ee31a1f8b4490f86e9468289613b"
+          }
+        ],
+        "semanticDependencies": "NativeWorkModel inserts DevelopControl.TEXTURE; unchanged codec persists enum names/valueOf, not ordinals. RegularDetailEdits adds texture0 default, neutral equality, old three-field wire and old reads remain exact. Ordinary ImagePipeline/ProRaster path unchanged; neutral precision detail returns original rows and zero-texture expression unchanged. Nonzero Texture can reach precision Pro/linked finish, belongs Sol scope and remains excluded by ordinary P04 neutral-edit/precision gates. Regular Look byte allowance +12 only, not Pro export/mask/budget.",
+        "unchangedInputs": "Full source/decode geometry, Pro raster/feather projection, model/history/store/codecs, native store/files, image-size/mask UI, PNG/export/GeometryMath/build/role inputs confirmed unchanged",
+        "noSolCiRead": true
+      },
+      "batch": {
+        "reviewer": "p11_ui",
+        "status": "CLEAR",
+        "head": "56195ccc3c2215142adeeb12d7371878b4846dc5",
+        "files": [
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+            "sha": "f063d813d53f6c14d38e496bceb7db2ab667bd66"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+            "sha": "609cdaff2b119bff42b73812b8405c4142b26526"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+            "sha": "46bc4a88ec05230e43d0d05686e08791370b2fbe"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+            "sha": "e5787663dd878399a4f65f907c8ade115f1a0240"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularDevelopDock.kt",
+            "sha": "05bd873126135242cc1b19f819239a680fdd67d2"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularPrecisionColorGradeControls.kt",
+            "sha": "0ae6a64239d07b34870de58b63fbc332285238d9"
+          }
+        ],
+        "scope": "Complete patches/callers reviewed. Batch retry exact snapshot/status/revision and attempt limits; destination create non-suspend. PrecisionTexture/reset scoped Regular controls; no ProWorkspace references. Fullbase/head/menu1119 trees untruncated; exactPropreimages; noCI/build/manifestchanges.",
+        "noSolCiRead": true
+      },
+      "testsDocs": {
+        "reviewer": "p11_mounted",
+        "status": "CLEAR",
+        "head": "56195ccc3c2215142adeeb12d7371878b4846dc5",
+        "files": [
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+            "sha": "3c961894bfaeb783fdfac0085165d3ac9a87711c"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularFocusPreviewRouteTest.kt",
+            "sha": "cb85846e6028f3f7c2b0046d63fe61c93398cc32"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPrecisionRouteTest.kt",
+            "sha": "d5f8e1b88c9f20e9f5a02e306cb269dc830d5a10"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularShapeActionsRouteTest.kt",
+            "sha": "89b02634c02545d59fa0a070f0e503084d888c17"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
+            "sha": "cbee4e91f59e387bb7dd8ce78a8e762caa305ba3"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularToneRouteTest.kt",
+            "sha": "58fefc7f31fc72fade68c2ab9630f80d1a774466"
+          },
+          {
+            "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularDetailTest.kt",
+            "sha": "e2ffe8da300b3f9833b9ddea89a7f320502bb904"
+          },
+          {
+            "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+            "sha": "014f83e46b7db7d2d6f2ed2c4495441c13f1ce42"
+          },
+          {
+            "path": "docs/WORK_LEDGER.md",
+            "sha": "1e56eb9b1b55de4f2e27469b651221c174640763"
+          }
+        ],
+        "notes": "All six Android Regular patches, RegularDetailTest and added lines of two canonical docs read. Private RegularPrecision helper preserves old strict decode; private Sticker helper default false retains dispatch; no Pro helpers/selectors or changed Pro claims/holds. Original R14 failure/retry separate, menu pending. Proposed full tree1119 untruncated and exact three Pro preimages.",
+        "noSolCiRead": true
+      },
+      "status": "All24leaves reviewed, ordinary neutral P04 applicability clear; actual merge binding pending",
+      "noSolCiRead": true
+    },
     "noSolCiRead": true
   }
 }
