@@ -4,7 +4,7 @@
   "claim": 7677917065,
   "start": "2026-12-13T18:31:04.576Z",
   "intakeCutoff": "2026-12-13T20:15:00Z",
-  "status": "Check published once; initial run discovery unindexed",
+  "status": "Run accepted, input build pending",
   "base": {
     "sha": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
     "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b"
@@ -358,5 +358,42 @@
     "p04_import": "completed source-only CLEAR; stopped",
     "p04_scope": "completed original-requirement conditional disposition; stopped",
     "p04_verifiers": "private evidence tooling, no run reads"
+  },
+  "run": {
+    "id": 49147862595,
+    "attempt": 1,
+    "owner": "root only",
+    "discovery": {
+      "expectedHead": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
+      "event": "push",
+      "requestStart": "2026-12-13 18:36:22 UTC",
+      "owner": "root only"
+    },
+    "boundRequestAt": "2026-12-13 18:39:37 UTC",
+    "lastStatusRequestAt": "2026-12-13 18:39:37 UTC",
+    "status": "in_progress",
+    "conclusion": null
+  },
+  "verifiers": {
+    "verify_apks.py": {
+      "sha256": "f84a0161c38fc881d4a7b8dcd9486c870ac54c5b031df1fafad3b695d797a596",
+      "bytes": 18128
+    },
+    "verify_receipts.py": {
+      "sha256": "29e27f9ce8c87ed083a55964ec8c945ef37cbc6c4f03f3e7699de25833e5ec1f",
+      "bytes": 14583
+    },
+    "self_test_verifiers.py": {
+      "sha256": "bf4154f2ccafead81c221b73b2c2929519778f160f2ef6be5fc840f312302d86",
+      "bytes": 12672
+    }
+  },
+  "verifierReview": {
+    "rootRead": "Full source for all three tools read and reviewed; chunk digest protects pre-signing block, central directory and rewritten EOCD; own cert/publickey, binary package and exact selector/raw/JUnit/exit custody checked separately.",
+    "syntheticCases": 14,
+    "syntheticOnly": true,
+    "oldTransientInspectorsAbsent": true,
+    "oldHashesNotReused": true,
+    "scope": "No APK certificate trust, v1/v3/v4 or installability claim from independent v2 tool; real Android install checked in per-tier receipts."
   }
 }
