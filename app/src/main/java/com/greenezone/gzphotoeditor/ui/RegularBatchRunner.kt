@@ -399,12 +399,21 @@ internal class RegularBatchRunner(
         state(requireNotNull(read(store).job))
     }
 
-    suspend fun retryUncertain(jobId: UUID, outputId: UUID, attemptId: UUID, tree: Uri): State = serialized {
+    suspend fun retryUncertain(
+        jobId: UUID,
+        outputId: UUID,
+        attemptId: UUID,
+        tree: Uri,
+        expectedRevision: Long? = null,
+        expectedStatus: JobStatus = JobStatus.ACTIVE
+    ): State = serialized {
         if (activeId() != jobId) throw IOException("This batch is no longer active.")
         val store = store(jobId)
         val opened = read(store)
-        val job = opened.job?.takeIf { it.status == JobStatus.ACTIVE }
-            ?: throw IOException("This batch is no longer active.")
+        val job = opened.job?.takeIf {
+            it.status == expectedStatus && (expectedRevision == null || it.revision == expectedRevision) &&
+                (it.status == JobStatus.ACTIVE || (it.status == JobStatus.CANCELED && expectedRevision != null))
+        } ?: throw IOException(if (expectedRevision == null) "This batch is no longer active." else STALE_RETRY)
         val output = job.output(outputId) ?: throw IOException("The selected uncertain output changed.")
         val uncertain = output.currentAttempt?.takeIf { output.phase == Phase.UNCERTAIN && it.id == attemptId }
             ?: throw IOException("The selected uncertain output changed.")
@@ -416,14 +425,15 @@ internal class RegularBatchRunner(
         }
         if (files.unconfirmedReservation(output)) throw IOException("Destination setup remains unconfirmed for this output.")
 
-        val authorization = store.withCurrentSnapshot(requireNotNull(opened.identity)) {
+        val retrySnapshot = requireNotNull(opened.identity)
+        val authorization = store.withCurrentSnapshot(retrySnapshot) {
             documents.persistScope(tree)
         }
         if (authorization is RegularBatchExportStore.Result.Failed) {
-            throw IOException("The batch changed before this retry folder could be authorized.")
+            throw IOException(STALE_RETRY)
         }
         val source = job.items.single { item -> item.outputs.any { it.plan.id == outputId } }.source
-        publish(store, files, source, output, output.plan.copy(scopeUri = scopeUri), attemptId)
+        publish(store, files, source, output, output.plan.copy(scopeUri = scopeUri), attemptId, retrySnapshot)
         state(requireNotNull(read(store).job))
     }
 
@@ -660,6 +670,7 @@ internal class RegularBatchRunner(
         output: Output,
         plan: RegularBatchExport.OutputPlan,
         uncertainAttempt: UUID?,
+        retrySnapshot: RegularBatchExportCodec.Identity? = null,
         beforeDestination: (suspend () -> Unit)? = null
     ) {
         val stage = requireNotNull(output.stage)
@@ -669,17 +680,37 @@ internal class RegularBatchRunner(
             active.ensureActive()
             withContext(NonCancellable) {
                 beforeDestination?.invoke()
-                val current = requireNotNull(read(store).job)
-                if (current.status != JobStatus.ACTIVE || current.output(plan.id) != output) return@withContext
+                val opened = read(store)
+                val current = requireNotNull(opened.job)
+                if (retrySnapshot != null && opened.identity != retrySnapshot) throw IOException(STALE_RETRY)
+                if ((retrySnapshot == null && current.status != JobStatus.ACTIVE) || current.output(plan.id) != output) {
+                    return@withContext
+                }
                 // An older marker matched to an acknowledged attempt is safe to remove. An
                 // unknown create stays blocked, even when the provider returned no usable URI.
                 if (files.unconfirmedReservation(output)) return@withContext
-                files.releaseReservation(plan.id)
-                val target = documents.create(plan) { files.reserve(plan.id, attemptId) }
+                fun createDestination(): RegularBatchExport.Destination {
+                    files.releaseReservation(plan.id)
+                    return documents.create(plan) { files.reserve(plan.id, attemptId) }
+                }
+                val target = if (retrySnapshot == null || current.status != JobStatus.CANCELED) {
+                    createDestination()
+                } else {
+                    var created: RegularBatchExport.Destination? = null
+                    val authorization = store.withCurrentSnapshot(retrySnapshot) {
+                        active.ensureActive()
+                        created = createDestination()
+                    }
+                    if (authorization is RegularBatchExportStore.Result.Failed) throw IOException(STALE_RETRY)
+                    requireNotNull(created)
+                }
                 val attempt = Attempt(attemptId, target)
-                val copying = change(store, allowCanceled = true) {
-                    if (uncertainAttempt == null) it.beginCopy(it.revision, plan.id, attempt)
-                    else it.beginFreshCopy(it.revision, plan.id, uncertainAttempt, attempt)
+                val copying = if (retrySnapshot == null) change(store, allowCanceled = true) {
+                    it.beginCopy(it.revision, plan.id, attempt)
+                } else {
+                    val next = current.beginFreshCopy(current.revision, plan.id, requireNotNull(uncertainAttempt), attempt)
+                    if (next !is Update.Accepted) throw IOException("The batch state changed before this action.")
+                    requireNotNull(committed(store, retrySnapshot, next.job).job)
                 }
                 if (copying.output(plan.id)?.currentAttempt != attempt) return@withContext
                 files.releaseReservation(plan.id)
@@ -834,6 +865,7 @@ internal class RegularBatchRunner(
         private const val PREFERENCES = "regular-batch-active"
         private const val ACTIVE = "job"
         private const val EXACT_STAGE_REFUSAL = "Could not restore the original staged bytes. No file was created."
+        private const val STALE_RETRY = "The batch changed before this retry folder could be authorized."
         private val worker = Mutex()
 
         fun complete(job: RegularBatchExport): Boolean =

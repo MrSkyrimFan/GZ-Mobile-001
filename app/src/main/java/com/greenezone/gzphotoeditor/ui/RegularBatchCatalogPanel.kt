@@ -306,8 +306,11 @@ internal fun RegularBatchCatalogPanel(
                             newPlan = false
                             runner.run(started.job.jobId, ::reportProgress)
                         }
-                        is BatchFolderRequest.Fresh ->
-                            runner.retryUncertain(request.displayed.job.jobId, request.outputId, request.attemptId, uri)
+                        is BatchFolderRequest.Fresh -> runner.retryUncertain(
+                            request.displayed.job.jobId, request.outputId, request.attemptId, uri,
+                            expectedRevision = request.displayed.job.revision,
+                            expectedStatus = request.displayed.job.status
+                        )
                         is BatchFolderRequest.Redirect -> runner.redirectStaged(
                             request.displayed.job.jobId, request.displayed.job.revision, request.outputId, uri
                         )
@@ -930,7 +933,8 @@ internal fun RegularBatchCatalogPanel(
                                 TextButton(onClick = {
                                     launchWork { runner.reconcile(job.jobId, output.plan.id) }
                                 }) { Text("Verify existing output") }
-                                if (!creationUnresolved && job.status == JobStatus.ACTIVE) {
+                                if (!creationUnresolved &&
+                                    (job.status == JobStatus.ACTIVE || job.status == JobStatus.CANCELED)) {
                                     key(job.jobId, output.plan.id, attempt.id) {
                                         var mountedRetry by remember { mutableStateOf(true) }
                                         DisposableEffect(Unit) { onDispose { mountedRetry = false } }

@@ -65,6 +65,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Failure
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
@@ -99,6 +100,7 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -833,6 +835,154 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertArrayEquals(preexisting, fixture.read(collision))
             assertEquals(baseline.identity, snapshot(fixture.catalogStore).identity)
             inputs.uris.forEachIndexed { i, uri -> assertArrayEquals(inputs.sourceBytes[i], fixture.read(uri)) }
+        }
+    }
+
+    @Test fun canceledBatchRetriesOnlyTheUncertainOutputThroughTheFolderPicker() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(2)
+            val firstFolder = Uri.parse("content://media/tree/canceled-batch-first")
+            val retryFolder = Uri.parse("content://media/tree/canceled-batch-retry")
+            val providerActions = CopyOnWriteArrayList<Pair<String, Uri>>()
+            val interruptedBytes = 12
+            val documents = object : RegularBatchDocuments {
+                override fun persistScope(tree: Uri) {
+                    requireScope(tree)
+                    providerActions += "grant" to tree
+                }
+
+                override fun requireScope(tree: Uri) {
+                    check(tree == firstFolder || tree == retryFolder)
+                }
+
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    val scope = Uri.parse(plan.scopeUri)
+                    requireScope(scope)
+                    beforeCreate()
+                    val uri = fixture.media(plan.fileName, byteArrayOf(), plan.mime)
+                    providerActions += "create" to scope
+                    return RegularBatchExport.Destination(plan.scopeUri, uri.toString(), "media:" + uri.lastPathSegment)
+                }
+
+                override fun write(target: RegularBatchExport.Destination): OutputStream {
+                    val uri = Uri.parse(target.uri)
+                    providerActions += "write" to uri
+                    val stream = requireNotNull(fixture.resolver.openOutputStream(uri, "wt"))
+                    if (target.scopeUri != firstFolder.toString()) return stream
+                    return object : FilterOutputStream(stream) {
+                        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                            stream.write(buffer, offset, minOf(interruptedBytes, length))
+                            throw IOException("The first provider copy stopped partway through.")
+                        }
+                    }
+                }
+
+                override fun read(target: RegularBatchExport.Destination): InputStream {
+                    val uri = Uri.parse(target.uri)
+                    providerActions += "read" to uri
+                    return requireNotNull(fixture.resolver.openInputStream(uri))
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, documents)
+            val started = runner.start(fixture.catalogStore, inputs.targets, firstFolder, ImageExportFormat.PNG).job
+            val (selected, sibling) = started.items.map { it.outputs.single() }
+            val active = runner.runOutput(started.jobId, selected.plan.id) {}.job
+            val uncertain = requireNotNull(active.output(selected.plan.id))
+            assertEquals(JobStatus.ACTIVE, active.status)
+            assertEquals(Phase.UNCERTAIN, uncertain.phase)
+            assertEquals(sibling, active.output(sibling.plan.id))
+            assertEquals(Phase.PLANNED, sibling.phase)
+            val oldAttempt = uncertain.attempts.single()
+            val oldUri = Uri.parse(oldAttempt.destination.uri)
+            val stage = requireNotNull(uncertain.stage)
+            val frozenBytes = fixture.stage(started.jobId, stage).readBytes()
+            val oldBytes = fixture.read(oldUri)
+            assertEquals(interruptedBytes, oldBytes.size)
+            assertArrayEquals(frozenBytes.copyOfRange(0, interruptedBytes), oldBytes)
+            val beforeRetry = listOf("grant" to firstFolder, "create" to firstFolder, "write" to oldUri)
+            assertEquals(beforeRetry, providerActions.toList())
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker) { RegularBatchRunner(it, documents) }
+                openBatch()
+                await("Destination uncertain").assertIsDisplayed()
+                val retryTag = "regular-batch-retry-destination-" + selected.plan.id
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(selected.plan.id)
+                touchTag(retryTag)
+                compose.waitUntil(15_000) { picker.pending != null }
+
+                val canceled = runner.cancel(started.jobId).job
+                val canceledSibling = requireNotNull(canceled.output(sibling.plan.id))
+                assertEquals(JobStatus.CANCELED, canceled.status)
+                assertEquals(uncertain, canceled.output(selected.plan.id))
+                assertEquals(sibling.copy(phase = Phase.CANCELED), canceledSibling)
+                assertTrue(canceled.revision > active.revision)
+
+                deliver(picker, retryFolder)
+                await("The batch changed before this retry folder could be authorized.").assertIsDisplayed()
+                assertEquals(canceled.snapshot, requireNotNull(runner.active()).job.snapshot)
+                assertEquals(beforeRetry, providerActions.toList())
+
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(selected.plan.id)
+                touchTag(retryTag)
+                deliver(picker, retryFolder)
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+
+                val finished = requireNotNull(runner.active()).job
+                val recovered = requireNotNull(finished.output(selected.plan.id))
+                assertEquals(JobStatus.CANCELED, finished.status)
+                assertEquals(canceled.revision + 2, finished.revision)
+                val expectedItems = canceled.items.map { item ->
+                    item.copy(outputs = item.outputs.map { if (it.plan.id == selected.plan.id) recovered else it })
+                }
+                assertEquals(canceled.snapshot.copy(revision = finished.revision, items = expectedItems), finished.snapshot)
+                assertEquals(canceledSibling, finished.output(sibling.plan.id))
+                assertEquals(Phase.VERIFIED, recovered.phase)
+                assertEquals(uncertain.plan, recovered.plan)
+                assertEquals(stage, recovered.stage)
+                assertEquals(2, recovered.attempts.size)
+                assertEquals(oldAttempt, recovered.attempts.first())
+                val receipt = requireNotNull(recovered.publication)
+                assertEquals(retryFolder.toString(), receipt.destination.scopeUri)
+                assertEquals(recovered.attempts.last().id, receipt.attemptId)
+                val retriedUri = Uri.parse(receipt.destination.uri)
+                assertNotEquals(oldUri, retriedUri)
+                assertEquals(beforeRetry + listOf("grant" to retryFolder, "create" to retryFolder,
+                    "write" to retriedUri, "read" to retriedUri), providerActions.toList())
+
+                val delivered = fixture.read(retriedUri)
+                val measured = RegularBatchExport.Bytes(sha256(delivered), delivered.size.toLong())
+                assertEquals(stage.bytes, measured)
+                assertEquals(measured, receipt.independentlyRead)
+                assertArrayEquals(frozenBytes, delivered)
+                assertArrayEquals(oldBytes, fixture.read(oldUri))
+
+                fun pixels(bytes: ByteArray): IntArray {
+                    val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                    try {
+                        assertEquals(3, bitmap.width)
+                        assertEquals(2, bitmap.height)
+                        return IntArray(bitmap.width * bitmap.height).also {
+                            bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                        }
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+
+                val verifiedSource = started.items.single { item ->
+                    item.outputs.any { it.plan.id == selected.plan.id }
+                }.source.uri
+                val sourceIndex = inputs.uris.indexOf(Uri.parse(verifiedSource))
+                assertArrayEquals(pixels(inputs.sourceBytes[sourceIndex]), pixels(delivered))
+                inputs.uris.forEachIndexed { index, uri ->
+                    assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri))
+                }
+                assertNull(picker.pending)
+            }
         }
     }
 
