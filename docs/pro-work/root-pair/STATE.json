@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_RUNNING",
+  "status": "READY_AWAITING_SOL_SLOT",
   "assignment": "B / P09 root donor and root repair target",
   "claim": 7662639135,
   "base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
@@ -17,7 +17,7 @@
   "standard_owner": "Sol",
   "standard_reservation": false,
   "apk": "HELD",
-  "next_safe_action": "Root reads signed input and terminal API29/API35 receipts at meaningful milestones. Preserve and report any original failure before correction or retry. Source current-base applicability review may continue without CI access. B has no Standard reservation.",
+  "next_safe_action": "Post READY with exact inputs and prepared current-base head. Obtain Sol's explicit slot acknowledgment. Then read full #251, open PRs, main and candidate ref immediately before opening own source-only PR. Sol owns Standard and merge. Do not dispatch more tests or relabel signed inputs. Handset held.",
   "fixture_tree": "2375cadf085d8e792242a4a5f8e7651be79dce8e",
   "application_head": "9b43d2289c7c661dd8444b72560b82c4f2ed6a0c",
   "application_tree": "eb1520fdefa02e0f024bc58995139b3a4f254997",
@@ -44,5 +44,18 @@
   "prepared_head": "413a009163fa00f199d68881b360ba42ce82a244",
   "prepared_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
   "prepared_base": "1808d0c86bb267af89a5a2dddac18d8ee784795b",
-  "prepared_ref": "gpt/pro-root-pair-current"
+  "prepared_ref": "gpt/pro-root-pair-current",
+  "qualification_run": 49045707124,
+  "api29": {
+    "job": 150864210254,
+    "artifact": 16647700976,
+    "result": "5/5; JUnit 5/0/0/0; all required exits 0"
+  },
+  "api35": {
+    "job": 150864210308,
+    "artifact": 16647159419,
+    "result": "5/5; JUnit 5/0/0/0; all required exits 0; durable guest terminal 0"
+  },
+  "original_ci_failures": [],
+  "ci_retries": 0
 }

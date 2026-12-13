@@ -1,5 +1,5 @@
 {
-  "status": "PREPARED_RUNTIME_PENDING",
+  "status": "READY_CURRENT_BASE_PREPARED",
   "ref": "gpt/pro-root-pair-current",
   "head": "413a009163fa00f199d68881b360ba42ce82a244",
   "tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",

@@ -1,45 +1,74 @@
-# P09 root donor and root target — in progress
+# P09 root donor and root repair target — READY
 
-A / P05-P10 reached durable READY 7662555442 and merged through PR #381 after Sol slot 7662570551. Actual merge df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5 and tree ea38e27903dcbbb0791fab8b32b0a6af50e3c82d were independently bound by root. Sol owns Standard receipt 7662722146; root did not read that run. A's separate signed inputs, original failures and corrected mounted evidence remain in commit f91bf62c73b744792bb71d8ec007445d3f6ef17c, docs/pro-work/fx-opacity/. This B assignment is separate and was claimed in #251 comment7662639135 before any B edits.
+B qualified on its first signed attempt. No original B CI failure or retry exists. A / P05-P10 is already integrated through PR #381; B is a separately bounded P09 extension. Handset APK remains HELD. Sol alone owns Standard and merges; Lance owns acceptance.
 
-## Exact source custody
+## Exact qualified source and current-base preparation
 
-Base actual #380: 4dad460a62e1dbad6f82c7d68390febb6b6a67fd, tree 92455062780180ffde8ff7ca9b828cf876871ebd. Exclusive product/test paths:
-- app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt, preimage d21e7abfc619a4859b89a21902615b71385049e3.
-- app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt, preimage 6d3602ef86536dff58ffe609cf52ba2dd14f24ea.
+- Claimed before edits in #251 comment 7662639135.
+- Signed application: 9b43d2289c7c661dd8444b72560b82c4f2ed6a0c, tree eb1520fdefa02e0f024bc58995139b3a4f254997, branch gpt/pro-root-pair, sole parent actual #381 df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5.
+- Verification: 1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a, tree b2dd986a10f9608dc9c5befdc54b382bbeddcb63, branch gpt/check-root-pair, sole parent the exact signed application. Only seven isolated .github leaves; six runner scripts/modes unchanged.
+- Single accepted run: [49045707124](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49045707124), attempt 1, completed/success. Root was its sole evidence reader.
+- Current-base candidate: 413a009163fa00f199d68881b360ba42ce82a244, tree f183804572fe8b6911eb587b61cde2fbc7868cf7, branch gpt/pro-root-pair-current, sole parent actual #382 1808d0c86bb267af89a5a2dddac18d8ee784795b.
+- Actual #382 tree efa0eaa3de01ee6ce771f2f70bf0e9c6f0937f97 and ordered parents were independently bound to Sol receipt 7662928887 and the finite shared-source applicability review. The two candidate leaves exactly match the signed application. Original APK provenance remains the #381-based build.
 
-Saved core component ec4c7d137f65b0b7a58c3c9b11c82af13181a6a9, tree dc62e6d52e304c79546c8f18784108cc62384acc, branch gpt/pro-root-pair-core, sole parent the exact base. The existing both-root positive-feather guard now admits only Rectangle masks and continues refusing other shapes; new blob 1f6a6e721105f847195ba1f1fd093de253c7fcf7. The adjacent comment describes the scope. No renderer, native format, shared host, ownership, precision or limit change.
+Exactly two Pro-owned changes:
 
-Fixture component28afd743000c23ca988e8a32cf7d5cb4101c2aba is saved (tree2375cadf085d8e792242a4a5f8e7651be79dce8e, test blobd990307f65713d1a7793e5024cd24e401e6aa4d1). A/PR381 merged exactly atdf1fc24d0fc5e905ad4142edaa209e25dd1a1fb5/treeea38e27903dcbbb0791fab8b32b0a6af50e3c82d, Sol receipt7662722146. Both B preimages are unchanged by A's13 paths. Combined B app9b43d2289c7c661dd8444b72560b82c4f2ed6a0c/treeeb1520fdefa02e0f024bc58995139b3a4f254997 is prepared with actual#381 as sole parent. Exactly two component blobs match. Staged check1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a/treeb2dd986a10f9608dc9c5befdc54b382bbeddcb63 has only seven.github leaves and the app as sole parent. Its branch was subsequently published exactly once after independent preflight CLEAR; accepted run 49045707124 is in progress. No B PR or Standard reservation exists. Private source, verification and these notes remain separate.
+| Path | Preimage | Qualified final blob |
+| --- | --- | --- |
+| app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt | d21e7abfc619a4859b89a21902615b71385049e3 | 1f6a6e721105f847195ba1f1fd093de253c7fcf7 |
+| app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt | 6d3602ef86536dff58ffe609cf52ba2dd14f24ea | d990307f65713d1a7793e5024cd24e401e6aa4d1 |
 
-## Scope and decisive evidence
+All modes are 100644. Source components remain ec4c7d137f65b0b7a58c3c9b11c82af13181a6a9 on gpt/pro-root-pair-core and 28afd743000c23ca988e8a32cf7d5cb4101c2aba on gpt/pro-root-pair-ui, both based on actual #380. Private application, verification and notes refs remain separate. The prepared source PR contains no .github or note changes.
 
-Admit eligible unrotated positive-Feather Rectangle root donors into an unmasked native-grid root repair target when an independent isolated Group participates in the sampled scope. Both normal and inverted Rectangle are explicit; the new normal-to-invert/rearm sequence must prove both. Root/root Ellipse and Freehand remain refused.
+## Signed qualification
 
-Fixture topology is Group(lower fallback), root donor, root target, upper root overlay. Current and below retains the Group/donor/target prefix; Visible adds the upper root. Planned methods are rootTargetCloneBelow, rootTargetCloneVisible, rootTargetHealBelow, rootTargetHealVisible and affected existing rootRectangleCloneBelow.
+Input job 150862481254 passed testDebugUnitTest, app/test assembly and apksigner; BUILD SUCCESSFUL in 4m 58s. Per-method JVM XML was not collected.
 
-Preserve the existing independent literal Rectangle/BlurMaskFilter coverage oracle, edge witnesses and quantization tolerances. At donor stripe x55,y20, the initial Clone values50/86 distinguish lower Group contribution from white background and Visible upper-root contribution. After inversion they become200/176. Corresponding Heal witnesses20/44 then120/104 distinguish target tone and changed texture. Exact frozen arrays, donor owner/revision, mask-change refusal, Clone resample or Heal rearm, one history edit, Undo/Redo, named reopen, decoded PNG, siblings and all original bytes remain required.
+Input artifact 16647307625, independently verified archive SHA-256:
+51b77f191e0e5b5bb1f9f1ab92ef0efd86a5b2590d69d63a1e24f0f3b0b8bc53
 
-## Source reasoning and retained constraints
+App SHA-256: ed3a9dbee8461154f8d8c84f88f35718da7d98ee00310ab49e9f4657c91755e1
+Test SHA-256: ffa9da21682a4bf057fa6be90247d35a04a8942e973f17763e53ae1b60d120c9
+Common signer SHA-256: dca7ceef9d9d76ff4b6985f7fadd2b6e252533ecae5c20eb6ca19d1764e352cf
 
-Existing #368 history and refusal fixture show this was a declared admission fence, not an observed root-specific renderer failure. Ordinary roots use full-artboard ARGB Feather coverage plus isolated photo DST_IN. The independent Group finishes and releases its scratch separately. Inversion uses the existing coverage preparation.
+Root independently verified both binary manifest packages, matched signer/key, v2 signatures over signed data and the full APK chunked content digests, archive/APK hashes, source/tree pins and exact selectors. CI apksigner also passed. INPUT_PROOF.json retains the critical metadata and local-inspector correction. That local correction changed a mistaken production-package expectation to the unchanged wrapper's phonetest package policy; it did not alter CI, source or artifact bytes.
 
-Ordinary root Feather is not charged to groupScratchBytes. Its two ARGB surfaces are bounded to 24,000,000 bytes by the separate 3 MP canvas/source cap. The isolated sibling Group releases its own scratch before root rendering continues. The 32 MiB Group scratch cap remains separate; total process and physical memory are not thereby qualified. Retain the3MP source/canvas,12MP participant,32MiB Group scratch,65,536 per-patch and196,608 document donor-pixel limits and all document mask budgets.
+| Tier | Job | Artifact | Archive SHA-256 | Result |
+| --- | --- | --- | --- | --- |
+| API29, 256m | 150864210254 | 16647700976 | a629880c23a72a3e48aa9ff5ff33ecec7ba7ac87921a020323f16fd1309b1d83 | 5/5; raw 132.553 s |
+| API35, 192m | 150864210308 | 16647159419 | 6c56ebdc85bc70407b70420fad193e086639b6ffbce9f25b6cbda3ead8769ae9 | 5/5; raw 181.264 s |
 
-Keep native integral placement, both Upright-axis refusals, original identity verification, opaque sampled donor requirement, source/graph stale refusal, clipping/pass-through/nesting/spatial-effect exclusions, target mask/effect/grade restrictions and advanced/anchor precision refusals. Current-and-below still declines if it removes the only Group above the target; this assignment does not widen flat-prefix support.
+Each tier has exactly five starts and five success completions, JUnit 5 tests / 0 failures / 0 errors / 0 skipped, required launcher/capture/guest-proof exits 0 and matched input bytes. Fresh-install absence, successful installs and exact package/runner identities were checked. API35 selector transfer, stock Home readiness, guest dispatch/capture and durable terminal are verified, all zero. PROOF.json retains raw/JUnit/critical witnesses and per-file hashes.
 
-## Next action and timing
+Methods, all in ProMaskedDonorTest:
+- rootTargetCloneBelow
+- rootTargetCloneVisible
+- rootTargetHealBelow
+- rootTargetHealVisible
+- rootRectangleCloneBelow (existing Group-target control)
 
-The fixture, two-file application, five-selector wrapper and independent preflight are complete. Root alone now owns accepted run 49045707124. Read its required signed input and per-tier terminal artifacts at meaningful milestones; do not redispatch. Preserve and report any failure before a changed retry. Retain passes by exact signed source and method. READY requires per-tier raw/JUnit/exits and current-base preparation; Pro opens only after Sol's slot acknowledgment and fresh full board/open-PR check.
+## Proven bounded behavior
 
-Actual interval delivery2026-12-12T23:23:44Z; new intake stops2026-12-13T01:15:00Z or earlier owner cutoff. Handset held. No full P09, physical-memory or release claim.
+The production change admits only eligible positive-feather Rectangle root donors into an unmasked native-grid root repair target when an independent isolated Group participates in the sampled scope. Normal and inverted masks are both covered. Other root-pair mask shapes remain refused.
 
-## Check publication
-Final independent source/wrapper preflight CLEAR was posted in #251 comment 7662810401. The check ref has been created exactly once at 1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a. The immediate Actions discovery was empty while GitHub accepts the push; this is not permission to redispatch. Root alone owns its evidence. Sol #382 owns Standard. All source/preflight helpers exited; custody reviewer now has only one finite source applicability review of #382, with no CI access.
+The mounted topology is Group(lower fallback), root donor, root target, upper root overlay. Current and below retains the Group/donor/target prefix; Visible adds the upper overlay. Independent stripe literals separate both scopes: normal Clone 50/86 and Heal 20/44; after mask inversion, explicit Clone resampling or Heal rearming gives Clone 200/176 and Heal 120/104. Existing Canvas/BlurMaskFilter edge witnesses retain Clone tolerance 3 and Heal tolerance 6. Exact frozen arrays and decoded PNG comparisons remain strict.
 
-Accepted run: [49045707124](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49045707124), exact wrapper 1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a, root sole evidence owner. No duplicate dispatch. Required signed input build is running; no Android result yet.
+Actual controls prove mask editing leaves stored repairs frozen until explicit resample/rearm, current owner/source checks, one-operation history, Undo/Redo, named reopen before and after the new capture, decoded PNG, unchanged siblings and original bytes. Tampered source refuses and is restored under owned cleanup.
 
-## Signed input and current-base preparation
-Required input job 150862481254 passed JVM/build/signatures. Artifact 16647307625 has independently verified archive SHA-256 51b77f191e0e5b5bb1f9f1ab92ef0efd86a5b2590d69d63a1e24f0f3b0b8bc53. INPUT_PROOF.json retains both APK hashes, binary package identities, matched certificate, independently verified APK v2 signed data/content digests, source pins and exact five selectors. Mounted jobs 150864210254 (API29) and 150864210308 (API35) remain running at this checkpoint. No B runtime result or retry exists.
+Valid/renderable Ellipse and Lasso root pairs remain refused in both polarities and scopes. A Group only above the target remains excluded from Below and retained by Visible. Independent nested Group refuses; the old Group-target ancestor-positive route remains. Nonopaque capture is refused without removing the independent Group beforehand.
 
-Root bound actual #382 merge 1808d0c86bb267af89a5a2dddac18d8ee784795b / tree efa0eaa3de01ee6ce771f2f70bf0e9c6f0937f97 and its ordered parents to the already reviewed source snapshot. Sol receipt 7662928887 owns Standard; root did not read that run. Prepared candidate 413a009163fa00f199d68881b360ba42ce82a244 / tree f183804572fe8b6911eb587b61cde2fbc7868cf7 on gpt/pro-root-pair-current has actual #382 as sole parent and exactly B's two identical final blobs. CURRENT_CANDIDATE.json preserves this independently from the original signed application. No READY or Standard reservation is implied while mounted results remain pending.
+## Limits and evidence boundaries
+
+Native integral placement, both Upright-axis refusals, original identity, opaque donor requirements, stale source/graph guards, clipping/pass-through/nesting/spatial-effect exclusions, target mask/effect/grade restrictions and anchor/advanced precision boundaries remain.
+
+Unchanged budgets: 3 MP canvas/source, 12 MP participants, 32 MiB Group scratch, 65,536 pixels per donor patch and 196,608 document donor pixels, plus existing document mask limits. Ordinary root Feather is not charged to groupScratchBytes. Its two ARGB surfaces are bounded to 24,000,000 bytes by the separate 3 MP cap; the sibling Group's scratch is released separately. This is source-bound reasoning and emulator qualification, not total-process or physical-memory qualification.
+
+No installed /data/app bytes were independently pulled/hashed. No physical handset, performance, whole-Pro, whole-P09 or commercial acceptance is claimed.
+
+A's 10 distinct methods per API remain spread across original run 49041086525 (nine retained controls and original mounted failure) and corrected one-method run 49042515729. A's private receipt head f91bf62c73b744792bb71d8ec007445d3f6ef17c retains those separate inputs and original failures. P11 #377 remains seven methods across three signed inputs with original failures; G01 #372 and P09 #368 retain only their previously proven scopes. B does not retroactively widen #368's Group-target credit.
+
+## Next safe action and cutoff
+
+Post exact READY in #251 and request Sol's acknowledgment for prepared head 413a009163fa00f199d68881b360ba42ce82a244. No Standard reservation exists yet. Only after that acknowledgment, read the full current board, every open PR, actual main and candidate head immediately before opening Pro's own source-only PR. Sol owns Standard and merge; do not read those runs or integrate independently.
+
+Source/preflight helpers are exited. Root's B evidence collection is complete; no more mounted runs are needed. New intake stops at 2026-12-13 01:15 UTC or any earlier owner cutoff. Preserve outstanding integration state and next safe action, stop polling/helpers, and close the interval after the current handoff.
