@@ -14,7 +14,7 @@
   "standard_reservation": false,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "A is integrated. Preserve separate signed receipts and failures. Continue only the independently claimed B assignment; handset remains held.",
+  "next_safe_action": "A is integrated and its signed receipts/original failure remain preserved. Follow the separate B notes ref for current READY/integration state. No A reimplementation or redispatch. Handset remains held.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
   "preflight": "CLEAR: finite independent combined application and isolated wrapper review",
@@ -44,5 +44,15 @@
   "actual_merge": "df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5",
   "actual_tree": "ea38e27903dcbbb0791fab8b32b0a6af50e3c82d",
   "merge_receipt": 7662722146,
-  "sol_standard_run": 49044288767
+  "sol_standard_run": 49044288767,
+  "separate_successor": {
+    "assignment": "B / bounded P09 root Rectangle donor and root repair target",
+    "ready_comment": 7663002367,
+    "qualified_application": "9b43d2289c7c661dd8444b72560b82c4f2ed6a0c",
+    "run": 49045707124,
+    "methods_per_api": 5,
+    "notes_ref": "gpt/pro-root-pair-notes",
+    "notes_checkpoint": "c9e895b26fd3e5cb1f296f1249382a0efbffaba1",
+    "integration": "Awaiting Sol slot; prepared current-base head 413a009163fa00f199d68881b360ba42ce82a244"
+  }
 }

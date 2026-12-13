@@ -95,3 +95,6 @@ STATE.json is current. INPUTS.json and FIX_INPUTS.json preserve their pre-dispat
 ## Integrated checkpoint
 
 Sol verified #381 actual merge df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5 / tree ea38e27903dcbbb0791fab8b32b0a6af50e3c82d in7662722146. Its ordered parents match current-base preparation and all13 Pro leaves. Standard49044288767 belongs to Sol; root did not read its run/artifacts. Original nine controls per API and corrected mounted method per API stay credited to their separate sources, with failures preserved. B claim7662639135 is separate and its two paths do not overlap A. Handset held.
+
+## Separate successor B checkpoint
+B / P09 qualified five exact mounted methods per API on its first signed run 49045707124, application 9b43d2289c7c661dd8444b72560b82c4f2ed6a0c. READY is #251 comment 7663002367. Prepared current-base head 413a009163fa00f199d68881b360ba42ce82a244 is awaiting Sol's slot acknowledgment. Follow private branch gpt/pro-root-pair-notes (checkpoint c9e895b26fd3e5cb1f296f1249382a0efbffaba1, docs/pro-work/root-pair/) for the current B integration status. This does not alter A's separate signed inputs, original failure, corrected one-method result or already verified #381 integration.
