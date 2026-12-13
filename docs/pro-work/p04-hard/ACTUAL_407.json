@@ -1,0 +1,43 @@
+{
+  "pr": 407,
+  "sha": "b154494155115c36a86c1b9f9d5b53f516f11109",
+  "tree": "38ec8d1873ca4999362716fe445326a7c651d11a",
+  "orderedParents": [
+    "110d31bf3dca4eab080b952bc4489c405cc6ebd1",
+    "d10867d7b5506ff5312a9cb61ab607b7a5bcff7e"
+  ],
+  "fullExactTreeEntries": 1119,
+  "untruncated": true,
+  "exactQualifiedLeaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "preimage": "d07a7d990976408f0d2ba98712fb0825366c3d80",
+      "blob": "ed7aea77b922c52cbc0a98050f68a1cfbd103582"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "preimage": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
+      "blob": "2b4446d416ccf70e55a76c184aaaad180b498855"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "preimage": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+      "blob": "7ca217fd2ab33fd227758ef4822eb8b52b048005"
+    }
+  ],
+  "solReceipt": 7678427360,
+  "standard": {
+    "owner": "Sol; attributed only, no Pro CI read",
+    "run": 49150110704,
+    "job": 151194842066,
+    "synthetic": "1642ddfee8feb6bbec03a9668f372c6627219797",
+    "artifact": 16691870395,
+    "artifactSha256": "8920fc4ca92b278b9c102f73a99191002b720e2608e0f64255cf015678755edd"
+  },
+  "scopedRun": 49147862595,
+  "scopedCredit": "5/5 API29 and API35 on original signed inputs; exact source applicability retained",
+  "verifiedAt": "2026-12-13 19:08:36 UTC",
+  "method": "Root independently fetched live main, merged PR and actual Git commit; actual tree equals the already inspected immutable full1119-entry prepared tree with all3qualified blobs",
+  "canonical": "Existing P04 and P05 engineering dispositions approved, pending Sol's next appropriate canonical carry",
+  "handset": "HELD"
+}
