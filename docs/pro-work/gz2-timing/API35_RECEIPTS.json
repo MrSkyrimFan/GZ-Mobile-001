@@ -1,0 +1,148 @@
+{
+  "passed": true,
+  "issues": [],
+  "api": "35",
+  "archive_sha256": "34474808ae45d8ba3f4d5b7f381b097134bcd0c068fbf2efd2c9de81adf20e35",
+  "archive_size": 1378548,
+  "archive_crc": "PASS",
+  "input_archive_sha256": "3d290a0ad0fe3dfcc10a7db6b87038f8ff4bcfb322b2d813b5427b17db90bd46",
+  "checkout": "b016b08f94e392a62a96a2715d0e477862f3293d",
+  "application_tree": "f13c2dbf146fe24decfd745de0feb5fb747f0af9",
+  "methods": [
+    "com.greenezone.gzphotoeditor.GifLegacyTimingTest#legacyOffGridPreviewMatchesOutput",
+    "com.greenezone.gzphotoeditor.GifLegacyTimingTest#onGridPreviewKeepsExactTiming"
+  ],
+  "heap": "192m",
+  "apk_sha256": {
+    "app.apk": "8f97c3a33ba09c97854184cfab41785eb868cece9b618765719fbe8ee20ce657",
+    "test.apk": "b7e54af404a087c8324cee643ca61edb011b2257c1da8c4d0ca2a812bf36af99"
+  },
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.GifLegacyTimingTest#onGridPreviewKeepsExactTiming": 1,
+    "com.greenezone.gzphotoeditor.GifLegacyTimingTest#legacyOffGridPreviewMatchesOutput": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.GifLegacyTimingTest#onGridPreviewKeepsExactTiming": 1,
+    "com.greenezone.gzphotoeditor.GifLegacyTimingTest#legacyOffGridPreviewMatchesOutput": 1
+  },
+  "raw_non_success_events": [],
+  "raw_other_findings": [],
+  "instrumentation_result_fields": {
+    "stream": "\n\nTime: 48.896\n\nOK (2 tests)\n\n"
+  },
+  "final_instrumentation_codes": [
+    -1
+  ],
+  "raw_time_seconds": [
+    "48.896"
+  ],
+  "junit": {
+    "tests": 2,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ],
+    "cases": [
+      "com.greenezone.gzphotoeditor.GifLegacyTimingTest#onGridPreviewKeepsExactTiming",
+      "com.greenezone.gzphotoeditor.GifLegacyTimingTest#legacyOffGridPreviewMatchesOutput"
+    ],
+    "failure_records": []
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0\n"
+  },
+  "critical_witnesses": {
+    "checkout.txt": "b016b08f94e392a62a96a2715d0e477862f3293d\n",
+    "application-tree.txt": "f13c2dbf146fe24decfd745de0feb5fb747f0af9\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.GifLegacyTimingTest#legacyOffGridPreviewMatchesOutput,com.greenezone.gzphotoeditor.GifLegacyTimingTest#onGridPreviewKeepsExactTiming\n",
+    "api-level.txt": "35\n",
+    "heap.txt": "192m\n",
+    "apks.sha256": "8f97c3a33ba09c97854184cfab41785eb868cece9b618765719fbe8ee20ce657  pilot-input/app.apk\nb7e54af404a087c8324cee643ca61edb011b2257c1da8c4d0ca2a812bf36af99  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e309254ec8d1292fb27a372b2781b3c84302b832cb9f4a85d38e5fb33fb35485\nSigner #1 certificate SHA-1 digest: 4bea98f8030ddad746a54a2bc459666302ed62a8\nSigner #1 certificate MD5 digest: 088428b0d1b0974d2f4c14a8b32e4c1f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 4adad99c54d375e6f95132c8cf6436f0a89fe14a4e9f58790e85a41c1a87c50a\nSigner #1 public key SHA-1 digest: 343a68181a7e63b153213459450b60dcea81f37e\nSigner #1 public key MD5 digest: 758b3bc5dd6aa8a0b2143aaad7a64c8d\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e309254ec8d1292fb27a372b2781b3c84302b832cb9f4a85d38e5fb33fb35485\nSigner #1 certificate SHA-1 digest: 4bea98f8030ddad746a54a2bc459666302ed62a8\nSigner #1 certificate MD5 digest: 088428b0d1b0974d2f4c14a8b32e4c1f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 4adad99c54d375e6f95132c8cf6436f0a89fe14a4e9f58790e85a41c1a87c50a\nSigner #1 public key SHA-1 digest: 343a68181a7e63b153213459450b60dcea81f37e\nSigner #1 public key MD5 digest: 758b3bc5dd6aa8a0b2143aaad7a64c8d\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "guest-terminal.txt": "0\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifLegacyTimingTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.GifLegacyTimingTest:\nINSTRUMENTATION_STATUS: test=onGridPreviewKeepsExactTiming\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifLegacyTimingTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=onGridPreviewKeepsExactTiming\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifLegacyTimingTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=legacyOffGridPreviewMatchesOutput\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifLegacyTimingTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=legacyOffGridPreviewMatchesOutput\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 48.896\n\nOK (2 tests)\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"2\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.GifLegacyTimingTest\" name=\"onGridPreviewKeepsExactTiming\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.GifLegacyTimingTest\" name=\"legacyOffGridPreviewMatchesOutput\" />\n</testsuite>",
+    "guest-dispatch.exit-code.txt": "0\n",
+    "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+    "guest-launch-readiness.txt": "/system/bin/setsid\n/system/bin/am\n"
+  },
+  "file_sha256": {
+    "api-level.txt": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+    "apks.sha256": "83c5c9038a228f50029c434e84c01596dfa6c1fd71e85938edb50bb6856fc714",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "f935c327e2305821afc5bf5d2206c024230ab8df5eb8a9c269e9d643a68dab43",
+    "application-tree.txt": "4e7e6f102219c98d43035bef8f492c4190d08435e5184a99f4607cc725ce5742",
+    "checkout.txt": "b4004b0d1c3bb0a81eeced352112b72c649f46d919e873fbf7bd58f26bf2e763",
+    "guest-capture-status.txt": "ab6a86545c4577411d25db316a0ed7b9821624faa6fd88ca092521261f0f9ce8",
+    "guest-dispatch.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "guest-dispatch.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-instrumentation.sh": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+    "guest-launch-readiness.txt": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f",
+    "guest-launcher.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-script-push.txt": "a2d69a9381ade56f1f93a5bfaad2b885ad174e7ff7c76be16d1222e10b461ceb",
+    "guest-stderr-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-stdout-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "heap.txt": "2238a6f7142b72b929ff11ffcc9cf5d767de89c691de8cd94936653a9386751a",
+    "home-readiness.txt": "a6575bd1279425a10f875a0645da0648a881eba3b363f19816f58585f890fa8e",
+    "launch-readiness.txt": "a31efcbf35c13efdebe4ab2b231adbefd7c2d7d4a7d27cbccea007aed90059cf",
+    "methods.csv": "72fcd8549021dc5b52acdf5deeb659ef4e982d60386e726b9c5c3c53d317491e",
+    "ordinary-legacy-shell-readiness.txt": "0a5d17a8c88866323de304ec5aaddf23c2eeb9c14227f77f3f39717da3ac4d08",
+    "ordinary-shell-readiness.txt": "401db0ef1ff87d2e468d8e9d2e8120e8b9fbc290433e10acef0f4a6f0c8d4211",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "fad9ce47e896bd9db844dea5279a07ba4d2f32cc6ddd153c66269ed6f33c24a7",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.txt": "d47bb313042ab9a9e7229c59ab0c94bc4fb55e0401cca2c0a6f94252d3b44b4c",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "f762940860d72ddd38d4337f70638fc64840c31213d1c87248c09d40fee19408",
+    "ordinary.selector-transfer.txt": "ebb727ede090bf18ce22f2af1252deaaf566826e95f2435d7c097cc83bc953dd",
+    "ordinary/TEST-android-shard.xml": "63a3e5b6a786399c8bff2e5a8bcd004717caf07f9b1ad7c6650bdc8b48f75adb",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "f935c327e2305821afc5bf5d2206c024230ab8df5eb8a9c269e9d643a68dab43"
+  },
+  "scope": "Exact own-input binding, raw/JUnit identities and exits; APK cryptography is verified separately",
+  "artifact": {
+    "id": 16700496753,
+    "name": "pilot-precheck-api-35",
+    "size_in_bytes": 1378548,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16700496753",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16700496753/zip",
+    "expired": false,
+    "created_at": "2026-12-13T22:28:03Z",
+    "expires_at": "2027-03-13T22:18:50Z",
+    "updated_at": "2026-12-13T22:28:03Z",
+    "digest": "sha256:34474808ae45d8ba3f4d5b7f381b097134bcd0c068fbf2efd2c9de81adf20e35",
+    "workflow_run": {
+      "id": 49171595571,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/gz2-check-legacy",
+      "head_sha": "b016b08f94e392a62a96a2715d0e477862f3293d"
+    }
+  },
+  "run": 49171595571,
+  "attempt": 1,
+  "job_id": 151265503431,
+  "published_archive_match": true
+}
