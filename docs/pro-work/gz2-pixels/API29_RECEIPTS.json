@@ -1,0 +1,132 @@
+{
+  "passed": true,
+  "issues": [],
+  "api": "29",
+  "archive_sha256": "e5fffbb32775a148dc46649915610902091ab677e9e381e140b35c3264b7301f",
+  "archive_size": 451735,
+  "archive_crc": "PASS",
+  "input_archive_sha256": "92b8f3ce04779da2a8087197e9eb3d0f987f3fc2019bdb5ccd23e6c2518c50c1",
+  "checkout": "52259f7f66cc9139b6abac7bc7eb70e3d18df7ea",
+  "application_tree": "4a7d780a9881396a8d89d998943aa2074ba23c2c",
+  "methods": [
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#legacyRepeatedSourceRetriesSafely",
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#mixedIdentityCaptionedSourceRetriesSafely",
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely"
+  ],
+  "heap": "256m",
+  "apk_sha256": {
+    "app.apk": "782e4e4ad04501a3fa4b93afc9efaaa2bf390d92a9f258835a070615f34cf6d6",
+    "test.apk": "10734864a0540f0aaded2866548aee00cd77e477f3c6e30a0e738ae439f3bc49"
+  },
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#mixedIdentityCaptionedSourceRetriesSafely": 1,
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely": 1,
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#legacyRepeatedSourceRetriesSafely": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#mixedIdentityCaptionedSourceRetriesSafely": 1,
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely": 1,
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#legacyRepeatedSourceRetriesSafely": 1
+  },
+  "raw_non_success_events": [],
+  "raw_other_findings": [],
+  "instrumentation_result_fields": {
+    "stream": "\n\nTime: 38.352\n\nOK (3 tests)\n\n"
+  },
+  "final_instrumentation_codes": [
+    -1
+  ],
+  "raw_time_seconds": [
+    "38.352"
+  ],
+  "junit": {
+    "tests": 3,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ],
+    "cases": [
+      "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#mixedIdentityCaptionedSourceRetriesSafely",
+      "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely",
+      "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#legacyRepeatedSourceRetriesSafely"
+    ],
+    "failure_records": []
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0"
+  },
+  "critical_witnesses": {
+    "checkout.txt": "52259f7f66cc9139b6abac7bc7eb70e3d18df7ea\n",
+    "application-tree.txt": "4a7d780a9881396a8d89d998943aa2074ba23c2c\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#legacyRepeatedSourceRetriesSafely,com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#mixedIdentityCaptionedSourceRetriesSafely,com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely\n",
+    "api-level.txt": "29\n",
+    "heap.txt": "256m\n",
+    "apks.sha256": "782e4e4ad04501a3fa4b93afc9efaaa2bf390d92a9f258835a070615f34cf6d6  pilot-input/app.apk\n10734864a0540f0aaded2866548aee00cd77e477f3c6e30a0e738ae439f3bc49  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e49b2bbe23c2f76f3154880739a542c1d2418926dd4d94136bd504f8125de76d\nSigner #1 certificate SHA-1 digest: f69db0dcc06881713cfc8c47adca6d971fabbfef\nSigner #1 certificate MD5 digest: 02c64e82c76c69f7a8ef7208bb150f3e\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e5d5383e376acd286c2555fcd9c8e1d80c6ee3523baa81e91fc720e0efe9a321\nSigner #1 public key SHA-1 digest: 337f6b11fa37f8c721fdf94a000899ba6bf26199\nSigner #1 public key MD5 digest: 67bf645dade4a20afc4baeebe8a22031\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e49b2bbe23c2f76f3154880739a542c1d2418926dd4d94136bd504f8125de76d\nSigner #1 certificate SHA-1 digest: f69db0dcc06881713cfc8c47adca6d971fabbfef\nSigner #1 certificate MD5 digest: 02c64e82c76c69f7a8ef7208bb150f3e\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e5d5383e376acd286c2555fcd9c8e1d80c6ee3523baa81e91fc720e0efe9a321\nSigner #1 public key SHA-1 digest: 337f6b11fa37f8c721fdf94a000899ba6bf26199\nSigner #1 public key MD5 digest: 67bf645dade4a20afc4baeebe8a22031\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.GifPhotoSourceExportTest:\nINSTRUMENTATION_STATUS: test=mixedIdentityCaptionedSourceRetriesSafely\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=mixedIdentityCaptionedSourceRetriesSafely\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=pingPongSourceRetriesSafely\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=pingPongSourceRetriesSafely\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=legacyRepeatedSourceRetriesSafely\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=legacyRepeatedSourceRetriesSafely\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 38.352\n\nOK (3 tests)\n\n\nINSTRUMENTATION_CODE: -1\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"3\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\" name=\"mixedIdentityCaptionedSourceRetriesSafely\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\" name=\"pingPongSourceRetriesSafely\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.GifPhotoSourceExportTest\" name=\"legacyRepeatedSourceRetriesSafely\" />\n</testsuite>"
+  },
+  "file_sha256": {
+    "api-level.txt": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+    "apks.sha256": "5a7b8833db8d3bf07333f1795867f67b021bd437bfb2efc0dd17fb6da2c6472e",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "6781f4d98201d275800903e75220d3c000b1c32fe74e40979a6c861ce3e467a6",
+    "application-tree.txt": "119993f9e452057e8614a167d3371f8036f22e5bf1d87e4c0bfeb3a1235643fa",
+    "checkout.txt": "bf3549eb12c854ec27930e6857d1081a1ac5e0a61eaf94e7818852396e20d294",
+    "guest-setup.txt": "f0c707bf0a210566018e801b03c968e20fd3b2852936251f7b373bae9fb0bbf6",
+    "heap.txt": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d",
+    "methods.csv": "ec62ade4e31a780f7d038e1813e6d48103dce056451001465e403e664e37b768",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "d6d05d9841b8642ab0a53324994c396edd5280ea3b3ef71521398f7dc35d5eaa",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "a4257ecb9bc034bbc6e6a7fa5b2c42818c086a0450c24ca9feef30aadec79492",
+    "ordinary/TEST-android-shard.xml": "d7b1f180c1eff84a8cb8fa7530b929a889c475cd4bef4c25c54a84d50afa9a15",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "pre-instrumentation-dex-verification.txt": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "6781f4d98201d275800903e75220d3c000b1c32fe74e40979a6c861ce3e467a6"
+  },
+  "scope": "Exact own-input binding, raw/JUnit identities and exits; APK cryptography is verified separately",
+  "artifact": {
+    "id": 16702589696,
+    "name": "pilot-precheck-api-29",
+    "size_in_bytes": 451735,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702589696",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702589696/zip",
+    "expired": false,
+    "created_at": "2026-12-13T23:27:29Z",
+    "expires_at": "2027-03-13T23:16:58Z",
+    "updated_at": "2026-12-13T23:27:29Z",
+    "digest": "sha256:e5fffbb32775a148dc46649915610902091ab677e9e381e140b35c3264b7301f",
+    "workflow_run": {
+      "id": 49177731558,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/gz2-check-pixels-r2",
+      "head_sha": "52259f7f66cc9139b6abac7bc7eb70e3d18df7ea"
+    }
+  },
+  "run": 49177731558,
+  "attempt": 1,
+  "job_id": 151285233061,
+  "published_size_sha256_match": true,
+  "additional_witnesses": {}
+}
