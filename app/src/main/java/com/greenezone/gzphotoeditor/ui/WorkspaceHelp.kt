@@ -55,16 +55,18 @@ private val proTopics = listOf(
         "Choose Normal in the Blend mode selector to return to the selected layer's regular colors. Layer opacity controls how much of that layer shows. Each layer retains its own mode and opacity."),
     HelpTopic("Save a project and export a copy",
         "Use Options → Save project to keep layers, masks and adjustments editable. Save project as… creates a separate named project. Keep the original photos accessible. Use Options → Open project… to resume.",
-        "Export writes a flattened image. Choose PNG for a transparent canvas. For an exact platform size choose its preset, then choose Fit for the whole composition or Fill to crop its edges.",
-        "If an image source becomes unavailable, select the affected layer and use Replace image to reconnect it."),
+        "Options → Export image… writes a flattened copy. Choose PNG to keep transparency. For a specific output size, choose its preset. Fit keeps the whole composition and Fill crops its edges.",
+        "Export OpenRaster… and Export PSD… keep separate raster layers. Export Pro package… includes the editable project and originals. Export linked Pro file… needs matching originals to reopen.",
+        "For an eligible linked image layer, choose Relink original… and select the matching original to keep the layer edits. Use Replace image when available to choose a replacement photo."),
     HelpTopic("Leave Pro or delete current work",
         "Use Back to return to the previous workspace. Unsaved work offers Save, Discard or Cancel. Discard restores the last saved project or this document’s entry state. Back first restores hidden controls or clears an unapplied selection or clone source.",
-        "Use Options, then Delete current work…, to start over. Confirm to return to the original first photo or to the empty workspace you started from. Your source photos and separately saved projects are kept.")
+        "Options → Reset all edits restores image layers to their original placement and removes non-photo layers. Undo restores the previous composition.",
+        "Options → Delete clears the current composition and its working history. Confirm to return to an empty workspace. Your original photos and named projects stay on your phone.")
 )
 
 private val gifTopics = listOf(
     HelpTopic("Convert a video as it was shot",
-        "Choose a video in GIF maker. Leave its original framing, timing and neutral adjustments in place to convert it directly. Press Play to review it, then choose Options → Export GIF… and pick a destination.",
+        "Choose Options → Open video… and select a video. To keep its framing and timing, leave the adjustments at their defaults. Press Play to review it, then choose Options → Export GIF… and pick a destination.",
         "GIF holds up to 256 colors per frame, stores delays in hundredths of a second, and has no audio. A smooth sky or subtle skin tones can look different from the source video."),
     HelpTopic("Trim, reverse and preview",
         "Use the trim controls to choose the part you want. Scrub through the result to check the first and last visible frames.",
@@ -87,7 +89,8 @@ private val gifTopics = listOf(
         "Choose Options → Open GIF… and select the animated file. Preview its frames, then change timing, direction, color or caption as needed.",
         "Options → Export GIF… writes an animated copy. Save a project as well if you want to revisit your adjustments later. Keep the source file available."),
     HelpTopic("Reopen a photo sequence",
-        "Open a saved GIF project and choose the photo sequence. In Photos, select a frame and use Earlier or Later to change its place.",
+        "Choose Options → New photo sequence and pick your photos. Use Options → Add photos… to add to the open sequence.",
+        "Use Options → Open project… to reopen a saved photo sequence. In Photos, select a frame and use Earlier or Later to change its place.",
         "Timing sets the duration of each photo. Use Play to check the order, then save the project to keep it editable or export an animated GIF."),
     HelpTopic("Reduce file size or finish a large export",
         "Duration, frame rate and dimensions drive GIF file size. Trim unused footage first. For a smaller file, choose a smaller output size or lower frame rate and check the preview.",

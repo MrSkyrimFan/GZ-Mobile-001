@@ -582,6 +582,123 @@ class AndroidCollageChildCheckpointTest {
         }
     }
 
+    @Test fun discardingATileDraftKeepsNamedProjectsAndOpensTheSelectedTile() {
+        val activity = rule.activity
+        val original = pixels(Color.rgb(39, 84, 133))
+        val collageName = "Collage with two tiles"
+        val photoName = "Separately saved photo"
+
+        RegularDngWorkspace(activity).use { fixture ->
+            val storage = fixture.storage
+            val uri = fixture.png("collage-draft-discard", original)
+            assertEquals(1, activity.contentResolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(original),
+                original.size.toLong(), ProPixelSize(48, 48))
+            val draftTile = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            val selectedTile = CollagePhoto(uri.toString(), edits = EditDocument(grade = Grade(exposure = .25f)),
+                sourceIdentity = identity)
+            assertNotEquals(draftTile.id, selectedTile.id)
+            val parent = CollageDocument(listOf(draftTile, selectedTile))
+            assertTrue(CollageStore.save(storage, collageName, parent))
+            val namedParent = requireNotNull(CollageStore.loadNamed(storage, collageName))
+            assertEquals(parent, namedParent.content)
+            val cleanPhoto = EditDocument(grade = Grade(exposure = -.25f))
+            assertTrue(ProjectStore.save(storage, photoName, uri, cleanPhoto))
+            val namedPhoto = requireNotNull(ProjectStore.loadNamed(storage, photoName))
+            assertEquals(uri, namedPhoto.content.image)
+            assertEquals(cleanPhoto, namedPhoto.content.document)
+
+            val session = CollageWorkspaceSession(section = CollageSection.TILES, entryDocument = parent,
+                savedProject = namedParent.project, savedDocument = parent, contentRevision = 1L)
+            val root = CollageRootRecoveryStore.Draft(parent, session)
+            val parentSeed = CollageRootRecoveryStore.publish(storage, CollageRootRecoveryStore.read(storage), root) {}
+            val child = CollageChildPhotoState(
+                editorOwner = UUID.randomUUID().toString(), revision = 3L, uri = uri.toString(), source = identity,
+                edits = cleanPhoto.copy(grade = Grade(exposure = -.5f)), clean = cleanPhoto,
+                history = EditHistory(undo = listOf(cleanPhoto)), saved = namedPhoto.project,
+                tool = EditTab.LOOKS.name, activeLook = "custom", selectedPrivacy = 0,
+                creative = CreativeToolState(), chromeVisible = true, zoom = 1f, panX = 0f, panY = 0f
+            )
+            val completedBefore = CollageTileRecoveryStore.read(storage)
+            val anchor = CollageChildRecoveryStore.Anchor(requireNotNull(parentSeed.version), completedBefore.version,
+                session.documentId, draftTile.id, 0L)
+            val savedDraft = CollageChildRecoveryStore.publish(storage, null,
+                CollageChildRecoveryStore.Draft(anchor, root, child)) {}
+            val work = mutableStateOf(CollageDocument())
+            val displayedSession = mutableStateOf(CollageWorkspaceSession())
+            val mounted = mutableStateOf(true)
+
+            try {
+                rule.setContent {
+                    if (mounted.value) {
+                        CompositionLocalProvider(LocalContext provides storage) {
+                            CollageWorkspaceScreenContent(work.value, { work.value = it }, {}, {},
+                                displayedSession.value, { displayedSession.value = it })
+                        }
+                    }
+                }
+                option("Recover collage…")
+                waitText("Collage recovered")
+                choose("collage-photos", "Photo 2")
+                rule.onNodeWithText("Photo 2", substring = false).assertIsDisplayed().assertIsSelected()
+                val selectedRoot = root.copy(session = session.copy(selectedPhoto = 1))
+                rule.waitUntil(24_000) { CollageRootRecoveryStore.read(storage).draft == selectedRoot }
+                val rootBeforeDiscard = CollageRootRecoveryStore.read(storage)
+
+                choose("collage-tile-actions", "Edit selected")
+                waitText("An unfinished tile is saved")
+                val inChooser = hasAnyAncestor(isDialog())
+                rule.onNode(hasText("Selected for editing: Photo 2", substring = false) and inChooser)
+                    .assertIsDisplayed()
+                rule.onNode(hasText("Saved draft: Photo 1", substring = false) and inChooser)
+                    .assertIsDisplayed()
+                rule.onNode(hasText("Discard draft removes only the unapplied draft for Photo 1 " +
+                    "and opens the selected tile. Separately saved photo projects stay intact.",
+                    substring = false) and inChooser).performScrollTo().assertIsDisplayed()
+                assertEquals(savedDraft, CollageChildRecoveryStore.read(storage))
+                rule.onNode(hasText("Discard draft", substring = false) and inChooser)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
+                val done = rule.onNode(hasText("Done", substring = false) and isEnabled())
+                rule.waitUntil(24_000) { done.isDisplayed() }
+                rule.onNodeWithText("An unfinished tile is saved", substring = false).assertDoesNotExist()
+                rule.onNodeWithContentDescription("Undo").assertIsDisplayed().assertIsNotEnabled()
+                val retired = CollageChildRecoveryStore.read(storage)
+                assertNull(retired.draft)
+                assertNotNull(retired.version)
+                assertNotEquals(savedDraft.version, retired.version)
+
+                // A fresh edit records the actual target even though both tiles use the same original.
+                val selectedEdits = selectedTile.edits.copy(grade = Looks.all.single { it.name == "Golden" }.grade)
+                tap("Golden")
+                rule.waitUntil(30_000) { CollageChildRecoveryStore.read(storage).draft?.child?.edits == selectedEdits }
+                val fresh = requireNotNull(CollageChildRecoveryStore.read(storage).draft)
+                assertEquals(rootBeforeDiscard.version, fresh.anchor.parentVersion)
+                assertEquals(session.documentId, fresh.anchor.parentId)
+                assertEquals(selectedTile.id, fresh.anchor.tileId)
+                assertNotEquals(child.editorOwner, fresh.child.editorOwner)
+                assertEquals(uri.toString(), fresh.child.uri)
+                assertEquals(identity, fresh.child.source)
+                assertEquals(selectedEdits, fresh.child.edits)
+                assertEquals(selectedTile.edits, fresh.child.clean)
+                assertEquals(EditHistory(undo = listOf(selectedTile.edits)), fresh.child.history)
+                assertNull(fresh.child.saved)
+
+                rule.runOnIdle { assertEquals(parent, work.value) }
+                assertEquals(rootBeforeDiscard, CollageRootRecoveryStore.read(storage))
+                assertEquals(completedBefore, CollageTileRecoveryStore.read(storage))
+                assertEquals(namedParent, CollageStore.loadNamed(storage, collageName))
+                assertEquals(namedPhoto, ProjectStore.loadNamed(storage, photoName))
+                assertArrayEquals(original, fixture.read(uri))
+            } finally {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+        }
+    }
+
     @Test fun compactSecondTileBackUnwindsOptionsKeyboardAndNamingBeforeTileDecision() {
         val activity = rule.activity
         val instrumentation = InstrumentationRegistry.getInstrumentation()

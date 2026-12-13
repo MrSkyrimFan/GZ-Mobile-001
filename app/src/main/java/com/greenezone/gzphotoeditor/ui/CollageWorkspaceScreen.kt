@@ -1657,8 +1657,13 @@ internal fun CollageWorkspaceScreenContent(
                 val before = latestDocument
                 commit(before.copy(photos = before.photos + added))
                 selectPhoto(before.photos.size)
-                notice = if (uris.size > remaining) "Only the first twenty photos were added."
-                    else (before.photos.size + added.size).toString() + " photos in collage"
+                notice = if (uris.size > remaining) {
+                    val skipped = uris.size - added.size
+                    val addedPhotos = if (added.size == 1) "1 photo" else "${added.size} photos"
+                    val skippedPhotos = if (skipped == 1) "1 photo" else "$skipped photos"
+                    "Added $addedPhotos. Skipped $skippedPhotos because the collage reached its " +
+                        "${CollageMath.MAX_PHOTOS}-photo limit."
+                } else (before.photos.size + added.size).toString() + " photos in collage"
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: OutOfMemoryError) { notice = "Not enough memory to open these photos. Your collage is unchanged." }
             catch (_: Exception) { notice = "A selected photo could not be opened. Your collage is unchanged." }
@@ -2761,7 +2766,8 @@ internal fun CollageWorkspaceScreenContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Selected for editing: $selectedTile")
                     Text("Saved draft: $savedTile$savedOwner")
-                    Text("Discard draft removes the saved edits and opens the selected tile.")
+                    Text("Discard draft removes only the unapplied draft for $savedTile$savedOwner " +
+                        "and opens the selected tile. Separately saved photo projects stay intact.")
                 }
             },
             confirmButton = {
