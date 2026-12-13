@@ -7,6 +7,36 @@ import java.io.OutputStream
 import kotlin.math.floor
 import kotlin.math.pow
 
+internal const val HDR_SDR_JPEG_MAX_EDGE = 2_048
+private const val HDR_SDR_JPEG_MAX_PIXELS = 2_000_000L
+private const val HDR_SDR_JPEG_QUALITY = 95
+
+internal fun hdrSdrJpegSettings(sourceWidth: Int, sourceHeight: Int): ExportSettings {
+    val (width, height) = ImagePipeline.decodeSize(
+        sourceWidth, sourceHeight, HDR_SDR_JPEG_MAX_EDGE, HDR_SDR_JPEG_MAX_PIXELS
+    )
+    val boundedHeight = minOf(height, (HDR_SDR_JPEG_MAX_PIXELS / width).toInt())
+    return ExportSettings(
+        format = ImageExportFormat.JPEG,
+        preset = SocialPreset.ORIGINAL,
+        placement = ExportPlacement.FIT,
+        background = ExportBackground.WHITE,
+        quality = HDR_SDR_JPEG_QUALITY,
+        customSize = ExportPixelSize(width, boundedHeight)
+    )
+}
+
+internal fun RegularLinearRows.hdrSdrJpegDeliveryRows(
+    width: Int, height: Int, settings: ExportSettings, checkActive: () -> Unit
+): RegularLinearRows {
+    require(settings == hdrSdrJpegSettings(width, height)) { "The HDR JPEG output size or settings changed." }
+    val output = requireNotNull(settings.customSize)
+    val bounds = ExportSizing.destinationBounds(width, height, output.width, output.height, settings.placement)
+    val rows = PrecisionDeliveryRows(this, width, height, output.width, bounds, PrecisionTiff16.ColorSpace.SRGB,
+        settings.background, 1.0, checkActive)
+    return RegularLinearRows(false, rows::read)
+}
+
 internal fun ExportSettings.nativeDeliverySize(): ProPixelSize? {
     val explicit = customSize
     if (explicit != null) {
