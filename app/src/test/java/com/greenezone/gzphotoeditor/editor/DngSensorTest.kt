@@ -930,7 +930,7 @@ class DngSensorTest {
             "Output-referred" to listOf(shorts(50_879, 1)),
             "ForwardMatrix" to listOf(identityMatrix(50_965)),
             "ForwardMatrix" to listOf(identityMatrix(52_532)),
-            "More than one" to listOf(identityMatrix(50_722), shorts(50_779, 23)),
+            "More than one" to listOf(identityMatrix(50_722), shorts(50_779, 24)),
             "More than one" to listOf(identityMatrix(52_531), shorts(52_529, 24)),
             "profile exposure" to listOf(fractions(50_730, 10, -200, 1)),
             "profile exposure" to listOf(fractions(51_109, 5, 200, 1)),
@@ -946,6 +946,13 @@ class DngSensorTest {
             }
             assertEquals(support.reason, failure.message)
         }
+
+        val supportedPair = DngSensor.decode(fixture(extraCalibration = listOf(
+            identityMatrix(50_722), shorts(50_779, 23)
+        )).bytes)
+        assertInspectable(supportedPair)
+        assertEquals(21, supportedPair.metadata.calibrationIlluminant1)
+        assertEquals(DngSensor.CalibrationSupport.Verified, supportedPair.metadata.calibrationSupport)
     }
 
     @Test fun malformedOptionalProfileMetadataFailsClosedOnlyAtCalibratedBoundary() {
@@ -1127,6 +1134,24 @@ class DngSensorTest {
                 // White adaptation maps that white to D65 and the RGB matrix maps D65 to [1, 1, 1].
                 assertArrayEquals(floatArrayOf(.25f, .25f, .25f), row.copyOf(3), 1e-6f)
             }
+        }
+    }
+
+    @Test fun linearRawDevelopsWithSingleD50Calibration() {
+        val image = linearRawFixture(ByteOrder.LITTLE_ENDIAN, tiled = false, preview = false)
+        val illuminant = image.payload(50_778)
+        val frame = DngSensor.decode(image.edit { putShort(illuminant, 23) })
+        assertEquals(23, frame.metadata.calibrationIlluminant1)
+        assertArrayEquals(floatArrayOf(.5f, .25f, .125f),
+            FloatArray(3) { frame.linearSample(1, 1, it) }, 0f)
+
+        val working = DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_SRGB)
+        val row = FloatArray(3 * working.width)
+        working.writeLinearRgbRow(0, row)
+        // With the identity ColorMatrix, the first pixel is exactly one quarter of captured white.
+        assertArrayEquals(floatArrayOf(.25f, .25f, .25f), row.copyOf(3), 1e-6f)
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(image.edit { putShort(illuminant, 0) })
         }
     }
 
