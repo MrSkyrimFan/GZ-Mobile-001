@@ -1,0 +1,77 @@
+{
+  "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663572182",
+  "acknowledgment": 7663634012,
+  "claim": 7663642414,
+  "interval": {
+    "delivery": "2026-12-13T01:23:55Z",
+    "timingReceipt": 7663640127,
+    "newIntakeCutoff": "2026-12-13T03:15:00Z",
+    "status": "ACTIVE"
+  },
+  "base": {
+    "sha": "87e614b2a0ee29ea1de32748c5186144e794eadd",
+    "tree": "19b9fd9b5199c0f63ad85b10e988a1d518aaa04e",
+    "pr": 385,
+    "solReceipt": 7663587098,
+    "parents": [
+      "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
+      "33d069f47f52a4b64def786fe91df1fc626f443b"
+    ]
+  },
+  "claimed": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+      "preimage": "0de8433babf360deacccb39f82808ae9a2f3b399"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+      "preimage": "944682be7f4dc451b6c20cba19b700894395d259"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "preimage": "0cc2bae6db238d737611f43392734ab9e3a45cb1"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "preimage": "eb6f30c038590193a931adcb09c485039e470dea"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+      "preimage": "d8289212b6d563ade9dcbccf71b1b5d60ec0e663"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+      "preimage": "73988d2e73fcc7393c2af10ef3163ebda60173d0"
+    }
+  ],
+  "components": {
+    "codec": {
+      "head": "dc00a99078092bca6c675d9522a76bb8676485f7",
+      "tree": "e8f957bcbaafcfebe1d93bbfbb495f42b44ec8e5",
+      "blob": "a88cb979c716570b24ed40b4737ecd03790493cc"
+    },
+    "ui": {
+      "head": "5608998801c5ac85d6d0e95dc228a82f271e884f",
+      "tree": "80582dca5a5a53cd6bca4b1ebbe8de97121b94a4"
+    }
+  },
+  "evidence": {
+    "owner": "root only",
+    "run": null,
+    "status": "not dispatched",
+    "originalFailure": "No new run yet"
+  },
+  "queue": {
+    "slot": null,
+    "occupied": "Sol #386",
+    "integrationOwner": "Sol",
+    "handset": "HELD"
+  },
+  "prior": {
+    "closedInterval": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md",
+    "A": "bd876fdab2ece75f1eb7d0991e00e58b83b6fb27/docs/pro-work/fx-opacity/",
+    "B": "b919f5c57c299d465ee86d5da898f4d2eb524455/docs/pro-work/root-pair/",
+    "C": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/",
+    "P11": "14d90c03face495f761e8d6e56d335c4d519f6dc/docs/pro-work/p11-group-look/"
+  }
+}
