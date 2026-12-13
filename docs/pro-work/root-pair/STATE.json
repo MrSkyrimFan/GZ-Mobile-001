@@ -29,5 +29,12 @@
   "preflight": "CLEAR independent final source/wrapper review",
   "check_published": true,
   "run_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49045707124",
-  "accepted_comment": 7662819221
+  "accepted_comment": 7662819221,
+  "source_applicability_snapshot": {
+    "status": "CLEAR_SOURCE_APPLICABILITY_ONLY",
+    "head": "46e6767338be87719bbf057fb0a73716df765eb5",
+    "tree": "efa0eaa3de01ee6ce771f2f70bf0e9c6f0937f97",
+    "parent": "df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5",
+    "actual_merge_bound": false
+  }
 }
