@@ -336,6 +336,9 @@ internal class RegularCatalog private constructor(private val state: State) {
     fun flagItems(itemVersions: Map<UUID, Long>, flag: Flag): Update =
         updateCullingMetadata(itemVersions) { it.copy(flag = flag) }
 
+    fun labelItems(itemVersions: Map<UUID, Long>, colorLabel: ColorLabel?): Update =
+        updateCullingMetadata(itemVersions) { it.copy(colorLabel = colorLabel) }
+
     private fun updateCullingMetadata(itemVersions: Map<UUID, Long>, change: (Metadata) -> Metadata): Update {
         val changed = itemVersions.mapNotNull { (id, expectedVersion) ->
             val current = item(id) ?: return reject(Rejection.MISSING)

@@ -105,7 +105,8 @@ internal data class RegularCatalogPanelActions(
     val originalXmpLabel: String = "Read XMP from original JPEG…",
     val originalIptcLabel: String = "Read IPTC from original JPEG…",
     val originalExifLabel: String = "View original JPEG EXIF…",
-    val onFlagPhotos: ((List<RegularCatalogItemTarget>, RegularCatalog.Flag) -> Unit)? = null
+    val onFlagPhotos: ((List<RegularCatalogItemTarget>, RegularCatalog.Flag) -> Unit)? = null,
+    val onLabelPhotos: ((List<RegularCatalogItemTarget>, RegularCatalog.ColorLabel?) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -114,6 +115,8 @@ internal object RegularCatalogPanelTags {
     const val GROUP_RATING = "regular-catalog-group-rating"
     const val FLAG_PHOTOS = "regular-catalog-flag-photos"
     const val GROUP_FLAG = "regular-catalog-group-flag"
+    const val LABEL_PHOTOS = "regular-catalog-label-photos"
+    const val GROUP_LABEL = "regular-catalog-group-label"
     const val STATUS = "regular-catalog-status"
     const val LIST = "regular-catalog-list"
     const val IMPORT = "regular-catalog-import"
@@ -536,6 +539,16 @@ internal fun RegularCatalogPanel(
                             })
                     }
                 }
+                if (visible.size > 1 && actions.onLabelPhotos != null) {
+                    item(key = RegularCatalogPanelTags.LABEL_PHOTOS) {
+                        CatalogAction("Label photos…", RegularCatalogPanelTags.LABEL_PHOTOS,
+                            !busy && hasCatalogForeground(), {
+                                if (canStartCulling()) {
+                                    cullingDraft = CatalogCullingDraft.Label(CatalogPhotoSelection(visible))
+                                }
+                            })
+                    }
+                }
                 if (visible.isEmpty()) {
                     item(key = "empty") {
                         Text(when {
@@ -739,6 +752,11 @@ internal fun RegularCatalogPanel(
                     takeTargets()?.let { flag(it, value) }
                 }
             }
+            is CatalogCullingDraft.Label -> actions.onLabelPhotos?.let { label ->
+                CatalogCullingDialog(draft, !busy, cancel) { value ->
+                    takeTargets()?.let { label(it, value.color) }
+                }
+            }
         }
     }
     syncDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
@@ -868,6 +886,19 @@ private sealed class CatalogCullingDraft<T : Any>(
         options = listOf(RegularCatalog.Flag.PICKED, RegularCatalog.Flag.REJECTED, RegularCatalog.Flag.UNFLAGGED),
         optionLabel = ::flagLabel
     )
+
+    class Label(photos: CatalogPhotoSelection) : CatalogCullingDraft<LabelChoice>(
+        photos = photos,
+        title = "Label photos",
+        label = "Color label",
+        placeholder = "Choose color label",
+        applyLabel = "Apply label",
+        choiceTag = RegularCatalogPanelTags.GROUP_LABEL,
+        options = listOf(LabelChoice(null)) + RegularCatalog.ColorLabel.entries.map { LabelChoice(it) },
+        optionLabel = { it.color?.label ?: "No label" }
+    )
+
+    data class LabelChoice(val color: RegularCatalog.ColorLabel?)
 }
 
 private class CatalogMetadataDraft(val target: RegularCatalogItemTarget)
