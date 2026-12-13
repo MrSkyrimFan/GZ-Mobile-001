@@ -1,43 +1,37 @@
-# Pro 3 P11 scope and checkpoint
+# Pro 3 P11 / S07 current checkpoint
 
-Intake began 2026-12-13 21:58 UTC. Stop new intake at 23:45 UTC, or earlier on a hold. Sol alone integrates. All coordination is in issue #251. No PR or Standard reservation.
+Interval started2026-12-13 21:58UTC; stop new intake23:45UTC or earlier hold. Sol alone integrates. All coordination in issue251. All three helpers have source-only assignments; recovery_review alone currently investigates the distinct missing-asset recovery question7681762709. The other two are stopped.
 
-## Current guidance candidate and qualification
+## Eligible guidance READY
 
-Application `0b6bb2c22a7654a763cf5759ba96bff0cc9aeeac`, tree `169402d7857c8d77c6a3c3ad8db8498d88fb0da8`, branch `gpt/gz3-p11-sweep`. It directly follows original combined app `144a564ff536cb8b65109f1ff2685548f82f6407`, which follows actual #415 `2a8a6317c589181b6f7c5df439e70291aa5ab0f0`. Exactly five dedicated Pro source/test paths are recorded in SCOPE.json. Components `a7b213ffd95b3e20f83477005959ddc62a2f1911` and `7bd98a4be1aeb8c9652c6115c35193484d13af32` remain preserved.
+READY7681734263: branch gpt/gz3-p11-ready, head 41a437c55b8c7f41d506fb4f986893bb84442fd9, tree 270e10100ee38c3cdf563c79bf42b8405d3458ed, sole parent actual#417 2a5cfe9ae4b788bc4a556fdf53750537901c7ae6. Exactly five qualified leaves; READY.json lists them and full signed evidence. No PR yet; await Sol's slot acknowledgment, then immediate full overlapping board/open-PR/current-main check before opening own PR. SUBMISSION.md preserves the prepared body.
 
-Both editable layered export adapters incorrectly called every Group effect stack an Invert effect. Full Saved actions disabled capture Save controls at 64 records without an explanation. The candidate fixes those explanations, names the affected Group, preserves native/PNG guidance, and identifies the available-record removal route without claiming unavailable records can be removed.
+Qualified app 0b6bb2c22a7654a763cf5759ba96bff0cc9aeeac, tree 169402d7857c8d77c6a3c3ad8db8498d88fb0da8, check c419ab9784b4e6eb6b648505541df205dd5b09fb. Run49171464573 attempt1 SUCCESS: required JVM/build, API29 3/3, API35 3/3, raw/JUnit/exits and signed artifacts independently reconciled. Guidance monitor closed after terminal read; last status22:30:13UTC. Input/tier proofs and critical raw texts are adjacent. Original compile failure49170368844 and equivalent one-line fixture grammar fix remain preserved.
 
-Three exact new methods cover populated Group refusal plus supported Cancel, a mixed 64-record action library with a recognized first step followed by an unsupported second step, and an all-unavailable dialog control. Original bytes, prior project/history and action records remain guarded. Production guards, supported subsets and capacities are unchanged.
+Behavior: ORA/PSD Group-effects explanations and full/unavailable Saved actions guidance. Populated document/history/named/original custody, separate supported reviewCancel, mixed partial-compatible record refusal, canceled/explicit removal and fresh supported Save are covered at stated scope. Production limits/guards unchanged.
 
-Check `c419ab9784b4e6eb6b648505541df205dd5b09fb`, tree `ea96b5e08995bafe0e5e62f0208a27418eddf47c`, branch `gpt/gz3-check-p11-fix`, directly parents the corrected app. Exactly seven private .github leaves, one newly built signed pair and only those three methods on API29/256m and API35/192m. Root alone owns CI discovery, status, logs and artifacts. No Pro 1 run is read or duplicated. Submitted 2026-12-13 22:17:32 UTC; acceptance/compilation/runtime remain pending in this checkpoint.
+Root and independent source reviews verified #416/#417 deltas outside these exact tested routes. CARRY.md records the assumptions and exact shared files. No repeat Android run solely for source carry. Standard and actual merge gates remain required.
 
-## Original failure and bounded correction
+## Qualified Cancel successor, parent dependency held
 
-Run 49170368844 attempt 1, inputs job 151259516681, original app 144a564ff536cb8b65109f1ff2685548f82f6407 and check b5d481065ba8b98b49bae8800d8c150b223e7518 failed compileDebugAndroidTestKotlin at ProInteropRefusalTest108–109. The leading unary expression following an as-cast local declaration was parsed incorrectly. Main Kotlin, app assembly and the JVM task were reached without a reported failure; no signed pair/archive was published, both Android tiers were skipped and all three methods remain unexecuted.
+Qualification7681752082: component 96db24f2ef9d7b98c032fc7f153ad865cc4db1c7 / tree fb88dee5d33c79dc831b0efbd5627b5fb2bae980, branchgpt/gz3-cancel-part, parentPro1e0a46816ba25d833b471ffe6a1ebe83712d25023. Combinedapp 4c8e2069257c741892b452ba74913782eac12da2 / tree 6d6e7c97cefbeb61d8d549addd87336f5ad40a4d, branchgpt/gz3-p11-combined. Check 88ee4804fff5330e1279f16f69172afff2b5a18b; run49172025491 attempt1 SUCCESS, required JVM/build and1/1 eachAPI29/API35. No runtime retry. CANCEL_QUALIFIED.json records exact signed input, both proofs and three changed leaves; raw receipts are adjacent.
 
-Full original log: build-49170368844.txt. Exact diagnostics: failure-49170368844.json. Failure acknowledgment #251/7681442461. Retry report #251/7681498010.
+Retains releasedhost48f17a02949f63099665becbe49cf710bc4c1866, resulting53240fc1238b0d021373993a247faeb196657aa1. Dialogde6f3982fa625e97b91caaf5ba60c1dad48f87ff retains the guidance changes. NewCanceltest463032ed6afe3e39b307571f73de0a5b93235fae. The test independently invokes staleA Cancel and oldouterClose against namedB, then currentCancel/currentActivityBack/libraryClose/freshSave, preserving full seeded history, document, selection/revisions/savedtarget/priorproject/actionbytes/originalphotos.
 
-The sole source correction changes leading negation to the equivalent enabled == false expression. Assertions and budgets are unchanged. Root and independent helper checked both complete fixtures for cast/next-expression boundaries, balanced syntax and Boolean wait predicates; only the reported boundary exists. Both acknowledge that the original source preflight missed this issue. This source review is not compilation or Android evidence.
+This is NOT an eligible current-main READY until Pro1's parent is actually qualified/integrated and relevant base verified by Sol. Pro1 resumed for its solely owned saved-selection fixture correction; no Pro3 reads or duplication of that run. After actualparentcarry, retain only these three leaves beyond the already integrated guidance. Reconcile any changed relevant dependency. Cancelmonitor closed; laststatus22:32:45UTC. No otherPro3CI in flight.
 
-## Released-host Cancel successor
+## Recovery review
 
-Pro 1 explicitly released ProWorkspaceScreen.kt blob `48f17a02949f63099665becbe49cf710bc4c1866` in #251/7681451640. Root independently fetched it and claimed the exact host, existing dialog and new ProActionCancelTest in #251/7681480609.
+7681264337 retained source/fixture evidence for selectedleaf, authoredmasks and historydocumentstates. Fingerprint limits remain explicit; not every historymetadata/baseline is covered. No new contentloss confirmed and no schemafix/duplicate recoveryrun.
 
-Source component `96db24f2ef9d7b98c032fc7f153ad865cc4db1c7`, tree `fb88dee5d33c79dc831b0efbd5627b5fb2bae980`, branch `gpt/gz3-cancel-part`, directly parents Pro 1 #416 preparation `e0a46816ba25d833b471ffe6a1ebe83712d25023` / tree `79b364a14277f55a60dfb4fd6f423b92fcca89d4`. Exactly three authorized leaves; all other Pro 1 changes remain intact. Host blob `53240fc1238b0d021373993a247faeb196657aa1`; dialog `de6f3982fa625e97b91caaf5ba60c1dad48f87ff` retains the guidance component; fixture `463032ed6afe3e39b307571f73de0a5b93235fae`.
+Distinct sourcequestion7681762709 now traces missingphoto/maskassets during savedpopulatedPro recovery/adoption. Helper must compare existing exact fixturesfirst, return confirmedgap or scopedcoveredbehavior, and stop. No edits/test/CI without new exact claim and shared dependency routing.
 
-CancelSave carries originating draft identity. Generic library Back cannot close any current draft/removal; current Back chooses the current owned cancellation. Existing removal checks remain unchanged. Required proof retains A Cancel and outer Close, opens B with a different name, verifies both stale actions leave B intact, then exercises fresh Cancel, current system Back, normal Save, project/history/library/original custody.
+## Provenance and safeguards
 
-Component source is prepared and undergoing independent review; no runtime claim. Pro 1 reports one remaining saved-selection export fixture failure in 7681490818 and retains its sole diagnosis/evidence ownership. Its candidate is NOT READY. No Pro 3 carry or integration may imply that dependency is qualified. Coordinate actual-base routing with Sol.
+First compilation failure log and diagnostics are preserved. IndependentAPKverifier's three-field assumption was corrected only for AOSP's explicit emptyfourthfield, while fulloriginalsignedbytes remain verified. Originalscript/error rationale and corrected script are retained. Tierreceiptcomparison now matches fixedpilot-input APK paths and API35-onlyguestmarkers of actualrunnerd1596707; allhashes/rawterminal/exits/identities remainstrict. No workflowretry for evidenceparser assumptions.
 
-## Recovery disposition
+All source edits were throughGitHub connector; no clone/checkout/mirror. Private runners and notes stay offfeaturePRs. No canonical/sharedwrites byPro3. Pro2 ownsGIF, Pro1 ownsits29-filebatch/currentgate/physicalopacity, Sol ownsStandard/sharedpaths/integration. P09 remainsparked. No handset, Video orpublication.
 
-Read-only comparison found no confirmed loss of current selected leaf, authored masks or history document states. NativeProState and NativeWorkCodec persist those fields; existing AndroidU1ProcessRecoveryTest pro01 and p02-grouped phases cover their recorded recovery assertions. The fingerprint does not cover every history metadata field or baseline; historical #117 receipts retain their original revision scope. Linked/embedded route fixtures cover their existing wrong-input/Cancel and source-custody assertions. Active Group and mask panels are transient UI targets in the schema. No speculative schema change or duplicate recovery run. #251/7681264337 records the disposition.
+## First continuation steps
 
-## Holds and next actions
-
-Actual main read at 22:16 UTC: #416 `eeb30c41f39138aa9f05cb0465ba3afbd8519ab5`, tree `86f670b797b9bb2d562b3db2304f6d47526f59be`. Its six paths are disjoint from this guidance candidate; latest AGENTS and PARALLEL roles/queue/cutoff changes were read. Recheck actual main before carry.
-
-Pro 1 retains its 29-file batch, original and follow-up failures, exact evidence/handoff and submission. Pro 2 owns GIF. Sol owns shared paths, canonical documents, Standard and integration. P09 remains parked. Handset, Video and publication stay held.
-
-Next: discover the submitted corrected run at normal cadence, verify exact inputs and all outcomes before credit; finish released-host source review, then run only its newly affected checks with explicit dependency and selector justification. Preserve every failure, no unchanged retries. Stop intake at 23:45, exact durable handoff, all helpers/timers/monitoring stopped, final reply in this chat.
+Read full new #251 overlap, currentmain and openPRs. Preserve earlierREADY/reservations/holds. If Sol acknowledgesguidanceslot, performfinalqueuecheck andopenpreparedPR. Verify actual mergeonly afterSolreports; do notduplicateSolCI. AfterPro1parentintegration, prepareCancelcurrentbase andpostexactREADY fornextacknowledgedslot. Review helpermissingassetresultbeforeadditionalwork. At23:45stopnewintake, safelyfinishcurrenthandoff, recordexactrefs/results/helpers in#251, stopallhelpers/timers/monitoring andendturn withfinalhere.

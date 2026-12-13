@@ -37,7 +37,7 @@
     "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
     "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
   ],
-  "status": "first fixture compilation failed; equivalent syntax correction submitted; three methods unreached",
+  "status": "guidance READY on actual #417; Cancel qualified pending Pro1 integration",
   "root_evidence_owner": "Pro 3 root only",
   "held": [
     "P09",
@@ -79,5 +79,16 @@
     ],
     "androidMethodsStarted": 0,
     "artifacts": 0
-  }
+  },
+  "guidanceReadyComment": 7681734263,
+  "guidanceReadyHead": "41a437c55b8c7f41d506fb4f986893bb84442fd9",
+  "guidanceReadyTree": "270e10100ee38c3cdf563c79bf42b8405d3458ed",
+  "guidanceReadyBase": "2a5cfe9ae4b788bc4a556fdf53750537901c7ae6",
+  "guidanceRun": 49171464573,
+  "guidanceClosed": true,
+  "cancelQualifiedComment": 7681752082,
+  "cancelApp": "4c8e2069257c741892b452ba74913782eac12da2",
+  "cancelRun": 49172025491,
+  "cancelClosed": true,
+  "activeSourceQuestion": 7681762709
 }
