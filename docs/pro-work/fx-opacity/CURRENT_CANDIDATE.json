@@ -1,5 +1,5 @@
 {
-  "status": "PREPARED_NOT_READY_MOUNTED_RETRY_PENDING",
+  "status": "READY",
   "ref": "gpt/pro-fx-opacity-current",
   "head": "2d28ccde1bc6278d2146378b76e5d933bbd41485",
   "tree": "ea38e27903dcbbb0791fab8b32b0a6af50e3c82d",
@@ -96,5 +96,20 @@
   "review": "Exact actual #380 tree equals independently reviewed proposed tree. All 13 base blobs/modes unchanged since #378. Pro hierarchy/delegation/precision preserved; R08 neutral path unchanged. No current-base signed-APK claim; Standard remains Sol's future integration gate.",
   "original_signed_run": 49041086525,
   "corrected_run": 49042515729,
-  "standard_reservation": false
+  "standard_reservation": false,
+  "runtime_evidence": {
+    "original": {
+      "run": 49041086525,
+      "app": "d7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6",
+      "passed_methods_per_api": 9,
+      "failed_mounted_preserved": true
+    },
+    "corrected": {
+      "run": 49042515729,
+      "app": "9bef743b42576e27b4309bcf64dda587226ec2d2",
+      "passed_methods_per_api": 1
+    },
+    "distinct_methods_per_api": 10,
+    "current_base_preparation_verified": true
+  }
 }

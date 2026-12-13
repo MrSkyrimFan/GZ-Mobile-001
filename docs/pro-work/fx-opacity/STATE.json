@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_TIERS_PENDING",
+  "status": "READY_AWAITING_SOL_SLOT",
   "delivery_start_utc": "2026-12-12T23:23:44Z",
   "intake_cutoff_utc": "2026-12-13T01:15:00Z",
   "application_ref": "gpt/pro-fx-opacity",
@@ -14,7 +14,7 @@
   "standard_reservation": false,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "Read the API29/35 terminal milestone for corrected run49042515729 at about00:04:55UTC. Preserve any failure first. If passing, verify exact raw/JUnit/exits and publish READY against a fresh current-base/board check.",
+  "next_safe_action": "Post exact READY. Sol must acknowledge the slot before Pro's own PR. Immediately before opening, reread the full board/new discussion, earlier holds, open PRs and current main/prepared head. Sol alone owns Standard and actual merge. B may be taken separately after durable A handoff while intake remains open.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
   "preflight": "CLEAR: finite independent combined application and isolated wrapper review",
@@ -30,5 +30,12 @@
   "prepared_head": "2d28ccde1bc6278d2146378b76e5d933bbd41485",
   "prepared_tree": "ea38e27903dcbbb0791fab8b32b0a6af50e3c82d",
   "prepared_base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
-  "prepared_ref": "gpt/pro-fx-opacity-current"
+  "prepared_ref": "gpt/pro-fx-opacity-current",
+  "current_qualified_head": "9bef743b42576e27b4309bcf64dda587226ec2d2",
+  "current_qualified_tree": "015b0a8d935b48958df4c2fa9abdecc11538c8c1",
+  "methods_per_api": {
+    "retained_original": 9,
+    "corrected_mounted": 1,
+    "total_distinct": 10
+  }
 }

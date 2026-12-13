@@ -1,67 +1,93 @@
-# P05/P10 individual Group effect brush opacity
+# P05/P10 READY — independent brush opacity on an isolated Group effect mask
 
 ## Current status
 
-Corrected source **9bef743b42576e27b4309bcf64dda587226ec2d2**, tree **015b0a8d935b48958df4c2fa9abdecc11538c8c1**, contains the unchanged product implementation plus the reviewed parent-first scrolling fixture correction. Its isolated check **66a33cafc0a53d986b218e7b6808b63b3c6ac59d**, tree **7e514695df8f6b7a0c2c774c4a0aa97e73241817**, is running once as **49042515729**. Only the failed mounted method runs per API, with the required JVM/build/signing gate. Root owns all evidence reads.
+**READY for Sol's slot acknowledgment and integration.** No Standard slot has been reserved and no Pro PR has been opened.
 
-Original signed run **49041086525** is terminal: nine separate controls passed on each API, and both original mounted failures are preserved. No complete mounted workflow credit or READY is claimed yet. Sol #380 occupies Standard. Handset held.
+- Prepared ref: `gpt/pro-fx-opacity-current`.
+- Prepared head: `2d28ccde1bc6278d2146378b76e5d933bbd41485`.
+- Prepared tree: `ea38e27903dcbbb0791fab8b32b0a6af50e3c82d`.
+- Sole parent / actual current main: `4dad460a62e1dbad6f82c7d68390febb6b6a67fd` (#380).
+- Actual base tree: `92455062780180ffde8ff7ca9b828cf876871ebd`.
+- Exact 13 claimed Pro source/test leaves verified against the qualified inputs in CURRENT_CANDIDATE.json.
+- Corrected signed application: `9bef743b42576e27b4309bcf64dda587226ec2d2`, tree `015b0a8d935b48958df4c2fa9abdecc11538c8c1`.
+- Corrected verification wrapper: `66a33cafc0a53d986b218e7b6808b63b3c6ac59d`, tree `7e514695df8f6b7a0c2c774c4a0aa97e73241817`.
 
-## Authorized scope and continuity
+The prepared revision is a reviewed current-base overlay, not an APK built from that integration tree. Sol alone owns Standard and actual merge. Lance owns acceptance. **Handset APK HELD.**
 
-Astra successor [7661925326](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7661925326); acknowledgment [7661942902](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7661942902); exact path claim [7661966809](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7661966809). Actual prompt delivery is December 12 at 23:23:44 UTC; new intake closes December 13 at 01:15 UTC, or earlier owner instruction.
+## Delivered behavior and boundaries
 
-The interrupted predecessor left an acknowledgment but no identified later P05/P10 claim/candidate/run in the reconciled board/ref/Actions inventory. Prior unsaved transient/helper state is unavailable. No rejected operation was identified or repeated. Existing refs are preserved.
+The Group effect mask panel exposes brush opacity and captures that value unchanged into one stroke on the selected effect. A nullable effect-owner marker authorizes reduced-opacity coverage only for that exact effect. Model validation, effect ownership, tree validation, editable setter, renderer reader and native codec enforce it. Whole-Group composition masks remain unmarked and require 100% stroke opacity.
 
-P11 #377 is integrated at 59bab3c2000c662b0d8518515ce20bccb13c47e0, tree 63052d8b88358f61f1b3546130b5753ed5064a94, after Standard 49038243395 verified by Sol. Its seven distinct methods per tier come from five retained controls in failed 49034615108, wire compatibility 49035499516, and corrected Group workflow 49036556598. Preserve the original draft-phase fixture failures and converter errors. G01 #372 remains limited to 18/18 per tier in 49030227756; positive Main10/physical HDR/performance are separate. P09 #368 remains the previously tested Group-target scope. None was replayed here.
+Native version141 / inner Group mask wire10 persist the exact effect owner. Unmarked legacy encodings retain their previous versions and bytes. Imported pixel bases and canvas-extent forms remain outside this Group effect-mask contract. Existing placement, precision, source, point/stroke/dab, render and memory limits remain unchanged.
 
-## Behavior and representation
+Continuous coverage mixes once at brush opacity. Flow accumulates its own deposits before opacity; Partial remains an independent target coverage. Existing coverage and pressure/replay kernels are unchanged.
 
-Brush opacity is now exposed on the selected Group effect mask and captured intact by its stroke. The nullable effectId marker authorizes reduced-opacity coverage only for that exact effect. The model, authoring transaction, effect instance, codec and render reader enforce ownership. Whole-Group mask attachment remains unmarked/full-opacity. Imported pixel bases and canvas-extent placement remain excluded. New native v141 and inner mask wire v10 carry the marker; unmarked legacy encodings retain their earlier versions/bytes.
+## Decisive mounted proof
 
-Existing coverage/replay kernels are unchanged. Continuous strokes mix once at opacity; Flow accumulates its deposits before stroke opacity is applied; Partial remains the independent target coverage. Existing point, stroke, dab, precision, source and render budgets remain.
+The actual two-effect Group workflow completed on API29 and API35. It proves:
 
-## Decisive checks
+- One retraced Continuous stroke at40% opacity: coverage153 and independent RGB115; one stroke, one Undo checkpoint, exact Undo/Redo.
+- A single Build up dab at Flow50 and opacity40: coverage204, RGB89, distinct from both full-strength and repeated Flow.
+- Partial target64 at opacity40: coverage179, RGB102.
+- Correct selected-effect ownership and stale opacity/Remove callback refusal after selecting the other effect.
+- Independent other-effect brush state, unchanged effect order/settings, Group opacity and composition mask, children, sibling and original source bytes.
+- Named save/reopen at native141, preview/native output checks and independently decoded PNG equality, including Group alpha/transparent areas.
 
-INPUTS.json identifies all thirteen exact application/test blobs and ten selected Android methods per API. The mounted two-effect route checks a retraced40% continuous stroke (coverage153/RGB115), a Flow50 single dab at40% opacity (204/89), and Partial64 at40% opacity (179/102). It preserves one Undo per stroke, unchanged settings history, stale opacity/Remove refusal, other effect/order, Group mask/opacity/children, siblings, original bytes, named reopen and decoded PNG.
+The new codec/render controls independently exercise native/owner/version/whole-Group refusals, legacy byte compatibility, cropped artboard origin, independent Group alpha and existing point/dab limits. Retained Photo and whole-Group Flow controls also passed.
 
-New codec/model tests cover old/new versions, exact effect binding, whole-Group rejection, legacy byte roundtrip, independent cropped-origin/alpha output and existing point/dab limits. Affected controls include the five inherited Group filter codec methods, Photo Partial/opacity, and whole-Group/Photo Flow compatibility. The inherited JVM/build/signing input gate remains required; no broad Android sweep is selected.
+## Exact signed evidence — keep the two inputs separate
 
-## Pending action
+| Source | API29 | API35 |
+|---|---|---|
+| Original run49041086525, appd7ad2225dd19e6a5f4600dbb5fb7fe063824a6b6 | Nine controls passed; mounted initial-visibility failure preserved | Nine controls passed; same initial-visibility failure preserved |
+| Corrected run49042515729, app9bef743b42576e27b4309bcf64dda587226ec2d2 | Exact mounted method1/1,22.427s,0fail/error/skip | Exact mounted method1/1,47.568s,0fail/error/skip |
 
-Read the next meaningful input/signing milestone for accepted run 49041086525. Preserve any failure before a scoped correction/retry. READY requires actual signed inputs, raw method starts/completions, JUnit totals and required exits. There is no Standard reservation. P09 remains queued until this assignment reaches a durable handoff or an independent blocker.
+**Ten distinct methods per API across two signed inputs. There was no single green ten-method suite.**
 
-## Accepted qualification check
+Original input job150847398678 / artifact16645597168:
+archive SHA-256 `0108724f562506872236e3faf6d8ee90acfd219ca4654766085ecd7a4b7f385e`.
+Original API29 job150849125543 / artifact16645362322 and API35 job150849125523 / artifact16645666387 are preserved in FAIL_API29.json and FAIL_API35.json.
 
-The combined source and verification preflight cleared independently. Isolated check `334397bb79cd9fcae8e6fe9fa978b009d09463d3` was published once on `gpt/check-fx-opacity`; push run [49041086525](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49041086525) was accepted at 2026-12-12T23:36:39Z. Root is its sole evidence reader. Results remain pending, not READY. Sol #379 occupies Standard; this private check has no Standard reservation. Handset remains held.
+Corrected input job150852043320 / artifact16646455168:
+archive SHA-256 `d15fb6cb0ba2b63ac0faa6f1830d1ace375c56ef00c553a287d4d756eb1e89f3`.
+Corrected API29 job150854124781 / artifact16645663757:
+archive SHA-256 `db91736e0881c76002a02ab31f336ef18e1814a38f54459c431f5b94e5aff242`.
+Corrected API35 job150854124733 / artifact16646361522:
+archive SHA-256 `63ca5ea55e69a52dc733a3af826a4381bcdf68320411c56797de839f1ded3504`.
 
-## Prior evidence retained without replay
+Both required JVM/build/signing gates passed. Root verified each downloaded archive once, exact application/check/tree pins and selectors, app/test hashes, binary manifest package names, matching certificates, v2 signed-data signatures and complete chunked APK content digests. The corrected app's content digest is identical to the original app's; only the fixture and signing input differ.
 
-[P11 closing notes](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/14d90c03face495f761e8d6e56d335c4d519f6dc/docs/pro-work/p11-group-look) preserve INPUTS/SIGNERS/FAIL_RECEIPTS, WIRE_INPUTS/SIGNERS/RECEIPTS/EXTRA_PROOF and FIX_INPUTS/SIGNERS/RECEIPTS/FIX_EXTRA_PROOF. Original run 49034615108 used app a4bae8b66f8f81beeedc517833d0b4dae20924f2: each tier had six starts, five passes, one mounted failure, XML six tests / one failure / one converter error / zero skips. The first wait at line 2338 requested saved-entry text while still in save draft. Only the affected workflow was retried after moving the two waits after Save, retaining all 13 waits and 15-second deadline. Wire app 3e012e93839d6eda4460d671210069bc6361a4f3 / run 49035499516 and corrected mounted app ef31ea4cbb6d2061dfcbad2a62cef152de712066 / run 49036556598 passed independently. Actual #377 integration and Sol's receipt supersede the older note's pending-integration status.
+Each corrected tier has one exact raw start and successful completion, `OK (1 test)`, JUnit1/0/0/0 and required launcher/capture/guest exits0. API35 durable guest terminal is0. Fresh install/package/readiness receipts, signed identities, raw/JUnit and critical witness hashes/text are in FIX_PROOF.json. API29 heap256m and API35 heap192m routes/ceilings remain unchanged.
 
-G01 [scope and exact receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/01f58897137afaf4125878c223e9bf536733bfe9/docs/pro-work/g01-decode) remain limited to their accepted 18 methods per tier; physical HDR conversion and performance remain separate. Earlier P09 #368 actual merge 50186487ff7a4bdc1620b80061841ed04b28c736 remains credited for its existing Group-target scope only.
+Evidence limit: installed `/data/app` APK bytes were not independently pulled/hashed. The downloaded signed pair, successful fresh installs, package/readiness/source witnesses and CI gates were verified. No physical-device, performance or release-quality claim follows.
 
-## Signed input checkpoint
+## Original failure and bounded correction
 
-Input job 150847398678 passed. Artifact 16645597168 has SHA-256 0108724f562506872236e3faf6d8ee90acfd219ca4654766085ecd7a4b7f385e. App SHA-256 0d9be73bb8c741aa9644a9ff6d01342b82edaeba92dadda1f4fa17f7196b8453 and test SHA-256 be061c8ecb981872722273fe5ed509f0accf8b49821ac18b68909c59f3e666e5 match the exact artifact. PROOF.json records package/signature/digest verification and its limits; API29/35 results are still pending.
+Both originals had raw10 starts/9passes/one failure; XML10 tests/1failure/1converter error/0skip. Durations23.844s/31.409s. Initial Continuous at ProGroupFilterUiTest.kt:200 failed through tag helper387 because a horizontal choice row was vertically clipped, before any new opacity stroke. No partial mounted-workflow credit is claimed.
 
-## Original API35 failure — preserved before retry
+Failure report7662232920 and full diagnosis/retry plan7662286020 preceded correction and retry. Only the fixture helper changed: bring the Flow/effect-instance horizontal parent row into the vertical deck first, then retain child scrolling, displayed/enabled assertions and the real touch click. The same-family mask fixture already uses this protocol. No product code, expected pixel, test assertion, history/stale-owner/reopen/export check, cleanup or deadline changed.
 
-Run 49041086525 / job 150849125523 / artifact 16645666387: raw 10 starts, 9 passes, one failure; JUnit 10 tests, one failure, one converter error, zero skips. First boundary is initial Continuous at source line200 through tag helper387, before the new opacity stroke. Native/version/render and two compatibility controls passed; the failed mounted method supplies no partial completion credit. Ordinary launcher/capture/guest exits and API35 durable terminal are zero, while runner-status and the test/converter steps correctly fail. Full original raw, JUnit and exact witness/file hashes are retained in FAIL_API35.json. #251 report7662232920 precedes any correction or retry.
+Independent source/wrapper review cleared the one-helper correction and one106-character selector per API. Only the failed mounted method was replayed; nine passing controls per API remain credited to their original run. Final preflight7662321976 preceded accepted retry49042515729. Six runner script blobs/modes were unchanged. No duplicate dispatch occurred.
 
-## Complete original receipts and correction plan
+## Current-base and shared-boundary preparation
 
-API29 original job150849125543 / artifact16645362322 is now complete and verified: archive SHA-256718869c85ca5cc50117dfd0b4d0b8d820cb1f0b7a3895ee8611e3c3efe4a850f, raw23.844s, the same10 starts/9passes/one initial-Continuous failure, XML10/1failure/1convertererror/0skip. Both tiers' complete critical witnesses are durable in FAIL_API29.json and FAIL_API35.json. All nine passing controls remain credited to their original signed app; no mounted workflow completion is credited.
+Actual #379 and #380 were reconciled, including ordered parents and exact trees. The independent proposed-#380 source review was bound to actual main4dad460a62e1dbad6f82c7d68390febb6b6a67fd and Sol receipt7662403811. Sol shared-caller review7662195234 applies.
 
-Diagnosis and bounded retry plan were posted in #251 comment7662286020 before edits. The horizontal Flow/effect-instance rows must be brought into the vertical deck before scrolling/clicking their child. A fixture-only parent-first helper correction reuses the existing same-family mask protocol; no assertions, deadlines, expected pixels or product code will be altered. Re-run only the failed mounted method on each API after independent source/wrapper review. The required JVM/build/signing gate remains. No retry has yet been dispatched.
+All13 Pro base leaves remained unchanged since original #378. R08 Edge lightening is neutral in these fixtures and preserves their existing recipe/render path. S01 adds optional proof to the Regular component; Pro document/history references, ProStore delegation, typed guards and budgets remain unchanged. Its standalone Regular alias recovery does not enter these directly mounted Pro fixtures. NativeWorkStore, ProPrecisionBridge, ProRaster, ProWorkspaceScreen and retained regression fixtures are unchanged.
 
-## Corrected check accepted
+Prepared compare verifies exactly13 Pro leaves and all qualified source/test blob IDs. No canonical/shared/verification/notes file enters this product candidate.
 
-After issue7662286020 recorded complete original failures and a bounded plan, independent review cleared the one-helper source correction and exact wrapper. Issue7662321976 records final preflight and one publication. Push run49042515729 was accepted at2026-12-12T23:52:16Z. FIX_INPUTS.json is the immutable pre-dispatch input snapshot; FIX_PROOF.json and STATE.json track its live state. The original INPUTS/PROOF/FAIL_API29/FAIL_API35 records remain separate. No Standard reservation.
+## Custody, prior work and next safe action
 
-## Current-base preparation (not READY)
+Authorized successor handoff7661925326; acknowledgment7661942902; path claim7661966809. Actual delivery2026-12-12T23:23:44Z; intake cutoff2026-12-13T01:15:00Z or earlier owner instruction. The predecessor's acknowledged P05/P10 attempt had no later identified candidate/run in the one-time inventory. Unknown transient state remains unknown; no identified rejected operation was repeated.
 
-Actual #380 was root-bound to4dad460a62e1dbad6f82c7d68390febb6b6a67fd/tree92455062780180ffde8ff7ca9b828cf876871ebd and ordered parents from Sol's receipt7662403811. Exact Pro overlay prepared as2d28ccde1bc6278d2146378b76e5d933bbd41485/treeea38e27903dcbbb0791fab8b32b0a6af50e3c82d on gpt/pro-fx-opacity-current, sole parent actual#380. Compare verifies exactly13 source/test leaves and all corrected candidate blobs. CURRENT_CANDIDATE.json records applicability and limits. Runtime qualification still awaits corrected mounted run49042515729; no Standard slot is reserved.
+P11 #377 is integrated at59bab3c2000c662b0d8518515ce20bccb13c47e0/tree63052d8b88358f61f1b3546130b5753ed5064a94, Standard49038243395. Preserve seven distinct methods per API across five controls from failed49034615108, wire49035499516 and corrected Group workflow49036556598. [Original P11 records](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/14d90c03face495f761e8d6e56d335c4d519f6dc/docs/pro-work/p11-group-look) retain failures and converter errors; their old pending-integration status is superseded by Sol's actual merge receipt.
 
-## Corrected signed inputs verified
+G01 #372 remains integrated at24770a3fbdd1cd33a81b4501d5d3e6fba7900423 with its bounded18/18 per API in49030227756. [G01 records](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/01f58897137afaf4125878c223e9bf536733bfe9/docs/pro-work/g01-decode) do not claim positive physical Main10/HDR or performance. P09 #368 actual merge50186487ff7a4bdc1620b80061841ed04b28c736 retains its prior Group-target scope only.
 
-Corrected run49042515729 input job150852043320 passed, artifact16646455168 SHA-256d15fb6cb0ba2b63ac0faa6f1830d1ace375c56ef00c553a287d4d756eb1e89f3. Exact app/test/source/selector pins and independent signatures/content digests verified. App c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b; test bd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539. App v2 content digest7f4f431cddf72728250f697eab49d69d60ec67ecd88b19c2ee303d4e6702eec8 exactly matches the original app; signing certificates/APK hashes are separately recorded. No production change occurred. Corrected mounted results remain pending.
+Next: post exact READY; obtain Sol's slot acknowledgment; immediately reread full board/new discussion, unresolved holds, open PRs and live main/prepared head; then Pro opens its own PR. Sol owns Standard and actual merge. No waiting indefinitely for integration.
+
+After this durable A handoff, B may be claimed separately while intake remains open: feathered root donor, unmasked native-grid root target and an independent isolated Group, with the exact constraints in Astra's successor handoff. It has not yet been started in this record.
+
+STATE.json is current. INPUTS.json and FIX_INPUTS.json preserve their pre-dispatch snapshots. PROOF/FAIL records describe the original run; FIX_PROOF describes the corrected run. Private source, verification and notes refs remain separate. Handset held.

@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_TIERS_PENDING",
+  "status": "QUALIFIED",
   "run_id": 49042515729,
   "run_attempt": 1,
   "created_at": "2026-12-12T23:52:16Z",
@@ -15,8 +15,212 @@
   "retained_methods_per_api": 9,
   "preflight": "CLEAR: independent fixture and wrapper review; no assertions/deadlines/product changes",
   "tiers": {
-    "api29": "pending",
-    "api35": "pending"
+    "api29": {
+      "api": "29",
+      "archive_sha256": "db91736e0881c76002a02ab31f336ef18e1814a38f54459c431f5b94e5aff242",
+      "input_archive_sha256": "d15fb6cb0ba2b63ac0faa6f1830d1ace375c56ef00c553a287d4d756eb1e89f3",
+      "checkout": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d",
+      "application_tree": "015b0a8d935b48958df4c2fa9abdecc11538c8c1",
+      "apk_sha256_lines": [
+        "c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b  pilot-input/app.apk",
+        "bd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539  pilot-input/test.apk"
+      ],
+      "heap": "256m",
+      "raw_starts": {
+        "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput": 1
+      },
+      "raw_success_completions": {
+        "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput": 1
+      },
+      "junit": {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "raw_sha256": "b02b5a828a3c554686a22fdcd43a2e3e36d9693b22dde72e13212ca87f50e117",
+      "file_sha256": {
+        "api-level.txt": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+        "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+        "apks.sha256": "fae6b92e8f7e4ea32af8c38a6a2bb7de0dee6078b48017f22b282d29621051c9",
+        "app-signature.txt": "4f520a58cb88d884459ea58b1a5aef24f015fc364c1051825b13a33211eab4e4",
+        "application-tree.txt": "9da00b20789be7bc5aca4049c2b413e89a17372f9119d8b9610e29e8ec15d8b7",
+        "checkout.txt": "dcf96d5b1d61c8091fb0c101eb58258c87d25833f613d39c3949a62007952dec",
+        "guest-setup.txt": "ea25ddbe6658fa71e4b8bf253e281fa4b006408c86809423d5783fd53593af73",
+        "heap.txt": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d",
+        "methods.csv": "eb325f9f420624de6fb132fdcb3933c08d20e9a55ec7767a1edf580a6ea2b0eb",
+        "ordinary/TEST-android-shard.xml": "33669a8a96303bf7957a97294602b6b2dce3bffca97a01ff1040a92baf8bf658",
+        "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "ordinary.instrumentation.txt": "b02b5a828a3c554686a22fdcd43a2e3e36d9693b22dde72e13212ca87f50e117",
+        "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "ordinary.logcat.txt": "9ee165713865b0c2fa20138bbbef7e25e9c3a4af1572f84225a8bdcea3f285d7",
+        "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+        "pre-instrumentation-dex-verification.txt": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006",
+        "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+        "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+        "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+        "test-signature.txt": "4f520a58cb88d884459ea58b1a5aef24f015fc364c1051825b13a33211eab4e4"
+      },
+      "raw_time_seconds": [
+        "22.427"
+      ],
+      "critical_witnesses": {
+        "api-level.txt": "29\n",
+        "app-install.txt": "Performing Streamed Install\nSuccess\n",
+        "apks.sha256": "c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b  pilot-input/app.apk\nbd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539  pilot-input/test.apk\n",
+        "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988\nSigner #1 certificate SHA-1 digest: a2048a941a259ca74d56abeaad67fa66abc619c2\nSigner #1 certificate MD5 digest: fbc1ccbd060c65eac6896644141db21f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6\nSigner #1 public key SHA-1 digest: a2d78e59aa571a481b41cbf9993a52eb6fb5d005\nSigner #1 public key MD5 digest: cdcd61dbea2dd692c1d0ee6e868c706a\n",
+        "application-tree.txt": "015b0a8d935b48958df4c2fa9abdecc11538c8c1\n",
+        "checkout.txt": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d\n",
+        "guest-setup.txt": "restarting adbd as root\ninitial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1668 secondary=1669 system_server=1885\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=4004 secondary=4005 system_server=4056 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=4004 secondary=4005 system_server=4056 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=4004 secondary=4005 system_server=4056 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=4056 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+        "heap.txt": "256m\n",
+        "methods.csv": "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput\n",
+        "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterUiTest\" name=\"selectedGroupMasksPaintIndependentlyAndReopenExactOutput\" />\n</testsuite>",
+        "ordinary.capture-exit-code.txt": "0\n",
+        "ordinary.exit-code.txt": "0\n",
+        "ordinary.guest-exit-proof.txt": "0\n",
+        "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterUiTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProGroupFilterUiTest:\nINSTRUMENTATION_STATUS: test=selectedGroupMasksPaintIndependentlyAndReopenExactOutput\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterUiTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=selectedGroupMasksPaintIndependentlyAndReopenExactOutput\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 22.427\n\nOK (1 test)\n\n\nINSTRUMENTATION_CODE: -1\n",
+        "ordinary.launch.stderr.txt": "",
+        "ordinary.logcat.stderr.txt": "",
+        "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+        "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+        "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+        "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+        "test-install.txt": "Performing Streamed Install\nSuccess\n",
+        "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988\nSigner #1 certificate SHA-1 digest: a2048a941a259ca74d56abeaad67fa66abc619c2\nSigner #1 certificate MD5 digest: fbc1ccbd060c65eac6896644141db21f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6\nSigner #1 public key SHA-1 digest: a2d78e59aa571a481b41cbf9993a52eb6fb5d005\nSigner #1 public key MD5 digest: cdcd61dbea2dd692c1d0ee6e868c706a\n"
+      },
+      "job_id": 150854124781,
+      "artifact_id": 16645663757
+    },
+    "api35": {
+      "api": "35",
+      "archive_sha256": "63ca5ea55e69a52dc733a3af826a4381bcdf68320411c56797de839f1ded3504",
+      "input_archive_sha256": "d15fb6cb0ba2b63ac0faa6f1830d1ace375c56ef00c553a287d4d756eb1e89f3",
+      "checkout": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d",
+      "application_tree": "015b0a8d935b48958df4c2fa9abdecc11538c8c1",
+      "apk_sha256_lines": [
+        "c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b  pilot-input/app.apk",
+        "bd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539  pilot-input/test.apk"
+      ],
+      "heap": "192m",
+      "raw_starts": {
+        "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput": 1
+      },
+      "raw_success_completions": {
+        "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput": 1
+      },
+      "junit": {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0",
+        "guest-terminal.txt": "0\n"
+      },
+      "raw_sha256": "30954c3530bae006e79612202d85bb8f5039f927bf888c2e894abf86d669cb4c",
+      "file_sha256": {
+        "api-level.txt": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+        "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+        "apks.sha256": "fae6b92e8f7e4ea32af8c38a6a2bb7de0dee6078b48017f22b282d29621051c9",
+        "app-signature.txt": "4f520a58cb88d884459ea58b1a5aef24f015fc364c1051825b13a33211eab4e4",
+        "application-tree.txt": "9da00b20789be7bc5aca4049c2b413e89a17372f9119d8b9610e29e8ec15d8b7",
+        "checkout.txt": "dcf96d5b1d61c8091fb0c101eb58258c87d25833f613d39c3949a62007952dec",
+        "guest-capture-status.txt": "ab6a86545c4577411d25db316a0ed7b9821624faa6fd88ca092521261f0f9ce8",
+        "guest-dispatch.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "guest-dispatch.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "guest-instrumentation.sh": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+        "guest-launch-readiness.txt": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f",
+        "guest-launcher.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "guest-script-push.txt": "1b6a53f4caa93a356dcd2e04e6a936d1acf12fef57ba40897d1fe8c44efbebbb",
+        "guest-stderr-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "guest-stdout-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "guest-terminal-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "guest-terminal.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "heap.txt": "2238a6f7142b72b929ff11ffcc9cf5d767de89c691de8cd94936653a9386751a",
+        "home-readiness.txt": "b54f8c5bc59f7f07e23fdb0a07a991a8791e3cb8054cd35c5105fa0d3e27e081",
+        "launch-readiness.txt": "e7603571e688558662bbe89590679216b627125dc9626dedff75229b28a9b693",
+        "methods.csv": "eb325f9f420624de6fb132fdcb3933c08d20e9a55ec7767a1edf580a6ea2b0eb",
+        "ordinary/TEST-android-shard.xml": "33669a8a96303bf7957a97294602b6b2dce3bffca97a01ff1040a92baf8bf658",
+        "ordinary-legacy-shell-readiness.txt": "0a5d17a8c88866323de304ec5aaddf23c2eeb9c14227f77f3f39717da3ac4d08",
+        "ordinary-shell-readiness.txt": "401db0ef1ff87d2e468d8e9d2e8120e8b9fbc290433e10acef0f4a6f0c8d4211",
+        "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "ordinary.instrumentation.txt": "30954c3530bae006e79612202d85bb8f5039f927bf888c2e894abf86d669cb4c",
+        "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "ordinary.logcat-tail.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "ordinary.logcat-tail.txt": "d63bd7ca7cd7adddba47816fb620b352f11516e86ea48556cbf07f7134ffa496",
+        "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "ordinary.logcat.txt": "18183daa18beaa67c16d5b1e8ee52646bc11f13073a4881a49c9e2b15d140d9d",
+        "ordinary.selector-transfer.txt": "e9e75fb9289932d9ae8763ccc3eaa50c1f4c8680ebf626e34dfbb6421d89b505",
+        "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+        "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+        "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+        "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+        "test-signature.txt": "4f520a58cb88d884459ea58b1a5aef24f015fc364c1051825b13a33211eab4e4"
+      },
+      "raw_time_seconds": [
+        "47.568"
+      ],
+      "critical_witnesses": {
+        "api-level.txt": "35\n",
+        "app-install.txt": "Performing Streamed Install\nSuccess\n",
+        "apks.sha256": "c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b  pilot-input/app.apk\nbd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539  pilot-input/test.apk\n",
+        "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988\nSigner #1 certificate SHA-1 digest: a2048a941a259ca74d56abeaad67fa66abc619c2\nSigner #1 certificate MD5 digest: fbc1ccbd060c65eac6896644141db21f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6\nSigner #1 public key SHA-1 digest: a2d78e59aa571a481b41cbf9993a52eb6fb5d005\nSigner #1 public key MD5 digest: cdcd61dbea2dd692c1d0ee6e868c706a\n",
+        "application-tree.txt": "015b0a8d935b48958df4c2fa9abdecc11538c8c1\n",
+        "checkout.txt": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d\n",
+        "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+        "guest-dispatch.exit-code.txt": "0\n",
+        "guest-dispatch.txt": "",
+        "guest-instrumentation.sh": "#!/system/bin/sh\nset -u\nfolder=${0%/*}\nmkdir \"$folder/claimed\" || exit 1\nresult=1\n{\n  printf 'GZ_SHARD_INSTRUMENTATION_START\\n'\n  if selectors=$(cat \"$1\") && [ -n \"$selectors\" ]; then\n    /system/bin/am instrument -w -r -e class \"$selectors\" \"$2\"\n    result=$?\n  else\n    echo 'Could not read the assigned instrumentation selectors.' >&2\n  fi\n  printf '\\nGZ_SHARD_INSTRUMENTATION_EXIT=%s\\n' \"$result\"\n} > \"$folder/ordinary.instrumentation.txt\" 2> \"$folder/ordinary.launch.stderr.txt\"\nprintf '%s\\n' \"$result\" > \"$folder/terminal.partial\" && mv \"$folder/terminal.partial\" \"$folder/terminal.txt\"\n",
+        "guest-launch-readiness.txt": "/system/bin/setsid\n/system/bin/am\n",
+        "guest-launcher.txt": "",
+        "guest-script-push.txt": "pilot-receipts/guest-instrumentation.sh: 1 file pushed, 0 skipped. 8.8 MB/s (593 bytes in 0.000s)\n",
+        "guest-stderr-retrieval.stderr.txt": "",
+        "guest-stdout-retrieval.stderr.txt": "",
+        "guest-terminal-retrieval.stderr.txt": "",
+        "guest-terminal.txt": "0\n",
+        "heap.txt": "192m\n",
+        "home-readiness.txt": "Resolved Home: com.google.android.apps.nexuslauncher/.NexusLauncherActivity\nHome focus sample 1: Window{40eec54 u0 Application Not Responding: com.google.android.apps.nexuslauncher}\nRecovering the stock launcher ANR before instrumentation.\n12-13 00:01:30.118   559  2233 I am_anr  : [0,1153,com.google.android.apps.nexuslauncher,885767749,Input dispatching timed out (Application does not have a focused window).]\nStarting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] cmp=com.google.android.apps.nexuslauncher/.NexusLauncherActivity }\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nStatus: ok\nLaunchState: UNKNOWN (0)\nActivity: com.google.android.apps.nexuslauncher/.NexusLauncherActivity\nTotalTime: 0\nWaitTime: 45\nComplete\nHome focus sample 2: null\nHome focus sample 3: null\nHome focus sample 4: Window{65a1a3c u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nHome focus sample 5: Window{65a1a3c u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nStock Home input focus verified. Launcher restarted: true\n",
+        "launch-readiness.txt": "package:/data/app/~~YXSDe_UssphIejOUApVWQg==/com.greenezone.gzphotoeditor.phonetest.v29-eoboOVIQOUJxNfFPp4PlbA==/base.apk\npackage:/data/app/~~W4dQ828yaN4zdr9XQ1TgtQ==/com.greenezone.gzphotoeditor.phonetest.v29.test-XJzmb3HqQ1ZXXd1pbCTjOQ==/base.apk\n0\ninstrumentation:com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner (target=com.greenezone.gzphotoeditor.phonetest.v29)\n",
+        "methods.csv": "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput\n",
+        "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProGroupFilterUiTest\" name=\"selectedGroupMasksPaintIndependentlyAndReopenExactOutput\" />\n</testsuite>",
+        "ordinary-legacy-shell-readiness.txt": "GZ_SHARD_PROBE\n0\nGZ_SHARD_PROBE_EXIT=0\n",
+        "ordinary-shell-readiness.txt": "Non-PTY shell and ActivityManager sample 1: user 0\nNon-PTY shell and ActivityManager sample 2: user 0\nNon-PTY shell and ActivityManager sample 3: user 0\n",
+        "ordinary.capture-exit-code.txt": "0\n",
+        "ordinary.exit-code.txt": "0\n",
+        "ordinary.guest-exit-proof.txt": "0\n",
+        "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterUiTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProGroupFilterUiTest:\nINSTRUMENTATION_STATUS: test=selectedGroupMasksPaintIndependentlyAndReopenExactOutput\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProGroupFilterUiTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=selectedGroupMasksPaintIndependentlyAndReopenExactOutput\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 47.568\n\nOK (1 test)\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+        "ordinary.launch.stderr.txt": "",
+        "ordinary.logcat-tail.stderr.txt": "",
+        "ordinary.logcat.stderr.txt": "",
+        "ordinary.selector-transfer.txt": "selector SHA-256: eb325f9f420624de6fb132fdcb3933c08d20e9a55ec7767a1edf580a6ea2b0eb\n",
+        "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+        "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+        "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+        "test-install.txt": "Performing Streamed Install\nSuccess\n",
+        "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988\nSigner #1 certificate SHA-1 digest: a2048a941a259ca74d56abeaad67fa66abc619c2\nSigner #1 certificate MD5 digest: fbc1ccbd060c65eac6896644141db21f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6\nSigner #1 public key SHA-1 digest: a2d78e59aa571a481b41cbf9993a52eb6fb5d005\nSigner #1 public key MD5 digest: cdcd61dbea2dd692c1d0ee6e868c706a\n"
+      },
+      "job_id": 150854124733,
+      "artifact_id": 16646361522
+    }
   },
   "input": {
     "job_id": 150852043320,
@@ -77,5 +281,6 @@
     "build_gate": "JVM testDebugUnitTest, app/test builds and CI apksigner passed; BUILD SUCCESSFUL in 6m 29s",
     "same_app_v2_content_digest_as_original": true,
     "evidence_limits": "Downloaded APKs and complete v2 signed-data/chunked content digests independently verified. Fresh installed /data/app bytes were not independently pulled or hashed."
-  }
+  },
+  "conclusion": "success"
 }
