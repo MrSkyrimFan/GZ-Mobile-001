@@ -10,7 +10,7 @@
     "acknowledged": "2026-12-13T03:07:36Z",
     "clockCorrectedFromApproximation": true
   },
-  "stage": "Signed check published; accepted run lookup pending",
+  "stage": "Original signed run failed both tiers; preserve and diagnose before retry",
   "base": {
     "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
     "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
@@ -46,12 +46,30 @@
   "evidence": {
     "owner": "root",
     "run": 49061567148,
-    "failures": [],
-    "status": "both Android tiers pending as of03:33:39",
+    "failures": [
+      {
+        "run": 49061567148,
+        "application": "40390a061e083b73d038cd989bbc027ce6041601",
+        "tree": "c51af849ec7f7acd3c1b568773a8f7a794e9c1bf",
+        "check": "d7c27fb040278ce891370d1140170605df2616bc",
+        "comment": 7665274535,
+        "firstBoundary": "ProCanvasExtentTest.kt:728 final fringe reference opacity existence; both APIs",
+        "raw": "4starts/3success/1assertionfailure",
+        "junit": "4tests/1failure/1convertererror/0skips",
+        "retainedPasses": [
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen",
+          "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen",
+          "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction"
+        ],
+        "unreached": "Final fringe decode assertions, document, native output/A8 compare and refusal",
+        "cause": "Native reference separation predicate had no opacity witness; individual scalar values were not recorded. Fixture assumption failure, no observed product mismatch at this boundary."
+      }
+    ],
+    "status": "terminal failure preserved; three passed methods retained",
     "dispatchReceipt": 7665137695,
     "dispatchAt": "2026-12-13 03:27:00 UTC",
     "attempt": 1,
-    "lastStatusCheckAt": "2026-12-13 03:33:39 UTC",
+    "lastStatusCheckAt": "2026-12-13 03:36:54 UTC",
     "watch": {
       "owner": "root",
       "lastStatusCheckAt": "2026-12-13 03:27:14 UTC",
@@ -71,6 +89,60 @@
           }
         ],
         "artifacts": []
+      },
+      {
+        "at": "2026-12-13 03:33:39 UTC",
+        "jobs": [
+          {
+            "id": 150914146059,
+            "name": "inputs",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150915480912,
+            "name": "exact-repair-precheck (29)",
+            "status": "in_progress",
+            "conclusion": null
+          },
+          {
+            "id": 150915480959,
+            "name": "exact-repair-precheck (35)",
+            "status": "in_progress",
+            "conclusion": null
+          }
+        ],
+        "artifacts": [
+          16654246913
+        ]
+      },
+      {
+        "at": "2026-12-13 03:36:54 UTC",
+        "jobs": [
+          {
+            "id": 150914146059,
+            "name": "inputs",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 150915480912,
+            "name": "exact-repair-precheck (29)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 150915480959,
+            "name": "exact-repair-precheck (35)",
+            "status": "completed",
+            "conclusion": "failure"
+          }
+        ],
+        "artifacts": [
+          16654546311,
+          16654246913,
+          16653914814
+        ]
       }
     ],
     "signedInput": {
@@ -82,7 +154,8 @@
       "status": "independent v2, whole-file digests, own-receipt binding, source/tree/selectors verified"
     },
     "inputs": "independently verified; current certificate bound to current archived app/test receipts",
-    "buildJob": 150914146059
+    "buildJob": 150914146059,
+    "watchClosedAt": "2026-12-13 03:36:54 UTC"
   },
   "receiptCorrection": {
     "actual392": 7664786490,
@@ -319,7 +392,7 @@
     "minDefaultMinutes": 3,
     "maxDefaultMinutes": 5,
     "lastStatusChecks": {
-      "49061567148": "2026-12-13 03:33:39 UTC"
+      "49061567148": "2026-12-13 03:36:54 UTC"
     },
     "sourceAndBoardDoNotTriggerJobs": true
   },
@@ -409,5 +482,29 @@
     "p11_model": "completed production, mounted validity and incoming R11 applicability",
     "p11_mounted": "completed mounted implementation, production and final native guard review",
     "p11_ui": "completed guard and both pre-dispatch ownership cleanup fixes"
-  }
+  },
+  "correction": {
+    "claim": 7665315308,
+    "owner": "p11_ui",
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+    "preimage": "44ae86e9fd66befcb49cdbba4a59173f51162d35",
+    "source": "252/256 integer-contour fringe with same fractional photo, unchanged native gates and diagnostic operands",
+    "intendedSelectors": [
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction"
+    ],
+    "dispatch": "not yet",
+    "productionChanged": false
+  },
+  "interruptions": [
+    {
+      "message": "aborted before dispatch",
+      "operation": "combined local failure-audit collection and notes tree checkpoint",
+      "lastConfirmedNotesHead": "688b983ea4d861f6ad13f6e7c752b43f14b80e19",
+      "confirmedLiveHead": "688b983ea4d861f6ad13f6e7c752b43f14b80e19",
+      "auditFilesPreserved": true,
+      "newRun": false,
+      "notesWriteConfirmed": false,
+      "resolution": "Read-only recovery verified unchanged notes and completed local audits; resume first unfinished notes checkpoint through existing connector."
+    }
+  ]
 }

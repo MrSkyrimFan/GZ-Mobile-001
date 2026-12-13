@@ -1,0 +1,141 @@
+{
+  "api": 35,
+  "artifact": {
+    "id": 16654546311,
+    "name": "pilot-precheck-api-35",
+    "size_in_bytes": 1306666,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16654546311",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16654546311/zip",
+    "expired": false,
+    "created_at": "2026-12-13T03:35:02Z",
+    "expires_at": "2027-03-13T03:27:02Z",
+    "updated_at": "2026-12-13T03:35:02Z",
+    "digest": "sha256:fcdb458ff9fdeaf1d0059316cbba4cbc5ace6170ea9cb2467bd6062dc1b8b1b8",
+    "workflow_run": {
+      "id": 49061567148,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-invert-feather",
+      "head_sha": "d7c27fb040278ce891370d1140170605df2616bc"
+    }
+  },
+  "archive_sha256": "fcdb458ff9fdeaf1d0059316cbba4cbc5ace6170ea9cb2467bd6062dc1b8b1b8",
+  "archive_size": 1306666,
+  "archive_crc": "PASS",
+  "unique_entries": 39,
+  "files": {
+    "apks.sha256": "f4072602eb759a07b20cf439faf9ce2324794b2a42a04c5574c52b4a81982915",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "30d6dbd4eb4bfd2e030414d115ddefbe45ae7085a0f6907dc297a833c5c1e015",
+    "api-level.txt": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+    "application-tree.txt": "361d18babdc0214b8082318f0f2ec6098945711ec8507e82872d69435213e83d",
+    "checkout.txt": "81ccd790effc274ba994e38c196d2eb31da14015c7bb91560b7c2a3f5dfc9c8d",
+    "guest-capture-status.txt": "ab6a86545c4577411d25db316a0ed7b9821624faa6fd88ca092521261f0f9ce8",
+    "guest-dispatch.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "guest-dispatch.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-instrumentation.sh": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+    "guest-launch-readiness.txt": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f",
+    "guest-launcher.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-script-push.txt": "24b3d366825420036f6a4e93d925f7803954fd33651f757fa1b7990015d3d866",
+    "guest-stderr-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-stdout-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "heap.txt": "2238a6f7142b72b929ff11ffcc9cf5d767de89c691de8cd94936653a9386751a",
+    "home-readiness.txt": "fd4c1165b1769c6e192c80ceaff6212c0997133c829b8dcd2529c240fcb3da93",
+    "launch-readiness.txt": "15dd6a39c0de68d04ce4e0459bc88628e41f6db3ba46b004c339b22ba82b33ab",
+    "methods.csv": "f4479a8ca8ebb751f51b63a4c1b8405965f6d2656f23530cfcf01b6d13afc353",
+    "ordinary/TEST-android-shard.xml": "93c4621ae6ae969c432979abeb3e1ead6c4818807e9ca723fb994df1b5a29ff1",
+    "ordinary-legacy-shell-readiness.txt": "0a5d17a8c88866323de304ec5aaddf23c2eeb9c14227f77f3f39717da3ac4d08",
+    "ordinary-shell-readiness.txt": "401db0ef1ff87d2e468d8e9d2e8120e8b9fbc290433e10acef0f4a6f0c8d4211",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "99a3cdb80ccbcf05a715ab47d7f5504c8f3bf850684c93f4d4d983ce00222a8f",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.txt": "3e74995daa8e4bda15ca6b2dd76f0d4927e99eaad041aa5c5644ca80e9482493",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "0dc24b807a2e5c3d8e756ed6eb2c965e2bae2f26ca455878529889aa1d0c01ec",
+    "ordinary.selector-transfer.txt": "12f9e3a2c5c97788fa9a7ceac267e6da4a058fd7633b5a6793751e24269e5114",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "c6b63ac5ab028d55f054e1e0606fe66c3b2b3563c7fa3e4c0b9dbe38afb4cc61",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "30d6dbd4eb4bfd2e030414d115ddefbe45ae7085a0f6907dc297a833c5c1e015"
+  },
+  "critical_selected": {
+    "apks.sha256": "bcf4a85fdc77c54694534e72ce152a9627a4bbb39197fd4e72a53f92a654e10e  pilot-input/app.apk\ne42f09c4c05ba2a5a536f0900a4ab6a4de64024dc013d82afc781fcdd33f2e54  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f\nSigner #1 certificate SHA-1 digest: 1d01982bea784440f6854511822749d8f016a398\nSigner #1 certificate MD5 digest: 8c07659830019128757cf971aaadf702\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e832ca9cc670498573a6ae5c4611bb456f8f192cfd477202195659a949bde833\nSigner #1 public key SHA-1 digest: 6dbd3dcca25f8fc2b82d21a41f427668ad25cc29\nSigner #1 public key MD5 digest: edbeda2b4664eb75e223f20efa59ba7b\n",
+    "application-tree.txt": "c51af849ec7f7acd3c1b568773a8f7a794e9c1bf\n",
+    "checkout.txt": "d7c27fb040278ce891370d1140170605df2616bc\n",
+    "guest-dispatch.exit-code.txt": "0\n",
+    "guest-instrumentation.sh": "#!/system/bin/sh\nset -u\nfolder=${0%/*}\nmkdir \"$folder/claimed\" || exit 1\nresult=1\n{\n  printf 'GZ_SHARD_INSTRUMENTATION_START\\n'\n  if selectors=$(cat \"$1\") && [ -n \"$selectors\" ]; then\n    /system/bin/am instrument -w -r -e class \"$selectors\" \"$2\"\n    result=$?\n  else\n    echo 'Could not read the assigned instrumentation selectors.' >&2\n  fi\n  printf '\\nGZ_SHARD_INSTRUMENTATION_EXIT=%s\\n' \"$result\"\n} > \"$folder/ordinary.instrumentation.txt\" 2> \"$folder/ordinary.launch.stderr.txt\"\nprintf '%s\\n' \"$result\" > \"$folder/terminal.partial\" && mv \"$folder/terminal.partial\" \"$folder/terminal.txt\"\n",
+    "heap.txt": "192m\n",
+    "home-readiness.txt": "Resolved Home: com.google.android.apps.nexuslauncher/.NexusLauncherActivity\nHome focus sample 1: Window{aab34fa u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nHome focus sample 2: Window{aab34fa u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nStock Home input focus verified. Launcher restarted: false\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"4\" errors=\"1\" failures=\"1\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\" name=\"imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\" name=\"imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\" name=\"featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\" name=\"invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\">\n    <failure message=\"Android test status -2\">java.lang.AssertionError: The literal fractional fringe must separate native edge pixels from full photo pixels\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.assertTrue(Assert.java:42)\n\tat org.junit.Assert.assertNotNull(Assert.java:713)\n\tat com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest.invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction(ProCanvasExtentTest.kt:728)\n</failure>\n  </testcase>\n  <system-err>Successful runner summary does not match completed tests: []</system-err>\n</testsuite>",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest:\nINSTRUMENTATION_STATUS: test=imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.editor.ProCanvasExtentTest:\nINSTRUMENTATION_STATUS: test=featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: The literal fractional fringe must separate native edge pixels from full photo pixels\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.assertTrue(Assert.java:42)\n\tat org.junit.Assert.assertNotNull(Assert.java:713)\n\tat com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest.invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction(ProCanvasExtentTest.kt:728)\n\nINSTRUMENTATION_STATUS: stream=\nError in invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction(com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest):\njava.lang.AssertionError: The literal fractional fringe must separate native edge pixels from full photo pixels\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.assertTrue(Assert.java:42)\n\tat org.junit.Assert.assertNotNull(Assert.java:713)\n\tat com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest.invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction(ProCanvasExtentTest.kt:728)\n\nINSTRUMENTATION_STATUS: test=invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_RESULT: stream=\n\nTime: 61.649\nThere was 1 failure:\n1) invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction(com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest)\njava.lang.AssertionError: The literal fractional fringe must separate native edge pixels from full photo pixels\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.assertTrue(Assert.java:42)\n\tat org.junit.Assert.assertNotNull(Assert.java:713)\n\tat com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest.invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction(ProCanvasExtentTest.kt:728)\n\nFAILURES!!!\nTests run: 4,  Failures: 1\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f\nSigner #1 certificate SHA-1 digest: 1d01982bea784440f6854511822749d8f016a398\nSigner #1 certificate MD5 digest: 8c07659830019128757cf971aaadf702\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e832ca9cc670498573a6ae5c4611bb456f8f192cfd477202195659a949bde833\nSigner #1 public key SHA-1 digest: 6dbd3dcca25f8fc2b82d21a41f427668ad25cc29\nSigner #1 public key MD5 digest: edbeda2b4664eb75e223f20efa59ba7b\n",
+    "api-level.txt": "35\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen,com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "guest-terminal.txt": "0\n"
+  },
+  "checkout": "d7c27fb040278ce891370d1140170605df2616bc",
+  "application_tree": "c51af849ec7f7acd3c1b568773a8f7a794e9c1bf",
+  "input_archive_sha256": "e04a9e2703af82e05c712edc16294ab2120f8ca41e2397bd54d93c55a3a597a2",
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen": 1,
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1
+  },
+  "failed_events": [
+    [
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+      -2
+    ]
+  ],
+  "junit": {
+    "tests": 4,
+    "failures": 1,
+    "errors": 1,
+    "skipped": 0,
+    "system_error": "Successful runner summary does not match completed tests: []"
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0"
+  },
+  "runner_status": "ordinary=1\nrecovery=not-requested\n",
+  "raw_time_seconds": [
+    "61.649"
+  ],
+  "first_failed_boundary": {
+    "line": 728,
+    "phase": "final fractional-fringe calibration existence assertion",
+    "message": "java.lang.AssertionError: The literal fractional fringe must separate native edge pixels from full photo pixels\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.assertTrue(Assert.java:42)\n\tat org.junit.Assert.assertNotNull(Assert.java:713)\n\tat com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest.invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction(ProCanvasExtentTest.kt:728)\n"
+  },
+  "reached_scope": "Both shape loops including native/opacity/empty/refusal cases and wide full-pixel refusal completed; inverse guard remains failed",
+  "unreached_scope": "final fringe document creation, actual renderer comparison and final sampling refusal",
+  "passed_scope": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction"
+  ],
+  "archive_reused_without_redownload": true,
+  "signature_and_apk_binding": "Exact bytes agree with own independently verified input archive"
+}
