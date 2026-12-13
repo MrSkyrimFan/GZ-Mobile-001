@@ -1,0 +1,23 @@
+{
+  "api-level.txt": "35\n",
+  "heap.txt": "192m\n",
+  "apks.sha256": "84cfdfc139b680dfb358bcc64b802afb52296c0b757b84f58eb4e698e3131a5a  pilot-input/app.apk\n888358f5848c923723001341c3231f431d1dc68247c23c5cfcfa98cfdea74b6e  pilot-input/test.apk\n",
+  "application-tree.txt": "6d6e7c97cefbeb61d8d549addd87336f5ad40a4d\n",
+  "checkout.txt": "88ee4804fff5330e1279f16f69172afff2b5a18b\n",
+  "methods.csv": "com.greenezone.gzphotoeditor.ProActionCancelTest#staleSaveCancelAndLibraryCloseKeepTheNewDraftUntilItsOwnCancel\n",
+  "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+  "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+  "app-install.txt": "Performing Streamed Install\nSuccess\n",
+  "test-install.txt": "Performing Streamed Install\nSuccess\n",
+  "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 64314bf399983731d13c51af41bdb212418fdbc8d6d7047b802bbf5b58ad2361\nSigner #1 certificate SHA-1 digest: a133f2fad6d29a6b897d146e1d44d325e7c67f87\nSigner #1 certificate MD5 digest: 0894605e0a880ea08adc62eabe02c042\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: c4756db0115991a40a58e7a15df15834831f8290bc5d0dd0bbc8186f95b6dbdb\nSigner #1 public key SHA-1 digest: 8f4c66cfaa3a81b488b68e100d74cd5509e89fb6\nSigner #1 public key MD5 digest: 47c2be6dbb7e58bd7242e1ba09824a6a\n",
+  "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 64314bf399983731d13c51af41bdb212418fdbc8d6d7047b802bbf5b58ad2361\nSigner #1 certificate SHA-1 digest: a133f2fad6d29a6b897d146e1d44d325e7c67f87\nSigner #1 certificate MD5 digest: 0894605e0a880ea08adc62eabe02c042\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: c4756db0115991a40a58e7a15df15834831f8290bc5d0dd0bbc8186f95b6dbdb\nSigner #1 public key SHA-1 digest: 8f4c66cfaa3a81b488b68e100d74cd5509e89fb6\nSigner #1 public key MD5 digest: 47c2be6dbb7e58bd7242e1ba09824a6a\n",
+  "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+  "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProActionCancelTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProActionCancelTest:\nINSTRUMENTATION_STATUS: test=staleSaveCancelAndLibraryCloseKeepTheNewDraftUntilItsOwnCancel\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProActionCancelTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=staleSaveCancelAndLibraryCloseKeepTheNewDraftUntilItsOwnCancel\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 17.9\n\nOK (1 test)\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+  "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProActionCancelTest\" name=\"staleSaveCancelAndLibraryCloseKeepTheNewDraftUntilItsOwnCancel\" />\n</testsuite>",
+  "ordinary.exit-code.txt": "0\n",
+  "ordinary.capture-exit-code.txt": "0\n",
+  "ordinary.guest-exit-proof.txt": "0\n",
+  "guest-terminal.txt": "0\n",
+  "guest-dispatch.exit-code.txt": "0\n",
+  "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n"
+}
