@@ -1,0 +1,26 @@
+{
+  "pr": 403,
+  "sha": "9a1763e4433919685ac03e54dd9e29e3c9503c0a",
+  "tree": "f838f75b34384576e20022469914d751c33108fd",
+  "parents": [
+    "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+    "0a4dce34e551ea8c75020584b1d46cbcf7243fd0"
+  ],
+  "files": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupCacheParityTest.kt",
+      "blob": "929ae0b335873090530d67b3bdb65673284e4bfe"
+    }
+  ],
+  "matchesAlreadyVerifiedPreparedTree": true,
+  "solReceipt": 7666859011,
+  "standardOwner": "Sol only; root did not read CI",
+  "standardReported": {
+    "run": 49071955776,
+    "job": 150947350726,
+    "synthetic": "6eb1067c835132b1e96676671525c12f1ef71b52",
+    "artifact": 16658835221,
+    "sha256": "a2712661a779fd9ed3091ad178030ce876d2180590466e40d909128ed6be77c6"
+  },
+  "canonicalDisposition": "P03 engineering row approved for next normal #404 carry; physical row unchanged"
+}

@@ -1,0 +1,41 @@
+{
+  "run": 49072482184,
+  "attempt": 1,
+  "application": "c2ecb02fdc2df565e089ecf84db0d28241806dee",
+  "applicationTree": "3f3b76a607b9506f283a8e59fdb09dcfdb55bac3",
+  "check": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+  "checkTree": "7284805d48bac465833c23bf6709e589017da17b",
+  "inputJob": 150949009283,
+  "firstFailedBoundary": ":app:compileDebugAndroidTestKotlin",
+  "compiler": "AndroidProAdvancedTransformTest.kt:6731:29 Unresolved reference 'getOrNull'.",
+  "cause": "New SemanticsConfiguration.getOrNull assertion omitted the androidx.compose.ui.semantics.getOrNull extension import. Root and independent import preflight missed it.",
+  "jobConclusion": "failure",
+  "processExit": 1,
+  "artifacts": [],
+  "api29": {
+    "status": "not started; dependent matrix skipped",
+    "methodStarts": 0,
+    "runnerReason": "not emitted before instrumentation",
+    "matchCount": "not emitted"
+  },
+  "api35": {
+    "status": "not started; dependent matrix skipped",
+    "methodStarts": 0,
+    "runnerReason": "not emitted before instrumentation",
+    "matchCount": "not emitted"
+  },
+  "completedBuildTasks": [
+    "2026-12-13T05:40:22.2621134Z > Task :app:assembleDebug",
+    "2026-12-13T05:40:43.9492540Z > Task :app:testDebugUnitTest"
+  ],
+  "unreached": "Signed pair publication and all five native/mounted selectors on both APIs",
+  "correctionOwner": "p11_mounted for missing import; root combined source/check/evidence",
+  "nextScope": "HELD. Only after explicit Lance resume through Astra and fresh source/board reconciliation: the same five selectors are all unreached; no automatic retry.",
+  "lastStatusRequestAt": "2026-12-13 05:43:11 UTC",
+  "watchClosedAt": "2026-12-13 05:43:20 UTC",
+  "runtimeClaim": false,
+  "ownerHalt": [
+    7666908871,
+    7666916388
+  ]
+}

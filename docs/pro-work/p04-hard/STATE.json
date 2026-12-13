@@ -1,7 +1,7 @@
 {
   "assignment": 7666255460,
   "claim": 7666684145,
-  "stage": "Signed check bound; build/Android qualification pending",
+  "stage": "OWNER SAFE HALT: B original compilation failure preserved; in-flight import correction parked, unassembled/unbuilt/unrun; no retry authorized",
   "base": "7381248c882f029bcf3285661124586c8a1ce610",
   "baseTree": "4039fb6c13ae197b089dedd0428226bcd8bf6296",
   "sourceBranch": "gpt/pro-hard-size",
@@ -100,7 +100,7 @@
     }
   ],
   "sourceWorkspace": "GitHub connector only, no local application clone/checkout/mirror",
-  "evidenceOwner": "root only; no run yet",
+  "evidenceOwner": "root was sole reader; original run terminal and watch closed; no active watch",
   "cutoff": "2026-12-13T06:45:00Z",
   "priorReceiptsRetained": true,
   "handset": "HELD",
@@ -209,7 +209,7 @@
     "id": 49072482184,
     "attempt": 1,
     "owner": "root only",
-    "lastStatusRequestAt": "2026-12-13 05:40:01 UTC",
+    "lastStatusRequestAt": "2026-12-13 05:43:11 UTC",
     "discovery": {
       "requestStart": "2026-12-13 05:36:45 UTC",
       "expectedHead": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
@@ -217,8 +217,10 @@
       "owner": "root only"
     },
     "boundAt": "2026-12-13 05:40:01 UTC",
-    "status": "in_progress",
-    "watchClosed": false
+    "status": "completed",
+    "watchClosed": true,
+    "conclusion": "failure",
+    "watchClosedAt": "2026-12-13 05:43:20 UTC"
   },
   "dispatchAt": "2026-12-13 05:36:44 UTC",
   "dispatchComment": 7666823398,
@@ -229,5 +231,99 @@
     "expectedEvent": "push",
     "owner": "root only"
   },
-  "mapCorrection": "Source exclusions reclassified as protected current boundaries, not automatically mandatory variants; wider row requires original-requirement evidence disposition after B"
+  "mapCorrection": "Source exclusions reclassified as protected current boundaries, not automatically mandatory variants; wider row requires original-requirement evidence disposition after B",
+  "originalFailure": {
+    "run": 49072482184,
+    "attempt": 1,
+    "application": "c2ecb02fdc2df565e089ecf84db0d28241806dee",
+    "applicationTree": "3f3b76a607b9506f283a8e59fdb09dcfdb55bac3",
+    "check": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+    "checkTree": "7284805d48bac465833c23bf6709e589017da17b",
+    "inputJob": 150949009283,
+    "firstFailedBoundary": ":app:compileDebugAndroidTestKotlin",
+    "compiler": "AndroidProAdvancedTransformTest.kt:6731:29 Unresolved reference 'getOrNull'.",
+    "cause": "New SemanticsConfiguration.getOrNull assertion omitted the androidx.compose.ui.semantics.getOrNull extension import. Root and independent import preflight missed it.",
+    "jobConclusion": "failure",
+    "processExit": 1,
+    "artifacts": [],
+    "api29": {
+      "status": "not started; dependent matrix skipped",
+      "methodStarts": 0,
+      "runnerReason": "not emitted before instrumentation",
+      "matchCount": "not emitted"
+    },
+    "api35": {
+      "status": "not started; dependent matrix skipped",
+      "methodStarts": 0,
+      "runnerReason": "not emitted before instrumentation",
+      "matchCount": "not emitted"
+    },
+    "completedBuildTasks": [
+      "2026-12-13T05:40:22.2621134Z > Task :app:assembleDebug",
+      "2026-12-13T05:40:43.9492540Z > Task :app:testDebugUnitTest"
+    ],
+    "unreached": "Signed pair publication and all five native/mounted selectors on both APIs",
+    "correctionOwner": "p11_mounted for missing import; root combined source/check/evidence",
+    "nextScope": "HELD. Only after explicit Lance resume through Astra and fresh source/board reconciliation: the same five selectors are all unreached; no automatic retry.",
+    "lastStatusRequestAt": "2026-12-13 05:43:11 UTC",
+    "watchClosedAt": "2026-12-13 05:43:20 UTC",
+    "runtimeClaim": false
+  },
+  "safeHalt": {
+    "observedAt": "2026-12-13 05:49:26 UTC",
+    "ownerCutoff": "2026-12-13T05:43:46Z",
+    "comments": [
+      7666908871,
+      7666916388
+    ],
+    "main": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b",
+    "orderedParents": [
+      "9a1763e4433919685ac03e54dd9e29e3c9503c0a",
+      "d5fd976cfa24a02a911246bd375c0c06cc713476"
+    ],
+    "openPullRequests": [],
+    "helpers": "all three completed; stop messages delivered; no reassignment",
+    "monitoring": "A watch closed05:23:39UTC; B original terminal watch closed05:43:20UTC; no active Pro run watch",
+    "noNewCheck": true,
+    "noNewPullRequest": true,
+    "unassembledCorrection": {
+      "head": "1a4f598380ee608612519e7b25740753224be7c5",
+      "tree": "0959f334ba58ced8b4c65e6f9f7ea1691f20ae8c",
+      "blob": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+      "onlyChange": "import androidx.compose.ui.semantics.getOrNull",
+      "built": false,
+      "run": false
+    },
+    "noAutomaticRestart": true,
+    "ackComment": 7666976981,
+    "correctionCommitTime": "2026-12-13T05:44:56Z",
+    "correctionTiming": "Bounded helper saved in-flight correction at05:44:56UTC after owner post; root first observed halt in full-board read05:49UTC. No root assembly, check, retry or PR followed."
+  },
+  "parkedCorrection": {
+    "branch": "gpt/pro-hard-mounted",
+    "head": "1a4f598380ee608612519e7b25740753224be7c5",
+    "tree": "0959f334ba58ced8b4c65e6f9f7ea1691f20ae8c",
+    "parent": "2b996c5ee2d8603aeafb3e036fd1604410cdefd5",
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+    "blob": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+    "addedLines": 1,
+    "removedLines": 0,
+    "rootReadback": "Removing only getOrNull import recovers original component exactly",
+    "assembled": false,
+    "built": false,
+    "signed": false,
+    "run": false
+  },
+  "readOnlyCurrentBase": {
+    "sha": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b",
+    "parents": [
+      "9a1763e4433919685ac03e54dd9e29e3c9503c0a",
+      "d5fd976cfa24a02a911246bd375c0c06cc713476"
+    ],
+    "status": "source applicability only, no B carry created",
+    "incoming": "Actual403 exact A test + actual404 six Collage/Regular/canonical leaves; B model, raster, store, host, history, decoder and three preimages unchanged; complete APK identity differs"
+  },
+  "runtimeDisposition": "No signed B input; zero starts per API; all five selectors unqualified. NOT READY."
 }

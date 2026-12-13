@@ -4,7 +4,7 @@
   "claim": 7666417688,
   "start": "2026-12-13T04:54:08.735Z",
   "cutoff": "2026-12-13T06:45:00Z",
-  "stage": "A READY awaiting Sol slot acknowledgment; B component implementation active",
+  "stage": "A integrated actual403; engineering disposition carried actual404; B stopped at owner halt",
   "base": "f417416b48c0afd15815a611662f4deb048642d4",
   "baseTree": "ef411883beb251f8d590314b610df14bafca132d",
   "sourceBranch": "gpt/pro-brush-cache",
@@ -24,9 +24,9 @@
   ],
   "handset": "HELD",
   "priorNotes": "c8940af52898e8ee91b856f0b323eeb479e0640c",
-  "currentMain": "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+  "currentMain": "9a1763e4433919685ac03e54dd9e29e3c9503c0a",
   "boardLastReviewed": 7666667761,
-  "solQueue": "PR403 owns sole Standard slot; Sol reader/integrator; Pro does not inspect",
+  "solQueue": "Sol #404 now occupied; B has no reservation",
   "sourceWorkspace": "GitHub connector only; no application clone/mirror",
   "priorRunWatches": "closed; none reopened",
   "reviewCiReads": 0,
@@ -341,5 +341,95 @@
     ],
     "review": "Root full-tree binding and independent p11_model source applicability CLEAR; no relevant Pro/native/build input changed",
     "instructions": "6ff0427fca205498a872db9ab3f9ab2958d95cc6 compiled caller guidance"
+  },
+  "actualMerge": {
+    "pr": 403,
+    "sha": "9a1763e4433919685ac03e54dd9e29e3c9503c0a",
+    "tree": "f838f75b34384576e20022469914d751c33108fd",
+    "parents": [
+      "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+      "0a4dce34e551ea8c75020584b1d46cbcf7243fd0"
+    ],
+    "files": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupCacheParityTest.kt",
+        "blob": "929ae0b335873090530d67b3bdb65673284e4bfe"
+      }
+    ],
+    "matchesAlreadyVerifiedPreparedTree": true,
+    "solReceipt": 7666859011,
+    "standardOwner": "Sol only; root did not read CI",
+    "standardReported": {
+      "run": 49071955776,
+      "job": 150947350726,
+      "synthetic": "6eb1067c835132b1e96676671525c12f1ef71b52",
+      "artifact": 16658835221,
+      "sha256": "a2712661a779fd9ed3091ad178030ce876d2180590466e40d909128ed6be77c6"
+    },
+    "canonicalDisposition": "P03 engineering row approved for next normal #404 carry; physical row unchanged"
+  },
+  "actualIntegration": {
+    "pr": 403,
+    "sha": "9a1763e4433919685ac03e54dd9e29e3c9503c0a",
+    "tree": "f838f75b34384576e20022469914d751c33108fd",
+    "parents": [
+      "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+      "0a4dce34e551ea8c75020584b1d46cbcf7243fd0"
+    ],
+    "files": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupCacheParityTest.kt",
+        "blob": "929ae0b335873090530d67b3bdb65673284e4bfe"
+      }
+    ],
+    "matchesAlreadyVerifiedPreparedTree": true,
+    "solReceipt": 7666859011,
+    "standardOwner": "Sol only; root did not read CI",
+    "standardReported": {
+      "run": 49071955776,
+      "job": 150947350726,
+      "synthetic": "6eb1067c835132b1e96676671525c12f1ef71b52",
+      "artifact": 16658835221,
+      "sha256": "a2712661a779fd9ed3091ad178030ce876d2180590466e40d909128ed6be77c6"
+    },
+    "canonicalDisposition": "P03 engineering row approved for next normal #404 carry; physical row unchanged"
+  },
+  "canonicalIntegration": {
+    "sha": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b",
+    "pr": 404,
+    "blob": "93bead38013e4b2bdc9eeb2c82c6c6e5dce1ca6d",
+    "disposition": "P03 Cache and proxy/final parity across active production stacks: Qualified. Physical capacity, sustained use and cap admission: External/device evidence remaining."
+  },
+  "safeHalt": {
+    "observedAt": "2026-12-13 05:49:26 UTC",
+    "ownerCutoff": "2026-12-13T05:43:46Z",
+    "comments": [
+      7666908871,
+      7666916388
+    ],
+    "main": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b",
+    "orderedParents": [
+      "9a1763e4433919685ac03e54dd9e29e3c9503c0a",
+      "d5fd976cfa24a02a911246bd375c0c06cc713476"
+    ],
+    "openPullRequests": [],
+    "helpers": "all three completed; stop messages delivered; no reassignment",
+    "monitoring": "A watch closed05:23:39UTC; B original terminal watch closed05:43:20UTC; no active Pro run watch",
+    "noNewCheck": true,
+    "noNewPullRequest": true,
+    "unassembledCorrection": {
+      "head": "1a4f598380ee608612519e7b25740753224be7c5",
+      "tree": "0959f334ba58ced8b4c65e6f9f7ea1691f20ae8c",
+      "blob": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+      "onlyChange": "import androidx.compose.ui.semantics.getOrNull",
+      "built": false,
+      "run": false
+    },
+    "noAutomaticRestart": true,
+    "ackComment": 7666976981,
+    "correctionCommitTime": "2026-12-13T05:44:56Z",
+    "correctionTiming": "Bounded helper saved in-flight correction at05:44:56UTC after owner post; root first observed halt in full-board read05:49UTC. No root assembly, check, retry or PR followed."
   }
 }

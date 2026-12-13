@@ -1,0 +1,15 @@
+{
+  "branch": "gpt/pro-hard-mounted",
+  "head": "1a4f598380ee608612519e7b25740753224be7c5",
+  "tree": "0959f334ba58ced8b4c65e6f9f7ea1691f20ae8c",
+  "parent": "2b996c5ee2d8603aeafb3e036fd1604410cdefd5",
+  "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+  "blob": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+  "addedLines": 1,
+  "removedLines": 0,
+  "rootReadback": "Removing only getOrNull import recovers original component exactly",
+  "assembled": false,
+  "built": false,
+  "signed": false,
+  "run": false
+}
