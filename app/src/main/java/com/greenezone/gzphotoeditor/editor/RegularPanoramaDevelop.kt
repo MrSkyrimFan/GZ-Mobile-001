@@ -160,8 +160,13 @@ internal object RegularPanoramaDevelop {
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
         seamPositions: Map<Int, Int>, excluded: Int?, checkActive: () -> Unit
+    ): Prepared = reblend(retained, shots, featherPixels, placements, seamPositions, excluded, null, checkActive)
+
+    fun reblend(
+        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
+        seamPositions: Map<Int, Int>, excluded: Int?, turnDegrees: Int?, checkActive: () -> Unit
     ): Prepared = renderRetained(retained, shots,
-        revisedRecipe(retained.recipe, featherPixels, placements, seamPositions, excluded), checkActive)
+        revisedRecipe(retained.recipe, featherPixels, placements, seamPositions, excluded, turnDegrees), checkActive)
 
     private fun renderRetained(
         retained: RegularPanoramaSource, shots: List<Shot>, recipe: RegularPanoramaSource.Recipe, checkActive: () -> Unit
@@ -169,7 +174,7 @@ internal object RegularPanoramaDevelop {
         val previous = retained.recipe
         require(recipe.feather != previous.feather || recipe.inputs != previous.inputs ||
             recipe.seamPositions() != previous.seamPositions()) {
-            "Change a shot position or seam setting before previewing."
+            "Change a shot position, turn or seam setting before previewing."
         }
         require(shots.size == recipe.inputs.size && shots.zip(recipe.inputs).all { (shot, recorded) ->
             shot.uri == recorded.uri && recorded.matches(shot.source)
@@ -190,9 +195,21 @@ internal object RegularPanoramaDevelop {
 
     fun revisedRecipe(
         previous: RegularPanoramaSource.Recipe, featherPixels: Int, placements: List<Placement>,
-        seamPositions: Map<Int, Int> = previous.seamPositions(), excluded: Int? = null
+        seamPositions: Map<Int, Int> = previous.seamPositions(), excluded: Int? = null, turnDegrees: Int? = null
     ): RegularPanoramaSource.Recipe {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
+        if (turnDegrees != null) {
+            require(previous.canTurnShot() && seamPositions.isEmpty() && placements.isEmpty() &&
+                excluded == null && featherPixels == previous.feather) {
+                "Turn shot is available for an automatic two-shot panorama with its recorded placement and feather."
+            }
+            require(turnDegrees in -RegularPanoramaSource.MAX_TURN_DEGREES..RegularPanoramaSource.MAX_TURN_DEGREES) {
+                "Turn shot 2 by up to 5 degrees."
+            }
+            val inputs = listOf(previous.inputs.first(), previous.inputs[1].copy(turnDegrees = turnDegrees))
+            return RegularPanoramaSource.Recipe(previous.direction, previous.overlapGuide,
+                RegularPanoramaSource.measure(inputs), previous.feather, inputs)
+        }
         val retained = retainedShotIndices(previous.inputs.size, excluded)
         if (placements.isEmpty() && excluded == null) return RegularPanoramaSource.Recipe(
             previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs, seamPositions
@@ -241,10 +258,7 @@ internal object RegularPanoramaDevelop {
 
     private fun render(recipe: RegularPanoramaSource.Recipe, rasters: List<Raster>): Prepared {
         val images = recipe.inputs.zip(rasters).map { (input, raster) ->
-            val contribution = RegularPanoramaMerge.Contribution(input.identity.panoramaIdentity(),
-                RegularPanoramaMerge.Transform(1.0, 0.0, input.position.x.toDouble(),
-                    0.0, 1.0, input.position.y.toDouble()))
-            RegularPanoramaMerge.Image(contribution, RegularPanoramaMerge.Space.LINEAR_SRGB) { x, y, pixel, _ ->
+            RegularPanoramaMerge.Image(input.contribution(), RegularPanoramaMerge.Space.LINEAR_SRGB) { x, y, pixel, _ ->
                 val index = (y * raster.width + x) * 3
                 raster.rgb.copyInto(pixel, 0, index, index + 3)
                 pixel[3] = 1f
