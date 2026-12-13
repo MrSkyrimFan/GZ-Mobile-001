@@ -184,10 +184,51 @@ class AndroidProSavedSelectionGestureTest {
         tapChannel(channel.name)
         rule.onNodeWithText("Replace from current selection", substring = false).performScrollTo().assertIsEnabled()
         assertEquals(updated, snapshot(work).document.savedSelections.channels.single())
-        assertTrue("Saved selections do not alter the unmasked photo's decoded output",
-            exportPng(work).all { it == Color.BLUE })
+        val recalled = snapshot(work)
+        val untouchedOutput = bytes(work.output)
+        option("Export image…")
+        waitText("Apply or clear the current selection before leaving Photo Pro.")
+        rule.onNode(isDialog()).assertDoesNotExist()
+        rule.onNodeWithText("JPEG · JPG  ▾", substring = false).assertDoesNotExist()
+        assertEquals("Refused export keeps the complete settled work", recalled, snapshot(work))
         assertEquals(named, ProStore.loadNamed(work.context, work.project))
         assertArrayEquals(originalBytes, bytes(work.photo))
+        assertArrayEquals(untouchedOutput, bytes(work.output))
+        assertNull(PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO))
+        rule.runOnIdle {
+            assertEquals(1, work.selectedPhotos)
+            assertEquals(0, work.destinations)
+        }
+
+        tap("Back to selection", scroll = true)
+        tap("Discard shapes", scroll = true)
+        rule.onNodeWithText("Apply linked mask", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Discard shapes", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Single shape", substring = false).performScrollTo().assertIsEnabled()
+        tap("Saved selections", scroll = true)
+        tapChannel(channel.name)
+        rule.onNodeWithText("Save current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Replace from current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        assertEquals("Discard clears only the transient selection", recalled, snapshot(work))
+        assertEquals(updated, snapshot(work).document.savedSelections.channels.single())
+        assertEquals(named, ProStore.loadNamed(work.context, work.project))
+        assertArrayEquals(originalBytes, bytes(work.photo))
+        assertArrayEquals(untouchedOutput, bytes(work.output))
+        assertNull(PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO))
+        rule.runOnIdle {
+            assertEquals(1, work.selectedPhotos)
+            assertEquals(0, work.destinations)
+        }
+
+        assertTrue("Saved selections do not alter the unmasked photo's decoded output",
+            exportPng(work).all { it == Color.BLUE })
+        assertEquals(recalled, snapshot(work))
+        assertEquals(named, ProStore.loadNamed(work.context, work.project))
+        assertArrayEquals(originalBytes, bytes(work.photo))
+        rule.runOnIdle {
+            assertEquals(1, work.selectedPhotos)
+            assertEquals(1, work.destinations)
+        }
     }
 
     @Test fun invertsFeatheredCoverageAfterRefinementAndKeepsItsAuthoredEdgeAfterNamedReopen() =
