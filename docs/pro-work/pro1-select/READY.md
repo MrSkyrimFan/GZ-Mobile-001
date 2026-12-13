@@ -1,6 +1,14 @@
 # GPT-6 PRO 1 — scoped parent READY
 
-## Exact return
+## Current submission after actual #418
+
+Use **gpt/pro-sweep-418** at **d6de157a83d8b949afa30809c912e554674f6ef8**, tree **a9d9f07c13ce03a7a2429f473d024e88573acf67**, sole parent **891761e18422cc9bad9c9b09fb2cf7a35ca7b8b3**. This supersedes the earlier #417 submission below, which remains preserved.
+
+Root verified the actual #418 tree270e10100ee38c3cdf563c79bf42b8405d3458ed, ordered parents #417 then41a437c55b8c7f41d506fb4f986893bb84442fd9, and all five changed blobs. Root and independent review found no overlap with our29 leaves. Group-effects ORA/PSD wording and Saved-actions explanatory text change no predicates, signatures or callbacks. None of our30 scoped methods opens Saved actions; the precision-layer test refuses at unchanged disabled commands before either layered writer. The exact29 candidate blobs carry without another Pro runtime run. Sol retains Standard and integration.
+
+Updated READY receipt7682025565 follows full board/main/open-PR reconciliation beginning22:49:58 UTC. No open PR was returned. Slot acknowledgment and the final pre-PR queue check remain required. Lance's standing engineering direction7681962964 is adopted: this handoff connects actual refusal, usable recovery and independently read output with unchanged history, named state and originals. The separate physical test has decisive measured failure diagnostics and preserves frozen inputs.
+
+## Preserved #417 preparation
 
 | Purpose | Commit / branch | Tree |
 | --- | --- | --- |
