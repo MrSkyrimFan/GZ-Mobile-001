@@ -1,0 +1,27 @@
+{
+  "newSelectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuFindsAnInvertedFeatherReductionFromA4096Canvas",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+  ],
+  "retained": {
+    "originalRun": 49061567148,
+    "originalPassed": [
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen",
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction"
+    ],
+    "correctedRun": 49063323763,
+    "correctedPassed": [
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction"
+    ]
+  },
+  "oldMethodsMustRemainIdentical": true,
+  "requiredJVMBuildSigning": "New production and instrumentation inputs; existing required gate",
+  "limits": [
+    "Conservative, not exhaustive discovery",
+    "One extra native admission",
+    "No source decode in menu",
+    "Current mounted grid is actual device-budget effective output, not authored4096 raster",
+    "Full128 PNG independent pixels and parity"
+  ]
+}

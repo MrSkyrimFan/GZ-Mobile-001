@@ -3,7 +3,7 @@
   "claim": 7665686267,
   "base": "924bd7717a20024df05e4ed5db997ec3577e78fa",
   "tree": "be387b5c3cc40be6fa0d644f36142335de981c34",
-  "stage": "implementation in three disjoint owned leaves",
+  "stage": "source preflight CLEAR; exact signed check prepared, not dispatched",
   "cutoff": "2026-12-13T05:00:00Z",
   "sourceBranches": [
     "gpt/pro-menu-model",
@@ -16,5 +16,168 @@
   "run": null,
   "priorPr": 397,
   "priorReady": 7665575638,
-  "handset": "HELD"
+  "handset": "HELD",
+  "model": {
+    "head": "188d14fe3948b81a60cc1ae65975b87f71a170a6",
+    "tree": "1398b0655477090be9fefc8611b7ea15f542fc13",
+    "blob": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+    "rootReview": "CLEAR",
+    "independentReview": "pending guard owner"
+  },
+  "boardCoverage": {
+    "fullHistory": true,
+    "lastReviewed": 7665749182,
+    "lastUpdated": "2026-12-13T04:15:44Z"
+  },
+  "application": {
+    "sha": "8c8c1d821aee7bebf19cbece0a3d5be7266cdf1b",
+    "tree": "8bd3d5bddeddb11a23eb6bc666abab6f3dc02044",
+    "parent": "924bd7717a20024df05e4ed5db997ec3577e78fa",
+    "branch": "gpt/pro-menu-size",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "sha": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "sha": "d07a7d990976408f0d2ba98712fb0825366c3d80",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "sha": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ]
+  },
+  "check": {
+    "sha": "174d7a912c5ef34889e2653260db21ad2155159f",
+    "tree": "1b250bdada87e81b4366bc606e6d2ab32e4757b0",
+    "parent": "8c8c1d821aee7bebf19cbece0a3d5be7266cdf1b",
+    "branch": "gpt/check-menu-size",
+    "workflowChanges": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runnerBlobs": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ]
+  },
+  "recovery": {
+    "at": "2026-12-13 04:15:50 UTC",
+    "sourceRefs": 0,
+    "checkRefs": 0,
+    "runs": 0
+  },
+  "preflight": {
+    "model": {
+      "head": "188d14fe3948b81a60cc1ae65975b87f71a170a6",
+      "blob": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+      "changedPaths": 1,
+      "additions": 42,
+      "deletions": 1,
+      "allPriorMethodsExceptCanResizeByteIdentical": true,
+      "successfulProbesExact": true,
+      "metadataBound": {
+        "maxMultiplier": 4096,
+        "maxTransitions": 12,
+        "maxCandidates": 11,
+        "terminationViolations": 0
+      },
+      "nativeAdmission": "One terminal downsample after first strict metadata decrease; native refusal returns false; no retry",
+      "sourceIo": false,
+      "resourceLimits": "Existing native admission unchanged",
+      "validBeforeOpacity": true,
+      "rootReview": "CLEAR",
+      "independentReview": "p11_ui CLEAR; p11_mounted independently also CLEAR"
+    },
+    "mounted": {
+      "head": "d8ad556d626739e894ef378239952f39191faa15",
+      "blob": "d07a7d990976408f0d2ba98712fb0825366c3d80",
+      "rootReview": "CLEAR",
+      "sourcePaths": 1,
+      "additions": 259,
+      "deletions": 0,
+      "oldMethodsUnchanged": true,
+      "currentBitmapArray": "Only ten samples; render at real effective output; immediate bitmap recycle",
+      "oracle": "literal global Ellipse/photorect, integer origin, radius*.05, halo ceil(3*radius)+2, independent native inversion then Normalopacity128",
+      "historyAndReopen": "exact document+session snapshots, stale Apply closure, one undo, named storedref/remount",
+      "separateDeviceBudgetLog": "GZImageSizeMenu",
+      "noOldSelectorReplay": true,
+      "independentReview": "p11_model CLEAR on exact d07a7d99 blob: native oracle, allocations, real budget, UI owner/readiness/names/custody",
+      "actualUiLabelConfirmed": true
+    },
+    "guard": {
+      "head": "d3eb6af41ce9dd175c683e11428c028fc5bb4660",
+      "blob": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
+      "rootReview": "CLEAR",
+      "priorSourceByteIdentical": true,
+      "bothShapes": true,
+      "rootedAndFlat": true,
+      "actual4096Source256": true,
+      "deviceBudget": "actual ActivityManager, log GZProMenuGuard",
+      "nativeMaxOutput": 256,
+      "refusals": [
+        "valid empty native exterior",
+        "valid positive opacity byte1 but native disappears",
+        "invalid NaN",
+        "nonpositive budget",
+        "96 decode floor",
+        "hidden",
+        "zero-byte opacity",
+        "hard inversion",
+        "no attachment",
+        "Group ownership",
+        "no full target pixel",
+        "ratio mismatch"
+      ],
+      "wideMath": "256x4 source256 scale.5:166 current,192x3→125,128x2→96, fully contained horizontal pixel window empty for m1..3",
+      "nativeCleanup": "temporary opaque decoder initialized in try/catch; rendered bitmap finally recycled",
+      "independentReview": "p11_mounted CLEAR on exact9e5fac1f: fixture validity, ratio/sampling, native empty/opacity, failure cleanup, source-aware4096case, fullpixelwide"
+    }
+  },
+  "priorStandardOwner": "Sol solely owns397/run49065283588"
 }

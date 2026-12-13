@@ -1,0 +1,67 @@
+{
+  "model": {
+    "head": "188d14fe3948b81a60cc1ae65975b87f71a170a6",
+    "blob": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+    "changedPaths": 1,
+    "additions": 42,
+    "deletions": 1,
+    "allPriorMethodsExceptCanResizeByteIdentical": true,
+    "successfulProbesExact": true,
+    "metadataBound": {
+      "maxMultiplier": 4096,
+      "maxTransitions": 12,
+      "maxCandidates": 11,
+      "terminationViolations": 0
+    },
+    "nativeAdmission": "One terminal downsample after first strict metadata decrease; native refusal returns false; no retry",
+    "sourceIo": false,
+    "resourceLimits": "Existing native admission unchanged",
+    "validBeforeOpacity": true,
+    "rootReview": "CLEAR",
+    "independentReview": "p11_ui CLEAR; p11_mounted independently also CLEAR"
+  },
+  "mounted": {
+    "head": "d8ad556d626739e894ef378239952f39191faa15",
+    "blob": "d07a7d990976408f0d2ba98712fb0825366c3d80",
+    "rootReview": "CLEAR",
+    "sourcePaths": 1,
+    "additions": 259,
+    "deletions": 0,
+    "oldMethodsUnchanged": true,
+    "currentBitmapArray": "Only ten samples; render at real effective output; immediate bitmap recycle",
+    "oracle": "literal global Ellipse/photorect, integer origin, radius*.05, halo ceil(3*radius)+2, independent native inversion then Normalopacity128",
+    "historyAndReopen": "exact document+session snapshots, stale Apply closure, one undo, named storedref/remount",
+    "separateDeviceBudgetLog": "GZImageSizeMenu",
+    "noOldSelectorReplay": true,
+    "independentReview": "p11_model CLEAR on exact d07a7d99 blob: native oracle, allocations, real budget, UI owner/readiness/names/custody",
+    "actualUiLabelConfirmed": true
+  },
+  "guard": {
+    "head": "d3eb6af41ce9dd175c683e11428c028fc5bb4660",
+    "blob": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
+    "rootReview": "CLEAR",
+    "priorSourceByteIdentical": true,
+    "bothShapes": true,
+    "rootedAndFlat": true,
+    "actual4096Source256": true,
+    "deviceBudget": "actual ActivityManager, log GZProMenuGuard",
+    "nativeMaxOutput": 256,
+    "refusals": [
+      "valid empty native exterior",
+      "valid positive opacity byte1 but native disappears",
+      "invalid NaN",
+      "nonpositive budget",
+      "96 decode floor",
+      "hidden",
+      "zero-byte opacity",
+      "hard inversion",
+      "no attachment",
+      "Group ownership",
+      "no full target pixel",
+      "ratio mismatch"
+    ],
+    "wideMath": "256x4 source256 scale.5:166 current,192x3→125,128x2→96, fully contained horizontal pixel window empty for m1..3",
+    "nativeCleanup": "temporary opaque decoder initialized in try/catch; rendered bitmap finally recycled",
+    "independentReview": "p11_mounted CLEAR on exact9e5fac1f: fixture validity, ratio/sampling, native empty/opacity, failure cleanup, source-aware4096case, fullpixelwide"
+  }
+}
