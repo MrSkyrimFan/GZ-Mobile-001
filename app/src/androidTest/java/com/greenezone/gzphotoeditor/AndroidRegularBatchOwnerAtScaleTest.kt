@@ -694,6 +694,138 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun skipsOneFailedPreparationAndFinishesTheSavedBatchAfterReopen() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(3)
+            val originalCatalog = snapshot(fixture.catalogStore)
+            val documents = MediaDocuments(fixture)
+            val makeRunner: (Context) -> RegularBatchRunner = { context -> RegularBatchRunner(context, documents) }
+            val runner = makeRunner(fixture.storage)
+            val tree = Uri.parse("content://media/tree/batch")
+            val frozen = runner.start(fixture.catalogStore, inputs.targets, tree, listOf(ImageExportFormat.PNG)).job
+            val plans = inputs.uris.map { uri ->
+                frozen.items.single { it.source.uri == uri.toString() }.outputs.single().plan
+            }
+            val verifiedId = plans[0].id
+            val failedId = plans[1].id
+            val waitingId = plans[2].id
+            val first = runner.runOutput(frozen.jobId, verifiedId) {}.job
+            val verified = requireNotNull(first.output(verifiedId))
+            val verifiedReceipt = requireNotNull(verified.publication)
+            val verifiedUri = Uri.parse(verifiedReceipt.destination.uri)
+            val verifiedBytes = fixture.read(verifiedUri)
+            val changedBytes = inputs.sourceBytes[2]
+            assertNotEquals(sha256(inputs.sourceBytes[1]), sha256(changedBytes))
+
+            fixture.replace(inputs.uris[1], changedBytes)
+            val failedJob = runner.runOutput(frozen.jobId, failedId) {}.job
+            assertArrayEquals(changedBytes, fixture.read(inputs.uris[1]))
+            val failed = requireNotNull(failedJob.output(failedId))
+            val waiting = requireNotNull(failedJob.output(waitingId))
+            assertEquals(Phase.FAILED, failed.phase)
+            assertEquals(Failure.SOURCE_CHANGED, failed.failure)
+            assertNull(failed.stage)
+            assertTrue(failed.attempts.isEmpty())
+            assertNull(failed.publication)
+            assertEquals(Phase.PLANNED, waiting.phase)
+            assertEquals(verified, failedJob.output(verifiedId))
+            assertEquals(failedJob.snapshot, assertBatchJournalVersion(fixture, failedJob.jobId, 3).snapshot)
+            val expected = failedJob.snapshot.copy(
+                revision = failedJob.revision + 1,
+                items = failedJob.items.map { item ->
+                    item.copy(outputs = item.outputs.map { output ->
+                        if (output.plan.id == failedId) output.copy(phase = Phase.SKIPPED) else output
+                    })
+                }
+            )
+
+            fun providerCalls() = listOf(documents.scopeClaims, documents.createCalls, documents.writeCalls, documents.readCalls)
+            val callsBeforeSkip = providerCalls()
+            assertEquals(listOf(1, 1, 1, 1), callsBeforeSkip)
+            val stale = runCatching { runner.skipFailedPreparation(failedJob.jobId, first.revision, failedId) }.exceptionOrNull()
+            assertTrue(stale is IOException)
+            val store = RegularBatchExportStore(fixture.storage, failedJob.jobId)
+            val stored = (store.load() as RegularBatchExportStore.Result.Ok).snapshot
+            val compound = RegularBatchExport.adopt(expected.copy(items = expected.items.map { item ->
+                item.copy(outputs = item.outputs.map { output ->
+                    if (output.plan.id == waitingId) output.copy(phase = Phase.FAILED, failure = Failure.SOURCE_UNAVAILABLE)
+                    else output
+                })
+            }))
+            val refused = store.commit(stored.identity, compound)
+            assertEquals(RegularBatchExportStore.Failure.INVALID_SUCCESSOR,
+                (refused as RegularBatchExportStore.Result.Failed).reason)
+            assertEquals(failedJob.snapshot, requireNotNull(runner.active()).job.snapshot)
+            assertEquals(callsBeforeSkip, providerCalls())
+
+            try {
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, makeRunner)
+                    openBatch()
+                    await("1 of 3 verified").assertIsDisplayed()
+                    compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(failedId)
+                    await("Source changed since it was cataloged").assertIsDisplayed()
+                    touchTag("regular-batch-skip-output-$failedId")
+                    await("1 of 3 verified · 1 skipped").assertIsDisplayed()
+                    await("Skipped · Source changed since it was cataloged").assertIsDisplayed()
+                    assertNull(picker.pending)
+                    assertEquals(expected, assertBatchJournalVersion(fixture, failedJob.jobId, 27).snapshot)
+                    assertEquals(callsBeforeSkip, providerCalls())
+                    assertArrayEquals(verifiedBytes, fixture.read(verifiedUri))
+                    assertArrayEquals(changedBytes, fixture.read(inputs.uris[1]))
+                }
+            } finally {
+                fixture.replace(inputs.uris[1], inputs.sourceBytes[1])
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                val picker = FolderPicker()
+                mount(fresh, fixture, picker, makeRunner)
+                openBatch()
+                await("1 of 3 verified · 1 skipped").assertIsDisplayed()
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(failedId)
+                await("Skipped · Source changed since it was cataloged").assertIsDisplayed()
+                compose.onNodeWithTag("regular-batch-skip-output-$failedId").assertDoesNotExist()
+                assertEquals(expected, requireNotNull(runner.active()).job.snapshot)
+                assertEquals(callsBeforeSkip, providerCalls())
+
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(waitingId)
+                touchTag("regular-batch-resume-output-$waitingId")
+                await("2 of 3 verified · 1 skipped", 60_000).assertIsDisplayed()
+                tap("New batch")
+                await("Original size · 0 selected · 0 files").assertIsDisplayed()
+                assertNull(picker.pending)
+            }
+
+            val settled = assertBatchJournalVersion(fixture, failedJob.jobId, 27)
+            assertTrue(RegularBatchRunner.complete(settled))
+            assertEquals(failed.copy(phase = Phase.SKIPPED), settled.output(failedId))
+            assertEquals(verified, settled.output(verifiedId))
+            assertArrayEquals(verifiedBytes, fixture.read(verifiedUri))
+            assertEquals(listOf(1, 2, 2, 2), providerCalls())
+            assertEquals(setOf(verifiedId, waitingId), documents.created.keys)
+            val publication = requireNotNull(settled.output(waitingId)?.publication)
+            val delivered = fixture.read(Uri.parse(publication.destination.uri))
+            assertEquals(RegularBatchExport.Bytes(sha256(delivered), delivered.size.toLong()), publication.independentlyRead)
+            val bitmap = requireNotNull(BitmapFactory.decodeByteArray(delivered, 0, delivered.size))
+            try {
+                assertEquals(3, bitmap.width)
+                assertEquals(2, bitmap.height)
+                val samples = IntArray(6)
+                bitmap.getPixels(samples, 0, 3, 0, 0, 3, 2)
+                assertArrayEquals(IntArray(6) { i ->
+                    val red = 22 + 3 * i
+                    Color.rgb(red, red + 24, red + 53)
+                }, samples)
+            } finally {
+                bitmap.recycle()
+            }
+            assertEquals(originalCatalog.identity, snapshot(fixture.catalogStore).identity)
+            inputs.uris.forEachIndexed { index, uri -> assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri)) }
+        }
+    }
+
     @Test fun numberedNamesStayFrozenThroughACaseCollisionAndColdResume() = runBlocking {
         Fixture().use { fixture ->
             val inputs = fixture.catalog(3)

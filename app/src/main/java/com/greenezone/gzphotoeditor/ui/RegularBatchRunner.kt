@@ -298,6 +298,24 @@ internal class RegularBatchRunner(
         state(change(store(jobId)) { it.retryPreparation(it.revision, outputId) })
     }
 
+    suspend fun skipFailedPreparation(jobId: UUID, revision: Long, outputId: UUID): State = serialized {
+        if (activeId() != jobId) throw IOException("This batch is no longer active.")
+        val store = store(jobId)
+        val opened = read(store)
+        val job = requireNotNull(opened.job)
+        val output = job.output(outputId)?.takeIf { it.canSkipFailedPreparation }
+            ?: throw IOException("This output no longer has a preparation failure you can skip.")
+        if (job.revision != revision || job.status != JobStatus.ACTIVE) {
+            throw IOException("The batch changed. Review this output before skipping it.")
+        }
+        if (stages(jobId).unconfirmedReservation(output)) {
+            throw IOException("Destination setup remains unconfirmed for this output.")
+        }
+        val skipped = job.skipFailedPreparation(revision, outputId) as? Update.Accepted
+            ?: throw IOException("The batch changed. Review this output before skipping it.")
+        state(requireNotNull(committed(store, requireNotNull(opened.identity), skipped.job).job))
+    }
+
     /** Reconciliation reads an existing exact target. It never opens a destination for writing. */
     suspend fun reconcile(jobId: UUID, outputId: UUID): State = serialized {
         val store = store(jobId)
@@ -836,8 +854,8 @@ internal class RegularBatchRunner(
     private fun state(job: RegularBatchExport): State {
         val files = stages(job.jobId)
         val unresolved = job.items.flatMap { it.outputs }.filter {
-            (it.phase == Phase.PLANNED || it.phase == Phase.STAGED || it.phase == Phase.UNCERTAIN) &&
-                files.unconfirmedReservation(it)
+            (it.phase == Phase.PLANNED || it.phase == Phase.STAGED || it.phase == Phase.UNCERTAIN ||
+                it.canSkipFailedPreparation) && files.unconfirmedReservation(it)
         }.mapTo(linkedSetOf()) { it.plan.id }
         val warning = if (job.awaitingStorage)
             "Batch paused for storage. Free space or resolve pending writes to continue." else null
@@ -868,8 +886,9 @@ internal class RegularBatchRunner(
         private const val STALE_RETRY = "The batch changed before this retry folder could be authorized."
         private val worker = Mutex()
 
-        fun complete(job: RegularBatchExport): Boolean =
-            job.items.all { item -> item.outputs.all { it.phase == Phase.VERIFIED } }
+        fun complete(job: RegularBatchExport): Boolean = job.items.all { item ->
+            item.outputs.all { it.phase == Phase.VERIFIED || it.phase == Phase.SKIPPED }
+        }
 
         private fun fileStem(name: String): String {
             val cleaned = name.map { if (it in "<>:\"/\\|?*" || it.isISOControl()) '_' else it }
