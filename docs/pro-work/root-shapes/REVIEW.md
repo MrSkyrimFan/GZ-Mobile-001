@@ -1,0 +1,11 @@
+# C source support and geometry plan
+
+The finite source investigation at B head 413a009163fa00f199d68881b360ba42ce82a244 found true oval and closed Lasso contours in ProTools blob eb87ce5ffc5c34a21729161deea5e89ca24e4896, with optional anchor projection. ProRaster blob 0a2e8de57c26cd3d683cde2d11c706ab129dabb6 applies the same full-artboard blurred ARGB mask for all three shapes, normal transparent base or inverted white base plus DST_OUT, followed by DST_IN on the native donor. Target membership does not change donor mask rendering. No renderer/model/codec or shared path change is needed.
+
+Only the redundant both-root/non-Rectangle admission fence is removed. The explicit Rectangle/Ellipse/Lasso whitelist, rotations, anchor and advanced precision, integer native source placement, target neutrality and mask exclusions, source/graph ownership, prefix Group, clipping/pass-through/nesting/spatial effects and all budgets remain.
+
+Independent shape geometry: Ellipse bounds (7.5,2.5)-(57.5,22.5), center (32.5,12.5), radii (25,10); Lasso (8.5,2.5),(57.5,5.5),(40.5,31),(12.5,25.5). Pixel54,20 is inside bounds but outside both shapes; center47.5,20.5 is on each selected boundary, with partial Feather at47,19..21. The existing literal Canvas/BlurMaskFilter oracle stays independent of Pro model rendering. Add inverse shape-versus-bounds assertions. Rectangle-only x55 Heal literals must remain Rectangle-only; shape Heal uses the independent local-mean oracle. Far-field61,20 proves Group and scope with normal50/86 and inverted200/176.
+
+Only three shape admission controls need updating: acceptedDonors includes Ellipse for root targets, former valid unsupportedShapes loop admits both root shapes/polarities/scopes, and independent Group/rootTarget control admits all three supported geometries. Every other negative and resource control remains. Ten selectors are justified by eight new root shape routes plus affected Rectangle root and legacy Group-target helper controls. No tolerance, deadline or gesture widening.
+
+The separate3MP root Feather cap still bounds two ARGB surfaces to24,000,000bytes, with Group scratch released separately. That is source allocation reasoning, not total-process or physical-device qualification. Final combined source/wrapper preflight and signed runtime evidence remain pending.

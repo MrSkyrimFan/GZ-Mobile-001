@@ -1,0 +1,30 @@
+{
+  "status": "CORE_SAVED_FIXTURE_IN_PROGRESS",
+  "assignment": "C / P09 Ellipse and Freehand root donors",
+  "assignment_comment": 7663061428,
+  "claim": 7663109567,
+  "implementation_base": "413a009163fa00f199d68881b360ba42ce82a244",
+  "implementation_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
+  "actual_main_at_claim": "1808d0c86bb267af89a5a2dddac18d8ee784795b",
+  "dependency": {
+    "pr": 383,
+    "head": "413a009163fa00f199d68881b360ba42ce82a244",
+    "tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
+    "status": "B submitted; exact merge must be rebound when available"
+  },
+  "intake_cutoff_utc": "2026-12-13T01:15:00Z",
+  "further_intake": false,
+  "core_ref": "gpt/pro-root-shapes-core",
+  "core_head": "90a4f4983c39bf933a001147521d3f0a17443dc4",
+  "core_tree": "07266029b9c63777b4feeb066f515b5753f7ab8d",
+  "core_blob": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+  "fixture_ref": "gpt/pro-root-shapes-ui",
+  "application_ref": "gpt/pro-root-shapes",
+  "verification_ref": "gpt/check-root-shapes",
+  "run_id": null,
+  "evidence_owner": "GPT-6 PRO root",
+  "standard_owner": "Sol",
+  "standard_reservation": false,
+  "apk": "HELD",
+  "next_safe_action": "Finish the bounded fixture, compose exact two leaves on the recorded B dependency, stage the unchanged isolated wrapper with ten exact selectors, obtain independent combined preflight CLEAR, then publish once after current holds check. Preserve B submitted head and all prior evidence. At cutoff checkpoint pending evidence/next action and stop helpers/monitoring."
+}

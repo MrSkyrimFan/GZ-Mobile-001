@@ -1,0 +1,70 @@
+{
+  "status": "PLANNED_NOT_DISPATCHED",
+  "base": "413a009163fa00f199d68881b360ba42ce82a244",
+  "base_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
+  "claim": 7663109567,
+  "source_preimages": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1f6a6e721105f847195ba1f1fd093de253c7fcf7"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d990307f65713d1a7793e5024cd24e401e6aa4d1"
+    }
+  ],
+  "planned_methods": [
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetEllipseCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetEllipseCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetEllipseHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetEllipseHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetLassoCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetLassoCloneVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetLassoHealBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetLassoHealVisible",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootTargetCloneBelow",
+    "com.greenezone.gzphotoeditor.ProMaskedDonorTest#rootRectangleCloneBelow"
+  ],
+  "selector_characters": 744,
+  "runner_blobs": [
+    [
+      "android-attach-logcat-timings.py",
+      "4c61a3a018585071499b0a30f162772f9c641718"
+    ],
+    [
+      "android-instrumentation-receipt.py",
+      "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    ],
+    [
+      "android-process-recovery.sh",
+      "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    ],
+    [
+      "android-shard-inventory.py",
+      "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    ],
+    [
+      "android-shard-runner.sh",
+      "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    ],
+    [
+      "android-test-with-receipts.sh",
+      "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    ]
+  ],
+  "api_heaps": {
+    "29": "256m",
+    "35": "192m"
+  },
+  "input_timeout_minutes": 35,
+  "mounted_timeout_minutes": 25,
+  "application_head": null,
+  "check_head": null,
+  "run_id": null,
+  "evidence_owner": "GPT-6 PRO root",
+  "standard_reservation": false
+}
