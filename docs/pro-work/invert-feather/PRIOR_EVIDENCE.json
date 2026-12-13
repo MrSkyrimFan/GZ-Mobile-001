@@ -1,0 +1,248 @@
+{
+  "policy": "Preserve each immutable signed input and its actual scope; no new execution or CI reads. Historical failures remain unchanged.",
+  "P11_389": {
+    "actual": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+    "tree": "1a4f867354a4578b90cfff75335f650db1761558",
+    "actualReceipt": 7664166795,
+    "rootBinding": 7664182839,
+    "run": 49052124381,
+    "scope": "3/3 per API29 and API35; bounded Blend+Opacity action behavior",
+    "application": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
+    "check": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+    "inputs": {
+      "artifact": 16649937095,
+      "archive_sha256": "abfe51ffb7ea503468e60673c06eacf8ababd1b9b05b235ecc2f20743b5d393e"
+    },
+    "api29": {
+      "artifact": 16650152554,
+      "archive_sha256": "2ef3cd00d984c5d0efcfe5ce9d9a4b543b056c92b30f9546ad9d55d40959347a",
+      "raw_sha256": "a49987c5115d06b11bda143469564ed82833d6e9714bf52082b8308f6fe2608d",
+      "raw_starts": {
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng": 1
+      },
+      "raw_success_completions": {
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng": 1
+      },
+      "junit": {
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "heap": "256m"
+    },
+    "api35": {
+      "artifact": 16650730108,
+      "archive_sha256": "364bbda4855aff45b488a8d6c65a6978461b840a120eee1ddc73bde09f29e247",
+      "raw_sha256": "e1429d36632f7533ae5b1fc8d8b37f48cec1019029a4d0512905457fbaba8c42",
+      "raw_starts": {
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng": 1
+      },
+      "raw_success_completions": {
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically": 1,
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng": 1
+      },
+      "junit": {
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0",
+        "guest-terminal.txt": "0\n"
+      },
+      "heap": "192m"
+    },
+    "notes": "52a48cf7e847b7ca5e203e00eea3450fb70b8206/docs/pro-work/blend-pair"
+  },
+  "positiveP04_392": {
+    "actual": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+    "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+    "actualReceipt": 7664786490,
+    "historicalOpeningReceipt": 7664701170,
+    "pointerCorrection": "Use actual merge receipt7664786490; opening7664701170 remains a historical opening, not actual merge proof. Previous records are not rewritten.",
+    "run": 49055663323,
+    "scope": "3/3 per API29 and API35; positive Feather reduction; source/JVM/build/v2 passed without CI retry",
+    "application": "5fc12351f72ba7074e33506d868807dd199f75b0",
+    "check": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+    "inputs": {
+      "artifact": 16652021267,
+      "archive_sha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+      "app": {
+        "file": "verification/feather-size/app.apk",
+        "size": 70190796,
+        "sha256": "c00b9dab8d5a1fdee656a4058ed273bdc699378ec42a4bac28dcf1dcccf23ee3",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "v2_signers": [
+          {
+            "certificate_sha256": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+            "public_key_sha256": "97121ec4f6b5800ad885fab9a9c02d8beda16efd7e3771eb03be58227df5c274",
+            "signed_data_tail_hex": "00000000",
+            "algorithms": [
+              {
+                "algorithm": "0x103",
+                "signature_verified": true,
+                "chunked_digest_verified": true,
+                "content_digest": "188d8e44b11c27d4272a58a4d8b34e9492f73033fe254d81d5be3c767dcac398"
+              }
+            ]
+          }
+        ]
+      },
+      "test": {
+        "file": "verification/feather-size/test.apk",
+        "size": 190886639,
+        "sha256": "d69bc175d30e3d823b8917e47067de99ccd4367041c52675b85d67b9f512b2b5",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "v2_signers": [
+          {
+            "certificate_sha256": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+            "public_key_sha256": "97121ec4f6b5800ad885fab9a9c02d8beda16efd7e3771eb03be58227df5c274",
+            "signed_data_tail_hex": "00000000",
+            "algorithms": [
+              {
+                "algorithm": "0x103",
+                "signature_verified": true,
+                "chunked_digest_verified": true,
+                "content_digest": "d1103dd28105a25faa2f4eaf4750b94f215795f5cb78666eee02d760f3f522e1"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+      "signer_binding": "Independently extracted certificate equals its own archived signer receipt; app and test match",
+      "local_verifier_failure": {
+        "kind": "local input-verifier caller assertion",
+        "at": "2026-12-13T02:32:29Z",
+        "run": 49055663323,
+        "artifact": 16652021267,
+        "archiveSha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+        "exception": "AssertionError at inline Python line34; hard-coded comparison to previous P11 input signer",
+        "expectedWrong": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb",
+        "currentArchiveAppAndTestSigner": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+        "reached": [
+          "archive digest matched official artifact metadata",
+          "ZIP unique entries and CRC passed",
+          "both APKs extracted",
+          "source/tree/selectors and package assertions passed",
+          "independent inspect_signed_apk completed both signature and full-content-digest validations"
+        ],
+        "unfinished": [
+          "caller comparison to current archived signer",
+          "declared APK digest comparisons",
+          "input-proof JSON serialization"
+        ],
+        "resolution": "Keep existing bytes; compare each independently extracted certificate to its matching current archived apksigner receipt and require current app/test signer equality. Do not impose another input's debug certificate. Existing inspector remains unchanged.",
+        "ciRetry": false,
+        "artifactRedownload": false,
+        "applicationChange": false
+      },
+      "failure_board_comment": 7664457886
+    },
+    "api29": {
+      "artifact": 16651992095,
+      "archive_sha256": "4398c670d8720faf0a9103a4fb80b5ede82aa028df34e72996af22ff822ac564",
+      "raw_sha256": "db169e96d3b06fc0b46bc590c50d0415b7c29514242011eb5959ce547f4ea83f",
+      "raw_starts": {
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1
+      },
+      "raw_success_completions": {
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1
+      },
+      "junit": {
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "heap": "256m"
+    },
+    "api35": {
+      "artifact": 16651479053,
+      "archive_sha256": "c86a0ac63452a51599730b37d70507c9b1a1e12d7ff87455cb1f627a5ff1c0d9",
+      "raw_sha256": "176d4ba127d87ef987a6126ed1fb1384e67cba751db84507b43149de2746be2e",
+      "raw_starts": {
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1
+      },
+      "raw_success_completions": {
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen": 1,
+        "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction": 1
+      },
+      "junit": {
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ]
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0",
+        "guest-terminal.txt": "0\n"
+      },
+      "heap": "192m",
+      "readinessAudit": {
+        "preinstallAbsence": true,
+        "freshInstallSuccess": true,
+        "packageAndRunnerExact": true,
+        "archivedSignerEqualsVerifiedInput": true,
+        "requiredExitsZero": true,
+        "sourceTreeSelectorsExact": true,
+        "guestSelectorTransfer": true,
+        "stockHomeAndLaunchReady": true,
+        "durableTerminalZero": true
+      }
+    },
+    "originalFailure": "Local verifier caller incorrectly expected the earlier P11 signer. Recorded7664457886 before corrected own-archive binding on the same downloaded bytes with unchanged inspectors. No CI rerun or redownload. API35 stock-launcher readiness recovery occurred before app instrumentation and remains separate.",
+    "notes": "00132e6abacec0a3f6d0ea0bb480bb8134397a79/docs/pro-work/feather-size"
+  },
+  "older": {
+    "record": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md",
+    "P04_317": "48313947089,22/22each,app5e8fc2b7cd91a71a31409b65aaa8bafc81d21979/tree8f4acdecaf23037dd590db03979f3aa9ab2a5648,READY7570724838",
+    "P11_377": "7 distinct per API across49034615108(5controls + Group failure),49035499516(wire1),49036556598(correctedGroup1). Original saved-entry-before-Save failure preserved; never one7passrun.",
+    "opacity381": "49041086525ninepasses plus Flow offscreen fixture failure;49042515729correctedmethod1pass.10distinct/API across2signedinputs, not one10passrun.",
+    "rootRectangle383": "49045707124,5/5each; bounded root Rectangle repair/source custody",
+    "rootShapes385": "49048337400,10/10each; bounded Ellipse/Freehand repair",
+    "otherBounded": "G01#372 and earlierP09#368 only credited for their exercised scope. Interrupted7661842208 and rejected steps remain preserved/stopped."
+  }
+}

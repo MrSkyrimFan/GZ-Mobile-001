@@ -1,0 +1,27 @@
+{
+  "head": "1765e1a61ef8267e6d7b93237c3e5eb8d024377d",
+  "tree": "4e825f3e1e4867db90fe43cce770f3a8dfe86a6d",
+  "parent": "92cc1970c4dea45918b5739ff0c49535edccc355",
+  "files": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "sha": "992f79a2492fb7bd00318b5b9688b2dc8fd6fba3"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+      "sha": "1517cf37731adb285e77e1b9f36f0c7145af5868"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "748c2b8a2de27c88d8c603787bb1cbeb7f86cefd"
+    }
+  ],
+  "status": "Complete three-leaf root diff read plus independent exact full-tree/callsite review CLEAR; actual integration not yet bound",
+  "reviewers": [
+    "root",
+    "p11_model"
+  ],
+  "ciRead": false,
+  "sharedReview": "NativeWorkStore adds optional trailing openedRegular=null and Regular-only named manifest CAS; existing ProStore lock/target/retired/catalog encoding/budgets and null paths retained. PhotoEditorScreen recovery is unavailable standalone Regular Catalog PNG16 only, default-null request and optional source-unavailable callback; all prior call bindings preserved, complete Pro host block and prepareNativePhoto helpers identical. Test is separate Regular method/helper. No Pro decode/render/controls/history/ProStore/export or build inputs changed; all3preimages exact.",
+  "selectorsInvalidated": false
+}
