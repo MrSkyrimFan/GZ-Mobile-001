@@ -57,6 +57,7 @@ import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -497,6 +498,31 @@ class AndroidRegularShapeActionsRouteTest {
         val sibling = ShapeOverlay(kind = ShapeKind.ELLIPSE, color = Blue, filled = true)
         val flipTag = "regular-shape-action-flip-horizontal"
 
+        fun hasShapeSelection(state: NativeRegularState, owner: String, index: Int): Boolean =
+            state.ownerId == owner && state.viewport?.let {
+                it.tool == "SHAPES" && it.selectedObjectIndex == index
+            } == true
+
+        fun assertExactState(step: String, expected: NativeRegularState, actual: NativeRegularState) {
+            if (expected == actual) return
+            val changed = mapOf(
+                "owner" to (expected.ownerId != actual.ownerId),
+                "original" to (expected.sourceId != actual.sourceId || expected.sourceRevision != actual.sourceRevision ||
+                    expected.uri != actual.uri || expected.ordinaryOriginalProof != actual.ordinaryOriginalProof ||
+                    expected.precision != actual.precision || expected.precisionFormat != actual.precisionFormat),
+                "contentRevision" to (expected.contentRevision != actual.contentRevision),
+                "document" to (expected.document != actual.document),
+                "history" to (expected.history != actual.history),
+                "entry/clean/reset" to (expected.entry != actual.entry || expected.clean != actual.clean ||
+                    expected.reset != actual.reset),
+                "savedRef" to (expected.savedRef != actual.savedRef),
+                "viewport" to (expected.viewport != actual.viewport)
+            ).filterValues { it }.keys
+            throw AssertionError("$step changed ${changed.joinToString()}. " +
+                "Revision ${expected.contentRevision} → ${actual.contentRevision}. " +
+                "Viewport ${expected.viewport} → ${actual.viewport}.")
+        }
+
         RegularDngWorkspace(target).use { fixture ->
             val source = fixture.png("shape-flip-source", original)
             val beforeOutput = fixture.png("shape-flip-before", sentinel)
@@ -534,9 +560,16 @@ class AndroidRegularShapeActionsRouteTest {
 
                 val siblingChip = compose.onNodeWithText("Ellipse 2", substring = false)
                 compose.onNodeWithTag("regular-shape-layers").performScrollToNode(hasText("Ellipse 2", substring = false))
-                val selectSibling = requireNotNull(siblingChip.assertIsDisplayed().assertIsEnabled()
+                val selectSibling = requireNotNull(siblingChip.assertIsDisplayed().assertIsSelected().assertIsEnabled()
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                val ellipseBaseline = editor.awaitRegular { hasShapeSelection(it, opened.ownerId, 1) }
+                assertExactState("Settled Ellipse", before.copy(viewport = ellipseBaseline.viewport), ellipseBaseline)
+
                 selectShape("Arrow 1")
+                val arrowSelected = editor.awaitRegular { hasShapeSelection(it, opened.ownerId, 0) }
+                val arrowViewport = requireNotNull(ellipseBaseline.viewport).copy(selectedObjectIndex = 0)
+                assertExactState("Settled Arrow", ellipseBaseline.copy(viewport = arrowViewport), arrowSelected)
+
                 openShapeActions()
                 val held = requireNotNull(compose.onNodeWithTag(flipTag).performScrollTo().assertIsDisplayed()
                     .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
@@ -545,7 +578,8 @@ class AndroidRegularShapeActionsRouteTest {
                     assertTrue(held())
                 }
                 siblingChip.assertIsDisplayed().assertIsSelected()
-                assertEquals(before, editor.awaitRegular { it.ownerId == opened.ownerId })
+                val afterHeld = editor.awaitRegular { hasShapeSelection(it, opened.ownerId, 1) }
+                assertExactState("Held Arrow action after selecting Ellipse", ellipseBaseline, afterHeld)
 
                 selectShape("Arrow 1")
                 openShapeActions()
