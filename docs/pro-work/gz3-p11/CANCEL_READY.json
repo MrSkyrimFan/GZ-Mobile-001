@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 3",
-  "status": "READY; awaiting Sol exact slot acknowledgment",
+  "status": "PR #421 open in acknowledged Sol slot; Sol owns Standard/integration",
   "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
   "branch": "gpt/gz3-cancel-420",
   "head": "0e41f8940b2152186979a857394576c5aa0b7f28",
@@ -68,5 +68,8 @@
     "conclusion": "Root and independent reviewer found no relevant Pro runtime dependency delta. Both fixtures mount ProWorkspaceScreenContent directly with onSwitch={}, never enter GifMakerRouteContent or GifPhotoTrack.fromLegacy. No Pro host/dialog/planner/history/storage/export/shared helper/dependency change. Do not repeat selectors solely for this GIF delta.",
     "condition": "Root still must verify actual merge parents/tree/main and exact composed Cancel leaves before current-base READY and acknowledged slot. No CI of other lanes was read."
   },
-  "prior_carry_comment": 7682047841
+  "prior_carry_comment": 7682047841,
+  "pr": 421,
+  "slot_comment": 7682524975,
+  "submission_comment": 7682540565
 }
