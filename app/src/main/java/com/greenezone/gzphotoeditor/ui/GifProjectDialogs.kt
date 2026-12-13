@@ -11,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class GifSaveCapture(
     val token: WorkspaceOperationToken,
@@ -57,9 +59,29 @@ internal fun GifProjectSaveDialog(
     var error by remember(capture) { mutableStateOf("") }
     var saving by remember(capture) { mutableStateOf(false) }
     var retryIntent by remember(capture) { mutableStateOf<ProjectSaveIntent?>(null) }
+    var fixedFailure by remember(capture) { mutableStateOf<ProjectSaveFailure?>(null) }
+    var createNew by remember(capture) {
+        mutableStateOf(capture.saveAs || capture.createOnly || capture.project == null)
+    }
+    val active = remember(capture) { AtomicBoolean(true) }
+    DisposableEffect(active) { onDispose { active.set(false) } }
+
+    fun dismiss() {
+        if (!saving && active.compareAndSet(true, false)) onDismiss()
+    }
+    fun chooseAnotherName(clearName: Boolean = false) {
+        if (!active.get() || saving) return
+        createNew = true
+        conflict = null
+        fixedFailure = null
+        retryIntent = null
+        error = ""
+        if (clearName) draft = ""
+    }
 
     fun save(intent: ProjectSaveIntent) {
-        if (saving) return
+        if (!active.get() || saving || fixedFailure != null) return
+        if (capture.createOnly && intent !is ProjectSaveIntent.Create) return
         saving = true
         error = ""
         retryIntent = intent
@@ -75,8 +97,12 @@ internal fun GifProjectSaveDialog(
                     }
                     GifStore.saveNamed(context, intent, capture.document)
                 }
+                if (!active.get()) return@launch
                 when (result) {
-                    is ProjectSaveResult.Saved -> onSaved(result.project)
+                    is ProjectSaveResult.Saved -> {
+                        onSaved(result.project)
+                        active.set(false)
+                    }
                     is ProjectSaveResult.Exists -> {
                         retryIntent = null
                         if (capture.createOnly) error = "Choose a different name to keep the existing project."
@@ -84,11 +110,16 @@ internal fun GifProjectSaveDialog(
                     }
                     is ProjectSaveResult.Rejected -> {
                         if (result.reason == ProjectSaveFailure.INVALID_NAME) retryIntent = null
+                        if (result.reason in setOf(ProjectSaveFailure.TARGET_CHANGED, ProjectSaveFailure.FULL,
+                                ProjectSaveFailure.TOO_LARGE, ProjectSaveFailure.INVALID_DOCUMENT)) {
+                            fixedFailure = result.reason
+                            retryIntent = null
+                        }
                         error = when (result.reason) {
                             ProjectSaveFailure.FULL -> "The saved GIF project list is full (12 projects). Delete a saved project to free a slot."
-                            ProjectSaveFailure.TARGET_CHANGED -> "This saved project changed. Cancel and reopen it, or save the current edits as a new project."
-                            ProjectSaveFailure.TOO_LARGE -> "This GIF project exceeds the supported saved-project size."
-                            ProjectSaveFailure.INVALID_DOCUMENT -> "This GIF project cannot be saved with its current sources or timing."
+                            ProjectSaveFailure.TARGET_CHANGED -> "This saved project changed. Cancel to keep your current work, or choose another name to save a new project."
+                            ProjectSaveFailure.TOO_LARGE -> "This GIF project exceeds the supported saved-project size. Return to your GIF and reduce the saved edits before saving again."
+                            ProjectSaveFailure.INVALID_DOCUMENT -> "This GIF project cannot be saved with its current sources or timing. Return to your GIF to correct it before saving again."
                             ProjectSaveFailure.INVALID_NAME -> "Enter a name for this GIF project."
                             ProjectSaveFailure.STORAGE_FAILURE -> "Could not save this GIF project. Retry or cancel; your edits remain here."
                         }
@@ -104,7 +135,7 @@ internal fun GifProjectSaveDialog(
     }
     val current = capture.project
     LaunchedEffect(capture.token.operationId) {
-        if (current != null && !capture.saveAs) save(ProjectSaveIntent.Update(current))
+        if (current != null && !createNew) save(ProjectSaveIntent.Update(current))
     }
     val existing = conflict
     when {
@@ -114,57 +145,116 @@ internal fun GifProjectSaveDialog(
             text = { Text("Your current edits stay here until saving finishes.") },
             confirmButton = {}
         )
-        existing != null -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Replace GIF project?") },
-            text = { Text("Replace the saved project “" + existing.name + "” with the captured GIF edits?") },
-            confirmButton = {
-                TextButton(onClick = { conflict = null; save(ProjectSaveIntent.Replace(existing)) }) {
-                    Text("Replace", color = EditorMint)
-                }
-            },
-            dismissButton = { Row {
-                TextButton(onClick = onDismiss) { Text("Cancel", color = EditorMuted) }
-                TextButton(onClick = { conflict = null; retryIntent = null; error = "" }) {
-                    Text("Choose another name", color = EditorMint)
-                }
-            } }
-        )
-        retryIntent != null && error.isNotBlank() -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("GIF project not saved") },
-            text = { Text(error) },
-            confirmButton = {
-                TextButton(onClick = { retryIntent?.let(::save) }) { Text("Retry", color = EditorMint) }
-            },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = EditorMuted) } }
-        )
-        current != null && !capture.saveAs -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Save GIF project") },
-            text = { Text(error.ifBlank { "Preparing the captured GIF project." }) },
-            confirmButton = {
-                TextButton(onClick = { save(ProjectSaveIntent.Update(current)) }) { Text("Retry", color = EditorMint) }
-            },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = EditorMuted) } }
-        )
-        else -> SaveNameDialog(
-            when {
-                capture.createOnly -> "Name corrected GIF copy"
-                capture.saveAs -> "Save GIF project as"
-                else -> "Save GIF project"
-            },
-            error.ifBlank {
-                if (capture.createOnly) "The original project keeps its current framing."
-                else "Reopen your sources with these edits and timing settings."
-            },
-            draft, { draft = it; error = "" },
-            {
-                val name = GifStore.projectName(draft)
-                if (name == null) error = "Enter a name for this GIF project."
-                else save(ProjectSaveIntent.Create(name))
-            }, onDismiss
-        )
+        existing != null -> {
+            val dialogMounted = remember(capture, existing) { AtomicBoolean(true) }
+            DisposableEffect(dialogMounted) { onDispose { dialogMounted.set(false) } }
+            fun ownsConflict() = active.get() && dialogMounted.get() && !saving && conflict === existing
+            fun dismissConflict() { if (ownsConflict()) dismiss() }
+            AlertDialog(
+                onDismissRequest = ::dismissConflict,
+                title = { Text("Replace GIF project?") },
+                text = { Text("Replace the saved project “" + existing.name + "” with the captured GIF edits?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (ownsConflict()) {
+                            conflict = null
+                            save(ProjectSaveIntent.Replace(existing))
+                        }
+                    }) {
+                        Text("Replace", color = EditorMint)
+                    }
+                },
+                dismissButton = { Row {
+                    TextButton(onClick = ::dismissConflict) { Text("Cancel", color = EditorMuted) }
+                    TextButton(onClick = { if (ownsConflict()) chooseAnotherName() }) {
+                        Text("Choose another name", color = EditorMint)
+                    }
+                } }
+            )
+        }
+        fixedFailure != null -> {
+            val refusal = checkNotNull(fixedFailure)
+            val dialogMounted = remember(capture, refusal) { AtomicBoolean(true) }
+            DisposableEffect(dialogMounted) { onDispose { dialogMounted.set(false) } }
+            fun ownsRefusal() = active.get() && dialogMounted.get() && !saving &&
+                fixedFailure == refusal && conflict == null
+            fun dismissRefusal() { if (ownsRefusal()) dismiss() }
+            AlertDialog(
+                onDismissRequest = ::dismissRefusal,
+                title = { Text("GIF project not saved") },
+                text = { Text(error) },
+                confirmButton = {
+                    if (refusal == ProjectSaveFailure.TARGET_CHANGED) {
+                        TextButton(onClick = {
+                            if (ownsRefusal()) chooseAnotherName(clearName = true)
+                        }) {
+                            Text("Choose another name", color = EditorMint)
+                        }
+                    }
+                },
+                dismissButton = { TextButton(onClick = ::dismissRefusal) { Text("Cancel", color = EditorMuted) } }
+            )
+        }
+        retryIntent != null && error.isNotBlank() -> {
+            val failedIntent = checkNotNull(retryIntent)
+            val dialogMounted = remember(capture, failedIntent) { AtomicBoolean(true) }
+            DisposableEffect(dialogMounted) { onDispose { dialogMounted.set(false) } }
+            fun ownsRetry() = active.get() && dialogMounted.get() && !saving &&
+                fixedFailure == null && conflict == null && retryIntent === failedIntent && error.isNotBlank()
+            fun dismissRetry() { if (ownsRetry()) dismiss() }
+            AlertDialog(
+                onDismissRequest = ::dismissRetry,
+                title = { Text("GIF project not saved") },
+                text = { Text(error) },
+                confirmButton = {
+                    TextButton(onClick = { if (ownsRetry()) save(failedIntent) }) { Text("Retry", color = EditorMint) }
+                },
+                dismissButton = { TextButton(onClick = ::dismissRetry) { Text("Cancel", color = EditorMuted) } }
+            )
+        }
+        current != null && !createNew -> {
+            val dialogMounted = remember(capture, current) { AtomicBoolean(true) }
+            DisposableEffect(dialogMounted) { onDispose { dialogMounted.set(false) } }
+            fun ownsUpdate() = active.get() && dialogMounted.get() && !saving && !createNew &&
+                fixedFailure == null && conflict == null && retryIntent == null
+            fun dismissUpdate() { if (ownsUpdate()) dismiss() }
+            AlertDialog(
+                onDismissRequest = ::dismissUpdate,
+                title = { Text("Save GIF project") },
+                text = { Text(error.ifBlank { "Preparing the captured GIF project." }) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (ownsUpdate()) save(ProjectSaveIntent.Update(current))
+                    }) { Text("Retry", color = EditorMint) }
+                },
+                dismissButton = { TextButton(onClick = ::dismissUpdate) { Text("Cancel", color = EditorMuted) } }
+            )
+        }
+        else -> {
+            val formMounted = remember(capture) { AtomicBoolean(true) }
+            DisposableEffect(formMounted) { onDispose { formMounted.set(false) } }
+            fun ownsForm() = active.get() && formMounted.get() && !saving &&
+                fixedFailure == null && conflict == null
+            SaveNameDialog(
+                when {
+                    capture.createOnly -> "Name corrected GIF copy"
+                    capture.saveAs || current != null -> "Save GIF project as"
+                    else -> "Save GIF project"
+                },
+                error.ifBlank {
+                    if (capture.createOnly) "The original project keeps its current framing."
+                    else "Reopen your sources with these edits and timing settings."
+                },
+                draft, { if (ownsForm()) { draft = it; error = "" } },
+                {
+                    if (ownsForm()) {
+                        val name = GifStore.projectName(draft)
+                        if (name == null) error = "Enter a name for this GIF project."
+                        else save(ProjectSaveIntent.Create(name))
+                    }
+                }, { if (ownsForm()) dismiss() }
+            )
+        }
     }
 }
 

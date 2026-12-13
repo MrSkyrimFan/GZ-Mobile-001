@@ -279,8 +279,22 @@ internal fun GifTimedCaptionDeck(
     val lastKey = keyOffsets.lastOrNull() ?: 0L
     val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }
     val canAddKey = enabled && keys.isSuccess && current.keys.size < GifCaptionAppearanceKeys.LIMIT
-    val frameKey = if (start == null) null else playhead?.start?.minus(start)?.takeIf { offset ->
-        offset in 2..(length - 2) && keyOffsets.all { it <= length - 2 && abs(it - offset) >= 2 }
+    val frameOffset = if (start == null) null else playhead?.start?.minus(start)
+    val frameInsideRange = frameOffset?.let { it in 2..(length - 2) } == true
+    val keysInsideRange = keyOffsets.all { it <= length - 2 }
+    val frameSeparated = frameOffset?.let { offset -> keyOffsets.all { abs(it - offset) >= 2 } } == true
+    val frameKey = frameOffset?.takeIf { frameInsideRange && keysInsideRange && frameSeparated }
+    val frameKeyUnavailable = when {
+        !enabled -> null
+        current.keys.size >= GifCaptionAppearanceKeys.LIMIT ->
+            "Maximum " + GifCaptionAppearanceKeys.LIMIT + " appearance keys. Remove a key to add another."
+        keys.isFailure -> "Complete or correct the existing appearance keys first."
+        start == null || end == null || length <= 0L -> "Set a valid start and end before adding a key at frame."
+        playhead == null -> "Pause and wait for the output frame before adding a key."
+        !keysInsideRange -> "Move existing keys inside the current range before adding another."
+        !frameInsideRange -> "Extend the range or choose a frame at least 0.02 seconds inside both ends."
+        !frameSeparated -> "Choose a frame at least 0.02 seconds from every existing key."
+        else -> null
     }
     val previous = items.firstOrNull { it.id == current.id }
     val removing = previous != null
@@ -424,13 +438,14 @@ internal fun GifTimedCaptionDeck(
                                 { value -> update { it.copy(widthPercent = value.take(3)) } },
                                 modifier = Modifier.weight(1f).testTag("gif-key-bar-width-$index"),
                                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("Width (%)") }, placeholder = { Text("Keep width") })
+                                label = { Text("Width (%)") })
                             OutlinedTextField(appearance.heightPercent,
                                 { value -> update { it.copy(heightPercent = value.take(3)) } },
                                 modifier = Modifier.weight(1f).testTag("gif-key-bar-height-$index"),
                                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("Height (%)") }, placeholder = { Text("Keep height") })
+                                label = { Text("Height (%)") })
                         }
+                        Text("Leave both dimensions blank to keep the size, or enter both.")
                         if (keySizes[index].isFailure) Text("Enter both dimensions. Width 5–95%, height 4–30%.",
                             color = MaterialTheme.colorScheme.error)
                         OutlinedTextField(appearance.barOpacityPercent,
@@ -474,6 +489,7 @@ internal fun GifTimedCaptionDeck(
                 }, modifier = Modifier.testTag("gif-add-caption-key-at-frame")) {
                     Text("Add key at frame")
                 }
+                frameKeyUnavailable?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (stackOrder == null && cue != null && next == null) {
                     Text(if (isBar) "Color bars must have separate time ranges."
                         else "Captions on the same layer must have separate time ranges.",

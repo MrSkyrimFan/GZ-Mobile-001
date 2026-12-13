@@ -484,6 +484,8 @@ class AndroidGifWorkspacePlaybackTest {
                 assertTrue(Color.red(displayed[1]) - Color.red(displayed[0]) > 20)
             } finally { sample.recycle() }
             assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            rule.onNodeWithText("Edit saved GIF opens the rendered animation as a new source. Save the project to keep editable settings.",
+                substring = false).assertIsDisplayed()
             // Reopen the bytes written by the actual Save GIF action.
             rule.onNodeWithText("Edit saved GIF").performClick()
             rule.onNodeWithText("Discard", substring = false).performClick()
@@ -935,6 +937,8 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals("0.2", timedKey.config[SemanticsProperties.EditableText].text)
             rule.onNodeWithTag("gif-key-tone-1-GOLD").performScrollTo().assertIsSelected()
             rule.onNodeWithTag("gif-add-caption-key-at-frame").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithText("Choose a frame at least 0.02 seconds from every existing key.", substring = false)
+                .performScrollTo().assertIsDisplayed()
             rule.onNodeWithTag("gif-key-tone-1-CYAN").performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithText("Apply color bar").assertIsEnabled().performClick()
             val authored = rule.runOnIdle { latest }
@@ -1952,8 +1956,12 @@ class AndroidGifWorkspacePlaybackTest {
             fun sizeField(index: Int, field: String, value: String) {
                 rule.onNodeWithTag("gif-key-bar-$field-$index").performScrollTo().performTextReplacement(value)
             }
+            rule.onAllNodesWithText("Leave both dimensions blank to keep the size, or enter both.", substring = false)
+                .onFirst().performScrollTo().assertIsDisplayed()
             sizeField(0, "width", "60")
             apply.assertIsNotEnabled()
+            rule.onNodeWithText("Enter both dimensions. Width 5–95%, height 4–30%.", substring = false)
+                .performScrollTo().assertIsDisplayed()
             sizeField(0, "height", "16")
             sizeField(1, "width", "75")
             sizeField(1, "height", "9")

@@ -877,7 +877,7 @@ class AndroidGifVideoProjectRecoveryTest {
             remount()
             finalReplacement.writeBytes(bytes.copyOf().also { it[it.lastIndex] = 0 })
             option("Recover GIF project…")
-            waitText("The recovery copy, a named project or an original source changed. Your GIF is still open.")
+            waitText("Could not verify the recovery copy, a named project or an original source. Your GIF is still open.")
             rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
             assertEquals(stored, GifStore.loadNamed(storage, name))
             if (seed != null) {

@@ -103,6 +103,7 @@ class AndroidGifDepartureContractTest {
     @Volatile private var current = GifDocument()
     @Volatile private var retained = GifWorkspaceSession()
     @Volatile private var departures = 0
+    @Volatile private var sessionUpdates = 0
 
     @Test fun dirtyPhotoBackCancelsThenDiscardsOnlyTheUnsavedBranch() = isolated { context ->
         val red = photo("gz-departure-red.png", Color.RED)
@@ -1050,6 +1051,252 @@ class AndroidGifDepartureContractTest {
         assertEquals(owner, requireNotNull(retained.identity).ownerId)
         assertArrayEquals(redBytes, bytes(red))
         assertArrayEquals(blueBytes, bytes(blue))
+    }
+
+    @Test fun reversedTrimKeepsItsStartAndCommitsTheShownRange() = isolated { context ->
+        val red = photo("gz-trim-red.png", Color.RED)
+        val blue = photo("gz-trim-blue.png", Color.BLUE)
+        val green = photo("gz-trim-green.png", Color.GREEN)
+        val originals = listOf(red, blue, green).associateWith(::bytes)
+        val frames = listOf(red, blue, green, red).mapIndexed { index, uri ->
+            GifPhotoFrame(java.util.UUID.randomUUID().toString(), uri.toString(),
+                listOf(100, 200, 350, 400)[index])
+        }
+        val original = GifDocument(size = GifSize.SMALL).withPhotoTrack(GifPhotoTrack(frames))
+        mount(context.filesDir, original)
+        fun checkpoint() = savePhotoCheckpoint(context, "GIF trim checkpoint")
+        checkpoint()
+        val owner = requireNotNull(retained.identity).ownerId
+        fun action(label: String) {
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled().performClick()
+        }
+        fun shown(label: String) {
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed()
+        }
+        fun notice(label: String) {
+            rule.waitUntil(15_000) { rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(label, substring = false).assertIsDisplayed()
+        }
+        val undo = rule.onNodeWithContentDescription("Undo", substring = false)
+        val redo = rule.onNodeWithContentDescription("Redo", substring = false)
+
+        rule.onNodeWithText("Split hold", substring = false).performScrollTo().assertIsNotEnabled()
+        shown("Split hold needs at least 200 ms (two 100 ms photos).")
+        action("Photo 2")
+        action("Split hold")
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 5 }
+        val split = requireNotNull(current.photoTrack).frames
+        assertEquals(listOf(100, 100, 100, 350, 400), split.map { it.holdMs })
+        assertEquals(frames[1].id, split[1].id)
+        assertNotEquals(split[1].id, split[2].id)
+        assertEquals(frames.sumOf { it.holdMs }, split.sumOf { it.holdMs })
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        checkpoint()
+        assertTrue(retained.history.undo.isEmpty())
+
+        action("Photo 3")
+        action("Set trim start")
+        shown("Trim range: Photo 3 only")
+        action("Photo 2")
+        shown("Trim start: Photo 3. Choose Photo 3 or later.")
+        checkpoint()
+        val refusedHistory = retained.history
+        val refusedRevision = retained.contentRevision
+        action("Keep through this photo")
+        notice("Trim end is before Photo 3. Start kept at Photo 3.")
+        checkpoint()
+        assertEquals(original, current)
+        assertEquals(refusedHistory.undo, retained.history.undo)
+        assertEquals(refusedHistory.redo, retained.history.redo)
+        assertEquals(refusedRevision, retained.contentRevision)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        action("Photo 3")
+        rule.onNodeWithText("Trim start set", substring = false).performScrollTo().assertIsEnabled()
+        action("Photo 4")
+        shown("Trim range: Photos 3–4 (2 photos)")
+        val heldEnd = requireNotNull(rule.onNodeWithText("Keep through this photo", substring = false)
+            .performScrollTo().assertIsEnabled().fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action)
+        action("Photo 3")
+        rule.runOnIdle { heldEnd() }
+        checkpoint()
+        assertEquals(original, current)
+        assertEquals(refusedHistory.undo, retained.history.undo)
+        action("Photo 4")
+        shown("Trim range: Photos 3–4 (2 photos)")
+        action("Keep through this photo")
+        val trimmed = original.withPhotoTrack(GifPhotoTrack(frames.drop(2)))
+        rule.waitUntil(15_000) { current == trimmed }
+        notice("Kept Photos 3–4 (2 photos).")
+        checkpoint()
+        assertEquals(1, retained.history.undo.size)
+        assertEquals(frames.drop(2), requireNotNull(current.photoTrack).frames)
+        assertEquals(original, retained.history.undo.single().document)
+        assertTrue(retained.history.redo.isEmpty())
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        rule.onNodeWithText("Keep through this photo", substring = false).performScrollTo().assertIsNotEnabled()
+        assertEquals(trimmed, GifStore.decodeRecovery(GifStore.encodeRecovery(trimmed)))
+
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        checkpoint()
+        assertTrue(retained.history.undo.isEmpty())
+        assertEquals(frames, requireNotNull(current.photoTrack).frames)
+        redo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == trimmed }
+        action("Photo 1")
+        action("Set trim start")
+        action("Photo 2")
+        shown("Trim range: Photos 1–2 (2 photos)")
+        checkpoint()
+        val wholeHistory = retained.history
+        val wholeRevision = retained.contentRevision
+        action("Keep through this photo")
+        notice("This range already includes every photo. Trim start kept.")
+        checkpoint()
+        assertEquals(trimmed, current)
+        assertEquals(wholeHistory.undo, retained.history.undo)
+        assertEquals(wholeHistory.redo, retained.history.redo)
+        assertEquals(wholeRevision, retained.contentRevision)
+        action("Photo 1")
+        rule.onNodeWithText("Trim start set", substring = false).performScrollTo().assertIsEnabled()
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        originals.forEach { (uri, originalBytes) -> assertArrayEquals(originalBytes, bytes(uri)) }
+    }
+
+    @Test fun partialPhotoImportReportsActualCountsAndKeepsOrder() = isolated { context ->
+        val red = photo("gz-count-red.png", Color.RED)
+        val blue = photo("gz-count-blue.png", Color.BLUE)
+        val green = photo("gz-count-green.png", Color.GREEN)
+        val broken = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-count-broken.png", "image/png") {
+            it.write(byteArrayOf(9, 19, 29))
+        }
+        val originals = listOf(red, blue, green, broken).associateWith(::bytes)
+        val frames = List(18) { index ->
+            GifPhotoFrame(java.util.UUID.randomUUID().toString(),
+                (if (index % 2 == 0) red else blue).toString(), 350)
+        }
+        val original = GifDocument(size = GifSize.SMALL).withPhotoTrack(GifPhotoTrack(frames))
+        val picker = DelayedPicker()
+        mount(context.filesDir, original, picker)
+        fun checkpoint() = savePhotoCheckpoint(context, "GIF count checkpoint")
+        checkpoint()
+        val owner = requireNotNull(retained.identity).ownerId
+        fun notice(label: String) {
+            rule.waitUntil(15_000) { rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(label, substring = false).assertIsDisplayed()
+        }
+        fun pick(uris: List<Uri>) {
+            val count = picker.photoCodes.size
+            option("Add photos…")
+            rule.waitUntil(15_000) { picker.photoCodes.size == count + 1 }
+            rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.last(), uris) }
+        }
+        val undo = rule.onNodeWithContentDescription("Undo", substring = false)
+        val redo = rule.onNodeWithContentDescription("Redo", substring = false)
+        pick(listOf(green, blue, red))
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 20 }
+        val firstImport = current
+        val imported = requireNotNull(firstImport.photoTrack).frames
+        notice("Added 2 photos · skipped 1 photo (20 maximum).")
+        checkpoint()
+        assertEquals(1, retained.history.undo.size)
+        assertEquals(frames, imported.take(18))
+        assertEquals(listOf(green.toString(), blue.toString()), imported.drop(18).map { it.uri })
+        assertEquals(20, imported.map { it.id }.toSet().size)
+        assertEquals(original, retained.history.undo.single().document)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        rule.onNodeWithText("Split hold", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Split hold needs a free photo slot (20 maximum).", substring = false)
+            .performScrollTo().assertIsDisplayed()
+        assertEquals(firstImport, GifStore.decodeRecovery(GifStore.encodeRecovery(firstImport)))
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        checkpoint()
+        assertTrue(retained.history.undo.isEmpty())
+        redo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == firstImport }
+        checkpoint()
+        assertEquals(1, retained.history.undo.size)
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        checkpoint()
+        assertTrue(retained.history.undo.isEmpty())
+
+        rule.onNodeWithText("Duplicate photo", substring = false).performScrollTo().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 19 }
+        checkpoint()
+        assertEquals(1, retained.history.undo.size)
+        val nineteen = current
+        val retainedNineteen = requireNotNull(nineteen.photoTrack).frames
+        pick(listOf(green, blue, red))
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 20 }
+        notice("Added 1 photo · skipped 2 photos (20 maximum).")
+        checkpoint()
+        assertEquals(2, retained.history.undo.size)
+        assertEquals(retainedNineteen, requireNotNull(current.photoTrack).frames.take(19))
+        assertEquals(green.toString(), requireNotNull(current.photoTrack).frames.last().uri)
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == nineteen }
+        checkpoint()
+        assertEquals(1, retained.history.undo.size)
+        pick(listOf(green))
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 20 }
+        notice("Added 1 photo.")
+        checkpoint()
+        assertEquals(2, retained.history.undo.size)
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == nineteen }
+        checkpoint()
+        assertEquals(1, retained.history.undo.size)
+
+        val preservedHistory = retained.history
+        val preservedRevision = retained.contentRevision
+        pick(emptyList())
+        rule.waitForIdle()
+        checkpoint()
+        assertEquals(nineteen, current)
+        assertEquals(preservedHistory.undo, retained.history.undo)
+        assertEquals(preservedHistory.redo, retained.history.redo)
+        assertEquals(preservedRevision, retained.contentRevision)
+        val canceledCode = picker.photoCodes.last()
+        rule.runOnIdle { picker.deliverPhotos(canceledCode, listOf(red)) }
+        rule.waitForIdle()
+        checkpoint()
+        assertEquals(nineteen, current)
+
+        val picks = picker.photoCodes.size
+        option("New photo sequence")
+        rule.waitUntil(15_000) { picker.photoCodes.size == picks + 1 }
+        rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.last(), listOf(blue, broken)) }
+        notice("Photo 2 could not be read. Your current work is unchanged.")
+        checkpoint()
+        assertEquals(nineteen, current)
+        assertEquals(preservedHistory.undo, retained.history.undo)
+        assertEquals(preservedHistory.redo, retained.history.redo)
+        assertEquals(preservedRevision, retained.contentRevision)
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertEquals(nineteen, GifStore.decodeRecovery(GifStore.encodeRecovery(nineteen)))
+        originals.forEach { (uri, originalBytes) -> assertArrayEquals(originalBytes, bytes(uri)) }
+    }
+
+    /** Read the live retained session through the existing Save callback, not a stale mount snapshot. */
+    private fun savePhotoCheckpoint(context: Context, name: String): GifWorkspaceSession {
+        val expected = current
+        val callbacks = sessionUpdates
+        val firstSave = retained.identity?.project == null
+        option("Save project")
+        if (firstSave) {
+            rule.onNode(hasSetTextAction()).performTextInput(name)
+            rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
+        }
+        rule.waitUntil(15_000) {
+            sessionUpdates > callbacks && retained.identity?.project?.name == name &&
+                GifStore.loadNamed(context, name)?.content == expected &&
+                rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(expected, current)
+        return retained
     }
 
     @Suppress("DEPRECATION")
@@ -3254,7 +3501,7 @@ class AndroidGifDepartureContractTest {
                 GifMakerScreenContent(document,
                     onDocument = { onDocumentObserved(it); document = it; current = it },
                     onBack = { departures++ }, onSwitch = { departures++ },
-                    session = session, onSession = { session = it; retained = it })
+                    session = session, onSession = { session = it; retained = it; sessionUpdates++ })
             }
         }
     }

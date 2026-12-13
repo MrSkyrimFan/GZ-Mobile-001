@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
@@ -37,6 +38,10 @@ import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
 import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.GifEncoder
+import com.greenezone.gzphotoeditor.editor.GifSize
+import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
+import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
@@ -170,6 +175,182 @@ class AndroidGifProjectRecoveryTest {
             }
             check(state.deleteRecursively())
             check(files.deleteRecursively())
+        }
+    }
+
+    @Test fun failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork() =
+        verifyFailedCheckpointReview(video = false)
+
+    @Test fun failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork() =
+        verifyFailedCheckpointReview(video = true)
+
+    private fun verifyFailedCheckpointReview(video: Boolean) {
+        val activity = rule.activity
+        val state = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-older-review-").toFile()
+        val sourceRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(sourceRoot.mkdirs() || sourceRoot.isDirectory)
+        val media = Files.createTempDirectory(sourceRoot.toPath(), "gif-older-originals-").toFile()
+        val resolver = activity.contentResolver
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val hold = AtomicBoolean(false)
+        var historyUri: Uri? = null
+        val originals = mutableListOf<Pair<File, ByteArray>>()
+        fun source(name: String, bytes: ByteArray): Uri {
+            val file = File(media, name).apply { writeBytes(bytes) }
+            originals += file to bytes
+            return FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+        }
+        fun frame(name: String, color: Int): GifPhotoFrame {
+            val bytes = png(color)
+            return GifPhotoFrame(UUID.randomUUID().toString(), source(name, bytes).toString(), 250,
+                ProMaskSourceRef(NamedProjectIdentity.version(bytes), bytes.size.toLong(), ProPixelSize(48, 48)))
+        }
+        fun animation(name: String, first: Int): GifDocument {
+            val recipe = GifDocument(frames = listOf("content://fixture/first", "content://fixture/second"),
+                delayMs = 250, size = GifSize.SMALL, forever = false)
+            val bytes = ByteArrayOutputStream().also { output ->
+                GifEncoder.write(output, recipe) { index ->
+                    Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(if (index == 0) first else Color.BLUE)
+                    }
+                }
+            }.toByteArray()
+            val uri = source(name, bytes)
+            val raw = VideoGifSource.document(activity, uri)
+            return raw.copy(video = requireNotNull(raw.video).copy(
+                fingerprint = GifVideoFingerprint(NamedProjectIdentity.version(bytes), bytes.size.toLong())))
+        }
+        val gate = ContentResolver.wrap(object : FileProvider() {
+            override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
+                if (hold.get() && uri == historyUri && mode == "r") {
+                    held.countDown()
+                    check(release.await(60, TimeUnit.SECONDS)) { "The checkpoint history original was not released." }
+                }
+                return resolver.openAssetFileDescriptor(uri, mode)
+            }
+        })
+        val storage = object : ContextWrapper(activity) {
+            override fun getFilesDir() = state
+            override fun getContentResolver() = gate
+        }
+        val mounted = mutableStateOf(false)
+        var hasContent = false
+        try {
+            val older: GifDocument
+            val historical: GifDocument
+            val route = if (video) GifWorkspaceRoute.VIDEO else GifWorkspaceRoute.PHOTOS
+            if (video) {
+                older = animation("active.gif", Color.RED)
+                historical = animation("history.gif", Color.GREEN)
+                historyUri = Uri.parse(requireNotNull(historical.video).uri)
+            } else {
+                val red = frame("active.png", Color.RED)
+                val blue = frame("second.png", Color.BLUE)
+                val green = frame("history.png", Color.GREEN)
+                older = GifDocument(frames = listOf(red.uri, blue.uri),
+                    photoTrack = GifPhotoTrack(listOf(red, blue)))
+                historical = GifDocument(frames = listOf(green.uri, blue.uri),
+                    photoTrack = GifPhotoTrack(listOf(green, blue)))
+                historyUri = Uri.parse(green.uri)
+            }
+            val owner = GifDocumentIdentity(entryDocument = older)
+            val previousSession = GifWorkspaceSession(route = route, identity = owner,
+                identities = mapOf(owner.ownerId to owner))
+            val capture = GifRootRecoveryStore.Capture(older, previousSession, 0L)
+            val saved = recovery.publish(storage, recovery.read(storage),
+                recovery.bind(storage, capture, null) {}) {}
+            val checkpointFile = File(state, "gz_gif_last_root")
+            val savedBytes = checkpointFile.readBytes()
+            val collision = File(checkpointFile.path + ".new").apply { check(mkdir()) }
+            File(collision, "occupied").writeText("Keep the prior valid checkpoint")
+            val historicalOwner = GifDocumentIdentity(entryDocument = historical)
+            val newer = if (video) older.copy(video = requireNotNull(older.video).copy(reverse = true))
+                else older.copy(forever = false)
+            val newerSession = previousSession.copy(contentRevision = 1L,
+                identities = previousSession.identities + (historicalOwner.ownerId to historicalOwner),
+                history = GifUndoStack(undo = listOf(
+                    GifProjectSnapshot(historical, null, route, historicalOwner))))
+            val work = mutableStateOf(newer)
+            val session = mutableStateOf(newerSession)
+            hold.set(true)
+            mounted.value = true
+            rule.setContent {
+                if (mounted.value) {
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        GifMakerScreenContent(work.value, { work.value = it }, {}, {},
+                            session.value, { session.value = it })
+                    }
+                }
+            }
+            hasContent = true
+            rule.waitUntil("the newer checkpoint verifies its retained history original", 24_000) { held.count == 0L }
+            option("Recover GIF project…")
+            waitText("Unsaved changes")
+            rule.onNodeWithText("Save", substring = false).assertIsEnabled()
+            rule.onNodeWithText("Cancel", substring = false).assertIsEnabled()
+            rule.onNodeWithText("Discard", substring = false).assertIsEnabled().performClick()
+            val settled = rule.runOnIdle { work.value to session.value }
+            assertEquals(newer, settled.first)
+            assertEquals(newerSession.history, settled.second.history)
+            assertEquals(saved, recovery.read(storage))
+            release.countDown()
+            val raceRefusal = "The latest recovery save failed. An older copy may be available. Choose Recover GIF project again to review it. Your GIF is still open."
+            waitText(raceRefusal)
+            rule.runOnIdle { assertEquals(settled, work.value to session.value) }
+            assertEquals(saved, recovery.read(storage))
+            assertArrayEquals(savedBytes, checkpointFile.readBytes())
+            assertTrue(collision.isDirectory)
+
+            fun review() {
+                option("Recover GIF project…")
+                waitText("Recover an older copy?")
+                rule.onNodeWithText("The latest recovery save failed. An older copy may be available. Recovering it will replace your current work.",
+                    substring = false).assertIsDisplayed()
+            }
+            review()
+            val retiredContinue = requireNotNull(rule.onNodeWithText("Continue", substring = false)
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            rule.onNodeWithText("Cancel", substring = false).performClick()
+            rule.runOnIdle {
+                assertEquals(settled, work.value to session.value)
+                retiredContinue()
+            }
+            rule.onNodeWithText("Recover an older copy?", substring = false).assertDoesNotExist()
+            rule.onNodeWithText("Unsaved changes", substring = false).assertDoesNotExist()
+            rule.runOnIdle { assertEquals(settled, work.value to session.value) }
+            assertEquals(saved, recovery.read(storage))
+
+            review()
+            rule.onNodeWithText("Continue", substring = false).performClick()
+            waitText("Unsaved changes")
+            rule.onNodeWithText("Save", substring = false).assertIsEnabled()
+            rule.onNodeWithText("Discard", substring = false).assertIsEnabled()
+            rule.onNodeWithText("Cancel", substring = false).performClick()
+            rule.runOnIdle { assertEquals(settled, work.value to session.value) }
+
+            review()
+            rule.onNodeWithText("Continue", substring = false).performClick()
+            waitText("Unsaved changes")
+            rule.onNodeWithText("Discard", substring = false).performClick()
+            rule.waitUntil("the explicitly reviewed older checkpoint replaces live work", 24_000) {
+                work.value == older && session.value.identity == owner && session.value.history == previousSession.history
+            }
+            rule.runOnIdle {
+                assertEquals(older, work.value)
+                assertEquals(previousSession, session.value)
+            }
+            assertEquals(saved, recovery.read(storage))
+            assertArrayEquals(savedBytes, checkpointFile.readBytes())
+            originals.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+        } finally {
+            release.countDown()
+            if (hasContent) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            check(state.deleteRecursively())
+            check(media.deleteRecursively())
         }
     }
 
@@ -471,7 +652,7 @@ class AndroidGifProjectRecoveryTest {
 
             requireNotNull(resolver.openOutputStream(red, "wt")).use { it.write(png(Color.GREEN)) }
             option("Recover GIF project…")
-            waitText("The recovery copy, a named project or an original source changed. Your GIF is still open.")
+            waitText("Could not verify the recovery copy, a named project or an original source. Your GIF is still open.")
             rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
             assertEquals(expected, recovery.read(storage))
 
@@ -830,7 +1011,7 @@ class AndroidGifProjectRecoveryTest {
             remount()
             sibling.writeBytes(png(Color.BLUE))
             option("Recover GIF project…")
-            waitText("The recovery copy, a named project or an original source changed. Your GIF is still open.")
+            waitText("Could not verify the recovery copy, a named project or an original source. Your GIF is still open.")
             rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
             assertEquals(named, GifStore.loadNamed(storage, name))
         }

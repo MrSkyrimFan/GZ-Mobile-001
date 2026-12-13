@@ -194,11 +194,12 @@ internal fun VideoGifScreenContent(
     var framingOffer by remember { mutableStateOf<GifFramingOffer?>(null) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
     var recoveryMedia by remember { mutableStateOf<GifRootRecoveryStore.MissingOriginal?>(null) }
+    var recoveryReview by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var linkedTransfer by remember { mutableStateOf<LinkedGifFileTransfer?>(null) }
     var packageTransfer by remember { mutableStateOf<GifPackageTransfer?>(null) }
     var history by remember { mutableStateOf(session.history) }
     val savedName = custody.savedName
-    fun editingAvailable() = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
+    fun editingAvailable() = !busy && !departure.pending && recoveryReview == null && saveCapture == null && mediaPick == null &&
         framingOffer == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
     val enabled = editingAvailable() && !exporting
     val deleteUnavailable = when {
@@ -431,32 +432,46 @@ internal fun VideoGifScreenContent(
         departure.request(action = action)
     }
 
-    fun recoverRoot() = requestCommand {
-        val recovery = rootRecovery ?: return@requestCommand
-        val apply = onRecoverRoot ?: return@requestCommand
-        busy = true
-        scope.launch {
-            try {
-                recovery.recover { saved ->
-                    if (saved.draft == null) {
-                        notice = if (recovery.unableToKeep) "The current GIF could not be kept for recovery."
-                            else "No complete GIF project to recover."
-                    } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
+    fun performRootRecoveryRequest(allowOlderCopy: Boolean = false) {
+        finishSlide()
+        pauseAt(position)
+        departure.request {
+            val recovery = rootRecovery ?: return@request
+            val apply = onRecoverRoot ?: return@request
+            busy = true
+            scope.launch {
+                try {
+                    recovery.recover { saved ->
+                        if (saved.draft == null) {
+                            notice = if (recovery.unableToKeep) "The current GIF could not be kept for recovery."
+                                else "No complete GIF project to recover."
+                        } else if (recovery.unableToKeep && !allowOlderCopy) {
+                            notice = "The latest recovery save failed. An older copy may be available. Choose Recover GIF project again to review it. Your GIF is still open."
+                        } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
+                    }
+                } catch (canceled: CancellationException) { throw canceled }
+                catch (missing: GifRootRecoveryStore.MissingOriginal) {
+                    if (custody.current == GifDocument() && history.undo.isEmpty() && history.redo.isEmpty()) {
+                        notice = missing.message.orEmpty()
+                        recoveryMedia = missing
+                        mediaPick = GifMediaPickRequest(departure.saveToken(), missing.picker)
+                    } else notice = "The recovery original is unavailable. Your current GIF is still open."
+                } catch (_: Exception) {
+                    notice = "Could not verify the recovery copy, a named project or an original source. Your GIF is still open."
+                } finally {
+                    busy = false
+                    if (recoveryMedia == null) departure.cancel()
                 }
-            } catch (canceled: CancellationException) { throw canceled }
-            catch (missing: GifRootRecoveryStore.MissingOriginal) {
-                if (custody.current == GifDocument() && history.undo.isEmpty() && history.redo.isEmpty()) {
-                    notice = missing.message.orEmpty()
-                    recoveryMedia = missing
-                    mediaPick = GifMediaPickRequest(departure.saveToken(), missing.picker)
-                } else notice = "The recovery original is unavailable. Your current GIF is still open."
-            } catch (_: Exception) {
-                notice = "The recovery copy, a named project or an original source changed. Your GIF is still open."
-            } finally {
-                busy = false
-                if (recoveryMedia == null) departure.cancel()
             }
         }
+    }
+
+    fun recoverRoot() {
+        if (!enabled) return
+        finishSlide()
+        pauseAt(position)
+        if (rootRecovery?.unableToKeep == true) recoveryReview = custody.token()
+        else performRootRecoveryRequest()
     }
 
     fun relinkRecovery(missing: GifRootRecoveryStore.MissingOriginal, uri: Uri?) {
@@ -1034,6 +1049,11 @@ internal fun VideoGifScreenContent(
                     }) { Text("Edit saved GIF", color = EditorMint) }
                     TextButton(onClick = { notice = "" }) { Text("Dismiss", color = EditorMuted) }
                 }
+                if (enabled && lastExport != null && notice == "GIF saved") {
+                    Text("Edit saved GIF opens the rendered animation as a new source. Save the project to keep editable settings.",
+                        color = EditorMuted, fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                }
             }
             if (clip == null) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -1400,6 +1420,24 @@ internal fun VideoGifScreenContent(
         )
     }
     if (showHelp) GifHelpDialog { showHelp = false }
+    recoveryReview?.let { review ->
+        fun cancelReview() { if (recoveryReview === review) recoveryReview = null }
+        AlertDialog(
+            onDismissRequest = ::cancelReview,
+            title = { Text("Recover an older copy?") },
+            text = { Text("The latest recovery save failed. An older copy may be available. Recovering it will replace your current work.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (recoveryReview === review) {
+                        recoveryReview = null
+                        if (custody.matches(review) && !gifExport.active && editingAvailable()) {
+                            performRootRecoveryRequest(allowOlderCopy = true)
+                        }
+                    }
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = ::cancelReview) { Text("Cancel") } })
+    }
     if (departure.dialogOpen) WorkspaceDepartureDialog(
         message = if (departure.privatePreviewId != null) {
             "Save your project edits before leaving? The captured GIF preview will keep preparing."

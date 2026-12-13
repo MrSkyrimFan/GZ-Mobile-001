@@ -724,8 +724,9 @@ private fun GifMakerRouteContent(
     var openingProject by remember { mutableStateOf(false) }
     var sourceOpen by remember { mutableStateOf<Job?>(null) }
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
+    var recoveryReview by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
-    fun editingAvailable() = !openingProject && saveCapture == null && !departure.pending &&
+    fun editingAvailable() = !openingProject && saveCapture == null && !departure.pending && recoveryReview == null &&
         mediaPick == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
     val enabled = !exporting && editingAvailable()
     fun photoDeckAvailable(expectedTool: GifTool) = tool == expectedTool && chromeVisible && toolsExpanded &&
@@ -855,8 +856,11 @@ private fun GifMakerRouteContent(
                 next = document.withPhotoTrack(composed)
             }
             commit(next)
-            notice = if (uris.size > remaining) "Only the first 20 photos were added." else
-                "Added " + accepted.size + " photos"
+            val skipped = uris.size - accepted.size
+            val addedLabel = if (accepted.size == 1) "photo" else "photos"
+            val skippedLabel = if (skipped == 1) "photo" else "photos"
+            notice = "Added " + accepted.size + " " + addedLabel +
+                if (skipped > 0) " · skipped " + skipped + " " + skippedLabel + " (20 maximum)." else "."
         }
     }
 
@@ -940,6 +944,30 @@ private fun GifMakerRouteContent(
         if (next == track) return
         playing = false
         commit(document.withPhotoTrack(next))
+    }
+
+    fun trimDisplayedPhotos(expectedStart: String) {
+        if (trimStartId != expectedStart || !canEditDisplayedPhoto()) return
+        val track = document.photoTrack ?: return
+        val first = track.frames.indexOfFirst { it.id == expectedStart }
+        val selected = track.frames.getOrNull(index) ?: return
+        if (first < 0) return
+        val next = track.trim(expectedStart, selected.id)
+        if (next == null) {
+            notice = "Trim end is before Photo " + (first + 1) + ". Start kept at Photo " + (first + 1) + "."
+            return
+        }
+        if (next == track) {
+            notice = "This range already includes every photo. Trim start kept."
+            return
+        }
+        val range = if (first == index) "Photo " + (first + 1)
+            else "Photos " + (first + 1) + "–" + (index + 1)
+        val count = next.frames.size
+        playing = false
+        commit(document.withPhotoTrack(next))
+        trimStartId = null
+        notice = "Kept " + range + " (" + count + (if (count == 1) " photo)." else " photos).")
     }
 
     fun moveDisplayedPhoto(offset: Int) {
@@ -1053,24 +1081,39 @@ private fun GifMakerRouteContent(
         finishPhotoTiming()
         departure.request(action = action)
     }
-    fun recoverRoot() = requestCommand {
-        openingProject = true
-        scope.launch {
-            try {
-                rootRecovery.recover { saved ->
-                    if (saved.draft == null) {
-                        notice = if (rootRecovery.unableToKeep) "The current GIF could not be kept for recovery."
-                            else "No complete GIF project to recover."
-                    } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { onRecoverRoot(saved) }
+    fun performRootRecoveryRequest(allowOlderCopy: Boolean = false) {
+        playing = false
+        finishPhotoTiming()
+        departure.request {
+            openingProject = true
+            scope.launch {
+                try {
+                    rootRecovery.recover { saved ->
+                        if (saved.draft == null) {
+                            notice = if (rootRecovery.unableToKeep) "The current GIF could not be kept for recovery."
+                                else "No complete GIF project to recover."
+                        } else if (rootRecovery.unableToKeep && !allowOlderCopy) {
+                            // A publication already in progress can fail after the command was chosen.
+                            notice = "The latest recovery save failed. An older copy may be available. " +
+                                "Choose Recover GIF project again to review it. Your GIF is still open."
+                        } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { onRecoverRoot(saved) }
+                    }
+                } catch (canceled: CancellationException) { throw canceled }
+                catch (_: Exception) {
+                    notice = "Could not verify the recovery copy, a named project or an original source. Your GIF is still open."
+                } finally {
+                    openingProject = false
+                    departure.cancel()
                 }
-            } catch (canceled: CancellationException) { throw canceled }
-            catch (_: Exception) {
-                notice = "The recovery copy, a named project or an original source changed. Your GIF is still open."
-            } finally {
-                openingProject = false
-                departure.cancel()
             }
         }
+    }
+    fun recoverRoot() {
+        if (!enabled) return
+        playing = false
+        finishPhotoTiming()
+        if (rootRecovery.unableToKeep) recoveryReview = custody.token()
+        else performRootRecoveryRequest()
     }
 
     fun startLinkedFile(action: LinkedGifVideoAction) {
@@ -1564,13 +1607,30 @@ private fun GifMakerRouteContent(
                                             Text(if (displayedTrimStart == selectedFrame.id) "Trim start set" else "Set trim start")
                                         }
                                         GifPhotoActionButton(photoActionsMounted, enabled && displayedTrimStart != null, onClick = {
-                                            if (displayedTrimStart != null && trimStartId == displayedTrimStart &&
-                                                canEditDisplayedPhoto()) {
-                                                editCurrentPhoto { track, _, id -> track.trim(displayedTrimStart, id) }
-                                                trimStartId = null
-                                            }
+                                            if (displayedTrimStart != null) trimDisplayedPhotos(displayedTrimStart)
                                         }) { Text("Keep through this photo") }
                                     }
+                                }
+                                val splitUnavailable = when {
+                                    document.frames.size >= GifMath.MAX_FRAMES ->
+                                        "Split hold needs a free photo slot (20 maximum)."
+                                    selectedHold < 2 * GifPhotoTrack.MIN_HOLD_MS ->
+                                        "Split hold needs at least 200 ms (two 100 ms photos)."
+                                    else -> null
+                                }
+                                if (splitUnavailable != null) Text(splitUnavailable, color = EditorMuted,
+                                    fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                                val first = document.photoTrack?.frames?.indexOfFirst { it.id == trimStartId } ?: -1
+                                if (first >= 0) {
+                                    val range = when {
+                                        index < first -> "Trim start: Photo " + (first + 1) +
+                                            ". Choose Photo " + (first + 1) + " or later."
+                                        index == first -> "Trim range: Photo " + (first + 1) + " only"
+                                        else -> "Trim range: Photos " + (first + 1) + "–" + (index + 1) +
+                                            " (" + (index - first + 1) + " photos)"
+                                    }
+                                    Text(range, color = EditorMuted, fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 16.dp))
                                 }
                             }
                         }
@@ -1821,6 +1881,28 @@ private fun GifMakerRouteContent(
                 }
             })
         }
+    }
+    recoveryReview?.let { expected ->
+        fun dismissReview() {
+            if (recoveryReview === expected) recoveryReview = null
+        }
+        AlertDialog(
+            onDismissRequest = ::dismissReview,
+            title = { Text("Recover an older copy?") },
+            text = { Text("The latest recovery save failed. An older copy may be available. " +
+                "Recovering it will replace your current work.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (recoveryReview === expected) {
+                        recoveryReview = null
+                        if (custody.matches(expected) && !gifExport.active && editingAvailable())
+                            performRootRecoveryRequest(allowOlderCopy = true)
+                        else notice = "Could not continue recovery for the current GIF. Your edits are still open."
+                    }
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = ::dismissReview) { Text("Cancel") } }
+        )
     }
     GifExportRecovery(gifExport, showReview = departure.privatePreviewId == null)
     outputPreview?.let { SavedGifPreviewDialog(it) { outputPreview = null } }

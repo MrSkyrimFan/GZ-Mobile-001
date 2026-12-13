@@ -133,8 +133,13 @@ internal fun ProOrderedEffectsPanel(
         if (unavailable != null) {
             Text(unavailable, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-effects-status"))
         }
-        if (groupOutput && available && (stackFull || !canAdd)) {
-            Text(if (stackFull) "This group has reached its effect limit." else "This project has reached its effect limit.",
+        if (available && (stackFull || !canAdd)) {
+            val limit = when {
+                !stackFull -> "This project has reached its effect limit."
+                groupOutput -> "This group has reached its effect limit."
+                else -> "This layer has reached its effect limit."
+            }
+            Text(limit,
                 color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-effects-limit"))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
