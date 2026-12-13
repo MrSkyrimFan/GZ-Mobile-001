@@ -1,8 +1,8 @@
 {
-  "head": "f722725ef106b68b92999dc34ba22abbf381df25",
-  "tree": "e3a85107ce60f1f92c136b53a1321416ca554aed",
-  "base": "d871cd20397e9c86e541e557a0571e8918cd1953",
-  "baseTree": "3ef1dd5ffe5e3cf3c1f6dafd604bf4dd0a19a3a9",
+  "head": "cbe3719e2abc1c13ee066bb7539ad84746baf94a",
+  "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+  "base": "6135064543801368244e850dba268bcdd4e3bd84",
+  "baseTree": "327b91f8190f1d3f94e34b5cc223a8e69ae81805",
   "branch": "gpt/pro-feather-size-current",
   "leaves": [
     {
@@ -18,5 +18,7 @@
       "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
     }
   ],
-  "status": "Qualified three-leaf carry preparation; Sol acknowledgment and final board/refs check required"
+  "priorPreparation": "f722725ef106b68b92999dc34ba22abbf381df25",
+  "priorPreparationBranch": "gpt/pro-feather-size-base390",
+  "status": "Qualified source preparation; awaiting Sol acknowledgment and final pre-open checks"
 }

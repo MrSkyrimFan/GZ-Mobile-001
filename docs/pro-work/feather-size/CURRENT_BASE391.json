@@ -1,0 +1,73 @@
+{
+  "actual": {
+    "sha": "6135064543801368244e850dba268bcdd4e3bd84",
+    "tree": "327b91f8190f1d3f94e34b5cc223a8e69ae81805",
+    "parents": [
+      "d871cd20397e9c86e541e557a0571e8918cd1953",
+      "6a9fd7387aa8de7adbe2065af3a6730d01f19802"
+    ],
+    "pr": 391,
+    "solReceipt": 7664535227,
+    "rootReadSolCi": false
+  },
+  "reviewer": "p11_model",
+  "verdict": "No P04 applicability blocker",
+  "fullTreesUntruncated": true,
+  "allThreePreimagesExact": true,
+  "all179ProProductionLeavesUnchanged": true,
+  "changedLeaves": [
+    {
+      "path": "AGENTS.md",
+      "sha": "b7dbf821280f5d171ef34580ca58b2233050ff68"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularEraseInteractionTest.kt",
+      "sha": "0d6fe8feff9251062a0bbb8532f8436a6914c98b"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPngWorkingProfileRouteTest.kt",
+      "sha": "f26132935e14986aedead03550f9ae5b3cfcb702"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/InkMath.kt",
+      "sha": "b08a2d82762c53aafa8fd6e6f8bd0eff34169cc2"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16.kt",
+      "sha": "5874f1717b73e6a03ab5428e04226e3777d4ca78"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "sha": "188af2dfad4c512a5f56f33607257286f54d9190"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularShapePlacementDialog.kt",
+      "sha": "b2207ede9883d01cbdfa6eb286bb9602a6d68876"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/PrecisionPng16Test.kt",
+      "sha": "384ab235294938f91056458f0df91871202010f4"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "382a56e0bbdfa8d536cb05a9ac14c3e4ca989997"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "ab68ef48dba8330d82893b1924563d328e972ea3"
+    }
+  ],
+  "sharedReviewed": {
+    "PrecisionPng16": "Changed file5874f1717b73e6a03ab5428e04226e3777d4ca78: ordinary SDR guards, Frame writers, public output writers and encoder unchanged. New default-false grayscale reader is opt-in to managed/picker16bit routes. P04 ordinary8bit ImageDecoder and Bitmap.compress(PNG) route unaffected.",
+    "PhotoEditorScreen": "Changed file188af2dfad4c512a5f56f33607257286f54d9190: Draw callback mirrors only. Pro host returns before this branch, retains exact native/named callbacks; mounted P04 also directly uses ProWorkspaceScreenContent.",
+    "InkMathAndRegularShapePlacement": "Default-false Draw mirror support, no change to selected Pro neutral-photo route."
+  },
+  "roles": {
+    "agents": "b7dbf821280f5d171ef34580ca58b2233050ff68",
+    "parallel": "8c2578da2c282457932592f67a9ebd41e16144f0",
+    "change": "Actual control selection-state semantics; no role/ownership/gate/hold/acceptance change",
+    "rootReadPatch": true
+  },
+  "rootBoundActualTreeAndParents": true,
+  "rootReadSolCi": false
+}
