@@ -14,7 +14,7 @@
   "standard_reservation": false,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "A is integrated and its signed receipts/original failure remain preserved. Follow the separate B notes ref for current READY/integration state. No A reimplementation or redispatch. Handset remains held.",
+  "next_safe_action": "A and B are integrated. C is qualified10/10 per API and submitted as PR385 under Sol slot7663462297. Follow final root-shapes notes and live #251 on a later authorized interval. No repeated implementation, runs or PR. Handset held.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
   "preflight": "CLEAR: finite independent combined application and isolated wrapper review",
@@ -53,6 +53,16 @@
     "methods_per_api": 5,
     "notes_ref": "gpt/pro-root-pair-notes",
     "notes_checkpoint": "c9e895b26fd3e5cb1f296f1249382a0efbffaba1",
-    "integration": "Awaiting Sol slot; prepared current-base head 413a009163fa00f199d68881b360ba42ce82a244"
+    "integration": "B merged exactly in #383 at045f18687610bbf79a8867421ad02c7a6b894199"
+  },
+  "latest_handoff": {
+    "assignment": "C",
+    "pr": 385,
+    "head": "33d069f47f52a4b64def786fe91df1fc626f443b",
+    "run": 49048337400,
+    "ready_comment": 7663452048,
+    "slot_ack": 7663462297,
+    "notes_ref": "gpt/pro-root-shapes-notes",
+    "status": "PR submitted; interval closed; Sol owns integration"
   }
 }
