@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -19,7 +20,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -50,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.TextBackdrop
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
+import com.greenezone.gzphotoeditor.ui.EditTab
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
@@ -123,6 +127,104 @@ class AndroidRegularCaptionOrderRouteTest {
                 editor.waitText("Saved 96 × 72", substring = true)
                 assertPixels(fixture.read(frontOutput), Red)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+            }
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    @Test fun directCaptionOrderMovesTheSelectedEqualOccurrenceAndKeepsNamedPixels() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val original = solidSource()
+        val name = "Direct caption order"
+        val sentinel = byteArrayOf(45, 22, 61)
+        val markerA = red.copy(content = "A", x = .20f, y = .75f, width = .20f, height = .18f,
+            backdrop = TextBackdrop(color = Color.GREEN, opacity = 1f))
+        val markerB = red.copy(content = "B", x = .49f, y = .75f, width = .20f, height = .18f,
+            backdrop = TextBackdrop(color = Color.MAGENTA, opacity = 1f))
+        val before = edit(listOf(red, blue, red, markerA, markerB))
+        val front = edit(listOf(red, blue, markerA, markerB, red))
+        val back = edit(listOf(red, red, blue, markerA, markerB))
+
+        RegularDngWorkspace(instrumentation.targetContext).use { fixture ->
+            val source = fixture.png("caption-direct-order-original", original)
+            val frontOutput = fixture.png("caption-direct-order-front", sentinel)
+            val backOutput = fixture.png("caption-direct-order-back", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, source, before))
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val opened = editor.awaitRegular { it.uri == source && it.document == before && it.savedRef != null }
+                fun awaitSlot(document: EditDocument, index: Int) = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == source && it.document == document &&
+                        it.viewport?.tool == EditTab.TEXT.name && it.viewport?.selectedObjectIndex == index
+                }
+                selectText()
+                selectCaption("Text 3")
+                selectSlotForAssertion("Text 3")
+                val selected = awaitSlot(before, 2)
+                openOrder()
+                val backAction = compose.onNodeWithTag("regular-caption-order-back").assertIsDisplayed().assertIsEnabled()
+                val retiredBack = requireNotNull(backAction.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                fun awaitOrderClosed() = compose.waitUntil(5_000) {
+                    compose.onAllNodesWithTag("regular-caption-order-back").fetchSemanticsNodes().isEmpty()
+                }
+                move("front")
+                awaitOrderClosed()
+                selectSlotForAssertion("Text 5")
+                val atFront = awaitSlot(front, 4)
+                assertEquals(selected.history.undo + before, atFront.history.undo)
+                assertTrue(atFront.history.redo.isEmpty())
+
+                openOrder()
+                compose.onNodeWithTag("regular-caption-order-front").assertIsDisplayed().assertIsNotEnabled()
+                compose.runOnIdle { retiredBack() }
+                backAction.assertIsDisplayed().assertIsEnabled()
+                assertEquals(atFront, awaitSlot(front, 4))
+                move("back")
+                selectSlotForAssertion("Text 1")
+                val atBack = awaitSlot(back, 0)
+                assertEquals(atFront.history.undo + front, atBack.history.undo)
+                assertTrue(atBack.history.redo.isEmpty())
+
+                openOrder()
+                backAction.assertIsDisplayed().assertIsNotEnabled()
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                awaitOrderClosed()
+                editor.undo()
+                val undone = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == front && it.history.redo == listOf(back)
+                }
+                assertEquals(atFront.history.undo, undone.history.undo)
+                editor.sendOrdinaryPng(frontOutput) { assertArrayEquals(sentinel, fixture.read(frontOutput)) }
+                editor.waitText("Saved 96 × 72", substring = true)
+                assertPixels(fixture.read(frontOutput), Red)
+                editor.redo()
+                val redone = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == back && it.history == atBack.history
+                }
+                assertEquals(opened.savedRef, redone.savedRef)
+
+                tap("Options")
+                tap("Save project")
+                editor.waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(back, saved.content.document)
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == saved.project && it.clean == back }
+            }
+            fixture.withEditor(compose) { editor ->
+                val restored = editor.awaitRegular { it.savedRef != null && it.uri == source && it.document == back }
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != restored.ownerId && it.uri == source &&
+                    it.savedRef == restored.savedRef && it.document == back }
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(hasTestTag("workspace-options") and isEnabled()).fetchSemanticsNodes().size == 1
+                }
+                editor.sendOrdinaryPng(backOutput) { assertArrayEquals(sentinel, fixture.read(backOutput)) }
+                editor.waitText("Saved 96 × 72", substring = true)
+                assertPixels(fixture.read(backOutput), Blue)
+                val active = editor.awaitRegular { it.ownerId == reopened.ownerId && it.savedRef == reopened.savedRef }
+                assertEquals(back, active.document)
+                assertEquals(reopened.history, active.history)
             }
             assertArrayEquals(original, fixture.read(source))
         }

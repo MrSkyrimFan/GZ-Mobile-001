@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.ContextWrapper
 import android.database.Cursor
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.graphics.ColorSpace
 import android.content.Context
@@ -37,12 +38,14 @@ import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
@@ -58,6 +61,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.hdrGainmapPreview
+import com.greenezone.gzphotoeditor.editor.hdrSdrJpegSettings
 import com.greenezone.gzphotoeditor.editor.supportsRegularHdrPreview
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -1120,6 +1124,176 @@ class AndroidRegularHdrRouteTest {
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
                 assertArrayEquals(originalBytes, workspace.read(original))
+            }
+        }
+    }
+
+    @Test fun hdrSdrJpegKeepsTheNamedSourceAndFrozenToneMapThroughRetry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val inputWidth = 1024
+        val inputHeight = 32
+        val outputSize = ExportPixelSize(inputWidth, inputHeight)
+        assertTrue(PrecisionPng16.supportsStandardDimensions(inputWidth, inputHeight))
+        val codes = intArrayOf(32_768, 38_055, 38_055, 0)
+        val coverage = intArrayOf(65_535, 65_535, 32_768, 0)
+        val encoded = ByteArrayOutputStream()
+        PrecisionPng16.writeRec2020Pq(inputWidth, inputHeight, encoded, hasAlpha = true, cancelCheck = {}) { _, row ->
+            for (x in 0 until inputWidth) {
+                val patch = x / (inputWidth / codes.size)
+                val at = x * 4
+                for (channel in 0..2) row[at + channel] = codes[patch].toShort()
+                row[at + 3] = coverage[patch].toShort()
+            }
+        }
+        val originalBytes = encoded.toByteArray()
+        val originalId = RegularPrecisionSource.Identity(sha(originalBytes), originalBytes.size.toLong(), inputWidth, inputHeight)
+        val sentinel = byteArrayOf(33, 83, 24, 63)
+        val name = "Named HDR JPEG source"
+
+        // PQ decoded relative to 203 nits, Reinhard at 2× white, then linear white
+        // compositing and sRGB encoding. The third patch has half coverage.
+        val expected = intArrayOf(159, 207, 233, 255)
+        assertEquals(ExportPixelSize(96, 72), hdrSdrJpegSettings(96, 72).customSize)
+        // Oversized delivery planning is separate from the supported imported PQ fixture.
+        assertEquals(ExportPixelSize(2048, 64), hdrSdrJpegSettings(2304, 72).customSize)
+        val square = requireNotNull(hdrSdrJpegSettings(4096, 4096).customSize)
+        assertTrue(square.pixels <= 2_000_000L)
+
+        val root = File(context.filesDir, "regular-focus-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val directory = Files.createTempDirectory(root.toPath(), "hdr-jpeg-route-").toFile()
+        Closeable { check(directory.deleteRecursively()) }.use {
+            fun document(filename: String, bytes: ByteArray): Uri {
+                val file = File(directory, filename).apply { writeBytes(bytes) }
+                return FileProvider.getUriForFile(context, context.packageName + ".focusstack", file)
+            }
+            val original = document("source.png", originalBytes)
+            val alias = escapedFileProviderAlias(context.contentResolver, original)
+            val output = document("delivery.jpg", sentinel)
+            RegularDngWorkspace(context).use { workspace ->
+                val journal = PendingExportJournal(workspace.storage.filesDir)
+                lateinit var opened: NativeRegularState
+                lateinit var frozen: String
+                lateinit var failedId: String
+
+                fun pending() = requireNotNull(journal.read(ExportWorkspace.PHOTO)).also { record ->
+                    val request = requireNotNull(PhotoExportRequest.decode(record))
+                    assertEquals(record.recipe, request.encode())
+                    assertEquals(opened.ownerId, record.nativeOwnerId)
+                    assertEquals("image/jpeg", record.mime)
+                    assertEquals("GZEditorPro_HDR_to_SDR.jpg", record.filename)
+                    assertEquals(original, request.source)
+                    assertEquals(originalId, request.precision)
+                    assertEquals(RegularPrecisionFormat.REC2020_PQ_PNG16, request.precisionFormat)
+                    assertEquals(opened.document, request.edits)
+                    assertTrue(request.hdrSdrJpeg)
+                    assertEquals(RegularHdrWhitePoint.TWO, request.hdrWhitePoint)
+                    assertEquals(PrecisionTiff16.ColorSpace.SRGB, request.hdrSdrColorSpace)
+                    assertEquals(ImageExportFormat.JPEG, request.settings.format)
+                    assertEquals(ExportPlacement.FIT, request.settings.placement)
+                    assertEquals(ExportBackground.WHITE, request.settings.background)
+                    assertEquals(95, request.settings.quality)
+                    assertEquals(outputSize, request.settings.customSize)
+                }
+
+                workspace.withEditor(compose) { editor ->
+                    editor.openHdrPq(original)
+                    val first = editor.awaitRegular { it.uri == original && it.precision == originalId }
+                    editor.waitText("HDR PQ source · SDR preview")
+                    editor.exposureValue("+0.00")
+                    editor.saveProject(name, scrollToCommand = true)
+                    val named = requireNotNull(ProjectStore.loadNamed(workspace.storage, name))
+                    val saved = editor.awaitRegular { it.ownerId == first.ownerId && it.savedRef == named.project }
+                    editor.openProject(name, restoredPhoto = true)
+                    opened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == named.project &&
+                        it.uri == original && it.precision == originalId && it.document == saved.document }
+                    editor.exposureValue("+0.00")
+
+                    openToneDialog(editor)
+                    val export = compose.onNodeWithTag("regular-hdr-sdr-export")
+                    editor.waitText("SDR proof · 4× white")
+                    val oldPngAction = requireNotNull(export.assertIsEnabled().fetchSemanticsNode()
+                        .config[SemanticsActions.OnClick].action)
+                    val jpeg = compose.onNodeWithText("JPEG", substring = false).performScrollTo()
+                    jpeg.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    jpeg.assertIsSelected()
+                    compose.runOnIdle { oldPngAction() }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    compose.onNodeWithText("sRGB JPEG · White background · 1024 × 32 pixels", substring = false)
+                        .performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithTag("regular-hdr-sdr-white-2").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("JPEG proof · 2× white")
+                    val proof = compose.onNodeWithTag("regular-hdr-sdr-proof").performScrollTo().assertIsDisplayed()
+                        .captureToImage().toPixelMap()
+                    val fit = min(proof.width / 512f, proof.height / 16f)
+                    for ((index, sample) in expected.withIndex()) {
+                        val x = (proof.width / 2f + (index - 1.5f) * 128 * fit).toInt()
+                        val pixel = proof[x, proof.height / 2]
+                        assertEquals(sample.toDouble(), pixel.red * 255.0, 2.0)
+                        assertEquals(sample.toDouble(), pixel.green * 255.0, 2.0)
+                        assertEquals(sample.toDouble(), pixel.blue * 255.0, 2.0)
+                    }
+                    editor.expectHdrSdrJpegDestination()
+                    export.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    editor.deliverExport(alias) {
+                        val record = pending()
+                        assertEquals(PendingExportPhase.PICKING, record.phase)
+                        val image = requireNotNull(PendingImageRecipe.decode(record.recipe))
+                        val oversized = image.copy(settings = image.settings.copy(customSize = ExportPixelSize(2049, 64)))
+                        assertNull(PhotoExportRequest.decode(record.copy(recipe = oversized.encode())))
+                        assertArrayEquals(originalBytes, workspace.read(original))
+                        assertArrayEquals(sentinel, workspace.read(output))
+                    }
+                    editor.waitText("Resume export")
+                    val refused = pending()
+                    assertEquals(PendingExportPhase.RETRY, refused.phase)
+                    frozen = refused.recipe
+                    failedId = refused.id
+                    assertArrayEquals(originalBytes, workspace.read(original))
+                    assertArrayEquals(sentinel, workspace.read(output))
+                }
+
+                workspace.withEditor(compose) { editor ->
+                    editor.waitText("Resume export")
+                    assertEquals(frozen, pending().recipe)
+                    editor.expectHdrSdrJpegDestination()
+                    compose.onNodeWithText("Retry export", substring = false)
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    editor.deliverExport(output) {
+                        val retry = pending()
+                        assertNotEquals(failedId, retry.id)
+                        assertEquals(frozen, retry.recipe)
+                        assertArrayEquals(sentinel, workspace.read(output))
+                    }
+                    editor.waitText("Saved 1024 × 32 · Tone-mapped SDR · JPEG · sRGB", substring = true)
+                    val delivered = workspace.read(output)
+                    assertArrayEquals(byteArrayOf(0xff.toByte(), 0xd8.toByte()), delivered.copyOfRange(0, 2))
+                    val info = BitmapFactory.Options()
+                    val decoded = requireNotNull(BitmapFactory.decodeByteArray(delivered, 0, delivered.size, info))
+                    try {
+                        assertEquals("image/jpeg", info.outMimeType)
+                        assertEquals(outputSize.width, decoded.width)
+                        assertEquals(outputSize.height, decoded.height)
+                        val patchWidth = outputSize.width / expected.size
+                        for ((index, sample) in expected.withIndex()) {
+                            val pixel = decoded.getPixel(index * patchWidth + patchWidth / 2, outputSize.height / 2)
+                            assertEquals(255, AndroidColor.alpha(pixel))
+                            assertEquals(sample.toDouble(), AndroidColor.red(pixel).toDouble(), 2.0)
+                            assertEquals(sample.toDouble(), AndroidColor.green(pixel).toDouble(), 2.0)
+                            assertEquals(sample.toDouble(), AndroidColor.blue(pixel).toDouble(), 2.0)
+                        }
+                    } finally {
+                        decoded.recycle()
+                    }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    assertArrayEquals(originalBytes, workspace.read(original))
+                    val active = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == opened.savedRef }
+                    assertEquals(opened.document, active.document)
+                    assertEquals(opened.history, active.history)
+                    assertEquals(originalId, active.precision)
+                    assertEquals(opened.savedRef, ProjectStore.loadNamed(workspace.storage, name)?.project)
+                }
             }
         }
     }
