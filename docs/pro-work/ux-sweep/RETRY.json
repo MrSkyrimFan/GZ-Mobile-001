@@ -43,7 +43,7 @@
       "owner": "pro"
     }
   ],
-  "stage": "signed-input-built-android-running",
+  "stage": "NOT_READY_RUNTIME_FIVE_FAILURES_EACH_TIER",
   "selectors": [
     "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
     "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder",
@@ -469,7 +469,7 @@
   "lastBoardComment": 7680874153,
   "preDispatchComment": 7680905923,
   "dispatchRequestAt": "2026-12-13 21:41:28 UTC",
-  "lastStatusRequestAt": "2026-12-13 21:54:11 UTC",
+  "lastStatusRequestAt": "2026-12-13T21:57:15Z",
   "discovery": {
     "head": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3",
     "event": "push",
@@ -598,5 +598,117 @@
     "package": "com.greenezone.gzphotoeditor.phonetest.v29",
     "ownReceiptBinding": true
   },
-  "inputComment": 7681036922
+  "inputComment": 7681036922,
+  "actual415": {
+    "commit": "2a8a6317c589181b6f7c5df439e70291aa5ab0f0",
+    "tree": "c67771db9dbb9b821b67b110251e02e8b7f6b8d7",
+    "preparedTree": "7856e95435027fa89b1f3f4ea789445f0fdd33c0",
+    "qualified": false
+  },
+  "failureReceipt": 7681214440,
+  "role": "Pro 1",
+  "watchClosedAt": "2026-12-13T22:02:20Z",
+  "runtime": {
+    "29": {
+      "passed": false,
+      "archive_sha256": "603f190accd126ae582fa5b31efde78f5af2e4975323cdb40acbbdb4dfba004a",
+      "archive_size": 604312,
+      "starts": 30,
+      "successes": 25,
+      "failures": [
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+          "status": -2,
+          "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 24000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.waitText(AndroidGifProjectRecoveryTest.kt:1090)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling(AndroidGifProjectRecoveryTest.kt:1014)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+          "status": -2,
+          "stack": "java.lang.IllegalStateException: No compose hierarchies found in the app. Possible reasons include: (1) the Activity that calls setContent did not launch; (2) setContent was not called; (3) setContent was called before the ComposeTestRule ran. If setContent is called by the Activity, make sure the Activity is launched after the ComposeTestRule runs\n\tat androidx.compose.ui.test.TestOwnerKt.getAllSemanticsNodes(TestOwner.kt:106)\n\tat androidx.compose.ui.test.TestOwnerKt.getAllSemanticsNodes$default(TestOwner.kt:98)\n\tat androidx.compose.ui.test.SemanticsNodeInteractionCollection.fetchSemanticsNodes(SemanticsNodeInteraction.kt:249)\n\tat androidx.compose.ui.test.SemanticsNodeInteractionCollection.fetchSemanticsNodes$default(SemanticsNodeInteraction.kt:245)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.waitText$lambda$0(AndroidGifProjectRecoveryTest.kt:1091)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest$$ExternalSyntheticLambda62.invoke(D8$$SyntheticClass:0)\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:879)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.waitText(AndroidGifProjectRecoveryTest.kt:1090)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource(AndroidGifProjectRecoveryTest.kt:655)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+          "status": -2,
+          "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 24000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest.waitText(AndroidGifVideoProjectRecoveryTest.kt:1571)\n\tat com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest.verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource(AndroidGifVideoProjectRecoveryTest.kt:880)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+          "status": -2,
+          "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProGuidanceUiTest.zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit(ProGuidanceUiTest.kt:236)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory",
+          "status": -2,
+          "stack": "java.lang.AssertionError: Assert failed: The component with Text + InputText + EditableText contains 'JPEG · JPG  ▾' (ignoreCase: false) is not displayed!\n\tat androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.tap(AndroidProSavedSelectionGestureTest.kt:1978)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.tap$default(AndroidProSavedSelectionGestureTest.kt:1975)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.exportPng(AndroidProSavedSelectionGestureTest.kt:1995)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.exportPng$default(AndroidProSavedSelectionGestureTest.kt:1992)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.savedSelectionGuidanceMatchesClearAndReplacementHistory$lambda$0(AndroidProSavedSelectionGestureTest.kt:188)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest$$ExternalSyntheticLambda70.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.withWork(AndroidProSavedSelectionGestureTest.kt:2065)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.withWork$default(AndroidProSavedSelectionGestureTest.kt:2015)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.savedSelectionGuidanceMatchesClearAndReplacementHistory(AndroidProSavedSelectionGestureTest.kt:89)\n"
+        }
+      ],
+      "junit": {
+        "tests": 30,
+        "errors": 1,
+        "failures": 5,
+        "skipped": 0
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "heap": "256m",
+      "apk_sha256": {
+        "app.apk": "39aef96a4d27977d26c4ae9f5d3fe9433c05e7baf7ad53e76b44972341184ceb",
+        "test.apk": "621cce28baf45ee73f4da5035222d4b6ed684eefe450f3798acdd30ee89cd9c5"
+      }
+    },
+    "35": {
+      "passed": false,
+      "archive_sha256": "2997ff419d5550ae2c3bbfb875294aaf30cfaadc95d97ee2504fd7451de37970",
+      "archive_size": 2319881,
+      "starts": 30,
+      "successes": 25,
+      "failures": [
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+          "status": -2,
+          "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 24000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.waitText(AndroidGifProjectRecoveryTest.kt:1090)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling(AndroidGifProjectRecoveryTest.kt:1014)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+          "status": -2,
+          "stack": "java.lang.IllegalStateException: No compose hierarchies found in the app. Possible reasons include: (1) the Activity that calls setContent did not launch; (2) setContent was not called; (3) setContent was called before the ComposeTestRule ran. If setContent is called by the Activity, make sure the Activity is launched after the ComposeTestRule runs\n\tat androidx.compose.ui.test.TestOwnerKt.getAllSemanticsNodes(TestOwner.kt:106)\n\tat androidx.compose.ui.test.TestOwnerKt.getAllSemanticsNodes$default(TestOwner.kt:98)\n\tat androidx.compose.ui.test.SemanticsNodeInteractionCollection.fetchSemanticsNodes(SemanticsNodeInteraction.kt:249)\n\tat androidx.compose.ui.test.SemanticsNodeInteractionCollection.fetchSemanticsNodes$default(SemanticsNodeInteraction.kt:245)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.waitText$lambda$0(AndroidGifProjectRecoveryTest.kt:1091)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest$$ExternalSyntheticLambda62.invoke(D8$$SyntheticClass:0)\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:879)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.waitText(AndroidGifProjectRecoveryTest.kt:1090)\n\tat com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest.editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource(AndroidGifProjectRecoveryTest.kt:655)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+          "status": -2,
+          "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 24000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest.waitText(AndroidGifVideoProjectRecoveryTest.kt:1571)\n\tat com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest.verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource(AndroidGifVideoProjectRecoveryTest.kt:880)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+          "status": -2,
+          "stack": "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProGuidanceUiTest.zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit(ProGuidanceUiTest.kt:236)\n"
+        },
+        {
+          "selector": "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory",
+          "status": -2,
+          "stack": "java.lang.AssertionError: Assert failed: The component with Text + InputText + EditableText contains 'JPEG · JPG  ▾' (ignoreCase: false) is not displayed!\n\tat androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.tap(AndroidProSavedSelectionGestureTest.kt:1978)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.tap$default(AndroidProSavedSelectionGestureTest.kt:1975)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.exportPng(AndroidProSavedSelectionGestureTest.kt:1995)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.exportPng$default(AndroidProSavedSelectionGestureTest.kt:1992)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.savedSelectionGuidanceMatchesClearAndReplacementHistory$lambda$0(AndroidProSavedSelectionGestureTest.kt:188)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest$$ExternalSyntheticLambda70.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.withWork(AndroidProSavedSelectionGestureTest.kt:2065)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.withWork$default(AndroidProSavedSelectionGestureTest.kt:2015)\n\tat com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest.savedSelectionGuidanceMatchesClearAndReplacementHistory(AndroidProSavedSelectionGestureTest.kt:89)\n"
+        }
+      ],
+      "junit": {
+        "tests": 30,
+        "errors": 1,
+        "failures": 5,
+        "skipped": 0
+      },
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0",
+        "guest-terminal.txt": "0\n"
+      },
+      "heap": "192m",
+      "apk_sha256": {
+        "app.apk": "39aef96a4d27977d26c4ae9f5d3fe9433c05e7baf7ad53e76b44972341184ceb",
+        "test.apk": "621cce28baf45ee73f4da5035222d4b6ed684eefe450f3798acdd30ee89cd9c5"
+      }
+    }
+  }
 }

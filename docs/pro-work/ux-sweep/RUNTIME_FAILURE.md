@@ -1,0 +1,11 @@
+# Pro 1 runtime disposition — run 49167632756
+
+NOT READY. See issue #251 failure-before-retry receipt 7681214440. Root alone owns this run; terminal watch closed 2026-12-13T22:02:20Z, last status request 21:57:15Z. Artifact download/receipt inspection completed once per tier.
+
+Input application c8727974a0b6b55dfe142c13deba93e58e2415a3, tree a28cb691f3c27f87b7b06ad42b0c6b9bfe044d78; wrapper 8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3, tree 05728f51221ab27a555f36af83c99689108fdcd9. Signed input 16699025992 independently verified against its own manifest, APK v2 signatures and package identity. API29 ZIP 16698278971 (603f190accd126ae582fa5b31efde78f5af2e4975323cdb40acbbdb4dfba004a, 604312 bytes); API35 ZIP 16699267239 (2997ff419d5550ae2c3bbfb875294aaf30cfaadc95d97ee2504fd7451de37970, 2319881 bytes). Both published digests/sizes, CRC, checkout/tree, exact selectors, APK bytes/signatures, package custody, heap and terminal witnesses match their own input.
+
+Both tiers: exactly 30 raw starts, 25 status-0 successes, the same five status -2 failures, zero skips, no extra methods. JUnit 30 tests / 5 failures / 1 converter aggregate error (no successful aggregate summary), zero skips. Launcher/capture/guest exits 0; API35 durable terminal 0. Runner status remains failure; final instrumentation code -1 does not erase test failures. Full raw, JUnit, signature/install and exit witnesses are retained in RUNTIME_API29.json and RUNTIME_API35.json. These are scoped partial passes, not a green run.
+
+Failed boundaries and source diagnosis remain pending. No assertion/budget weakening or repeat of the 25 passed methods. Any targeted correction must be established from current source, independently preflighted, and confined to the affected five-method pair; no speculative dispatch. The original compile failure 49166508959 remains in build-49166508959.txt. P09 remains parked and unread by owner direction.
+
+Current-base preparation only: actual #415 2a8a6317c589181b6f7c5df439e70291aa5ab0f0 / c67771db9dbb9b821b67b110251e02e8b7f6b8d7; unchanged 29 owned preimages; prepared tree 7856e95435027fa89b1f3f4ea789445f0fdd33c0. Not qualified, not a PR, no slot. Pro 3 stale action Cancel intersection 7681219454 deferred until explicit stopped-host release boundary; no host writes authorized now. Pro 1 cutoff 22:15 UTC Dec 13. Handset HELD.
