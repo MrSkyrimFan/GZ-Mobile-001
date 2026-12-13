@@ -41,7 +41,7 @@ internal object LinkedGifPhotosFile {
     fun create(context: Context, document: GifDocument, checkActive: () -> Unit): Prepared {
         require(GifMath.valid(document) && document.video == null)
         if (document.photoTrack == null && document.delayMs % 10 != 0) {
-            throw IOException("Choose individual frame timing to keep this GIF's exact holds in a linked project.")
+            throw IOException("Open Timing → Set individual holds to keep this GIF's exact holds in a linked project.")
         }
         val track = document.photoTrack ?: GifPhotoTrack.fromLegacy(document.frames, document.delayMs) {
             UUID.randomUUID().toString()

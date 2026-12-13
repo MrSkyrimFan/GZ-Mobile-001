@@ -47,6 +47,7 @@ class ProImportedGeometryTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val resolver get() = context.contentResolver
     @Volatile private lateinit var current: ProDocument
+    @Volatile private lateinit var importSession: ProWorkspaceSession
 
     private fun createPhoto(width: Int, height: Int, color: Int, rotate: Boolean = false): Uri {
         val kind = if (rotate) "jpeg" else "png"
@@ -99,6 +100,149 @@ class ProImportedGeometryTest {
                     else -> error("Unexpected photo picker: $contract")
                 }
                 dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
+            }
+        }
+    }
+
+    @Test fun partialImportAtElevenLayersReportsOneAcceptedPhoto() =
+        verifyPartialPhotoImport(11, "Added 1 photo · skipped 2 photos (12 layers maximum).")
+
+    @Test fun partialImportAtTenLayersReportsTwoAcceptedPhotos() =
+        verifyPartialPhotoImport(10, "Added 2 photos · skipped 1 photo (12 layers maximum).")
+
+    private fun verifyPartialPhotoImport(existingCount: Int, expectedNotice: String) {
+        val ownedPhotos = mutableListOf<Uri>()
+        var bodyFailure: Throwable? = null
+        try {
+            fun photo(width: Int, height: Int, color: Int) =
+                createPhoto(width, height, color).also(ownedPhotos::add)
+            val backing = photo(32, 32, Color.WHITE)
+            val first = photo(160, 80, Color.RED)
+            val second = photo(80, 160, Color.BLUE)
+            val skipped = photo(48, 48, Color.GREEN)
+            val chosen = listOf(first, second, skipped)
+            val originalBytes = ownedPhotos.associateWith { uri ->
+                requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            }
+            val initial = ProDocument(List(existingCount) { index ->
+                ProLayer(backing.toString(), name = "Existing " + (index + 1),
+                    layerId = java.util.UUID.randomUUID().toString())
+            })
+            assertTrue("The retained legacy photo layers must be a valid import destination", ProMath.valid(initial))
+            val startingSession = ProWorkspaceSession(entryDocument = initial, resetDocument = initial)
+            current = initial
+            importSession = startingSession
+            var launches = 0
+            val registry = object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(
+                        requestCode: Int, contract: ActivityResultContract<I, O>,
+                        input: I, options: ActivityOptionsCompat?
+                    ) {
+                        check(contract is ActivityResultContracts.PickMultipleVisualMedia)
+                        launches++
+                        val selected = android.content.ClipData.newRawUri("Selected photos", chosen.first()).apply {
+                            chosen.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+                        }
+                        dispatchResult(requestCode, Activity.RESULT_OK,
+                            Intent().apply { clipData = selected; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
+                    }
+                }
+            }
+            rule.setContent {
+                var document by remember { mutableStateOf(initial) }
+                var session by remember { mutableStateOf(startingSession) }
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
+                    MaterialTheme {
+                        ProWorkspaceScreenContent(
+                            document = document,
+                            onDocument = { current = it; document = it },
+                            onBack = {},
+                            onSwitch = {},
+                            session = session,
+                            onSession = { session = it; importSession = it }
+                        )
+                    }
+                }
+            }
+            rule.waitForIdle()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodes(hasText("+ Add layer", substring = false) and hasClickAction() and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    rule.onAllNodes(hasTestTag("workspace-tools") and isEnabled()).fetchSemanticsNodes().isNotEmpty() &&
+                    rule.onAllNodesWithText("Opening images…", substring = false).fetchSemanticsNodes().isEmpty()
+            }
+            val before = rule.runOnIdle {
+                assertEquals(initial, current)
+                assertTrue(importSession.history.undo.isEmpty())
+                assertTrue(importSession.history.redo.isEmpty())
+                importSession
+            }
+            val addLayer = rule.onNodeWithText("+ Add layer", substring = false)
+            if (!addLayer.isDisplayed()) addLayer.performScrollTo()
+            addLayer.assertIsDisplayed().assertIsEnabled().performClick()
+            rule.onNodeWithText("Add Photo", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                current.layers.size == ProMath.MAX_LAYERS &&
+                    rule.onAllNodesWithText(expectedNotice, substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText(expectedNotice, substring = false).assertIsDisplayed()
+            val imported = rule.runOnIdle {
+                assertEquals(1, launches)
+                assertEquals(before.ownerId, importSession.ownerId)
+                assertEquals(before.saveTarget, importSession.saveTarget)
+                assertEquals(1, importSession.history.undo.size)
+                assertEquals(initial, importSession.history.undo.single().document)
+                assertTrue(importSession.history.redo.isEmpty())
+                assertEquals(ProMath.MAX_LAYERS - 1, importSession.selectedLayer)
+                current
+            }
+            val accepted = imported.layers.drop(existingCount)
+            assertEquals(ProMath.MAX_LAYERS - existingCount, accepted.size)
+            assertEquals(initial.layers, imported.layers.take(existingCount))
+            assertEquals(chosen.take(accepted.size).map(Uri::toString), accepted.map { it.uri })
+            assertEquals(ProMath.MAX_LAYERS, imported.layers.map { requireNotNull(it.layerId) }.toSet().size)
+            assertTrue(accepted.all { it.layerId !in initial.layers.map { layer -> layer.layerId } })
+            assertTrue(accepted.all { it.sourcePlacement != null })
+            assertEquals(2f, accepted.first().aspect, .0001f)
+            if (accepted.size == 2) assertEquals(.5f, accepted[1].aspect, .0001f)
+
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == initial && importSession.history.undo.isEmpty() }
+            rule.runOnIdle {
+                assertEquals(before.ownerId, importSession.ownerId)
+                assertEquals(before.saveTarget, importSession.saveTarget)
+                assertEquals(1, importSession.history.redo.size)
+                assertEquals(initial.layers, current.layers)
+            }
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == imported && importSession.history.undo.size == 1 }
+            rule.runOnIdle {
+                assertEquals(before.ownerId, importSession.ownerId)
+                assertEquals(before.saveTarget, importSession.saveTarget)
+                assertEquals(imported.layers.map { it.layerId }, current.layers.map { it.layerId })
+                assertTrue(importSession.history.redo.isEmpty())
+            }
+            originalBytes.forEach { (uri, bytes) ->
+                assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+        } catch (failure: Throwable) {
+            bodyFailure = failure
+            throw failure
+        } finally {
+            try {
+                rule.runOnUiThread {
+                    rule.activityRule.scenario.onActivity { activity ->
+                        activity.setContentView(android.widget.FrameLayout(activity))
+                    }
+                }
+                ownedPhotos.forEach { resolver.delete(it, null, null) }
+            } catch (cleanupFailure: Throwable) {
+                val primary = bodyFailure ?: throw cleanupFailure
+                primary.addSuppressed(cleanupFailure)
             }
         }
     }

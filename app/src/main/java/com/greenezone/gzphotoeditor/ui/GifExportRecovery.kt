@@ -135,6 +135,9 @@ internal fun rememberGifExport(
     return operation
 }
 
+private const val GIF_RETRY_SETTINGS_GUIDANCE =
+    "Retry export uses the saved settings. To reduce the size, discard this request, choose a smaller canvas and start a new export."
+
 @Composable
 internal fun GifExportRecovery(operation: GifExportOperation, showReview: Boolean = true) {
     val picking = operation.request?.takeUnless { it.reviewGifBeforeSaving }
@@ -152,7 +155,9 @@ internal fun GifExportRecovery(operation: GifExportOperation, showReview: Boolea
         RecoverableExportDialog(request, operation::retry, operation::discard,
             onDismiss = { operation.recoveryOpen = false },
             unavailable = if (recoverable) null else "The previous GIF recipe could not be restored.",
-            failure = operation.recoveryFailure)
+            failure = if (!recoverable || operation.recoveryFailure?.endsWith(GIF_RETRY_SETTINGS_GUIDANCE) == true) {
+                operation.recoveryFailure
+            } else listOfNotNull(operation.recoveryFailure, GIF_RETRY_SETTINGS_GUIDANCE).joinToString("\n\n"))
     }
 }
 
@@ -741,7 +746,7 @@ internal class GifExportOperation(
             throw IOException("Choose a different destination. The earlier GIF export may be incomplete.")
         }
         if (originals.any(::cannotDistinguish)) {
-            throw IOException("Choose a new filename to keep the original.")
+            throw IOException("Choose a separate destination to keep the original. A new filename alone may not be enough.")
         }
     }
 
@@ -855,7 +860,7 @@ internal class GifExportOperation(
         val copyMayBeIncomplete = request?.phase == PendingExportPhase.DESTINATION_UNCERTAIN
         val explanation = when {
             copyMayBeIncomplete -> "The destination may contain an incomplete GIF. Retry with a new destination."
-            error is OutOfMemoryError -> "Not enough memory to export. Choose a smaller canvas size and try again."
+            error is OutOfMemoryError -> "Not enough memory to export. $GIF_RETRY_SETTINGS_GUIDANCE"
             else -> error.message.orEmpty()
         }
         recoveryFailure = "GIF export failed. $explanation"
