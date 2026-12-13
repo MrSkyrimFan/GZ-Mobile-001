@@ -1,10 +1,10 @@
-# Pro 1 interval handoff — qualified, waiting for submission slot
+# Pro 1 interval handoff — qualified and submitted as #422
 
 ## Status and authority
 
-Task: Astra/Lance assignment [7681587543](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7681587543). This interval is still active for the final submission/handoff. New source engineering and all own CI monitoring are finished. Do not call this a stopped checkpoint yet. Intake closes at **00:15 UTC on December 14, 2026**, or earlier completion/owner stop. After the final stopped handoff, no autonomous restart.
+Task: Astra/Lance assignment [7681587543](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7681587543). This interval is still active only for actual merge verification and the final stopped handoff. New source engineering and all own CI monitoring are finished. Do not call this a stopped checkpoint yet. Intake closes at **00:15 UTC on December 14, 2026**, or earlier completion/owner stop. After the final stopped handoff, no autonomous restart.
 
-The first priority is complete: saved-selection parent **#419 is integrated** and both successor lanes are unblocked. The independent physical-opacity method has **passed once on Android 10/API29 and Android 15/API35**, with complete signed, raw/JUnit, exit and actual geometry proof. [READY7682507995](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7682507995) is posted. No physical PR or slot is assumed. Sol reserved Pro3 Cancel first in7682524975; this one-file Pro1 return stays queued.
+The first priority is complete: saved-selection parent **#419 is integrated** and both successor lanes are unblocked. The independent physical-opacity method has **passed once on Android 10/API29 and Android 15/API35**, with complete signed, raw/JUnit, exit and actual geometry proof. [READY7682507995](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7682507995) is posted. Physical PR **#422 is open** in Sol's exact slot7682727032, following the actual #421 integration. Sol owns Standard and merge. The submission receipt is7682739016.
 
 ## Completed saved-selection parent
 
@@ -78,15 +78,19 @@ Failed physical app84e0c868dd8a9dc8e001da73196ec3ebb7838029/tree d86718fb2145b4e
 
 The failure was a fixture geometry error: DOWNx9 was inside expanded semantics but outside the now directly measured input beginningx36. Root's preflight wrongly treated unclipped semantics as pointer contents. The correction measured the actual inner layout; it did not weaken assertions or budgets. The original standalone endpoint tap has no recorded geometry/state and remains unqualified. Unrun first draft1c82eb7f5b4d6c6fbd4c75209e10e98ee6f884d3 is also preserved.
 
-## Current-base preparation and next safe action
+## Current base, submission and next safe action
 
-Last independently verified actual main is#420 **c00c627e5858f4aa050293aadeea2c8366cf4b12**, tree **52ee03baa4ff1699fb09a88ce09f143449c1184a**, ordered parents#419015e1fe6 then7ff397b8. Root matched its four GIF-only timing leaves and retained Sol receipt7682448627 without reading its run.
+Root independently verified actual#421 **cb5c4c84407251349a07f36a32e5996ed453908e**, tree **58208df8c86c4b230505f19cedba9dc6ba8ece34**, ordered parents#420c00c627e5858f4aa050293aadeea2c8366cf4b12 thenPro3head0e41f8940b2152186979a857394576c5aa0b7f28. All three qualified Cancel leaves matched; Sol receipt7682653919 retained without a CI read. AGENTS66bab1ff/PARALLELdd030b92 unchanged.
 
-Current Pro1 submission preparation is **gpt/pro-touch-ready**, head **25709f98da43feef4eb1f84bec5d2c18fad68614**, tree **6014ec4a6afc12d34c69c0d7c6c55db37c432d3c**, sole parent actual#420. Exactly one new test leaf matches the qualified blob; no runner/evidence/shared files enter it.
+**Own PR#422**: branch **gpt/pro-touch-421**, head **1991a5baa51eed290f6d4c83bbff4fe2ce6bf0fd**, tree **357f21f86813b983f04f700bf5347cd772ee2094**, sole parent actual#421. Exactly one added physical test, qualified blob5e67a5a794c27bbca293929350b1403acf2f215d. The new Pro3 host53240fc1238b0d021373993a247faeb196657aa1 and dialogde6f3982fa625e97b91caaf5ba60c1dad48f87ff are preserved. No production/shared/canonical or private runner/evidence file enters the PR.
 
-Independent and root source review established current-base applicability, not execution on main. Reached physical workspace/model/render/build/helper inputs match. Changed shared Header/DockChip behavior is not altered on this route. The further#420 GIF delta is not entered. Prospective Pro3 Cancel0e41f894/tree58208df8 has also been independently reviewed: only Saved-actions handlers/dialog cancellation change; this fixture never opens that dialog or uses its Back branch. Physical staging/finish/owner/Transform/UndoRedo are unchanged. **Actual Pro3 merge identity must still be verified before carry. Preserve its new host53240fc1 and dialogde6f3982; never copy the older host from the qualified input. Carry only this test.**
+Sol acknowledged exact slot7682727032. Final complete new board/main/openPR/head/commit checks began23:37:42UTC, overlapping the previous34:33 read and all earlier holds. The queue was empty, actualbase and immutablehead/tree/parent matched, and no applicablehold was found. Created23:38:33UTC; canonical readback confirms non-draft,1commit/1file(+260/−0) and exactbody. Submissionreceipt7682739016; refreshedREADY7682704810 retains fullproof7682507995.
 
-Next safe action is to wait for the already-reserved Pro3 submission/integration through #251, verify actual main and instructions, prepare only the same qualified test on current main if it advances, post updated exact READY, and use Sol's acknowledged slot. Before own PR: full new board including edited entries/earlier holds, all open PRs, actual base and exact prepared head. Do not change an occupied slot or read Sol Standard. A prepared PR body is held in root memory; READY.md is durable and sufficient to reconstruct it without engineering or a new run.
+Current-base applicability is source-reviewed, not runtime on main. The tested physical inputs match through#419; reached Header/DockChip/history behavior is unchanged. #420's four GIF-only changes are not entered. Independent and rootreview matched#421's exact actual Cancel delta: only Saved-actions event/dialog/Back branches change; the fixture never opens that dialog. Opacity staging/finish/owner/Transform and directUndoRedo are unchanged. Carrying the test preserves successorhosts. No rerun was justified solely by these disjointchanges.
+
+Preserve previous#420 preparation **gpt/pro-touch-ready /25709f98da43feef4eb1f84bec5d2c18fad68614 /tree6014ec4a6afc12d34c69c0d7c6c55db37c432d3c**. Parent source/check/submissionrefs **gpt/pro-ux-sweep**, **gpt/check-pro-select**, **gpt/pro-sweep-418** remain intact. All failed and qualified physical refs remain as listed above. Private notes remain **gpt/pro-p03-notes**.
+
+**Next safe action:** Sol completes its owned Standard and actual merge. Pro1 reads only the #251 merge receipt and actual main/git metadata, matches commit/tree/orderedparents and this one qualifiedtest, then updates this handoff/state with the actualintegration or boundedpendingaction, closes coordination and ends the chat. Do not read Sol's CI or mutate the occupiedPR. If ownerstop/cutoff arrives first, finish the stoppedhandoff with #422pending and Sol asowner. No autonomousrestart after the finalreply.
 
 ## Ownership, limits and held work
 
@@ -98,4 +102,4 @@ Handset APK, Video and publication remain held. No delivery artifact is offered.
 
 ## Monitoring and durable state
 
-Root alone read each own run. Saved-selection watch closed22:45:26; first physical failure watch closed22:57:55; corrected physical watch **closed23:19:49**, last CI request **23:19:12UTC**. No CI reads remain necessary. All source helpers are completed/stopped, and no shell process or download remains. Only bounded #251 coordination for final submission is active. Durable notes branch is **gpt/pro-p03-notes**. At final completion/cutoff, update this document and RETRY_STATE.json with exact PR/merge or pending action, final board/time and stopped status, post the stopped receipt, end the user turn and do not restart autonomously.
+Root alone read each own run. Saved-selection watch closed22:45:26; first physical failure watch closed22:57:55; corrected physical watch **closed23:19:49**, last CI request **23:19:12UTC**. No CI reads remain necessary. All source helpers are completed/stopped, and no shell process or download remains. Only bounded #251 coordination for actual merge verification and final handoff is active. Durable notes branch is **gpt/pro-p03-notes**. At final completion/cutoff, update this document and RETRY_STATE.json with exact PR/merge or pending action, final board/time and stopped status, post the stopped receipt, end the user turn and do not restart autonomously.

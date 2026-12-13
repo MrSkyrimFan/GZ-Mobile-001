@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 1",
-  "stage": "READY — exact one-file current#421 preparation, awaiting slot",
+  "stage": "SUBMITTED #422 — Sol owns Standard/integration; final merge verification and stopped handoff remain",
   "claim": 7682205798,
   "preflight": 7682254533,
   "application": "ac3d9bbf8966453c7305261527293291e929cbff",
@@ -324,7 +324,11 @@
     "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOpacityTouchTest.kt",
     "blob": "5e67a5a794c27bbca293929350b1403acf2f215d",
     "productionChanges": 0,
-    "privateRunnerLeaves": 0
+    "privateRunnerLeaves": 0,
+    "pr": 422,
+    "slotAcknowledgment": 7682727032,
+    "openedAt": "2026-12-13 23:38:33 UTC",
+    "lastFullPreOpenCheck": "2026-12-13 23:37:42 UTC"
   },
   "currentMain": {
     "commit": "cb5c4c84407251349a07f36a32e5996ed453908e",
@@ -361,11 +365,10 @@
   },
   "readyReceipt": 7682507995,
   "queue": {
-    "lastRead": "2026-12-13 23:24:16 UTC",
-    "solReservationForPredecessor": 7682524975,
-    "order": "Pro3 Cancel then this later qualified Pro1 return; Sol controls slot",
-    "ownSlot": null,
-    "ownPR": null
+    "ownSlot": "acknowledged and occupied by#422",
+    "owner": "Sol for Standard and merge; Pro1 author",
+    "lastRead": "2026-12-13 23:37:42 UTC",
+    "next": "actual merge identity, then stopped handoff; no more own CI"
   },
   "prospective421": {
     "reviewer": "p04_scope independent; root exact production diff readback",
@@ -429,5 +432,8 @@
     "actualMerge": "cb5c4c84407251349a07f36a32e5996ed453908e",
     "actualTreeMatched": true,
     "actualLeavesMatched": true
-  }
+  },
+  "slotAcknowledgment": 7682727032,
+  "pr": 422,
+  "submissionReceipt": 7682739016
 }
