@@ -1,7 +1,7 @@
 {
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663863925",
   "claim": 7664066531,
-  "stage": "ACTIVE source; not dispatched",
+  "stage": "SOURCE PREFLIGHT COMPLETE; check commit prepared and not yet published",
   "interval": {
     "start": "2026-12-13T01:23:55Z",
     "cutoff": "2026-12-13T03:15:00Z",
@@ -37,11 +37,17 @@
     "production": "p11_model",
     "mounted": "p11_mounted",
     "refusalTests": "p11_ui",
-    "assemblyNotesAndSignedEvidence": "root"
+    "assemblyNotesAndSignedEvidence": "root",
+    "helpers": "All finite source and independent review assignments complete; no helper CI owner"
   },
   "evidence": {
-    "status": "Not dispatched",
-    "run": null,
+    "owner": "root only",
+    "status": "Not published; no run accepted yet",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen",
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction"
+    ],
     "originalFailures": []
   },
   "limits": {
@@ -77,13 +83,18 @@
       "head": "fedd5b60bc2a2f0cd0c4a32634a98d805390547d",
       "tree": "52a7e48030dd938ff33a3415824550ae487c4f9b",
       "blob": "e99203765f9a816664e51a9ab25a939f89f934ff",
-      "review": "Root exact +253/-0 diff and original route/cleanup read; independent review pending"
+      "review": "Root and independent p11_ui actual389 source review clear"
     },
     "production": {
-      "status": "native opacity refinement in progress"
+      "head": "30b2cd409b4288099ff31efdd89c94dc2393db6d",
+      "tree": "65ee89a3c4111924e2b08b48179557965d7b1b10",
+      "blob": "3c8a5ee82c0730e105f77251170d6b37cba6d455",
+      "preflightIntermediate": "8d84e2115fdbcc5c655722d8819664988c282dcc"
     },
     "guards": {
-      "status": "literal native quantization fixture in progress"
+      "head": "9380292574aed7ffed3bba8ff3a509de1884a25f",
+      "tree": "b992fcf9b0bc93bec5503c48dab3ef4276ae23c5",
+      "blob": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
     }
   },
   "localInspectorUsage": {
@@ -93,5 +104,89 @@
     },
     "resolution": "Read positional signature from existing scripts; no changes, artifact download or inspection was performed by these probes.",
     "scope": "Local inspector usage only, not an Android or application failure"
+  },
+  "application": {
+    "head": "5fc12351f72ba7074e33506d868807dd199f75b0",
+    "tree": "923455c8b7412e13a4d6920f9db01a370acc9bdf",
+    "base": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+    "branch": "gpt/pro-feather-size",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "sha": "3c8a5ee82c0730e105f77251170d6b37cba6d455"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "sha": "e99203765f9a816664e51a9ab25a939f89f934ff"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
+      }
+    ]
+  },
+  "check": {
+    "head": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+    "tree": "c73ede7f259fc2564e1d8fad0c7b64e25b86f514",
+    "branch": "gpt/check-feather-size",
+    "parent": "5fc12351f72ba7074e33506d868807dd199f75b0",
+    "published": false,
+    "existingRuns": 0,
+    "existingRefs": 0,
+    "sevenGithubLeavesOnly": true,
+    "template": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+    "workflowChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "heaps": {
+      "api29": "256m",
+      "api35": "192m"
+    },
+    "timeoutsMinutes": {
+      "inputs": 35,
+      "tiers": 25
+    }
   }
 }

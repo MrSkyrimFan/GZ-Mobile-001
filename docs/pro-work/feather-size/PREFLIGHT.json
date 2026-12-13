@@ -1,0 +1,144 @@
+{
+  "at": "2026-12-13T02:17:00Z",
+  "source": {
+    "base": {
+      "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+      "tree": "1a4f867354a4578b90cfff75335f650db1761558",
+      "parents": [
+        "1fe867cc0d643d9a2951ede113e4ef60ce21bb54",
+        "dadbfd4792d709ff6378b249882707b35e75ac29"
+      ],
+      "receipt": 7664166795,
+      "pr": 389,
+      "sourceVerified": true,
+      "solStandardReported": 49054163781,
+      "rootReadSolCi": false
+    },
+    "app": "5fc12351f72ba7074e33506d868807dd199f75b0",
+    "tree": "923455c8b7412e13a4d6920f9db01a370acc9bdf",
+    "branch": "gpt/pro-feather-size",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "sha": "3c8a5ee82c0730e105f77251170d6b37cba6d455"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "sha": "e99203765f9a816664e51a9ab25a939f89f934ff"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
+      }
+    ],
+    "diff": {
+      "model": "+78/-1",
+      "mounted": "+253/-0",
+      "guards": "+196/-0"
+    }
+  },
+  "check": {
+    "head": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+    "tree": "c73ede7f259fc2564e1d8fad0c7b64e25b86f514",
+    "branch": "gpt/check-feather-size",
+    "parent": "5fc12351f72ba7074e33506d868807dd199f75b0",
+    "published": false,
+    "existingRuns": 0,
+    "existingRefs": 0,
+    "sevenGithubLeavesOnly": true,
+    "template": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+    "workflowChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ],
+    "runners": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ],
+    "heaps": {
+      "api29": "256m",
+      "api35": "192m"
+    },
+    "timeoutsMinutes": {
+      "inputs": 35,
+      "tiers": 25
+    }
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction"
+  ],
+  "reviews": {
+    "root": "Exact three source/test leaf comparisons and native projection/coverage, native opacity, model validity, mounted helpers/control/readiness, save names, picker output and cleanup read.",
+    "modelIndependent": "p11_mounted reviewed30b2cd4 final model: narrow predicate, native stage, two grids, true decode decrease,3rows/9centers, early-return cleanup,15unaffected methods byte exact.",
+    "mountedIndependent": "p11_ui reviewed fedd5b60 actual389 Workspace/Canvas dialog/Mask/SingleAdjustment, enabled controls,15s waits, save/reopen/export/resetformat, literalgeometry/oracles and custody.",
+    "inheritedTests": "Complete old AdvancedTransform and CanvasExtent source read by assigned owners; existing hard/projection/affine refusal inputs remain outside new scope; old methods unchanged.",
+    "fixtureValidity": "Every unsupported graph fixture asserts ProMath.valid and inherited defaults were traced, including missing size, precision source and perspective+feather."
+  },
+  "nativeRounding": {
+    "initialModel": "8d84e2115fdbcc5c655722d8819664988c282dcc",
+    "finalModel": "30b2cd409b4288099ff31efdd89c94dc2393db6d",
+    "measuredFailure": false,
+    "reason": "Arithmetic alone does not prove exact native0-to1 rounding; require both arithmetic and tiny native confirmation before dispatch.",
+    "allocation": "Existing band <=4096*128 alpha payload, row<=4096*4 bytes, one4-byte-payload1x1 ARGB pixel per output, current/next sequential. Native object/filter/saveLayer overhead is not claimed."
+  },
+  "methodScope": "Exactly two new mounted shape workflows and one new focused model/native-boundary refusal method. Old methods retain their original evidence; no full-class repetition.",
+  "limits": {
+    "conservativeWitness": true,
+    "sourceAlphaNotDecodedForEligibility": true,
+    "wholeImageScan": false,
+    "unsupportedGroupsClipsPerspectivePrecisionRemain": true,
+    "handset": "HELD",
+    "acceptanceOwner": "Lance",
+    "standardOwner": "Sol",
+    "standardReservation": null
+  },
+  "originalFailures": [],
+  "sourceOnlyFinding": "Historical unrelated ProCanvasExtent aggregate has source-text reason expectation 'visible groups' inconsistent with current generic phrase; preserved unmodified, unselected, no new runtime failure/pass claim.",
+  "localInspectorUsage": {
+    "helpProbes": {
+      "signedApk": "--help is treated as a file path; exited 1 before opening any artifact",
+      "receipt": "--help lacks two positional args; exited 1 before opening any artifact"
+    },
+    "resolution": "Read positional signature from existing scripts; no changes, artifact download or inspection was performed by these probes.",
+    "scope": "Local inspector usage only, not an Android or application failure"
+  }
+}
