@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 1",
-  "stage": "accepted exact run49176623075; JVM/assembly in progress at23:10:00; Android not yet observed",
+  "stage": "signed input independently verified; per-tier runtime still pending",
   "claim": 7682205798,
   "preflight": 7682254533,
   "application": "ac3d9bbf8966453c7305261527293291e929cbff",
@@ -35,7 +35,131 @@
   },
   "run": 49176623075,
   "attempt": 1,
-  "lastStatusRequestAt": "2026-12-13 23:10:00 UTC",
+  "lastStatusRequestAt": "2026-12-13 23:16:04 UTC",
   "discoveryTransportNote": "Connector discovery normalized identity fields absent; canonical run GET matched exact check/branch/attempt",
-  "acceptedReceipt": 7682312010
+  "acceptedReceipt": 7682312010,
+  "baseApplicability": {
+    "reviewer": "p04_scope independently; root relevant shared-control readback",
+    "result": "CLEAR source applicability only",
+    "base": "015e1fe683c142be16ac9788f2be04218680800f",
+    "differentLeaves": 59,
+    "classes": {
+      "fixture": 1,
+      "production": 27,
+      "otherAndroidFixtures": 28,
+      "coordinationDocs": 3
+    },
+    "unchangedRelevantInputs": [
+      "ProWorkspaceScreen",
+      "ProPhotoshopPanels",
+      "ProWorkspacePresentation",
+      "ProStudioMenus",
+      "ProCanvasSurface",
+      "ProRaster",
+      "ProModel",
+      "ProTools",
+      "EditModel",
+      "ProDockTestActions",
+      "app/build.gradle.kts"
+    ],
+    "reachedSharedChanges": "EditorWorkspaceHeader optional deleteScope=null absent from Pro call; history callbacks/layout unchanged. EditorDock changes confined to Looks; DockChip identical. WorkspaceModeMenu GIF explanation only.",
+    "unreached": "Other changes are Regular/Collage/import/output/Help/action-library/Save/transfer; not entered by direct two-shape mount",
+    "executionCredit": "Pending run on ac3d9bbf only; not a run of current main",
+    "helperStopped": true,
+    "matchedInputs": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "app": "48f17a02949f63099665becbe49cf710bc4c1866",
+        "main": "48f17a02949f63099665becbe49cf710bc4c1866"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProPhotoshopPanels.kt",
+        "app": "42323e25139d4641b1be06e76cb606334d7c633f",
+        "main": "42323e25139d4641b1be06e76cb606334d7c633f"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspacePresentation.kt",
+        "app": "a400361df76699158a65bea83d4909385dd9dc0c",
+        "main": "a400361df76699158a65bea83d4909385dd9dc0c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProStudioMenus.kt",
+        "app": "01f76a3535d87a1aeaea857c20669fa28387ff67",
+        "main": "01f76a3535d87a1aeaea857c20669fa28387ff67"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCanvasSurface.kt",
+        "app": "23a5585022811a072a2562da9ef8cd0a8a389fa1",
+        "main": "23a5585022811a072a2562da9ef8cd0a8a389fa1"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt",
+        "app": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+        "main": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt",
+        "app": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+        "main": "77c2f4fb820bf8767774a59be7abd7a415da3f9c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProTools.kt",
+        "app": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+        "main": "eb87ce5ffc5c34a21729161deea5e89ca24e4896"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/EditModel.kt",
+        "app": "77f4d698909f408922f9cea43ca39242796c5d7f",
+        "main": "77f4d698909f408922f9cea43ca39242796c5d7f"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDockTestActions.kt",
+        "app": "7b859427cec15d45470ff6067fcd08d5e42208a6",
+        "main": "7b859427cec15d45470ff6067fcd08d5e42208a6"
+      },
+      {
+        "path": "app/build.gradle.kts",
+        "app": "c64530fb080bb243c18581888c97615aa874f3af",
+        "main": "c64530fb080bb243c18581888c97615aa874f3af"
+      }
+    ],
+    "rootDockChipBlocksEqual": true
+  },
+  "helpers": {
+    "p04_import": "completed/stopped",
+    "p04_scope": "completed/stopped",
+    "p04_verifiers": "completed/stopped"
+  },
+  "inputJob": {
+    "id": 151279504276,
+    "conclusion": "success",
+    "build": "BUILD SUCCESSFUL in5m24s"
+  },
+  "inputArtifact": {
+    "id": 16702702069,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212537460,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702702069",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702702069/zip",
+    "expired": false,
+    "created_at": "2026-12-13T23:13:39Z",
+    "expires_at": "2027-03-13T23:06:29Z",
+    "updated_at": "2026-12-13T23:13:39Z",
+    "digest": "sha256:6b9573d4ad31977af993e0388d8d3a52e169cc883de87da6ccd99f653d2cac0d",
+    "workflow_run": {
+      "id": 49176623075,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-pro-touch-r2",
+      "head_sha": "01805d601eb7a9f9317f1b3e559a3a8541d28233"
+    }
+  },
+  "inputVerified": {
+    "archive": "6b9573d4ad31977af993e0388d8d3a52e169cc883de87da6ccd99f653d2cac0d",
+    "app": "bde53f06c3567f2d84adc8047821202ebde892e8aa82ea345879c1f392a08542",
+    "test": "abb7c9f9428fdc75e3eac82337e620818aa211afbef95e39aa79596c531b3767",
+    "signer": "e48c29cf9fb06a93909aa2245c019e2232064331d882465de64f131fcfb62e7f",
+    "publicKey": "f6448fbc9893161633d618439233312d6ce36b47701c933939baf84b267329ba",
+    "proof": "RETRY_INPUT_PROOF.json"
+  }
 }
