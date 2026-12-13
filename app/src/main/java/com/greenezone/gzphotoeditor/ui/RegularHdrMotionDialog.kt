@@ -232,6 +232,9 @@ internal fun RegularHdrMotionDialog(
                     style = MaterialTheme.typography.bodySmall)
                 val shownFirst = hasLocalArea
                 val shownSecond = hasSecondaryArea
+                if (!shownFirst || !shownSecond) {
+                    Text("Adding a motion area again restores its last bounds and policy.", style = MaterialTheme.typography.bodySmall)
+                }
                 key(shownFirst, shownSecond) {
                     val actionScope = rememberCoroutineScope()
 
