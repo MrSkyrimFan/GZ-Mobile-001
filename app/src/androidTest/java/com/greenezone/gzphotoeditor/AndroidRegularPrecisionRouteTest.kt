@@ -177,7 +177,11 @@ class AndroidRegularPrecisionRouteTest {
                     assertEquals("$route font scale", 2f, fontScale, 0f)
                     val minTouch = 48f * density
 
-                    fun reachable(label: String, target: SemanticsNodeInteraction): Rect {
+                    fun reachable(
+                        label: String,
+                        target: SemanticsNodeInteraction,
+                        requireUnclipped: Boolean = false
+                    ): Rect {
                         target.performScrollTo().assertIsDisplayed().assertIsEnabled()
                         val node = target.fetchSemanticsNode()
                         val controls = compose.onNodeWithTag(controlsTag).fetchSemanticsNode().boundsInRoot
@@ -205,6 +209,16 @@ class AndroidRegularPrecisionRouteTest {
                             "reachable=$hit, controls=$controls", node.size.width + 1f >= minTouch &&
                             node.size.height + 1f >= minTouch && hit.width + 1f >= minTouch &&
                             hit.height + 1f >= minTouch && hit.contains(visual.center))
+                        if (requireUnclipped) {
+                            val origin = node.positionInRoot
+                            val measured = Rect(origin.x, origin.y,
+                                origin.x + node.size.width, origin.y + node.size.height)
+                            val visible = measured.intersect(visual).intersect(hit)
+                            assertTrue("$route $label measured=$measured, visible=$visible, controls=$controls",
+                                visible.width + 1f >= measured.width &&
+                                    visible.height + 1f >= measured.height && visible.contains(measured.center))
+                            return visible
+                        }
                         return hit
                     }
 
@@ -292,7 +306,7 @@ class AndroidRegularPrecisionRouteTest {
                     val undo = compose.onNodeWithContentDescription("Undo")
                     readable("Exposure")
                     readable("+0.00", verifyValueInk = true)
-                    reachable("Exposure slider", slider)
+                    reachable("Exposure slider", slider, requireUnclipped = true)
                     slider.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
                     val exposedDocument = initial.document.copy(grade = initial.document.grade.copy(exposure = 1f))
                     val exposed = revision(initial, exposedDocument)
@@ -315,6 +329,25 @@ class AndroidRegularPrecisionRouteTest {
                     assertEquals(initial.history.undo, neutral.history.undo)
                     assertEquals(2, neutral.history.redo.size)
 
+                    val sliderBounds = reachable("Exposure slider", slider, requireUnclipped = true)
+                    // Start inside the upper edge, above the painted thumb and track.
+                    val edgeY = sliderBounds.top + 4f * density
+                    compose.onRoot().performTouchInput {
+                        swipe(
+                            start = Offset(sliderBounds.center.x, edgeY),
+                            end = Offset(sliderBounds.right - 2f * density, edgeY),
+                            durationMillis = 600L
+                        )
+                    }
+                    val edgeDocument = initial.document.copy(grade = initial.document.grade.copy(exposure = 2f))
+                    val edge = revision(neutral, edgeDocument)
+                    assertEquals(neutral.history.undo + neutral.document, edge.history.undo)
+                    assertTrue(edge.history.redo.isEmpty())
+                    undo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    val afterEdgeUndo = revision(edge, initial.document)
+                    assertEquals(neutral.history.undo, afterEdgeUndo.history.undo)
+                    assertEquals(listOf(edgeDocument), afterEdgeUndo.history.redo)
+
                     readable("Auto tone", controls)
                     pointer("Auto tone", auto)
                     waitText("Auto tone applied")
@@ -324,8 +357,8 @@ class AndroidRegularPrecisionRouteTest {
                     ) else initial.document.copy(grade = initial.document.grade.copy(
                         exposure = (ln(1.35f.toDouble()) / ln(2.0)).toFloat(), contrast = .35f, shadows = .11f
                     ))
-                    val toned = revision(neutral, expectedAuto)
-                    assertEquals(neutral.history.undo + neutral.document, toned.history.undo)
+                    val toned = revision(afterEdgeUndo, expectedAuto)
+                    assertEquals(afterEdgeUndo.history.undo + afterEdgeUndo.document, toned.history.undo)
                     assertTrue(toned.history.redo.isEmpty())
                     assertPrecisionSourceBytes(source, bytes)
                 }

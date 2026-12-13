@@ -919,12 +919,15 @@ internal fun SingleAdjustment(
                 inactiveTrackColor = Color(0xFF505967)
             ),
             thumb = {
-                Box(
-                    Modifier.size(19.dp)
-                        .clip(CircleShape)
-                        .background(if (enabled) EditorMint else EditorMuted)
-                        .border(2.dp, Color(0xFF1C2530), CircleShape)
-                )
+                // Material measures the inner gesture area from the track and thumb slots.
+                Box(Modifier.width(19.dp).height(48.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(19.dp)
+                            .clip(CircleShape)
+                            .background(if (enabled) EditorMint else EditorMuted)
+                            .border(2.dp, Color(0xFF1C2530), CircleShape)
+                    )
+                }
             },
             track = { sliderState ->
                 Canvas(Modifier.fillMaxWidth().height(6.dp)) {
