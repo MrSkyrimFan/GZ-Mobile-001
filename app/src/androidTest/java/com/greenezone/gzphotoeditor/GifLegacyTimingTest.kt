@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
@@ -260,10 +261,18 @@ class GifLegacyTimingTest {
             rule.onAllNodesWithContentDescription("Animated GIF frame preview", substring = false)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.waitUntil(20_000) {
-            val picture = preview.captureToImage().asAndroidBitmap()
-            try { picture.getPixel(picture.width / 2, picture.height / 2) == color }
-            finally { picture.recycle() }
+        fun tapExposedCanvas() = preview.performTouchInput { click(Offset(width / 2f, height * .32f)) }
+        tapExposedCanvas()
+        rule.onNodeWithTag("workspace-options").assertDoesNotExist()
+        try {
+            rule.waitUntil(20_000) {
+                val picture = preview.captureToImage().asAndroidBitmap()
+                try { picture.getPixel(picture.width / 2, picture.height / 2) == color }
+                finally { picture.recycle() }
+            }
+        } finally {
+            tapExposedCanvas()
+            rule.onNodeWithTag("workspace-options").assertIsDisplayed()
         }
     }
 
