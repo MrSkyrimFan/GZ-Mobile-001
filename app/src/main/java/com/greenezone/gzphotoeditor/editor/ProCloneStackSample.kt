@@ -143,15 +143,12 @@ internal class ProCloneStackSample private constructor(
                     val mask = participant.mask
                     if (mask != null && mask.feather != 0f) {
                         // Soft Rectangle, Ellipse and Freehand donors share the unrotated mask renderer.
-                        // Root-to-root Feather remains limited to Rectangle; an independent
-                        // isolated Group must still participate in the sampled scope.
+                        // The sampled scope must still contain an isolated Group, including
+                        // when the masked donor and unmasked repair target are both roots.
                         if ((mask.kind != ProSelectionKind.RECTANGLE && mask.kind != ProSelectionKind.ELLIPSE &&
                                 mask.kind != ProSelectionKind.LASSO) ||
                             participant.rotationDegrees != 0f || (mask.anchor?.rotation ?: 0f) != 0f ||
-                            mask.anchor?.precision != null ||
-                            (scopedTree.roots.any { it.id == participant.layerId } &&
-                                scopedTree.roots.any { it.id == target.layerId } &&
-                                mask.kind != ProSelectionKind.RECTANGLE)) return null
+                            mask.anchor?.precision != null) return null
                     }
                     if (participant.paintedMask != null || participant.compoundMask != null ||
                         participant.effect != ProPixelEffect.NONE || participant.effectStack != null ||
