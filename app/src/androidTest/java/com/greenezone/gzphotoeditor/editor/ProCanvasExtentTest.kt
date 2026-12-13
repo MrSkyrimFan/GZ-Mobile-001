@@ -546,7 +546,14 @@ class ProCanvasExtentTest {
                 val source = requireNotNull(layer.sourceSize)
                 val (width, height) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
                 seen += ProPixelSize(width, height)
-                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+                val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(Color.WHITE)
+                    image
+                } catch (problem: Throwable) {
+                    image.recycle()
+                    throw problem
+                }
             }
             return try {
                 assertEquals(listOf(sample(work.layers.single(), size)), seen)
