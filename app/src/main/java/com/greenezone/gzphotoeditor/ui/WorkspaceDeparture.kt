@@ -47,7 +47,10 @@ fun WorkspaceDepartureDialog(
     onCancel: () -> Unit,
     saveLabel: String = "Save",
     discardLabel: String = "Discard",
-    cancelLabel: String = "Cancel"
+    cancelLabel: String = "Cancel",
+    keepDraftLabel: String = "Keep draft",
+    keepDraftEnabled: Boolean = true,
+    onKeepDraft: (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
@@ -61,6 +64,9 @@ fun WorkspaceDepartureDialog(
         confirmButton = {
             Column {
                 TextButton(enabled = saveEnabled, onClick = onSave) { Text(saveLabel) }
+                if (onKeepDraft != null) {
+                    TextButton(enabled = keepDraftEnabled, onClick = onKeepDraft) { Text(keepDraftLabel) }
+                }
                 TextButton(onClick = onCancel) { Text(cancelLabel) }
             }
         },
