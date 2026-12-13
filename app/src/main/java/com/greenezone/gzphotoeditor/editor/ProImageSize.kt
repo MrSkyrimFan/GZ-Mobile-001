@@ -17,12 +17,53 @@ internal object ProImageSize {
         val step = ratioStep(size)
         val larger = ProPixelSize(size.width + step.width, size.height + step.height)
         return downsample(document, step, exportPixelBudget) is ProCanvasExtentChange.Changed ||
-            resize(document, larger, exportPixelBudget) is ProCanvasExtentChange.Changed
+            resize(document, larger, exportPixelBudget) is ProCanvasExtentChange.Changed ||
+            canReduceInvertedFeather(document, step, exportPixelBudget)
     }
 
     fun canDownsample(document: ProDocument, exportPixelBudget: Long): Boolean {
         val size = document.canvasSize ?: return false
         return downsample(document, ratioStep(size), exportPixelBudget) is ProCanvasExtentChange.Changed
+    }
+
+    private fun canReduceInvertedFeather(
+        document: ProDocument, step: ProPixelSize, exportPixelBudget: Long
+    ): Boolean {
+        if (exportPixelBudget <= 0 || !ProMath.valid(document)) return false
+        val layer = document.layers.singleOrNull() ?: return false
+        val mask = layer.mask ?: return false
+        if (layer.kind != ProLayerKind.IMAGE || !mask.inverted || !(mask.feather > 0f) ||
+            (mask.kind != ProSelectionKind.RECTANGLE && mask.kind != ProSelectionKind.ELLIPSE) ||
+            !layer.visible || opacityByte(layer.opacity) == 0 ||
+            !supportsRootFeatherReduction(document, layer) ||
+            !supportsComposition(document, enlarge = false)) return false
+        val previous = document.canvasSize?.within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget) ?: return false
+        if (!hasFullPhotoPixel(layer, previous)) return false
+        val previousSample = exportSampleSize(layer, previous)
+        var multiple = minOf(previous.width / step.width, previous.height / step.height)
+        // The effective edge is at most 4096: ceiling-halving reaches one in at most
+        // 12 steps. Search only metadata; the smallest ratio was already refused.
+        repeat(13) {
+            if (multiple <= 1) return false
+            multiple = (multiple + 1) / 2
+            if (multiple == 1) return false
+            val candidate = ProPixelSize(step.width * multiple, step.height * multiple)
+            if (!hasFullPhotoPixel(layer, candidate)) return@repeat
+            if (exportSampleSize(layer, candidate).pixelCount >= previousSample.pixelCount) return@repeat
+            // One extra admission checks native coverage on both grids. A refusal
+            // ends this conservative search; do not probe another native raster.
+            return downsample(document, candidate, exportPixelBudget) is ProCanvasExtentChange.Changed
+        }
+        return false
+    }
+
+    private fun hasFullPhotoPixel(layer: ProLayer, output: ProPixelSize): Boolean {
+        val frame = ProMath.bounds(layer, output.width, output.height)
+        val left = maxOf(0, ceil(frame.left).toInt())
+        val top = maxOf(0, ceil(frame.top).toInt())
+        val right = minOf(output.width, floor(frame.right).toInt())
+        val bottom = minOf(output.height, floor(frame.bottom).toInt())
+        return left < right && top < bottom
     }
 
     private fun ratioStep(size: ProPixelSize): ProPixelSize {
