@@ -1,7 +1,7 @@
 {
   "assignment": 7666255460,
   "claim": 7666684145,
-  "stage": "Model and mounted components CLEAR; guard narrow pre-dispatch correction pending",
+  "stage": "Combined source and check preflight CLEAR; not dispatched",
   "base": "7381248c882f029bcf3285661124586c8a1ce610",
   "baseTree": "4039fb6c13ae197b089dedd0428226bcd8bf6296",
   "sourceBranch": "gpt/pro-hard-size",
@@ -41,7 +41,10 @@
       "preimage": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
       "originalHead": "05a99a325ac270185731a9eaa2fb7f248399fbe9",
       "originalBlob": "a9d37b81938d98887fdddb2cdfc4f1d35867e429",
-      "review": "Only invalid legacy IMAGE-effect control needs explicit-invalid correction; other native/source/adverse controls CLEAR"
+      "review": "Root corrected readback CLEAR; sole pre-dispatch invalid fixture corrected",
+      "head": "9db9ef55cdc87ba87d77d426abbfdafa32f7ed6d",
+      "tree": "7fe44a87d7cdae36fb1e2fed5ea983e7b0d3b7a2",
+      "blob": "2b4446d416ccf70e55a76c184aaaad180b498855"
     },
     {
       "owner": "p11_mounted",
@@ -117,8 +120,89 @@
       "firstEvidence": "Independent p11_mounted read of ProMath.valid and new test",
       "correctionOwner": "p11_ui",
       "action": "Preserve invalid-document/decline/unchanged-state control explicitly; no relaxation; group preflight corrections before dispatch",
-      "status": "correction pending",
-      "ci": "not dispatched"
+      "status": "corrected before dispatch; root exact readback CLEAR",
+      "ci": "not dispatched",
+      "correctedHead": "9db9ef55cdc87ba87d77d426abbfdafa32f7ed6d",
+      "correctedBlob": "2b4446d416ccf70e55a76c184aaaad180b498855",
+      "runtimeFailure": false
     }
-  ]
+  ],
+  "app": {
+    "sha": "c2ecb02fdc2df565e089ecf84db0d28241806dee",
+    "tree": "3f3b76a607b9506f283a8e59fdb09dcfdb55bac3",
+    "base": "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+    "branch": "gpt/pro-hard-size",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ca217fd2ab33fd227758ef4822eb8b52b048005"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2b4446d416ccf70e55a76c184aaaad180b498855"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8108a0723e682396b6e7b85647fd35ab82e1f03f"
+      }
+    ]
+  },
+  "check": {
+    "sha": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+    "tree": "7284805d48bac465833c23bf6709e589017da17b",
+    "branch": "gpt/check-hard-size",
+    "workflowBlob": "13e7344c7722c10a8f4f1f9aedcc54309325c8fc",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+    ],
+    "runnerBlobs": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ]
+  },
+  "boardLastReviewed": 7666784644
 }

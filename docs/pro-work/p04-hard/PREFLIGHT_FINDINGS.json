@@ -6,7 +6,10 @@
     "firstEvidence": "Independent p11_mounted read of ProMath.valid and new test",
     "correctionOwner": "p11_ui",
     "action": "Preserve invalid-document/decline/unchanged-state control explicitly; no relaxation; group preflight corrections before dispatch",
-    "status": "correction pending",
-    "ci": "not dispatched"
+    "status": "corrected before dispatch; root exact readback CLEAR",
+    "ci": "not dispatched",
+    "correctedHead": "9db9ef55cdc87ba87d77d426abbfdafa32f7ed6d",
+    "correctedBlob": "2b4446d416ccf70e55a76c184aaaad180b498855",
+    "runtimeFailure": false
   }
 ]

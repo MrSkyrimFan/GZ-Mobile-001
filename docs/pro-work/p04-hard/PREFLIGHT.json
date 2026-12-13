@@ -1,0 +1,253 @@
+{
+  "verdict": "CLEAR",
+  "app": "c2ecb02fdc2df565e089ecf84db0d28241806dee",
+  "appTree": "3f3b76a607b9506f283a8e59fdb09dcfdb55bac3",
+  "appBase": "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+  "appEntryCount": 1119,
+  "leaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8108a0723e682396b6e7b85647fd35ab82e1f03f",
+      "size": 424923,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/8108a0723e682396b6e7b85647fd35ab82e1f03f"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2b4446d416ccf70e55a76c184aaaad180b498855",
+      "size": 85975,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/2b4446d416ccf70e55a76c184aaaad180b498855"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7ca217fd2ab33fd227758ef4822eb8b52b048005",
+      "size": 28496,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/7ca217fd2ab33fd227758ef4822eb8b52b048005"
+    }
+  ],
+  "check": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+  "checkTree": "7284805d48bac465833c23bf6709e589017da17b",
+  "checkEntryCount": 1125,
+  "checkLeaves": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+      "size": 2012,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      "size": 5546,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+      "size": 6710,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      "size": 12469,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      "size": 22089,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+      "size": 7966,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "13e7344c7722c10a8f4f1f9aedcc54309325c8fc",
+      "size": 15610,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/13e7344c7722c10a8f4f1f9aedcc54309325c8fc"
+    }
+  ],
+  "workflowBlob": "13e7344c7722c10a8f4f1f9aedcc54309325c8fc",
+  "workflowChangedLines": [
+    1,
+    5,
+    12,
+    13,
+    100
+  ],
+  "runnerBlobs": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    }
+  ],
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+  ],
+  "model": {
+    "verdict": "CLEAR",
+    "head": "e79c4d9e3ff76bd5811e6431265d416430434e48",
+    "tree": "30d0e2f3edc5277e4c08d402eab439d02f49fecf",
+    "blob": "7ca217fd2ab33fd227758ef4822eb8b52b048005",
+    "positiveHardHelperByteExact": true,
+    "featherHelperByteExact": true,
+    "eligibility": "New hard inverse requires existing single ordinary root-photo predicate; valid document, shape, attachment, alpha, source geometry and composition gates retained",
+    "native": "Full-grid path; integer-translated 1px destination; clipOutPath and direct opaque bitmap paint with rounded opacity, Normal SRC_OVER; both actual output grids after strict metadata sample decrease",
+    "resource": "At most4whole-photo-cell corner probes per grid, two1pxARGB=8explicitpixelbytes, nestedfinally recycling; no source decode/full raster/row band",
+    "fallback": "Existing bounded ceiling-halving loop unchanged; at mostone additional full admission",
+    "limits": [
+      "opaque-source witness does not inspect arbitrary encoded source alpha",
+      "no whole-cell witness means conservative refusal",
+      "no physical-capacity claim"
+    ]
+  },
+  "mounted": {
+    "verdict": "CLEAR",
+    "head": "2b996c5ee2d8603aeafb3e036fd1604410cdefd5",
+    "tree": "117c33f8fb05590c8f36ff7df800fc6cba6fe376",
+    "blob": "8108a0723e682396b6e7b85647fd35ab82e1f03f",
+    "onlyClaimedPath": true,
+    "oldFileRecoveredByteExact": true,
+    "writerReader": {
+      "source": "Actual256x256 ARGB PNG, all source alpha255 and red/blue samples measured before model expectation",
+      "reader": "ProMaskSource actual identity and dimensions; fixture source64 default preserved",
+      "names": 25,
+      "documentCodecRoundTrip": true
+    },
+    "oracle": {
+      "fullTargetAlpha": "literal Rect/Oval clipOutPath, direct opaque bitmap Paint.alpha128, full128x128 reference",
+      "baseline": "sparse effective output pixels,3x3 native tiles using full-grid geometry and integer translation",
+      "rgb": "seam-safe known red/blue points; native/picker PNG full arrays",
+      "visibility": "full-photo-cell bound plus opaque witness on current and target grids"
+    },
+    "lifecycle": [
+      "one withWork",
+      "both shapes with blank unmount/remount",
+      "enabled actual menu",
+      "Cancel unchanged",
+      "stale Apply against fresh dialog refused",
+      "one Image size history edit",
+      "unchanged layers/tree/source/anchor/setup",
+      "Undo/Redo",
+      "exact named Save and actual Open",
+      "Invert mask separate edit then Undo",
+      "four named records preserved",
+      "original URI bytes exact"
+    ],
+    "sourceCallback": "ProWorkspace onInvert lines9326-9330 copies selected layer.mask.inverted only under deck and edit ownership",
+    "cleanup": "large baseline bitmap recycled before small evidence arrays; every oracle/loader/export bitmap bounded/recycled; fixture owns source/output URI deletion and temporary named folders",
+    "limits": [
+      "native API29/35 qualification pending",
+      "no physical capacity",
+      "no full textured RGB resampling oracle"
+    ],
+    "independent": "p11_model CLEAR"
+  },
+  "guards": {
+    "verdict": "CLEAR",
+    "original": "05a99a325ac270185731a9eaa2fb7f248399fbe9",
+    "head": "9db9ef55cdc87ba87d77d426abbfdafa32f7ed6d",
+    "blob": "2b4446d416ccf70e55a76c184aaaad180b498855",
+    "correctionOutsideBytesUnchanged": true,
+    "independentReview": "p11_mounted completed; only invalid legacy IMAGE-effect row corrected",
+    "nativeOracle": "Full-grid literal native clipOutPath/direct bitmap paint independently compared to actual ProMaskSource-backed renderer",
+    "actualDecodes": [
+      "250x250→125x125 admitted",
+      "166x166→96x96 native-empty enclosed refusal",
+      "96x96→96x96 visible floor refusal",
+      "166x166→96x96 fractional-only target refusal"
+    ],
+    "controls": [
+      "both shapes",
+      "low-byte native measurement and admission agreement",
+      "rounded-zero refusal",
+      "ratio/budget/source/attachment/pose/precision/graph refusals",
+      "invalid legacy effect explicitly invalid and refused",
+      "capped menu old probes fail/new route available"
+    ],
+    "selectors": [
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+    ]
+  },
+  "findings": [
+    {
+      "component": "05a99a325ac270185731a9eaa2fb7f248399fbe9",
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "finding": "Legacy photo effect control sets effect INVERT on kind IMAGE then invokes helper requiring ProMath.valid. ProMath permits non-NONE legacy effect only on ADJUSTMENT, so this is an invalid fixture rather than a valid unsupported composition.",
+      "firstEvidence": "Independent p11_mounted read of ProMath.valid and new test",
+      "correctionOwner": "p11_ui",
+      "action": "Preserve invalid-document/decline/unchanged-state control explicitly; no relaxation; group preflight corrections before dispatch",
+      "status": "corrected before dispatch; root exact readback CLEAR",
+      "ci": "not dispatched",
+      "correctedHead": "9db9ef55cdc87ba87d77d426abbfdafa32f7ed6d",
+      "correctedBlob": "2b4446d416ccf70e55a76c184aaaad180b498855",
+      "runtimeFailure": false
+    }
+  ],
+  "sourceApplicability402": "All9incoming leaves bound; Regular Batch Skip/canonical only, unchanged Pro/native/UI/store/decoder/budgets/build",
+  "oneEvidenceOwner": "root",
+  "physicalClaim": false
+}
