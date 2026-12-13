@@ -871,14 +871,16 @@ internal fun SingleAdjustment(
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val actionsBelow = inlineAction != null && (maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.5f)
+            val inlineMinWidth = if (inlineAction == null) 220.dp else 340.dp
+            val actionsBelow = maxWidth < inlineMinWidth || LocalDensity.current.fontScale >= 1.5f
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 maxItemsInEachRow = if (actionsBelow) 1 else 2
             ) {
+                val summary = if (actionsBelow) Modifier.fillMaxWidth() else Modifier.weight(1f)
                 Row(
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).align(Alignment.CenterVertically)
+                    modifier = summary.heightIn(min = 48.dp).align(Alignment.CenterVertically)
                         .testTag("regular-adjustment-summary"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically

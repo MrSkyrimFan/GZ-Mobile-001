@@ -208,7 +208,13 @@ class AndroidRegularPrecisionRouteTest {
                         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
                             assertTrue("$route $text has a measured text layout", it(layouts))
                         }
-                        assertFalse("$route $text overflowed its text layout", layouts.single().hasVisualOverflow)
+                        val layout = layouts.single()
+                        assertFalse(
+                            "$route $text overflowed its text layout. Size=${layout.size}, " +
+                                "constraints=${layout.layoutInput.constraints}, " +
+                                "widthOverflow=${layout.didOverflowWidth}, heightOverflow=${layout.didOverflowHeight}",
+                            layout.hasVisualOverflow
+                        )
                     }
 
                     fun revision(previous: NativeRegularState, expected: EditDocument): NativeRegularState {
@@ -383,8 +389,19 @@ class AndroidRegularPrecisionRouteTest {
 
                 openPhoto("Open 16-bit PNG…", pickers, null)
                 exposureValue("+1.00")
+                val refusal = compose.onNodeWithText(
+                    "Could not open photo: Only 16-bit RGB, RGBA or explicit sRGB grayscale PNG is supported.",
+                    substring = false
+                )
                 openPhoto("Open 16-bit PNG…", pickers, ordinary)
-                waitText("Only 16-bit RGB or RGBA PNG is supported.", substring = true)
+                try {
+                    compose.waitUntil("the typed picker rejects the 8-bit PNG", 15_000) { refusal.isDisplayed() }
+                } catch (timeout: ComposeTimeoutException) {
+                    val notices = compose.onAllNodesWithText("Could not open photo:", substring = true)
+                        .fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
+                    timeout.addSuppressed(AssertionError("Visible typed-open notices: $notices"))
+                    throw timeout
+                }
                 exposureValue("+1.00")
                 val afterRejected = awaitRegular(fixture.store) { it.savedRef == saved.project }
                 assertEquals(savedWorking, afterRejected)
