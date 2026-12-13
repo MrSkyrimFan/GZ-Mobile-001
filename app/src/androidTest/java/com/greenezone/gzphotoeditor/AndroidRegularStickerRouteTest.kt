@@ -69,6 +69,7 @@ import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -397,6 +398,64 @@ class AndroidRegularStickerRouteTest {
             }
             assertArrayEquals(original, fixture.read(input))
             assertArrayEquals(artwork, fixture.read(donor))
+        }
+    }
+
+    @Test fun stickerLimitExplainsWhyAddingIsDisabledUntilOneStickerIsDeleted() {
+        Fixture(target).use { fixture ->
+            val original = originalPng()
+            val source = fixture.media("sticker-cap-source", original)
+            val artwork = RegularStickerRef("fluent-3d-v1", "1f951")
+            val layers = List(32) { index ->
+                StickerOverlay(UUID(0L, index + 1L), artwork, AVOCADO_SHA,
+                    x = .15f + .1f * (index % 8), y = .2f + .15f * (index / 8),
+                    width = .09f, height = .09f)
+            }
+            val capped = EditDocument(creative = CreativeDocument(stickers = layers))
+            val removed = layers[1]
+            val remaining = capped.copy(creative = capped.creative.copy(stickers = layers.filterNot { it.id == removed.id }))
+            val project = "Sticker capacity"
+            assertTrue(ProjectStore.save(fixture.storage, project, source, capped))
+            val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+            withActivity(fixture, Pickers(source)) {
+                option("Open project…")
+                tap(project)
+                tap("Open project")
+                val opened = awaitRegular(fixture) { it.uri == source && it.savedRef == named.project && it.document == capped }
+                selectStickers()
+                fun stickerControl(rowTag: String, label: String): SemanticsNodeInteraction {
+                    val row = hasTestTag(rowTag)
+                    val title = hasText(label, substring = false)
+                    compose.onNode(row).performScrollToNode(title)
+                    return compose.onNode(title and hasAnyAncestor(row)).assertIsDisplayed()
+                }
+                val objects = "regular-sticker-layers"
+                val actions = "regular-sticker-layer-actions"
+                val guidance = compose.onNodeWithText(
+                    "Limit of 32 stickers reached. Delete one to add another.", substring = false
+                )
+                stickerControl(objects, "Sticker 2").assertIsEnabled().performTouchInput { click(center) }
+                stickerControl(objects, "Sticker 2").assertIsSelected()
+                val selected = awaitRegular(fixture) {
+                    it.ownerId == opened.ownerId && it.document == capped && it.viewport?.selectedStickerId == removed.id
+                }
+                guidance.assertIsDisplayed()
+                stickerControl(objects, "+ Add sticker").assertIsNotEnabled()
+                stickerControl(actions, "Duplicate sticker").assertIsNotEnabled()
+                stickerControl(actions, "Delete sticker").assertIsEnabled().performTouchInput { click(center) }
+
+                val after = awaitRegular(fixture) {
+                    it.ownerId == opened.ownerId && it.uri == source && it.savedRef == named.project && it.document == remaining
+                }
+                assertEquals(selected.history.undo + capped, after.history.undo)
+                assertTrue(after.history.redo.isEmpty())
+                assertEquals(capped, after.clean)
+                guidance.assertDoesNotExist()
+                stickerControl(objects, "+ Add sticker").assertIsEnabled()
+                stickerControl(actions, "Duplicate sticker").assertIsEnabled()
+                assertEquals(named, ProjectStore.loadNamed(fixture.storage, project))
+                assertArrayEquals(original, fixture.read(source))
+            }
         }
     }
 

@@ -7,8 +7,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
@@ -26,12 +35,16 @@ import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Look
+import com.greenezone.gzphotoeditor.editor.PrivacyEdit
+import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.ui.EditTab
 import com.greenezone.gzphotoeditor.ui.EditorDock
 import com.greenezone.gzphotoeditor.ui.ExportDialog
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -247,11 +260,58 @@ class PhotoFirstUiTest {
         rule.onNodeWithText("+ Blur").assertIsDisplayed()
     }
 
+    @Test fun privacyLimitExplainsWhyAddToolsReturnOnlyAfterRemovingALayer() {
+        val layers = List(12) { index ->
+            PrivacyEdit(kind = PrivacyKind.BLACK_BAR, centerX = (index + 1) / 14f)
+        }
+        var document by mutableStateOf(EditDocument(privacy = layers))
+        var selected by mutableStateOf(0)
+        rule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Fixture(EditTab.PRIVACY, document,
+                    selectedPrivacy = selected,
+                    onSelectPrivacy = { selected = it },
+                    onRemovePrivacy = {
+                        val remaining = document.privacy.filterIndexed { index, _ -> index != selected }
+                        document = document.copy(privacy = remaining)
+                        selected = selected.coerceIn(0, remaining.lastIndex.coerceAtLeast(0))
+                    })
+            }
+        }
+        val edits = hasTestTag("privacy-edits")
+        val row = rule.onNode(edits)
+        fun privacyControl(label: String): SemanticsNodeInteraction {
+            val title = hasText(label, substring = false)
+            row.performScrollToNode(title)
+            return rule.onNode(title and hasAnyAncestor(edits)).assertIsDisplayed()
+        }
+        val guidance = rule.onNodeWithText(
+            "Limit of 12 privacy layers reached. Remove one to add another.", substring = false
+        )
+        guidance.assertIsDisplayed()
+        val addLabels = listOf("+ Blur", "+ Blur brush", "+ Pixelate", "+ Black bar", "+ Black brush", "+ Cover")
+        val anyAdd = addLabels.map { hasText(it, substring = false) }.reduce { alternatives, choice ->
+            alternatives or choice
+        }
+        val missingAdd = assertThrows(AssertionError::class.java) { row.performScrollToNode(anyAdd) }
+        assertTrue(missingAdd.message.orEmpty().contains("No node found that matches"))
+        privacyControl("Black bar 2").assertIsEnabled().performTouchInput { click(center) }
+        privacyControl("Black bar 2").assertIsSelected()
+        privacyControl("Remove").assertIsEnabled().performTouchInput { click(center) }
+
+        rule.runOnIdle { assertEquals(layers.filterIndexed { index, _ -> index != 1 }, document.privacy) }
+        guidance.assertDoesNotExist()
+        addLabels.forEach { privacyControl(it).assertIsEnabled() }
+    }
+
     @Composable
     private fun Fixture(
         tab: EditTab,
         document: EditDocument = EditDocument(),
         onCommit: (EditDocument) -> Unit = {},
+        selectedPrivacy: Int = 0,
+        onSelectPrivacy: (Int) -> Unit = {},
+        onRemovePrivacy: () -> Unit = {},
         onAddWords: () -> Unit = {}
     ) {
         EditorDock(
@@ -263,10 +323,10 @@ class PhotoFirstUiTest {
             savedLooks = emptyList(),
             activeLook = "none",
             busy = false,
-            selectedPrivacyIndex = 0,
-            onSelectPrivacy = {},
+            selectedPrivacyIndex = selectedPrivacy,
+            onSelectPrivacy = onSelectPrivacy,
             onAddPrivacy = {},
-            onDeletePrivacy = {},
+            onDeletePrivacy = onRemovePrivacy,
             onUndoPrivacyStroke = {},
             onClearPrivacy = {},
             onCommit = onCommit,

@@ -70,6 +70,7 @@ fun PrivacyDeck(
     onFinished: () -> Unit
 ) {
     val current = document.privacy.getOrNull(selected)
+    val atLimit = document.privacy.size >= PrivacyRaster.MAX_EDITS
     var chosen by remember(selected, current?.kind) { mutableIntStateOf(0) }
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(45.dp).testTag("privacy-edits"),
@@ -81,7 +82,7 @@ fun PrivacyDeck(
                 onSelect(index)
             }
         }
-        if (document.privacy.size < PrivacyRaster.MAX_EDITS) {
+        if (!atLimit) {
             item { DockChip("+ Blur", false, enabled) { onAdd(PrivacyKind.BLUR) } }
             item { DockChip("+ Blur brush", false, enabled) { onAdd(PrivacyKind.BLUR_BRUSH) } }
             item { DockChip("+ Pixelate", false, enabled) { onAdd(PrivacyKind.PIXELATE) } }
@@ -100,6 +101,10 @@ fun PrivacyDeck(
         }
     }
 
+    if (atLimit) {
+        Text("Limit of ${PrivacyRaster.MAX_EDITS} privacy layers reached. Remove one to add another.",
+            color = EditorWhite, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
+    }
     if (current == null) {
         Text("Add blur, pixelation, an opaque bar, or a paintable cover.",
             color = EditorWhite, fontSize = 13.sp,
