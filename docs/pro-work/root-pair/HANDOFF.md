@@ -33,3 +33,6 @@ Keep native integral placement, both Upright-axis refusals, original identity ve
 Complete the fixture, compose exact two-file application and isolated five-selector wrapper, perform independent preflight and record accepted run once. Preserve and report any failure before a changed retry. Retain passes by exact signed source and method. READY requires per-tier raw/JUnit/exits and current-base preparation; Pro opens only after Sol's slot acknowledgment and fresh full board/open-PR check.
 
 Actual interval delivery2026-12-12T23:23:44Z; new intake stops2026-12-13T01:15:00Z or earlier owner cutoff. Handset held. No full P09, physical-memory or release claim.
+
+## Check publication
+Final independent source/wrapper preflight CLEAR was posted in #251 comment 7662810401. The check ref has been created exactly once at 1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a. The immediate Actions discovery was empty while GitHub accepts the push; this is not permission to redispatch. Root alone owns its evidence. Sol #382 owns Standard. All source/preflight helpers exited; custody reviewer now has only one finite source applicability review of #382, with no CI access.
