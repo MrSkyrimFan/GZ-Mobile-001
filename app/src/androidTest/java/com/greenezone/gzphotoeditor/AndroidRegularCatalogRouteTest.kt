@@ -1318,6 +1318,152 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun flagsCheckedCatalogPhotosWithoutChangingCurrentWorkOrRecipes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val firstBytes = png(8, 27)
+            val typedBytes = catalogSrgbPng16(31_000)
+            val uncheckedBytes = png(8, 54)
+            val firstUri = fixture.createMedia(firstBytes)
+            val typedUri = fixture.createMedia(typedBytes)
+            val uncheckedUri = fixture.createMedia(uncheckedBytes)
+            val first = UUID.randomUUID()
+            val copy = UUID.randomUUID()
+            val typed = UUID.randomUUID()
+            val unchecked = UUID.randomUUID()
+            val collection = UUID.randomUUID()
+            val checked = listOf(first, copy, typed)
+            val copyEdits = EditDocument(grade = Grade(exposure = .6f))
+            val newerTypedEdits = EditDocument(grade = Grade(exposure = -.4f))
+            val nativeName = "Native PNG"
+            val updatedName = "Updated native PNG"
+            fun accepted(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            fixture.changeCatalog { initial ->
+                var catalog = accepted(initial.importOriginal(asset(firstUri, firstBytes), first,
+                    UUID.randomUUID(), "Lakeshore"))
+                catalog = accepted(catalog.virtualCopy(first, 1, copy, UUID.randomUUID(), "Lakeshore detail"))
+                catalog = accepted(catalog.edit(copy, 1, UUID.randomUUID(), copyEdits))
+                val nativeAsset = asset(typedUri, typedBytes).copy(png16Srgb = RegularCatalog.Png16Srgb(3, 2))
+                catalog = accepted(catalog.importOriginal(nativeAsset, typed, UUID.randomUUID(), nativeName))
+                catalog = accepted(catalog.importOriginal(asset(uncheckedUri, uncheckedBytes), unchecked,
+                    UUID.randomUUID(), "Leave out"))
+                catalog = accepted(catalog.createCollection(collection, "Choose flags"))
+                checked.forEachIndexed { index, id ->
+                    catalog = accepted(catalog.setMembership(collection, index + 1L, id, present = true))
+                }
+                catalog.setMembership(collection, 4L, unchecked, present = true)
+            }
+            fun inDialog(label: String) = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+            fun showCollection() {
+                val list = compose.onNodeWithTag(Tags.LIST)
+                list.performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                list.performScrollToKey(Tags.collection(collection))
+                panelAction(Tags.collection(collection))
+            }
+            fun chooseFlag(flag: String, expectedNativeName: String = nativeName) {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FLAG_PHOTOS)
+                panelAction(Tags.FLAG_PHOTOS)
+                awaitText("Flag photos")
+                inDialog("Apply flag").assertIsNotEnabled()
+                compose.onNodeWithTag(Tags.collectionCandidate(typed)).assertTextContains(expectedNativeName)
+                for (id in checked) {
+                    compose.onNodeWithTag(Tags.collectionCandidate(id)).assertIsOff().performClick().assertIsOn()
+                }
+                compose.onNodeWithTag(Tags.collectionCandidate(unchecked)).assertIsOff()
+                inDialog("Apply flag").assertIsNotEnabled()
+                panelAction(Tags.GROUP_FLAG)
+                val choices = listOf("Picked", "Rejected", "Unflagged")
+                choices.forEachIndexed { index, label ->
+                    compose.onNodeWithTag("${Tags.GROUP_FLAG}-$index").assertIsDisplayed().assertTextContains(label)
+                }
+                panelAction("${Tags.GROUP_FLAG}-${choices.indexOf(flag)}")
+                inDialog("Apply flag").assertIsEnabled()
+            }
+
+            lateinit var dirty: NativeRegularState
+            lateinit var expected: RegularCatalog.Snapshot
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(first)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == firstUri }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                openCatalog()
+                showCollection()
+                val initial = fixture.catalog()
+                chooseFlag("Rejected")
+                inDialog("Cancel").assertIsEnabled().performClick()
+                assertEquals(initial.dehydrate(), fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                chooseFlag("Picked")
+                fixture.changeCatalog { catalog ->
+                    val item = requireNotNull(catalog.item(typed))
+                    val revised = accepted(catalog.edit(typed, item.version, UUID.randomUUID(), newerTypedEdits))
+                    revised.renameItem(typed, requireNotNull(revised.item(typed)).version, updatedName)
+                }
+                val externallyChanged = fixture.catalog()
+                assertNotEquals(initial.item(typed)?.head?.id, externallyChanged.item(typed)?.head?.id)
+                assertEquals(initial.item(copy), externallyChanged.item(copy))
+                inDialog("Apply flag").assertIsEnabled().performClick()
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                assertEquals(externallyChanged.dehydrate(), fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                chooseFlag("Picked", updatedName)
+                inDialog("Apply flag").assertIsEnabled().performClick()
+                awaitText("Flags updated.")
+                expected = externallyChanged.dehydrate().let { snapshot ->
+                    snapshot.copy(items = snapshot.items.map { item ->
+                        if (item.id in checked) {
+                            item.copy(version = item.version + 1, metadata = item.metadata.copy(flag = RegularCatalog.Flag.PICKED))
+                        } else item
+                    })
+                }
+                assertEquals(expected, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+                val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+                compose.waitUntil(15_000) { options.isDisplayed() && canvas.isDisplayed() }
+                openCatalog()
+                showCollection()
+                val list = compose.onNodeWithTag(Tags.LIST)
+                list.performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                panelAction("regular-catalog-filter-flag")
+                // The filter has an Any flag choice before the single-photo flag values.
+                compose.onNodeWithTag("regular-catalog-filter-flag-2").assertTextContains("Picked")
+                    .assertIsDisplayed().performClick()
+                panelAction("regular-catalog-apply-filters")
+                compose.waitUntil(15_000) {
+                    val indexForKey = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]
+                    checked.all { indexForKey(Tags.item(it)) >= 0 } && indexForKey(Tags.item(unchecked)) == -1
+                }
+                for (id in checked) {
+                    list.performScrollToKey(Tags.item(id))
+                    compose.onNodeWithTag(Tags.item(id)).assertIsDisplayed()
+                }
+                assertEquals(expected, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(firstBytes, fixture.read(firstUri))
+                assertArrayEquals(typedBytes, fixture.read(typedUri))
+                assertArrayEquals(uncheckedBytes, fixture.read(uncheckedUri))
+            }
+        }
+    }
+
     @Test fun addsCheckedPhotosToAnEmptyManualCollectionWithoutChangingThePhotos() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
