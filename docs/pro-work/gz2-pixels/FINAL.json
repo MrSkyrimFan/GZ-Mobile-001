@@ -1,14 +1,27 @@
 {
-  "state": "COMPONENT_PREFLIGHT_NO_RUN",
+  "state": "RUNNING_INPUTS",
   "updated_utc": "2026-12-13T22:57:14Z",
   "assignment": 7681924316,
   "base_application": "5e4610c2425cb2349ae87c264d4d152605a91b7b",
   "base_tree": "f13c2dbf146fe24decfd745de0feb5fb747f0af9",
-  "guard_component": "0c46cc577a868b24c82b02731a0b75884b8cb6c2",
+  "guard_component": "4c0083c4ca990e8b881ffc4b12b8873678c269e3",
   "wire_component": "525c664536f49c7813ee1212e0350d594c46cb16",
-  "fixture_component": null,
-  "run": null,
+  "fixture_component": "ab82991580cac48fe53534a614daec68a811d6e0",
+  "run": 49176517155,
   "reader": "Pro2 root",
   "intake_cutoff_utc": "2026-12-13T23:45:00Z",
-  "interval_active": true
+  "interval_active": true,
+  "application": "f3c3e1f900249377730b54dcacd2ae97908e2d6f",
+  "application_tree": "886821c9a4e4174e4d9592349e261b56793539fd",
+  "check": "de02496d930eff9102695deccc8f82c754859c7c",
+  "check_tree": "6c56964c89a0f54c22578414efce113809c46b68",
+  "attempt": 1,
+  "selectors": [
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#legacyRepeatedSourceRetriesSafely",
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#mixedIdentityCaptionedSourceRetriesSafely",
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely"
+  ],
+  "dispatch_utc": "2026-12-13 23:05:28 UTC",
+  "last_lookup_utc": "2026-12-13 23:06:29 UTC",
+  "helpers": "completed/stopped"
 }

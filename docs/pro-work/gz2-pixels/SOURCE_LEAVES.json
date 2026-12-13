@@ -1,0 +1,87 @@
+{
+  "application": "f3c3e1f900249377730b54dcacd2ae97908e2d6f",
+  "application_tree": "886821c9a4e4174e4d9592349e261b56793539fd",
+  "parent": "5e4610c2425cb2349ae87c264d4d152605a91b7b",
+  "new_leaves": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoPixelPins.kt",
+      "sha": "5f96ca48d7cec100e967e9eed3bc327afc6e7fcb"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt",
+      "sha": "7a25c6b0d5176862c75093ce469c308a3ec0c5c7"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoSourceExportTest.kt",
+      "sha": "8fb623208017e9f4dbbd15c088cb9b228f9ea1ab"
+    }
+  ],
+  "unchanged_timing_leaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifLegacyTimingTest.kt",
+      "sha": "771beccddc7c11e7b579db99bccc2582444418b9",
+      "status": "added",
+      "additions": 460,
+      "deletions": 0
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrack.kt",
+      "sha": "35c731f24acd251ea239f3d12871a8b210949899",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+      "sha": "4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrackTest.kt",
+      "sha": "051f671abb989cb2015d9da84fc110390ad8eb93",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 0
+    }
+  ],
+  "check": "de02496d930eff9102695deccc8f82c754859c7c",
+  "check_tree": "6c56964c89a0f54c22578414efce113809c46b68",
+  "private_check_leaves": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "sha": "f3887c6f62674efaaae779d4c656654c834b90db"
+    }
+  ],
+  "selectors": [
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#legacyRepeatedSourceRetriesSafely",
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#mixedIdentityCaptionedSourceRetriesSafely",
+    "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely"
+  ],
+  "preflight": "Root full fixture/import/call/stage flow; independent guard/wiring/actual-base review; low-bit guard corrected before first CI. No runtime claim yet."
+}

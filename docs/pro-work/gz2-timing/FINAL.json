@@ -130,5 +130,13 @@
     "component_claim": 7682006738,
     "private_claim": 7682110861,
     "state": "COMPONENT_PREFLIGHT_NO_RUN"
-  }
+  },
+  "state": "READY_CURRENT_BASE",
+  "parent_merged": true,
+  "ready_branch": "gpt/gz2-legacy-ready",
+  "ready_head": "7ff397b8437d6e34a649176a5939360c948fb781",
+  "ready_tree": "52ee03baa4ff1699fb09a88ce09f143449c1184a",
+  "ready_base": "015e1fe683c142be16ac9788f2be04218680800f",
+  "carry_verified_utc": "2026-12-13 23:07:26 UTC",
+  "first_run_monitoring": "CLOSED"
 }
