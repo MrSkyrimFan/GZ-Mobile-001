@@ -5284,6 +5284,145 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun legacyCatalogBackupRestoresItsOriginalIdentityAndExportsTheCurrentSchema() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 21, stored = true)
+            val retainedBytes = png(8, 72, stored = true)
+            val source = fixture.createMedia(originalBytes)
+            val retainedSource = fixture.createMedia(retainedBytes)
+            val sourceId = UUID(0L, 110L)
+            val itemId = UUID(0L, 120L)
+            val headId = UUID(0L, 130L)
+            val undoId = UUID(0L, 140L)
+            val collectionId = UUID(0L, 150L)
+            val photoName = "Archive photo"
+            val collectionName = "Archive picks"
+            val head = EditDocument(grade = Grade(exposure = .25f),
+                masks = listOf(LocalMask(centerX = .41f, exposure = .16f)))
+            val undo = EditDocument(grade = Grade(exposure = .10f))
+            val ids = listOf(sourceId, itemId, headId, undoId, collectionId)
+            val payload = ByteArrayOutputStream().also { buffer ->
+                DataOutputStream(buffer).use { wire ->
+                    fun uuid(id: UUID) {
+                        wire.writeLong(id.mostSignificantBits)
+                        wire.writeLong(id.leastSignificantBits)
+                    }
+                    fun text(value: String) {
+                        val bytes = value.toByteArray(Charsets.UTF_8)
+                        wire.writeInt(bytes.size)
+                        wire.write(bytes)
+                    }
+                    // The legacy envelope predates item origins and folder records.
+                    wire.writeInt(0x475a5243)
+                    wire.writeShort(1)
+                    wire.writeInt(1)
+                    uuid(sourceId)
+                    text(source.toString())
+                    wire.writeLong(originalBytes.size.toLong())
+                    wire.write(MessageDigest.getInstance("SHA-256").digest(originalBytes))
+                    wire.writeInt(1)
+                    uuid(itemId)
+                    uuid(sourceId)
+                    wire.writeLong(2)
+                    text(photoName)
+                    wire.writeByte(4)
+                    wire.writeByte(1)
+                    wire.writeInt(1)
+                    text("night")
+                    wire.writeInt(1)
+                    wire.writeInt(0)
+                    uuid(headId)
+                    text(EditDocumentCodec.encode(head))
+                    uuid(undoId)
+                    text(EditDocumentCodec.encode(undo))
+                    wire.writeInt(1)
+                    uuid(collectionId)
+                    wire.writeLong(1)
+                    text(collectionName)
+                    wire.writeInt(1)
+                    uuid(itemId)
+                    wire.writeInt(ids.size)
+                    ids.forEach(::uuid)
+                }
+            }.toByteArray()
+            val legacy = payload + MessageDigest.getInstance("SHA-256").digest(payload)
+            val archive = fixture.createMedia(legacy)
+            val exported = fixture.createMedia(byteArrayOf())
+            val retainedId = UUID.randomUUID()
+            val retainedFolder = UUID.randomUUID()
+            val retainedAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), retainedSource.toString(),
+                sha256(retainedBytes), retainedBytes.size.toLong())
+            fixture.changeCatalog { initial ->
+                val imported = (initial.importOriginal(retainedAsset, retainedId, UUID.randomUUID(), "Current photo")
+                    as RegularCatalog.Update.Accepted).catalog
+                val withFolder = (imported.createFolder(retainedFolder, "Current work")
+                    as RegularCatalog.Update.Accepted).catalog
+                withFolder.moveItemToFolder(retainedId, 1, retainedFolder)
+            }
+            val before = fixture.catalog().dehydrate()
+            fun openBackup() {
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                panelAction(Tags.BACKUP)
+            }
+            val restored = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = PickerResults(allowCatalogBackup = true)
+                mount(host, fixture, picker)
+                openBackup()
+                panelAction(CatalogBackupTags.READ)
+                deliver(picker, ActivityResultContracts.OpenDocument::class.java, archive)
+                awaitText("1 catalog items · 1 collections")
+                assertEquals(before, fixture.catalog().dehydrate())
+                panelAction(CatalogBackupTags.RESTORE)
+                awaitText("Catalog backup restored.")
+                val catalog = fixture.catalog()
+                assertEquals(2, catalog.itemCount)
+                assertEquals(before.items.single(), catalog.item(retainedId))
+                assertEquals(before.sources.single(), catalog.sourceAsset(retainedAsset.id))
+                assertEquals(before.folders.single(), catalog.folder(retainedFolder))
+                assertEquals(RegularCatalog.SourceAsset(sourceId, source.toString(),
+                    sha256(originalBytes), originalBytes.size.toLong()), catalog.sourceAsset(sourceId))
+                val photo = requireNotNull(catalog.item(itemId))
+                assertEquals(RegularCatalog.ItemOrigin.Unrecorded, photo.origin)
+                assertEquals(sourceId, photo.sourceAssetId)
+                assertEquals(2L, photo.version)
+                assertEquals(RegularCatalog.Metadata(photoName, rating = 4, flag = RegularCatalog.Flag.PICKED,
+                    tags = setOf("night")), photo.metadata)
+                assertEquals(headId, photo.head.id)
+                assertEquals(head, photo.head.document())
+                assertEquals(undoId, photo.undo.single().id)
+                assertEquals(undo, photo.undo.single().document())
+                assertTrue(photo.redo.isEmpty())
+                assertEquals(RegularCatalog.Collection(collectionId, 1, collectionName, setOf(itemId)),
+                    catalog.collection(collectionId))
+                assertArrayEquals(legacy, fixture.read(archive))
+                catalog.dehydrate()
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = PickerResults(allowCatalogBackup = true)
+                mount(host, fixture, picker)
+                openCatalog()
+                select(itemId)
+                panelAction(Tags.OPEN_EDITS)
+                awaitNative(fixture) { it.uri == source && it.document == head }
+                assertEquals(restored, fixture.catalog().dehydrate())
+                openBackup()
+                panelAction(CatalogBackupTags.WRITE)
+                deliver(picker, ActivityResultContracts.CreateDocument::class.java, exported)
+                awaitText("Catalog backup verified.")
+                val updated = fixture.read(exported)
+                assertEquals(21, ByteBuffer.wrap(updated).getShort(4).toInt())
+                val decoded = RegularCatalogCodec.read(updated.inputStream())
+                assertEquals(restored, decoded.catalog.dehydrate())
+            }
+            assertArrayEquals(legacy, fixture.read(archive))
+            assertArrayEquals(originalBytes, fixture.read(source))
+            assertArrayEquals(retainedBytes, fixture.read(retainedSource))
+        }
+    }
+
     @Test fun catalogBackupVerifiesDestinationAndRestoresRelinkedRecipesWithoutReplacingOpenWork() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { original ->
