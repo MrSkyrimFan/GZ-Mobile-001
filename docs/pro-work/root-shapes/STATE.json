@@ -1,5 +1,5 @@
 {
-  "status": "READY_AWAITING_SOL_SLOT",
+  "status": "PR385_SUBMITTED_INTERVAL_CLOSED",
   "assignment": "C / P09 Ellipse and Freehand root donors",
   "assignment_comment": 7663061428,
   "claim": 7663109567,
@@ -26,9 +26,9 @@
   "run_id": 49048337400,
   "evidence_owner": "GPT-6 PRO root",
   "standard_owner": "Sol",
-  "standard_reservation": false,
+  "standard_reservation": "Sol acknowledged exact C head in7663462297; PR385 owns integration slot",
   "apk": "HELD",
-  "next_safe_action": "Await Sol's explicit slot acknowledgment for33d069f47f52a4b64def786fe91df1fc626f443b. Then immediately full-board/open-PR/main/head check before own PR. All C evidence terminal/verified; no further CI polling. No further intake. Finish this handoff under Astra7663396807 then end without indefinite integration wait.",
+  "next_safe_action": "Sol owns exact Standard, final holds check and merge of existing PR385. On any later authorized Pro interval, first read live #251/AGENTS.md/PARALLEL_HANDOFF.md/main and PR385, then bind the actual merge/receipt or exact pending decision. Do not recreate PR385, redispatch49048337400 or reimplement A/B/C. No further intake or handset release; Lance owns acceptance.",
   "fixture_head": "e2ad7dab58554d69218ffa21e95659bc19a34dea",
   "fixture_tree": "e1cdc9a077f19953f023020b34897836e9748be5",
   "fixture_blob": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
@@ -72,5 +72,18 @@
   "original_ci_failures": [],
   "ci_retries": 0,
   "interval_close_directive": 7663396807,
-  "ready_comment": 7663452048
+  "ready_comment": 7663452048,
+  "pr": 385,
+  "slot_ack": 7663462297,
+  "pr_head": "33d069f47f52a4b64def786fe91df1fc626f443b",
+  "pr_tree": "19b9fd9b5199c0f63ad85b10e988a1d518aaa04e",
+  "pr_base": "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
+  "preopen_full_comment_count": 884,
+  "last_verified_main": "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
+  "intake_closed_utc": "2026-12-13T01:15:00Z",
+  "handoff_closed_utc": "2026-12-13 01:19:18 UTC",
+  "helpers": "all three completed; none active",
+  "polling": "stopped; C evidence watch completed01:13:55UTC; no Standard or merge watch",
+  "integration_owner": "Sol",
+  "merge_status": "pending; not claimed or observed by Pro"
 }

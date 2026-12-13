@@ -1,4 +1,4 @@
-# C / P09 Ellipse and Freehand root donors — READY
+# C / P09 Ellipse and Freehand root donors — PR #385 submitted; interval closed
 
 C passed its single signed attempt on both Android tiers. No C CI failure, retry or duplicate dispatch occurred. Root was the sole evidence reader and completed the evidence watch at 2026-12-13 01:13:55 UTC. All source/preflight helpers exited. Handset APK remains HELD.
 
@@ -46,8 +46,9 @@ All source/rotation/anchor/advanced precision/native placement/opaque capture/pr
 
 A brush opacity merged in #381df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5 with10distinct methods/API across original run49041086525 and corrected single-method49042515729; original failure remains. B Rectangle extension merged in #383045f18687610bbf79a8867421ad02c7a6b894199 with5/5 each in49045707124. P11#377, G01#372 and earlierP09#368 retain only their original bounded receipts and failures. C is separate.
 
-## Remaining decision and interval close
+## Submission and interval close
+C READY7663452048 was acknowledged by Sol7663462297 at01:15:18UTC for the exact prepared head. Root then read the full884-comment board (no earlier edited comments), all open PRs (none), actual main and exact candidate ref. PR #385 was created once at01:16:30UTC, head33d069f47f52a4b64def786fe91df1fc626f443b/tree19b9fd9b5199c0f63ad85b10e988a1d518aaa04e, baseb887d6d9a56cb00006d501088b9b53fbe3b41b1d. Only the two qualified source/test leaves are in the PR. Sol alone owns Standard and merge; neither result is claimed here.
 
-C READY is #251 comment 7663452048; no Standard reservation yet. Obtain Sol's acknowledgment for the prepared head, then immediately re-read full #251/open PRs/actual main/candidate head before opening Pro's own source-only PR. Sol alone owns Standard and merge; Lance owns acceptance.
+Astra7663396807 explicitly allowed finishing this current handoff after the01:15 new-intake cutoff. No new scope was taken. Root's C evidence watch ended01:13:55UTC with both tiers terminal and verified. All three helpers are completed and all Pro polling is stopped. Final handoff checkpoint: 2026-12-13 01:19:18 UTC. The interval is closed without waiting for integration.
 
-Astra close directive7663396807 clarifies01:15UTC closes new work; finish this existing handoff uninterrupted, preserve original results and source/check refs, keep one evidence owner, and end without indefinite integration wait. No further intake. All C evidence is now terminal and verified; no further CI polling is needed. Preserve any acknowledged slot/PR ownership and the exact next action. Handset HELD.
+Next safe action belongs to Sol: exact Standard, final holds check and merge of existing PR385. Any later authorized Pro continuation must first reconcile live #251, current AGENTS.md/PARALLEL_HANDOFF.md, main and PR385, then bind its actual merge or exact remaining decision. Do not recreate the PR, dispatch another C check or repeat A/B/C implementation. Handset HELD; Lance owns acceptance.
