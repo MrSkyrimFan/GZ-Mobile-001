@@ -1199,7 +1199,10 @@ class AndroidCollageInheritedDevelopTest {
                 assertEquals("The retired rotation must preserve the opacity draft", firstMove, progress(opacity), 0f)
                 opacity.performTouchInput { moveTo(0, Offset(width * .58f, center.y), delayMillis = 60) }
                 assertTrue("The current opacity gesture must accept another move", progress(opacity) > firstMove)
-                chooseStickerControl("Rotate")
+                rule.onNode(hasText("Rotate", substring = false) and hasClickAction() and
+                    hasAnyAncestor(hasTestTag("regular-sticker-layer-actions")))
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
             } finally {
                 rule.onRoot().performTouchInput { up(0) }
             }

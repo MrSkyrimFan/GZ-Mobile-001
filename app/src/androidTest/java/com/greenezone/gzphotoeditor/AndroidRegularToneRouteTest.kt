@@ -5,11 +5,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -510,13 +512,24 @@ class AndroidRegularToneRouteTest {
                     it.document == independentEdits.document && it.clean == independentEdits.document }
             }
             fixture.withEditor(compose) { editor ->
+                fun assertMountedExposure() {
+                    editor.awaitRecreatedPrecisionPhoto()
+                    val exposure = hasText("Exposure", substring = false) and hasClickAction() and isEnabled() and
+                        hasAnyAncestor(hasTestTag("regular-develop-tools"))
+                    compose.waitUntil(15_000) { compose.onAllNodes(exposure).fetchSemanticsNodes().size == 1 }
+                    val chip = compose.onNode(exposure)
+                    chip.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    chip.assertIsSelected()
+                    editor.exposureValue("-1.00")
+                }
+
                 val cold = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef &&
                     it.uri == uri && it.precision == saved.precision && it.document == saved.document }
-                editor.exposureValue("-1.00")
-                editor.openProject(name)
+                assertMountedExposure()
+                editor.openProject(name, restoredPhoto = true)
                 editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == saved.savedRef &&
                     it.uri == uri && it.precision == saved.precision && it.document == saved.document }
-                editor.exposureValue("-1.00")
+                assertMountedExposure()
                 editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
                 editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
                 // Independent linear sRGB luminance, half exposure, and transfer. Transparent RGB skips saturation.

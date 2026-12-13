@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -259,8 +262,66 @@ class AndroidRegularTextBackdropRouteTest {
                 assertEquals(sourceColor(158, 91), decoded.getPixel(98, 91))
                 assertEquals(Color.RED, decoded.getPixel(17, 36))
                 assertEquals(Color.BLUE, decoded.getPixel(84, 62))
-                assertTrue((21..28).any { x -> (34..46).any { y -> decoded.getPixel(x, y) == Color.WHITE } })
-                assertTrue((70..79).any { x -> (59..71).any { y -> decoded.getPixel(x, y) == Color.WHITE } })
+                // The captions are centered at (25, 40) and (75, 65) on the 100px output.
+                // A thin antialiased glyph can have ink coverage without a pure-white pixel.
+                val reference = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+                try {
+                    val font = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        typeface = Typeface.SANS_SERIF
+                        textSize = 14f
+                        textAlign = Paint.Align.CENTER
+                    }
+                    val baselineOffset = -(font.ascent() + font.descent()) / 2f
+                    Canvas(reference).apply {
+                        drawText("I", 25f, 40f + baselineOffset, font)
+                        drawText("H", 75f, 65f + baselineOffset, font)
+                    }
+                    val minimumCoverage = 64
+                    fun verifyInk(glyph: String, interior: Rect, onRed: Boolean): String? {
+                        val expected = mutableSetOf<Pair<Int, Int>>()
+                        val actual = mutableSetOf<Pair<Int, Int>>()
+                        for (y in interior.top until interior.bottom) {
+                            for (x in interior.left until interior.right) {
+                                if (Color.alpha(reference.getPixel(x, y)) >= minimumCoverage) expected.add(x to y)
+                                val pixel = decoded.getPixel(x, y)
+                                val base = if (onRed) Color.red(pixel) else Color.blue(pixel)
+                                val ink = if (onRed) Color.blue(pixel) else Color.red(pixel)
+                                val green = Color.green(pixel)
+                                if (Color.alpha(pixel) == 255 && base == 255 &&
+                                    green >= minimumCoverage && abs(green - ink) <= 1
+                                ) {
+                                    actual.add(x to y)
+                                }
+                            }
+                        }
+                        fun bounds(mask: Set<Pair<Int, Int>>) = if (mask.isEmpty()) Rect() else Rect(
+                            mask.minOf { it.first }, mask.minOf { it.second },
+                            mask.maxOf { it.first } + 1, mask.maxOf { it.second } + 1
+                        )
+                        assertTrue("Fixture font has no ink for " + glyph, expected.isNotEmpty())
+                        val expectedBounds = bounds(expected)
+                        val actualBounds = bounds(actual)
+                        val overlap = (-1..1).maxOf { dy ->
+                            (-1..1).maxOf { dx -> expected.count { (x, y) -> (x + dx to y + dy) in actual } }
+                        }
+                        val inPlace = abs(expectedBounds.left - actualBounds.left) <= 1 &&
+                            abs(expectedBounds.top - actualBounds.top) <= 1 &&
+                            abs(expectedBounds.right - actualBounds.right) <= 1 &&
+                            abs(expectedBounds.bottom - actualBounds.bottom) <= 1
+                        if (inPlace && overlap * 5 >= maxOf(expected.size, actual.size) * 4) return null
+                        return "Crop glyph $glyph has reference bounds $expectedBounds (${expected.size} pixels), " +
+                            "actual bounds $actualBounds (${actual.size} pixels) and $overlap matching pixels."
+                    }
+                    // Inspect pixels inside the opaque portion of each known backdrop.
+                    val mismatches = listOfNotNull(
+                        verifyInk("I", Rect(17, 30, 33, 50), onRed = true),
+                        verifyInk("H", Rect(65, 56, 85, 74), onRed = false)
+                    )
+                    assertTrue(mismatches.joinToString("\n"), mismatches.isEmpty())
+                } finally {
+                    reference.recycle()
+                }
             } finally {
                 decoded.recycle()
             }
