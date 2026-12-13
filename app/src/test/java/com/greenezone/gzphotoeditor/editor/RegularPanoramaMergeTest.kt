@@ -115,6 +115,26 @@ class RegularPanoramaMergeTest {
         }
     }
 
+    @Test fun aPairWithoutExclusivePixelCentersKeepsAutomaticBlending() {
+        val first = image('a', 4, 3) { _, _ -> red }
+        val second = image('b', 4, 3, translate(2.0, 0.0)) { _, _ -> Pixel(0f, 1f, 0f, 1f) }
+        val third = image('c', 2, 3, translate(2.0, 0.0)) { _, _ -> Pixel(0f, 0f, 1f, 1f) }
+        val fourth = image('d', 2, 3, translate(2.25, 0.0)) { _, _ -> Pixel(0f, 0f, 1f, 1f) }
+        val seam = RegularPanoramaMerge.PairSeam(
+            horizontal = true, laterSha256 = second.contribution.source.sha256, percent = 50,
+            earlierSha256 = first.contribution.source.sha256
+        )
+
+        for (covering in listOf(third, fourth)) {
+            val shots = listOf(first, second, covering)
+            val invalid = assertThrows(IllegalArgumentException::class.java) {
+                RegularPanoramaMerge.planWithSeams(shots, 0.0, listOf(seam))
+            }
+            assertEquals("These two shots have no overlap pixels without another shot.", invalid.message)
+            assertPixel(render(shots, feather = 0.0), 2, 1, 0, 3, Pixel(1f / 3f, 1f / 3f, 1f / 3f, 1f))
+        }
+    }
+
     @Test fun preflightsSingularityHorizonLimitsAndMissingCoverage() {
         var reads = 0
         fun source(id: Char, transform: Transform = translate(0.0, 0.0)): Image =

@@ -1597,6 +1597,225 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun catalogJpegAndTiff8KeepSeparateSizesAndMetadataAcrossColdResume() = runBlocking {
+        Fixture().use { fixture ->
+            val sample = 112
+            val copyright = "© Studio original"
+            val title = "River & field"
+            val caption = "After dusk <north bank>"
+            val inputs = fixture.catalog(1, copyright = copyright, credit = "Unselected credit") { _ ->
+                val bitmap = Bitmap.createBitmap(12, 6, Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.eraseColor(Color.rgb(sample, sample, sample))
+                    ByteArrayOutputStream().also { bytes ->
+                        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+                    }.toByteArray()
+                } finally { bitmap.recycle() }
+            }
+            val itemId = inputs.targets.single().itemId
+            val baseline = snapshot(fixture.catalogStore)
+            val item = requireNotNull(baseline.catalog.item(itemId))
+            val labeled = (baseline.catalog.updateItem(itemId, item.version, item.metadata.copy(
+                name = title, description = caption, tags = setOf("Catalog only"), rating = 4
+            )) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(baseline.identity, labeled) is RegularCatalogStore.Result.Ok)
+
+            val jpegSize = ExportPixelSize(24, 20)
+            val tiffSize = ExportPixelSize(20, 14)
+            val prefix = "Delivery " + UUID.randomUUID().toString().take(8)
+            val jpegName = "$prefix-001.${ImageExportFormat.JPEG.extension}"
+            val tiffName = "$prefix-001.${ImageExportFormat.TIFF.extension}"
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path ->
+                    if (lowSpace.get() && documents.writeCalls >= 1) 0L else path.usableSpace
+                }
+            }
+            val tree = Uri.parse("content://media/tree/batch")
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                await("JPEG + 8-bit TIFF").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                tap("Select all shown")
+                await("Original size · 1 selected · 2 files").assertIsDisplayed()
+
+                val jpegText = compose.onNodeWithTag("regular-batch-embed-jpeg-title")
+                jpegText.performScrollTo().assertIsNotSelected().assertTextContains("Embed JPEG title and caption")
+                touchTag("regular-batch-embed-jpeg-title")
+                jpegText.assertIsSelected()
+                val tiffCopyright = compose.onNodeWithTag("regular-batch-tiff-copyright")
+                tiffCopyright.performScrollTo().assertIsNotSelected().assertTextContains("Embed TIFF catalog copyright")
+                touchTag("regular-batch-tiff-copyright")
+                tiffCopyright.assertIsSelected()
+
+                touchTag("regular-batch-jpeg-quality")
+                touchTag("regular-batch-jpeg-quality-100")
+                await("JPEG quality · 100").assertIsDisplayed()
+                touchTag("regular-batch-output-sizes")
+                touchTag("regular-batch-size-JPEG")
+                setBatchCustomSize("JPEG", jpegSize)
+                touchTag("regular-batch-size-TIFF")
+                setBatchCustomSize("TIFF", tiffSize)
+                touchTag("regular-batch-background-TIFF")
+                touchTag("regular-batch-background-TIFF-WHITE")
+                tap("Apply sizes")
+                await("JPEG 24 × 20 · TIFF 20 × 14 · 1 selected · 2 files").assertIsDisplayed()
+
+                touchTag("regular-batch-naming")
+                compose.onNodeWithTag("regular-batch-name-prefix").performScrollTo().assertIsDisplayed()
+                    .performTextReplacement(prefix)
+                compose.onNodeWithTag("regular-batch-name-first").performScrollTo().assertIsDisplayed()
+                    .assertTextContains("First photo · $jpegName · $tiffName")
+                touchTag("regular-batch-name-use")
+                await("Naming · Numbered prefix").assertIsDisplayed()
+                tap("Choose output folder…")
+                deliver(picker, tree)
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed().assertIsEnabled()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+
+            val (jpeg, tiff) = paused.items.single().outputs
+            assertEquals(prefix, paused.snapshot.numberedNames?.prefix)
+            assertEquals(paused.snapshot, assertBatchJournalVersion(fixture, paused.jobId, 24).snapshot)
+            assertEquals(
+                ExportSettings(quality = 100, format = ImageExportFormat.JPEG, preset = SocialPreset.ORIGINAL,
+                    placement = ExportPlacement.FIT, background = ExportBackground.BLACK, customSize = jpegSize),
+                jpeg.plan.settings
+            )
+            assertEquals(
+                ExportSettings(format = ImageExportFormat.TIFF, preset = SocialPreset.ORIGINAL,
+                    placement = ExportPlacement.FIT, background = ExportBackground.WHITE, customSize = tiffSize),
+                tiff.plan.settings
+            )
+            assertEquals(Phase.VERIFIED, jpeg.phase)
+            assertEquals(RegularBatchExport.StagePixelSize(jpegSize.width, jpegSize.height), jpeg.stage?.pixelSize)
+            assertFalse(tiff.plan.nativePrecision)
+            assertEquals(Phase.FAILED, tiff.phase)
+            assertEquals(Failure.LOW_STORAGE, tiff.failure)
+            assertNull(tiff.stage)
+            assertTrue(tiff.attempts.isEmpty())
+            assertEquals(RegularCatalogXmp.TitleCaption(title, caption), jpeg.plan.jpegTitleCaption)
+            assertNull(jpeg.plan.jpegCreditLine)
+            assertNull(jpeg.plan.jpegCopyrightNotice)
+            val tiffMetadata = requireNotNull(tiff.plan.ordinaryCatalogMetadata)
+            assertEquals(RegularJpegRights(copyrightNotice = copyright), tiffMetadata.rights)
+            assertNull(tiffMetadata.titleCaption)
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+
+            fun readVerified(output: RegularBatchExport.Output, filename: String): ByteArray {
+                assertEquals(filename, output.plan.fileName)
+                assertEquals(tree.toString(), output.plan.scopeUri)
+                assertEquals(Phase.VERIFIED, output.phase)
+                assertEquals(1, output.attempts.size)
+                val publication = requireNotNull(output.publication)
+                val uri = Uri.parse(publication.destination.uri)
+                assertEquals(documents.created.getValue(output.plan.id), uri)
+                requireNotNull(fixture.resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                    null, null, null)).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(filename, cursor.getString(0))
+                }
+                val bytes = fixture.read(uri)
+                assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), publication.independentlyRead)
+                return bytes
+            }
+
+            val jpegBefore = readVerified(jpeg, jpegName)
+            val current = snapshot(fixture.catalogStore)
+            val currentItem = requireNotNull(current.catalog.item(itemId))
+            val changed = (current.catalog.updateItem(itemId, currentItem.version, currentItem.metadata.copy(
+                name = "Updated title", description = "Updated caption", copyrightNotice = "© Updated"
+            )) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(current.identity, changed) is RegularCatalogStore.Result.Ok)
+
+            val completed = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("1 of 2 verified").assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed().assertIsEnabled()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+
+            assertEquals(paused.jobId, completed.jobId)
+            assertEquals(jpeg, completed.output(jpeg.plan.id))
+            val savedTiff = requireNotNull(completed.output(tiff.plan.id))
+            assertEquals(tiff.plan, savedTiff.plan)
+            assertEquals(RegularBatchExport.StagePixelSize(tiffSize.width, tiffSize.height), savedTiff.stage?.pixelSize)
+            assertArrayEquals(jpegBefore, readVerified(requireNotNull(completed.output(jpeg.plan.id)), jpegName))
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertEquals(1, documents.scopeClaims)
+            assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
+            assertEquals("Updated caption", snapshot(fixture.catalogStore).catalog.item(itemId)?.metadata?.description)
+
+            val jpegInfo = BitmapFactory.Options()
+            val jpegPixels = requireNotNull(BitmapFactory.decodeByteArray(jpegBefore, 0, jpegBefore.size, jpegInfo))
+            try {
+                assertEquals("image/jpeg", jpegInfo.outMimeType)
+                assertEquals(jpegSize.width, jpegPixels.width)
+                assertEquals(jpegSize.height, jpegPixels.height)
+                fun assertGray(pixel: Int, expected: Int) {
+                    for (channel in listOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))) {
+                        assertEquals(expected.toDouble(), channel.toDouble(), 4.0)
+                    }
+                }
+                // The 2:1 gray source fills the central 24 × 12 band, leaving black Fit padding.
+                assertGray(jpegPixels.getPixel(12, 10), sample)
+                assertGray(jpegPixels.getPixel(12, 0), 0)
+            } finally { jpegPixels.recycle() }
+            val jpegPacket = requireNotNull(RegularJpegXmp.read(jpegBefore.inputStream()))
+            val jpegFields = RegularCatalogXmp.read(jpegPacket.inputStream())
+            assertEquals(title, jpegFields.name)
+            assertEquals(caption, jpegFields.description)
+            assertNull(jpegFields.creditLine)
+            assertNull(jpegFields.copyrightNotice)
+            assertNull(jpegFields.tags)
+            assertNull(jpegFields.rating)
+
+            val tiffBytes = readVerified(savedTiff, tiffName)
+            val header = ByteBuffer.wrap(tiffBytes).order(ByteOrder.LITTLE_ENDIAN)
+            fun entry(tag: Int) = requireNotNull(ordinaryTiffEntry(tiffBytes, tag))
+            assertEquals(tiffSize.width, header.getInt(entry(256) + 8))
+            assertEquals(tiffSize.height, header.getInt(entry(257) + 8))
+            val bitsEntry = entry(258)
+            assertEquals(3, header.getInt(bitsEntry + 4))
+            val bits = header.getInt(bitsEntry + 8)
+            repeat(3) { assertEquals(8, header.getShort(bits + 2 * it).toInt()) }
+            val strip = header.getInt(entry(273) + 8)
+            val stripSize = header.getInt(entry(279) + 8)
+            assertEquals(tiffSize.width * tiffSize.height * 3, stripSize)
+            assertTrue(strip >= 8 && strip.toLong() + stripSize <= tiffBytes.size)
+            fun tiffPixel(x: Int, y: Int): List<Int> {
+                val pixel = strip + (y * tiffSize.width + x) * 3
+                return List(3) { channel -> tiffBytes[pixel + channel].toInt() and 255 }
+            }
+            // The TIFF's separate Fit setup adds white padding around a 20 × 10 gray band.
+            assertEquals(listOf(sample, sample, sample), tiffPixel(10, 7))
+            assertEquals(listOf(255, 255, 255), tiffPixel(10, 0))
+            val xmp = entry(700)
+            assertEquals(1, header.getShort(xmp + 2).toInt())
+            val packetSize = header.getInt(xmp + 4)
+            val packetStart = header.getInt(xmp + 8)
+            assertTrue(packetSize > 4 && packetStart >= 8 && packetStart.toLong() + packetSize <= tiffBytes.size)
+            val tiffFields = RegularCatalogXmp.read(tiffBytes.copyOfRange(packetStart, packetStart + packetSize).inputStream())
+            assertEquals(copyright, tiffFields.copyrightNotice)
+            assertNull(tiffFields.name)
+            assertNull(tiffFields.description)
+            assertNull(tiffFields.creditLine)
+            assertNull(tiffFields.tags)
+            assertNull(tiffFields.rating)
+        }
+    }
+
     @Test fun catalogTiff8FreezesSelectedFieldsAcrossColdRetry() = runBlocking {
         Fixture().use { fixture ->
             val copyright = "© GZ Studio"

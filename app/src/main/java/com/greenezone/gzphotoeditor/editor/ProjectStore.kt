@@ -10,7 +10,8 @@ data class SavedProject(
     val name: String,
     val image: Uri,
     val document: EditDocument,
-    val linkedWork: NativeManifestRef? = null
+    val linkedWork: NativeManifestRef? = null,
+    val ordinaryOriginalProof: ProMaskSourceRef? = null
 )
 
 internal data class SavedPhotoProjectMetadata(
@@ -21,6 +22,11 @@ internal data class SavedPhotoProjectMetadata(
 
 /** Up to twelve named local projects; original photos stay in the system media store. */
 object ProjectStore {
+    private const val ORIGINAL_PROOF_PREFIX = "gz-photo-original:"
+    private const val ORIGINAL_PROOF_HEADER = ORIGINAL_PROOF_PREFIX + "1"
+    private const val MAX_ORIGINAL_URI_CHARS = 4_096
+    // Allow base64url for a UTF-8 URI, plus the fixed proof fields.
+    private const val MAX_ORIGINAL_PROOF_HEADER_CHARS = 4 * MAX_ORIGINAL_URI_CHARS + 128
     private val names = compareBy<PhotoProjectFiles.Record> { it.project.name.lowercase() }
 
     private fun index(
@@ -65,14 +71,46 @@ object ProjectStore {
     private fun storedName(rows: List<PhotoProjectFiles.Record>, input: String): String =
         if (input.isNotBlank() && rows.any { it.project.name == input }) input else normalizedName(input)
 
+    private fun encodeUri(uri: Uri): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(uri.toString().toByteArray(Charsets.UTF_8))
+
+    private fun isVerifiedOriginalUri(uri: Uri): Boolean =
+        uri.scheme == "content" && !uri.authority.isNullOrBlank() && uri.toString().length <= MAX_ORIGINAL_URI_CHARS
+
+    private fun encodeOriginalProofHeader(uri: Uri, proof: ProMaskSourceRef): String = listOf(
+        ORIGINAL_PROOF_HEADER, encodeUri(uri), proof.sha256, proof.bytes.toString(),
+        proof.size.width.toString(), proof.size.height.toString()
+    ).joinToString("\t")
+
+    private fun decodeOriginalProofHeader(header: String): Pair<Uri, ProMaskSourceRef>? {
+        val fields = header.split('\t', limit = 7)
+        if (fields.size != 6 || fields[0] != ORIGINAL_PROOF_HEADER) return null
+        val bytes = fields[3].toLongOrNull() ?: return null
+        val width = fields[4].toIntOrNull() ?: return null
+        val height = fields[5].toIntOrNull() ?: return null
+        return try {
+            val uri = Uri.parse(String(Base64.getUrlDecoder().decode(fields[1]), Charsets.UTF_8))
+            val proof = ProMaskSourceRef(fields[2], bytes, ProPixelSize(width, height))
+            if (!isVerifiedOriginalUri(uri) || encodeOriginalProofHeader(uri, proof) != header) null
+            else uri to proof
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
     internal fun decodeRecord(name: String, value: String, onDecode: (() -> Unit)?): SavedProject? {
         val split = value.indexOf('\n')
         if (split <= 0 || value.length - split - 1 > EditDocumentCodec.MAX_ENCODED_CHARS) return null
-        val uri = Uri.parse(String(Base64.getUrlDecoder().decode(value.substring(0, split)), Charsets.UTF_8))
+        val (uri, proof) = if (value.startsWith(ORIGINAL_PROOF_PREFIX)) {
+            if (split > MAX_ORIGINAL_PROOF_HEADER_CHARS) return null
+            decodeOriginalProofHeader(value.substring(0, split)) ?: return null
+        } else {
+            Uri.parse(String(Base64.getUrlDecoder().decode(value.substring(0, split)), Charsets.UTF_8)) to null
+        }
         if (uri.scheme != "content") return null
         onDecode?.invoke()
         val document = EditDocumentCodec.decodeSelectedRecipe(value, split + 1) ?: return null
-        return SavedProject(name, uri, document)
+        return SavedProject(name, uri, document, ordinaryOriginalProof = proof)
     }
 
     private fun loadRecord(
@@ -106,7 +144,16 @@ object ProjectStore {
 
     fun saveNamed(context: Context, intent: ProjectSaveIntent, image: Uri,
         document: EditDocument): ProjectSaveResult =
-        saveNamed(context, intent, image, document, NamedProjectIdentity::verify)
+        saveNamed(context, intent, image, document, ordinaryOriginalProof = null)
+
+    internal fun saveNamed(
+        context: Context,
+        intent: ProjectSaveIntent,
+        image: Uri,
+        document: EditDocument,
+        ordinaryOriginalProof: ProMaskSourceRef?
+    ): ProjectSaveResult = write(context, intent.requestedName, image, document, intent,
+        NamedProjectIdentity::verify, ordinaryOriginalProof = ordinaryOriginalProof)
 
     internal fun saveNamed(
         context: Context,
@@ -141,9 +188,12 @@ object ProjectStore {
         document: EditDocument,
         intent: ProjectSaveIntent?,
         verifyIndex: (File, ByteArray, Long) -> Unit,
-        linkedWork: NativeManifestRef? = null
+        linkedWork: NativeManifestRef? = null,
+        ordinaryOriginalProof: ProMaskSourceRef? = null
     ): ProjectSaveResult {
         if (image.scheme != "content")
+            return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
+        if (ordinaryOriginalProof != null && (linkedWork != null || !isVerifiedOriginalUri(image)))
             return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
         if (intent?.expectedProject?.kind?.let { it != ProjectKind.PHOTO } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED)
@@ -158,10 +208,8 @@ object ProjectStore {
                 return ProjectSaveResult.Rejected(ProjectSaveFailure.FULL)
 
             val bytes = linkedWork?.let(NativeWorkCodec::namedBytes) ?: run {
-                val value = Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(image.toString().toByteArray(Charsets.UTF_8)) +
-                    "\n" + EditDocumentCodec.encodeBounded(document)
-                value.toByteArray(Charsets.UTF_8)
+                val header = ordinaryOriginalProof?.let { encodeOriginalProofHeader(image, it) } ?: encodeUri(image)
+                (header + "\n" + EditDocumentCodec.encodeBounded(document)).toByteArray(Charsets.UTF_8)
             }
             if (bytes.size.toLong() > PhotoProjectFiles.MAX_RECORD_BYTES)
                 return ProjectSaveResult.Rejected(ProjectSaveFailure.TOO_LARGE)

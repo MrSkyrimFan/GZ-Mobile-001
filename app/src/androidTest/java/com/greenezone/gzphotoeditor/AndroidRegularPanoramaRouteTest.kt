@@ -2061,7 +2061,10 @@ class AndroidRegularPanoramaRouteTest {
     @Test fun threeShotPanoramaKeepsBothSeamSettingsAndReopensTheirPixels() =
         verifyThreeShotPanoramaSeams(multiple = true)
 
-    private fun verifyThreeShotPanoramaSeams(multiple: Boolean) {
+    @Test fun partlySharedPanoramaOverlapKeepsAutomaticPixelsUnderTheThirdShot() =
+        verifyThreeShotPanoramaSeams(multiple = false, partlyShared = true)
+
+    private fun verifyThreeShotPanoramaSeams(multiple: Boolean, partlyShared: Boolean = false) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val nativeRoot = File(context.filesDir, "regular-panorama-v1")
         fun artifacts() = nativeRoot.listFiles()?.filter { it.extension == "gzpano" }?.toSet().orEmpty()
@@ -2075,7 +2078,9 @@ class AndroidRegularPanoramaRouteTest {
             compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
         }
-        val width = 156
+        val secondX = if (partlyShared) 26 else 42
+        val lastX = secondX * 2
+        val width = lastX + 72
         val height = 63
         val markerBytes = byteArrayOf(21, 62, 79)
         val firstRedOffset = if (multiple) -.025f else 0f
@@ -2090,7 +2095,9 @@ class AndroidRegularPanoramaRouteTest {
         }
         try {
             RegularDngWorkspace(context).use { workspace ->
-                val originals = listOf(source(0, 0, firstRedOffset), source(42, -3), source(84, 0, lastRedOffset))
+                val originals = listOf(
+                    source(0, 0, firstRedOffset), source(secondX, -3), source(lastX, 0, lastRedOffset)
+                )
                 val uris = originals.mapIndexed { index, bytes -> workspace.png("seam-pair-$index", bytes) }
                 val firstOutput = workspace.pngInDownloads("baseline-panorama-seam", markerBytes)
                 val revisedOutput = workspace.pngInDownloads("revised-panorama-seam", markerBytes)
@@ -2108,6 +2115,23 @@ class AndroidRegularPanoramaRouteTest {
                         compose.onAllNodes(hasTestTag(featherTag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
                     }
                     compose.onNodeWithTag(featherTag).performScrollTo().assertIsEnabled().performTextReplacement("0")
+                    if (partlyShared) {
+                        val thirdShotReady = hasTestTag("regular-panorama-move-up-2") and isEnabled()
+                        compose.waitUntil(15_000) { compose.onAllNodes(thirdShotReady).fetchSemanticsNodes().isNotEmpty() }
+                        val guide = compose.onNode(hasSetTextAction() and isEnabled() and
+                            !hasTestTag(featherTag) and hasAnyAncestor(hasTestTag("regular-panorama-stitch-panel")))
+                        guide.performScrollTo().assertIsDisplayed().assertTextContains("35").performTextReplacement("64")
+                        touch("regular-panorama-manual-placement", scroll = true)
+                        fun position(tag: String, number: Int) {
+                            val field = compose.onNodeWithTag(tag)
+                            field.performScrollTo().assertIsDisplayed().assertIsEnabled().performTextReplacement(number.toString())
+                            field.performImeAction()
+                        }
+                        position("regular-panorama-manual-x", secondX)
+                        position("regular-panorama-manual-y", -3)
+                        position("regular-panorama-manual-3-x", lastX)
+                        position("regular-panorama-manual-3-y", 0)
+                    }
                     touch("regular-panorama-stitch-submit")
                     val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
                     editor.saveProject(baselineName, scrollToCommand = true)
@@ -2116,13 +2140,14 @@ class AndroidRegularPanoramaRouteTest {
                     originalBytes = workspace.read(baseline.uri)
                     val original = RegularPanoramaSource.open(originalBytes.inputStream(), baseline.precision)
                     assertEquals(RegularPanoramaMerge.Bounds(0, -3, width, height), original.recipe.bounds)
-                    assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(42, -3),
-                        RegularPanoramaSource.Position(84, 0)), original.recipe.inputs.map { it.position })
+                    assertEquals(listOf(RegularPanoramaSource.Position(0, 0),
+                        RegularPanoramaSource.Position(secondX, -3), RegularPanoramaSource.Position(lastX, 0)),
+                        original.recipe.inputs.map { it.position })
                     assertNull(original.recipe.seamPercent)
                     assertEquals(0, original.recipe.feather)
                     editor.openMountedPhotoOption("Export image…")
                     editor.deliverPngExport(firstOutput) { assertArrayEquals(markerBytes, workspace.read(firstOutput)) }
-                    editor.waitText("Saved 156 × 63 · 16-bit PNG", substring = true)
+                    editor.waitText("Saved $width × $height · 16-bit PNG", substring = true)
                     baselineRows = independentRgba16(workspace.read(firstOutput), width, height)
 
                     editor.openMountedPhotoOption("Panorama placement")
@@ -2135,6 +2160,11 @@ class AndroidRegularPanoramaRouteTest {
                     touch("regular-panorama-seam-pair-1", scroll = true)
                     touch("regular-panorama-manual-seam", scroll = true)
                     slider("regular-panorama-seam-position", 60f)
+                    if (partlyShared) {
+                        compose.onNodeWithText("Position in overlap · 60%").performScrollTo().assertIsDisplayed()
+                        compose.onNodeWithText("Where another shot covers this overlap, blending stays automatic.")
+                            .performScrollTo().assertIsDisplayed()
+                    }
                     if (multiple) {
                         touch("regular-panorama-seam-pair-0", scroll = true)
                         compose.onNodeWithText("Position in overlap · 35%").performScrollTo().assertIsDisplayed()
@@ -2183,18 +2213,25 @@ class AndroidRegularPanoramaRouteTest {
                     assertArrayEquals(revisedBytes, workspace.read(second.uri))
                     editor.openMountedPhotoOption("Export image…")
                     editor.deliverPngExport(revisedOutput) { assertArrayEquals(markerBytes, workspace.read(revisedOutput)) }
-                    editor.waitText("Saved 156 × 63 · 16-bit PNG", substring = true)
+                    editor.waitText("Saved $width × $height · 16-bit PNG", substring = true)
                     val rows = independentRgba16(workspace.read(revisedOutput), width, height)
-                    assertEquals(encodedRed(96, 20, 0f), sample(rows, 96, 20, 0).toDouble(), 2.0)
-                    assertEquals(encodedRed(106, 20, lastRedOffset), sample(rows, 106, 20, 0).toDouble(), 2.0)
-                    assertNotEquals(sample(baselineRows, 96, 20, 0), sample(rows, 96, 20, 0))
+                    // The 60% seam is at x=79.6 in the shared case, with x=52 through 71 still automatic.
+                    val leftSample = if (partlyShared) 75 else 96
+                    val rightSample = if (partlyShared) 86 else 106
+                    assertEquals(encodedRed(leftSample, 20, 0f), sample(rows, leftSample, 20, 0).toDouble(), 2.0)
+                    assertEquals(encodedRed(rightSample, 20, lastRedOffset), sample(rows, rightSample, 20, 0).toDouble(), 2.0)
+                    assertNotEquals(sample(baselineRows, leftSample, 20, 0), sample(rows, leftSample, 20, 0))
+                    if (partlyShared) {
+                        assertEquals(encodedRed(61, 20, lastRedOffset / 3f), sample(rows, 61, 20, 0).toDouble(), 2.0)
+                    }
                     if (multiple) {
                         assertEquals(encodedRed(47, 20, firstRedOffset), sample(rows, 47, 20, 0).toDouble(), 2.0)
                         assertEquals(encodedRed(60, 20, 0f), sample(rows, 60, 20, 0).toDouble(), 2.0)
                         assertNotEquals(sample(baselineRows, 47, 20, 0), sample(rows, 47, 20, 0))
                     }
                     for (y in 0 until height) for (x in 0 until width) {
-                        val editedOverlap = x in 84 until 114 || (multiple && x in 42 until 72)
+                        val exclusiveStart = if (partlyShared) 72 else lastX
+                        val editedOverlap = x in exclusiveStart until (secondX + 72) || (multiple && x in 42 until 72)
                         if (editedOverlap && y in 3 until 60) continue
                         for (band in 0..3) assertEquals(sample(baselineRows, x, y, band), sample(rows, x, y, band))
                     }

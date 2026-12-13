@@ -940,8 +940,12 @@ internal class RegularDngEditor(
         tap(if (withOriginal) "Save photo package with original…" else "Save photo package without original…")
     }
 
-    fun choosePackageOriginal(uri: Uri?) {
-        tap("Choose original…")
+    fun choosePackageOriginal(uri: Uri?) = chooseExactOriginal("Choose original…", uri)
+
+    fun chooseNamedProjectOriginal(uri: Uri?) = chooseExactOriginal("Choose exact original", uri)
+
+    private fun chooseExactOriginal(label: String, uri: Uri?) {
+        tap(label)
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.PACKAGE_ORIGINAL) }
     }
