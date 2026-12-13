@@ -17,8 +17,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,9 +70,27 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
     var savedExtraScopes by remember(session) { mutableStateOf(RegularDevelopLook.defaultExtraScopes(session.document, session.raw)) }
     var status by remember(session) { mutableStateOf("Loading looks…") }
     var busy by remember(session) { mutableStateOf(true) }
+    var mounted by remember(session) { mutableStateOf(false) }
+    var applyAuthority by remember(session) { mutableStateOf(Any()) }
     val choice = selected
     val scopeOptions = choice?.scopes ?: RegularCatalogAdjustments.lookScopes
     var selectedScopes by remember(session, choice) { mutableStateOf(scopeOptions.toSet()) }
+
+    DisposableEffect(session) {
+        mounted = true
+        onDispose { mounted = false }
+    }
+    fun close() {
+        if (!mounted) return
+        mounted = false
+        onClose()
+    }
+    fun select(look: RegularDevelopLook) {
+        if (!mounted || busy || draftName != null || remove != null || selected == look) return
+        applyAuthority = Any()
+        selected = look
+    }
+
     LaunchedEffect(session, context) {
         when (val result = RegularDevelopLooks.load(context)) {
             is RegularDevelopLooks.Result.Ready -> {
@@ -110,8 +130,10 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
     }
     val name = draftName
     val matches = choice?.matches(session.inputProfile, session.document, session.raw) == true
+    val currentApplyAuthority = applyAuthority
+    val canApply = !busy && name == null && matches && selectedScopes.isNotEmpty()
     AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
+        onDismissRequest = { if (!busy) close() },
         title = { Text("Develop looks") },
         text = {
             LazyColumn(
@@ -120,6 +142,8 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
             ) {
                 item {
                     TextButton(onClick = {
+                        if (!mounted || busy || draftName != null || remove != null) return@TextButton
+                        applyAuthority = Any()
                         draftName = ""
                         savedExtraScopes = RegularDevelopLook.defaultExtraScopes(session.document, session.raw)
                         status = ""
@@ -186,9 +210,9 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                     val compatible = look.matches(session.inputProfile, session.document, session.raw)
                     Column(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = choice == look, onClick = { selected = look },
+                            RadioButton(selected = choice == look, onClick = { select(look) },
                                 enabled = !busy && name == null, modifier = Modifier.testTag(RegularDevelopLookTags.look(look.name)))
-                            TextButton(onClick = { selected = look }, enabled = !busy && name == null,
+                            TextButton(onClick = { select(look) }, enabled = !busy && name == null,
                                 modifier = Modifier.weight(1f)) {
                                 Text(when {
                                     compatible -> look.name
@@ -204,6 +228,9 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                                     FilterChip(
                                         selected = scope in selectedScopes,
                                         onClick = {
+                                            if (!mounted || busy || draftName != null || remove != null ||
+                                                selected != look) return@FilterChip
+                                            applyAuthority = Any()
                                             selectedScopes = if (scope in selectedScopes) selectedScopes - scope
                                                 else selectedScopes + scope
                                         },
@@ -221,7 +248,12 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                 }
                 if (choice != null) {
                     item {
-                        TextButton(onClick = { remove = choice }, enabled = !busy && name == null) {
+                        TextButton(onClick = {
+                            if (!mounted || busy || draftName != null || remove != null ||
+                                selected != choice) return@TextButton
+                            applyAuthority = Any()
+                            remove = choice
+                        }, enabled = !busy && name == null) {
                             Text("Remove selected look")
                         }
                     }
@@ -229,13 +261,17 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (selectedScopes.isEmpty()) return@TextButton
-                if (choice != null && session.isCurrent() && session.apply(choice, selectedScopes)) onClose()
-                else status = "The current photo changed. Open Develop looks again."
-            }, enabled = !busy && name == null && matches && selectedScopes.isNotEmpty(),
-                modifier = Modifier.testTag(RegularDevelopLookTags.APPLY)) { Text("Apply look") }
+            // A retained accessibility action must keep its original selection and scope authority.
+            key(currentApplyAuthority, canApply) {
+                TextButton(onClick = {
+                    if (!canApply || !mounted || applyAuthority !== currentApplyAuthority ||
+                        busy || draftName != null || remove != null || selected != choice) return@TextButton
+                    if (choice != null && session.isCurrent() && session.apply(choice, selectedScopes)) close()
+                    else status = "The current photo changed. Open Develop looks again."
+                }, enabled = canApply,
+                    modifier = Modifier.testTag(RegularDevelopLookTags.APPLY)) { Text("Apply look") }
+            }
         },
-        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Close") } }
+        dismissButton = { TextButton(onClick = { if (!busy) close() }, enabled = !busy) { Text("Close") } }
     )
 }

@@ -146,6 +146,98 @@ class AndroidRegularDngRouteTest {
         }
     }
 
+    @Test fun retiredDevelopLookApplyCannotChangeTheCurrentPhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = RegularDngTestBytes.linearRaw()
+        val identity = RegularDngTestBytes.linearRawIdentity
+        val firstLook = "First RAW Look"
+        val nextLook = "Next RAW Look"
+        val expected = EditDocument(grade = Grade(exposure = -1f))
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.sensor("look-apply-source", original)
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val output = fixture.png("look-apply-output", sentinel)
+            runBlocking {
+                val first = RegularDevelopLooks.save(fixture.storage, firstLook, RegularWorkingProfile.SRGB,
+                    EditDocument(grade = Grade(exposure = .5f)), emptySet(), raw = true) { true }
+                val second = RegularDevelopLooks.save(fixture.storage, nextLook, RegularWorkingProfile.SRGB,
+                    expected.copy(precisionTone = expected.precisionTone.copy(contrast = .5f)),
+                    emptySet(), raw = true) { true }
+                assertTrue(first is RegularDevelopLooks.Result.Ready)
+                assertTrue(second is RegularDevelopLooks.Result.Ready)
+            }
+
+            fun openLooks() {
+                val chip = compose.onNodeWithText("Looks", substring = false)
+                if (!chip.isDisplayed()) chip.performScrollTo()
+                chip.assertIsDisplayed().assertIsEnabled().performClick()
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(hasText("Save my look", substring = false) and isEnabled())
+                        .fetchSemanticsNodes().size == 1
+                }
+            }
+
+            fun selectLook(name: String) {
+                compose.onNodeWithTag(RegularDevelopLookTags.LIST).performScrollToKey(name)
+                compose.onNodeWithTag(RegularDevelopLookTags.look(name)).assertIsDisplayed()
+                    .assertIsEnabled().performClick()
+            }
+
+            val apply = compose.onNodeWithTag(RegularDevelopLookTags.APPLY)
+            fun captureApply(): () -> Boolean =
+                requireNotNull(apply.assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(source)
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
+                assertEquals(EditDocument(), opened.document)
+
+                fun assertStillSelectingNext() {
+                    apply.assertIsDisplayed().assertIsEnabled()
+                    compose.onNodeWithTag(RegularDevelopLookTags.LIST).performScrollToKey(nextLook)
+                    compose.onNodeWithTag(RegularDevelopLookTags.look(nextLook)).assertIsSelected()
+                    assertEquals(opened, editor.awaitRegular { it.uri == source })
+                }
+
+                openLooks()
+                selectLook(firstLook)
+                val previousLookApply = captureApply()
+                selectLook(nextLook)
+                compose.runOnIdle { previousLookApply() }
+                assertStillSelectingNext()
+
+                val previousDialogApply = captureApply()
+                compose.onNodeWithText("Close", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+                apply.assertDoesNotExist()
+                openLooks()
+                selectLook(nextLook)
+                compose.runOnIdle { previousDialogApply() }
+                assertStillSelectingNext()
+
+                val previousScopeApply = captureApply()
+                for (group in listOf(Scope.RAW_TONE, Scope.COLOR, Scope.CURVES)) {
+                    val chip = compose.onNodeWithTag(RegularDevelopLookTags.scope(group))
+                    if (!chip.isDisplayed()) chip.performScrollTo()
+                    chip.assertIsDisplayed().assertIsSelected().performClick()
+                }
+                compose.runOnIdle { previousScopeApply() }
+                assertStillSelectingNext()
+                compose.onNodeWithTag(RegularDevelopLookTags.scope(Scope.LIGHT)).assertIsSelected()
+
+                apply.performClick()
+                apply.assertDoesNotExist()
+                val applied = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected }
+                assertEquals(listOf(opened.document), applied.history.undo)
+                assertTrue(applied.history.redo.isEmpty())
+                editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(fixture.read(output),
+                    intArrayOf(25_465, 25_465, 25_465))
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
     @Test fun actualDngOpenExposureHistoryAndPng16ExportSurviveNamedReopen() =
         verifyCalibratedDngRoute(RegularDngTestBytes.supported(), RegularDngTestBytes.identity)
 
