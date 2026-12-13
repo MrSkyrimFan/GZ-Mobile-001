@@ -547,8 +547,9 @@
   },
   "p05": {
     "assignment": 7678186090,
-    "phase": "source-only requirement/control/applicability review",
-    "evidencePath": "docs/pro-work/p05-close/",
-    "noSourceOrRun": true
+    "phase": "Read-only reconciliation complete; existing outcome supported; Astra/Sol disposition pending",
+    "noSourceOrRun": true,
+    "reviewPath": "docs/pro-work/p05-close/REVIEW.md",
+    "sourcePath": "docs/pro-work/p05-close/SOURCE.json"
   }
 }

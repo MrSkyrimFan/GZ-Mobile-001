@@ -1,0 +1,52 @@
+{
+  "reviewer": "p04_import; source only",
+  "finalReviewer": "root; current control/transform/oracle spans and exact current preparation blobs checked",
+  "reference268": {
+    "head": "fc32ca7224d0e73c19342c642852e8c9223add74",
+    "tree": "bb017b578496b084b6fb194ea2a89168e9edd8f8"
+  },
+  "reference381": {
+    "head": "9bef743b42576e27b4309bcf64dda587226ec2d2",
+    "tree": "015b0a8d935b48958df4c2fa9abdecc11538c8c1"
+  },
+  "current": {
+    "head": "53eafaf0064141a08d99f5fd1f8bdc5c72965d38",
+    "tree": "b47753a58a973082e28b6bef8fdebf3eb50d88c8"
+  },
+  "exactCriticalBlobs": {
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupEffectMask.kt": "411fc8a2a40b17556f22dbdbf7536594b78023bf",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMask.kt": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskCodec.kt": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerArrangement.kt": "9bb6b47da573131ecc6b7a09cba2237eb163c4f1",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupFilterEditor.kt": "c55a36a18fa4c93a6e8a7dbfe0d3cedff6041862",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupFilterPanel.kt": "88c8fbd08eb20e88075b8b42f8b238cb6d735e1f",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupMaskPanel.kt": "5837325fafe3f423c20442c56277107927c3e3e1",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProGroupMaskWorkspace.kt": "7ddb19b3d017eb559341c959040fcdfd07f3586a",
+    "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProFilterPlaceUiTest.kt": "264fce8f207e74d99276b680e17b0ec842daf7a4",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProFilterSelectUiTest.kt": "de3251acb92afe429194b41434918c439e280918",
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupFilterUiTest.kt": "7f16140d147a9b6eb60603776a75b030e1d163d4"
+  },
+  "incoming406": "Only Collage test/canonical leaves; mask source unchanged",
+  "incoming407": "Only Image size admission and its two fixtures; mask source unchanged",
+  "result": "No relevant changed-input gap for retained methods; no extra implementation or CI proposed",
+  "changesFrom381": {
+    "maskCode": "all critical model/codec/stack/tree/arrangement/store/panels/native kernels byte-identical",
+    "workspace": "3hunks/7lines P11 photo Blend+Opacity capture/pass/record allowlist; mask owner/history/preview spans unchanged",
+    "imagePipeline": "Regular edge-lightening branch and bitmap ownership refactor; neutral retained fixtures keep decode/size/software sRGB and prior borrowed-input ownership behavior"
+  },
+  "changesFrom268": {
+    "effectOwner": "Optional effectId remains null on legacy fixtures; stroke opacity100 preserves their behavior",
+    "codec": "137/138 reads and representations retained;141 fences owned reduced-opacity extension",
+    "bevel": "Additional admitted Group inset bevel does not remove Invert eligibility",
+    "compositionMask": "Requires null effect owner/full-opacity, matching old inputs",
+    "raster": "8line flat analytic photo Feather scratch guard inactive without an analytic photo mask; Group effect selection Feather is a different path",
+    "photoPerspective": "New Group freehand eligibility inactive on ordinary fixture photos",
+    "previewOwnership": "Guards retained/strengthened without changing the measured Group mask route"
+  },
+  "preservedMath": "linked/fixed placement, inverse paint projection, selection/refinement, ordered strokes, density/inversion and Group rendering order",
+  "runtimeCredit": "Original methods and their own split signed receipts only; no current whole-APK or aggregate claim",
+  "physicalAndOwnerCredit": false
+}
