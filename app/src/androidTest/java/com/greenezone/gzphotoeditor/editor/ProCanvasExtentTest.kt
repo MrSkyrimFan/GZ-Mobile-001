@@ -1240,8 +1240,17 @@ class ProCanvasExtentTest {
                     reason = compositionReason)
                 refused("Non-Normal hard photo", document(photo.copy(blend = ProBlend.MULTIPLY)),
                     reason = compositionReason)
-                refused("Legacy photo effect", document(photo.copy(effect = ProPixelEffect.INVERT)),
-                    reason = compositionReason)
+                // A legacy pixel effect on IMAGE is invalid native data, not an eligible photo scope.
+                val invalidEffect = document(photo.copy(effect = ProPixelEffect.INVERT))
+                assertFalse("Legacy IMAGE effect must remain invalid", ProMath.valid(invalidEffect))
+                val invalidEffectBefore = invalidEffect.copy()
+                val invalidEffectResult = ProImageSize.downsample(invalidEffect, next, cap)
+                assertTrue(invalidEffectResult.toString(), invalidEffectResult is ProCanvasExtentChange.Declined)
+                assertTrue((invalidEffectResult as ProCanvasExtentChange.Declined).reason.contains(compositionReason))
+                assertEquals(invalidEffectBefore, invalidEffect)
+                assertSame(invalidEffectBefore.layers, invalidEffect.layers)
+                assertSame(invalidEffectBefore.layerTree, invalidEffect.layerTree)
+                assertSame(invalidEffectBefore.sourceCanvasSetup, invalidEffect.sourceCanvasSetup)
                 refused("Precision source model", document(photo.copy(
                     precisionPng16 = ProPrecisionPngRef(identity, RegularWorkingProfile.SRGB))),
                     reason = compositionReason)
