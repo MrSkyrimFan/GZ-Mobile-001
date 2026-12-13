@@ -5810,6 +5810,15 @@ fun PhotoEditorScreen(
                                 finishSlide()
                                 stickerSliderDraft?.value = null
                             },
+                            ownsCaptionNumericGesture = { entry, draft ->
+                                val ownsTarget = dockTab == EditTab.TEXT && ownsDockWorkspace() &&
+                                    creativeTools.textIndex == captionSelection
+                                ownsTarget && if (draft == null) {
+                                    gestureStart == null && !liveGesture && document === entry
+                                } else {
+                                    gestureStart === entry && liveGesture && document === draft
+                                }
+                            },
                             onDevelopControlTargetChange = {
                                 val current = (anchorsDevelopControl || dockTab == EditTab.CROP) &&
                                     collageCropMount?.value != false && ownsDockWorkspace()

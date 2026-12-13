@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -226,6 +227,99 @@ class AndroidRegularTextParagraphRouteTest {
                 image.getPixels(tail, 0, regionWidth, x, y, regionWidth, regionHeight)
                 assertTrue("The PNG must show ink from beyond the first 36 caption lines.",
                     tail.any { Color.red(it) > 170 })
+            } finally {
+                image.recycle()
+            }
+            assertArrayEquals(original, fixture.read(input))
+        }
+    }
+
+    @Test fun thirtyTwoCaptionObjectsKeepBothAuthoringLimitsAndAllNamedPngSamples() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val base = Color.rgb(20, 32, 55)
+        val original = ByteArrayOutputStream().also { encoded ->
+            val bitmap = Bitmap.createBitmap(640, 400, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(base)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, encoded))
+            } finally {
+                bitmap.recycle()
+            }
+        }.toByteArray()
+        fun column(index: Int) = 64 + 96 * (index % 6)
+        fun row(index: Int) = 52 + 56 * (index / 6)
+        fun backing(index: Int) = Color.rgb(50 + 5 * index, 65 + index, 160 - index)
+        val grid = List(30) { index ->
+            TextOverlay(content = "C${index + 1}", x = column(index) / 640f, y = row(index) / 400f,
+                width = .08f, height = .055f, size = .025f, backdrop = TextBackdrop(backing(index), 1f))
+        }
+        val lastColor = Color.rgb(230, 54, 37)
+        val last = TextOverlay(content = "Last", x = .70f, y = .795f, width = .08f, height = .055f,
+            size = .025f, backdrop = TextBackdrop(lastColor, 1f))
+        val before = EditDocument(creative = CreativeDocument(text = grid + last))
+        val duplicate = last.copy(x = last.x + .06f, y = last.y + .06f)
+        val expected = before.copy(creative = before.creative.copy(text = before.creative.text + duplicate))
+        val name = "Thirty two captions"
+        val sentinel = byteArrayOf(91, 4, 28)
+        RegularDngWorkspace(context).use { fixture ->
+            val input = fixture.png("caption-capacity-source", original)
+            val output = fixture.png("caption-capacity-export", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, input, before))
+            fun captionControl(label: String): SemanticsNodeInteraction {
+                val title = hasText(label, substring = false)
+                compose.onNodeWithTag("regular-text-layers").performScrollToNode(title)
+                return compose.onNodeWithText(label, substring = false).assertIsDisplayed()
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val opened = editor.awaitRegular { it.uri == input && it.document == before && it.savedRef != null }
+                selectText()
+                captionControl("Text 31").assertIsEnabled().performTouchInput { click(center) }
+                captionControl("Text 31").assertIsSelected()
+                val selected = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == before && it.viewport?.selectedObjectIndex == 30
+                }
+                captionControl("Duplicate").assertIsEnabled().performTouchInput { click(center) }
+                val capped = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == expected && it.viewport?.selectedObjectIndex == 31
+                }
+                assertEquals(32, capped.document.creative.text.size)
+                assertEquals(selected.history.undo + before, capped.history.undo)
+                assertTrue(capped.history.redo.isEmpty())
+                captionControl("Text 32").assertIsSelected()
+                captionControl("+ Add text").assertIsNotEnabled()
+                captionControl("Duplicate").assertIsNotEnabled()
+                assertEquals(capped, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(expected, saved.content.document)
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == saved.project && it.clean == expected }
+            }
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular { it.uri == input && it.document == expected && it.savedRef != null }
+                editor.openProject(name, restoredPhoto = true)
+                editor.awaitRegular {
+                    it.ownerId != cold.ownerId && it.savedRef == cold.savedRef && it.uri == input && it.document == expected
+                }
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 640 × 400", substring = true)
+            }
+            val bytes = fixture.read(output)
+            val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(640, image.width)
+                assertEquals(400, image.height)
+                // Each sample is inside its backing and left of the centered glyphs.
+                repeat(30) { index ->
+                    assertEquals("Caption ${index + 1}", backing(index),
+                        image.getPixel(column(index) - 18, row(index)))
+                }
+                assertEquals(lastColor, image.getPixel(430, 318))
+                assertEquals(lastColor, image.getPixel(468, 342))
+                assertEquals(base, image.getPixel(16, 16))
             } finally {
                 image.recycle()
             }

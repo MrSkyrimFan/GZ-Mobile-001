@@ -192,6 +192,108 @@ class AndroidRegularShapeActionsRouteTest {
         }
     }
 
+    @Test fun sixtyFourShapesKeepBothLimitsAndEveryNamedPngSample() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val width = 640
+        val height = 480
+        val original = ByteArrayOutputStream().also { bytes ->
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Base)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally {
+                bitmap.recycle()
+            }
+        }.toByteArray()
+
+        fun column(index: Int) = 40 + 80 * (index % 8)
+        fun row(index: Int) = 32 + 56 * (index / 8)
+        fun color(index: Int) = Color.rgb(42 + 3 * index, 180 - 2 * index, 46 + 3 * index)
+        val grid = List(62) { index ->
+            ShapeOverlay(kind = ShapeKind.RECTANGLE, x = column(index) / width.toFloat(),
+                y = row(index) / height.toFloat(), width = .025f, height = .028f,
+                color = color(index), filled = true)
+        }
+        val marker = ShapeOverlay(kind = ShapeKind.RECTANGLE, x = .84375f, y = .9f,
+            width = .025f, height = .028f, color = Color.rgb(244, 94, 28), filled = true)
+        val before = EditDocument(creative = CreativeDocument(shapes = grid + marker))
+        val copy = marker.copy(x = marker.x + .03125f, y = marker.y + .03125f)
+        val expected = before.copy(creative = before.creative.copy(shapes = before.creative.shapes + copy))
+        val name = "Sixty four shapes"
+        val sentinel = byteArrayOf(27, 54, 19)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("shape-capacity-source", original)
+            val output = fixture.png("shape-capacity-export", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, source, before))
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val opened = editor.awaitRegular { it.uri == source && it.document == before && it.savedRef != null }
+                selectShapes()
+                selectShape("Rectangle 63")
+                compose.onNodeWithText("Rectangle 63", substring = false).assertIsSelected()
+                val selected = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == before && it.viewport?.selectedObjectIndex == 62
+                }
+                compose.onNodeWithText("+ Rectangle", substring = false).assertIsDisplayed().assertIsEnabled()
+                openShapeActions()
+                shapeAction("duplicate")
+                val capped = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == expected && it.viewport?.selectedObjectIndex == 63
+                }
+                assertEquals(64, capped.document.creative.shapes.size)
+                assertEquals(selected.history.undo + before, capped.history.undo)
+                assertTrue(capped.history.redo.isEmpty())
+                compose.onNodeWithTag("regular-shape-layers")
+                    .performScrollToNode(hasText("Rectangle 64", substring = false))
+                compose.onNodeWithText("Rectangle 64", substring = false).assertIsSelected()
+                compose.onNodeWithText("+ Rectangle", substring = false).assertIsDisplayed().assertIsNotEnabled()
+                openAndDismissFocusedShapeMenuWithBack {
+                    compose.onNodeWithTag("regular-shape-action-duplicate")
+                        .assertIsDisplayed().assertIsNotEnabled()
+                }
+                assertEquals(capped, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == before }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected &&
+                    it.history == capped.history }
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(name, saved.project.name)
+                assertEquals(expected, saved.content.document)
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == saved.project &&
+                    it.document == expected && it.clean == expected }
+            }
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular { it.uri == source && it.document == expected && it.savedRef != null }
+                editor.openProject(name, restoredPhoto = true)
+                editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef &&
+                    it.uri == source && it.document == expected }
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 640 × 480", substring = true)
+            }
+
+            val bytes = fixture.read(output)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(width, decoded.width)
+                assertEquals(height, decoded.height)
+                repeat(62) { index ->
+                    assertEquals("Shape ${index + 1}", color(index), decoded.getPixel(column(index), row(index)))
+                }
+                assertEquals(marker.color, decoded.getPixel(540, 432))
+                assertEquals(marker.color, decoded.getPixel(560, 447))
+                assertEquals(Base, decoded.getPixel(14, 14))
+            } finally {
+                decoded.recycle()
+            }
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
     @Test fun selectedCollageTileCommitsOnlyItsOrderedShapesAndColdReopensThem() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val original = solidSource()
