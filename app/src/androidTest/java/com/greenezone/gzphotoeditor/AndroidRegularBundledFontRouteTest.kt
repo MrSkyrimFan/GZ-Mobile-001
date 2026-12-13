@@ -2,8 +2,14 @@ package com.greenezone.gzphotoeditor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.fonts.Font
+import android.graphics.fonts.FontFamily
+import android.graphics.fonts.FontStyle
+import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
@@ -23,19 +29,31 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
+import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextArc
 import com.greenezone.gzphotoeditor.editor.TextDirection
 import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +69,237 @@ class AndroidRegularBundledFontRouteTest {
     @Test fun devanagariFontKeepsShapedTextThroughNamedReopenAndPng() =
         verifySelectedFont(Devanagari, "ईँ क्षि त्र ज्ञ\nCafé 日本語", "Bundled Devanagari",
             TextDirection.LTR, expectsDifferentPixels = false)
+
+    @Test fun thaiWeightsShapeCombiningMarksAndSurviveNamedAndPortableOpen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val references = ZipFile(target.applicationInfo.sourceDir).use { apk ->
+            expectResource(apk, "NotoThai-Regular.ttf", 37780,
+                "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44", ThaiDirectory)
+            expectResource(apk, "NotoThai-Bold.ttf", 37824,
+                "2ac6c6e8a478e23b15f76e4894af1fa2210f8f350e4e6e54aad530bec03efbfb", ThaiDirectory)
+            expectResource(apk, "OFL.txt", 4380,
+                "2e98fd23a52d253db8612cd5942c8f2ff4111b21d2367050fdca91d8ccc374a0", ThaiDirectory)
+            referenceThaiFace(apk, "NotoThai-Regular.ttf", FontStyle.FONT_WEIGHT_NORMAL) to
+                referenceThaiFace(apk, "NotoThai-Bold.ttf", FontStyle.FONT_WEIGHT_BOLD)
+        }
+        val originalBytes = source()
+        val untouched = byteArrayOf(14, 54, 26, 78)
+        val name = "Bundled Thai"
+        var retained: Uri? = null
+        try {
+            RegularDngWorkspace(target).use { sending ->
+                val input = sending.png("thai-original", originalBytes)
+                val normalOutput = sending.png("thai-normal", untouched)
+                val boldOutput = sending.png("thai-bold", untouched)
+                val namedOutput = sending.png("thai-named", untouched)
+                val archive = sending.photoPackage("thai")
+                lateinit var normal: NativeRegularState
+                lateinit var bold: NativeRegularState
+                lateinit var named: NativeRegularState
+                sending.withEditor(compose) { editor ->
+                    editor.openOrdinary(input)
+                    val owner = editor.awaitRegular { it.uri == input }
+                    compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text", substring = false))
+                    tap("Text")
+                    tap("+ Add text")
+                    val caption = hasSetTextAction() and hasAnyAncestor(isDialog())
+                    compose.onNode(caption).performTextInput(ThaiCaption)
+                    compose.onNodeWithText("Apply", substring = false).assertIsEnabled().performClick()
+                    editor.awaitRegular { it.ownerId == owner.ownerId &&
+                        it.document.creative.text.singleOrNull()?.content == ThaiCaption }
+
+                    compose.onNodeWithTag("regular-text-controls").performScrollToIndex(0)
+                    tap("Font")
+                    compose.onNodeWithTag("regular-text-fonts").performScrollToIndex(TextFont.entries.indexOf(Thai))
+                    tap(Thai.label)
+                    normal = editor.awaitRegular { it.ownerId == owner.ownerId &&
+                        it.document.creative.text.singleOrNull()?.font == Thai }
+                    val normalLayer = normal.document.creative.text.single()
+                    assertEquals(ThaiCaption, normalLayer.content)
+                    assertFalse(normalLayer.bold)
+                    exportThaiPng(editor, sending, normalOutput, untouched)
+
+                    compose.onNodeWithTag("regular-text-controls").performScrollToIndex(2)
+                    tap("Style")
+                    tap("Bold")
+                    bold = editor.awaitRegular { it.ownerId == owner.ownerId &&
+                        it.document.creative.text.singleOrNull()?.bold == true }
+                    assertEquals(normal.document.copy(creative = normal.document.creative.copy(
+                        text = listOf(normalLayer.copy(bold = true))
+                    )), bold.document)
+                    assertEquals(normal.document, bold.history.undo.last())
+                    exportThaiPng(editor, sending, boldOutput, untouched)
+                    editor.sendPhotoPackage(archive)
+                    editor.waitText("Photo package saved")
+
+                    editor.saveProject(name)
+                    val saved = requireNotNull(ProjectStore.loadNamed(sending.storage, name))
+                    assertEquals(bold.document, saved.content.document)
+                    named = editor.awaitRegular { it.ownerId == owner.ownerId && it.savedRef == saved.project &&
+                        it.document == bold.document && it.clean == bold.document }
+                }
+                val archiveBytes = sending.read(archive)
+                assertTrue(archiveBytes.size > originalBytes.size)
+                sending.withEditor(compose) { editor ->
+                    val cold = editor.awaitRegular { it.ownerId == named.ownerId && it.savedRef == named.savedRef &&
+                        it.uri == input && it.document == named.document }
+                    editor.openProject(name)
+                    val opened = editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef &&
+                        it.uri == input && it.document == cold.document }
+                    assertEquals(bold.document.creative.text.single(), opened.document.creative.text.single())
+                    exportThaiPng(editor, sending, namedOutput, untouched)
+                }
+
+                val regularPixels = pixels(sending.read(normalOutput))
+                val boldPixels = pixels(sending.read(boldOutput))
+                assertThaiShaping(normal.document.creative.text.single(), references.first, regularPixels)
+                assertThaiShaping(bold.document.creative.text.single(), references.second, boldPixels)
+                assertTrue(regularPixels.indices.count { regularPixels[it] != boldPixels[it] } > 50)
+                assertArrayEquals(boldPixels, pixels(sending.read(namedOutput)))
+
+                RegularDngWorkspace(target).use { receiving ->
+                    val priorBytes = RegularDngTestBytes.regularPng()
+                    val prior = receiving.png("thai-protected", priorBytes)
+                    val afterOpen = receiving.png("thai-imported", untouched)
+                    val priorDocument = EditDocument(grade = Grade(exposure = .35f))
+                    val priorName = "Protected photo"
+                    assertTrue(ProjectStore.save(receiving.storage, priorName, prior, priorDocument))
+                    val unavailable = AtomicBoolean(true)
+                    val checked = CopyOnWriteArrayList<Triple<TextFont, Boolean, Boolean>>()
+                    receiving.withEditor(compose, verifyPhotoPackageFont = { font, isBold, isItalic ->
+                        checked += Triple(font, isBold, isItalic)
+                        if (font == Thai && unavailable.get()) throw IOException("Fixture Thai font unavailable")
+                        RegularBundledTypeface.verify(font, isBold, isItalic)
+                    }) { editor ->
+                        editor.openProject(priorName)
+                        val current = editor.awaitRegular { it.uri == prior && it.document == priorDocument }
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Noto Sans Thai 2.002 could not be verified", substring = true)
+                        editor.waitText("Your current edits are unchanged.", substring = true)
+                        assertEquals(listOf(Triple(Thai, true, false)), checked.toList())
+                        assertEquals(current, editor.awaitRegular { it.uri == prior })
+                        assertArrayEquals(priorBytes, receiving.read(prior))
+                        assertArrayEquals(archiveBytes, sending.read(archive))
+
+                        checked.clear()
+                        unavailable.set(false)
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Photo package opened")
+                        val imported = editor.awaitRegular { it.uri.authority == target.packageName + ".nativework" }
+                        retained = imported.uri
+                        assertNotEquals(current.ownerId, imported.ownerId)
+                        assertNull(imported.savedRef)
+                        assertEquals(bold.document, imported.document)
+                        assertEquals(bold.reset, imported.reset)
+                        assertEquals(bold.history, imported.history)
+                        assertEquals(listOf(Triple(Thai, true, false), Triple(Thai, false, false)), checked.toList())
+                        assertArrayEquals(originalBytes, receiving.read(imported.uri))
+                        exportThaiPng(editor, receiving, afterOpen, untouched)
+                    }
+                    assertArrayEquals(boldPixels, pixels(receiving.read(afterOpen)))
+                    assertArrayEquals(priorBytes, receiving.read(prior))
+                    assertEquals(priorDocument, ProjectStore.loadNamed(receiving.storage, priorName)?.content?.document)
+                    assertArrayEquals(originalBytes, sending.read(input))
+                    assertArrayEquals(archiveBytes, sending.read(archive))
+                }
+            }
+        } finally {
+            retained?.let { uri ->
+                val path = uri.pathSegments
+                check(uri.authority == target.packageName + ".nativework" && path.size == 3 &&
+                    path.first() == "regular-package-sources" && path.last() == "original.photo")
+                val folder = File(target.filesDir, "regular-package-sources-v1/" + UUID.fromString(path[1]))
+                assertEquals(setOf("original.photo", "original.sha256"), requireNotNull(folder.list()).toSet())
+                assertTrue(File(folder, "original.photo").delete())
+                assertTrue(File(folder, "original.sha256").delete())
+                assertTrue(folder.delete())
+            }
+        }
+    }
+
+    private fun exportThaiPng(
+        editor: RegularDngEditor, workspace: RegularDngWorkspace, output: Uri, untouched: ByteArray
+    ) {
+        editor.sendOrdinaryPng(output) { assertArrayEquals(untouched, workspace.read(output)) }
+        editor.waitText("Saved 360 × 320", substring = true)
+        val terminalChunk = byteArrayOf(0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, -82, 0x42, 0x60, -126)
+        compose.waitUntil(15_000L) {
+            val bytes = workspace.read(output)
+            bytes.size > terminalChunk.size &&
+                bytes.copyOfRange(bytes.size - terminalChunk.size, bytes.size).contentEquals(terminalChunk)
+        }
+    }
+
+    private fun referenceThaiFace(apk: ZipFile, filename: String, weight: Int): Typeface {
+        val entry = requireNotNull(apk.getEntry("gz_fonts/" + ThaiDirectory + "/" + filename))
+        val bytes = apk.getInputStream(entry).use { it.readBytes() }
+        val buffer = ByteBuffer.allocateDirect(bytes.size)
+        buffer.put(bytes)
+        buffer.flip()
+        val family = FontFamily.Builder(Font.Builder(buffer).build()).build()
+        return Typeface.CustomFallbackBuilder(family)
+            .setStyle(FontStyle(weight, FontStyle.FONT_SLANT_UPRIGHT))
+            .setSystemFallback("sans-serif")
+            .build()
+    }
+
+    private fun assertThaiShaping(layer: TextOverlay, face: Typeface, exported: IntArray) {
+        val width = 360
+        val height = 320
+        assertEquals(ThaiCaption, layer.content)
+        assertEquals(TextAlignment.CENTER, layer.align)
+        assertEquals(0f, layer.rotation, 0f)
+        assertEquals(0f, layer.letterSpacing, 0f)
+        assertNull(layer.arc)
+        assertNull(layer.paragraph)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = face
+            textSize = layer.size * height
+            color = Color.WHITE
+        }
+        val baseline = layer.y * height - (paint.ascent() + paint.descent()) * .5f
+        fun mask(pixels: IntArray) = BooleanArray(pixels.size) { Color.red(pixels[it]) > 120 }
+        fun shaped(text: String): BooleanArray {
+            val image = newBitmap()
+            try {
+                val advance = paint.getRunAdvance(text, 0, text.length, 0, text.length, false, text.length)
+                assertTrue(advance < width * layer.width * .94f)
+                assertTrue(paint.textSize * 1.21f < height * layer.height)
+                Canvas(image).drawTextRun(text, 0, text.length, 0, text.length,
+                    layer.x * width - advance * .5f, baseline, false, paint)
+                return mask(bitmapPixels(image))
+            } finally {
+                image.recycle()
+            }
+        }
+        fun near(ink: BooleanArray, index: Int): Boolean {
+            val x = index % width
+            val y = index / width
+            for (row in maxOf(0, y - 1)..minOf(height - 1, y + 1)) {
+                for (column in maxOf(0, x - 1)..minOf(width - 1, x + 1)) {
+                    if (ink[row * width + column]) return true
+                }
+            }
+            return false
+        }
+        val actual = mask(exported)
+        val expected = shaped(ThaiCaption)
+        val baseLetters = shaped(ThaiCaption.filterNot { it in "\u0E34\u0E38\u0E49\u0E4A" })
+        val actualInk = actual.indices.filter { actual[it] }
+        val expectedInk = expected.indices.filter { expected[it] }
+        assertEquals(Base, exported.first())
+        assertTrue(actualInk.size > 100 && expectedInk.size > 100)
+        assertTrue("Expected the mounted caption to match its exact shaped face.",
+            expectedInk.count { near(actual, it) } > .9 * expectedInk.size &&
+                actualInk.count { near(expected, it) } > .9 * actualInk.size)
+        val markInk = expectedInk.filterNot { near(baseLetters, it) }
+        val above = markInk.filter { it / width < baseline - .55f * paint.textSize }
+        val below = markInk.filter { it / width > baseline + 1 }
+        for (band in listOf(above, below)) {
+            assertTrue("Reference must distinguish a combining mark from its base letters.", band.size >= 3)
+            assertTrue("Mounted caption must retain the combining mark.", band.count { near(actual, it) } > .8 * band.size)
+        }
+    }
 
     private fun verifySelectedFont(
         font: TextFont, text: String, project: String, direction: TextDirection, expectsDifferentPixels: Boolean
@@ -236,6 +485,9 @@ class AndroidRegularBundledFontRouteTest {
         val Base = Color.rgb(22, 39, 66)
         val Bundled = TextFont.NOTO_NASKH_ARABIC_2_021
         val Devanagari = TextFont.NOTO_SANS_DEVANAGARI_2_007
+        val Thai = TextFont.NOTO_SANS_THAI_2_002
+        const val ThaiDirectory = "noto_sans_thai_2_002"
+        const val ThaiCaption = "กิ๊บ กุ้ง น้ำ"
         const val CAPTION = "سلام العربية ٤٢\nCafé 日本語"
         const val PROJECT = "Bundled Arabic font"
     }

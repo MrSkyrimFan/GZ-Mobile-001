@@ -66,6 +66,12 @@ internal object RegularBundledTypeface {
         Face("NotoDeva-Bold.ttf", 250176, "6a09c8d797cfc803d32cdc731e809424d74cbaff59f503de34ade421a08e5bc2")
     )
 
+    private val thai = Family(
+        TextFont.NOTO_SANS_THAI_2_002.label, "noto_sans_thai_2_002",
+        Face("NotoThai-Regular.ttf", 37780, "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"),
+        Face("NotoThai-Bold.ttf", 37824, "2ac6c6e8a478e23b15f76e4894af1fa2210f8f350e4e6e54aad530bec03efbfb")
+    )
+
     fun verify(font: TextFont, isBold: Boolean, isItalic: Boolean) {
         get(font, isBold, isItalic)
     }
@@ -73,6 +79,7 @@ internal object RegularBundledTypeface {
     fun get(font: TextFont, isBold: Boolean, isItalic: Boolean): Typeface = when (font) {
         TextFont.NOTO_NASKH_ARABIC_2_021 -> arabic.get(isBold, isItalic)
         TextFont.NOTO_SANS_DEVANAGARI_2_007 -> devanagari.get(isBold, isItalic)
+        TextFont.NOTO_SANS_THAI_2_002 -> thai.get(isBold, isItalic)
         else -> error("A bundled Regular typeface is required.")
     }
 }
