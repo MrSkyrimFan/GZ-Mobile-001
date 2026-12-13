@@ -24,6 +24,8 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -47,6 +49,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
@@ -316,6 +319,48 @@ class AndroidRegularLookFileRouteTest {
             assertEquals(name, SavedLooks.load(fixture.storage).single().name)
             assertEquals(beforeSave.document.grade, SavedLooks.load(fixture.storage).single().grade)
             assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    @Test fun sameNamePresetAndSavedLookExposeTheirOwnActionAndSelection() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photo(52)
+        val lookName = "Golden"
+        val presetIndex = Looks.all.indexOfFirst { it.name == lookName }
+        val presetGrade = Looks.all[presetIndex].grade
+        val customGrade = Grade(exposure = -.5f)
+        assertTrue(presetGrade != customGrade)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("same-name-look-original", original)
+            mount(fixture) { picker ->
+                openPhoto(picker, source)
+                val opened = awaitRegular(fixture.store) { it.uri == source }
+                selectTask(EditTab.LIGHT)
+                compose.onNodeWithContentDescription("Adjust Exposure").assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(customGrade.exposure)) }
+                awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document.grade == customGrade }
+                selectTask(EditTab.LOOKS)
+                saveLook(lookName)
+                val row = compose.onNodeWithTag("regular-look-tiles")
+
+                row.performScrollToKey("preset-$presetIndex")
+                val preset = compose.onNodeWithContentDescription("Preset look $lookName", substring = false)
+                preset.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                preset.assertIsSelected()
+                awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document.grade == presetGrade }
+
+                row.performScrollToKey("saved-$lookName")
+                val saved = compose.onNodeWithContentDescription("Saved look $lookName", substring = false)
+                saved.assertIsDisplayed().assertIsEnabled().assertIsNotSelected().performTouchInput { click(center) }
+                saved.assertIsSelected()
+                awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document.grade == customGrade }
+
+                row.performScrollToKey("preset-$presetIndex")
+                preset.assertIsDisplayed().assertIsNotSelected()
+                assertEquals(customGrade, SavedLooks.load(fixture.storage).single().grade)
+                assertArrayEquals(original, fixture.read(source))
+            }
         }
     }
 
