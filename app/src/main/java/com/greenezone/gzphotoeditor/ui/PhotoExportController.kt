@@ -682,6 +682,8 @@ private data class CompletedPhotoExport(
     val message: String
 )
 
+private data class RetainedPhotoExport(val record: PendingExport, val failure: String? = null)
+
 internal class PhotoExportController(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -706,8 +708,20 @@ internal class PhotoExportController(
     fun completedMessage(nativeOwnerId: String, source: Uri?, document: EditDocument): String? =
         completed?.takeIf { it.nativeOwnerId == nativeOwnerId && it.source == source && it.document == document }?.message
 
-    var pending by mutableStateOf(initial)
-        private set
+    private var retained by mutableStateOf(initial?.let { RetainedPhotoExport(it) })
+    var pending: PendingExport?
+        get() = retained?.record
+        private set(record) {
+            val previous = retained
+            retained = if (record == null) null else RetainedPhotoExport(
+                record,
+                previous?.takeIf { it.record.id == record.id }?.failure
+            )
+        }
+
+    fun recoveryFailure(record: PendingExport): String? =
+        retained?.takeIf { it.record.id == record.id }?.failure
+
     var launchId by mutableStateOf<String?>(null)
         private set
     var recoveryVisible by mutableStateOf(initial != null)
@@ -936,7 +950,7 @@ internal class PhotoExportController(
             journal.read(ExportWorkspace.PHOTO)?.takeIf { it.id == record.id }
         } ?: return
         if (pending?.id?.let { it != failed.id } == true) return
-        pending = failed
+        retained = RetainedPhotoExport(failed, message)
         recoveryVisible = true
         report(message)
     }
@@ -1484,7 +1498,7 @@ internal fun PhotoExportDialogs(
     sourceSize: Pair<Int, Int>?,
     document: EditDocument,
     busy: Boolean,
-    notice: String,
+    @Suppress("UNUSED_PARAMETER") notice: String,
     nativeOwnerId: String? = null,
     catalogIdentity: CatalogMediaIdentity? = null,
     ordinaryOriginalProof: ProMaskSourceRef? = null
@@ -1495,7 +1509,7 @@ internal fun PhotoExportDialogs(
         RecoverableExportDialog(
             request = recovery,
             unavailable = if (recoverable) null else "The previous export recipe could not be restored.",
-            failure = notice.takeIf { it.startsWith("Export failed:") },
+            failure = owner.recoveryFailure(recovery),
             onRetry = { owner.retry(recovery) },
             onDiscard = { owner.discard(recovery) },
             onDismiss = owner::hideRecovery

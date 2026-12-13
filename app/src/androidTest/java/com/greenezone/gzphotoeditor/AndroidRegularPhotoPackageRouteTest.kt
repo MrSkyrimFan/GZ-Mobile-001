@@ -34,6 +34,8 @@ import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
 import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
+import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.editor.TextFont
@@ -310,6 +312,106 @@ class AndroidRegularPhotoPackageRouteTest {
                 assertArrayEquals(originalBytes, fixture.read(reopened.uri))
                 assertArrayEquals(changedBytes, fixture.read(original))
                 assertArrayEquals(currentBytes, fixture.read(currentUri))
+            }
+        }
+    }
+
+    @Test fun savingVerifiedOrdinaryAliasPublishesTheLocatorForColdNamedReopen() {
+        val name = "Saved original alias"
+        val originalBytes = imageBytes(7, 5) { bitmap ->
+            for (y in 0 until bitmap.height) {
+                for (x in 0 until bitmap.width) {
+                    bitmap.setPixel(x, y, if (x < 3) Color.RED else Color.GREEN)
+                }
+            }
+        }
+        val changedBytes = raster(Color.WHITE)
+        val receivingBytes = raster(Color.BLUE)
+        val expectedEdit = EditDocument(mirrored = true)
+        val proof = ProMaskSourceRef(
+            NativeWorkFiles.digest(originalBytes), originalBytes.size.toLong(), ProPixelSize(7, 5)
+        )
+        val sentinel = byteArrayOf(13, 27, 45)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val original = fixture.png("resave-alias-old-source", originalBytes)
+            val alias = fixture.png("resave-alias-verified-source", originalBytes)
+            val receiving = fixture.png("resave-alias-receiving", receivingBytes)
+            val output = fixture.png("resave-alias-out", sentinel)
+            assertNotEquals(original, alias)
+            assertTrue(ProjectStore.saveNamed(
+                fixture.storage, ProjectSaveIntent.Create(name), original, expectedEdit,
+                ordinaryOriginalProof = proof
+            ) is ProjectSaveResult.Saved)
+            val before = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+            assertEquals(name, before.project.name)
+            assertEquals(original, before.content.image)
+            assertEquals(proof, before.content.ordinaryOriginalProof)
+            assertEquals(expectedEdit, before.content.document)
+
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openOrdinary(receiving)
+                val previous = editor.awaitRegular { it.uri == receiving }
+                replace(original, changedBytes)
+                assertArrayEquals(changedBytes, fixture.read(original))
+                editor.openProject(name, restoredPhoto = true)
+                editor.waitText("Saved project needs its original photo")
+                assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })
+                editor.chooseNamedProjectOriginal(alias)
+                editor.waitText("Original relinked. Saved project opened.")
+
+                val verified = editor.awaitRegular {
+                    it.ownerId != previous.ownerId && it.uri == alias &&
+                        it.savedRef == before.project && it.document == expectedEdit
+                }
+                assertEquals(expectedEdit, verified.clean)
+                assertEquals(before, ProjectStore.loadNamed(fixture.storage, name))
+
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val updated = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(before.project.id, updated.project.id)
+                assertEquals(name, updated.project.name)
+                assertNotEquals(before.project.version, updated.project.version)
+                assertEquals(alias, updated.content.image)
+                assertEquals(proof, updated.content.ordinaryOriginalProof)
+                assertEquals(expectedEdit, updated.content.document)
+                val record = requireNotNull(regularProjectPayloadFile(fixture.storage, name))
+                assertEquals(NativeWorkFiles.digest(record.readBytes()), updated.project.version)
+                saved = editor.awaitRegular {
+                    it.ownerId == verified.ownerId && it.uri == alias &&
+                        it.savedRef == updated.project && it.clean == expectedEdit
+                }
+                assertEquals(expectedEdit, saved.document)
+                assertEquals(verified.history, saved.history)
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name, restoredPhoto = true)
+                editor.waitText("Project restored")
+                val reopened = editor.awaitRegular {
+                    it.ownerId != saved.ownerId && it.uri == alias &&
+                        it.savedRef == saved.savedRef && it.document == expectedEdit
+                }
+                compose.onNodeWithText("Saved project needs its original photo", substring = false)
+                    .assertDoesNotExist()
+                assertNull(reopened.precision)
+                assertEquals(expectedEdit, reopened.clean)
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 7 × 5", substring = true)
+                val png = fixture.read(output)
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+                try {
+                    assertEquals(7 to 5, bitmap.width to bitmap.height)
+                    assertEquals(Color.GREEN, bitmap.getPixel(1, 2))
+                    assertEquals(Color.RED, bitmap.getPixel(5, 2))
+                } finally {
+                    bitmap.recycle()
+                }
+                assertArrayEquals(originalBytes, fixture.read(alias))
+                assertArrayEquals(changedBytes, fixture.read(original))
+                assertArrayEquals(receivingBytes, fixture.read(receiving))
             }
         }
     }

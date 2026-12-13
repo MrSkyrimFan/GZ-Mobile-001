@@ -165,6 +165,7 @@ class AndroidRegularSaveBudgetTest {
 
     @Test fun failedSaveBeforeCloseAndReplacementKeepsTheSameDirtyDraft() {
         val name = "Reg UI budget " + System.nanoTime().toString().takeLast(9)
+        val copyName = "$name copy"
         val source = createPhoto("regular-budget-source", Color.RED)
         val replacement = createPhoto("regular-budget-replacement", Color.BLUE)
         val mounted = mutableStateOf(true)
@@ -234,7 +235,14 @@ class AndroidRegularSaveBudgetTest {
             rule.onNodeWithText("Edited").performClick()
             rule.onNodeWithText("Text 1").assertIsDisplayed()
 
-            // Dirty status is still present after both failed attempts.
+            command("Save project as…")
+            val namingDialog = hasAnyAncestor(isDialog())
+            rule.onNode(hasSetTextAction() and namingDialog).performTextReplacement(copyName)
+            rule.onNode(hasText("Save", substring = false) and namingDialog).performClick()
+            rejectSaveAndKeepEditing(name, healthy)
+            assertNull(ProjectStore.loadNamed(context, copyName))
+
+            // Dirty status is still present after the failed Updates and Create.
             rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
             rule.onNodeWithText("Unsaved changes").assertIsDisplayed()
             rule.onNodeWithText("Cancel").performClick()
@@ -248,6 +256,7 @@ class AndroidRegularSaveBudgetTest {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
             ProjectStore.delete(context, name)
+            ProjectStore.delete(context, copyName)
             journal.read(ExportWorkspace.PHOTO)?.let(journal::discard)
             resolver.delete(source, null, null)
             resolver.delete(replacement, null, null)
@@ -255,14 +264,17 @@ class AndroidRegularSaveBudgetTest {
     }
 
     private fun rejectSaveAndKeepEditing(name: String, healthy: String) {
-        rule.waitUntil(20_000) {
-            rule.onAllNodesWithText("Project was not saved").fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText("Project was not saved").assertIsDisplayed()
+        val inDialog = hasAnyAncestor(isDialog())
+        val recoveryTitle = hasText("Project was not saved", substring = false) and inDialog
+        rule.waitUntil(20_000) { rule.onAllNodes(recoveryTitle).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(recoveryTitle).assertIsDisplayed()
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-        rule.onNodeWithText("Could not save project", substring = true).assertIsDisplayed()
+        rule.onNode(hasText("Undo or simplify some edits before saving again.", substring = true) and inDialog)
+            .assertIsDisplayed()
+        rule.onNode(hasText("Retry", substring = false) and inDialog).assertDoesNotExist()
+        rule.onNode(hasText("Save as…", substring = false) and inDialog).assertDoesNotExist()
         assertEquals(healthy, stored(name))
-        rule.onNodeWithText("Cancel").performClick()
+        rule.onNode(hasText("Return to editing", substring = false) and inDialog).assertIsEnabled().performClick()
         rule.onNodeWithText("Text 1").assertIsDisplayed()
         rule.onNodeWithContentDescription("Undo").assertIsEnabled()
     }

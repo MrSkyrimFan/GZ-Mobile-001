@@ -50,11 +50,14 @@ import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
+import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -154,8 +157,18 @@ class AndroidU1CollageGifCommandTest {
                 rule.onNodeWithContentDescription("Undo").assertIsEnabled()
                 assertEquals("Pending child reset must leave the parent unchanged", edited, current.value)
 
-                option("delete")
+                val scope = "Clears the entire working collage and its pending photo edits."
+                val delete = showDeleteOption().assertIsEnabled()
+                    .assert(hasText("Delete", substring = false))
+                    .assert(hasText(scope, substring = false))
+                rule.onNode(hasText(scope, substring = false) and
+                    hasAnyAncestor(hasTestTag("workspace-command-delete")), useUnmergedTree = true)
+                    .assertIsDisplayed()
+                rule.onNodeWithText("Delete current work?", substring = false).assertDoesNotExist()
+                delete.performTouchInput { click() }
                 waitText("Delete this collage and its pending photo edits?", substring = true)
+                rule.onAllNodes(hasText("Delete current work?", substring = false) and
+                    hasAnyAncestor(isDialog())).assertCountEquals(1)
                 tapDialog("Cancel")
                 waitText("Done")
                 rule.onNodeWithContentDescription("Undo").assertIsEnabled()
@@ -190,6 +203,96 @@ class AndroidU1CollageGifCommandTest {
                 assertArrayEquals(original, bytes(source))
             }
         }
+
+    @Test fun photoDeleteExplainsAbsentAndBusyTargets() = withCollageTestImage(rule.activity) { source ->
+        isolated { storage, mounted ->
+            val context = storageContext(rule.activity, storage)
+            val original = bytes(source)
+            val name = "Delete availability"
+            assertTrue(ProjectStore.save(context, name, source, EditDocument()))
+            val saved = requireNotNull(ProjectStore.loadNamed(context, name))
+            val saveStarted = CountDownLatch(1)
+            val releaseSave = CountDownLatch(1)
+            val saves = CopyOnWriteArrayList<ProjectSaveIntent>()
+            val child = CollagePhoto(source.toString())
+            val showChild = mutableStateOf(false)
+            val parentDeleteAvailable = mutableStateOf(false)
+            val publishingTile = mutableStateOf(false)
+            val childDeletes = AtomicInteger()
+            val deleteParent: () -> Unit = { childDeletes.incrementAndGet() }
+            rule.setContent {
+                if (mounted.value) Workspace(storage) {
+                    if (showChild.value) {
+                        PhotoEditorScreen(
+                            initialCollagePhoto = child, onDoneCollagePhoto = {},
+                            onDeleteCollageWork = deleteParent.takeIf { parentDeleteAvailable.value },
+                            collageTilePublishing = { publishingTile.value },
+                        )
+                    } else {
+                        PhotoEditorScreen(savePhotoProject = { owner, intent, image, document ->
+                            saves += intent
+                            saveStarted.countDown()
+                            check(releaseSave.await(30, TimeUnit.SECONDS)) { "Test save was not released" }
+                            ProjectStore.saveNamed(owner, intent, image, document)
+                        })
+                    }
+                }
+            }
+
+            val noPhoto = "There is no working photo to delete."
+            val noParent = "Return to the collage to delete it."
+            val waitReason = "Wait for the current operation."
+            fun assertDisabled(delete: SemanticsNodeInteraction, reason: String) {
+                delete.assertIsNotEnabled().assert(hasText(reason, substring = false))
+                delete.performTouchInput { click() }
+                rule.onNodeWithText("Delete current work?", substring = false).assertDoesNotExist()
+            }
+
+            try {
+                val empty = showDeleteOption()
+                assertDisabled(empty, noPhoto)
+                empty.assert(!hasText(waitReason, substring = false))
+                rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+                option("open_project")
+                waitText(name)
+                tapDialog(name)
+                tapDialog("Open project")
+                rule.waitUntil(15_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
+                option("save")
+                rule.waitUntil(15_000) { saveStarted.count == 0L }
+                assertEquals(listOf(ProjectSaveIntent.Update(saved.project)), saves.toList())
+                val busyPhoto = showDeleteOption()
+                assertDisabled(busyPhoto, waitReason)
+                busyPhoto.assert(!hasText(noPhoto, substring = false))
+                releaseSave.countDown()
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("workspace-command-delete") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                busyPhoto.assert(!hasText(waitReason, substring = false))
+                assertEquals(saved, ProjectStore.loadNamed(context, name))
+
+                rule.runOnIdle { showChild.value = true }
+                waitText("Done")
+                val childDelete = showDeleteOption()
+                assertDisabled(childDelete, noParent)
+                childDelete.assert(!hasText(waitReason, substring = false))
+                rule.runOnIdle {
+                    parentDeleteAvailable.value = true
+                    publishingTile.value = true
+                }
+                assertDisabled(childDelete, waitReason)
+                childDelete.assert(!hasText(noParent, substring = false))
+                rule.runOnIdle { publishingTile.value = false }
+                childDelete.assertIsEnabled().assert(!hasText(waitReason, substring = false))
+                assertEquals(0, childDeletes.get())
+                assertArrayEquals(original, bytes(source))
+            } finally {
+                releaseSave.countDown()
+            }
+        }
+    }
 
     @Test fun photoGifResetKeepsFrameOrderIncludingDuplicateSourcesAndClearsToVideoEntry() =
         withCollageTestImage(rule.activity) { source ->
@@ -451,6 +554,11 @@ class AndroidU1CollageGifCommandTest {
                 gap = .035f, background = CollageBackground.WHITE)
         )
         return neutral to edited
+    }
+
+    private fun showDeleteOption(): SemanticsNodeInteraction {
+        rule.onNodeWithTag("workspace-options").assertIsDisplayed().performTouchInput { click() }
+        return rule.onNodeWithTag("workspace-command-delete").performScrollTo().assertIsDisplayed()
     }
 
     private fun option(command: String) {

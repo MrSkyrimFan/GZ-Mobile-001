@@ -20,6 +20,7 @@ import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
@@ -978,6 +979,110 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogShowsDisjointFolderAndCollectionAndPreservesFolderAfterMoveCancel() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        Fixture(instrumentation.targetContext).use { fixture ->
+            val folderBytes = png(8, 27)
+            val collectionBytes = png(8, 54)
+            val folderUri = fixture.createMedia(folderBytes)
+            val collectionUri = fixture.createMedia(collectionBytes)
+            val folderId = UUID.randomUUID()
+            val otherFolderId = UUID.randomUUID()
+            val folderPhoto = UUID.randomUUID()
+            val collectionPhoto = UUID.randomUUID()
+            val collectionId = UUID.randomUUID()
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            fixture.changeCatalog { initial ->
+                var catalog = accept(initial.createFolder(folderId, "Source folder"))
+                catalog = accept(catalog.createFolder(otherFolderId, "Destination folder"))
+                catalog = accept(catalog.importOriginal(asset(folderUri, folderBytes), folderPhoto,
+                    UUID.randomUUID(), "Folder photo", folderId = folderId))
+                catalog = accept(catalog.importOriginal(asset(collectionUri, collectionBytes), collectionPhoto,
+                    UUID.randomUUID(), "Collection photo", folderId = otherFolderId))
+                catalog = accept(catalog.updateItem(folderPhoto, 1,
+                    RegularCatalog.Metadata("Folder photo", rating = 4, favorite = true)))
+                catalog = accept(catalog.updateItem(collectionPhoto, 1,
+                    RegularCatalog.Metadata("Collection photo", rating = 5, favorite = true)))
+                catalog = accept(catalog.createCollection(collectionId, "Selected collection"))
+                catalog.setMembership(collectionId, 1, collectionPhoto, present = true)
+            }
+            val initial = fixture.catalog()
+            assertEquals(listOf(folderPhoto), initial.query(RegularCatalog.Query(folderId = folderId)).map { it.id })
+            assertEquals(listOf(collectionPhoto),
+                initial.query(RegularCatalog.Query(collectionId = collectionId)).map { it.id })
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                val list = compose.onNodeWithTag(Tags.LIST)
+                fun dialogAction(label: String) {
+                    val button = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+                    if (!button.isDisplayed()) button.performScrollTo()
+                    button.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                }
+                fun chooseCollection(id: UUID?) {
+                    list.performScrollToKey(Tags.FILTER)
+                    panelAction(Tags.FILTER)
+                    val choice = Tags.collection(id)
+                    list.performScrollToKey(choice)
+                    panelAction(choice)
+                }
+                fun showFolderAgain() {
+                    awaitText("Catalog folders")
+                    compose.onNode(hasText("Source folder", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsDisplayed()
+                    assertEquals(initial.dehydrate(), fixture.catalog().dehydrate())
+                }
+                fun beginFolderMove() {
+                    dialogAction("Move folder…")
+                    awaitText("Move folder")
+                    dialogAction("Destination folder")
+                }
+
+                list.performScrollToKey("catalog-folders")
+                panelAction("regular-catalog-folders")
+                dialogAction("Source folder")
+                beginFolderMove()
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                showFolderAgain()
+                beginFolderMove()
+                dialogAction("Cancel move")
+                showFolderAgain()
+                dialogAction("Show folder photos")
+                list.performScrollToKey(Tags.item(folderPhoto))
+                compose.onNodeWithTag(Tags.item(folderPhoto)).assertIsDisplayed()
+
+                chooseCollection(collectionId)
+                list.performScrollToKey("empty")
+                compose.onNodeWithText("No photos match both this folder and collection. Choose All photos or another folder.")
+                    .assertIsDisplayed()
+
+                list.performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag("regular-catalog-filter-favorites").performScrollTo().assertIsOff()
+                    .performTouchInput { click(center) }
+                panelAction("regular-catalog-minimum")
+                compose.onNodeWithTag("regular-catalog-minimum-4").assertIsDisplayed().performTouchInput { click(center) }
+                panelAction("regular-catalog-apply-filters")
+                list.performScrollToKey("metadata-filters")
+                compose.onNodeWithText("2 filters active", substring = false).assertIsDisplayed()
+                list.performScrollToKey("empty")
+                compose.onNodeWithText("No photos match this folder, collection and filters together. Change one to broaden results.")
+                    .assertIsDisplayed()
+
+                chooseCollection(null)
+                list.performScrollToKey(Tags.item(folderPhoto))
+                compose.onNodeWithTag(Tags.item(folderPhoto)).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(collectionPhoto)).assertDoesNotExist()
+                assertEquals(initial.dehydrate(), fixture.catalog().dehydrate())
+                assertArrayEquals(folderBytes, fixture.read(folderUri))
+                assertArrayEquals(collectionBytes, fixture.read(collectionUri))
+            }
+        }
+    }
+
     @Test fun catalogMovesExistingPhotosTogetherAndRejectsAStaleGroup() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
@@ -1041,10 +1146,20 @@ class AndroidRegularCatalogRouteTest {
                 select(originalId)
                 val initial = fixture.catalog()
 
+                fun verifyCanceledMove() {
+                    awaitText("Catalog folders")
+                    compose.onNode(hasText("Source folder", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsDisplayed()
+                    dialogAction("Close")
+                    assertEquals(initial.dehydrate(), fixture.catalog().dehydrate())
+                }
+
+                chooseGroup()
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                verifyCanceledMove()
                 chooseGroup()
                 dialogAction("Cancel move")
-                dialogAction("Close")
-                assertEquals(initial.dehydrate(), fixture.catalog().dehydrate())
+                verifyCanceledMove()
 
                 chooseGroup()
                 fixture.changeCatalog { catalog ->

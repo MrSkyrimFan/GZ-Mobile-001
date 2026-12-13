@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,7 +12,25 @@ import org.json.JSONObject
 object SavedLooks {
     private const val PREFS = "gzphotoeditor.saved_looks.v1"
     private const val LIMIT = 20
+    internal const val NAME_LIMIT = RegularLookFile.MAX_NAME_LENGTH
 
+    internal sealed interface SaveResult {
+        data object Saved : SaveResult
+        data object InvalidName : SaveResult
+        data object Full : SaveResult
+        data object Storage : SaveResult
+        data object AmbiguousName : SaveResult
+        data object Stale : SaveResult
+        data class Conflict(val target: SaveTarget) : SaveResult
+    }
+
+    internal sealed interface SaveTarget {
+        val name: String
+    }
+
+    private class StoredLook(override val name: String, val payload: String) : SaveTarget
+
+    @Synchronized
     fun load(context: Context): List<Look> {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.mapNotNull { (name, payload) ->
             val encoded = payload as? String ?: return@mapNotNull null
@@ -38,14 +57,49 @@ object SavedLooks {
         }.sortedBy { it.name.lowercase() }
     }
 
+    /** Create a look or identify the exact existing record that requires confirmation. */
     @Synchronized
-    fun save(context: Context, requestedName: String, grade: Grade): Boolean {
-        val name = requestedName.trim().replace(Regex("\\s+"), " ").take(28)
-        if (name.isBlank()) return false
+    internal fun save(context: Context, requestedName: String, grade: Grade): SaveResult {
+        if (requestedName.length > NAME_LIMIT || requestedName.isBlank()) return SaveResult.InvalidName
+        val name = RegularLookFile.normalizedName(requestedName)
+        return try {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val records = prefs.all
+            val target = when {
+                records.containsKey(requestedName) -> requestedName
+                name == null -> return SaveResult.InvalidName
+                records.containsKey(name) -> name
+                else -> {
+                    val key = RegularLookFile.nameKey(name)
+                    val matches = records.keys.filter { RegularLookFile.nameKey(it) == key }
+                    if (matches.size > 1) return SaveResult.AmbiguousName
+                    matches.singleOrNull()
+                }
+            }
+            if (target != null) {
+                val previous = records[target] as? String ?: return SaveResult.Storage
+                return SaveResult.Conflict(StoredLook(target, previous))
+            }
+            if (records.size >= LIMIT) return SaveResult.Full
+            val newName = name ?: return SaveResult.InvalidName
+            if (publish(prefs, newName, gradePayload(grade))) SaveResult.Saved else SaveResult.Storage
+        } catch (_: Exception) {
+            SaveResult.Storage
+        }
+    }
+
+    @Synchronized
+    internal fun replace(context: Context, target: SaveTarget, grade: Grade): SaveResult = try {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!prefs.contains(name) && prefs.all.size >= LIMIT) return false
-        prefs.edit().putString(name, gradePayload(grade)).apply()
-        return true
+        when (target) {
+            is StoredLook -> when {
+                prefs.all[target.name] != target.payload -> SaveResult.Stale
+                publish(prefs, target.name, gradePayload(grade), previous = target.payload) -> SaveResult.Saved
+                else -> SaveResult.Storage
+            }
+        }
+    } catch (_: Exception) {
+        SaveResult.Storage
     }
 
     internal enum class Import { SAVED, INVALID_NAME, CONFLICT, FULL, STORAGE }
@@ -59,11 +113,22 @@ object SavedLooks {
         val records = prefs.all
         if (records.keys.any { RegularLookFile.nameKey(it) == key }) return Import.CONFLICT
         if (records.size >= LIMIT) return Import.FULL
-        if (prefs.edit().putString(name, gradePayload(grade)).commit()) return Import.SAVED
-        // SharedPreferences can update its in-process view even if disk publication fails.
-        // This key was proven absent while holding the same lock as Save my look.
-        prefs.edit().remove(name).commit()
-        return Import.STORAGE
+        return if (publish(prefs, name, gradePayload(grade))) Import.SAVED else Import.STORAGE
+    }
+
+    private fun publish(prefs: SharedPreferences, name: String, payload: String, previous: String? = null): Boolean {
+        fun commit(value: String?): Boolean = try {
+            val editor = prefs.edit()
+            if (value == null) editor.remove(name) else editor.putString(name, value)
+            editor.commit()
+        } catch (_: Exception) {
+            false
+        }
+
+        if (commit(payload)) return true
+        // A failed disk write can still update the in-process preference value.
+        commit(previous)
+        return false
     }
 
     private fun gradePayload(grade: Grade): String {

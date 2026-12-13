@@ -45,6 +45,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.NativeWorkUnavailable
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
+import com.greenezone.gzphotoeditor.editor.VerifiedNewDocument
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import com.greenezone.gzphotoeditor.ui.LocalPhotoPackageFontVerifier
 import org.junit.Assert.*
@@ -206,6 +207,57 @@ class AndroidLinkedCollageWorkflowTest {
             assertArrayEquals(sentinel, bytes(occupied))
         } finally {
             CollageStore.delete(context, name)
+            media.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    @Test fun truncatedPreparedCopyReportsThePartialDestinationAndKeepsTheOriginal() {
+        val media = mutableListOf<Uri>()
+        val suffix = UUID.randomUUID().toString().take(8)
+        fun document(label: String, data: ByteArray): Uri {
+            val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "$suffix-$label.gzcollage")
+                put(MediaStore.MediaColumns.MIME_TYPE, LinkedCollageFile.MIME)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }))
+            media += uri
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(data) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            return uri
+        }
+        fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+        val chunk = 65_536
+        val prepared = ByteArray(chunk + 11) { (it * 31).toByte() }
+        val digest = NativeWorkFiles.digest(prepared)
+        try {
+            val original = document("original", prepared)
+            val refused = assertThrows(IOException::class.java) {
+                VerifiedNewDocument.write(context, original, "linked collage", prepared.size.toLong(), digest,
+                    source = { error("A refused destination must not read the source.") }, checkActive = {},
+                    protectedOriginals = listOf(original), onWriting = { error("Writing should not start.") })
+            }
+            assertEquals("Choose a new, empty document for the linked collage.", refused.message)
+
+            val early = document("early", ByteArray(0))
+            val emptySource = assertThrows(IOException::class.java) {
+                VerifiedNewDocument.write(context, early, "linked collage", prepared.size.toLong(), digest,
+                    source = { ByteArray(0).inputStream() }, checkActive = {}, protectedOriginals = listOf(original))
+            }
+            assertEquals("The prepared linked collage supplied no data before writing.", emptySource.message)
+            assertArrayEquals(ByteArray(0), bytes(early))
+
+            val partial = document("partial", ByteArray(0))
+            val truncatedCopy = assertThrows(IOException::class.java) {
+                VerifiedNewDocument.write(context, partial, "linked collage", prepared.size.toLong(), digest,
+                    source = { bytes(original).copyOf(chunk).inputStream() }, checkActive = {},
+                    protectedOriginals = listOf(original))
+            }
+            assertEquals("The linked collage copy could not be verified. The destination may contain part or all of the copy. " +
+                "Choose a new, empty document to try again.", truncatedCopy.message)
+            assertArrayEquals(prepared.copyOf(chunk), bytes(partial))
+            assertArrayEquals(prepared, bytes(original))
+        } finally {
             media.forEach { resolver.delete(it, null, null) }
         }
     }

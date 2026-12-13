@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.app.ActivityManager
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
@@ -56,6 +57,7 @@ import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
@@ -99,6 +101,7 @@ import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.text.Normalizer
+import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -2358,7 +2361,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 touchTag("regular-batch-output-sizes")
                 touchTag("regular-batch-size-JPEG")
                 if (custom == null) touchTag("regular-batch-preset-INSTAGRAM_SQUARE")
-                else setBatchCustomSize("JPEG", custom)
+                else verifyAndSetCustomBatchJpegSize(fixture.storage, custom)
                 tap("Apply sizes")
                 await(summary).assertIsDisplayed()
                 val oldFolder = requireNotNull(await("Choose output folder…").assertIsEnabled()
@@ -2392,6 +2395,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertEquals(RegularBatchExport.StagePixelSize(3, 2), first.stage?.pixelSize)
             assertEquals(preset, waiting.plan.settings.preset)
             assertEquals(custom, waiting.plan.settings.customSize)
+            if (custom != null) assertNull(first.plan.settings.customSize)
             assertEquals(100, waiting.plan.settings.quality)
             assertEquals(Failure.LOW_STORAGE, waiting.failure)
             assertTrue(waiting.attempts.isEmpty())
@@ -5074,6 +5078,46 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
         tap("Batch export…")
         compose.waitUntil(15_000) { compose.onNodeWithTag("regular-batch-panel").isDisplayed() }
+    }
+
+    private fun verifyAndSetCustomBatchJpegSize(context: Context, size: ExportPixelSize) {
+        val memory = requireNotNull(context.getSystemService(ActivityManager::class.java))
+        val maxEdge = ExportPixelSize.MAX_EDGE
+        val pixelLimit = minOf(ExportPixelSize.MAX_PIXELS, GeometryMath.safeExportPixels(memory.memoryClass))
+        assertTrue("Two individually allowed sides must exceed the current total pixel budget.",
+            maxEdge.toLong() * maxEdge > pixelLimit)
+
+        touchTag("regular-batch-custom-size-JPEG")
+        val fieldTag = "regular-batch-custom-JPEG"
+        val width = compose.onNodeWithTag("$fieldTag-width")
+        val height = compose.onNodeWithTag("$fieldTag-height")
+        val error = compose.onNodeWithTag("$fieldTag-error")
+        val apply = await("Apply sizes")
+
+        fun enter(field: SemanticsNodeInteraction, value: Int) {
+            field.performScrollTo().assertIsDisplayed().assertIsEnabled().performTextReplacement(value.toString())
+        }
+
+        enter(width, maxEdge + 1)
+        enter(height, size.height)
+        error.performScrollTo().assertIsDisplayed().assertTextContains("Enter a width from 1 to $maxEdge pixels.")
+        apply.assertIsDisplayed().assertIsNotEnabled()
+
+        enter(width, maxEdge)
+        enter(height, maxEdge)
+        val numbers = NumberFormat.getIntegerInstance()
+        val total = numbers.format(pixelLimit)
+        val maxHeight = numbers.format(pixelLimit / maxEdge)
+        error.performScrollTo().assertIsDisplayed().assertTextContains(
+            "This device can export up to $total total pixels. " +
+                "At this width, enter a height of $maxHeight pixels or less."
+        )
+        apply.assertIsDisplayed().assertIsNotEnabled()
+
+        enter(width, size.width)
+        enter(height, size.height)
+        error.assertDoesNotExist()
+        apply.assertIsDisplayed().assertIsEnabled()
     }
 
     private fun setBatchCustomSize(format: String, size: ExportPixelSize) {
