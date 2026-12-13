@@ -1109,15 +1109,31 @@ class AndroidRegularPrecisionRouteTest {
 
                 chooseCalibration(pickers, profile)
                 waitText("Apply lens calibration?")
-                compose.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-                    .performTouchInput { click() }
+                val applyCalibration = compose.onNode(
+                    hasText("Apply calibration", substring = false) and hasAnyAncestor(isDialog())
+                )
+                val cancelCalibration = compose.onNode(
+                    hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())
+                )
+                val retiredApply = requireNotNull(applyCalibration.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                val retiredCancel = requireNotNull(cancelCalibration.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                cancelCalibration.performTouchInput { click() }
                 compose.onNodeWithText("Apply lens calibration?", substring = false).assertDoesNotExist()
+                compose.runOnIdle { retiredApply() }
+                compose.onNodeWithTag("regular-lens-calibration-active").assertDoesNotExist()
                 assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
 
                 chooseCalibration(pickers, profile)
                 waitText("Apply lens calibration?")
-                compose.onNodeWithText("Apply calibration", substring = false).assertIsDisplayed()
-                    .performTouchInput { click() }
+                compose.runOnIdle { retiredApply() }
+                applyCalibration.assertIsDisplayed().assertIsEnabled()
+                compose.onNodeWithTag("regular-lens-calibration-active").assertDoesNotExist()
+                compose.runOnIdle { retiredCancel() }
+                applyCalibration.assertIsDisplayed().assertIsEnabled()
+                assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
+                applyCalibration.performTouchInput { click() }
                 waitText("Calibration active · 5 × 5")
                 val edited = awaitRegular(fixture.store) { it.document.precisionLens.calibrationProfile != null }
                 val applied = requireNotNull(edited.document.precisionLens.calibrationProfile)
@@ -1324,6 +1340,105 @@ class AndroidRegularPrecisionRouteTest {
             }
             assertArrayEquals(photo, fixture.read(source))
             assertArrayEquals(profileBytes, fixture.read(profile))
+        }
+    }
+
+    @Test fun manualDistortionAndFringeExportExactColorEdgeWithoutCalibration() {
+        WorkspaceFixture(target).use { fixture ->
+            val original = perspectiveGridPng(horizontal = false, alpha = 32_769, blueBand = true)
+            val source = fixture.createMedia("manual-optics-source", original)
+            val output = fixture.createMedia("manual-optics-export", SENTINEL)
+            val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 5, 5)
+            val project = "Manual lens color edges"
+            lateinit var saved: NativeRegularState
+
+            withPerspectiveEditor(fixture) { pickers ->
+                openPhoto("Open 16-bit PNG…", pickers, source)
+                val opened = awaitRegular(fixture.store) { it.uri == source && it.precision == identity }
+                awaitMountedExposure(opened.ownerId)
+                fun setOptics(label: String, value: Float) {
+                    developChoice(label)
+                    compose.onNodeWithContentDescription("Adjust $label", substring = false)
+                        .assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(value)) }
+                }
+                val manual = opened.document.precisionLens
+                val distortion = opened.document.copy(precisionLens = manual.copy(distortion = -.5f))
+                setOptics("Distortion", -.5f)
+                val warped = awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document == distortion }
+                assertEquals(opened.history.undo + opened.document, warped.history.undo)
+                val red = distortion.copy(precisionLens = distortion.precisionLens.copy(redShift = 1f))
+                setOptics("Red fringe", 1f)
+                val redShifted = awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document == red }
+                assertEquals(warped.history.undo + warped.document, redShifted.history.undo)
+                val expected = red.copy(precisionLens = red.precisionLens.copy(blueShift = -1f))
+                setOptics("Blue fringe", -1f)
+                val corrected = awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document == expected }
+                assertEquals(redShifted.history.undo + redShifted.document, corrected.history.undo)
+                assertEquals(identity, corrected.precision)
+                assertNull(corrected.document.precisionLens.calibrationProfile)
+
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document == red &&
+                    it.history.redo == listOf(expected) }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document == expected &&
+                    it.history == corrected.history }
+                developChoice("Exposure")
+                awaitMountedExposure(opened.ownerId)
+
+                tap("Options")
+                tap("Save project")
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(project)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(project, named.project.name)
+                assertEquals(source, named.content.image)
+                assertEquals(expected, named.content.document)
+                saved = awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.savedRef == named.project &&
+                    it.document == expected && it.clean == expected }
+            }
+
+            withPerspectiveEditor(fixture) { pickers ->
+                val recovered = awaitRegular(fixture.store) { it.ownerId == saved.ownerId &&
+                    it.savedRef == saved.savedRef && it.uri == source && it.document == saved.document }
+                awaitMountedExposure(recovered.ownerId)
+                tap("Options")
+                tap("Open project…")
+                compose.onNodeWithText(project, substring = false).performScrollTo().assertIsDisplayed().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(fixture.store) { it.ownerId != recovered.ownerId &&
+                    it.savedRef == saved.savedRef && it.uri == source && it.precision == identity &&
+                    it.document == saved.document }
+                awaitMountedExposure(reopened.ownerId)
+
+                tap("Options")
+                tap("Export image…")
+                compose.waitUntil(15_000) { pickers.destinationReady }
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                val request = requireNotNull(PhotoExportRequest.decode(pending))
+                assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                assertEquals(identity, request.precision)
+                assertEquals(reopened.document, request.edits)
+                assertArrayEquals(SENTINEL, fixture.read(output))
+                compose.runOnIdle { pickers.deliverDestination(output) }
+                waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
+                // Independently pull the RGB bands using radial coefficients (-.028, -.040, -.052),
+                // interpolate in linear light, then encode sRGB without changing alpha.
+                assertPrecisionOutput(fixture.read(output), intArrayOf(
+                    65535, 0, 0, 32769, 64885, 12872, 0, 32769, 0, 65535, 0, 32769, 0, 12872, 64322, 32769, 0, 0, 65535, 32769,
+                    65535, 0, 0, 32769, 65276, 7643, 0, 32769, 0, 65535, 0, 32769, 0, 7643, 65053, 32769, 0, 0, 65535, 32769,
+                    65535, 0, 0, 32769, 65406, 4822, 0, 32769, 0, 65535, 0, 32769, 0, 4822, 65295, 32769, 0, 0, 65535, 32769,
+                    65535, 0, 0, 32769, 65276, 7643, 0, 32769, 0, 65535, 0, 32769, 0, 7643, 65053, 32769, 0, 0, 65535, 32769,
+                    65535, 0, 0, 32769, 64885, 12872, 0, 32769, 0, 65535, 0, 32769, 0, 12872, 64322, 32769, 0, 0, 65535, 32769
+                ), intent = 0, width = 5, height = 5)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+                assertArrayEquals(original, fixture.read(source))
+            }
         }
     }
 

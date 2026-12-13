@@ -1,7 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CanonCr2Layout
@@ -131,6 +131,143 @@ class AndroidRegularCanon450DCr2RouteTest {
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             }
             assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    @Test fun canon450dLensCalibrationUsesTheDevelopedCropAndReopensWithExactPixels() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val assets = instrumentation.context.assets
+        val original = assets.open("raw_samples/canon_450d_raw_pixls_1353.cr2").use { it.readBytes() }
+        val originalSha = MessageDigest.getInstance("SHA-256").digest(original).toHexString()
+        assertEquals("e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a", originalSha)
+        assertEquals(17_582_091, original.size)
+        val identity = RegularPrecisionSource.Identity(originalSha, original.size.toLong(), WIDTH, HEIGHT)
+        val anchors = readCanonCr2Anchors(assets, "raw_samples/canon_450d_color_anchors.json")
+        val inputAnchor = anchors.single { it.x == 1408 && it.y == 981 }
+        val unwarped = anchors.single { it.x == 1407 && it.y == 981 }
+        assertArrayEquals(intArrayOf(29_908, 28_450, 27_475), inputAnchor.srgb)
+        assertTrue(!inputAnchor.srgb.contentEquals(unwarped.srgb))
+
+        val fx = 2136.0
+        val fy = 1424.0
+        val cx = 707.0
+        val cy = 981.0
+        // At output (1407,981), dx is exactly 700. The radial addition dx*k1*(dx/fx)^2 is +1.
+        val dx = unwarped.x - cx
+        val k1 = fx * fx / (dx * dx * dx)
+        assertEquals(inputAnchor.x.toDouble(), unwarped.x + dx * k1 * (dx / fx) * (dx / fx), 1e-9)
+        val cornerDx = WIDTH - 1 - cx
+        val cornerDy = HEIGHT - 1 - cy
+        val radiusSquared = (cornerDx / fx) * (cornerDx / fx) + (cornerDy / fy) * (cornerDy / fy)
+        val radial = 1.0 + k1 * radiusSquared
+        assertTrue(cx + cornerDx * radial >= WIDTH && cy + cornerDy * radial >= HEIGHT)
+
+        fun calibration(width: Int, height: Int): ByteArray = """
+            {
+              "image_width": $width,
+              "image_height": $height,
+              "camera_model": "pinhole",
+              "camera_matrix": {"rows": 3, "cols": 3, "dt": "d", "data": [$fx, 0, $cx, 0, $fy, $cy, 0, 0, 1]},
+              "distortion_coefficients": {"rows": 1, "cols": 5, "dt": "d", "data": [$k1, 0, 0, 0, 0]}
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val profileBytes = calibration(WIDTH, HEIGHT)
+        val sensorGridBytes = calibration(4312, 2876)
+        val sentinel = byteArrayOf(71, 9, 51, 3)
+        val project = "Canon 450D lens grid"
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.cr2("canon-450d-optics-original", original)
+            val profile = fixture.lensCalibration("canon-450d-developed-grid", profileBytes)
+            val sensorGrid = fixture.lensCalibration("canon-450d-sensor-grid", sensorGridBytes)
+            val output = fixture.png("canon-450d-calibrated-png", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var saved: NativeRegularState
+
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openCanonCr2(source, eos450d = true)
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity &&
+                    it.precisionFormat == RegularPrecisionFormat.CANON_450D_CR2 }
+                editor.exposureValue("+0.00")
+                editor.setExposure(.5f, "+0.50")
+                val exposed = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == .5f }
+
+                val tools = compose.onNodeWithTag("regular-develop-tools")
+                val lens = hasText("Lens calibration", substring = false)
+                compose.waitUntil(15_000) { tools.isDisplayed() }
+                tools.performScrollToNode(lens)
+                val lensChip = compose.onNode(lens and isEnabled())
+                compose.waitUntil(15_000) { lensChip.isDisplayed() }
+                lensChip.performTouchInput { click(center) }
+                editor.waitText("Pinhole OpenCV JSON · $WIDTH × $HEIGHT photo grid")
+
+                editor.chooseLensCalibration(sensorGrid)
+                editor.waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                compose.onNodeWithText("Apply calibration", substring = false).assertDoesNotExist()
+                assertEquals(exposed, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                editor.chooseLensCalibration(profile)
+                editor.waitText("Apply lens calibration?")
+                compose.onNodeWithText("Apply calibration", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("Calibration active · $WIDTH × $HEIGHT")
+                val calibrated = editor.awaitRegular { it.ownerId == opened.ownerId &&
+                    it.document.precisionLens.calibrationProfile != null }
+                val lensProfile = requireNotNull(calibrated.document.precisionLens.calibrationProfile)
+                assertEquals(MessageDigest.getInstance("SHA-256").digest(profileBytes).toHexString(), lensProfile.sha256)
+                assertEquals(WIDTH, lensProfile.width)
+                assertEquals(HEIGHT, lensProfile.height)
+                assertEquals(identity, calibrated.precision)
+                assertEquals(exposed.document.copy(precisionLens = exposed.document.precisionLens.copy(
+                    calibrationProfile = lensProfile
+                )), calibrated.document)
+                assertEquals(exposed.history.undo + exposed.document, calibrated.history.undo)
+
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == exposed.document &&
+                    it.history.redo == listOf(calibrated.document) }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == calibrated.document &&
+                    it.history == calibrated.history }
+
+                editor.saveProject(project, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(project, named.project.name)
+                assertEquals(source, named.content.image)
+                assertEquals(calibrated.document, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project &&
+                    it.document == calibrated.document && it.clean == calibrated.document }
+            }, afterRecreate = { editor ->
+                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                editor.awaitRecreatedPrecisionPhoto()
+                editor.openProject(project, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == source && it.precision == identity && it.document == saved.document }
+                editor.exposureValue("+0.50")
+                assertEquals(RegularPrecisionFormat.CANON_450D_CR2, reopened.precisionFormat)
+                assertEquals(saved.history, reopened.history)
+
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(output) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(RegularPrecisionFormat.CANON_450D_CR2, request.precisionFormat)
+                    assertEquals(identity, request.precision)
+                    assertEquals(reopened.document, request.edits)
+                    assertArrayEquals(sentinel, fixture.read(output))
+                }
+                waitForOutput("Saved $WIDTH × $HEIGHT · 16-bit PNG")
+                val outside = CanonCr2Rgb16Point(WIDTH - 1, HEIGHT - 1, IntArray(3), IntArray(3))
+                CanonCr2Rgb16Witness(WIDTH, HEIGHT).assertPng(context.contentResolver, output,
+                    fixture.storage.cacheDir, listOf(inputAnchor.copy(x = unwarped.x), outside))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+            })
+            assertArrayEquals(original, fixture.read(source))
+            assertArrayEquals(profileBytes, fixture.read(profile))
+            assertArrayEquals(sensorGridBytes, fixture.read(sensorGrid))
         }
     }
 
