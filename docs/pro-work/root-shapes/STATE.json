@@ -1,5 +1,5 @@
 {
-  "status": "CHECK_PUBLISHED_ACCEPTED_RUN_PENDING",
+  "status": "SIGNED_CHECK_RUNNING",
   "assignment": "C / P09 Ellipse and Freehand root donors",
   "assignment_comment": 7663061428,
   "claim": 7663109567,
@@ -23,12 +23,12 @@
   "fixture_ref": "gpt/pro-root-shapes-ui",
   "application_ref": "gpt/pro-root-shapes",
   "verification_ref": "gpt/check-root-shapes",
-  "run_id": null,
+  "run_id": 49048337400,
   "evidence_owner": "GPT-6 PRO root",
   "standard_owner": "Sol",
   "standard_reservation": false,
   "apk": "HELD",
-  "next_safe_action": "Identify the single accepted run for gpt/check-root-shapes at exact1090634d33c7fc0b129f3cc44005f8f757df4276. Do not redispatch. Root owns all evidence. No C slot; Sol #384 occupied. No further intake, cutoff01:15 UTC.",
+  "next_safe_action": "Root reads signed inputs and terminal API29/API35 receipts at meaningful milestones. Report/preserve original failure before changed retry. Carry exact C inputs and B preimages; finite #384 source applicability review has no CI access. No C Standard reservation. At01:15 cutoff checkpoint pending evidence/next action and stop monitoring/helpers.",
   "fixture_head": "e2ad7dab58554d69218ffa21e95659bc19a34dea",
   "fixture_tree": "e1cdc9a077f19953f023020b34897836e9748be5",
   "fixture_blob": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
@@ -38,5 +38,6 @@
   "check_tree": "fabe6bf6889232e13cd0a659c0b79f62571678a2",
   "preflight_comment": 7663202618,
   "preflight": "CLEAR independent final source/wrapper review",
-  "check_published": true
+  "check_published": true,
+  "accepted_comment": 7663225612
 }

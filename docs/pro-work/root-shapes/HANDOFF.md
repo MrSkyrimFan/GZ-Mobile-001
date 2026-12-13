@@ -19,3 +19,5 @@ Fixture component e2ad7dab58554d69218ffa21e95659bc19a34dea / tree e1cdc9a077f199
 
 ## Preflight and single publication
 Final independent preflight CLEAR is #251 comment 7663202618. Root published gpt/check-root-shapes once at exact1090634d33c7fc0b129f3cc44005f8f757df4276. No C runtime result yet. B actual merge045f18687610bbf79a8867421ad02c7a6b894199/treef183804572fe8b6911eb587b61cde2fbc7868cf7 and ordered parents are independently bound to Sol receipt7663171894, resolving C's source dependency without changing the original C application parent. Sol #384 now occupies Standard. Identify accepted C run once; do not redispatch.
+
+Accepted single C run [49048337400](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49048337400) at exact wrapper 1090634d33c7fc0b129f3cc44005f8f757df4276. Root alone owns all evidence. No C runtime result/retry. Source-only reviewer may assess proposed #384 without touching CI; original input provenance will be kept separate from later preparation.

@@ -1,5 +1,5 @@
 {
-  "status": "PREFLIGHT_CLEAR_CHECK_PUBLISHED",
+  "status": "CHECK_RUNNING",
   "base": "413a009163fa00f199d68881b360ba42ce82a244",
   "base_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
   "claim": 7663109567,
@@ -64,7 +64,7 @@
   "mounted_timeout_minutes": 25,
   "application_head": "2907edd66617afb126c1f77a617650e42554bf88",
   "check_head": "1090634d33c7fc0b129f3cc44005f8f757df4276",
-  "run_id": null,
+  "run_id": 49048337400,
   "evidence_owner": "GPT-6 PRO root",
   "standard_reservation": false,
   "source_paths": [
