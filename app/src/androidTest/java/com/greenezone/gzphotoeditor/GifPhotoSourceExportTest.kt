@@ -11,10 +11,13 @@ import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorSpace
 import android.graphics.Movie
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -43,6 +46,7 @@ import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
+import com.greenezone.gzphotoeditor.editor.GifPhotoPixelPins
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
@@ -57,9 +61,13 @@ import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -75,7 +83,10 @@ class GifPhotoSourceExportTest {
 
     @Test fun legacyRepeatedSourceRetriesSafely() = verifyChangedSource(SourceCase.LEGACY)
 
-    @Test fun mixedIdentityCaptionedSourceRetriesSafely() = verifyChangedSource(SourceCase.MIXED)
+    @Test fun mixedIdentityCaptionedSourceRetriesSafely() {
+        verifyDecodedPrecisionAndOwnership()
+        verifyChangedSource(SourceCase.MIXED)
+    }
 
     @Test fun pingPongSourceRetriesSafely() = verifyChangedSource(SourceCase.PING_PONG)
 
@@ -119,7 +130,27 @@ class GifPhotoSourceExportTest {
         val picker = ExportPicker()
         val journal = PendingExportJournal(files)
         var bodyFailure: Throwable? = null
+        var phase = "validate immutable sources"
+        var expectedDocument: GifDocument? = null
         try {
+            val decodedColors = mutableSetOf<Int>()
+            backing.forEach { (file, payload) ->
+                val expectedColor = when (file) {
+                    red -> Color.RED
+                    green -> Color.GREEN
+                    else -> Color.BLUE
+                }
+                val decoded = requireNotNull(BitmapFactory.decodeByteArray(payload, 0, payload.size))
+                try {
+                    assertEquals(32, decoded.width)
+                    assertEquals(32, decoded.height)
+                    val pixels = IntArray(32 * 32)
+                    decoded.getPixels(pixels, 0, 32, 0, 0, 32, 32)
+                    assertTrue(file.name + " has distinct source pixels", pixels.all { it == expectedColor })
+                    decodedColors += decoded.getPixel(0, 0)
+                } finally { decoded.recycle() }
+            }
+            assertEquals(3, decodedColors.size)
             val paths = if (case == SourceCase.PING_PONG) listOf("A", "B", "C") else listOf("A", "B", "A")
             val uris = paths.map { provider.uri(it).toString() }
             val redBytes = backing.getValue(red)
@@ -142,6 +173,7 @@ class GifPhotoSourceExportTest {
                 photoDirection = if (case == SourceCase.PING_PONG) GifPhotoDirection.PING_PONG
                     else GifPhotoDirection.FORWARD,
                 timedCaptions = captions)
+            expectedDocument = initial
             val seedName = "Source " + case.name.lowercase()
             val savedName = "Saved " + case.name.lowercase()
             assertTrue(GifStore.save(storage, seedName, initial))
@@ -160,18 +192,22 @@ class GifPhotoSourceExportTest {
                     }
                 }
             }
+            phase = "open named seed"
             openNamed(seedName, initial)
             awaitPreview(Color.RED)
+            phase = "edit finite repeats"
             selectTool("Timing")
             rule.onNodeWithText("Repeat…", substring = false).performScrollTo().assertIsEnabled().performClick()
             rule.onNode(hasSetTextAction()).performTextReplacement("2")
             rule.onNodeWithText("Apply repeats", substring = false).assertIsEnabled().performClick()
             val edited = initial.copy(repeatCount = 2)
+            expectedDocument = edited
             rule.waitUntil(15_000) { current == edited }
             rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(initial, current) }
             rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(edited, current) }
+            phase = "save named copy"
             option("Save project as…")
             rule.onNode(hasSetTextAction()).performTextReplacement(savedName)
             rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
@@ -180,6 +216,7 @@ class GifPhotoSourceExportTest {
                     retained.identity?.project?.name == savedName
             }
             val saved = requireNotNull(GifStore.loadNamed(storage, savedName))
+            phase = "settle source preview"
             selectTool("Photos")
             rule.onNodeWithText("Photo 1", substring = false).performScrollTo().assertIsEnabled().performClick()
             awaitPreview(Color.RED)
@@ -206,6 +243,7 @@ class GifPhotoSourceExportTest {
             val changedKey = if (case == SourceCase.PING_PONG) "B" else "A"
             val triggerKey = if (case == SourceCase.PING_PONG) "C" else "B"
             val replacement = if (case == SourceCase.PING_PONG) red else blue
+            phase = "changed source refusal"
             provider.arm(changedKey, triggerKey, replacement)
             rule.onNode(previewAction).performClick()
             val changedMessage = "A photo changed while preparing this GIF. Try again after the source finishes changing."
@@ -244,6 +282,7 @@ class GifPhotoSourceExportTest {
 
             // Real retry uses the captured recipe. The same immutable original now
             // remains available at every occurrence, including distinct caption treatments.
+            phase = "stable retry"
             provider.stable()
             rule.onNodeWithText("Retry export", substring = false).assertIsEnabled().performClick()
             rule.waitUntil(30_000) { previewShown() }
@@ -267,6 +306,7 @@ class GifPhotoSourceExportTest {
             assertEquals(GifStructure(List(colors.size) { 20 }, 2), readGif(stagedBytes))
             assertAnimation(stagedBytes, colors, case == SourceCase.MIXED)
             assertCustody()
+            phase = "copy actual output"
             rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
             rule.waitUntil(15_000) { picker.exportCount == 1 }
             assertArrayEquals(sentinel, output.readBytes())
@@ -279,6 +319,7 @@ class GifPhotoSourceExportTest {
             assertArrayEquals(stagedBytes, output.readBytes())
             assertEquals(GifStructure(List(colors.size) { 20 }, 2), readGif(output.readBytes()))
             assertCustody()
+            phase = "history after output"
             rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(initial, current) }
             rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
@@ -287,6 +328,17 @@ class GifPhotoSourceExportTest {
             assertEquals(saved, GifStore.loadNamed(storage, savedName))
             backing.forEach { (file, payload) -> assertArrayEquals(payload, file.readBytes()) }
         } catch (failure: Throwable) {
+            runCatching {
+                val pending = journal.read(ExportWorkspace.GIF)
+                val stageFiles = File(cache, "gz-gif-export").listFiles()?.map {
+                    it.name + ":" + it.length()
+                }?.sorted().orEmpty()
+                "Source case=" + case + "; phase=" + phase +
+                    "; journal=" + pending?.phase + "; currentMatches=" + (current == expectedDocument) +
+                    "; reads=" + provider.observedReads() + "; pickers=" + picker.exportCount +
+                    "; writes=" + provider.outputWrites + "; stageFiles=" + stageFiles
+            }.onSuccess { failure.addSuppressed(AssertionError(it)) }
+                .onFailure { failure.addSuppressed(it) }
             bodyFailure = failure
             throw failure
         } finally {
@@ -333,6 +385,96 @@ class GifPhotoSourceExportTest {
                     decoded.first().contentEquals(decoded.last()))
             }
         } finally { bitmap.recycle() }
+    }
+
+
+    /** Precision checks are tiny native bitmap controls inside the existing mixed-case selector. */
+    private fun verifyDecodedPrecisionAndOwnership() {
+        verifyDecodedPrecision(Bitmap.Config.RGBA_F16, 0x3800, 0x3801)
+        if (Build.VERSION.SDK_INT >= 33) {
+            verifyDecodedPrecision(Bitmap.Config.RGBA_1010102, 512, 513)
+        }
+    }
+
+    private fun verifyDecodedPrecision(config: Bitmap.Config, firstRed: Int, nextRed: Int) {
+        fun create(red: Int): Bitmap {
+            val bitmap = Bitmap.createBitmap(1, 1, config, true, ColorSpace.get(ColorSpace.Named.SRGB))
+            try {
+                val raw = ByteBuffer.allocate(bitmap.byteCount).order(ByteOrder.nativeOrder())
+                if (config == Bitmap.Config.RGBA_F16) {
+                    raw.putShort(red.toShort())
+                    raw.putShort(0)
+                    raw.putShort(0)
+                    raw.putShort(0x3c00.toShort())
+                } else {
+                    raw.putInt(0xc0000000.toInt() or red)
+                }
+                raw.rewind()
+                bitmap.copyPixelsFromBuffer(raw)
+                return requireNotNull(bitmap.copy(config, false))
+            } finally { bitmap.recycle() }
+        }
+        fun bytes(bitmap: Bitmap): ByteArray =
+            ByteBuffer.allocate(bitmap.byteCount).also { bitmap.copyPixelsToBuffer(it) }.array()
+
+        val first = create(firstRed)
+        val changed = create(nextRed)
+        try {
+            assertFalse(first.isMutable)
+            assertFalse(changed.isMutable)
+            assertEquals(config, first.config)
+            assertEquals(config, changed.config)
+            val firstBytes = bytes(first)
+            val changedBytes = bytes(changed)
+            val firstSpace = first.colorSpace
+            val changedSpace = changed.colorSpace
+            assertFalse(firstBytes.contentEquals(changedBytes))
+            assertEquals("An 8-bit pixel comparison would miss this " + config + " change",
+                first.getPixel(0, 0), changed.getPixel(0, 0))
+            fun assertOriginals() {
+                assertFalse(first.isRecycled)
+                assertFalse(changed.isRecycled)
+                assertEquals(firstSpace, first.colorSpace)
+                assertEquals(changedSpace, changed.colorSpace)
+                assertArrayEquals(firstBytes, bytes(first))
+                assertArrayEquals(changedBytes, bytes(changed))
+            }
+
+            val locator = "content://gz.precision/repeated"
+            val document = GifDocument(frames = listOf(locator, locator))
+            val pins = GifPhotoPixelPins(document)
+            pins.check(locator, first) {}
+            assertOriginals()
+            pins.check(locator, first) {}
+            assertOriginals()
+            try {
+                pins.check(locator, changed) {}
+                fail("Distinct decoded low bits must reject the repeated " + config + " source")
+            } catch (failure: IOException) {
+                assertEquals("A photo changed while preparing this GIF. Try again after the source finishes changing.",
+                    failure.message)
+            }
+            assertOriginals()
+
+            val canceledPins = GifPhotoPixelPins(document)
+            val cancellation = CancellationException("fixture cancellation during pixel scan")
+            var checks = 0
+            try {
+                canceledPins.check(locator, first) {
+                    checks++
+                    // Entry is check 1; check 2 runs inside the pixel scan after any temporary tag.
+                    if (checks == 2) throw cancellation
+                }
+                fail("Cancellation must escape the decoded pixel scan")
+            } catch (failure: CancellationException) {
+                assertSame(cancellation, failure)
+            }
+            assertEquals(2, checks)
+            assertOriginals()
+        } finally {
+            first.recycle()
+            changed.recycle()
+        }
     }
 
     /** ContentResolver.wrap exercises real descriptor/image-decoder behavior without a manifest provider. */
