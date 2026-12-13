@@ -1,0 +1,21 @@
+{
+  "run": 49170368844,
+  "job": 151259516681,
+  "app": "144a564ff536cb8b65109f1ff2685548f82f6407",
+  "check": "b5d481065ba8b98b49bae8800d8c150b223e7518",
+  "lastRequest": "2026-12-13 22:13:36 UTC",
+  "reason": [
+    "2026-12-13T22:12:14.0089103Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:108:17 Return type mismatch: expected 'Boolean', actual 'Unit'.",
+    "2026-12-13T22:12:14.0094267Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:17 Syntax error: Unexpected token.",
+    "2026-12-13T22:12:14.0098462Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:18 Unresolved reference 'current'.",
+    "2026-12-13T22:12:14.0100739Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:25 Syntax error: Expecting an element.",
+    "2026-12-13T22:12:14.0102699Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:38 Unresolved reference 'not' for operator '!'.",
+    "2026-12-13T22:12:14.0104621Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:39 Syntax error: Expecting an element.",
+    "2026-12-13T22:12:14.0106769Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:47 Syntax error: Expecting an element.",
+    "2026-12-13T22:12:14.0108677Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:55 Syntax error: Expecting an expression.",
+    "2026-12-13T22:12:14.0110682Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:57 Unresolved reference 'enabled'."
+  ],
+  "androidMethodsStarted": 0,
+  "artifacts": 0,
+  "coordination": 7681442461
+}
