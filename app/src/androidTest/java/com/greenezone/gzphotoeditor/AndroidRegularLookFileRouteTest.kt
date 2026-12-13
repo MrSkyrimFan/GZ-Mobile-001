@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -18,14 +19,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,6 +48,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
@@ -52,6 +58,7 @@ import com.greenezone.gzphotoeditor.ui.EditTab
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -68,6 +75,7 @@ class AndroidRegularLookFileRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val originalA = photo(42)
         val originalB = photo(58)
+        val cropAtFit = NativeRegularViewport(tool = EditTab.CROP.name, zoom = 1f, panX = 0f, panY = 0f)
         RegularDngWorkspace(context).use { from ->
             RegularDngWorkspace(context).use { target ->
                 val sourceA = from.png("look-source-A", originalA)
@@ -84,6 +92,9 @@ class AndroidRegularLookFileRouteTest {
                         .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
                     val edited = awaitRegular(from.store) { it.ownerId == a.ownerId && it.document.grade.exposure == 1f }
                     selectTask(EditTab.LOOKS)
+                    // At-fit Looks has no explicit viewport in the durable Regular state.
+                    val editedInLooks = edited.copy(viewport = null)
+                    assertEquals(editedInLooks, awaitRegular(from.store) { it.ownerId == a.ownerId && it.viewport == null })
                     saveLook(LOOK)
                     tapTag("regular-look-files")
                     tap(LOOK)
@@ -103,7 +114,7 @@ class AndroidRegularLookFileRouteTest {
                     val label = ByteArray(data.short.toInt()).also { data.get(it) }
                     assertEquals(LOOK, label.decodeToString())
                     assertEquals(1f.toRawBits(), data.int)
-                    assertEquals(edited, awaitRegular(from.store) { it.ownerId == a.ownerId })
+                    assertEquals(editedInLooks, awaitRegular(from.store) { it.ownerId == a.ownerId })
                     tap("Close")
                 }
 
@@ -118,11 +129,15 @@ class AndroidRegularLookFileRouteTest {
                     saveLook(LOOK.uppercase(java.util.Locale.ROOT))
                     selectTask(EditTab.CROP)
                     tap("Rotate right")
-                    val before = awaitRegular(target.store) { it.ownerId == b.ownerId && it.document.quarterTurns == 1 }
+                    val beforeExport = awaitRegular(target.store) {
+                        it.ownerId == b.ownerId && it.document.quarterTurns == 1 && it.viewport == cropAtFit
+                    }
                     exportPng(picker, neutralPng)
-                    assertEquals(before, awaitRegular(target.store) { it.ownerId == b.ownerId })
+                    assertEquals(beforeExport, awaitRegular(target.store) { it.ownerId == b.ownerId })
 
                     selectTask(EditTab.LOOKS)
+                    val before = beforeExport.copy(viewport = null)
+                    assertEquals(before, awaitRegular(target.store) { it.ownerId == b.ownerId && it.viewport == null })
                     tapTag("regular-look-files")
                     tapTag("regular-look-file-import")
                     deliver(picker, Mode.LOOK_IMPORT, null)
@@ -168,17 +183,19 @@ class AndroidRegularLookFileRouteTest {
                     await("Project saved on your phone")
                     val saved = requireNotNull(ProjectStore.loadNamed(target.storage, PROJECT))
                     stored = awaitRegular(target.store) { it.ownerId == b.ownerId && it.savedRef == saved.project &&
-                        it.document == applied.document && it.clean == applied.document }
+                        it.document == applied.document && it.clean == applied.document && it.viewport == null }
                 }
                 mount(target) { picker ->
-                    val cold = awaitRegular(target.store) { it.ownerId == stored.ownerId && it.document == stored.document }
+                    val cold = awaitRegular(target.store) {
+                        it.ownerId == stored.ownerId && it.document == stored.document && it.viewport == null
+                    }
                     assertEquals(stored, cold)
                     assertEquals(Grade(exposure = 1f), SavedLooks.load(target.storage).single { it.name == IMPORTED }.grade)
                     option("Open project…")
                     await(PROJECT).performScrollTo().performClick()
                     tap("Open project")
                     val reopen = awaitRegular(target.store) { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef &&
-                        it.uri == sourceB && it.document == cold.document }
+                        it.uri == sourceB && it.document == cold.document && it.viewport == null }
                     exportPng(picker, finalPng)
                     assertEquals(reopen, awaitRegular(target.store) { it.ownerId == reopen.ownerId })
                 }
@@ -191,7 +208,122 @@ class AndroidRegularLookFileRouteTest {
         }
     }
 
-    private fun mount(workspace: RegularDngWorkspace, body: (Pickers) -> Unit) {
+    @Test fun duplicateSavedLookRequiresExactConfirmationAndKeepsThePriorGradeOnFailure() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photo(42)
+        val name = "Existing look".padEnd(28, 'x')
+        val tooLong = name + "🌿"
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("look-collision-original", original)
+            val prefsName = "gzphotoeditor.saved_looks.v1"
+            val prefs = fixture.storage.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            val failNextCommit = AtomicBoolean(false)
+            val withCommitFailure = object : SharedPreferences by prefs {
+                override fun edit(): SharedPreferences.Editor {
+                    val delegate = prefs.edit()
+                    return object : SharedPreferences.Editor by delegate {
+                        override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                            delegate.putString(key, value)
+                            return this
+                        }
+
+                        override fun commit(): Boolean {
+                            if (!failNextCommit.getAndSet(false)) return delegate.commit()
+                            delegate.apply()
+                            return false
+                        }
+                    }
+                }
+            }
+
+            lateinit var beforeSave: NativeRegularState
+            mount(fixture, withCommitFailure) { picker ->
+                openPhoto(picker, source)
+                val opened = awaitRegular(fixture.store) { it.uri == source }
+                fun exposure(value: Float) {
+                    selectTask(EditTab.LIGHT)
+                    compose.onNodeWithContentDescription("Adjust Exposure").assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(value)) }
+                    awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document.grade.exposure == value }
+                    selectTask(EditTab.LOOKS)
+                }
+
+                exposure(1f)
+                saveLook(name)
+                val originalLook = SavedLooks.load(fixture.storage).single()
+                assertEquals(Grade(exposure = 1f), originalLook.grade)
+                exposure(-.5f)
+                beforeSave = awaitRegular(fixture.store) {
+                    it.ownerId == opened.ownerId && it.document.grade.exposure == -.5f &&
+                        (it.viewport == null || it.viewport.tool == EditTab.LOOKS.name)
+                }
+
+                tap("Save my look")
+                typeDialogName(tooLong)
+                val field = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                assertEquals(tooLong, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                await("Use a name up to 28 characters long.").assertIsDisplayed()
+                compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+                assertEquals(originalLook, SavedLooks.load(fixture.storage).single())
+
+                typeDialogName(name)
+                tap("Save")
+                await("Replace saved look?").assertIsDisplayed()
+                await("Replace “$name” with this photo", substring = true).assertIsDisplayed()
+                tap("Cancel")
+                compose.onNode(hasText("Save my look", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed()
+                assertEquals(originalLook, SavedLooks.load(fixture.storage).single())
+
+                tap("Save")
+                await("Replace saved look?").assertIsDisplayed()
+                val newer = Grade(exposure = .75f)
+                SavedLooks.remove(fixture.storage, name)
+                assertEquals(SavedLooks.Import.SAVED, SavedLooks.importNew(fixture.storage, name, newer))
+                tap("Replace look")
+                await("The saved look changed. Review its name and try again.").assertIsDisplayed()
+                assertEquals(newer, SavedLooks.load(fixture.storage).single().grade)
+
+                tap("Save")
+                await("Replace saved look?").assertIsDisplayed()
+                failNextCommit.set(true)
+                tap("Replace look")
+                await("Could not save the look. Try again.").assertIsDisplayed()
+                assertEquals(newer, SavedLooks.load(fixture.storage).single().grade)
+
+                tap("Save")
+                await("Replace saved look?").assertIsDisplayed()
+                tap("Replace look")
+                await("Custom look replaced").assertIsDisplayed()
+                assertEquals(beforeSave.document.grade, SavedLooks.load(fixture.storage).single().grade)
+                assertEquals(beforeSave, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
+                assertArrayEquals(original, fixture.read(source))
+            }
+
+            mount(fixture) {
+                val restored = awaitRegular(fixture.store) { it.ownerId == beforeSave.ownerId && it.uri == source }
+                assertEquals(beforeSave.document, restored.document)
+                assertEquals(beforeSave.history, restored.history)
+                compose.waitUntil(30_000) {
+                    compose.onAllNodesWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                selectTask(EditTab.LOOKS)
+                tapTag("regular-look-files")
+                await(name).assertIsDisplayed()
+                tap("Close")
+            }
+            assertEquals(name, SavedLooks.load(fixture.storage).single().name)
+            assertEquals(beforeSave.document.grade, SavedLooks.load(fixture.storage).single().grade)
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    private fun mount(
+        workspace: RegularDngWorkspace,
+        lookPreferences: SharedPreferences? = null,
+        body: (Pickers) -> Unit
+    ) {
         val picker = Pickers()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -199,7 +331,8 @@ class AndroidRegularLookFileRouteTest {
                     override fun getFilesDir() = workspace.storage.filesDir
                     override fun getCacheDir() = workspace.storage.cacheDir
                     override fun getSharedPreferences(name: String, mode: Int) =
-                        workspace.storage.getSharedPreferences(name, mode)
+                        if (name == "gzphotoeditor.saved_looks.v1" && lookPreferences != null) lookPreferences
+                        else workspace.storage.getSharedPreferences(name, mode)
                 }
                 activity.setContent {
                     CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides picker) {

@@ -825,7 +825,7 @@ fun PhotoEditorScreen(
     var photoToolsExpanded by remember { mutableStateOf(true) }
     var photoUiEpoch by remember { mutableStateOf(0L) }
     var photoRetryIntent by remember { mutableStateOf<ProjectSaveIntent?>(null) }
-    var photoRetryAllowed by remember { mutableStateOf(true) }
+    var photoSaveRecoveryReason by remember { mutableStateOf<ProjectSaveFailure?>(null) }
     var photoSaveAs by remember { mutableStateOf(false) }
     var photoCollision by remember { mutableStateOf<NamedProjectRef?>(null) }
     var gestureEpoch by remember { mutableStateOf(0L) }
@@ -840,6 +840,10 @@ fun PhotoEditorScreen(
     lateinit var continueDeparture: () -> Unit
     lateinit var performPhotoSave: (ProjectSaveIntent) -> Unit
     var showSaveLook by remember { mutableStateOf(false) }
+    var lookSaveToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var lookSaveTarget by remember { mutableStateOf<SavedLooks.SaveTarget?>(null) }
+    var lookSaveError by remember { mutableStateOf<String?>(null) }
+    var writingLook by remember { mutableStateOf(false) }
     var showSaveProject by remember { mutableStateOf(false) }
     var projectSaveError by remember { mutableStateOf<String?>(null) }
     var showProjects by remember { mutableStateOf(false) }
@@ -1711,10 +1715,59 @@ fun PhotoEditorScreen(
     fun openPicker() {
         requestDeparture(PhotoDepartureKind.PICK_PHOTO, null, null)
     }
+    fun closeLookSave() {
+        showSaveLook = false
+        lookSaveToken = null
+        lookSaveTarget = null
+        lookSaveError = null
+    }
     fun saveLook() {
-        if (cancelDraft()) return
+        if (writingLook || cancelDraft()) return
         draftName = ""
+        lookSaveError = null
+        lookSaveTarget = null
+        lookSaveToken = WorkspaceOperationToken(photoOwnerId, contentRevision)
         showSaveLook = true
+    }
+    fun publishLook(token: WorkspaceOperationToken, name: String, target: SavedLooks.SaveTarget?) {
+        if (!showSaveLook || writingLook || lookSaveToken !== token || lookSaveTarget !== target) return
+        if (token.ownerId != photoOwnerId || token.contentRevision != contentRevision || name != draftName) {
+            lookSaveTarget = null
+            lookSaveError = "The photo changed. Open Save my look again to save its current settings."
+            return
+        }
+        val grade = document.grade
+        writingLook = true
+        scope.launch {
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    if (target == null) SavedLooks.save(context, name, grade)
+                    else SavedLooks.replace(context, target, grade)
+                }
+                if (lookSaveToken !== token) return@launch
+                when (outcome) {
+                    SavedLooks.SaveResult.Saved -> {
+                        savedLooks = SavedLooks.load(context)
+                        closeLookSave()
+                        notice = if (target == null) "Custom look saved" else "Custom look replaced"
+                    }
+                    is SavedLooks.SaveResult.Conflict -> lookSaveTarget = outcome.target
+                    else -> {
+                        lookSaveTarget = null
+                        lookSaveError = when (outcome) {
+                            SavedLooks.SaveResult.InvalidName -> "Enter a valid look name."
+                            SavedLooks.SaveResult.Full -> "The twenty-look library is full. Use an existing name to replace that look."
+                            SavedLooks.SaveResult.AmbiguousName -> "Several looks use this name. Enter the exact existing name or choose a new one."
+                            SavedLooks.SaveResult.Stale -> "The saved look changed. Review its name and try again."
+                            SavedLooks.SaveResult.Storage -> "Could not save the look. Try again."
+                            else -> error("Unexpected look save result.")
+                        }
+                    }
+                }
+            } finally {
+                writingLook = false
+            }
+        }
     }
     fun saveProject(saveAs: Boolean = false) {
         if (busy || exporting || cancelDraft()) return
@@ -1970,6 +2023,7 @@ fun PhotoEditorScreen(
         photoPackageChoice = null
         photoUiEpoch += 1
         photoRetryIntent = null
+        photoSaveRecoveryReason = null
         pendingDeparture = null
         precisionSourceProfileChoice = null
         photoPickerToken = null
@@ -3880,6 +3934,7 @@ fun PhotoEditorScreen(
                     showSaveProject = false
                     photoCollision = null
                     photoRetryIntent = null
+                    photoSaveRecoveryReason = null
                     notice = "Project saved on your phone"
                     if (capturedDeparture != null && pendingDeparture == capturedDeparture &&
                         capturedRevision == contentRevision && document == capturedDocument) {
@@ -3888,15 +3943,25 @@ fun PhotoEditorScreen(
                 }
                 is ProjectSaveResult.Exists -> if (photoUiEpoch == capturedUiEpoch) photoCollision = result.project
                 is ProjectSaveResult.Rejected -> if (photoUiEpoch == capturedUiEpoch) {
-                    projectSaveError = "Could not save project (" +
-                        result.reason.name.lowercase().replace('_', ' ') +
-                        "). Your edits remain open."
-                    if (intent is ProjectSaveIntent.Create) showSaveProject = true
-                    else {
-                        showSaveProject = false
-                        photoRetryIntent = intent
-                        photoRetryAllowed = result.reason != ProjectSaveFailure.TARGET_CHANGED
+                    val reason = result.reason
+                    projectSaveError = when (reason) {
+                        ProjectSaveFailure.TOO_LARGE ->
+                            "This photo project exceeds the save limit. Undo or simplify some edits before saving again. Your edits remain open."
+                        ProjectSaveFailure.INVALID_DOCUMENT ->
+                            "This photo source cannot be saved as an editable project. Use a supported photo source for a new save. Your edits remain open."
+                        ProjectSaveFailure.FULL ->
+                            "All saved photo project slots are used. Free a slot before saving a new project. Your edits remain open."
+                        else -> "Could not save project (" + reason.name.lowercase().replace('_', ' ') +
+                            "). Your edits remain open."
                     }
+                    if (reason == ProjectSaveFailure.INVALID_NAME && intent !is ProjectSaveIntent.Create) {
+                        photoSaveAs = true
+                        draftName = ""
+                    }
+                    showSaveProject = reason == ProjectSaveFailure.INVALID_NAME ||
+                        (intent is ProjectSaveIntent.Create && reason == ProjectSaveFailure.STORAGE_FAILURE)
+                    photoRetryIntent = intent.takeUnless { showSaveProject }
+                    photoSaveRecoveryReason = reason.takeUnless { showSaveProject }
                 }
             }
         }
@@ -5283,6 +5348,7 @@ fun PhotoEditorScreen(
             val isPanorama = precisionSource is RegularPanoramaSource
             val photoReason = "Open a photo first."
             val child = onDoneCollagePhoto != null
+            val canDelete = if (child) onDeleteCollageWork != null else hasPhoto
             EditorWorkspaceHeader(
                 workspace = WorkspaceMode.PHOTO,
                 commands = buildList {
@@ -5469,9 +5535,12 @@ fun PhotoEditorScreen(
                     }
                     add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
                         if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))
-                    add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete",
-                        if (child) onDeleteCollageWork != null else hasPhoto,
-                        if (child) "Return to the collage to delete it." else "There is no working photo to delete.",
+                    add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete", canDelete,
+                        when {
+                            canDelete -> null
+                            child -> "Return to the collage to delete it."
+                            else -> "There is no working photo to delete."
+                        },
                         onInvoke = {
                             if (child) onDeleteCollageWork?.invoke() else { photoDeleteError = null; showPhotoDelete = true }
                         }))
@@ -5497,7 +5566,8 @@ fun PhotoEditorScreen(
                 enabled = !busy && !exporting && gestureStart == null,
                 onBack = if (child) ::requestTileBack else if (hasPhoto ||
                     workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
-                workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null
+                workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null,
+                deleteScope = if (child) "Clears the entire working collage and its pending photo edits." else null
             )
             if (isHdrSource) {
                 val sourceLabel = if (isHdrMerge) "Scene-linear HDR" else "HDR PQ source"
@@ -6329,22 +6399,48 @@ fun PhotoEditorScreen(
                     onDismiss = { showTextDialog = false }
                 )
             }
-            if (showSaveLook) {
-                SaveNameDialog(
-                    title = "Save my look",
-                    description = "Save your color and curve settings for other photos. " +
-                        "Your original remains unchanged.",
-                    name = draftName,
-                    onName = { draftName = it },
-                    onSave = {
-                        if (SavedLooks.save(context, draftName, document.grade)) {
-                            savedLooks = SavedLooks.load(context)
-                            showSaveLook = false
-                            notice = "Custom look saved"
-                        } else notice = "Give the look a name (up to twenty saved)."
-                    },
-                    onDismiss = { showSaveLook = false }
-                )
+            if (showSaveLook) lookSaveToken?.let { token ->
+                val name = draftName
+                val target = lookSaveTarget
+                if (target == null) {
+                    SaveNameDialog(
+                        title = "Save my look",
+                        description = "Save your color and curve settings for other photos. " +
+                            "Your original remains unchanged.",
+                        name = name,
+                        onName = {
+                            if (lookSaveToken === token && !writingLook) {
+                                draftName = it
+                                lookSaveError = null
+                            }
+                        },
+                        onSave = { publishLook(token, name, null) },
+                        onDismiss = { if (lookSaveToken === token && !writingLook) closeLookSave() },
+                        error = lookSaveError,
+                        enabled = !writingLook,
+                        validateName = {
+                            if (it.length > SavedLooks.NAME_LIMIT) "Use a name up to ${SavedLooks.NAME_LIMIT} characters long."
+                            else null
+                        }
+                    )
+                } else {
+                    fun cancelReplace() {
+                        if (lookSaveToken === token && lookSaveTarget === target && !writingLook) lookSaveTarget = null
+                    }
+                    AlertDialog(
+                        onDismissRequest = ::cancelReplace,
+                        title = { Text("Replace saved look?") },
+                        text = { Text("Replace “${target.name}” with this photo’s current color and curve settings?") },
+                        confirmButton = {
+                            TextButton(onClick = { publishLook(token, name, target) }, enabled = !writingLook) {
+                                Text("Replace look")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = ::cancelReplace, enabled = !writingLook) { Text("Cancel") }
+                        }
+                    )
+                }
             }
         },
         projects = {
@@ -6364,20 +6460,37 @@ fun PhotoEditorScreen(
                 )
             }
             photoRetryIntent?.let { retry ->
+                val reason = photoSaveRecoveryReason
+                val canRetry = reason == ProjectSaveFailure.STORAGE_FAILURE
+                val canSaveAs = canRetry || reason == ProjectSaveFailure.TARGET_CHANGED
+                fun ownsRecovery() = photoRetryIntent === retry && photoSaveRecoveryReason == reason
+                fun dismissRecovery() { if (ownsRecovery()) cancelDeparture() }
                 AlertDialog(
-                    onDismissRequest = ::cancelDeparture,
+                    onDismissRequest = ::dismissRecovery,
                     title = { Text("Project was not saved") },
                     text = { Text(projectSaveError ?: "Your working edits remain open.") },
-                    confirmButton = { Column {
-                        if (photoRetryAllowed) TextButton(onClick = { performPhotoSave(retry) }, enabled = !busy) {
-                            Text("Retry")
+                    confirmButton = {
+                        if (canSaveAs) Column {
+                            if (canRetry) TextButton(onClick = {
+                                if (ownsRecovery()) performPhotoSave(retry)
+                            }, enabled = !busy) { Text("Retry") }
+                            TextButton(onClick = {
+                                if (ownsRecovery()) {
+                                    photoRetryIntent = null
+                                    photoSaveRecoveryReason = null
+                                    photoSaveAs = true
+                                    draftName = ""
+                                    projectSaveError = null
+                                    showSaveProject = true
+                                }
+                            }, enabled = !busy) { Text("Save as…") }
                         }
-                        TextButton(onClick = {
-                            photoRetryIntent = null; photoSaveAs = true; draftName = ""
-                            projectSaveError = null; showSaveProject = true
-                        }, enabled = !busy) { Text("Save as…") }
-                    } },
-                    dismissButton = { TextButton(onClick = ::cancelDeparture) { Text("Cancel") } }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = ::dismissRecovery) {
+                            Text(if (canSaveAs) "Cancel" else "Return to editing")
+                        }
+                    },
                 )
             }
             photoCollision?.let { collision ->

@@ -37,6 +37,7 @@ import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportBackground
+import java.text.NumberFormat
 
 @Composable
 private fun <T> PickerLine(
@@ -66,11 +67,29 @@ private fun <T> PickerLine(
     }
 }
 
-internal fun exportCustomDimensions(width: String, height: String, maxEdge: Int, maxPixels: Long): ExportPixelSize? {
-    val w = width.toIntOrNull() ?: return null
-    val h = height.toIntOrNull() ?: return null
-    return if (w in 1..maxEdge && h in 1..maxEdge &&
-        w.toLong() * h <= minOf(maxPixels, ExportPixelSize.MAX_PIXELS)) ExportPixelSize(w, h) else null
+internal fun exportCustomDimensions(width: String, height: String, maxEdge: Int, maxPixels: Long): ExportPixelSize? =
+    checkCustomExportSize(width, height, maxEdge, maxPixels).size
+
+internal data class CustomExportSizeCheck(val size: ExportPixelSize? = null, val message: String? = null)
+
+internal fun checkCustomExportSize(width: String, height: String, maxEdge: Int, maxPixels: Long): CustomExportSizeCheck {
+    val w = width.toIntOrNull()
+    val h = height.toIntOrNull()
+    val sides = 1..maxEdge
+    val pixelLimit = minOf(maxPixels, ExportPixelSize.MAX_PIXELS)
+    val message = when {
+        w == null || w !in sides -> "Enter a width from 1 to $maxEdge pixels."
+        h == null || h !in sides -> "Enter a height from 1 to $maxEdge pixels."
+        w.toLong() * h > pixelLimit -> {
+            val numbers = NumberFormat.getIntegerInstance()
+            val formattedLimit = numbers.format(pixelLimit)
+            val maxHeight = numbers.format(pixelLimit / w)
+            "This device can export up to $formattedLimit total pixels. " +
+                "At this width, enter a height of $maxHeight pixels or less."
+        }
+        else -> return CustomExportSizeCheck(size = ExportPixelSize(w, h))
+    }
+    return CustomExportSizeCheck(message = message)
 }
 
 @Composable
@@ -111,9 +130,10 @@ fun ExportDialog(
     }
     var width by remember { mutableStateOf(settings.customSize?.width?.toString().orEmpty()) }
     var height by remember { mutableStateOf(settings.customSize?.height?.toString().orEmpty()) }
-    val customSize = if (custom && customPixelLimit != null) {
-        exportCustomDimensions(width, height, ExportPixelSize.MAX_EDGE, customPixelLimit)
+    val customDimensions = if (custom && customPixelLimit != null) {
+        checkCustomExportSize(width, height, ExportPixelSize.MAX_EDGE, customPixelLimit)
     } else null
+    val customSize = customDimensions?.size
     val dimensions: List<SocialPreset?> = if (customPixelLimit == null) SocialPreset.entries
         else listOf(SocialPreset.ORIGINAL, null) + SocialPreset.entries.drop(1)
     val scroll = rememberScrollState()
@@ -142,9 +162,10 @@ fun ExportDialog(
                     if (custom) {
                         ExportCustomDimensionFields(width, height,
                             { if (ownsControls()) width = it }, { if (ownsControls()) height = it }, "export-custom")
-                        if (customSize == null && width.isNotEmpty() && height.isNotEmpty()) {
-                            Text("Enter 1–5000 pixels per side within this device's export limit.",
-                                color = EditorMuted, fontSize = 12.sp)
+                        if (width.isNotEmpty() && height.isNotEmpty()) {
+                            customDimensions?.message?.let { message ->
+                                Text(message, color = EditorMuted, fontSize = 12.sp)
+                            }
                         }
                     }
                     if (custom || settings.preset != SocialPreset.ORIGINAL) {
@@ -278,8 +299,12 @@ fun SaveNameDialog(
     onName: (String) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
-    error: String? = null
+    error: String? = null,
+    enabled: Boolean = true,
+    validateName: ((String) -> String?)? = null
 ) {
+    val validationError = validateName?.invoke(name)
+    val fieldError = validationError ?: error
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, color = EditorWhite) },
@@ -288,21 +313,22 @@ fun SaveNameDialog(
                 Text(description, color = EditorMuted, fontSize = 13.sp)
                 TextField(
                     value = name,
-                    onValueChange = { onName(it.take(28)) },
+                    onValueChange = { onName(if (validateName == null) it.take(28) else it) },
+                    enabled = enabled,
                     singleLine = true,
                     label = { Text("Name") },
-                    isError = error != null,
-                    supportingText = error?.let { message -> { Text(message) } }
+                    isError = fieldError != null,
+                    supportingText = fieldError?.let { message -> { Text(message) } }
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onSave, enabled = name.isNotBlank()) {
+            TextButton(onClick = onSave, enabled = enabled && name.isNotBlank() && validationError == null) {
                 Text("Save", color = EditorMint)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = EditorMuted) }
+            TextButton(onClick = onDismiss, enabled = enabled) { Text("Cancel", color = EditorMuted) }
         }
     )
 }

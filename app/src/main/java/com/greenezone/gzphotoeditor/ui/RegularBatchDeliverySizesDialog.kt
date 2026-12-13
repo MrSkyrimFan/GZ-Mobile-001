@@ -96,8 +96,8 @@ internal fun RegularBatchDeliverySizesDialog(
     }
     val maxEdge = if (nativePrecision) PrecisionPng16.MAX_EDGE else ExportPixelSize.MAX_EDGE
     val maxPixels = if (nativePrecision) minOf(customPixelLimit, PrecisionPng16.MAX_PIXELS.toLong()) else customPixelLimit
-    val customSizes = dimensions.mapValues { (_, fields) ->
-        exportCustomDimensions(fields.first, fields.second, maxEdge, maxPixels)
+    val customChecks = dimensions.mapValues { (_, fields) ->
+        checkCustomExportSize(fields.first, fields.second, maxEdge, maxPixels)
     }
     val choosingPreset = remember { mutableStateOf<ImageExportFormat?>(null) }
     val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
@@ -118,14 +118,17 @@ internal fun RegularBatchDeliverySizesDialog(
                     }
                     if (custom.value) {
                         val (width, height) = dimensions.getValue(format)
+                        val fieldTag = "regular-batch-custom-${batchDeliveryFormatName(format)}"
                         ExportCustomDimensionFields(
                             width, height,
                             { dimensions = dimensions + (format to (it to dimensions.getValue(format).second)) },
                             { dimensions = dimensions + (format to (dimensions.getValue(format).first to it)) },
-                            "regular-batch-custom-${batchDeliveryFormatName(format)}"
+                            fieldTag
                         )
-                        if (customSizes[format] == null && width.isNotEmpty() && height.isNotEmpty()) {
-                            Text("Enter 1–$maxEdge pixels per side within this device's export limit.")
+                        if (width.isNotEmpty() && height.isNotEmpty()) {
+                            customChecks.getValue(format).message?.let { message ->
+                                Text(message, modifier = Modifier.testTag("$fieldTag-error"))
+                            }
                         }
                     }
                 }
@@ -134,7 +137,7 @@ internal fun RegularBatchDeliverySizesDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = formats.all { !customModes.getValue(it).value || customSizes[it] != null },
+                enabled = formats.all { !customModes.getValue(it).value || customChecks[it]?.size != null },
                 onClick = applySizes@{
                     val selected = draft.toMutableMap()
                     for (format in formats) {

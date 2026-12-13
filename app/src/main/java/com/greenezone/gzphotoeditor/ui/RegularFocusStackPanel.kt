@@ -553,6 +553,12 @@ internal fun RegularFocusStackPanel(
                         Text("Only one photo can be rotated at a time. Rotation may trim the edges of the stack.")
                     }
                 }
+                if (manualOffsets?.any { it != zeroOffset } == true || manualRotation != null ||
+                    preview != null || exposure.isNotEmpty()) {
+                    Text("Changing the reference clears any manual offsets, rotation and preview. " +
+                        "The new reference's exposure correction resets to 0 EV.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 selectedPhotos.forEachIndexed { index, photo ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                         selected = reference == index, enabled = !working, role = Role.RadioButton,
