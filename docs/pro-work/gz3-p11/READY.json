@@ -1,0 +1,292 @@
+{
+  "role": "GZ Pro 3",
+  "status": "READY: independent five-path guidance only",
+  "qualified_application": "0b6bb2c22a7654a763cf5759ba96bff0cc9aeeac",
+  "qualified_tree": "169402d7857c8d77c6a3c3ad8db8498d88fb0da8",
+  "qualified_check": "c419ab9784b4e6eb6b648505541df205dd5b09fb",
+  "run_id": 49171464573,
+  "attempt": 1,
+  "input": {
+    "artifact_id": 16700711526,
+    "archive_bytes": 212501672,
+    "archive_sha256": "2d02a480c0ed3432825ba95425425d938d9b0c75e7ccc4b8df49f0cd37f79a34",
+    "archive_digest_matched": true,
+    "crc_verified": true,
+    "entries": [
+      "apks.sha256",
+      "app-signature.txt",
+      "app.apk",
+      "application-tree.txt",
+      "pilot-checkout.txt",
+      "precheck-methods.csv",
+      "test-signature.txt",
+      "test.apk"
+    ],
+    "check": "c419ab9784b4e6eb6b648505541df205dd5b09fb",
+    "application_commit": "0b6bb2c22a7654a763cf5759ba96bff0cc9aeeac",
+    "application_tree": "169402d7857c8d77c6a3c3ad8db8498d88fb0da8",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+    ],
+    "apks": [
+      {
+        "file": "app.apk",
+        "size": 70731468,
+        "sha256": "02fef29353a46c0eef44c07ce98111035cbe037b408ea51df2dd2c84cea20b71",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "v2_signers": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "content_digest_verified": true,
+            "certificate_sha256": "b98dd2d12ceacb8511d5d5b09bb9e215027890ed9296e6f3dd726ac7dd7a15fd",
+            "public_key_sha256": "4cc9465d1761f4c751d88ece06be96a8e6e9218f0acc843611e3e94e19749144"
+          }
+        ],
+        "archived_apksigner_receipt": "app-signature.txt"
+      },
+      {
+        "file": "test.apk",
+        "size": 192450575,
+        "sha256": "c7c25cf524e25b9c4403bb1b8174329fdfb22ee5ec4b42569e1a0b00be76db70",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "v2_signers": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "content_digest_verified": true,
+            "certificate_sha256": "b98dd2d12ceacb8511d5d5b09bb9e215027890ed9296e6f3dd726ac7dd7a15fd",
+            "public_key_sha256": "4cc9465d1761f4c751d88ece06be96a8e6e9218f0acc843611e3e94e19749144"
+          }
+        ],
+        "archived_apksigner_receipt": "test-signature.txt"
+      }
+    ]
+  },
+  "api29": {
+    "artifact_id": 16700466697,
+    "archive_bytes": 438968,
+    "archive_sha256": "0aa8d866c483f7c71434b7d0d3c6a5be307585529454e7e810e2964e9f6fe8ea",
+    "crc_verified": true,
+    "api": 29,
+    "heap": "256m",
+    "check": "c419ab9784b4e6eb6b648505541df205dd5b09fb",
+    "application_tree": "169402d7857c8d77c6a3c3ad8db8498d88fb0da8",
+    "input_artifact_id": 16700711526,
+    "apks": {
+      "app.apk": "02fef29353a46c0eef44c07ce98111035cbe037b408ea51df2dd2c84cea20b71",
+      "test.apk": "c7c25cf524e25b9c4403bb1b8174329fdfb22ee5ec4b42569e1a0b00be76db70"
+    },
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+    ],
+    "raw_starts": [
+      "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+    ],
+    "raw_passes": [
+      "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+    ],
+    "raw_failures": [],
+    "raw_terminal_codes": [
+      -1
+    ],
+    "junit": {
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "junit_cases": [
+      {
+        "method": "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      },
+      {
+        "method": "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      },
+      {
+        "method": "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      }
+    ],
+    "exits": {
+      "ordinary.exit-code.txt": "0",
+      "ordinary.capture-exit-code.txt": "0",
+      "ordinary.guest-exit-proof.txt": "0"
+    },
+    "checks": {
+      "app-install.txt": true,
+      "test-install.txt": true,
+      "required_exits": true,
+      "raw_starts": true,
+      "raw_completions": true,
+      "raw_no_failure_skip": true,
+      "raw_terminal": true,
+      "guest_markers": true,
+      "junit_counts": true,
+      "junit_methods": true,
+      "junit_no_failure_skip": true,
+      "runner_status": true
+    },
+    "passed": true
+  },
+  "api35": {
+    "artifact_id": 16700806314,
+    "archive_bytes": 1213153,
+    "archive_sha256": "b54a89fcc3411f5256f8e1e2366dfe627b19f5840fee8fbd1a46492a30fab897",
+    "crc_verified": true,
+    "api": 35,
+    "heap": "192m",
+    "check": "c419ab9784b4e6eb6b648505541df205dd5b09fb",
+    "application_tree": "169402d7857c8d77c6a3c3ad8db8498d88fb0da8",
+    "input_artifact_id": 16700711526,
+    "apks": {
+      "app.apk": "02fef29353a46c0eef44c07ce98111035cbe037b408ea51df2dd2c84cea20b71",
+      "test.apk": "c7c25cf524e25b9c4403bb1b8174329fdfb22ee5ec4b42569e1a0b00be76db70"
+    },
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+    ],
+    "raw_starts": [
+      "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+    ],
+    "raw_passes": [
+      "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+      "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+    ],
+    "raw_failures": [],
+    "raw_terminal_codes": [
+      -1
+    ],
+    "junit": {
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "junit_cases": [
+      {
+        "method": "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      },
+      {
+        "method": "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      },
+      {
+        "method": "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      }
+    ],
+    "exits": {
+      "ordinary.exit-code.txt": "0",
+      "ordinary.capture-exit-code.txt": "0",
+      "ordinary.guest-exit-proof.txt": "0",
+      "guest-terminal.txt": "0",
+      "guest-dispatch.exit-code.txt": "0"
+    },
+    "checks": {
+      "app-install.txt": true,
+      "test-install.txt": true,
+      "required_exits": true,
+      "durable_capture": true,
+      "raw_starts": true,
+      "raw_completions": true,
+      "raw_no_failure_skip": true,
+      "raw_terminal": true,
+      "junit_counts": true,
+      "junit_methods": true,
+      "junit_no_failure_skip": true,
+      "runner_status": true
+    },
+    "passed": true
+  },
+  "last_status_request_utc": "2026-12-13 22:30:13 UTC",
+  "current_base": "2a5cfe9ae4b788bc4a556fdf53750537901c7ae6",
+  "submission_head": "41a437c55b8c7f41d506fb4f986893bb84442fd9",
+  "submission_tree": "270e10100ee38c3cdf563c79bf42b8405d3458ed",
+  "branch": "gpt/gz3-p11-ready",
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+      "sha": "7a39d0dc64fb7f34b76f9004b96ca3da88be0a59"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+      "sha": "0906bdd998626f75898f8e605aa225a8afa7e678"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "sha": "cc9aa044f5e1f5f65d7a17d422883e0795f72d25"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt",
+      "sha": "432fe16d9438ce6dafed1f3bd859d7ab55ce57a9"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionLimitTest.kt",
+      "sha": "21eb764eb0b464b20ba03b69f84c4d42950c61e7"
+    }
+  ],
+  "first_failure": {
+    "run": 49170368844,
+    "job": 151259516681,
+    "app": "144a564ff536cb8b65109f1ff2685548f82f6407",
+    "check": "b5d481065ba8b98b49bae8800d8c150b223e7518",
+    "lastRequest": "2026-12-13 22:13:36 UTC",
+    "reason": [
+      "2026-12-13T22:12:14.0089103Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:108:17 Return type mismatch: expected 'Boolean', actual 'Unit'.",
+      "2026-12-13T22:12:14.0094267Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:17 Syntax error: Unexpected token.",
+      "2026-12-13T22:12:14.0098462Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:18 Unresolved reference 'current'.",
+      "2026-12-13T22:12:14.0100739Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:25 Syntax error: Expecting an element.",
+      "2026-12-13T22:12:14.0102699Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:38 Unresolved reference 'not' for operator '!'.",
+      "2026-12-13T22:12:14.0104621Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:39 Syntax error: Expecting an element.",
+      "2026-12-13T22:12:14.0106769Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:47 Syntax error: Expecting an element.",
+      "2026-12-13T22:12:14.0108677Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:55 Syntax error: Expecting an expression.",
+      "2026-12-13T22:12:14.0110682Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:57 Unresolved reference 'enabled'."
+    ],
+    "androidMethodsStarted": 0,
+    "artifacts": 0
+  },
+  "cancel_successor_excluded": {
+    "application": "4c8e2069257c741892b452ba74913782eac12da2",
+    "check": "88ee4804fff5330e1279f16f69172afff2b5a18b",
+    "run": 49172025491,
+    "dependency": "Pro 1 e0a46816ba25d833b471ffe6a1ebe83712d25023 remains pending its own qualification and actual integration"
+  },
+  "holds": [
+    "Sol alone integrates",
+    "No handset",
+    "P09 parked",
+    "No Video",
+    "No publication"
+  ]
+}

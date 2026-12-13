@@ -1,0 +1,57 @@
+{
+  "artifact_id": 16700662831,
+  "archive_bytes": 212688097,
+  "archive_sha256": "d6bba922426097550e7ba49707d79d6df8fb8b83d52f002b5ae3dad396b68f71",
+  "archive_digest_matched": true,
+  "crc_verified": true,
+  "entries": [
+    "apks.sha256",
+    "app-signature.txt",
+    "app.apk",
+    "application-tree.txt",
+    "pilot-checkout.txt",
+    "precheck-methods.csv",
+    "test-signature.txt",
+    "test.apk"
+  ],
+  "check": "88ee4804fff5330e1279f16f69172afff2b5a18b",
+  "application_commit": "4c8e2069257c741892b452ba74913782eac12da2",
+  "application_tree": "6d6e7c97cefbeb61d8d549addd87336f5ad40a4d",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProActionCancelTest#staleSaveCancelAndLibraryCloseKeepTheNewDraftUntilItsOwnCancel"
+  ],
+  "apks": [
+    {
+      "file": "app.apk",
+      "size": 70878924,
+      "sha256": "84cfdfc139b680dfb358bcc64b802afb52296c0b757b84f58eb4e698e3131a5a",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "v2_signers": [
+        {
+          "algorithm": "0x103",
+          "signature_verified": true,
+          "content_digest_verified": true,
+          "certificate_sha256": "64314bf399983731d13c51af41bdb212418fdbc8d6d7047b802bbf5b58ad2361",
+          "public_key_sha256": "c4756db0115991a40a58e7a15df15834831f8290bc5d0dd0bbc8186f95b6dbdb"
+        }
+      ],
+      "archived_apksigner_receipt": "app-signature.txt"
+    },
+    {
+      "file": "test.apk",
+      "size": 192896341,
+      "sha256": "888358f5848c923723001341c3231f431d1dc68247c23c5cfcfa98cfdea74b6e",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+      "v2_signers": [
+        {
+          "algorithm": "0x103",
+          "signature_verified": true,
+          "content_digest_verified": true,
+          "certificate_sha256": "64314bf399983731d13c51af41bdb212418fdbc8d6d7047b802bbf5b58ad2361",
+          "public_key_sha256": "c4756db0115991a40a58e7a15df15834831f8290bc5d0dd0bbc8186f95b6dbdb"
+        }
+      ],
+      "archived_apksigner_receipt": "test-signature.txt"
+    }
+  ]
+}

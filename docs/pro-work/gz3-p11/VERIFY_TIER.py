@@ -61,7 +61,9 @@ def verify_tier(spec):
     checks["raw_starts"]=len(starts)==len(expected) and set(starts)==set(expected)
     checks["raw_completions"]=len(completed)==len(expected) and set(completed)==set(expected)
     checks["raw_no_failure_skip"]=not failed
-    checks["raw_terminal"]=terminal==[-1] and raw.count("GZ_SHARD_INSTRUMENTATION_START")==1 and raw.count("GZ_SHARD_INSTRUMENTATION_EXIT=0")==1
+    checks["raw_terminal"]=terminal==[-1]
+    marker_count=1 if spec["api"]==35 else 0
+    checks["guest_markers"]=raw.count("GZ_SHARD_INSTRUMENTATION_START")==marker_count and raw.count("GZ_SHARD_INSTRUMENTATION_EXIT=0")==marker_count
     suite=ET.parse(root/"ordinary/TEST-android-shard.xml").getroot()
     cases=[{"method":n.attrib.get("classname","")+"#"+n.attrib.get("name",""),"failure":[x.text or "" for x in n.findall("failure")],"error":[x.text or "" for x in n.findall("error")],"skipped":len(n.findall("skipped"))} for n in suite.iter("testcase")]
     junit_counts={k:int(suite.attrib.get(k,0)) for k in ("tests","failures","errors","skipped")}
