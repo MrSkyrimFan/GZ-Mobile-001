@@ -2,16 +2,22 @@ package com.greenezone.gzphotoeditor
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentProvider
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -114,6 +120,7 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 import java.util.zip.Deflater
@@ -5284,6 +5291,158 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun legacyCatalogBackupRestoresItsOriginalIdentityAndExportsTheCurrentSchema() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 21, stored = true)
+            val retainedBytes = png(8, 72, stored = true)
+            val source = fixture.createMedia(originalBytes)
+            val retainedSource = fixture.createMedia(retainedBytes)
+            val sourceId = UUID(0L, 110L)
+            val itemId = UUID(0L, 120L)
+            val headId = UUID(0L, 130L)
+            val undoId = UUID(0L, 140L)
+            val collectionId = UUID(0L, 150L)
+            val photoName = "Archive photo"
+            val collectionName = "Archive picks"
+            val head = EditDocument(grade = Grade(exposure = .25f),
+                masks = listOf(LocalMask(centerX = .41f, exposure = .16f)))
+            val undo = EditDocument(grade = Grade(exposure = .10f))
+            val ids = listOf(sourceId, itemId, headId, undoId, collectionId)
+            val payload = ByteArrayOutputStream().also { buffer ->
+                DataOutputStream(buffer).use { wire ->
+                    fun uuid(id: UUID) {
+                        wire.writeLong(id.mostSignificantBits)
+                        wire.writeLong(id.leastSignificantBits)
+                    }
+                    fun text(value: String) {
+                        val bytes = value.toByteArray(Charsets.UTF_8)
+                        wire.writeInt(bytes.size)
+                        wire.write(bytes)
+                    }
+                    // The legacy envelope predates item origins and folder records.
+                    wire.writeInt(0x475a5243)
+                    wire.writeShort(1)
+                    wire.writeInt(1)
+                    uuid(sourceId)
+                    text(source.toString())
+                    wire.writeLong(originalBytes.size.toLong())
+                    wire.write(MessageDigest.getInstance("SHA-256").digest(originalBytes))
+                    wire.writeInt(1)
+                    uuid(itemId)
+                    uuid(sourceId)
+                    wire.writeLong(2)
+                    text(photoName)
+                    wire.writeByte(4)
+                    wire.writeByte(1)
+                    wire.writeInt(1)
+                    text("night")
+                    wire.writeInt(1)
+                    wire.writeInt(0)
+                    uuid(headId)
+                    text(EditDocumentCodec.encode(head))
+                    uuid(undoId)
+                    text(EditDocumentCodec.encode(undo))
+                    wire.writeInt(1)
+                    uuid(collectionId)
+                    wire.writeLong(2)
+                    text(collectionName)
+                    wire.writeInt(1)
+                    uuid(itemId)
+                    wire.writeInt(ids.size)
+                    ids.forEach(::uuid)
+                }
+            }.toByteArray()
+            val legacy = payload + MessageDigest.getInstance("SHA-256").digest(payload)
+            val expectedSource = RegularCatalog.SourceAsset(sourceId, source.toString(),
+                sha256(originalBytes), originalBytes.size.toLong())
+            val expectedCollection = RegularCatalog.Collection(collectionId, 2, collectionName, setOf(itemId))
+            fun assertLegacyRecords(catalog: RegularCatalog) {
+                assertEquals(expectedSource, catalog.sourceAsset(sourceId))
+                val photo = requireNotNull(catalog.item(itemId))
+                assertEquals(RegularCatalog.ItemOrigin.Unrecorded, photo.origin)
+                assertEquals(sourceId, photo.sourceAssetId)
+                assertEquals(2L, photo.version)
+                assertEquals(RegularCatalog.Metadata(photoName, rating = 4, flag = RegularCatalog.Flag.PICKED,
+                    tags = setOf("night")), photo.metadata)
+                assertEquals(headId, photo.head.id)
+                assertEquals(head, photo.head.document())
+                assertEquals(undoId, photo.undo.single().id)
+                assertEquals(undo, photo.undo.single().document())
+                assertTrue(photo.redo.isEmpty())
+                assertEquals(expectedCollection, catalog.collection(collectionId))
+            }
+            assertEquals(1, ByteBuffer.wrap(legacy).getShort(4).toInt())
+            val authored = RegularCatalogCodec.read(legacy.inputStream()).catalog
+            val authoredSnapshot = authored.dehydrate()
+            assertEquals(1, authored.itemCount)
+            assertEquals(listOf(expectedSource), authoredSnapshot.sources)
+            assertEquals(listOf(expectedCollection), authoredSnapshot.collections)
+            assertTrue(authoredSnapshot.folders.isEmpty())
+            assertLegacyRecords(authored)
+
+            val archive = fixture.createMedia(legacy)
+            val exported = fixture.createMedia(byteArrayOf())
+            val retainedId = UUID.randomUUID()
+            val retainedFolder = UUID.randomUUID()
+            val retainedAsset = RegularCatalog.SourceAsset(UUID.randomUUID(), retainedSource.toString(),
+                sha256(retainedBytes), retainedBytes.size.toLong())
+            fixture.changeCatalog { initial ->
+                val imported = (initial.importOriginal(retainedAsset, retainedId, UUID.randomUUID(), "Current photo")
+                    as RegularCatalog.Update.Accepted).catalog
+                val withFolder = (imported.createFolder(retainedFolder, "Current work")
+                    as RegularCatalog.Update.Accepted).catalog
+                withFolder.moveItemToFolder(retainedId, 1, retainedFolder)
+            }
+            val before = fixture.catalog().dehydrate()
+            fun openBackup() {
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                panelAction(Tags.BACKUP)
+            }
+            val restored = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = PickerResults(allowCatalogBackup = true)
+                mount(host, fixture, picker)
+                openBackup()
+                panelAction(CatalogBackupTags.READ)
+                deliver(picker, ActivityResultContracts.OpenDocument::class.java, archive)
+                awaitText("1 catalog items · 1 collections")
+                assertEquals(before, fixture.catalog().dehydrate())
+                panelAction(CatalogBackupTags.RESTORE)
+                awaitText("Catalog backup restored.")
+                val catalog = fixture.catalog()
+                assertEquals(2, catalog.itemCount)
+                assertEquals(before.items.single(), catalog.item(retainedId))
+                assertEquals(before.sources.single(), catalog.sourceAsset(retainedAsset.id))
+                assertEquals(before.folders.single(), catalog.folder(retainedFolder))
+                assertLegacyRecords(catalog)
+                assertArrayEquals(legacy, fixture.read(archive))
+                catalog.dehydrate()
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = PickerResults(allowCatalogBackup = true)
+                mount(host, fixture, picker)
+                openCatalog()
+                select(itemId)
+                panelAction(Tags.OPEN_EDITS)
+                awaitNative(fixture) { it.uri == source && it.document == head }
+                assertEquals(restored, fixture.catalog().dehydrate())
+                openBackup()
+                panelAction(CatalogBackupTags.WRITE)
+                deliver(picker, ActivityResultContracts.CreateDocument::class.java, exported)
+                awaitText("Catalog backup verified.")
+                val updated = fixture.read(exported)
+                assertEquals(21, ByteBuffer.wrap(updated).getShort(4).toInt())
+                val decoded = RegularCatalogCodec.read(updated.inputStream())
+                assertEquals(restored, decoded.catalog.dehydrate())
+            }
+            assertArrayEquals(legacy, fixture.read(archive))
+            assertArrayEquals(originalBytes, fixture.read(source))
+            assertArrayEquals(retainedBytes, fixture.read(retainedSource))
+        }
+    }
+
     @Test fun catalogBackupVerifiesDestinationAndRestoresRelinkedRecipesWithoutReplacingOpenWork() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { original ->
@@ -5911,6 +6070,7 @@ class AndroidRegularCatalogRouteTest {
             val otherBytes = png(8, 85)
             val other = fixture.createPrivateCatalogDocument("description-other.png", otherBytes)
             val out = fixture.createPrivateCatalogDocument("description-export.xmp", byteArrayOf())
+            val interrupted = fixture.createPrivateCatalogDocument("description-interrupted.xmp", byteArrayOf())
             val sentinel = "Existing sidecar".toByteArray()
             val occupied = fixture.createCatalogDownload("description-occupied", sentinel, xmp = true)
             val localDescription = "Catalog note\nCafé by the pier"
@@ -5956,9 +6116,49 @@ class AndroidRegularCatalogRouteTest {
             val seed = requireNotNull(fixture.catalog().item(targetId))
             val untouched = requireNotNull(fixture.catalog().item(otherId))
             val pickers = PickerResults(expectedXmpName = "Café & 山.xmp")
+            val upstream = context.contentResolver
+            val interruptedWritableOpens = AtomicInteger()
+            val unavailableReadback = AtomicReference<ByteArray>()
+            val sidecarResolver = ContentResolver.wrap(object : ContentProvider() {
+                override fun onCreate(): Boolean = true
+
+                override fun openFile(uri: Uri, mode: String, signal: CancellationSignal?): ParcelFileDescriptor? {
+                    val descriptor = upstream.openFileDescriptor(uri, mode, signal)
+                    if (uri == interrupted && mode == "rw" && descriptor != null) {
+                        interruptedWritableOpens.incrementAndGet()
+                    }
+                    return descriptor
+                }
+
+                override fun openAssetFile(uri: Uri, mode: String, signal: CancellationSignal?): AssetFileDescriptor? {
+                    if (uri == interrupted && mode == "r" && interruptedWritableOpens.get() == 1 &&
+                        unavailableReadback.get() == null) {
+                        // The real FileProvider still owns the file and the write has reached it.
+                        val written = fixture.read(uri)
+                        if (written.isNotEmpty() && unavailableReadback.compareAndSet(null, written)) return null
+                    }
+                    return upstream.openAssetFileDescriptor(uri, mode, signal)
+                }
+
+                override fun openTypedAssetFile(
+                    uri: Uri, mimeTypeFilter: String, opts: Bundle?, signal: CancellationSignal?
+                ): AssetFileDescriptor? = upstream.openTypedAssetFileDescriptor(uri, mimeTypeFilter, opts, signal)
+
+                override fun query(
+                    uri: Uri, projection: Array<out String>?, selection: String?,
+                    selectionArgs: Array<out String>?, sortOrder: String?
+                ): Cursor? = upstream.query(uri, projection, selection, selectionArgs, sortOrder)
+
+                override fun getType(uri: Uri): String? = upstream.getType(uri)
+                override fun insert(uri: Uri, values: ContentValues?): Uri? = upstream.insert(uri, values)
+                override fun update(uri: Uri, values: ContentValues?, selection: String?,
+                    selectionArgs: Array<out String>?): Int = upstream.update(uri, values, selection, selectionArgs)
+                override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+                    upstream.delete(uri, selection, selectionArgs)
+            })
 
             ActivityScenario.launch(MainActivity::class.java).use { host ->
-                mount(host, fixture, pickers)
+                mount(host, fixture, pickers, resolverOverride = sidecarResolver)
                 openCatalog()
                 select(targetId)
                 panelAction(Tags.OPEN_EDITS)
@@ -6051,9 +6251,31 @@ class AndroidRegularCatalogRouteTest {
                 awaitText("Choose a new, empty document for the XMP sidecar.")
                 exportXmp(occupied)
                 awaitText("Choose a new, empty document for the XMP sidecar.")
+
+                val catalogBeforeExport = fixture.catalog().dehydrate()
+                assertTrue(fixture.read(interrupted).isEmpty())
+                exportXmp(interrupted)
+                awaitText("XMP output could not be verified. Choose a new file to retry.")
+                compose.onNodeWithText("XMP sidecar verified.").assertDoesNotExist()
+                val unverifiedBytes = requireNotNull(unavailableReadback.get())
+                assertEquals(1, interruptedWritableOpens.get())
+                assertArrayEquals(unverifiedBytes, fixture.read(interrupted))
+                assertArrayEquals(originalBytes, fixture.read(source))
+                assertArrayEquals(otherBytes, fixture.read(other))
+                assertEquals(catalogBeforeExport, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                exportXmp(interrupted)
+                awaitText("Choose a new, empty document for the XMP sidecar.")
+                assertEquals(1, interruptedWritableOpens.get())
+                assertArrayEquals(unverifiedBytes, fixture.read(interrupted))
+                assertTrue(fixture.read(out).isEmpty())
                 exportXmp(out)
                 awaitText("XMP sidecar verified.")
                 val exported = fixture.read(out)
+                assertArrayEquals(unverifiedBytes, fixture.read(interrupted))
+                assertArrayEquals(unverifiedBytes, exported)
+                assertEquals(catalogBeforeExport, fixture.catalog().dehydrate())
                 val document = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
                     .newDocumentBuilder().parse(exported.inputStream())
                 val rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -7681,10 +7903,11 @@ class AndroidRegularCatalogRouteTest {
         host: ActivityScenario<MainActivity>,
         fixture: Fixture,
         pickers: PickerResults,
+        resolverOverride: ContentResolver? = null,
         beforeNativeOpenPublication: suspend () -> Unit = {}
     ) {
         host.onActivity { activity ->
-            val storage = fixture.contextFor(activity)
+            val storage = fixture.contextFor(activity, resolverOverride)
             activity.setContent {
                 CompositionLocalProvider(
                     LocalContext provides storage,
@@ -7846,7 +8069,8 @@ class AndroidRegularCatalogRouteTest {
         private val storage = contextFor(target)
         private val nativeStore = NativeWorkStore(storage)
 
-        fun contextFor(base: Context): Context = object : ContextWrapper(base) {
+        fun contextFor(base: Context, resolverOverride: ContentResolver? = null): Context = object : ContextWrapper(base) {
+            override fun getContentResolver(): ContentResolver = resolverOverride ?: super.getContentResolver()
             override fun getFilesDir(): File = files
             override fun getCacheDir(): File = cache
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {

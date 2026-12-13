@@ -175,8 +175,11 @@ object CreativeRaster {
     }
 
     private class TextSpacing(private val paint: Paint, val gap: Float, content: String) {
+        // Keep contextual shaping intact for Devanagari as well as bidirectional text.
         val shapedLetterSpacing: Float? = if (gap > .0001f &&
-            Bidi.requiresBidi(content.toCharArray(), 0, content.length)) gap / paint.textSize else null
+            (Bidi.requiresBidi(content.toCharArray(), 0, content.length) ||
+                content.any { it in '\u0900'..'\u097F' })
+        ) gap / paint.textSize else null
         private val shapedPaint = shapedLetterSpacing?.let { spacing ->
             TextPaint(paint).apply { letterSpacing = spacing }
         }
