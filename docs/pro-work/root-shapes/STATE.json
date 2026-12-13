@@ -39,5 +39,12 @@
   "preflight_comment": 7663202618,
   "preflight": "CLEAR independent final source/wrapper review",
   "check_published": true,
-  "accepted_comment": 7663225612
+  "accepted_comment": 7663225612,
+  "source_applicability_snapshot": {
+    "status": "CLEAR_SOURCE_APPLICABILITY_ONLY",
+    "head": "e0d98710036b0453e0e59951db312c87c6edeb01",
+    "tree": "61ee5d2d4590e0aa6d8b31091ce09ede0ede97c4",
+    "parent": "045f18687610bbf79a8867421ad02c7a6b894199",
+    "actual_merge_bound": false
+  }
 }
