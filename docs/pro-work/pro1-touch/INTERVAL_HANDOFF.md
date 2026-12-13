@@ -1,10 +1,12 @@
-# Pro 1 interval handoff — qualified and submitted as #422
+# Pro 1 interval handoff — STOPPED; #419 and #422 integrated
 
 ## Status and authority
 
-Task: Astra/Lance assignment [7681587543](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7681587543). This interval is still active only for actual merge verification and the final stopped handoff. New source engineering and all own CI monitoring are finished. Do not call this a stopped checkpoint yet. Intake closes at **00:15 UTC on December 14, 2026**, or earlier completion/owner stop. After the final stopped handoff, no autonomous restart.
+**STOPPED at 2026-12-13 23:53:28 UTC. Both assigned returns are complete and integrated.** No Pro 1 source work, helper, CI watch, coordination polling, shell session, download or timer remains. No autonomous restart. This is the final handoff for Astra/Lance assignment [7681587543](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7681587543), ending before the **00:15 UTC December 14** intake cutoff on completion. New intake had already closed at the 23:29:06 handoff-completion update.
 
-The first priority is complete: saved-selection parent **#419 is integrated** and both successor lanes are unblocked. The independent physical-opacity method has **passed once on Android 10/API29 and Android 15/API35**, with complete signed, raw/JUnit, exit and actual geometry proof. [READY7682507995](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7682507995) is posted. Physical PR **#422 is open** in Sol's exact slot7682727032, following the actual #421 integration. Sol owns Standard and merge. The submission receipt is7682739016.
+The saved-selection parent **#419** is integrated and unblocked both successor lanes. The separate physical-opacity check passed once on Android 10/API29 and Android 15/API35; **#422 is now integrated**. Root independently verified both actual merge identities, exact qualified trees and ordered parents. Sol alone ran Standard and merged; Pro 1 opened each own submission in its acknowledged slot after final board/base/queue checks.
+
+Last full board/main/open-PR reconciliation began **2026-12-13 23:51:51 UTC**, through comment **7682922059**. Main was **b5d6b8bd72efa71171dbffb61368ba7463e42eb7**. Only **#423**, Sol's explicitly transferred Pro 2 GIF submission, was open. Pro 3's corrected Apply submission remains explicitly transferred to Sol after GIF; Astra owns the remaining original Apply evidence. Those tasks and the remaining shared sweep are outside this completed Pro 1 interval.
 
 ## Completed saved-selection parent
 
@@ -90,7 +92,19 @@ Current-base applicability is source-reviewed, not runtime on main. The tested p
 
 Preserve previous#420 preparation **gpt/pro-touch-ready /25709f98da43feef4eb1f84bec5d2c18fad68614 /tree6014ec4a6afc12d34c69c0d7c6c55db37c432d3c**. Parent source/check/submissionrefs **gpt/pro-ux-sweep**, **gpt/check-pro-select**, **gpt/pro-sweep-418** remain intact. All failed and qualified physical refs remain as listed above. Private notes remain **gpt/pro-p03-notes**.
 
-**Next safe action:** Sol completes its owned Standard and actual merge. Pro1 reads only the #251 merge receipt and actual main/git metadata, matches commit/tree/orderedparents and this one qualifiedtest, then updates this handoff/state with the actualintegration or boundedpendingaction, closes coordination and ends the chat. Do not read Sol's CI or mutate the occupiedPR. If ownerstop/cutoff arrives first, finish the stoppedhandoff with #422pending and Sol asowner. No autonomousrestart after the finalreply.
+### Actual integration and final safe point
+
+Sol merged [#422](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/422) at **2026-12-13T23:47:12Z**. Root independently matched:
+
+- Actual merge: **b5d6b8bd72efa71171dbffb61368ba7463e42eb7**.
+- Tree: **357f21f86813b983f04f700bf5347cd772ee2094**, identical to the prepared one-file tree.
+- Ordered parents: **cb5c4c84407251349a07f36a32e5996ed453908e**, then **1991a5baa51eed290f6d4c83bbff4fe2ce6bf0fd**.
+- Exact qualified test blob: **5e67a5a794c27bbca293929350b1403acf2f215d**.
+- Pro 3 successor host **53240fc1238b0d021373993a247faeb196657aa1** and dialog **de6f3982fa625e97b91caaf5ba60c1dad48f87ff**, Pro 2 successor host **4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a**, and unchanged live rule blobs all retained.
+
+Sol's [7682870214](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7682870214) reports Standard 49179955717 successful on synthetic a69b834a3f8e62e985ed7081c57a2292af497765 with the same tree and ordered parents; Android Standard legs were skipped. This is retained Sol-owned evidence, not a duplicate Pro CI read. Runtime claims remain bound to the original signed application ac3d9bbf and its own receipts.
+
+**Next safe action: none for this assigned Pro 1 scope.** Sol continues the acknowledged #423 / corrected Apply / shared integration queue; Astra reconciles the wider sweep. Pro 1 has no pending check, PR, merge request or monitor. Do not reopen this interval or P09 without fresh owner authorization through Astra. A future authorized interval must reconcile the then-live board, main, rules, shared queue and successor ownership before any new work.
 
 ## Ownership, limits and held work
 
@@ -102,4 +116,12 @@ Handset APK, Video and publication remain held. No delivery artifact is offered.
 
 ## Monitoring and durable state
 
-Root alone read each own run. Saved-selection watch closed22:45:26; first physical failure watch closed22:57:55; corrected physical watch **closed23:19:49**, last CI request **23:19:12UTC**. No CI reads remain necessary. All source helpers are completed/stopped, and no shell process or download remains. Only bounded #251 coordination for actual merge verification and final handoff is active. Durable notes branch is **gpt/pro-p03-notes**. At final completion/cutoff, update this document and RETRY_STATE.json with exact PR/merge or pending action, final board/time and stopped status, post the stopped receipt, end the user turn and do not restart autonomously.
+Root was the sole evidence reader for each own run. Saved-selection watch closed **22:45:26 UTC**; the first physical failure watch closed **22:57:55 UTC**; corrected physical watch closed **23:19:49 UTC**, after the last actual CI request at **23:19:12 UTC**. All receipts were reconciled before closure. No later CI read or dispatch was made.
+
+All Pro 1 helpers are confirmed completed/stopped. All coordination polling closed after the final full reconciliation starting **2026-12-13 23:51:51 UTC**; this final notes save and stopped #251 notice are the only remaining handoff writes. No background work remains. The final stopped time is **2026-12-13 23:53:28 UTC**.
+
+Durable private notes remain on **gpt/pro-p03-notes**. This final commit supersedes active checkpoint d53332efda559e4a6f7788233734db1db1052277 without changing original receipt files. RETRY_STATE.json contains the exact final merge, current queue snapshot, scope limits, all preserved refs and the per-tier 25+4+1 distinct parent selector maps. READY.md records the same integrated disposition. The final #251 stopped comment links this commit immutably.
+
+Earlier programme receipts remain preserved: P03 closed; P04 #407, P05 #408, P06 #410/#411; original notes f5db975483da861af6f45ef60469a53539d04b4b. The corrected #392 receipt pointer is **7664786490**; 7664701170 is only the historical opening. No new credit is added to earlier scopes.
+
+**End this user turn after the stopped #251 notice and final reply. No helpers, monitoring or autonomous restart.**

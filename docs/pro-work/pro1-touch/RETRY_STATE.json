@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 1",
-  "stage": "SUBMITTED #422 — Sol owns Standard/integration; final merge verification and stopped handoff remain",
+  "stage": "STOPPED_COMPLETE",
   "claim": 7682205798,
   "preflight": 7682254533,
   "application": "ac3d9bbf8966453c7305261527293291e929cbff",
@@ -126,9 +126,8 @@
     "rootDockChipBlocksEqual": true
   },
   "helpers": {
-    "p04_import": "completed/stopped",
-    "p04_scope": "completed/stopped",
-    "p04_verifiers": "completed/stopped"
+    "allCompleted": true,
+    "lastConfirmation": "collaboration.list_agents: root only running; all children completed"
   },
   "inputJob": {
     "id": 151279504276,
@@ -331,11 +330,11 @@
     "lastFullPreOpenCheck": "2026-12-13 23:37:42 UTC"
   },
   "currentMain": {
-    "commit": "cb5c4c84407251349a07f36a32e5996ed453908e",
-    "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
-    "pr": 421,
-    "solReceipt": 7682653919,
-    "proReceipt": 7682691614
+    "commit": "b5d6b8bd72efa71171dbffb61368ba7463e42eb7",
+    "tree": "357f21f86813b983f04f700bf5347cd772ee2094",
+    "pr": 422,
+    "solReceipt": 7682870214,
+    "readAt": "2026-12-13 23:51:51 UTC"
   },
   "base420Applicability": {
     "actualMergeVerified": true,
@@ -365,10 +364,22 @@
   },
   "readyReceipt": 7682507995,
   "queue": {
-    "ownSlot": "acknowledged and occupied by#422",
-    "owner": "Sol for Standard and merge; Pro1 author",
-    "lastRead": "2026-12-13 23:37:42 UTC",
-    "next": "actual merge identity, then stopped handoff; no more own CI"
+    "ownSlot": "#422 merged; own scope complete",
+    "owner": "Sol alone for remaining Standard/integration",
+    "lastRead": "2026-12-13 23:51:51 UTC",
+    "openPRs": [
+      {
+        "number": 423,
+        "head": "a72607b07f95d012c8d544f5661df3fa26c8f467",
+        "base": "b5d6b8bd72efa71171dbffb61368ba7463e42eb7"
+      }
+    ],
+    "transfers": {
+      "pro2Gif": 7682749459,
+      "pro3Apply": 7682833536,
+      "originalApplyEvidence": "Astra"
+    },
+    "next": "No Pro1 action; end turn, no autonomous restart"
   },
   "prospective421": {
     "reviewer": "p04_scope independent; root exact production diff readback",
@@ -407,7 +418,7 @@
   },
   "base421Applicability": {
     "reviewer": "p04_scope independent; root exact production diff readback",
-    "result": "CLEAR source applicability, prospective only",
+    "result": "CLEAR; prospective source review bound to exact independently verified actual #421 tree and leaves",
     "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
     "candidate": "0e41f8940b2152186979a857394576c5aa0b7f28",
     "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
@@ -435,5 +446,175 @@
   },
   "slotAcknowledgment": 7682727032,
   "pr": 422,
-  "submissionReceipt": 7682739016
+  "submissionReceipt": 7682739016,
+  "standardOwnerReceipt": 7682870214,
+  "standard": "Sol reports Standard49179955717 BUILD SUCCESSFUL; retained receipt7682870214, no Pro CI read",
+  "lastBoardRequest": "2026-12-13 23:51:51 UTC",
+  "actualIntegration": {
+    "pr": 422,
+    "commit": "b5d6b8bd72efa71171dbffb61368ba7463e42eb7",
+    "tree": "357f21f86813b983f04f700bf5347cd772ee2094",
+    "orderedParents": [
+      "cb5c4c84407251349a07f36a32e5996ed453908e",
+      "1991a5baa51eed290f6d4c83bbff4fe2ce6bf0fd"
+    ],
+    "mergedAt": "2026-12-13T23:47:12Z",
+    "solReceipt": 7682870214,
+    "rootVerifiedAt": "2026-12-13 23:51:20 UTC",
+    "treeLeaves": [
+      {
+        "path": "AGENTS.md",
+        "sha": "66bab1ff8477609ee78f2956e0ccbbbde5842a9f"
+      },
+      {
+        "path": "docs/PARALLEL_HANDOFF.md",
+        "sha": "dd030b929992001ce0baea21431aa724e3ac75d0"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOpacityTouchTest.kt",
+        "sha": "5e67a5a794c27bbca293929350b1403acf2f215d"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "53240fc1238b0d021373993a247faeb196657aa1"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "de6f3982fa625e97b91caaf5ba60c1dad48f87ff"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+        "sha": "4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a"
+      }
+    ],
+    "standardEvidenceOwner": "Sol; retained receipt only, no Pro CI read"
+  },
+  "lastBoardComment": 7682922059,
+  "stoppedAt": "2026-12-13 23:53:28 UTC",
+  "monitoring": {
+    "allOwnCIClosed": true,
+    "lastCIRequest": "2026-12-13 23:19:12 UTC",
+    "lastCIWatchClosed": "2026-12-13 23:19:49 UTC",
+    "coordinationClosed": true,
+    "lastFullBoardRequest": "2026-12-13 23:51:51 UTC",
+    "pendingTimers": 0,
+    "pendingShellSessions": 0,
+    "pendingDownloads": 0,
+    "autonomousRestart": false
+  },
+  "parentCoverage": {
+    "API29": {
+      "parentDistinct": 30,
+      "counts": [
+        {
+          "run": "49167632756",
+          "passes": 25,
+          "check": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3"
+        },
+        {
+          "run": "49170225349",
+          "passes": 4,
+          "check": "895c077bb00b065efd773ac8a9a2ae83078c1cf8"
+        },
+        {
+          "run": "49173068120",
+          "passes": 1,
+          "check": "58a9b888ffd7c058171ad8d369740db585f85ee0"
+        }
+      ],
+      "parentSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder",
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+        "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination",
+        "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+        "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed",
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+        "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+        "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory",
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos"
+      ],
+      "separatePhysical": [
+        "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+      ]
+    },
+    "API35": {
+      "parentDistinct": 30,
+      "counts": [
+        {
+          "run": "49167632756",
+          "passes": 25,
+          "check": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3"
+        },
+        {
+          "run": "49170225349",
+          "passes": 4,
+          "check": "895c077bb00b065efd773ac8a9a2ae83078c1cf8"
+        },
+        {
+          "run": "49173068120",
+          "passes": 1,
+          "check": "58a9b888ffd7c058171ad8d369740db585f85ee0"
+        }
+      ],
+      "parentSelectors": [
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder",
+        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+        "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination",
+        "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+        "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed",
+        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+        "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+        "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement",
+        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory",
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable",
+        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos"
+      ],
+      "separatePhysical": [
+        "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+      ]
+    },
+    "rule": "25+4+1 distinct parent passes; separate physical method. Failed aggregates and original tap remain failed; no cumulative rerun claim."
+  },
+  "pendingOwnAction": null,
+  "notesPreviousHead": "d53332efda559e4a6f7788233734db1db1052277"
 }
