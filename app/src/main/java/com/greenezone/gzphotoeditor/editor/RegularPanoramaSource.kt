@@ -31,10 +31,28 @@ internal class RegularPanoramaSource private constructor(
     data class Input(
         val uri: String, val identity: RegularPrecisionSource.Identity, val position: Position,
         val format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
-        val sourceColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+        val sourceColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+        val turnDegrees: Int = 0
     ) {
         fun matches(source: RegularDevelopSource): Boolean =
             identity == source.identity && format == source.format && sourceColorSpace == source.inputWorkingProfile()?.space
+
+        internal fun contribution(): RegularPanoramaMerge.Contribution {
+            val (x, y) = position
+            val transform = if (turnDegrees == 0) {
+                RegularPanoramaMerge.Transform(1.0, 0.0, x.toDouble(), 0.0, 1.0, y.toDouble())
+            } else {
+                val radians = StrictMath.toRadians(turnDegrees.toDouble())
+                val cos = StrictMath.cos(radians)
+                val sin = StrictMath.sin(radians)
+                val halfWidth = identity.width / 2.0
+                val halfHeight = identity.height / 2.0
+                // Rotation retains the oriented source's center in world edge coordinates.
+                RegularPanoramaMerge.Transform(cos, -sin, x + halfWidth - cos * halfWidth + sin * halfHeight,
+                    sin, cos, y + halfHeight - sin * halfWidth - cos * halfHeight)
+            }
+            return RegularPanoramaMerge.Contribution(identity.panoramaIdentity(), transform)
+        }
     }
 
     class Recipe(
@@ -44,6 +62,9 @@ internal class RegularPanoramaSource private constructor(
     ) {
         val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
         private val additionalSeams = Collections.unmodifiableMap(additionalSeams.toSortedMap())
+        internal val turnDegrees: Int get() = inputs.getOrNull(1)?.turnDegrees ?: 0
+
+        internal fun canTurnShot(): Boolean = inputs.size == 2 && seamPositions().isEmpty()
 
         internal fun seamPositions(): Map<Int, Int> {
             val position = seamPercent
@@ -52,6 +73,7 @@ internal class RegularPanoramaSource private constructor(
                 require(additionalSeams.isEmpty())
                 return emptyMap()
             }
+            require(inputs.none { it.turnDegrees != 0 }) { "A manual seam requires two translated shots." }
             require(position in 0..100 && (inputs.size == 2 || seamPair != null)) {
                 "Set a seam within the overlap of two shots."
             }
@@ -163,6 +185,7 @@ internal class RegularPanoramaSource private constructor(
         const val MAX_INPUT_BYTES = 40L * 1024 * 1024
         const val MAX_EDGE = PrecisionPng16.MAX_EDGE
         const val MAX_PIXELS = 1_200_000L
+        const val MAX_TURN_DEGREES = 5
         private const val MAGIC = 0x475A504E // GZPN
         private const val VERSION = 1
         private const val MANUAL_SEAM_VERSION = 2
@@ -170,6 +193,7 @@ internal class RegularPanoramaSource private constructor(
         private const val TYPED_INPUT_VERSION = 4
         private const val PROFILED_INPUT_VERSION = 5
         private const val MULTI_SEAM_VERSION = 6
+        private const val TURNED_PAIR_VERSION = 7
         private const val UNSET_SEAM = 255
         private const val INPUT_PNG16 = 0
         private const val INPUT_TIFF16 = 1
@@ -181,16 +205,21 @@ internal class RegularPanoramaSource private constructor(
         private val wideSamples = -.225f..1.225f
 
         fun measure(inputs: List<Input>): RegularPanoramaMerge.Bounds {
-            val left = inputs.minOf { it.position.x }
-            val top = inputs.minOf { it.position.y }
-            val right = inputs.maxOf { it.position.x + it.identity.width }
-            val bottom = inputs.maxOf { it.position.y + it.identity.height }
-            val w = right - left
-            val h = bottom - top
-            require(w in 1..MAX_EDGE && h in 1..MAX_EDGE && w.toLong() * h <= MAX_PIXELS) {
+            val bounds = if (inputs.any { it.turnDegrees != 0 }) {
+                val footprints = inputs.map { RegularPanoramaMerge.measureGeometry(it.contribution()).footprint }
+                RegularPanoramaMerge.measureBounds(footprints)
+            } else {
+                val left = inputs.minOf { it.position.x }
+                val top = inputs.minOf { it.position.y }
+                val right = inputs.maxOf { it.position.x + it.identity.width }
+                val bottom = inputs.maxOf { it.position.y + it.identity.height }
+                RegularPanoramaMerge.Bounds(left, top, right - left, bottom - top)
+            }
+            require(bounds.width in 1..MAX_EDGE && bounds.height in 1..MAX_EDGE &&
+                bounds.width.toLong() * bounds.height <= MAX_PIXELS) {
                 "The stitched panorama exceeds the current 1,400-pixel edge or 1.2-megapixel limit."
             }
-            return RegularPanoramaMerge.Bounds(left, top, w, h)
+            return bounds
         }
 
         fun write(
@@ -204,20 +233,18 @@ internal class RegularPanoramaSource private constructor(
             val intended = recipe.inputs.sortedBy { it.identity.sha256 }
             require(lineage.contributions.size == intended.size)
             lineage.contributions.zip(intended).forEach { (measured, input) ->
-                val (x, y) = input.position
-                require(measured.input == RegularPanoramaMerge.Contribution(input.identity.panoramaIdentity(),
-                    RegularPanoramaMerge.Transform(1.0, 0.0, x.toDouble(), 0.0, 1.0, y.toDouble())))
+                require(measured.input == input.contribution())
             }
             val out = DataOutputStream(destination)
             writeHeader(out, recipe, checkActive)
             val bounds = recipe.bounds
             val bytes = ByteArray(bounds.width * PIXEL_BYTES)
             val bits = ByteBuffer.wrap(bytes)
-            val p3Inputs = recipe.inputs.filter(::isDisplayP3)
+            val p3Coverage = Coverage(recipe.inputs.filter(::isDisplayP3))
             val p3Plane = IntArray(bounds.width + 1)
             val result = plan.compositeRows(checkActive) { y, row, _, count ->
                 bits.clear()
-                measureCoverage(p3Inputs, bounds, y, p3Plane)
+                p3Coverage.fillRow(bounds, y, p3Plane, checkActive)
                 var p3Contributors = 0
                 for (x in 0 until bounds.width) {
                     p3Contributors += p3Plane[x]
@@ -234,6 +261,7 @@ internal class RegularPanoramaSource private constructor(
                 }
                 out.write(bytes)
             }
+            validateTurnCoverage(recipe, result.uncoveredPixels, result.overlapPixels)
             out.writeInt(result.uncoveredPixels)
             out.writeInt(result.overlapPixels)
             checkActive()
@@ -243,6 +271,7 @@ internal class RegularPanoramaSource private constructor(
         private fun writeHeader(out: DataOutputStream, recipe: Recipe, checkActive: () -> Unit) {
             val seamPositions = recipe.seamPositions()
             val version = when {
+                recipe.turnDegrees != 0 -> TURNED_PAIR_VERSION
                 seamPositions.size > 1 -> MULTI_SEAM_VERSION
                 recipe.inputs.any(::isDisplayP3) -> PROFILED_INPUT_VERSION
                 recipe.inputs.any { it.format == RegularPrecisionFormat.TIFF16 } -> TYPED_INPUT_VERSION
@@ -257,7 +286,9 @@ internal class RegularPanoramaSource private constructor(
             out.writeByte(recipe.overlapGuide)
             out.writeByte(recipe.feather)
             out.writeByte(recipe.inputs.size)
-            if (version == MULTI_SEAM_VERSION) {
+            if (version == TURNED_PAIR_VERSION) {
+                out.writeByte(recipe.turnDegrees)
+            } else if (version == MULTI_SEAM_VERSION) {
                 out.writeByte(seamPositions.size)
                 for ((pair, percent) in seamPositions) {
                     out.writeByte(pair)
@@ -303,7 +334,7 @@ internal class RegularPanoramaSource private constructor(
             val input = DataInputStream(DigestInputStream(measured, digest))
             require(input.readInt() == MAGIC) { "Unsupported native panorama." }
             val version = input.readUnsignedShort()
-            require(version in VERSION..MULTI_SEAM_VERSION) { "Unsupported native panorama." }
+            require(version in VERSION..TURNED_PAIR_VERSION) { "Unsupported native panorama." }
             val typedInputs = version >= TYPED_INPUT_VERSION
             val directionCode = input.readUnsignedByte()
             val direction = Direction.entries.singleOrNull { it.code == directionCode }
@@ -312,6 +343,13 @@ internal class RegularPanoramaSource private constructor(
             val feather = input.readUnsignedByte()
             val sourceCount = input.readUnsignedByte()
             require(sourceCount in 2..MAX_INPUTS)
+            val turn = if (version == TURNED_PAIR_VERSION) {
+                input.readByte().toInt().also {
+                    require(sourceCount == 2 && it != 0 && it in -MAX_TURN_DEGREES..MAX_TURN_DEGREES) {
+                        "Invalid panorama shot turn."
+                    }
+                }
+            } else 0
             val seamPositions = if (version == MULTI_SEAM_VERSION) {
                 val count = input.readUnsignedByte()
                 require(count in 2 until sourceCount) { "Invalid panorama seam count." }
@@ -335,7 +373,7 @@ internal class RegularPanoramaSource private constructor(
                 input.readUnsignedByte().takeUnless { typedInputs && it == UNSET_SEAM }
             } else null
             val bounds = RegularPanoramaMerge.Bounds(input.readInt(), input.readInt(), input.readInt(), input.readInt())
-            val inputs = List(sourceCount) {
+            val inputs = List(sourceCount) { index ->
                 checkActive()
                 val uri = input.readUTF()
                 val identity = RegularPrecisionSource.Identity(
@@ -353,7 +391,7 @@ internal class RegularPanoramaSource private constructor(
                     INPUT_DISPLAY_P3 -> PrecisionTiff16.ColorSpace.DISPLAY_P3
                     else -> throw IOException("Unknown panorama shot profile.")
                 }
-                Input(uri, identity, position, format, colorSpace)
+                Input(uri, identity, position, format, colorSpace, if (index == 1) turn else 0)
             }
             val p3Inputs = inputs.filter(::isDisplayP3)
             require(version != PROFILED_INPUT_VERSION || p3Inputs.isNotEmpty()) {
@@ -370,6 +408,8 @@ internal class RegularPanoramaSource private constructor(
             val rgba = FloatArray(samplesPerRow * bounds.height)
             val bytes = ByteArray(bounds.width * PIXEL_BYTES)
             val bits = ByteBuffer.wrap(bytes)
+            val coverage = Coverage(inputs)
+            val p3Coverage = Coverage(p3Inputs)
             val plane = IntArray(bounds.width + 1)
             val p3Plane = IntArray(bounds.width + 1)
             var uncovered = 0
@@ -378,8 +418,8 @@ internal class RegularPanoramaSource private constructor(
                 checkActive()
                 input.readFully(bytes)
                 bits.clear()
-                measureCoverage(inputs, bounds, y, plane)
-                measureCoverage(p3Inputs, bounds, y, p3Plane)
+                coverage.fillRow(bounds, y, plane, checkActive)
+                p3Coverage.fillRow(bounds, y, p3Plane, checkActive)
                 var contributions = 0
                 var p3Contributors = 0
                 for (x in 0 until bounds.width) {
@@ -398,6 +438,7 @@ internal class RegularPanoramaSource private constructor(
                     rgba[at + 3] = alpha
                 }
             }
+            validateTurnCoverage(recipe, uncovered, overlap)
             require(input.readInt() == uncovered && input.readInt() == overlap && input.read() == -1) {
                 "The panorama coverage receipt is invalid or includes extra data."
             }
@@ -411,16 +452,42 @@ internal class RegularPanoramaSource private constructor(
         private fun isDisplayP3(input: Input): Boolean =
             input.sourceColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
 
-        private fun measureCoverage(inputs: List<Input>, bounds: RegularPanoramaMerge.Bounds, y: Int, plane: IntArray) {
-            plane.fill(0)
-            val worldY = y + bounds.top
-            for (input in inputs) {
-                val (left, top) = input.position
-                if (worldY >= top && worldY < top + input.identity.height) {
-                    val start = left - bounds.left
-                    plane[start]++
-                    plane[start + input.identity.width]--
+        private class Coverage(inputs: List<Input>) {
+            private val translated = inputs.filter { it.turnDegrees == 0 }
+            private val turned = inputs.singleOrNull { it.turnDegrees != 0 }?.let {
+                RegularPanoramaMerge.measureGeometry(it.contribution())
+            }
+            private val local = DoubleArray(2)
+
+            fun fillRow(bounds: RegularPanoramaMerge.Bounds, y: Int, plane: IntArray, checkActive: () -> Unit) {
+                plane.fill(0)
+                val worldY = y + bounds.top
+                for (input in translated) {
+                    val (left, top) = input.position
+                    if (worldY >= top && worldY < top + input.identity.height) {
+                        val start = left - bounds.left
+                        plane[start]++
+                        plane[start + input.identity.width]--
+                    }
                 }
+                val geometry = turned ?: return
+                for (x in 0 until bounds.width) {
+                    if (x % 128 == 0) checkActive()
+                    if (geometry.locate(bounds.left + x + .5, worldY + .5, local)) {
+                        plane[x]++
+                        plane[x + 1]--
+                    }
+                }
+            }
+        }
+
+        private fun validateTurnCoverage(recipe: Recipe, uncovered: Int, overlap: Int) {
+            if (recipe.turnDegrees == 0) return
+            val reference = recipe.inputs.first().identity
+            val referencePixels = reference.width * reference.height
+            val covered = recipe.bounds.width * recipe.bounds.height - uncovered
+            require(overlap in 1 until referencePixels && covered > referencePixels) {
+                "Keep overlap and an area covered only by each shot."
             }
         }
 
@@ -428,7 +495,11 @@ internal class RegularPanoramaSource private constructor(
             val inputs = recipe.inputs
             require(inputs.size in 2..MAX_INPUTS && recipe.feather in 0..48 &&
                 recipe.overlapGuide in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP)
-            recipe.seamPositions()
+            val seams = recipe.seamPositions()
+            require(inputs.first().turnDegrees == 0 && inputs.all { it.turnDegrees in -MAX_TURN_DEGREES..MAX_TURN_DEGREES })
+            require(inputs.none { it.turnDegrees != 0 } || (inputs.size == 2 && seams.isEmpty())) {
+                "Turn shot is available for an automatic two-shot panorama."
+            }
             val first = inputs.first().identity
             require(first.width in RegularPanoramaDevelop.MIN_EDGE..MAX_INPUT_EDGE &&
                 first.height in RegularPanoramaDevelop.MIN_EDGE..MAX_INPUT_EDGE &&

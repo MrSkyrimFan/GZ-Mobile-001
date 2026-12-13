@@ -1574,6 +1574,225 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
+    @Test fun savedPanoramaTurnsOnlyShotTwoAndKeepsItsNamedAndEmbeddedPixels() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val nativeRoot = File(context.applicationContext.filesDir, "regular-panorama-v1")
+        fun artifacts() = nativeRoot.listFiles()?.filter { it.extension == "gzpano" }?.toSet().orEmpty()
+        val inherited = artifacts()
+        val leftBytes = source(0, 0)
+        val rightBytes = source(42, -3, turnMarker = true)
+        val photoBytes = mapOf(sha(leftBytes) to leftBytes, sha(rightBytes) to rightBytes)
+        val untouched = byteArrayOf(27, 51, 93)
+        val originalName = "Original two-shot panorama"
+        val turnedName = "Turned second panorama shot"
+        val positions = listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(42, -3))
+        val turnedBounds = RegularPanoramaMerge.Bounds(0, -7, 117, 68)
+        var imported: Uri? = null
+
+        fun touch(tag: String, scroll: Boolean = false) {
+            val node = compose.onNodeWithTag(tag)
+            if (scroll) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun awaitOptions() {
+            val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+            compose.waitUntil(15_000) { options.isDisplayed() }
+        }
+
+        fun previewTurn(editor: RegularDngEditor) {
+            editor.openMountedPhotoOption("Panorama placement")
+            touch("regular-panorama-reblend-open", scroll = true)
+            touch("regular-panorama-turn-open", scroll = true)
+            repeat(5) { touch("regular-panorama-turn-right", scroll = true) }
+            compose.onNodeWithText("Shot 2 turn · +5°", substring = false).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("regular-panorama-turn-right").performScrollTo().assertIsNotEnabled()
+            assertTrue(compose.onAllNodesWithTag("regular-panorama-manual-seam").fetchSemanticsNodes().isEmpty())
+            touch("regular-panorama-reblend-render")
+            val preview = compose.onNodeWithTag("regular-panorama-reblend-preview")
+            fun failure() = compose.onAllNodesWithTag("regular-panorama-reblend-status").fetchSemanticsNodes()
+                .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+            try {
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("regular-panorama-reblend-preview").fetchSemanticsNodes().isNotEmpty() ||
+                        failure() != null
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                throw AssertionError("Panorama turn preview did not settle. Status ${failure()}", timeout)
+            }
+            assertNull("Panorama turn preview failed", failure())
+            preview.performScrollTo().assertIsDisplayed()
+        }
+
+        fun export(editor: RegularDngEditor, workspace: RegularDngWorkspace, output: Uri, width: Int, height: Int): ByteArray {
+            editor.openMountedPhotoOption("Export image…")
+            editor.deliverPngExport(output) { assertArrayEquals(untouched, workspace.read(output)) }
+            editor.waitText("Saved $width × $height · 16-bit PNG", substring = true)
+            return independentRgba16(workspace.read(output), width, height)
+        }
+
+        fun sample(rows: ByteArray, width: Int, x: Int, y: Int, channel: Int): Int {
+            val index = y * (1 + width * 8) + 1 + (x * 4 + channel) * 2
+            return ((rows[index].toInt() and 255) shl 8) or (rows[index + 1].toInt() and 255)
+        }
+
+        try {
+            RegularDngWorkspace(context).use { sender ->
+                val left = sender.png("turn-left-original", leftBytes)
+                val right = sender.png("turn-right-original", rightBytes)
+                val before = sender.png("turn-original-export", untouched)
+                val after = sender.png("turn-reopened-export", untouched)
+                val archive = sender.photoPackage("turned-panorama")
+                lateinit var prior: NativeRegularState
+                lateinit var saved: NativeRegularState
+                lateinit var originalMaster: ByteArray
+                lateinit var turnedMaster: ByteArray
+                lateinit var originalRows: ByteArray
+                lateinit var turnedRows: ByteArray
+                lateinit var recipe: RegularPanoramaSource.Recipe
+                sender.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    editor.choosePanoramaShots(listOf(left, right))
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithTag("regular-panorama-move-up-1").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    touch("regular-panorama-stitch-submit")
+                    val stitched = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                    editor.saveProject(originalName, scrollToCommand = true)
+                    val originalRef = requireNotNull(ProjectStore.loadNamed(sender.storage, originalName)).project
+                    prior = editor.awaitRegular { it.ownerId == stitched.ownerId && it.savedRef == originalRef }
+                    originalMaster = sender.read(prior.uri)
+                    val original = RegularPanoramaSource.open(originalMaster.inputStream(), prior.precision).recipe
+                    assertEquals(1, originalMaster[5].toInt())
+                    assertEquals(positions, original.inputs.map { it.position })
+                    assertEquals(listOf(sha(leftBytes), sha(rightBytes)), original.inputs.map { it.identity.sha256 })
+                    assertEquals(0, original.turnDegrees)
+                    originalRows = export(editor, sender, before, 114, 63)
+                    assertEquals(65_535, sample(originalRows, 114, 104, 7, 0))
+
+                    val beforeTurn = artifacts()
+                    previewTurn(editor)
+                    assertEquals(1, (artifacts() - beforeTurn).size)
+                    compose.onNodeWithText("Cancel", substring = false).assertIsDisplayed()
+                        .performTouchInput { click(center) }
+                    compose.waitUntil(15_000) { artifacts() == beforeTurn }
+                    tap("Close")
+                    assertEquals(prior, editor.awaitRegular { it.ownerId == prior.ownerId })
+                    assertArrayEquals(originalMaster, sender.read(prior.uri))
+
+                    previewTurn(editor)
+                    val preview = (artifacts() - beforeTurn).single().readBytes()
+                    touch("regular-panorama-reblend-adopt")
+                    editor.waitText("Revised panorama opened. Previous panorama kept in working drafts.")
+                    val adopted = editor.awaitRegular {
+                        it.ownerId != prior.ownerId && it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT
+                    }
+                    assertNull(adopted.savedRef)
+                    assertEquals(prior.document, adopted.document)
+                    turnedMaster = sender.read(adopted.uri)
+                    assertArrayEquals(preview, turnedMaster)
+                    assertEquals(7, turnedMaster[5].toInt())
+                    recipe = RegularPanoramaSource.open(turnedMaster.inputStream(), adopted.precision).recipe
+                    assertEquals(turnedBounds, recipe.bounds)
+                    assertEquals(original.feather, recipe.feather)
+                    assertEquals(original.overlapGuide, recipe.overlapGuide)
+                    assertEquals(original.direction, recipe.direction)
+                    assertEquals(listOf(original.inputs.first(), original.inputs[1].copy(turnDegrees = 5)), recipe.inputs)
+                    assertTrue(recipe.seamPositions().isEmpty())
+                    editor.saveProject(turnedName, scrollToCommand = true)
+                    val turnedRef = requireNotNull(ProjectStore.loadNamed(sender.storage, turnedName)).project
+                    saved = editor.awaitRegular { it.ownerId == adopted.ownerId && it.savedRef == turnedRef }
+                }, afterRecreate = { editor ->
+                    val cold = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
+                    editor.openProject(originalName, restoredPhoto = true)
+                    val old = editor.awaitRegular {
+                        it.ownerId != cold.ownerId && it.savedRef == prior.savedRef && it.precision == prior.precision
+                    }
+                    assertArrayEquals(originalMaster, sender.read(old.uri))
+                    editor.openProject(turnedName, restoredPhoto = true)
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != old.ownerId && it.savedRef == saved.savedRef && it.precision == saved.precision
+                    }
+                    assertArrayEquals(turnedMaster, sender.read(reopened.uri))
+                    assertEquals(recipe.inputs, RegularPanoramaSource.open(turnedMaster.inputStream(), reopened.precision).recipe.inputs)
+                    editor.openMountedPhotoOption("Panorama placement")
+                    compose.onNodeWithText("Turn 5°", substring = true).performScrollTo().assertIsDisplayed()
+                    touch("regular-panorama-reblend-open", scroll = true)
+                    compose.onNodeWithTag("regular-panorama-manual-seam").performScrollTo().assertIsNotEnabled()
+                    compose.onNodeWithText("Cancel", substring = false).assertIsDisplayed().performTouchInput { click(center) }
+                    tap("Close")
+                    turnedRows = export(editor, sender, after, 117, 68)
+
+                    // At +5° the relocated marker covers world pixel (106,6). The new top edge is -7.
+                    assertEquals(65_535, sample(turnedRows, 117, 106, 13, 0))
+                    assertEquals(0, sample(turnedRows, 117, 106, 13, 1))
+                    assertEquals(65_535, sample(turnedRows, 117, 106, 13, 3))
+                    assertEquals(35_199.0, sample(turnedRows, 117, 104, 11, 0).toDouble(), 2.0)
+                    assertEquals(65_535, sample(turnedRows, 117, 104, 11, 3))
+                    repeat(4) { assertEquals(0, sample(turnedRows, 117, 114, 1, it)) }
+                    for (y in 0 until 60) for (x in 0 until 36) repeat(4) { channel ->
+                        assertEquals(sample(originalRows, 114, x, y + 3, channel),
+                            sample(turnedRows, 117, x, y + 7, channel))
+                    }
+                    awaitOptions()
+                    editor.sendPhotoPackage(archive)
+                    editor.waitText("Photo package saved")
+                })
+
+                val portable = sender.read(archive)
+                val magic = "GZREGULAR-PHOTO-6\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(magic, portable.copyOfRange(0, magic.size))
+                RegularDngWorkspace(context).use { receiving ->
+                    val delivered = receiving.png("turn-embedded-export", untouched)
+                    receiving.withEditor(compose) { editor ->
+                        editor.waitText("Choose Options → New Photo to begin.")
+                        awaitOptions()
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Photo package opened")
+                        val restored = editor.awaitRegular {
+                            it.uri.authority == context.packageName + ".nativework" &&
+                                it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT
+                        }
+                        imported = restored.uri
+                        assertNotEquals(saved.ownerId, restored.ownerId)
+                        assertNull(restored.savedRef)
+                        val restoredBytes = receiving.read(restored.uri)
+                        assertEquals(7, restoredBytes[5].toInt())
+                        val actual = RegularPanoramaSource.open(restoredBytes.inputStream(), restored.precision).recipe
+                        assertEquals(turnedBounds, actual.bounds)
+                        assertEquals(5, actual.turnDegrees)
+                        assertEquals(recipe.inputs, actual.inputs.zip(recipe.inputs).map { (next, original) ->
+                            assertNotEquals(original.uri, next.uri)
+                            assertArrayEquals(requireNotNull(photoBytes[next.identity.sha256]), receiving.read(Uri.parse(next.uri)))
+                            next.copy(uri = original.uri)
+                        })
+                        assertArrayEquals(turnedRows, export(editor, receiving, delivered, 117, 68))
+                    }
+                }
+                assertEquals(prior.savedRef, ProjectStore.loadNamed(sender.storage, originalName)?.project)
+                assertEquals(saved.savedRef, ProjectStore.loadNamed(sender.storage, turnedName)?.project)
+                assertArrayEquals(leftBytes, sender.read(left))
+                assertArrayEquals(rightBytes, sender.read(right))
+                assertArrayEquals(portable, sender.read(archive))
+            }
+        } finally {
+            (artifacts() - inherited).forEach { it.delete() }
+            imported?.let { uri ->
+                val parts = uri.pathSegments
+                check(uri.authority == context.packageName + ".nativework" && parts.size == 3 &&
+                    parts.first() == "regular-package-sources" && parts.last() == "original.photo")
+                val id = UUID.fromString(parts[1]).toString()
+                check(id == parts[1])
+                val directory = File(context.applicationContext.filesDir, "regular-package-sources-v1/$id")
+                val allowed = setOf("original.photo", "original.sha256", "managed.format") +
+                    photoBytes.keys.map { it + ".panorama-input" }
+                val owned = requireNotNull(directory.listFiles())
+                assertEquals(allowed, owned.map { it.name }.toSet())
+                owned.forEach { assertTrue(it.delete()) }
+                assertTrue(directory.delete())
+            }
+        }
+    }
+
     @Test fun threeShotReblendRetainsBothGuidedCorrectionsAndReopensTheirRenderedPlacement() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val nativeRoot = File(context.filesDir, "regular-panorama-v1")
@@ -2407,16 +2626,23 @@ class AndroidRegularPanoramaRouteTest {
         }
 
         fun source(
-            originX: Int, originY: Int, redOffset: Float = 0f, tiff: Boolean = false, displayP3: Boolean = false
+            originX: Int, originY: Int, redOffset: Float = 0f, tiff: Boolean = false, displayP3: Boolean = false,
+            turnMarker: Boolean = false
         ): ByteArray {
             val bytes = ByteArrayOutputStream()
             val fillRow: (Int, FloatArray) -> Unit = { y, row ->
                 for (x in 0 until 72) {
                     val value = scene(x + originX, y + originY)
                     val redPrimary = displayP3 && y == 28 && (x == 13 || x == 48)
-                    row[x * 3] = if (redPrimary) 1f else value + redOffset
-                    row[x * 3 + 1] = if (redPrimary) 0f else value * .8f
-                    row[x * 3 + 2] = if (redPrimary) 0f else value * .65f
+                    if (turnMarker && x in 58..67 && y in 3..12) {
+                        row[x * 3] = if (x in 61..63 && y in 6..8) 1f else .25f
+                        row[x * 3 + 1] = 0f
+                        row[x * 3 + 2] = 0f
+                    } else {
+                        row[x * 3] = if (redPrimary) 1f else value + redOffset
+                        row[x * 3 + 1] = if (redPrimary) 0f else value * .8f
+                        row[x * 3 + 2] = if (redPrimary) 0f else value * .65f
+                    }
                 }
             }
             if (tiff) {

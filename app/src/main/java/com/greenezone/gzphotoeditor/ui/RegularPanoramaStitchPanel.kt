@@ -141,7 +141,8 @@ private suspend fun preparePanorama(
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
     manualPositions: List<RegularPanoramaSource.Position> = emptyList(),
     seamPositions: Map<Int, Int> = retained?.recipe?.seamPositions().orEmpty(),
-    excluded: Int? = null
+    excluded: Int? = null,
+    turnDegrees: Int? = null
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -194,7 +195,7 @@ private suspend fun preparePanorama(
                 val prepared = if (retained == null) {
                     RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, manualPositions, ::ensureActive)
                 } else RegularPanoramaDevelop.reblend(
-                    retained, sources, feather, placements, seamPositions, excluded, ::ensureActive
+                    retained, sources, feather, placements, seamPositions, excluded, turnDegrees, ::ensureActive
                 )
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
@@ -242,12 +243,13 @@ internal suspend fun preparePanoramaReblend(
     context: Context, retained: RegularPanoramaSource, feather: Int,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
     seamPositions: Map<Int, Int> = retained.recipe.seamPositions(),
-    excluded: Int? = null
+    excluded: Int? = null,
+    turnDegrees: Int? = null
 ): PanoramaPreparation {
     val inputs = retained.recipe.inputs.let { it.slice(RegularPanoramaDevelop.retainedShotIndices(it.size, excluded)) }
     return preparePanorama(context, inputs.map { Uri.parse(it.uri) },
         retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
-        placements = placements, seamPositions = seamPositions, excluded = excluded)
+        placements = placements, seamPositions = seamPositions, excluded = excluded, turnDegrees = turnDegrees)
 }
 
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
@@ -663,8 +665,9 @@ internal fun RegularPanoramaPlacementDialog(
         }
         Text("Shot offsets are measured from the first photo. Uncovered corners stay transparent.")
         source.recipe.inputs.forEachIndexed { index, input ->
+            val turn = if (input.turnDegrees == 0) "" else " · Turn ${input.turnDegrees}°"
             Text("Shot " + (index + 1) + " · " + input.identity.sha256.take(8) +
-                " · X " + input.position.x + " px · Y " + input.position.y + " px")
+                " · X " + input.position.x + " px · Y " + input.position.y + " px" + turn)
         }
     }
 }

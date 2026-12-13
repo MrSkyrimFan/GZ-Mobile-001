@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 
 private data class PanoramaReblendRequest(
     val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seams: Map<Int, Int>,
-    val excluded: Int?
+    val excluded: Int?, val turnDegrees: Int?
 )
 
 @Composable
@@ -61,6 +61,9 @@ internal fun RegularPanoramaReblendDialog(
     val previous = source.recipe
     var text by remember(source.identity) { mutableStateOf(previous.feather.toString()) }
     val originalSeams = remember(source.identity) { previous.seamPositions() }
+    val recordedTurn = previous.turnDegrees
+    var turning by remember(source.identity) { mutableStateOf(false) }
+    var turn by remember(source.identity) { mutableIntStateOf(recordedTurn) }
     var seams by remember(source.identity) { mutableStateOf(originalSeams) }
     var selectedSeamPair by remember(source.identity) { mutableIntStateOf(originalSeams.keys.firstOrNull() ?: 0) }
     var selectedShot by remember(source.identity) { mutableStateOf<Int?>(null) }
@@ -78,8 +81,11 @@ internal fun RegularPanoramaReblendDialog(
     fun request(): PanoramaReblendRequest? {
         val feather = text.toIntOrNull()?.takeIf { it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS }
             ?: return null
-        return PanoramaReblendRequest(feather, changesIn(placements), seams, excluded)
-            .takeIf { feather != previous.feather || it.placements.isNotEmpty() || seams != originalSeams || excluded != null }
+        val changedTurn = turn.takeIf { turning && it != recordedTurn }
+        return PanoramaReblendRequest(feather, changesIn(placements), seams, excluded, changedTurn).takeIf {
+            feather != previous.feather || it.placements.isNotEmpty() || seams != originalSeams ||
+                excluded != null || changedTurn != null
+        }
     }
 
     fun updatePosition(index: Int, position: RegularPanoramaSource.Position): Map<Int, RegularPanoramaSource.Position>? {
@@ -135,6 +141,37 @@ internal fun RegularPanoramaReblendDialog(
 
     fun moveShot(dx: Int, dy: Int) = setPlacements(shiftedPlacements(dx, dy))
 
+    fun beginTurn() {
+        if (working || turning || !previous.canTurnShot() || request() != null ||
+            text.toIntOrNull() != previous.feather) return
+        focus.clearFocus()
+        status = null
+        turning = true
+    }
+
+    fun turnShot(change: Int) {
+        if (working || !turning) return
+        val next = turn + change
+        if (next !in -RegularPanoramaSource.MAX_TURN_DEGREES..RegularPanoramaSource.MAX_TURN_DEGREES) return
+        try {
+            RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, emptyList(), turnDegrees = next)
+        } catch (problem: IllegalArgumentException) {
+            status = problem.message
+            return
+        }
+        clearPreview()
+        status = null
+        turn = next
+    }
+
+    fun leaveTurn() {
+        if (working || !turning) return
+        clearPreview()
+        status = null
+        turn = recordedTurn
+        turning = false
+    }
+
     DisposableEffect(source.identity) { onDispose { clearPreview() } }
 
     fun prepare(reblend: PanoramaReblendRequest) {
@@ -147,7 +184,8 @@ internal fun RegularPanoramaReblendDialog(
             var staged: PanoramaPreparation? = null
             try {
                 staged = preparePanoramaReblend(
-                    context, source, reblend.feather, reblend.placements, reblend.seams, reblend.excluded
+                    context, source, reblend.feather, reblend.placements, reblend.seams, reblend.excluded,
+                    reblend.turnDegrees
                 )
                 currentCoroutineContext().ensureActive()
                 if (request() == reblend) {
@@ -169,11 +207,35 @@ internal fun RegularPanoramaReblendDialog(
 
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Reblend panorama seam") },
+        title = { Text(if (turning) "Turn panorama shot" else "Reblend panorama seam") },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Adjust the seam feather or move shots. Opening the revised copy keeps the current panorama in working drafts.")
+                Text("Opening the revised copy keeps the current panorama in working drafts.")
+                if (turning) {
+                    val label = if (turn > 0) "+$turn" else turn.toString()
+                    Text("Shot 2 turns around its center. Shot 1 stays fixed. Blending stays automatic.")
+                    Text("Shot 2 turn · ${label}°")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = !working && turn > -RegularPanoramaSource.MAX_TURN_DEGREES,
+                            onClick = { turnShot(-1) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-turn-left")) {
+                            Text("Turn left")
+                        }
+                        TextButton(enabled = !working && turn < RegularPanoramaSource.MAX_TURN_DEGREES,
+                            onClick = { turnShot(1) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-turn-right")) {
+                            Text("Turn right")
+                        }
+                    }
+                    TextButton(enabled = !working, onClick = ::leaveTurn) { Text("Keep recorded turn") }
+                } else if (previous.canTurnShot()) {
+                    TextButton(enabled = !working && request() == null && text.toIntOrNull() == previous.feather,
+                        onClick = ::beginTurn,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-turn-open")) {
+                        Text("Turn shot")
+                    }
+                }
                 if (previous.inputs.size > 2) {
                     val displayed = excluded
                     val last = previous.inputs.lastIndex
@@ -204,10 +266,12 @@ internal fun RegularPanoramaReblendDialog(
                             modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-pair-$index"))
                     }
                 }
-                val displayedPair = selectedSeamPair.takeIf { it in retainedSeams }
+                val displayedPair = selectedSeamPair.takeIf { !turning && it in retainedSeams }
                 val position = displayedPair?.let(seams::get)
-                if (displayedPair != null) FilterChip(selected = position != null, enabled = !working, onClick = {
-                    if (!working && selectedSeamPair == displayedPair && seams[displayedPair] == position) {
+                if (!turning && recordedTurn != 0) Text("Manual seam positioning requires two unturned shots.")
+                if (displayedPair != null) FilterChip(selected = position != null, enabled = !working && recordedTurn == 0, onClick = {
+                    if (!working && !turning && recordedTurn == 0 &&
+                        selectedSeamPair == displayedPair && seams[displayedPair] == position) {
                         focus.clearFocus()
                         clearPreview()
                         status = null
@@ -251,7 +315,7 @@ internal fun RegularPanoramaReblendDialog(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .testTag("regular-panorama-manual-feather")
                             .semantics { contentDescription = "Seam feather in pixels" })
-                } else {
+                } else if (!turning) {
                     OutlinedTextField(
                         value = text,
                         onValueChange = {
@@ -269,10 +333,10 @@ internal fun RegularPanoramaReblendDialog(
                     )
                 }
                 val selected = selectedShot
-                if (selected == null) {
-                    TextButton(enabled = !working, onClick = { if (!working) selectedShot = retained[1] },
+                if (!turning && selected == null) {
+                    TextButton(enabled = !working, onClick = { if (!working && !turning) selectedShot = retained[1] },
                         modifier = Modifier.testTag("regular-panorama-adjust-shot")) { Text("Adjust shot position") }
-                } else {
+                } else if (!turning && selected != null) {
                     val position = placements[selected] ?: previous.inputs[selected].position
                     val referenceIndex = retained.first()
                     val reference = placements[referenceIndex] ?: previous.inputs[referenceIndex].position
@@ -311,7 +375,8 @@ internal fun RegularPanoramaReblendDialog(
                 if (working) Text("Verifying and reblending retained shots…")
                 status?.let { Text(it, modifier = Modifier.testTag("regular-panorama-reblend-status")) }
                 preview?.preview?.let { image ->
-                    Image(image, contentDescription = "Reblended panorama seam preview",
+                    val description = if (turning) "Turned panorama preview" else "Reblended panorama seam preview"
+                    Image(image, contentDescription = description,
                         modifier = Modifier.fillMaxWidth().heightIn(max = 190.dp).testTag("regular-panorama-reblend-preview"))
                 }
             }
