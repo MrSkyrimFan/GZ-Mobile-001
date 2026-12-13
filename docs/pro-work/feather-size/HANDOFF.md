@@ -1,3 +1,9 @@
+# Current P04 state: signed check running
+
+Unique accepted run **49055663323**, attempt1, 2026-12-13T02:18:41Z, check **abc22dd6230a149872d0ab9e893e26eb54f57ba1**. Root alone owns evidence. Board acceptance **7664287349**. The prior prepared/not-published checkpoint below is historical; do not republish or dispatch another run. No Android outcome is claimed yet.
+
+---
+
 # P04 source preflight complete — runtime qualification pending
 
 Application **5fc12351f72ba7074e33506d868807dd199f75b0**, tree **923455c8b7412e13a4d6920f9db01a370acc9bdf**, sole parent actual #389 **bdf95b72341caa70235f6f6871d8e0c5e093cb19**, branch **gpt/pro-feather-size**. Exactly the three claimed Pro source/test leaves. Prepared check **abc22dd6230a149872d0ab9e893e26eb54f57ba1**, tree **c73ede7f259fc2564e1d8fad0c7b64e25b86f514**, branch **gpt/check-feather-size**, sole application parent. The check branch is not yet published and no run is accepted at this checkpoint.

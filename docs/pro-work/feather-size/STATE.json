@@ -1,7 +1,7 @@
 {
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663863925",
   "claim": 7664066531,
-  "stage": "SOURCE PREFLIGHT COMPLETE; check commit prepared and not yet published",
+  "stage": "SIGNED CHECK RUNNING",
   "interval": {
     "start": "2026-12-13T01:23:55Z",
     "cutoff": "2026-12-13T03:15:00Z",
@@ -42,13 +42,28 @@
   },
   "evidence": {
     "owner": "root only",
-    "status": "Not published; no run accepted yet",
+    "status": "in_progress",
     "selectors": [
       "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen",
       "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen",
       "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction"
     ],
-    "originalFailures": []
+    "originalFailures": [],
+    "preflightComment": 7664273851,
+    "publishedAt": "2026-12-13 02:18:39 UTC",
+    "run": 49055663323,
+    "attempt": 1,
+    "acceptedAt": "2026-12-13T02:18:41Z",
+    "acceptedComment": 7664287349,
+    "input": {
+      "status": "pending"
+    },
+    "api29": {
+      "status": "pending"
+    },
+    "api35": {
+      "status": "pending"
+    }
   },
   "limits": {
     "scope": "one ordinary root photo, attached non-inverted axis-aligned feathered Rectangle or Ellipse, proportional reduction",
@@ -130,7 +145,7 @@
     "tree": "c73ede7f259fc2564e1d8fad0c7b64e25b86f514",
     "branch": "gpt/check-feather-size",
     "parent": "5fc12351f72ba7074e33506d868807dd199f75b0",
-    "published": false,
+    "published": true,
     "existingRuns": 0,
     "existingRefs": 0,
     "sevenGithubLeavesOnly": true,
