@@ -1,6 +1,6 @@
 {
-  "state": "QUALIFIED_PENDING_CURRENT_MAIN_READY",
-  "updated_utc": "2026-12-13 23:30:25 UTC",
+  "state": "READY_AWAITING_SOL_SLOT",
+  "updated_utc": "2026-12-13 23:32:13 UTC",
   "assignment": 7681924316,
   "base_application": "5e4610c2425cb2349ae87c264d4d152605a91b7b",
   "base_tree": "f13c2dbf146fe24decfd745de0feb5fb747f0af9",
@@ -23,7 +23,7 @@
   ],
   "dispatch_utc": "2026-12-13 23:16:55 UTC",
   "last_lookup_utc": "2026-12-13 23:28:27 UTC",
-  "helpers": "clock/recovery completed; timing reviewing current-main applicability only; no CI",
+  "helpers": "all completed/stopped",
   "failed_run": 49176517155,
   "failure_comment": 7682367630,
   "monitoring": "CLOSED; all jobs and final run complete, exact archives reconciled",
@@ -126,5 +126,141 @@
       "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoSourceExportTest.kt",
       "sha": "76537291df7d527bba803309ce49149a203d17bd"
     }
-  ]
+  ],
+  "ready_head": "4a4aa2185a5d490a4b8ea6bc58b78e2c019efef0",
+  "ready_tree": "90f98ab89ed9768628eaee005ba4bd92ecaa39a8",
+  "ready_base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+  "ready_branch": "gpt/gz2-pixels-ready",
+  "applicability": {
+    "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "base_tree": "52ee03baa4ff1699fb09a88ce09f143449c1184a",
+    "tested_app": "62514572b525d3d6609166758063ebf0fd5c4ad7",
+    "tested_tree": "4a7d780a9881396a8d89d998943aa2074ba23c2c",
+    "delta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt",
+        "tested": "e549d606f8a14f4e7c2f171c9720efaed2695493",
+        "current": "c6573736baa0754872845fb6cfffb056a0958686"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngRouteTest.kt",
+        "tested": "3d0087d6983f082cb838ae09a31654cee9742504",
+        "current": "b8647e5d9dc6e07056d894606647b4ce57408ce6"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularEraseInteractionTest.kt",
+        "tested": "0d6fe8feff9251062a0bbb8532f8436a6914c98b",
+        "current": "3f601b76c9fa1265a811e4b65c58e228b9b4a9f1"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularSaveBudgetTest.kt",
+        "tested": "a5db3166a6044734cfccb8ba1d8b19a893b7b3d4",
+        "current": "2d05b571cc4706ed8abaeb27aec42f4bc0eebf0b"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularShapeActionsRouteTest.kt",
+        "tested": "67fd006c5fc7ac5eb8e5d5f7a26b207419a04ff4",
+        "current": "364c01a44ae80dcc9c143e3ffb4f125cfaf9080e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
+        "tested": "325bf1119930eaab9491769de2475a200cfd9b1f",
+        "current": "6230d4526c3fb542a286a85dca82959cd8bc90cf"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTextParagraphRouteTest.kt",
+        "tested": "87ee7bbb2cac232f2104b80a4465e8af45ed7962",
+        "current": "dffe7f3823a3de5a8d8a946c85405dbc0f3e7fb4"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1CollageGifCommandTest.kt",
+        "tested": "48acda2762e92375346c9da9e8e9a17404b9481c",
+        "current": "a3d6cda7f1f67b60185fd3f1ff3d0ae4c8c8952a"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoSourceExportTest.kt",
+        "tested": "76537291df7d527bba803309ce49149a203d17bd"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/PhotoFirstUiTest.kt",
+        "tested": "e0a21aa82099a53fe596657ec941dd64617d922f",
+        "current": "c4d6f16159a4c0ea53e17d0c4f3553c3400f2b43"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoPixelPins.kt",
+        "tested": "5f96ca48d7cec100e967e9eed3bc327afc6e7fcb"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+        "tested": "57771506da7690df300c86fec0bd4970f0f807e1",
+        "current": "7a39d0dc64fb7f34b76f9004b96ca3da88be0a59"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+        "tested": "71a422bac185bfa279a1131346536a4b22eb0a76",
+        "current": "0906bdd998626f75898f8e605aa225a8afa7e678"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+        "tested": "541db54a1d2775b61db5b29d986cd236aa8e509f",
+        "current": "14d454e3f0e873a4bde7a02fb60113e89d5c4151"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeDecks.kt",
+        "tested": "f2d7806bd77622a32d4f6aed8e3aa43da9ecdfde",
+        "current": "154ee8fde58162504525deefa96a4ef8b2ed5039"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDialogs.kt",
+        "tested": "d44c71c8535c06080ea31dbe3ce34c17f68f387e",
+        "current": "75eb7c7ec20e5a9cca3ebf55a7a714fa14cc1a2e"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt",
+        "tested": "7a25c6b0d5176862c75093ce469c308a3ec0c5c7",
+        "current": "f529da6a1dca7d5969a1fa4937c2c21ef3472055"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "tested": "6e3e2c54d53546be097a2ea585c3bce0b4d3103c",
+        "current": "1e29de398c0d17557b44bca7924adb103c467538"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PrivacyDeck.kt",
+        "tested": "7eb26358f90d98af507a2f1121ecbd1808dfaf34",
+        "current": "f07ccdb303010871942f333504dd867d6a5fb46b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "tested": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11",
+        "current": "cc9aa044f5e1f5f65d7a17d422883e0795f72d25"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularStickerDeck.kt",
+        "tested": "2d11eb198401908a2d7777da9dad3b79312f6893",
+        "current": "8c7e480f65c34f75e6f25828249c8763bff32fdd"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/WorkspaceDeparture.kt",
+        "tested": "9c81d9252ed27fe8680e2e25cabc6c0eddb35c1e",
+        "current": "25222f7d508b55e72d5706420e3154fa8d4440ce"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "tested": "90ccaf381c86cc3aaecfa164bb5b135b98381a34",
+        "current": "469d695a4afb719d165a6bcb536a8a57c979a5e7"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionLimitTest.kt",
+        "current": "21eb764eb0b464b20ba03b69f84c4d42950c61e7"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt",
+        "current": "432fe16d9438ce6dafed1f3bd859d7ab55ce57a9"
+      }
+    ],
+    "review": "Root and timing_review independently traced exact tree delta. Of 22 upstream changes only EditorDialogs.SaveNameDialog is reached; the eleven-to-fifteen ASCII names remain unchanged and enabled. All other reached GIF and build leaves match.",
+    "scope": "Retained exact tested passes; no current-main runtime rerun claimed."
+  },
+  "next": "Sol slot acknowledgement; refresh against actual current main before opening own PR. Sol alone Standard and merge."
 }
