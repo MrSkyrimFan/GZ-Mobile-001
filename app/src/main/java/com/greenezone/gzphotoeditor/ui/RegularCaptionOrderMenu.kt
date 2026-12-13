@@ -17,11 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
-import java.util.Collections
 
-private enum class CaptionMove(val label: String, val tag: String, val step: Int) {
-    FORWARD("Bring caption forward", "forward", 1),
-    BACKWARD("Send caption backward", "backward", -1)
+private enum class CaptionMove(val label: String, val tag: String) {
+    FORWARD("Bring caption forward", "forward"),
+    BACKWARD("Send caption backward", "backward"),
+    FRONT("Bring caption to front", "front"),
+    BACK("Send caption to back", "back")
 }
 
 private class CaptionTarget(val document: EditDocument, val index: Int, val enabled: Boolean) {
@@ -33,7 +34,16 @@ private class CaptionTarget(val document: EditDocument, val index: Int, val enab
     fun sameSelection(live: CaptionTarget): Boolean =
         enabled && this == live && index in document.creative.text.indices
 
-    fun canMove(move: CaptionMove): Boolean = index + move.step in document.creative.text.indices
+    fun destination(move: CaptionMove): Int? {
+        val indices = document.creative.text.indices
+        val destination = when (move) {
+            CaptionMove.FORWARD -> index + 1
+            CaptionMove.BACKWARD -> index - 1
+            CaptionMove.FRONT -> indices.last
+            CaptionMove.BACK -> indices.first
+        }
+        return destination.takeIf { it != index && it in indices }
+    }
 }
 
 private class CaptionPopup(val target: CaptionTarget)
@@ -67,19 +77,20 @@ internal fun RegularCaptionOrderMenu(
         DropdownMenu(expanded = captured?.sameSelection(live) == true,
             onDismissRequest = { if (opened === popup) opened = null }) {
             for (move in CaptionMove.entries) {
+                val destination = captured?.destination(move)
                 DropdownMenuItem(
                     text = { Text(move.label) },
-                    enabled = captured?.canMove(move) == true,
+                    enabled = destination != null,
                     modifier = Modifier.testTag("regular-caption-order-" + move.tag),
                     onClick = action@{
-                        if (captured == null || opened !== popup || !captured.sameSelection(live) ||
-                            !captured.canMove(move)) return@action
+                        if (captured == null || destination == null || opened !== popup ||
+                            !captured.sameSelection(live)) return@action
                         opened = null
                         val documentAtOpen = captured.document
                         val creative = documentAtOpen.creative
                         val captions = creative.text.toMutableList()
-                        val destination = captured.index + move.step
-                        Collections.swap(captions, captured.index, destination)
+                        val caption = captions.removeAt(captured.index)
+                        captions.add(destination, caption)
                         commit(documentAtOpen.copy(creative = creative.copy(text = captions)), destination)
                     }
                 )
