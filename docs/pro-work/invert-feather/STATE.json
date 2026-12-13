@@ -10,7 +10,7 @@
     "acknowledged": "2026-12-13T03:07:36Z",
     "clockCorrectedFromApproximation": true
   },
-  "stage": "READY: inverse feature qualified with explicit menu follow-up",
+  "stage": "READY submitted as PR397; Sol owns Standard/integration",
   "base": {
     "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
     "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
@@ -37,8 +37,8 @@
     "helpersPreviouslyComplete": true
   },
   "roles": {
-    "agents": "9aa7a1fbe7d4f7ab6c1b109a6db02598f6d9c4bd",
-    "parallel": "8c2578da2c282457932592f67a9ebd41e16144f0",
+    "agents": "4ab0e622bd6df9014707bbb210fde3f9f63af65b",
+    "parallel": "9b0f065c609e6f1180acb8b183ce434b91c56bdf",
     "standardOwner": "Sol",
     "acceptance": "Lance",
     "handset": "HELD"
@@ -922,8 +922,44 @@
     "menuLimitation": "4096 source reachability follow-up assigned7665434777; not yet implemented/measured"
   },
   "ready": {
-    "status": "ready to post",
-    "scope": "four distinct methods per tier across two inputs",
-    "notesPending": true
+    "comment": 7665575638,
+    "notesHead": "4c98a182f2c99e7f5aeaee207e7545ec500793cd",
+    "status": "READY posted; Sol slot pending",
+    "knownLimit": "4096 menu discovery follow-up separately assigned"
+  },
+  "actual396": {
+    "sha": "b6c2a015b8b521cdf595c9cf46b67774503996e3",
+    "tree": "9c9632e4802bde6974336587b5f8cf97592e4f93",
+    "parents": [
+      "9502adcfb2771c2940ab11c8852f20826c5ac210",
+      "477b79b58c4d64829532fcbe1913e1c732b90d2a"
+    ],
+    "receipt": 7665613593,
+    "allEightLeavesReviewed": true,
+    "noSolCiRead": true
+  },
+  "submission": {
+    "pr": 397,
+    "head": "924bd7717a20024df05e4ed5db997ec3577e78fa",
+    "tree": "be387b5c3cc40be6fa0d644f36142335de981c34",
+    "base": "b6c2a015b8b521cdf595c9cf46b67774503996e3",
+    "slotAck": 7665613593,
+    "receipt": 7665686267,
+    "board": {
+      "fullHistory": true,
+      "newInterval": [
+        "2026-12-13T04:05:37Z",
+        "2026-12-13T04:08:46Z"
+      ],
+      "lastReviewed": 7665655156,
+      "reviewAt": "2026-12-13 04:10:44 UTC"
+    },
+    "sourceProofUnchanged": true
+  },
+  "nextAssignment": {
+    "id": 7665434777,
+    "claim": 7665686267,
+    "stage": "implementation",
+    "separateFrom397": true
   }
 }

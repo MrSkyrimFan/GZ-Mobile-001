@@ -1,0 +1,20 @@
+{
+  "assignment": 7665434777,
+  "claim": 7665686267,
+  "base": "924bd7717a20024df05e4ed5db997ec3577e78fa",
+  "tree": "be387b5c3cc40be6fa0d644f36142335de981c34",
+  "stage": "implementation in three disjoint owned leaves",
+  "cutoff": "2026-12-13T05:00:00Z",
+  "sourceBranches": [
+    "gpt/pro-menu-model",
+    "gpt/pro-menu-guard",
+    "gpt/pro-menu-mounted"
+  ],
+  "sourceBranch": "gpt/pro-menu-size",
+  "checkBranch": "gpt/check-menu-size",
+  "owner": "root",
+  "run": null,
+  "priorPr": 397,
+  "priorReady": 7665575638,
+  "handset": "HELD"
+}
