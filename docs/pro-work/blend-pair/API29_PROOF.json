@@ -1,0 +1,99 @@
+{
+  "api": "29",
+  "archive_sha256": "2ef3cd00d984c5d0efcfe5ce9d9a4b543b056c92b30f9546ad9d55d40959347a",
+  "input_archive_sha256": "abfe51ffb7ea503468e60673c06eacf8ababd1b9b05b235ecc2f20743b5d393e",
+  "checkout": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+  "application_tree": "2c29bd04e12b74db7134cca915b640e12608fe6e",
+  "apk_sha256_lines": [
+    "910917ec04a63f31e25b457764ddf80e211e4bce8959b0a1fce360870b0b2d51  pilot-input/app.apk",
+    "4aa2dabf80c331ffbef2be2aee03ccb27bbfaf6a4054e26a686dc04a88678956  pilot-input/test.apk"
+  ],
+  "heap": "256m",
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 1,
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically": 1,
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit": 1,
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically": 1,
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng": 1
+  },
+  "junit": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ]
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0"
+  },
+  "raw_sha256": "a49987c5115d06b11bda143469564ed82833d6e9714bf52082b8308f6fe2608d",
+  "file_sha256": {
+    "apks.sha256": "4c3606148bbf1b2175d3aea2fd6f62b01bea3a093176a0a300e52eb76ba8bb93",
+    "app-signature.txt": "425d8b4e3b4bd75904dc5f9aee455f9c77248aa4711f67926a76f31c112ee762",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "api-level.txt": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+    "application-tree.txt": "a4562c5d0b4cd57b0b3407c61ae64a5e4e7b2445717165e91578183f735d7be6",
+    "checkout.txt": "7d0e0f283ad730308a02ab76c5de4563bebae56f456ddc4092afc9b5899716a3",
+    "guest-setup.txt": "5917e64fb73fb4dfc68f6ab0ceffe6a8b2db0eac2bcfcf3e34e126bdfc1c13b4",
+    "heap.txt": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d",
+    "methods.csv": "e31cc18f6eac52e0a20d08437c9c1f8184dea8048ce3188964eb03eeb11a42e1",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary/TEST-android-shard.xml": "7cdd8ae677449a554ff07638e3c92b144941514068504441517e9764b935e9f3",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "a49987c5115d06b11bda143469564ed82833d6e9714bf52082b8308f6fe2608d",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "ab895205052614cf5e7bd512ffba297b5ca03acb3c5dcde94cb674af6d7d939b",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "pre-instrumentation-dex-verification.txt": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "425d8b4e3b4bd75904dc5f9aee455f9c77248aa4711f67926a76f31c112ee762"
+  },
+  "raw_time_seconds": [
+    "38.731"
+  ],
+  "critical_witnesses": {
+    "apks.sha256": "910917ec04a63f31e25b457764ddf80e211e4bce8959b0a1fce360870b0b2d51  pilot-input/app.apk\n4aa2dabf80c331ffbef2be2aee03ccb27bbfaf6a4054e26a686dc04a88678956  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb\nSigner #1 certificate SHA-1 digest: 5d080373b807c3a3f87c6324b3143adeed42f1aa\nSigner #1 certificate MD5 digest: 93ce87ad8e82aa477e74a88ee2e53370\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ed2e6eaf95383b4240d30e57e81c4adedd5f0bf0b197ef2f7c8e347e81bc6f5b\nSigner #1 public key SHA-1 digest: 62397143dde348f693d5da552b69d5d40c3b35d5\nSigner #1 public key MD5 digest: 90f8b682e8dde71bf33912dca568fc9d\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "api-level.txt": "29\n",
+    "application-tree.txt": "2c29bd04e12b74db7134cca915b640e12608fe6e\n",
+    "checkout.txt": "980a642c93ea39abb1911bdcc05650a967b2a1a4\n",
+    "guest-setup.txt": "restarting adbd as root\ninitial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1666 secondary=1667 system_server=1894\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3976 secondary=3977 system_server=4019 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3976 secondary=3977 system_server=4019 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=3976 secondary=3977 system_server=4019 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=4019 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+    "heap.txt": "256m\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng,com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically,com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"3\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\" name=\"savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\" name=\"blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\" name=\"savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng\" />\n</testsuite>",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest:\nINSTRUMENTATION_STATUS: test=savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=3\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 38.731\n\nOK (3 tests)\n\n\nINSTRUMENTATION_CODE: -1\n",
+    "ordinary.launch.stderr.txt": "",
+    "ordinary.logcat.stderr.txt": "",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb\nSigner #1 certificate SHA-1 digest: 5d080373b807c3a3f87c6324b3143adeed42f1aa\nSigner #1 certificate MD5 digest: 93ce87ad8e82aa477e74a88ee2e53370\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ed2e6eaf95383b4240d30e57e81c4adedd5f0bf0b197ef2f7c8e347e81bc6f5b\nSigner #1 public key SHA-1 digest: 62397143dde348f693d5da552b69d5d40c3b35d5\nSigner #1 public key MD5 digest: 90f8b682e8dde71bf33912dca568fc9d\n"
+  },
+  "run": 49052124381,
+  "job": 150885468011,
+  "artifact": 16650152554,
+  "extra_verification": {
+    "selectors_exact": true,
+    "packages_runner_exact": true,
+    "preinstall_absence": true,
+    "tier_readiness": true,
+    "installed_data_app_bytes": "Not pulled or hashed"
+  }
+}

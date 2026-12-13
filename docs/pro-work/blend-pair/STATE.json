@@ -67,7 +67,7 @@
     "owner": "root only",
     "run": 49052124381,
     "attempt": 1,
-    "status": "in_progress",
+    "status": "completed/success",
     "acceptedAt": "2026-12-13T01:38:07Z",
     "selectors": [
       "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng",
@@ -75,8 +75,18 @@
       "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
     ],
     "originalFailure": null,
-    "api29": "pending",
-    "api35": "pending",
+    "api29": {
+      "status": "3/3 verified",
+      "job": 150885468011,
+      "artifact": 16650152554,
+      "sha256": "2ef3cd00d984c5d0efcfe5ce9d9a4b543b056c92b30f9546ad9d55d40959347a"
+    },
+    "api35": {
+      "status": "3/3 verified",
+      "job": 150885468055,
+      "artifact": 16650730108,
+      "sha256": "364bbda4855aff45b488a8d6c65a6978461b840a120eee1ddc73bde09f29e247"
+    },
     "signedInputs": {
       "status": "passed and independently verified",
       "job": 150883418021,
@@ -89,12 +99,13 @@
     "inputJob": 150883418021,
     "lastObserved": "2026-12-13T01:44:35Z",
     "inputPhase": "Verify JVM and assemble one exact app and instrumentation pair",
-    "helperStatus": "All finite source assignments complete; no CI owner besides root"
+    "helperStatus": "All finite source assignments complete; no CI owner besides root",
+    "evidenceWatchClosedAt": "2026-12-13 01:53:17 UTC"
   },
   "queue": {
     "slot": null,
-    "occupied": "Sol #387",
-    "head": "f5f99a3064eac22350eedb92ed42674ffde5e067",
+    "occupied": "Sol #388",
+    "head": "0232b39fe1989b97d3f34097b69e08b111e236b4",
     "integrationOwner": "Sol",
     "handset": "HELD"
   },
@@ -198,5 +209,38 @@
     "phase": "read-only feasibility",
     "sourceClaimCondition": "After P11 PR submission or explicit Astra blocker disposition",
     "cutoff": "2026-12-13T03:15:00Z"
+  },
+  "currentCandidate": {
+    "head": "c85a42a80a411a77e20428effe08608ee6988253",
+    "tree": "ad43d5b27199142a0738a3536907579cfb440eba",
+    "base": "6bd8049067013fc20cb05653665d3e813f541e05",
+    "baseTree": "a9b7255e2e39baa5afb46dd07fb6d7418c910f60",
+    "branch": "gpt/pro-blend-pair-current",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "4f368861ed73abc6f6d6b3f23f2177923d1a52f7"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "a88cb979c716570b24ed40b4737ecd03790493cc"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "8decb4babd45580c4bc99b379dec831582cb8c8a"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
+      }
+    ]
   }
 }
