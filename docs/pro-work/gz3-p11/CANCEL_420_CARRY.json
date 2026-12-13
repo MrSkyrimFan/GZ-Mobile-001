@@ -1,0 +1,30 @@
+{
+  "reviewed_at": "2026-12-13T23:17:15Z",
+  "base": "015e1fe683c142be16ac9788f2be04218680800f",
+  "prospective_head": "7ff397b8437d6e34a649176a5939360c948fb781",
+  "prospective_tree": "52ee03baa4ff1699fb09a88ce09f143449c1184a",
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifLegacyTimingTest.kt",
+      "sha": "771beccddc7c11e7b579db99bccc2582444418b9",
+      "status": "added"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrack.kt",
+      "sha": "35c731f24acd251ea239f3d12871a8b210949899",
+      "status": "modified"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+      "sha": "4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a",
+      "status": "modified"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrackTest.kt",
+      "sha": "051f671abb989cb2015d9da84fc110390ad8eb93",
+      "status": "modified"
+    }
+  ],
+  "conclusion": "Root and independent reviewer found no relevant Pro runtime dependency delta. Both fixtures mount ProWorkspaceScreenContent directly with onSwitch={}, never enter GifMakerRouteContent or GifPhotoTrack.fromLegacy. No Pro host/dialog/planner/history/storage/export/shared helper/dependency change. Do not repeat selectors solely for this GIF delta.",
+  "condition": "Root still must verify actual merge parents/tree/main and exact composed Cancel leaves before current-base READY and acknowledged slot. No CI of other lanes was read."
+}

@@ -1,5 +1,5 @@
 {
-  "status": "dispatched; no runtime result yet",
+  "status": "inputs job151282734628 in required JVM/app/test assembly; no signed artifacts or Android results yet",
   "role": "GPT-6 PRO 3",
   "app": "8d44bf1550b18e3d1f78057936076bbf5d49b991",
   "application_tree": "aba32e494477febafcb6efe83d5724ab1b9ebbbd",
@@ -57,10 +57,11 @@
   "run": 49177638255,
   "attempt": 1,
   "dispatched": "2026-12-13 23:16:00 UTC",
-  "last_request": "2026-12-13 23:16:37 UTC",
+  "last_request": "2026-12-13 23:22:55 UTC",
   "reader": "Pro3 root only",
   "cadence": "3–5 minutes",
   "preflight_comment": 7682400196,
   "observations": "Retained actual Apply semantics after same-view A→B and Replace→Append; custody assertions followed by fresh success/history/named reopen/independently decoded PNG. First failure stops later checks; deliberate stale semantics, not physical timing.",
-  "limits": "Production unchanged. Pinned framework binary provenance not established by source review. No runtime defect/pass claimed."
+  "limits": "Production unchanged. Pinned framework binary provenance not established by source review. No runtime defect/pass claimed.",
+  "input_job": 151282734628
 }
