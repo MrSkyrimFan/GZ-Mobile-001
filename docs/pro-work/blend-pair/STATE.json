@@ -242,5 +242,7 @@
         "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
       }
     ]
-  }
+  },
+  "readyComment": 7663974644,
+  "stage": "READY; awaiting next slot after #388"
 }

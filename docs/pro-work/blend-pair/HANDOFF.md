@@ -1,36 +1,60 @@
-# P11 Blend + Opacity — qualification active
+# P11 Blend + Opacity — READY
 
-Assignment7663572182 acknowledged7663634012; exact six-path claim7663642414 preceded edits. Astra verified delivery2026-12-13 01:23:55UTC in7663640127. New intake closes03:15UTC or an earlier owner cutoff.
+[Coordination READY](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663974644) records the qualified scope and requests the next free slot after Sol's occupied #388. Pro remains the intended source-only PR submitter. Sol owns Standard and integration.
 
-## Implemented source
+## Qualified behavior
 
-App **f8444c2b34f9acc4285079d67d45e4cdc80222f9**, tree **2c29bd04e12b74db7134cca915b640e12608fe6e**, branch gpt/pro-blend-pair, sole parent actual #38587e614b2a0ee29ea1de32748c5186144e794eadd. Exactly the six claimed Pro source/test leaves are changed. PREFLIGHT.json records every old/final blob.
+An eligible photo without effects can record Blend and Opacity together as one reusable action. The strict version-17 record contains only the two ordered value steps. The review shows both existing and resulting values for every selected compatible photo, including unchanged targets. Apply changes only each selected photo's Blend and Opacity in one history commit.
 
-A photo without effects can save one reusable Blend + Opacity action. Strict action-libraryv17 stores exactly two ordered existing value steps. Each selected compatible photo is reviewed with both old and resulting values. Applying copies only its blend and opacity in one final document and one ordinary history commit. The existing stale document/displayed-owner guards, source/lock checks, model validity and native/configured-export scratch limits remain. Each destination's effects/IDs/order/painted masks, layer mask, visibility, transform, other edits, tree and siblings survive. Full Photo Appearance and older records retain their existing behavior.
+Each destination keeps its own effect IDs, ordering, enabled states and painted effect mask, its separate photo mask, visibility, transform, other edits and source identity. Unselected siblings and the layer tree stay unchanged. The existing full Photo Appearance action remains available and keeps its declared effect-copy behavior. Legacy saved-action writer paths and records remain unchanged.
 
-The new mounted workflows record Multiply+50% from an effect-free named source, open an independent named destination, select two photos with distinct masked/ordered effects, apply/Undo/Redo, Save, blank-remount and reopen the named result, reload the saved action, prove no-op review and export actual PNG. Literal witnesses distinguish the pair and preserved effects:80 at the painted hole,112 outside it,64 at the Threshold destination,128 outside its mask/at hidden sibling,unchangedblue. Named source/target records and original bytes are retained. Separate stale-selection/owner and incompatible route refuses atomically; locked UI row is disabled and model rejects mixed locked targets.
+The mounted proof records an action from an effect-free named source, opens an independent named destination, reviews two selected photos with distinct effects, applies, performs Undo/Redo, saves, unmounts, reopens the named result, reloads the action, verifies a no-op review, and exports PNG through the actual picker. A separate mounted workflow verifies incompatible selection and stale owner callbacks. Locked photos remain disabled in the UI; mixed locked-target model preflight refuses atomically.
 
-## One accepted signed check
+Independent RGB witnesses are 80 at the painted mask hole, 112 outside that hole, 64 at the retained Threshold destination, 128 outside its photo mask and at the hidden sibling, and unchanged blue at the unselected readout. They distinguish both saved settings and the retained effects. Original provider bytes, earlier named records and old action records are unchanged.
 
-Run **49052124381**, attempt1, accepted2026-12-13T01:38:07Z; root is its sole evidence reader. Check **980a642c93ea39abb1911bdcc05650a967b2a1a4**, tree **a3832c3904bf484b935d34be3cf5342f77d4c430**, sole parent exact application. Only seven private.github leaves differ, with six runner blobs unchanged from the last qualified wrapper. Three methods/API:
-- com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng
-- com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically
-- com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit
+## Exact signed inputs
 
-The existing full appearance method is included because the same photo dialog gains another save control. No broad repeat of unchanged Group qualification. Required JVM/build/signing and API29 256m/API35 durable192m gates and35/25min ceilings remain unchanged.
+- Application: **f8444c2b34f9acc4285079d67d45e4cdc80222f9**
+- Application tree: **2c29bd04e12b74db7134cca915b640e12608fe6e**
+- Original application parent: actual #385 **87e614b2a0ee29ea1de32748c5186144e794eadd**
+- Isolated check: **980a642c93ea39abb1911bdcc05650a967b2a1a4**
+- Check tree: **a3832c3904bf484b935d34be3cf5342f77d4c430**
+- [Run 49052124381](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49052124381), attempt 1: **completed/success**
+- Input job: **150883418021**; required JVM, app/test assembly and v2 signing passed. Build time: 5m40s.
+- Input artifact: **16649937095**, 211721215 bytes
+- Input archive SHA-256: `abfe51ffb7ea503468e60673c06eacf8ababd1b9b05b235ecc2f20743b5d393e`
+- App APK SHA-256: `910917ec04a63f31e25b457764ddf80e211e4bce8959b0a1fce360870b0b2d51`
+- Test APK SHA-256: `4aa2dabf80c331ffbef2be2aee03ccb27bbfaf6a4054e26a686dc04a88678956`
+- Common signer SHA-256: `e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb`
 
-Last observed01:44:35UTC: input job150883418021 is building/testing; tier results and signed archive remain pending. No runtime pass or failure claimed. Source/UI/model/codec/fixture/check reviews are complete and helpers exited. Preflight caught three asynchronous enabled-control waits before first dispatch; no run was repeated or gate weakened.
+Root independently verified archive hashes, CRC and unique entries, source/check/selector stamps, actual APK hashes, binary package identities, matching certificates, APK v2 signed-data signatures and full chunked content digests. No installed /data/app files were pulled or hashed.
 
-## Current base and queue
+## Android receipts
 
-Root bound actual #38665697fc88ea63adeb3e109e57de86b9174ec2c22/tree0aa8f5033955bf0f7eded742c66f59bf9badce66 and ordered parents to Sol7663732338. Relevant shared PNG/store/action/build inputs remain applicable; its updated role/blueprint wording was read. Sol owns occupied#387. Its exact proposed nine-leaf Panorama delta is independently clear for P11, but the actual merge still needs binding. CURRENT_BASE.json preserves both statuses.
+| Tier | Job | Artifact | Archive SHA-256 | Raw result |
+| --- | --- | --- | --- | --- |
+| API29, 256m | 150885468011 | 16650152554 | `2ef3cd00d984c5d0efcfe5ce9d9a4b543b056c92b30f9546ad9d55d40959347a` | 3/3, 38.731s |
+| API35, 192m | 150885468055 | 16650730108 | `364bbda4855aff45b488a8d6c65a6978461b840a120eee1ddc73bde09f29e247` | 3/3, 50.334s |
 
-P11 has no Standard reservation. After signed proof, prepare the exact source leaves on verified current main, post READY, obtain Sol's slot acknowledgment, then immediately re-read full new board/retained holds/openPR/main/head before opening the sole source-only Pro PR. Sol alone owns Standard and merge. Do not duplicate any prior PR/gate.
+Both tiers have exactly three raw starts and successful completions, JUnit **3 tests / 0 failures / 0 errors / 0 skips**, exact fresh-install/package/runner and signed-pair identity, and required ordinary/capture/guest-proof exits 0. API35 selector transfer, Home and launch readiness, guest dispatch/capture and durable terminal 0 are verified.
 
-## Prior evidence remains separate
+The selectors are the two new pair workflows and the affected existing full Photo Appearance workflow. PREFLIGHT.json lists their full names. Four new JVM methods cover exact mask ownership, mixed values/no-op/history, refusals and native/configured-export budget boundaries. The full JVM task passed; per-method JVM XML was not collected.
 
-P11#377 retains seven distinct methods/API across original49034615108(five passing controls and original mounted failure), wire49035499516(one), corrected49036556598(one). Original first wait requested saved-entry text while still in the draft before Save at AndroidProEffectActionRouteTest.kt:2338; raw6starts/5pass/1fail andXML6/1failure/1convertererror/0skip each. Only two waits moved after Save, all deadlines/assertions retained. Exact manifests remain at14d90c03face495f761e8d6e56d335c4d519f6dc/docs/pro-work/p11-group-look/.
+There was **no CI failure or retry**. Three missing enabled-control waits were found and corrected during source preflight before dispatch. Existing 15-second fixture bounds and all assertions remain. Root's sole evidence watch ended **2026-12-13 01:53:17 UTC**.
 
-Previous A ten distinct methods/API span original49041086525 and correctedone-method49042515729. B49045707124 is5/5each. C49048337400 is10/10each and actual#385isbound. Their closed receipts and G01#372/earlierP09#368 credit retain original limits; STATE.json links exact private checkpoints.
+## Current-base preparation
 
-Handset HELD. No physical-device, performance, whole-Pro, installed/data/appbyte-pull or owner acceptance claim. Lance owns acceptance/release.
+- Branch: `gpt/pro-blend-pair-current`
+- Head: **c85a42a80a411a77e20428effe08608ee6988253**
+- Tree: **ad43d5b27199142a0738a3536907579cfb440eba**
+- Sole parent: actual #387 **6bd8049067013fc20cb05653665d3e813f541e05**
+
+Root read back exactly the six qualified Pro source/test leaves. Their preimages and final blobs are in CURRENT_CANDIDATE.json and PREFLIGHT.json. Actual #386 and #387 tree/parent bindings and independent shared-source applicability reviews are preserved. Their changes do not invalidate this scoped Pro action evidence. The original APK provenance remains the #385-based application; it is not relabeled as a later build.
+
+## Prior evidence and next action
+
+Prior #377 retains seven distinct methods per API across original 49034615108, wire 49035499516 and corrected Group 49036556598. Its original save-draft failure remains at its exact signed inputs; it is not converted into a single green run. See the preserved original notes at commit 14d90c03face495f761e8d6e56d335c4d519f6dc under docs/pro-work/p11-group-look. Previous A/B/C, G01 #372 and older P09 #368 retain their bounded original credit.
+
+Sol must acknowledge the next slot. Pro then preserves current main and performs the immediate full new board, retained holds, open-PR, main and exact-head check before opening its sole source-only PR. Sol alone performs Standard and integration.
+
+P04 assignment 7663863925 remains read-only feasibility until P11 submission or Astra's explicit blocker disposition. This is the same interval; new intake closes **03:15 UTC December 13, 2026**, with no clock reset. Handset APK remains **HELD**. No physical-device, performance, whole-Pro or owner acceptance claim.
