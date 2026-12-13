@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -5077,6 +5078,7 @@ fun PhotoEditorScreen(
         measureExpandedDock = controlsInsetCanvas,
         busy = busy,
         exporting = exporting,
+        collageChildTool = selectedTab.takeIf { onDoneCollagePhoto != null },
         onHeaderHeight = { topChromeHeight = it },
         onDockHeight = { bottomChromeHeight = it },
         canvas = {
@@ -5646,11 +5648,16 @@ fun PhotoEditorScreen(
                     )
                 }
             } else if (original != null && photoToolsExpanded) {
-                if (selectedTab == EditTab.STICKERS) {
+                val stickerSliderDraft = if (selectedTab == EditTab.STICKERS) {
+                    val draft = remember { mutableStateOf<EditDocument?>(null) }
                     DisposableEffect(Unit) {
-                        onDispose { stickerSelectionGeneration += 1 }
+                        onDispose {
+                            if (gestureStart != null && document === draft.value) cancelDraft()
+                            stickerSelectionGeneration += 1
+                        }
                     }
-                }
+                    draft
+                } else null
                 if (selectedTab == EditTab.DRAW) {
                     DisposableEffect(Unit) {
                         onDispose { drawToolGeneration += 1 }
@@ -5701,6 +5708,9 @@ fun PhotoEditorScreen(
                 fun ownsDockSlide(): Boolean = when {
                     collageCropMount != null -> collageCropMount.value && ownsDockWorkspace()
                     anchorsDevelopControl -> ownsDockWorkspace()
+                    stickerSliderDraft != null -> ownsDockWorkspace() && dockStickerId != null &&
+                        stickerSelectionGeneration == dockStickerSelection &&
+                        creativeTools.selectedSticker(document)?.id == dockStickerId && stickerPickerToken == null
                     else -> true
                 }
                 fun ownsPrivacyTarget(): Boolean =
@@ -5708,184 +5718,202 @@ fun PhotoEditorScreen(
                         privacyToolGeneration == privacyTool && selectedPrivacy == privacySelection
                 val retainsDockTargets = onCollageChildCheckpoint != null ||
                     (recoverStandaloneRegular && onDoneCollagePhoto == null)
-                RegularPhotoDock(
-                    state = RegularDockState(
-                        tab = selectedTab,
-                        document = document,
-                        original = dockSource,
-                        thumbnails = previewState.filterThumbs,
-                        savedLooks = savedLooks,
-                        activeLook = activeLook,
-                        busy = busy || exporting,
-                        privacyIndex = selectedPrivacy,
-                        isStandalone = onDoneCollagePhoto == null,
-                        showHistogram = false,
-                        creativeTool = creativeTools,
-                        cropSize = cropImageSize,
-                        lookSource = sourceUri,
-                        frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null,
-                        mixerTarget = dockMixerTarget,
-                        developTarget = dockDevelopTarget,
-                        frameControl = dockFrameControl,
-                        cropAdjustment = dockCropAdjustment
-                    ),
-                    actions = RegularDockActions(
-                        onTab = {
-                            cancelDraft()
-                            if (selectedTab != it && (selectedTab == EditTab.STICKERS || it == EditTab.STICKERS)) {
-                                stickerSelectionGeneration += 1
-                            }
-                            if (selectedTab != it && (selectedTab == EditTab.TEXT || it == EditTab.TEXT)) {
-                                paragraphToolGeneration += 1
-                            }
-                            if (selectedTab != it && (selectedTab == EditTab.DRAW || it == EditTab.DRAW)) {
-                                drawToolGeneration += 1
-                            }
-                            if (selectedTab != it && (selectedTab == EditTab.PRIVACY || it == EditTab.PRIVACY)) {
-                                privacyToolGeneration += 1
-                            }
-                            if (selectedTab == EditTab.MIXER && it != EditTab.MIXER) dockMixerTarget = null
-                            if (selectedTab != it) {
-                                dockDevelopTarget = null
-                                dockFrameControl = null
-                                dockCropAdjustment = null
-                            }
-                            selectedTab = it
-                            if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
-                                it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
-                                zoom = 1f
-                                panX = 0f
-                                panY = 0f
-                            }
-                        },
-                        onSelectPrivacy = { index ->
-                            if (ownsPrivacyTarget() && index in dockDocument.privacy.indices) {
+                val stickerSliderOwner = if (stickerSliderDraft != null) {
+                    remember(dockOwner, dockRevision, dockGesture, dockStickerSelection, dockStickerId) { Any() }
+                } else null
+                CompositionLocalProvider(LocalStickerSliderOwner provides stickerSliderOwner) {
+                    RegularPhotoDock(
+                        state = RegularDockState(
+                            tab = selectedTab,
+                            document = document,
+                            original = dockSource,
+                            thumbnails = previewState.filterThumbs,
+                            savedLooks = savedLooks,
+                            activeLook = activeLook,
+                            busy = busy || exporting,
+                            privacyIndex = selectedPrivacy,
+                            isStandalone = onDoneCollagePhoto == null,
+                            showHistogram = false,
+                            creativeTool = creativeTools,
+                            cropSize = cropImageSize,
+                            lookSource = sourceUri,
+                            frameOwnerRevision = if (dockTab == EditTab.FRAMES) dockOwner to dockRevision else null,
+                            mixerTarget = dockMixerTarget,
+                            developTarget = dockDevelopTarget,
+                            frameControl = dockFrameControl,
+                            cropAdjustment = dockCropAdjustment
+                        ),
+                        actions = RegularDockActions(
+                            onTab = {
                                 cancelDraft()
-                                if (selectedPrivacy != index) privacyToolGeneration += 1
-                                selectedPrivacy = index
-                            }
-                        },
-                        onAddPrivacy = { kind -> if (ownsPrivacyTarget()) addPrivacy(kind) },
-                        onDeletePrivacy = { if (ownsPrivacyTarget()) removePrivacy() },
-                        onUndoPrivacyStroke = { if (ownsPrivacyTarget()) privacyStrokeEdit(false) },
-                        onClearPrivacy = { if (ownsPrivacyTarget()) privacyStrokeEdit(true) },
-                        onCommit = commitDock@{ next ->
-                            if (collageCropMount != null &&
-                                (!collageCropMount.value || !ownsDockTarget())) return@commitDock
-                            if (dockTab == EditTab.PRIVACY && !ownsPrivacyTarget()) return@commitDock
-                            if (anchorsDevelopControl && !ownsDockTarget()) return@commitDock
-                            if (dockTab == EditTab.DRAW &&
-                                (!ownsDockTarget() || gestureStart != null || liveGesture || painting ||
-                                    drawToolGeneration != drawTool)) return@commitDock
-                            if (commit(next)) activeLook = "custom"
-                        },
-                        onSlide = { next ->
-                            if (ownsDockSlide()) slide(next)
-                        },
-                        onSlideFinished = {
-                            if (ownsDockSlide()) finishSlide()
-                        },
-                        onDevelopControlTargetChange = {
-                            val current = (anchorsDevelopControl || dockTab == EditTab.CROP) &&
-                                collageCropMount?.value != false && ownsDockWorkspace()
-                            if (current) cancelDraft()
-                            current
-                        },
-                        ownsDevelopReset = if (onDoneCollagePhoto != null) ::ownsDockTarget else null,
-                        onMixerTarget = if (retainsDockTargets) {
-                            { target: MixerTarget -> dockMixerTarget = target }
-                        } else null,
-                        onDevelopTarget = if (retainsDockTargets) {
-                            { target: DevelopDockTarget -> dockDevelopTarget = target }
-                        } else null,
-                        onFrameControl = if (retainsDockTargets && dockTab == EditTab.FRAMES) {
-                            { target: RegularFrameControl -> dockFrameControl = target }
-                        } else null,
-                        onCropAdjustment = if (retainsDockTargets && dockTab == EditTab.CROP) {
-                            { target: CropAdjustment ->
-                                dockCropAdjustment = target.takeUnless { it == CropAdjustment.STRAIGHTEN }
-                            }
-                        } else null,
-                        onSelectLook = { key, grade ->
-                            if (onDoneCollagePhoto == null || ownsDockTarget()) applyLook(key, grade)
-                        },
-                        onAutoTone = { isMounted ->
-                            dockSource?.let { autoAdjust(EditTab.LIGHT, dockOwner, dockRevision, it, dockDocument, isMounted) }
-                        },
-                        onAutoWB = { isMounted ->
-                            dockSource?.let { autoAdjust(EditTab.COLOR, dockOwner, dockRevision, it, dockDocument, isMounted) }
-                        },
-                        onSaveLook = ::saveLook,
-                        onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
-                        onSaveProject = { saveProject() },
-                        onProjects = ::openProjects,
-                        onOpen = ::openPicker,
-                        onCollage = { chooseWorkspace(WorkspaceMode.COLLAGE) },
-                        onCreativeTool = { selected ->
-                            cancelDraft()
-                            if (creativeTools.selectedSticker(document)?.id != selected.selectedSticker(document)?.id) {
-                                stickerSelectionGeneration += 1
-                            }
-                            creativeTools = selected
-                        },
-                        onNewText = { editWords(true) },
-                        onEditText = { editWords(false) },
-                        onParagraphAlignment = align@{ index, alignment ->
-                            if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
-                                document !== dockDocument || creativeTools.textIndex != captionSelection ||
-                                selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
-                                gestureEpoch != dockGesture || !photoToolsExpanded || !chromeVisible ||
-                                original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
-                                busy || exporting || gestureStart != null || liveGesture || painting ||
-                                pendingDeparture != null || switchRequest != null || optionsExpanded ||
-                                showTextDialog || showSaveProject || showSaveLook || showProjects ||
-                                tileExit != null || showRegularExit || showCatalog || showPhotoReset ||
-                                showPhotoDelete || showPhotoHelp || photoCollision != null || photoRetryIntent != null ||
-                                photoExport.dialogVisible || photoExport.recoveryVisible) return@align
-                            val captions = document.creative.text
-                            if (captions.isEmpty() || index != captionSelection.coerceIn(0, captions.lastIndex)) return@align
-                            val caption = captions[index]
-                            val paragraph = caption.paragraph ?: return@align
-                            if (caption.arc != null || paragraph.verticalAlignment == alignment) return@align
-                            val updated = captions.toMutableList()
-                            updated[index] = caption.copy(paragraph = paragraph.copy(verticalAlignment = alignment))
-                            if (commit(document.copy(creative = document.creative.copy(text = updated)))) {
-                                activeLook = "custom"
-                            }
-                        },
-                        onAddSticker = ::openStickerBrowser,
-                        onHistogram = {},
-                        onCommitAndSelect = commitAndSelect@{ next, selected ->
-                            // A current Text command can cancel the held drag through commit().
-                            // A command captured before a newer draft still fails exact ownership.
-                            if (dockTab == EditTab.TEXT && (!ownsDockTarget() ||
-                                    paragraphToolGeneration != captionTool ||
-                                    creativeTools.textIndex != captionSelection)) return@commitAndSelect
-                            if (dockTab == EditTab.SHAPES || dockTab == EditTab.STICKERS) {
-                                if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
-                                    document !== dockDocument || selectedTab != dockTab) return@commitAndSelect
-                                if (dockTab == EditTab.SHAPES && creativeTools.shapeIndex != shapeSelection) {
-                                    return@commitAndSelect
+                                if (selectedTab != it && (selectedTab == EditTab.STICKERS || it == EditTab.STICKERS)) {
+                                    stickerSelectionGeneration += 1
                                 }
-                                if (dockTab == EditTab.STICKERS &&
-                                    (stickerSelectionGeneration != dockStickerSelection ||
-                                        creativeTools.selectedSticker(document)?.id != dockStickerId ||
-                                        !photoToolsExpanded || !chromeVisible ||
-                                        workspaceNavigation.current != WorkspaceMode.PHOTO || busy || exporting ||
-                                        gestureStart != null || pendingDeparture != null || switchRequest != null ||
-                                        optionsExpanded || stickerPickerToken != null || showCatalog || tileExit != null ||
-                                        showSaveLook || showSaveProject || showProjects || photoRetryIntent != null ||
-                                        photoCollision != null || photoExport.dialogVisible || photoExport.recoveryVisible)
-                                ) return@commitAndSelect
-                            }
-                            if (commit(next)) {
-                                activeLook = "custom"
+                                if (selectedTab != it && (selectedTab == EditTab.TEXT || it == EditTab.TEXT)) {
+                                    paragraphToolGeneration += 1
+                                }
+                                if (selectedTab != it && (selectedTab == EditTab.DRAW || it == EditTab.DRAW)) {
+                                    drawToolGeneration += 1
+                                }
+                                if (selectedTab != it && (selectedTab == EditTab.PRIVACY || it == EditTab.PRIVACY)) {
+                                    privacyToolGeneration += 1
+                                }
+                                if (selectedTab == EditTab.MIXER && it != EditTab.MIXER) dockMixerTarget = null
+                                if (selectedTab != it) {
+                                    dockDevelopTarget = null
+                                    dockFrameControl = null
+                                    dockCropAdjustment = null
+                                }
+                                selectedTab = it
+                                if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
+                                    it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
+                                    zoom = 1f
+                                    panX = 0f
+                                    panY = 0f
+                                }
+                            },
+                            onSelectPrivacy = { index ->
+                                if (ownsPrivacyTarget() && index in dockDocument.privacy.indices) {
+                                    cancelDraft()
+                                    if (selectedPrivacy != index) privacyToolGeneration += 1
+                                    selectedPrivacy = index
+                                }
+                            },
+                            onAddPrivacy = { kind -> if (ownsPrivacyTarget()) addPrivacy(kind) },
+                            onDeletePrivacy = { if (ownsPrivacyTarget()) removePrivacy() },
+                            onUndoPrivacyStroke = { if (ownsPrivacyTarget()) privacyStrokeEdit(false) },
+                            onClearPrivacy = { if (ownsPrivacyTarget()) privacyStrokeEdit(true) },
+                            onCommit = commitDock@{ next ->
+                                if (collageCropMount != null &&
+                                    (!collageCropMount.value || !ownsDockTarget())) return@commitDock
+                                if (dockTab == EditTab.PRIVACY && !ownsPrivacyTarget()) return@commitDock
+                                if (anchorsDevelopControl && !ownsDockTarget()) return@commitDock
+                                if (dockTab == EditTab.DRAW &&
+                                    (!ownsDockTarget() || gestureStart != null || liveGesture || painting ||
+                                        drawToolGeneration != drawTool)) return@commitDock
+                                if (commit(next)) activeLook = "custom"
+                            },
+                            onSlide = slideDock@{ next ->
+                                if (!ownsDockSlide()) return@slideDock
+                                if (stickerSliderDraft != null) {
+                                    // A fresh slider owns the displayed recipe. Later moves own only its current draft.
+                                    val expected = if (gestureStart == null) dockDocument else stickerSliderDraft.value
+                                    if (document !== expected) return@slideDock
+                                }
+                                slide(next)
+                                stickerSliderDraft?.value = document
+                            },
+                            onSlideFinished = finishDockSlide@{
+                                if (!ownsDockSlide()) return@finishDockSlide
+                                if (stickerSliderDraft != null &&
+                                    (gestureStart == null || document !== stickerSliderDraft.value)) return@finishDockSlide
+                                finishSlide()
+                                stickerSliderDraft?.value = null
+                            },
+                            onDevelopControlTargetChange = {
+                                val current = (anchorsDevelopControl || dockTab == EditTab.CROP) &&
+                                    collageCropMount?.value != false && ownsDockWorkspace()
+                                if (current) cancelDraft()
+                                current
+                            },
+                            ownsDevelopReset = if (onDoneCollagePhoto != null) ::ownsDockTarget else null,
+                            onMixerTarget = if (retainsDockTargets) {
+                                { target: MixerTarget -> dockMixerTarget = target }
+                            } else null,
+                            onDevelopTarget = if (retainsDockTargets) {
+                                { target: DevelopDockTarget -> dockDevelopTarget = target }
+                            } else null,
+                            onFrameControl = if (retainsDockTargets && dockTab == EditTab.FRAMES) {
+                                { target: RegularFrameControl -> dockFrameControl = target }
+                            } else null,
+                            onCropAdjustment = if (retainsDockTargets && dockTab == EditTab.CROP) {
+                                { target: CropAdjustment ->
+                                    dockCropAdjustment = target.takeUnless { it == CropAdjustment.STRAIGHTEN }
+                                }
+                            } else null,
+                            onSelectLook = { key, grade ->
+                                if (onDoneCollagePhoto == null || ownsDockTarget()) applyLook(key, grade)
+                            },
+                            onAutoTone = { isMounted ->
+                                dockSource?.let { autoAdjust(EditTab.LIGHT, dockOwner, dockRevision, it, dockDocument, isMounted) }
+                            },
+                            onAutoWB = { isMounted ->
+                                dockSource?.let { autoAdjust(EditTab.COLOR, dockOwner, dockRevision, it, dockDocument, isMounted) }
+                            },
+                            onSaveLook = ::saveLook,
+                            onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
+                            onSaveProject = { saveProject() },
+                            onProjects = ::openProjects,
+                            onOpen = ::openPicker,
+                            onCollage = { chooseWorkspace(WorkspaceMode.COLLAGE) },
+                            onCreativeTool = { selected ->
+                                if (cancelDraft()) stickerSliderDraft?.value = null
+                                if (creativeTools.selectedSticker(document)?.id != selected.selectedSticker(document)?.id) {
+                                    stickerSelectionGeneration += 1
+                                }
                                 creativeTools = selected
+                            },
+                            onNewText = { editWords(true) },
+                            onEditText = { editWords(false) },
+                            onParagraphAlignment = align@{ index, alignment ->
+                                if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                    document !== dockDocument || creativeTools.textIndex != captionSelection ||
+                                    selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
+                                    gestureEpoch != dockGesture || !photoToolsExpanded || !chromeVisible ||
+                                    original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                                    busy || exporting || gestureStart != null || liveGesture || painting ||
+                                    pendingDeparture != null || switchRequest != null || optionsExpanded ||
+                                    showTextDialog || showSaveProject || showSaveLook || showProjects ||
+                                    tileExit != null || showRegularExit || showCatalog || showPhotoReset ||
+                                    showPhotoDelete || showPhotoHelp || photoCollision != null || photoRetryIntent != null ||
+                                    photoExport.dialogVisible || photoExport.recoveryVisible) return@align
+                                val captions = document.creative.text
+                                if (captions.isEmpty() || index != captionSelection.coerceIn(0, captions.lastIndex)) return@align
+                                val caption = captions[index]
+                                val paragraph = caption.paragraph ?: return@align
+                                if (caption.arc != null || paragraph.verticalAlignment == alignment) return@align
+                                val updated = captions.toMutableList()
+                                updated[index] = caption.copy(paragraph = paragraph.copy(verticalAlignment = alignment))
+                                if (commit(document.copy(creative = document.creative.copy(text = updated)))) {
+                                    activeLook = "custom"
+                                }
+                            },
+                            onAddSticker = ::openStickerBrowser,
+                            onHistogram = {},
+                            onCommitAndSelect = commitAndSelect@{ next, selected ->
+                                // A current Text command can cancel the held drag through commit().
+                                // A command captured before a newer draft still fails exact ownership.
+                                if (dockTab == EditTab.TEXT && (!ownsDockTarget() ||
+                                        paragraphToolGeneration != captionTool ||
+                                        creativeTools.textIndex != captionSelection)) return@commitAndSelect
+                                if (dockTab == EditTab.SHAPES || dockTab == EditTab.STICKERS) {
+                                    if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                        document !== dockDocument || selectedTab != dockTab) return@commitAndSelect
+                                    if (dockTab == EditTab.SHAPES && creativeTools.shapeIndex != shapeSelection) {
+                                        return@commitAndSelect
+                                    }
+                                    if (dockTab == EditTab.STICKERS &&
+                                        (stickerSelectionGeneration != dockStickerSelection ||
+                                            creativeTools.selectedSticker(document)?.id != dockStickerId ||
+                                            !photoToolsExpanded || !chromeVisible ||
+                                            workspaceNavigation.current != WorkspaceMode.PHOTO || busy || exporting ||
+                                            gestureStart != null || pendingDeparture != null || switchRequest != null ||
+                                            optionsExpanded || stickerPickerToken != null || showCatalog || tileExit != null ||
+                                            showSaveLook || showSaveProject || showProjects || photoRetryIntent != null ||
+                                            photoCollision != null || photoExport.dialogVisible || photoExport.recoveryVisible)
+                                    ) return@commitAndSelect
+                                }
+                                if (commit(next)) {
+                                    activeLook = "custom"
+                                    creativeTools = selected
+                                }
                             }
-                        }
+                        )
                     )
-                )
+                }
             }
+        },
+        footer = {
             if (original != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { compare = !compare }, enabled = !busy && !exporting) {

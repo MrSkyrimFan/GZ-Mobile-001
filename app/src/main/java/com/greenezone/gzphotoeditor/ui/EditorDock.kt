@@ -366,25 +366,34 @@ private fun LooksDeck(
         if (mounted.value) onSelect(key, grade)
     }
 
+    val compactControls = LocalCompactPhotoControls.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            "SWIPE LOOKS  •  TAP TO APPLY",
-            color = EditorMuted,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.weight(1f)
-        )
+        if (!compactControls) {
+            Text(
+                "SWIPE LOOKS  •  TAP TO APPLY",
+                color = EditorMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.weight(1f)
+            )
+        }
         if (onFiles != null) {
-            TextButton(onClick = onFiles, enabled = enabled, modifier = Modifier.testTag("regular-look-files")) {
+            TextButton(
+                onClick = onFiles, enabled = enabled,
+                modifier = (if (compactControls) Modifier.weight(1f) else Modifier).testTag("regular-look-files")
+            ) {
                 Text("Look files…", color = EditorMint, fontSize = 12.sp)
             }
         }
-        TextButton(onClick = onSave, enabled = enabled) {
+        TextButton(
+            onClick = onSave, enabled = enabled,
+            modifier = if (compactControls) Modifier.weight(1f) else Modifier
+        ) {
             Text("Save my look", color = EditorMint, fontSize = 12.sp)
         }
     }

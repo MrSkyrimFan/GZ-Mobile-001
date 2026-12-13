@@ -5,11 +5,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -418,6 +420,126 @@ class AndroidRegularToneRouteTest {
                 ))
                 assertArrayEquals(original, fixture.read(uri))
                 assertNull(journal.read(ExportWorkspace.PHOTO))
+            }
+        }
+    }
+
+    @Test fun manualToneBandResetsKeepExposureSaturationAndOtherBands() {
+        data class Band(
+            val label: String,
+            val edit: Float,
+            val update: (RegularPrecisionToneEdits, Float) -> RegularPrecisionToneEdits
+        )
+
+        val bands = listOf(
+            Band("Shadows", .75f) { tone, amount -> tone.copy(shadowsEv = amount) },
+            Band("Highlights", -.75f) { tone, amount -> tone.copy(highlightsEv = amount) },
+            Band("Blacks", -.75f) { tone, amount -> tone.copy(blacksEv = amount) },
+            Band("Whites", -.75f) { tone, amount -> tone.copy(whitesEv = amount) }
+        )
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photoRgba16()
+        val name = "Reset native tone bands"
+        val sentinel = byteArrayOf(95, 47, 13)
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("tone-band-reset-original", original)
+            val output = fixture.png("tone-band-reset-output", sentinel)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(uri)
+                editor.exposureValue("+0.00")
+                val initial = editor.awaitRegular { it.uri == uri && it.precision != null }
+                editor.setExposure(-1f, "-1.00")
+                val exposed = editor.awaitRegular {
+                    it.ownerId == initial.ownerId &&
+                        it.document == initial.document.copy(grade = initial.document.grade.copy(exposure = -1f))
+                }
+
+                fun awaitEdit(prior: NativeRegularState, expected: EditDocument): NativeRegularState {
+                    val next = editor.awaitRegular {
+                        it.ownerId == prior.ownerId && it.document == expected &&
+                            it.history.undo == prior.history.undo + prior.document
+                    }
+                    assertEquals(prior.contentRevision + 1, next.contentRevision)
+                    assertEquals(initial.sourceId, next.sourceId)
+                    assertEquals(initial.sourceRevision, next.sourceRevision)
+                    assertEquals(initial.precision, next.precision)
+                    assertEquals(uri, next.uri)
+                    assertEquals(0, next.history.redo.size)
+                    return next
+                }
+
+                setControl("Saturation", -1f)
+                val documentWithSaturation = exposed.document.copy(
+                    precisionSaturation = exposed.document.precisionSaturation.copy(amount = -1f)
+                )
+                val independentEdits = awaitEdit(exposed, documentWithSaturation)
+                var current = independentEdits
+                for (band in bands) {
+                    setControl(band.label, band.edit)
+                    current = awaitEdit(current, current.document.copy(
+                        precisionTone = band.update(current.document.precisionTone, band.edit)
+                    ))
+                }
+
+                for (band in bands) {
+                    touchText(band.label, scroll = true)
+                    val slider = compose.onNodeWithContentDescription("Adjust ${band.label}", substring = false)
+                        .assertIsDisplayed().assertIsEnabled()
+                    assertEquals(band.edit, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                    touchText("Reset")
+                    assertEquals(0f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                    current = awaitEdit(current, current.document.copy(
+                        precisionTone = band.update(current.document.precisionTone, 0f)
+                    ))
+                }
+                assertEquals(independentEdits.document, current.document)
+
+                val lastUnreset = current.history.undo.last()
+                editor.undo()
+                editor.awaitRegular { it.ownerId == current.ownerId && it.document == lastUnreset &&
+                    it.history.redo == listOf(independentEdits.document) }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == current.ownerId && it.document == independentEdits.document &&
+                    it.history == current.history }
+
+                editor.saveProject(name)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(name, named.project.name)
+                assertEquals(uri, named.content.image)
+                assertEquals(independentEdits.document, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == initial.ownerId && it.savedRef == named.project &&
+                    it.document == independentEdits.document && it.clean == independentEdits.document }
+            }
+            fixture.withEditor(compose) { editor ->
+                fun assertMountedExposure() {
+                    editor.awaitRecreatedPrecisionPhoto()
+                    val exposure = hasText("Exposure", substring = false) and hasClickAction() and isEnabled() and
+                        hasAnyAncestor(hasTestTag("regular-develop-tools"))
+                    compose.waitUntil(15_000) { compose.onAllNodes(exposure).fetchSemanticsNodes().size == 1 }
+                    val chip = compose.onNode(exposure)
+                    chip.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    chip.assertIsSelected()
+                    editor.exposureValue("-1.00")
+                }
+
+                val cold = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == uri && it.precision == saved.precision && it.document == saved.document }
+                assertMountedExposure()
+                editor.openProject(name, restoredPhoto = true)
+                editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == uri && it.precision == saved.precision && it.document == saved.document }
+                assertMountedExposure()
+                editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
+                // Independent linear sRGB luminance, half exposure, and transfer. Transparent RGB skips saturation.
+                assertRows(fixture.read(output), intArrayOf(
+                    5233, 5233, 5233, 32768, 23645, 23645, 23645, 65535,
+                    40715, 40715, 40715, 50000, 47791, 47791, 47791, 65535,
+                    47042, 43296, 32808, 0, 37152, 37152, 37152, 12345
+                ))
+                assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
+                assertArrayEquals(original, fixture.read(uri))
             }
         }
     }
