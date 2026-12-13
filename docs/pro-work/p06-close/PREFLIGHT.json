@@ -1,0 +1,169 @@
+{
+  "assignment": 7678413552,
+  "ack": 7678428190,
+  "claim": 7678527492,
+  "sourceBranch": "gpt/pro-p06-guard",
+  "checkBranch": "gpt/check-p06-guard",
+  "notesBranch": "gpt/pro-p03-notes",
+  "baseline": "b154494155115c36a86c1b9f9d5b53f516f11109",
+  "baselineTree": "38ec8d1873ca4999362716fe445326a7c651d11a",
+  "application": "b382e16c0780f572520ba44d1e4c65b810702588",
+  "applicationTree": "944d9d61a9ac131977ca2efbab0d18b88692bde4",
+  "check": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
+  "checkTree": "702051a784e7eb53c53954287ba1e813ff588207",
+  "sourceDiff": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "preimage": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+      "blob": "068c28839e3c135458c3bfa66755ec365c35429c"
+    }
+  ],
+  "checkDiff": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "sha": "793a2f4a6751ba8aa2eba69ae1440e652df771e8"
+    }
+  ],
+  "wrapperDelta": [
+    {
+      "line": 5,
+      "before": "    branches: [\"gpt/check-hard-resume\"]",
+      "after": "    branches: [\"gpt/check-p06-guard\"]"
+    },
+    {
+      "line": 12,
+      "before": "  PILOT_APP_COMMIT: 060fb1b39b665fb41152206cccf6bbdd8cb81107",
+      "after": "  PILOT_APP_COMMIT: b382e16c0780f572520ba44d1e4c65b810702588"
+    },
+    {
+      "line": 13,
+      "before": "  EXPECTED_APPLICATION_TREE: ce794923b086e6c0a297dbf399e53826f3919daf",
+      "after": "  EXPECTED_APPLICATION_TREE: 944d9d61a9ac131977ca2efbab0d18b88692bde4"
+    },
+    {
+      "line": 100,
+      "before": "          printf '%s\\n' 'com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap' > pilot-input/precheck-methods.csv",
+      "after": "          printf '%s\\n' 'com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput,com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen' > pilot-input/precheck-methods.csv"
+    }
+  ],
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen"
+  ],
+  "perTierMethods": 2,
+  "tiers": [
+    29,
+    35
+  ],
+  "evidenceOwner": "root only",
+  "sourceFinding": {
+    "kind": "Source-confirmed stale fixture controls, not executed failures",
+    "methods": [
+      {
+        "method": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput",
+        "before": "        val nestedMaskedGroup = ProLayerNode.Group(id(8), \"Nested masked group\", listOf(maskedGroup))\n        assertFalse(ProMath.valid(authored.document.withLayerTree(\n            ProLayerTree(listOf(ProLayerNode.Layer(id(3)), nestedMaskedGroup)))))",
+        "after": "        val nestedMaskedGroup = ProLayerNode.Group(id(8), \"Nested masked group\", listOf(maskedGroup))\n        val nestedMaskedTree = ProLayerTree(listOf(ProLayerNode.Layer(id(3)), nestedMaskedGroup))\n        assertTrue(\"Two isolated ancestors retain the admitted Group mask\",\n            ProMath.valid(authored.document.withLayerTree(nestedMaskedTree)))\n        val tooDeepMaskedGroup = ProLayerNode.Group(id(9), \"Too deep masked group\", listOf(nestedMaskedGroup))\n        assertFalse(\"Masked ancestry at depth three remains outside photo perspective admission\",\n            ProMath.valid(authored.document.withLayerTree(\n                ProLayerTree(listOf(ProLayerNode.Layer(id(3)), tooDeepMaskedGroup)))))"
+      },
+      {
+        "method": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen",
+        "before": "        val unsupportedTrees = listOf(\n            ProLayerTree(listOf(ProLayerNode.Group(id(94), \"Nested clipping\",\n                listOf(ProLayerNode.Layer(id(93)), ProLayerNode.Layer(id(91), clippingBase = id(93)))))),\n            ProLayerTree(listOf(ProLayerNode.Group(id(94), \"Nested clipping\",\n                listOf(ProLayerNode.Layer(id(91)), ProLayerNode.Layer(id(93), clippingBase = id(91)))))),\n            ProLayerTree(listOf(ProLayerNode.Layer(id(93)),\n                ProLayerNode.Group(id(94), \"Outer\", listOf(\n                    ProLayerNode.Group(id(95), \"Nested\", listOf(ProLayerNode.Layer(id(91))))\n                ))))\n        )",
+        "after": "        val nestedUnclippedGroup = ProLayerNode.Group(id(94), \"Outer\", listOf(\n            ProLayerNode.Group(id(95), \"Nested\", listOf(ProLayerNode.Layer(id(91))))\n        ))\n        assertTrue(\"Two isolated ancestors retain the admitted feathered photo mask\",\n            ProMath.valid(expected.withLayerTree(\n                ProLayerTree(listOf(ProLayerNode.Layer(id(93)), nestedUnclippedGroup)))))\n        val unsupportedTrees = listOf(\n            ProLayerTree(listOf(ProLayerNode.Group(id(94), \"Nested clipping\",\n                listOf(ProLayerNode.Layer(id(93)), ProLayerNode.Layer(id(91), clippingBase = id(93)))))),\n            ProLayerTree(listOf(ProLayerNode.Group(id(94), \"Nested clipping\",\n                listOf(ProLayerNode.Layer(id(91)), ProLayerNode.Layer(id(93), clippingBase = id(91)))))),\n            ProLayerTree(listOf(ProLayerNode.Layer(id(93)),\n                ProLayerNode.Group(id(96), \"Too deep feathered photo\", listOf(nestedUnclippedGroup))))\n        )"
+      }
+    ],
+    "relatedScan": "All 30 retained P06 prefix tests, frozen-mask helper and vector method reviewed; no third stale refusal found",
+    "preservedRefusals": [
+      "unanchored photo mask",
+      "nested clipping in both roles",
+      "out-of-bound Feather/source aperture/horizon",
+      "fixed mask affine constraints and relink after moving",
+      "scratch budgets and version/owner downgrades"
+    ]
+  },
+  "independentReview": {
+    "reviewer": "p04_scope",
+    "exactApplication": "b382e16c0780f572520ba44d1e4c65b810702588",
+    "result": "PASS source review",
+    "wholeFileReconstruction": true,
+    "changes": "14 additions/5 deletions initial fixture patch, plus one message-only correction; no imports/helpers/other methods changed",
+    "positive": "Exact existing depth2 graphs retained",
+    "negative": "Unique id9 and id96 third ancestors; legal tree depth3 below max4; distinct mask/Feather photo hierarchy refusals",
+    "notRuntime": true
+  },
+  "mountedPreflight": {
+    "reviewer": "p04_verifiers",
+    "base": "b154494155115c36a86c1b9f9d5b53f516f11109",
+    "result": "No additional source invalidator",
+    "controls": "Actual Layers/Transform, exact values and rendered-draft enabled Apply; root-mask replacement disabled and Feather enabled; changed values valid",
+    "dimensions": "64×64 source; cropped edited32×32; outputs64×64 and128×128",
+    "nativeVersions": [
+      93,
+      109
+    ],
+    "pixelTolerancesUnchanged": {
+      "corner": 1e-8,
+      "featherAlpha": 7,
+      "alphaRange": [
+        12,
+        230
+      ],
+      "colorMinimum": 247
+    },
+    "history": "One owner-bound edit, Cancel, Undo/Redo, named and portable reopen",
+    "outputReadiness": "Cleared export journal plus PNG IEND before decode",
+    "cleanup": "Unique MediaStore source/outputs, unmount then project/source/output cleanup, portable unadopted batch cleanup",
+    "importsUnchanged": true,
+    "notRuntime": true
+  },
+  "retainedReset": {
+    "app": "b3d6c47f390398134591ffdc9b1026391f962192",
+    "tree": "bfad34cf38309f4ab558be90fe324dd3a13f0649",
+    "check": "ced67db7fc5c7be05862e169cac8befabb69a982",
+    "run": 47811769733,
+    "pr": 232,
+    "earlierRun": 47808064347,
+    "applicability": "Retained frozen mask predicate and v135 fences unchanged; source-only review, no CI reread"
+  },
+  "verifierReuse": {
+    "notes": "docs/pro-work/p04-hard",
+    "apksSha256": "60eb0b9fb7356bf9f36850ab9a86f1c4e1e487c483ad59c43b9d9860ce69aac6",
+    "inputsSha256": "0b654100753259ed13c16b3105fac1d603380c1b703a8631ac93f486c885381a",
+    "receiptsSha256": "29e27f9ce8c87ed083a55964ec8c945ef37cbc6c4f03f3e7699de25833e5ec1f",
+    "prior20SyntheticCases": "retained; no tool code change or retest",
+    "ownSignerReceiptRequired": true,
+    "priorFailure": 7678097747
+  },
+  "board": {
+    "readStart": "2026-12-13 19:15:35 UTC",
+    "lastComment": 7678562379,
+    "main": "b154494155115c36a86c1b9f9d5b53f516f11109",
+    "openPRs": [],
+    "holds": "No P06 hold. R12/shared/Typography/Develop/Collage claims preserved; no intersection."
+  },
+  "runtime": "Not dispatched; no build or runtime credit yet",
+  "cutoff": "2026-12-13T20:15:00Z",
+  "handset": "HELD"
+}
