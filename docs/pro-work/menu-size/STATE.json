@@ -3,7 +3,7 @@
   "claim": 7665686267,
   "base": "924bd7717a20024df05e4ed5db997ec3577e78fa",
   "tree": "be387b5c3cc40be6fa0d644f36142335de981c34",
-  "stage": "source preflight CLEAR; exact signed check prepared, not dispatched",
+  "stage": "one signed pair accepted, qualification pending",
   "cutoff": "2026-12-13T05:00:00Z",
   "sourceBranches": [
     "gpt/pro-menu-model",
@@ -13,7 +13,14 @@
   "sourceBranch": "gpt/pro-menu-size",
   "checkBranch": "gpt/check-menu-size",
   "owner": "root",
-  "run": null,
+  "run": {
+    "id": 49065880021,
+    "attempt": 1,
+    "owner": "root only",
+    "lastStatusRequestAt": "2026-12-13 04:17:55 UTC",
+    "status": "in_progress",
+    "jobsRead": 0
+  },
   "priorPr": 397,
   "priorReady": 7665575638,
   "handset": "HELD",
@@ -179,5 +186,16 @@
       "independentReview": "p11_mounted CLEAR on exact9e5fac1f: fixture validity, ratio/sampling, native empty/opacity, failure cleanup, source-aware4096case, fullpixelwide"
     }
   },
-  "priorStandardOwner": "Sol solely owns397/run49065283588"
+  "priorStandardOwner": "Sol solely owns397/run49065283588",
+  "dispatchComment": 7665775953,
+  "dispatchAt": "2026-12-13 04:17:48 UTC",
+  "discovery": {
+    "requestStart": "2026-12-13 04:17:55 UTC",
+    "expectedHead": "174d7a912c5ef34889e2653260db21ad2155159f",
+    "expectedEvent": "push",
+    "branch": "gpt/check-menu-size",
+    "observedRun": 49065880021,
+    "observedEvent": "push"
+  },
+  "acceptedComment": 7665779231
 }
