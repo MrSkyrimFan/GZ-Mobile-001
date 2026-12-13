@@ -29,3 +29,28 @@ Root application84e0c868dd8a9dc8e001da73196ec3ebb7838029, treed86718fb2145b4ecf6
 Original unrun draft1c82eb7f5b4d6c6fbd4c75209e10e98ee6f884d3 is preserved. Independent review found that the pointer flag cleared inside the queued second touch block. The corrected84e0c868 moves that one assignment after successful injection returns, retaining cleanup if flushing the queued release fails. No physical run preceded this correction and no other source byte changed. Exact final test blobfd8c030ed06aa508a1d148a2e6a5046e44f3ac36 was read back; all imports/calls, geometry, ownership, wait budgets and assertions cleared independent review.
 
 Check718d09225a165d787d70d0bb9020e4930d467962, treef58aece3820b9851886beb33d76c40b84d66a0c1, has corrected app84e0c868 as its immediate parent and exactly seven private runner leaves. Preflight7681913909 and acceptance7681927215 record the single-selector scope, unchanged gates and exact push. Run49174306101 attempt1 is owned solely by root. Current run/evidence state is in STATE.json. The parent submission remains independent and priority.
+
+
+## Preserved failed physical pair and diagnosis (2026-12-13 23:03 UTC)
+
+Run49174306101 failed one selected method on each API. The input build/JVM succeeded; exact APK-v2 content, package, signer and tier custody bindings independently verified. Each tier has one raw start and one status-2 failure; JUnit1test/1failure/1 aggregate conversion error, no skip. The 15-second held-intermediate wait at test line154 failed with progress0/modelopacity0/Undo0/Redo0. Endpoint, canonical held assertion, commit and Transform/history recovery were not reached. Full failures remain in API29_RECEIPTS.json/API35_RECEIPTS.json; no replay has occurred. Failure-before-retry issue receipt7682057469. Watch closed22:57:55 UTC.
+
+The source-backed explanation is a fixture geometry mistake. ProBlendPanel has 13dp horizontal content padding. AndroidX Material3 expands semantics horizontally by10dp while its press/drag listener sits on inner contents. Own jobs report440dpi=2.75. Rounded padding36px minus expansion28px gives the recorded semantics left8px and width1064px exactly. DOWNx9 is therefore outside the inferred inner content startingx36. A later move to the center does not establish a DOWN hit path. Full/clipped semantics equality was an insufficient preflight check; root owns that miss. This is not a recorded callback trace or a claim that the old immediate tap has been qualified.
+
+Primary source independently read through connector: androidx/androidx@32813ea6aac5d5ea510bf691283a10506767fb16, AccessibilityUtil.kt blob8153f4a666702351e9664bb1ad213c35c8967ef1, Slider.kt blob12771a12107e12d128972de6e8f8dab8b714bd73; LayoutInfo.coordinates is public and returns contents after modifiers, LayoutNode.coordinates returns innerCoordinator. No production defect established. Proposed bounded correction measures inner coordinates directly rather than subtracting a hardcoded10dp, begins at its quarter-width, retains a distinct held center, then drags to the same declared in-window right endpoint. Keep every existing canonical/owner/sibling/history/Transform recovery assertion and15s wait. Parent#419 and released hosts remain frozen.
+
+Actual density job lines:
+[
+  {
+    "api": 29,
+    "lines": [
+      "2026-12-13T22:50:23.1683498Z INFO         | Setting display: 0 configuration to: 1080x2220, dpi: 440x440 "
+    ]
+  },
+  {
+    "api": 35,
+    "lines": [
+      "2026-12-13T22:50:11.3063484Z INFO         | Setting display: 0 configuration to: 1080x2220, dpi: 440x440 "
+    ]
+  }
+]

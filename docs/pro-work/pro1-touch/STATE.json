@@ -15,8 +15,8 @@
     "app": "c8727974a0b6b55dfe142c13deba93e58e2415a3",
     "scope": "Immediate visible-right endpoint tap timed out; actual resulting opacity/history/bounds unrecorded; still unexplained"
   },
-  "scope": "New measured split physical drag to endpoint; no SetProgress, fallback gesture or overshoot",
-  "stage": "accepted exact push; building; no signed or runtime credit",
+  "scope": "Measured physical drag; original input DOWN was in expanded semantics-only wing; no passing physical credit",
+  "stage": "FAILED signed pair; diagnostic fixture correction not yet edited or dispatched",
   "cutoff": "2026-12-14 00:15 UTC",
   "handset": "HELD",
   "hostOwners": {
@@ -34,6 +34,30 @@
   "attempt": 1,
   "dispatchAt": "2026-12-13 22:44:24 UTC",
   "discoveryStart": "2026-12-13 22:44:33 UTC",
-  "lastStatusRequestAt": "2026-12-13 22:44:36 UTC",
-  "evidenceOwner": "root only"
+  "lastStatusRequestAt": "2026-12-13 22:53:58 UTC",
+  "evidenceOwner": "root only",
+  "watchClosedAt": "2026-12-13 22:57:55 UTC",
+  "failureReceipt": 7682057469,
+  "perTier": {
+    "29": "1 start, 1 failure; held intermediate wait at line154; endpoint/history/recovery unreached",
+    "35": "1 start, 1 failure; held intermediate wait at line154; endpoint/history/recovery unreached"
+  },
+  "diagnosis": {
+    "kind": "source-backed fixture geometry explanation, not a runtime callback trace",
+    "densityDpi": 440,
+    "density": 2.75,
+    "contentPaddingDp": 13,
+    "semanticExpansionDp": 10,
+    "observedSemanticLeftPx": 8,
+    "observedDownRootX": 9,
+    "inferredInnerLeftPx": 36,
+    "rootPreflightMiss": "Treated semantics bounds as pointer-input contents; equality of full/clipped semantics did not establish true inner hit area",
+    "sourceCommit": "32813ea6aac5d5ea510bf691283a10506767fb16",
+    "sourceBlobs": {
+      "AccessibilityUtil": "8153f4a666702351e9664bb1ad213c35c8967ef1",
+      "Slider": "12771a12107e12d128972de6e8f8dab8b714bd73"
+    },
+    "productionBlob": "42323e25139d4641b1be06e76cb606334d7c633f",
+    "next": "Measure public layoutInfo.coordinates for inner content; interior DOWN at quarter, held center, retain declared in-window right endpoint; all existing 15s/identity/history/sibling/recovery assertions kept"
+  }
 }

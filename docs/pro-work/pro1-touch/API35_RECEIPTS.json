@@ -1,0 +1,142 @@
+{
+  "passed": false,
+  "issues": [
+    "Runner ordinary status not successful",
+    "Raw successful completions do not match exactly one per requested selector",
+    "Raw error/failure/skipped/unknown method completion present",
+    "Raw final OK method count missing or different",
+    "JUnit totals are not exact expected success totals",
+    "JUnit testcase failure/error/skip present"
+  ],
+  "api": "35",
+  "archive_sha256": "b9f6c3b2dfee6f9308bf19f1641e8d779406e781f3ab8e5c1c876100d0bb140d",
+  "archive_size": 1124140,
+  "archive_crc": "PASS",
+  "input_archive_sha256": "66d25103c79e0294148f69ba297a34a278adf5e217bfa2bed2d8f44f834ec046",
+  "checkout": "718d09225a165d787d70d0bb9020e4930d467962",
+  "application_tree": "d86718fb2145b4ecf6c5262a98c56386dcf537cb",
+  "methods": [
+    "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+  ],
+  "heap": "192m",
+  "apk_sha256": {
+    "app.apk": "3fc40240885e2530cb8c64f9b9442bb9616fe3743ce8d754fc07fb9ffd960e21",
+    "test.apk": "5541dab93e339488f94e939dc2d125134130edbc34b21c4fecab82c22480970c"
+  },
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce": 1
+  },
+  "raw_success_completions": {},
+  "raw_non_success_events": [
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce",
+      "class": "com.greenezone.gzphotoeditor.ProOpacityTouchTest",
+      "current": "1",
+      "id": "AndroidJUnitRunner",
+      "numtests": "1",
+      "stack": "java.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n",
+      "stream": "\nError in measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest):\njava.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n",
+      "test": "measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce",
+      "status_code": -2
+    }
+  ],
+  "raw_other_findings": [],
+  "instrumentation_result_fields": {
+    "stream": "\n\nTime: 22.302\nThere was 1 failure:\n1) measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)\njava.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n\nFAILURES!!!\nTests run: 1,  Failures: 1\n\n"
+  },
+  "final_instrumentation_codes": [
+    -1
+  ],
+  "raw_time_seconds": [
+    "22.302"
+  ],
+  "junit": {
+    "tests": 1,
+    "errors": 1,
+    "failures": 1,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ],
+    "cases": [
+      "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+    ],
+    "failure_records": [
+      {
+        "selector": "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce",
+        "records": [
+          "<failure message=\"Android test status -2\">java.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n</failure>\n  "
+        ]
+      }
+    ]
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0\n"
+  },
+  "critical_witnesses": {
+    "checkout.txt": "718d09225a165d787d70d0bb9020e4930d467962\n",
+    "application-tree.txt": "d86718fb2145b4ecf6c5262a98c56386dcf537cb\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\n",
+    "api-level.txt": "35\n",
+    "heap.txt": "192m\n",
+    "apks.sha256": "3fc40240885e2530cb8c64f9b9442bb9616fe3743ce8d754fc07fb9ffd960e21  pilot-input/app.apk\n5541dab93e339488f94e939dc2d125134130edbc34b21c4fecab82c22480970c  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 1138e0c52992ade3222efc2ee90f5ddf537f5435da654a0aa889ea6c7e507708\nSigner #1 certificate SHA-1 digest: cec3a65aa4c9839cfcf38adfa3408566a2ea94a7\nSigner #1 certificate MD5 digest: c0d6bf729ee7cf3bc4db688f26655edf\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 9b833f8cf5f87485da487116ca2be45b2ede682aba5b188a613272be6c3691c8\nSigner #1 public key SHA-1 digest: b36a7327c38f7913b1fe0482c5d6ad6652677893\nSigner #1 public key MD5 digest: 6359cdef6e99e9658f6de74219ae5141\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 1138e0c52992ade3222efc2ee90f5ddf537f5435da654a0aa889ea6c7e507708\nSigner #1 certificate SHA-1 digest: cec3a65aa4c9839cfcf38adfa3408566a2ea94a7\nSigner #1 certificate MD5 digest: c0d6bf729ee7cf3bc4db688f26655edf\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 9b833f8cf5f87485da487116ca2be45b2ede682aba5b188a613272be6c3691c8\nSigner #1 public key SHA-1 digest: b36a7327c38f7913b1fe0482c5d6ad6652677893\nSigner #1 public key MD5 digest: 6359cdef6e99e9658f6de74219ae5141\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "guest-terminal.txt": "0\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\n",
+    "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProOpacityTouchTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProOpacityTouchTest:\nINSTRUMENTATION_STATUS: test=measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProOpacityTouchTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n\nINSTRUMENTATION_STATUS: stream=\nError in measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest):\njava.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n\nINSTRUMENTATION_STATUS: test=measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_RESULT: stream=\n\nTime: 22.302\nThere was 1 failure:\n1) measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)\njava.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n\nFAILURES!!!\nTests run: 1,  Failures: 1\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"1\" failures=\"1\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProOpacityTouchTest\" name=\"measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\">\n    <failure message=\"Android test status -2\">java.lang.AssertionError: Measured physical opacity failure: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(9.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(1.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] modelOpacity=0.0 opacityBits=0 selected=0 layerId=8a540c72-42bc-456f-b298-b3a3b85fa4ed workId=0 ownerId=28e5c481-fc15-45ac-8af0-8340b8dae0d7 contentRevision=0 sourceRevision=0 undo=0 redo=0\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:215)\n\t... 65 trimmed\nCaused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms\n\tat androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)\n\tat androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)\n\tat com.greenezone.gzphotoeditor.ProOpacityTouchTest.measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(ProOpacityTouchTest.kt:154)\n\t... 66 more\n</failure>\n  </testcase>\n  <system-err>Successful runner summary does not match completed tests: []</system-err>\n</testsuite>"
+  },
+  "file_sha256": {
+    "api-level.txt": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+    "apks.sha256": "e89461b0f690d68fdc90f073b170d098118d9a3de8490f09aa0294249d3c10e7",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "1a7719b59fa29fa5a22dc91e4c2766717e2a8629026c2b1b2a8c33e92abb45d5",
+    "application-tree.txt": "3c8cbde61ec0e9bd02a220746168a21d0686d079c2fea68fad4502fbdcc6468f",
+    "checkout.txt": "4af388829777ebad1d04fd9f9c09f6ac7d1a6572a25c58811feca702627dd436",
+    "guest-capture-status.txt": "ab6a86545c4577411d25db316a0ed7b9821624faa6fd88ca092521261f0f9ce8",
+    "guest-dispatch.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "guest-dispatch.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-instrumentation.sh": "2d3c8711938631ba38ec6fb0a9ec45662d28c0afa9341d9d603acc63ed067cd6",
+    "guest-launch-readiness.txt": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f",
+    "guest-launcher.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-script-push.txt": "0859962eb0601a7b157a1a4e91549e2c20b6ff74977e4ebfb2e021338fb5c7a4",
+    "guest-stderr-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-stdout-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "heap.txt": "2238a6f7142b72b929ff11ffcc9cf5d767de89c691de8cd94936653a9386751a",
+    "home-readiness.txt": "d46c4983601e6d8e9dead82be3ca81077383994bb56334d5931d2237d753c620",
+    "launch-readiness.txt": "9457c65ba65590ab7d43f7aefe7cde001a409ef04b7735844171a6ffa781e441",
+    "methods.csv": "6ecf9741e398023dd24477919b2bd4628ff3346d306287bd619a7732bb9fdfce",
+    "ordinary-legacy-shell-readiness.txt": "0a5d17a8c88866323de304ec5aaddf23c2eeb9c14227f77f3f39717da3ac4d08",
+    "ordinary-shell-readiness.txt": "401db0ef1ff87d2e468d8e9d2e8120e8b9fbc290433e10acef0f4a6f0c8d4211",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "53066a8d6d9b008b11990430319073703e11bee51421ca64bb04100c39d30e40",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.txt": "52bd542c076bd9ac5aeb69b6afb7954f7457aeaa86456bd89dab9711be856b29",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "3cec236630d5f27eec4c502485d97c8f9cf27f78eb4e7531fd5c844d19a1c7c4",
+    "ordinary.selector-transfer.txt": "0b05103838a56e99d9f29426ad322ee0c81f8e23006c43ea4d4a47d218b50d17",
+    "ordinary/TEST-android-shard.xml": "1eabce691719ccbdfa6f4394cc0cbf096ea86a714cab334e87f8d1613f559065",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "c6b63ac5ab028d55f054e1e0606fe66c3b2b3563c7fa3e4c0b9dbe38afb4cc61",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "1a7719b59fa29fa5a22dc91e4c2766717e2a8629026c2b1b2a8c33e92abb45d5"
+  },
+  "scope": "Exact own-input binding, raw/JUnit identities and exits; APK cryptography is verified separately"
+}

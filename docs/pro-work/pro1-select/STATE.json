@@ -28,7 +28,7 @@
   "discoveryStart": "2026-12-13 22:32:50 UTC",
   "lastStatusRequestAt": "2026-12-13 22:44:55 UTC",
   "evidenceOwner": "root only",
-  "stage": "READY: remaining saved-selection method qualified on both tiers; current-#417 source preparation complete",
+  "stage": "READY; submitted in Sol acknowledged slot; Standard/merge owned by Sol",
   "retained": {
     "compileFailure": 49166508959,
     "firstSigned": 49167632756,
@@ -265,5 +265,9 @@
     "review": "ORA/PSD Group-effects wording and Saved-actions guidance only; predicates/signatures/callbacks unchanged. No scoped method opens Saved actions; precision test remains before disabled layered export and does not invoke writers.",
     "newProRunRequired": false
   },
-  "standingOwnerDirection": "7681962964 adopted: complete affected user journey, real refusal and usable recovery, shared-caller review and critical failure diagnostics; frozen inputs untouched"
+  "standingOwnerDirection": "7681962964 adopted: complete affected user journey, real refusal and usable recovery, shared-caller review and critical failure diagnostics; frozen inputs untouched",
+  "slotAcknowledgment": 7682044004,
+  "submissionReceipt": 7682080621,
+  "pr": 419,
+  "head": "d6de157a83d8b949afa30809c912e554674f6ef8"
 }
