@@ -27,6 +27,8 @@ import org.json.JSONObject
 
 internal data class NativeProNamedOpen(val named: NamedProjectRef, val discardedOwnerId: String?)
 
+internal data class NativeRegularNamedOpen(val named: NamedProjectRef, val manifest: NativeManifestRef)
+
 internal fun ProSaveTarget.withNativeOwner(owner: String): ProSaveTarget =
     copy(nativeOwnerId = "$owner/$workId")
 
@@ -143,7 +145,8 @@ internal class NativeWorkStore(context: Context) {
         displaced: NativeWorkPrepared? = null,
         resume: NativeWorkRef? = null,
         route: NativeWorkMode? = active?.state?.mode,
-        openedPro: NativeProNamedOpen? = null
+        openedPro: NativeProNamedOpen? = null,
+        openedRegular: NativeRegularNamedOpen? = null
     ): NativeWorkResult<NativeWorkCatalog> = locked {
         val budget = Budget(10_000L, 128L * 1024 * 1024)
         val current = readCatalog()
@@ -154,6 +157,11 @@ internal class NativeWorkStore(context: Context) {
         openedPro?.let {
             require(route == NativeWorkMode.PRO && active?.state?.link == null &&
                 active?.state?.regular == null && active?.state?.pro?.saveTarget?.savedRef == it.named)
+        }
+        openedRegular?.let {
+            val state = requireNotNull(active).state
+            require(route == NativeWorkMode.REGULAR && state.link == null && state.pro == null &&
+                state.regular?.savedRef == it.named)
         }
         val retired = openedPro?.discardedOwnerId?.let { current.retired + NativeWorkCodec.checkedKey(it) }
             ?: current.retired
@@ -167,7 +175,7 @@ internal class NativeWorkStore(context: Context) {
         if (drafts.size > NativeWorkFiles.MAX_DRAFTS) throw NativeWorkLimit()
         val next = Catalog(revision, activeRow, drafts, retired, route)
         budget.check()
-        publish(next, openedPro?.named)
+        publish(next, openedPro?.named, openedRegular)
         active?.let { staged().remove(it) }
         displaced?.let { staged().remove(it) }
         next.public
@@ -438,7 +446,11 @@ internal class NativeWorkStore(context: Context) {
         return result?.content ?: if (!hasRecoveryRecord()) Catalog() else throw NativeWorkUnavailable()
     }
 
-    private suspend fun publish(catalog: Catalog, openedPro: NamedProjectRef? = null) {
+    private suspend fun publish(
+        catalog: Catalog,
+        openedPro: NamedProjectRef? = null,
+        openedRegular: NativeRegularNamedOpen? = null
+    ) {
         val body = JSONObject().put("version", 1).put("revision", catalog.revision)
             .put("drafts", JSONArray(catalog.drafts.map(::encodeRow)))
             .put("retired", JSONArray(catalog.retired.sorted())).apply {
@@ -455,11 +467,18 @@ internal class NativeWorkStore(context: Context) {
                     NativeWorkFiles.syncDirectory(files.root)
                 }
             }
-            if (openedPro == null) writeCatalog()
-            else synchronized(ProStore) {
-                // The native catalog lock is already held, as during named Save.
-                if (ProStore.deletionTarget(context, openedPro.name) != openedPro) throw StaleWork()
-                writeCatalog()
+            when {
+                openedPro != null -> synchronized(ProStore) {
+                    // The native catalog lock is already held, as during named Save.
+                    if (ProStore.deletionTarget(context, openedPro.name) != openedPro) throw StaleWork()
+                    writeCatalog()
+                }
+                openedRegular != null -> synchronized(ProjectStore) {
+                    val named = ProjectStore.loadNamed(context, openedRegular.named)
+                    if (named?.content?.linkedWork != openedRegular.manifest) throw StaleWork()
+                    writeCatalog()
+                }
+                else -> writeCatalog()
             }
         }
     }

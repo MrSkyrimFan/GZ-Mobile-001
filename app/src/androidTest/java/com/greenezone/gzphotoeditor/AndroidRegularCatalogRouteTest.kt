@@ -69,6 +69,9 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
+import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
+import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
@@ -111,6 +114,7 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
@@ -3612,6 +3616,273 @@ class AndroidRegularCatalogRouteTest {
 
     @Test fun typedCatalogPng16RetainsNativeEditsAndOriginalThroughNamedOpenAndColdRelink() {
         verifyTypedCatalogPrecision(bayerDng = false)
+    }
+
+    @Test fun namedCatalogPng16ReopensThroughTheVerifiedRelinkWithoutAnotherPicker() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val projectName = "Catalog PNG16 reconnect"
+        val reconnectTitle = "Saved project needs its original photo"
+        val useCatalogOriginal = "Use verified Catalog original"
+        val staleMessage = "The saved project or Catalog original changed. Open the project again."
+        val originalBytes = catalogSrgbPng16(32_768)
+        val changedBytes = catalogSrgbPng16(33_000)
+        val identity = RegularPrecisionSource.Identity(sha256(originalBytes), originalBytes.size.toLong(), 3, 2)
+        val namedRecipe = EditDocument(grade = Grade(exposure = -1f))
+        val replacementRecipe = EditDocument(grade = Grade(exposure = .5f))
+        val originalName = "named-catalog-original.png"
+
+        class PublicationHold {
+            val reached = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+        }
+
+        Fixture(context).use { fixture ->
+            val storage = fixture.contextFor(context)
+            val catalogStore = RegularCatalogStore(storage)
+            val backupIo = RegularCatalogBackupIo(storage, 56L * 1024 * 1024)
+            val nativeStore = NativeWorkStore(storage)
+            val original = fixture.createPrecisionCatalogDocument(originalName, originalBytes)
+            val firstAlias = fixture.createPrecisionCatalogDocument("first-exact-original.png", originalBytes)
+            val secondAlias = fixture.createPrecisionCatalogDocument("second-exact-original.png", originalBytes)
+            val receiver = fixture.createMedia(png(8, 56))
+            val archive = fixture.createMedia(byteArrayOf())
+            val pickers = PickerResults(allowCatalogBackup = true)
+            val pendingHold = AtomicReference<PublicationHold?>(null)
+
+            suspend fun readCatalog(): RegularCatalogStore.Snapshot = withTimeout(15_000L) {
+                val result = catalogStore.load()
+                checkNotNull((result as? RegularCatalogStore.Result.Ok)?.value) { "Catalog read failed: " + result }
+            }
+
+            fun assertCatalogUnchanged(expected: RegularCatalogStore.Snapshot) {
+                val actual = runBlocking { readCatalog() }
+                assertEquals(expected.identity, actual.identity)
+                assertEquals(expected.catalog.dehydrate(), actual.catalog.dehydrate())
+            }
+
+            fun dialogText(label: String) = hasText(label, substring = false) and hasAnyAncestor(isDialog())
+
+            fun clickDialog(label: String) {
+                val enabled = dialogText(label) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(enabled).fetchSemanticsNodes().size == 1 }
+                val node = compose.onNode(enabled)
+                if (!node.isDisplayed()) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performClick()
+            }
+
+            fun openReconnect() {
+                tap("Options")
+                panelAction("workspace-command-open_project")
+                awaitText("My editable projects")
+                clickDialog(projectName)
+                clickDialog("Open project")
+                awaitText(reconnectTitle)
+                val ready = dialogText(useCatalogOriginal) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().size == 1 }
+                compose.onNode(ready).assertIsDisplayed()
+                assertNull(pickers.pendingContract)
+            }
+
+            fun <T> changeBeforePublication(change: () -> T): T {
+                val hold = PublicationHold()
+                check(pendingHold.compareAndSet(null, hold))
+                try {
+                    clickDialog(useCatalogOriginal)
+                    compose.waitUntil(15_000) { hold.reached.isCompleted }
+                    return change()
+                } finally {
+                    pendingHold.compareAndSet(hold, null)
+                    hold.release.complete(Unit)
+                }
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers) {
+                    pendingHold.getAndSet(null)?.let {
+                        it.reached.complete(Unit)
+                        it.release.await()
+                    }
+                }
+
+                openCatalog()
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, original)
+                awaitText("Photo added to the catalog.")
+                val item = fixture.catalog().query().single()
+                val asset = requireNotNull(fixture.catalog().sourceAsset(item.sourceAssetId))
+                assertEquals(original.toString(), asset.uri)
+                assertEquals(identity, asset.precisionIdentity())
+                assertEquals(RegularPrecisionFormat.PNG16, asset.precisionFormat)
+                select(item.id)
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == original && it.precision == identity }
+                assertEquals("regular-catalog:" + asset.id, opened.sourceId)
+                val exposure = compose.onNodeWithContentDescription("Adjust Exposure")
+                compose.waitUntil(15_000) { exposure.isDisplayed() }
+                exposure.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(-1f)) }
+                awaitNative(fixture) { it.ownerId == opened.ownerId && it.document == namedRecipe }
+                tap("Options")
+                panelAction("workspace-command-save")
+                awaitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+                clickDialog("Save")
+                awaitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(storage, projectName))
+                assertEquals(projectName, saved.project.name)
+                assertEquals(original, saved.content.image)
+                assertEquals(namedRecipe, saved.content.document)
+                val manifest = requireNotNull(saved.content.linkedWork)
+
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, receiver)
+                val prior = awaitNative(fixture) { it.uri == receiver && it.ownerId != opened.ownerId }
+                val priorRef = requireNotNull(fixture.nativeRef())
+
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                panelAction(Tags.BACKUP)
+                panelAction(CatalogBackupTags.WRITE)
+                deliver(pickers, ActivityResultContracts.CreateDocument::class.java, archive)
+                awaitText("Catalog backup verified.")
+                val archived = fixture.catalog().dehydrate()
+                assertEquals(archived, RegularCatalogCodec.read(fixture.read(archive).inputStream()).catalog.dehydrate())
+                val parked = fixture.parkPrecisionCatalogDocument(originalName, "retained-original.png")
+                panelAction(CatalogBackupTags.READ)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, archive)
+                awaitText("One original photo needs relinking.")
+                val link = CatalogBackupTags.link(asset.id)
+                compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                panelAction(link)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, firstAlias)
+                awaitText("Original photo verified.")
+                panelAction(CatalogBackupTags.RESTORE)
+                awaitText("Catalog backup restored.")
+                panelAction(CatalogBackupTags.CLOSE)
+                panelAction(Tags.CLOSE)
+
+                val repaired = runBlocking { readCatalog() }
+                val firstAsset = asset.copy(uri = firstAlias.toString())
+                assertEquals(archived.copy(sources = listOf(firstAsset)), repaired.catalog.dehydrate())
+                assertEquals(item, repaired.catalog.item(item.id))
+                assertEquals(prior, fixture.native())
+                assertEquals(priorRef, fixture.nativeRef())
+                assertNull(pickers.pendingContract)
+
+                fun expectRefusal(message: String) {
+                    awaitText(message)
+                    compose.onNode(dialogText(message)).assertIsDisplayed()
+                    assertEquals(prior, fixture.native())
+                    assertEquals(priorRef, fixture.nativeRef())
+                    assertNull(pickers.pendingContract)
+                    clickDialog("Cancel")
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodes(dialogText(reconnectTitle)).fetchSemanticsNodes().isEmpty()
+                    }
+                }
+
+                openReconnect()
+                fixture.replace(firstAlias, changedBytes)
+                try {
+                    clickDialog(useCatalogOriginal)
+                    expectRefusal("The Catalog original could not be verified.")
+                    assertCatalogUnchanged(repaired)
+                    assertEquals(saved, ProjectStore.loadNamed(storage, projectName))
+                    assertArrayEquals(changedBytes, fixture.read(firstAlias))
+                } finally {
+                    fixture.replace(firstAlias, originalBytes)
+                }
+
+                openReconnect()
+                val relocated = changeBeforePublication {
+                    assertEquals(saved, ProjectStore.loadNamed(storage, projectName))
+                    runBlocking {
+                        withTimeout(15_000L) {
+                            val live = readCatalog()
+                            assertEquals(repaired.identity, live.identity)
+                            assertEquals(firstAsset, live.catalog.sourceAsset(asset.id))
+                            val verified = backupIo.relink(
+                                RegularCatalogBackupIo.Link(firstAsset, item.metadata.name, null), secondAlias
+                            )
+                            val location = requireNotNull(verified.uri).toString()
+                            val moved = RegularCatalogBackup.merge(
+                                live.catalog, live.catalog, mapOf(asset.id to location)
+                            )
+                            val result = catalogStore.commit(live.identity, moved)
+                            checkNotNull((result as? RegularCatalogStore.Result.Ok)?.value) {
+                                "Competing Catalog publication failed: " + result
+                            }
+                        }
+                    }
+                }
+                assertNotEquals(repaired.identity, relocated.identity)
+                val secondAsset = asset.copy(uri = secondAlias.toString())
+                assertEquals(archived.copy(sources = listOf(secondAsset)), relocated.catalog.dehydrate())
+                expectRefusal(staleMessage)
+                assertCatalogUnchanged(relocated)
+                assertEquals(saved, ProjectStore.loadNamed(storage, projectName))
+                assertArrayEquals(originalBytes, fixture.read(firstAlias))
+
+                openReconnect()
+                val replacement = changeBeforePublication {
+                    assertCatalogUnchanged(relocated)
+                    runBlocking {
+                        withTimeout(15_000L) {
+                            val loaded = nativeStore.loadNamed(manifest, saved.project)
+                            val state = checkNotNull((loaded as? NativeWorkResult.Ok)?.value) {
+                                "Saved PNG16 work could not be loaded: " + loaded
+                            }
+                            val photo = requireNotNull(state.regular)
+                            val changed = state.copy(regular = photo.copy(
+                                document = replacementRecipe,
+                                clean = replacementRecipe,
+                                contentRevision = photo.contentRevision + 1
+                            ))
+                            val result = nativeStore.prepare(changed)
+                            val staged = checkNotNull((result as? NativeWorkResult.Ok)?.value) {
+                                "Competing named work could not be prepared: " + result
+                            }
+                            try {
+                                val write = nativeStore.saveNamed(ProjectSaveIntent.Replace(saved.project), staged)
+                                checkNotNull((write as? ProjectSaveResult.Saved)?.project) {
+                                    "Competing named save failed: " + write
+                                }
+                            } finally {
+                                nativeStore.release(staged)
+                            }
+                        }
+                    }
+                }
+                assertEquals(saved.project.id, replacement.id)
+                assertNotEquals(saved.project.version, replacement.version)
+                val latest = requireNotNull(ProjectStore.loadNamed(storage, replacement))
+                assertNotEquals(manifest, requireNotNull(latest.content.linkedWork))
+                assertEquals(original, latest.content.image)
+                assertEquals(replacementRecipe, latest.content.document)
+                expectRefusal(staleMessage)
+                assertCatalogUnchanged(relocated)
+                assertEquals(latest, ProjectStore.loadNamed(storage, projectName))
+                assertNull(ProjectStore.loadNamed(storage, saved.project))
+
+                openReconnect()
+                clickDialog(useCatalogOriginal)
+                awaitText("Saved project opened with the verified Catalog original.")
+                val reopened = awaitNative(fixture) {
+                    it.ownerId != prior.ownerId && it.uri == secondAlias && it.savedRef == replacement
+                }
+                assertEquals(opened.sourceId, reopened.sourceId)
+                assertEquals(RegularPrecisionFormat.PNG16, reopened.precisionFormat)
+                assertEquals(identity, reopened.precision)
+                assertEquals(replacementRecipe, reopened.document)
+                assertEquals(replacementRecipe, reopened.clean)
+                assertEquals(latest, ProjectStore.loadNamed(storage, projectName))
+                assertCatalogUnchanged(relocated)
+                assertNull(pickers.pendingContract)
+                assertArrayEquals(originalBytes, fixture.read(parked))
+                assertArrayEquals(originalBytes, fixture.read(firstAlias))
+                assertArrayEquals(originalBytes, fixture.read(secondAlias))
+            }
+        }
     }
 
     @Test fun typedCatalogBayerDngRetainsDevelopEditsAndOriginalThroughNamedOpenAndColdRelink() {
@@ -7312,6 +7583,13 @@ class AndroidRegularCatalogRouteTest {
             }
             val file = File(directory, name).apply { writeBytes(bytes) }
             return FileProvider.getUriForFile(target, "${target.packageName}.hdrmerge", file)
+        }
+
+        fun parkPrecisionCatalogDocument(name: String, retainedName: String): Uri {
+            val directory = requireNotNull(precisionCatalogDocuments)
+            val retained = File(directory, retainedName)
+            Files.move(File(directory, name).toPath(), retained.toPath())
+            return FileProvider.getUriForFile(target, target.packageName + ".hdrmerge", retained)
         }
 
         fun createCatalogDownload(
