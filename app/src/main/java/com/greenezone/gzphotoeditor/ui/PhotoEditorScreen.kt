@@ -117,6 +117,7 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
@@ -161,6 +162,7 @@ import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProSaveTarget
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.NativeRegularNamedOpen
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
 import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
@@ -302,6 +304,14 @@ internal fun regularCameraRawPickerMimeTypes(): Array<String> =
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
     val source: RegularCatalog.SourceAsset
+)
+
+private data class CatalogNamedOriginal(
+    val departure: PhotoDeparture,
+    val named: NamedProjectRef,
+    val manifest: NativeManifestRef,
+    val catalogIdentity: RegularCatalogCodec.Identity,
+    val asset: RegularCatalog.SourceAsset
 )
 
 internal data class CatalogMediaIdentity(val sha256: String, val byteLength: Long) {
@@ -664,6 +674,7 @@ fun PhotoEditorScreen(
     var draftOriginalRequest by remember(context) { mutableStateOf<RegularDraftOriginalRequest?>(null) }
     var draftOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
     var namedOriginalRequest by remember(context) { mutableStateOf<RegularNamedOriginalRequest?>(null) }
+    var catalogNamedOriginal by remember(context) { mutableStateOf<CatalogNamedOriginal?>(null) }
     var namedOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
     val latestNamedPreparation by rememberUpdatedState(stagedNamedPro)
     DisposableEffect(context) {
@@ -1943,9 +1954,10 @@ fun PhotoEditorScreen(
     }
 
     fun clearNamedOriginal() {
-        if (namedOriginalRequest == null) return
+        if (namedOriginalRequest == null && catalogNamedOriginal == null) return
         namedOriginalRequest = null
         namedOriginalPicker = null
+        catalogNamedOriginal = null
         nativeOpenError = null
     }
 
@@ -3269,10 +3281,14 @@ fun PhotoEditorScreen(
             draft.ref.id to (if (index == 0) label else "$label ${index + 1}")
         }
 
+    fun catalogNamedOriginalError(reason: NativeWorkFailure): String =
+        if (reason == NativeWorkFailure.STALE) "The saved project or Catalog original changed. Open the project again."
+        else nativeWorkMessage(reason)
+
     suspend fun publishPreparedWork(work: NativeWorkPrepared, photo: PreparedRegularPhoto?,
         mode: NativeWorkMode, stillOwned: () -> Boolean,
         displaced: NativeWorkPrepared? = null, resume: NativeWorkRef? = null,
-        onAcknowledged: (() -> Unit)? = null
+        catalogOriginal: CatalogNamedOriginal? = null, onAcknowledged: (() -> Unit)? = null
     ): Boolean {
         val catalog = when (val recovered = readNativeCatalogForTransition()) {
             is NativeWorkResult.Ok -> recovered.value
@@ -3284,10 +3300,28 @@ fun PhotoEditorScreen(
         if (!stillOwned()) return false
         beforeNativeOpenPublication()
         if (!stillOwned()) return false
+        suspend fun acknowledgeCatalogOriginal(request: CatalogNamedOriginal): NativeWorkResult<NativeWorkCatalog> {
+            var result: NativeWorkResult<NativeWorkCatalog> = NativeWorkResult.Failed(NativeWorkFailure.STALE)
+            // Keep the exact Catalog mapping authoritative through the native and named CAS.
+            regularCatalogStore.withVerifiedSnapshot { current ->
+                if (stillOwned() && current.identity == request.catalogIdentity &&
+                    current.catalog.sourceAsset(request.asset.id) == request.asset) {
+                    result = nativeStore.acknowledge(
+                        catalog.revision, work, displaced, resume, mode,
+                        openedRegular = NativeRegularNamedOpen(request.named, request.manifest)
+                    )
+                }
+            }
+            return result
+        }
+
         suspend fun acknowledge(): Boolean =
-            when (val saved = nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode)) {
+            when (val saved = if (catalogOriginal == null) {
+                nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode)
+            } else acknowledgeCatalogOriginal(catalogOriginal)) {
                 is NativeWorkResult.Failed -> {
-                    nativeOpenError = nativeWorkMessage(saved.reason)
+                    nativeOpenError = if (catalogOriginal == null) nativeWorkMessage(saved.reason)
+                        else catalogNamedOriginalError(saved.reason)
                     false
                 }
                 is NativeWorkResult.Ok -> {
@@ -3299,13 +3333,43 @@ fun PhotoEditorScreen(
                     true
                 }
             }
-        if (onAcknowledged == null) return acknowledge()
-        // Keep grant adoption with the durable acknowledgement if cancellation arrives during the write.
+        if (onAcknowledged == null && catalogOriginal == null) return acknowledge()
+        // Finish installing work after the durable acknowledgement once publication starts.
         currentCoroutineContext().ensureActive()
         return withContext(NonCancellable) { acknowledge() }
     }
 
-    suspend fun prepareNamedWorkspace(manifest: NativeManifestRef, named: NamedProjectRef): PreparedNamedWorkspace? {
+    fun eligibleCatalogNamedState(state: NativeWorkState, named: NamedProjectRef): NativeRegularState? {
+        if (state.mode != NativeWorkMode.REGULAR || state.pro != null || state.link != null) return null
+        return state.regular?.takeIf {
+            it.savedRef == named && it.precisionFormat == RegularPrecisionFormat.PNG16 && it.precision != null &&
+                it.sourceId.startsWith(CATALOG_SOURCE_PREFIX)
+        }
+    }
+
+    fun matchesCatalogNamedSource(regular: NativeRegularState, asset: RegularCatalog.SourceAsset): Boolean =
+        regular.sourceId == CATALOG_SOURCE_PREFIX + asset.id && asset.precisionFormat == RegularPrecisionFormat.PNG16 &&
+            regular.precision == asset.precisionIdentity() &&
+            regular.uri.normalizeScheme() != Uri.parse(asset.uri).normalizeScheme()
+
+    suspend fun findCatalogNamedOriginal(
+        state: NativeWorkState, departure: PhotoDeparture, named: NamedProjectRef, manifest: NativeManifestRef
+    ): CatalogNamedOriginal? {
+        if (onDoneCollagePhoto != null) return null
+        val regular = eligibleCatalogNamedState(state, named) ?: return null
+        val assetId = runCatching { UUID.fromString(regular.sourceId.removePrefix(CATALOG_SOURCE_PREFIX)) }
+            .getOrNull() ?: return null
+        val snapshot = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value ?: return null
+        val identity = snapshot.identity ?: return null
+        val asset = snapshot.catalog.sourceAsset(assetId)?.takeIf { matchesCatalogNamedSource(regular, it) }
+            ?: return null
+        return CatalogNamedOriginal(departure, named, manifest, identity, asset)
+    }
+
+    suspend fun prepareNamedWorkspace(
+        manifest: NativeManifestRef, named: NamedProjectRef,
+        onSourceUnavailable: suspend (NativeWorkState) -> Unit = {}
+    ): PreparedNamedWorkspace? {
         val recovered = when (val loaded = nativeStore.loadNamed(manifest, named)) {
             is NativeWorkResult.Ok -> loaded.value
             is NativeWorkResult.Failed -> {
@@ -3334,11 +3398,81 @@ fun PhotoEditorScreen(
             return null
         } catch (_: Exception) {
             nativeOpenError = "A source for this saved work is unavailable."
+            onSourceUnavailable(prepared.state)
             return null
         } finally {
             if (!transferred) {
                 photo?.discard()
                 withContext(NonCancellable) { nativeStore.release(prepared) }
+            }
+        }
+    }
+
+    fun ownsCatalogNamedOriginal(request: CatalogNamedOriginal): Boolean =
+        catalogNamedOriginal === request && pendingDeparture == request.departure &&
+            departureOwned(request.departure) && selectedProject == request.named &&
+            workspaceNavigation.current == WorkspaceMode.PHOTO
+
+    fun openCatalogNamedOriginal(request: CatalogNamedOriginal) {
+        if (busy || !ownsCatalogNamedOriginal(request)) return
+        operationBusy = true
+        nativeOpenError = null
+        scope.launch {
+            var prepared: NativeWorkPrepared? = null
+            var photo: PreparedRegularPhoto? = null
+            try {
+                val recovered = when (val result = nativeStore.loadNamed(request.manifest, request.named)) {
+                    is NativeWorkResult.Ok -> result.value
+                    is NativeWorkResult.Failed -> {
+                        if (ownsCatalogNamedOriginal(request)) nativeOpenError = catalogNamedOriginalError(result.reason)
+                        return@launch
+                    }
+                }
+                val regular = eligibleCatalogNamedState(recovered, request.named)
+                    ?.takeIf { matchesCatalogNamedSource(it, request.asset) }
+                if (!ownsCatalogNamedOriginal(request)) return@launch
+                if (regular == null) {
+                    nativeOpenError = catalogNamedOriginalError(NativeWorkFailure.STALE)
+                    return@launch
+                }
+                val uri = Uri.parse(request.asset.uri).normalizeScheme()
+                val original = withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    val stream = resolver.openInputStream(uri) ?: throw IOException("Catalog original unavailable.")
+                    stream.use { request.asset.openPrecision(it) { job.ensureActive() } }
+                }
+                if (!ownsCatalogNamedOriginal(request)) return@launch
+                photo = prepareDecodedPrecisionPhoto(context, original, regular.document)
+                val revised = recovered.copy(regular = regular.copy(uri = uri))
+                val staged = when (val result = nativeStore.prepare(revised)) {
+                    is NativeWorkResult.Ok -> result.value
+                    is NativeWorkResult.Failed -> {
+                        if (ownsCatalogNamedOriginal(request)) nativeOpenError = nativeWorkMessage(result.reason)
+                        return@launch
+                    }
+                }
+                prepared = staged
+                if (publishPreparedWork(staged, photo, NativeWorkMode.REGULAR,
+                        stillOwned = { ownsCatalogNamedOriginal(request) }, catalogOriginal = request)) {
+                    photo = null
+                    cancelDeparture()
+                    notice = "Saved project opened with the verified Catalog original."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: OutOfMemoryError) {
+                if (ownsCatalogNamedOriginal(request)) {
+                    nativeOpenError = "There is not enough memory to open this saved work."
+                }
+            } catch (_: Exception) {
+                if (ownsCatalogNamedOriginal(request)) nativeOpenError = "The Catalog original could not be verified."
+            } finally {
+                photo?.discard()
+                try {
+                    withContext(NonCancellable) { prepared?.let { nativeStore.release(it) } }
+                } finally {
+                    operationBusy = false
+                }
             }
         }
     }
@@ -4325,7 +4459,30 @@ fun PhotoEditorScreen(
 
     val draftOriginal = draftOriginalRequest
     val namedOriginal = namedOriginalRequest
-    if (namedOriginal != null) {
+    val catalogOriginal = catalogNamedOriginal
+    if (catalogOriginal != null) {
+        fun dismissCatalogOriginal() {
+            if (!busy && catalogNamedOriginal === catalogOriginal) {
+                if (pendingDeparture == catalogOriginal.departure && departureOwned(catalogOriginal.departure)) {
+                    cancelDeparture()
+                } else clearNamedOriginal()
+            }
+        }
+        AlertDialog(
+            onDismissRequest = ::dismissCatalogOriginal,
+            title = { Text("Saved project needs its original photo") },
+            text = { Text(nativeOpenError ?: "Catalog has a verified location for this project's original.") },
+            confirmButton = {
+                TextButton(enabled = !busy && ownsCatalogNamedOriginal(catalogOriginal),
+                    onClick = { openCatalogNamedOriginal(catalogOriginal) }) {
+                    Text("Use verified Catalog original")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = ::dismissCatalogOriginal) { Text("Cancel") }
+            }
+        )
+    } else if (namedOriginal != null) {
         RegularExactOriginalDialog(
             request = namedOriginal, pickerAttempt = namedOriginalPicker, busy = busy,
             title = "Saved project needs its original photo", mimeTypes = arrayOf("image/*", "application/octet-stream"),
@@ -6227,7 +6384,18 @@ fun PhotoEditorScreen(
                                         var adopted = false
                                         operationBusy = true
                                         try {
-                                            staged = prepareNamedWorkspace(manifest, loaded.project)
+                                            staged = prepareNamedWorkspace(manifest, loaded.project) { state ->
+                                                val candidate = findCatalogNamedOriginal(
+                                                    state, captured, loaded.project, manifest
+                                                )
+                                                if (candidate != null && pendingDeparture == captured &&
+                                                    departureOwned(captured) && selectedProject == expected &&
+                                                    workspaceNavigation.current == WorkspaceMode.PHOTO) {
+                                                    catalogNamedOriginal = candidate
+                                                    nativeOpenError = null
+                                                    showProjects = false
+                                                }
+                                            }
                                             if (staged != null && publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
                                                     stillOwned = { pendingDeparture == captured && departureOwned(captured) })) {
                                                 adopted = true
