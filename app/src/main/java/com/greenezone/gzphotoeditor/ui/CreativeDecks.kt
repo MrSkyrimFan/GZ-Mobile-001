@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,22 @@ private fun PaletteBar(
 
 private class ParagraphAlignmentTarget(val document: EditDocument, val index: Int, val enabled: Boolean)
 
+private class CaptionControlDocument(private val document: EditDocument) {
+    override fun equals(other: Any?): Boolean =
+        other is CaptionControlDocument && document === other.document
+
+    override fun hashCode(): Int = System.identityHashCode(document)
+}
+
+private class CaptionNumericSlide(
+    val control: Any,
+    val entry: EditDocument,
+    val current: EditDocument,
+    val entryGeneration: Int,
+    val generation: Int,
+    val ownsGesture: ((EditDocument, EditDocument?) -> Boolean)?
+)
+
 @Composable
 fun TextDeck(
     document: EditDocument,
@@ -92,17 +109,23 @@ fun TextDeck(
     onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit = { next, selected ->
         onCommit(next); onTool(selected)
-    }
+    },
+    ownsCaptionNumericGesture: ((EditDocument, EditDocument?) -> Boolean)? = null
 ) {
     val layers = document.creative.text
     val index = tool.textIndex.coerceIn(0, layers.lastIndex.coerceAtLeast(0))
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
     var captionGeneration by remember { mutableIntStateOf(0) }
+    var numericSlide by remember { mutableStateOf<CaptionNumericSlide?>(null) }
     val renderedGeneration = captionGeneration
     val liveCaption by rememberUpdatedState(ParagraphAlignmentTarget(document, index, enabled))
     var captionMounted by remember { mutableStateOf(true) }
     DisposableEffect(Unit) { onDispose { captionMounted = false } }
+
+    fun ownsNumericSlide(slide: CaptionNumericSlide): Boolean =
+        slide.generation == captionGeneration && slide.ownsGesture?.invoke(slide.entry, slide.current) != false
+
     val controls = listOf("Font", "Color", "Style", "Size", "Width", "Height",
         "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path", "Paragraph",
         "Caption background")
@@ -185,7 +208,12 @@ fun TextDeck(
     ) {
         itemsIndexed(controls) { i, title ->
             DockChip(title, setting == i, enabled) {
-                if (setting != i) captionGeneration++
+                if (setting != i) {
+                    val finishNumeric = numericSlide?.let(::ownsNumericSlide) == true
+                    numericSlide = null
+                    captionGeneration++
+                    if (finishNumeric) onFinished()
+                }
                 setting = i
             }
         }
@@ -260,13 +288,50 @@ fun TextDeck(
                 "Shadow" -> { v = current.shadow; low = 0f; high = 1f; neutral = 0f; update = { current.copy(shadow = it) } }
                 else -> { v = current.letterSpacing; low = 0f; high = .3f; neutral = 0f; update = { current.copy(letterSpacing = it) } }
             }
-            SingleAdjustment(
-                title = controls[setting], value = v, low = low, high = high,
-                enabled = enabled,
-                onReset = { change(update(neutral)) },
-                onChange = { change(update(it), slide = true) },
-                onFinished = onFinished
-            )
+            val reflectedSlide = numericSlide?.takeIf {
+                it.current === document && it.generation == renderedGeneration
+            }
+            val entry = reflectedSlide?.entry ?: document
+            val entryGeneration = reflectedSlide?.entryGeneration ?: renderedGeneration
+            // A slider's own live updates must not remount it before its pointer is released.
+            val control = remember(index, setting, enabled, entryGeneration, CaptionControlDocument(entry)) { Any() }
+            val liveControl by rememberUpdatedState(control)
+            var mounted by remember(control) { mutableStateOf(true) }
+            DisposableEffect(control) { onDispose { mounted = false } }
+
+            fun ownedSlide() = numericSlide?.takeIf { it.control === control && ownsNumericSlide(it) }
+
+            fun ownsNumericControl() = captionMounted && mounted && enabled && liveCaption.enabled &&
+                liveControl === control && (ownedSlide() != null ||
+                    (renderedGeneration == captionGeneration && ownsCaptionNumericGesture?.invoke(entry, null) != false))
+
+            key(control) {
+                SingleAdjustment(
+                    title = controls[setting], value = v, low = low, high = high,
+                    enabled = enabled,
+                    onReset = { if (ownsNumericControl()) change(update(neutral)) },
+                    onChange = move@{ value ->
+                        if (!ownsNumericControl()) return@move
+                        val liveSlide = ownedSlide()
+                        val previous = liveSlide?.current ?: document
+                        val next = update(value)
+                        if (previous.creative.text[index] == next) return@move
+                        val updated = previous.creative.text.toMutableList().apply { this[index] = next }
+                        val changed = previous.copy(creative = previous.creative.copy(text = updated))
+                        captionGeneration++
+                        numericSlide = CaptionNumericSlide(control, entry, changed, entryGeneration, captionGeneration,
+                            liveSlide?.ownsGesture ?: ownsCaptionNumericGesture)
+                        onSlide(changed)
+                    },
+                    onFinished = finish@{
+                        if (!ownsNumericControl() || ownedSlide() == null) return@finish
+                        // SetProgress can deliver both callbacks after the previous slider has retired.
+                        numericSlide = null
+                        captionGeneration++
+                        onFinished()
+                    }
+                )
+            }
         }
     }
 }

@@ -68,7 +68,8 @@ internal class RegularDockActions(
     val onMixerTarget: ((MixerTarget) -> Unit)? = null,
     val onDevelopTarget: ((DevelopDockTarget) -> Unit)? = null,
     val onFrameControl: ((RegularFrameControl) -> Unit)? = null,
-    val onCropAdjustment: ((CropAdjustment) -> Unit)? = null
+    val onCropAdjustment: ((CropAdjustment) -> Unit)? = null,
+    val ownsCaptionNumericGesture: ((EditDocument, EditDocument?) -> Boolean)? = null
 )
 
 @Composable
@@ -131,6 +132,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         cropAdjustment = state.cropAdjustment,
         onCropAdjustment = actions.onCropAdjustment,
         // A Collage child opts in through its retained Develop target.
-        allowEdgeLightening = state.isStandalone || actions.onDevelopTarget != null
+        allowEdgeLightening = state.isStandalone || actions.onDevelopTarget != null,
+        ownsCaptionNumericGesture = actions.ownsCaptionNumericGesture
     )
 }

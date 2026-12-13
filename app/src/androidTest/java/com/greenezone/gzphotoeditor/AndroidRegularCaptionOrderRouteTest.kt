@@ -4,22 +4,30 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
@@ -29,6 +37,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -287,6 +296,328 @@ class AndroidRegularCaptionOrderRouteTest {
                 assertEquals(identity, observed.get().photos[1].sourceIdentity)
             }
             assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    @Test fun selectedCollageCaptionSizeKeepsItsOwnTileAndNamedParent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource()
+        val baselineName = "Collage caption base"
+        val editedName = "Collage caption size"
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("collage-caption-size", original)
+            val hash = MessageDigest.getInstance("SHA-256").digest(original)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val identity = ProMaskSourceRef(hash, original.size.toLong(), ProPixelSize(96, 72))
+            val sibling = CollagePhoto(uri.toString(), edit(listOf(red)), sourceIdentity = identity)
+            val selected = CollagePhoto(uri.toString(), edit(listOf(red, blue)), sourceIdentity = identity)
+            val before = CollageDocument(listOf(sibling, selected))
+            val requested = .2f
+            val updated = selected.copy(edits = edit(listOf(red, blue.copy(size = requested))))
+            val after = before.copy(photos = listOf(sibling, updated))
+            assertTrue(CollageStore.save(fixture.storage, baselineName, before))
+            val savedBaseline = requireNotNull(CollageStore.loadNamed(fixture.storage, baselineName))
+
+            mountCollage(fixture) { observed ->
+                openCollage(baselineName)
+                compose.waitUntil(15_000) { observed.get() == before }
+                editSecondTile()
+                selectText()
+                selectCaption("Text 2")
+                compose.onNodeWithTag("regular-text-controls")
+                    .performScrollToNode(hasText("Size", substring = false))
+                tap("Size")
+                val size = compose.onNodeWithContentDescription("Adjust Size", substring = false)
+                fun progress(): Float = size.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                val retired = requireNotNull(size.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+                assertEquals(blue.size, progress(), .0001f)
+                size.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(requested)) }
+                assertEquals(requested, progress(), .0001f)
+                compose.runOnIdle { retired(.08f) }
+                assertEquals(requested, progress(), .0001f)
+                selectSlotForAssertion("Text 2")
+                assertEquals(before, observed.get())
+
+                tap("Done")
+                compose.waitUntil(15_000) { observed.get() == after }
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performTouchInput { click(center) }
+                compose.waitUntil(15_000) { observed.get() == before }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performTouchInput { click(center) }
+                compose.waitUntil(15_000) { observed.get() == after }
+                chooseCollageCommand("Save project as…")
+                val nameField = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                nameField.assertIsDisplayed().performTextReplacement(editedName)
+                dialogAction("Save")
+                compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, editedName)?.content == after }
+                assertEquals(savedBaseline, CollageStore.loadNamed(fixture.storage, baselineName))
+            }
+            mountCollage(fixture) { observed ->
+                openCollage(editedName)
+                compose.waitUntil(15_000) { observed.get() == after }
+                assertEquals(sibling, observed.get().photos[0])
+                assertEquals(identity, observed.get().photos[1].sourceIdentity)
+            }
+            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    @Test fun retiredCaptionSizeCannotReplaceOrFinishTheNextCaptionsDrag() {
+        val original = solidSource()
+        val name = "Owned caption size"
+        val sentinel = byteArrayOf(26, 84, 12)
+        val first = red.copy(content = "H", x = .25f, y = .35f, width = .32f, height = .40f, size = .12f)
+        val second = blue.copy(content = "H", x = .75f, y = .35f, width = .32f, height = .40f,
+            paragraph = null)
+        val before = edit(listOf(first, second))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("owned-caption-source", original)
+            val output = fixture.png("owned-caption-export", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, source, before))
+            lateinit var after: EditDocument
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val opened = editor.awaitRegular { it.uri == source && it.document == before && it.savedRef != null }
+                selectText()
+                selectCaption("Text 1")
+                compose.onNodeWithTag("regular-text-controls")
+                    .performScrollToNode(hasText("Size", substring = false))
+                tap("Size")
+                val size = compose.onNodeWithContentDescription("Adjust Size", substring = false)
+                fun progress(): Float = size.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                val retired = requireNotNull(size.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+
+                selectCaption("Text 2")
+                selectSlotForAssertion("Text 2")
+                val selected = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == before && it.viewport?.selectedObjectIndex == 1
+                }
+                compose.runOnIdle { retired(.024f) }
+                assertEquals(second.size, progress(), .0001f)
+                assertEquals(selected, editor.awaitRegular { it.ownerId == selected.ownerId })
+                val retiringAfterRelease = requireNotNull(size.fetchSemanticsNode()
+                    .config[SemanticsActions.SetProgress].action)
+
+                var pointerHeld = false
+                val held: Float
+                try {
+                    size.performTouchInput {
+                        down(Offset(width * .34f, center.y))
+                        pointerHeld = true
+                        moveTo(Offset(width * .62f, center.y))
+                    }
+                    held = progress()
+                    assertTrue("The fresh drag must change the mounted Size value.", held > .12f)
+                    compose.runOnIdle { retired(.024f) }
+                    assertEquals("A retired action must not replace the live draft.", held, progress(), .0001f)
+                    assertEquals(selected, editor.awaitRegular { it.ownerId == selected.ownerId })
+
+                    size.performTouchInput {
+                        moveTo(Offset(width * .84f, center.y))
+                        up()
+                        pointerHeld = false
+                    }
+                } finally {
+                    if (pointerHeld) compose.onRoot().performTouchInput { cancel() }
+                }
+                val finalSize = progress()
+                assertTrue("A second move in the same drag must take effect.", finalSize > held + .015f)
+                val dragged = before.copy(creative = before.creative.copy(
+                    text = listOf(first, second.copy(size = finalSize))))
+                val changed = editor.awaitRegular { it.ownerId == selected.ownerId && it.document == dragged }
+                assertEquals(selected.history.undo + before, changed.history.undo)
+                assertTrue(changed.history.redo.isEmpty())
+                assertEquals(first, changed.document.creative.text[0])
+                selectSlotForAssertion("Text 2")
+                compose.runOnIdle { retiringAfterRelease(.04f) }
+                assertEquals("The completed Size control must be retired on the same caption.", finalSize, progress(), .0001f)
+                assertEquals(changed, editor.awaitRegular { it.ownerId == selected.ownerId })
+
+                val freshSize = .228f
+                assertTrue("Fresh Size action must request a different value.", freshSize > finalSize + .005f)
+                size.assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(freshSize)) }
+                after = before.copy(creative = before.creative.copy(
+                    text = listOf(first, second.copy(size = freshSize))))
+                val fresh = editor.awaitRegular { it.ownerId == selected.ownerId && it.document == after }
+                assertEquals(changed.history.undo + dragged, fresh.history.undo)
+                assertTrue(fresh.history.redo.isEmpty())
+
+                editor.undo()
+                editor.awaitRegular { it.ownerId == selected.ownerId && it.document == dragged }
+                editor.undo()
+                editor.awaitRegular { it.ownerId == selected.ownerId && it.document == before }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == selected.ownerId && it.document == dragged }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == selected.ownerId && it.document == after && it.history == fresh.history }
+
+                try {
+                    size.performTouchInput {
+                        down(Offset(width * .32f, center.y))
+                        pointerHeld = true
+                        moveTo(Offset(width * .57f, center.y))
+                    }
+                    assertTrue("Size must have an active draft before Back.", progress() < freshSize - .03f)
+                    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    assertEquals("Back must discard the held Size draft.", freshSize, progress(), .0001f)
+                } finally {
+                    if (pointerHeld) {
+                        compose.onRoot().performTouchInput { cancel() }
+                        pointerHeld = false
+                    }
+                }
+                val beforeCanvasDrag = editor.awaitRegular {
+                    it.ownerId == selected.ownerId && it.document == after && it.history == fresh.history
+                }
+
+                val controls = compose.onNodeWithTag("regular-text-controls")
+                controls.performScrollToNode(hasText("Width", substring = false))
+                val widthChip = compose.onNode(hasText("Width", substring = false) and
+                    hasAnyAncestor(hasTestTag("regular-text-controls")))
+                val canvas = compose.onNodeWithTag("editable-object").assertIsDisplayed()
+                fun guideLeft(): Int {
+                    val image = canvas.captureToImage().asAndroidBitmap()
+                    val row = IntArray(image.width)
+                    var left = image.width
+                    for (y in 0 until image.height) {
+                        image.getPixels(row, 0, row.size, 0, y, row.size, 1)
+                        val pixel = row.indexOfFirst { color ->
+                            Color.red(color) in 150..162 && Color.green(color) in 227..239 &&
+                                Color.blue(color) in 197..209
+                        }
+                        if (pixel >= 0) left = minOf(left, pixel)
+                    }
+                    assertTrue("The mounted caption guide must be visible.", left < image.width)
+                    return left
+                }
+                val initialGuide = guideLeft()
+                var end = Offset.Zero
+                try {
+                    canvas.performTouchInput {
+                        val photoWidth = minOf(width.toFloat(), height * (96f / 72f))
+                        val photoHeight = photoWidth * (72f / 96f)
+                        val start = Offset((width - photoWidth) / 2f + second.x * photoWidth,
+                            (height - photoHeight) / 2f + second.y * photoHeight)
+                        end = start - Offset(photoWidth * .16f, 0f)
+                        down(start)
+                        pointerHeld = true
+                        moveTo(start - Offset(photoWidth * .08f, 0f))
+                    }
+                    assertTrue("The first live canvas move must shift the guide.", guideLeft() < initialGuide - 5)
+                    // Activate the current property through accessibility without injecting a second canvas pointer.
+                    widthChip.assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                    compose.onNodeWithContentDescription("Adjust Width", substring = false)
+                        .assertIsDisplayed().assertIsEnabled()
+                    assertEquals(beforeCanvasDrag, editor.awaitRegular { it.ownerId == selected.ownerId })
+
+                    canvas.performTouchInput {
+                        moveTo(end)
+                        up()
+                        pointerHeld = false
+                    }
+                } finally {
+                    if (pointerHeld) compose.onRoot().performTouchInput { cancel() }
+                }
+                val moved = editor.awaitRegular {
+                    it.ownerId == selected.ownerId && it.document.creative.text[1].x < second.x - .12f
+                }
+                val movedX = moved.document.creative.text[1].x
+                assertEquals(second.x - .16f, movedX, .005f)
+                val expectedMoved = after.copy(creative = after.creative.copy(
+                    text = listOf(first, after.creative.text[1].copy(x = movedX))))
+                assertEquals(expectedMoved, moved.document)
+                assertEquals(beforeCanvasDrag.history.undo + after, moved.history.undo)
+                assertTrue(moved.history.redo.isEmpty())
+                editor.undo()
+                val restored = editor.awaitRegular { it.ownerId == selected.ownerId && it.document == after }
+                assertEquals(beforeCanvasDrag.history.undo, restored.history.undo)
+                assertEquals(listOf(moved.document), restored.history.redo)
+
+                tap("Options")
+                tap("Save project")
+                editor.waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(after, saved.content.document)
+                editor.awaitRegular { it.ownerId == selected.ownerId && it.savedRef == saved.project && it.clean == after }
+            }
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular { it.uri == source && it.document == after && it.savedRef != null }
+                editor.openProject(name, restoredPhoto = true)
+                editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef && it.document == after }
+                editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 96 × 72", substring = true)
+            }
+            val bytes = fixture.read(output)
+            val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(96, bitmap.width)
+                assertEquals(72, bitmap.height)
+                assertEquals(Red, bitmap.getPixel(15, 24))
+                assertEquals(Blue, bitmap.getPixel(61, 24))
+                assertEquals(Yellow, bitmap.getPixel(88, 61))
+                assertEquals(Base, bitmap.getPixel(46, 20))
+                // Judge the glyph against its opaque backing. The small antialiased H need
+                // not have any pixels whose white ink completely covers the backing.
+                fun assertCaptionInk(
+                    label: String,
+                    centerX: Int,
+                    backing: Int,
+                    size: Float,
+                    otherSize: Float,
+                    contrastChannel: (Int) -> Int
+                ) {
+                    val floor = contrastChannel(backing)
+                    val threshold = (255 - floor) / 8
+                    fun ink(image: Bitmap, x: Int, y: Int): Int =
+                        (contrastChannel(image.getPixel(x, y)) - floor - threshold).coerceAtLeast(0)
+
+                    fun overlap(referenceSize: Float): Float {
+                        val reference = Bitmap.createBitmap(96, 72, Bitmap.Config.ARGB_8888)
+                        try {
+                            reference.eraseColor(backing)
+                            val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = Color.WHITE
+                                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                                textAlign = Paint.Align.CENTER
+                                textSize = referenceSize
+                            }
+                            val baseline = 25.2f - (brush.ascent() + brush.descent()) / 2f
+                            Canvas(reference).drawText("H", centerX.toFloat(), baseline, brush)
+                            var intersection = 0
+                            var union = 0
+                            // Stay inside the flat, opaque part of the real caption backing.
+                            for (y in 14..36) {
+                                for (x in (centerX - 12)..(centerX + 12)) {
+                                    val expected = ink(reference, x, y)
+                                    val actual = ink(bitmap, x, y)
+                                    intersection += minOf(expected, actual)
+                                    union += maxOf(expected, actual)
+                                }
+                            }
+                            return intersection.toFloat() / union.coerceAtLeast(1)
+                        } finally {
+                            reference.recycle()
+                        }
+                    }
+
+                    val expected = overlap(size)
+                    val swapped = overlap(otherSize)
+                    assertTrue("$label H at x=$centerX, size=$size: overlap=$expected, swapped=$swapped",
+                        expected >= .72f && expected >= swapped + .20f)
+                }
+
+                val unchangedSize = .12f * 72f
+                val enlargedSize = .228f * 72f
+                assertCaptionInk("Unchanged", 24, Red, unchangedSize, enlargedSize) { Color.blue(it) }
+                assertCaptionInk("Enlarged", 72, Blue, enlargedSize, unchangedSize) { Color.red(it) }
+            } finally {
+                bitmap.recycle()
+            }
+            assertArrayEquals(original, fixture.read(source))
         }
     }
 
