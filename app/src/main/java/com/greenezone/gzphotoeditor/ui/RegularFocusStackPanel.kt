@@ -102,7 +102,8 @@ private data class FocusRequest(
     val reference: Int,
     val manualSelections: List<RegularFocusDevelop.VerifiedManualSelection>,
     val exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>,
-    val offsets: List<RegularHdrAlignment.Offset>?
+    val offsets: List<RegularHdrAlignment.Offset>?,
+    val rotation: RegularFocusDevelop.ManualRotation?
 )
 
 private data class FocusPreparation(val staged: PreparedFocusStack, val proof: RegularFocusPreview?)
@@ -150,7 +151,8 @@ private suspend fun prepareFocus(
     exposure: Map<Uri, RegularFocusDevelop.VerifiedExposure>,
     previewOnly: Boolean,
     revision: FocusRevision? = null,
-    manualOffsets: List<RegularHdrAlignment.Offset>? = null
+    manualOffsets: List<RegularHdrAlignment.Offset>? = null,
+    manualRotation: RegularFocusDevelop.ManualRotation? = null
 ): FocusPreparation {
     var unsubmitted: PreparedFocusStack? = null
     var transferred = false
@@ -188,7 +190,9 @@ private suspend fun prepareFocus(
                     RegularFocusDevelop.Slice(uri.toString(), source, exposure[uri])
                 }
                 val prepared = when (revision) {
-                    null -> RegularFocusDevelop.prepare(sources, reference, manualSelections, manualOffsets, ::ensureActive)
+                    null -> RegularFocusDevelop.prepare(
+                        sources, reference, manualSelections, manualOffsets, manualRotation, ::ensureActive
+                    )
                     is FocusRevision.Regions ->
                         RegularFocusDevelop.reviseRegion(revision.retained, sources, revision.regions, ::ensureActive)
                     is FocusRevision.Exposure -> RegularFocusDevelop.reviseExposure(
@@ -277,6 +281,7 @@ internal fun RegularFocusStackPanel(
     val scope = rememberCoroutineScope()
     var selectedPhotos by remember { mutableStateOf(emptyList<ChosenFocusPhoto>()) }
     var manualOffsets by remember { mutableStateOf<List<RegularHdrAlignment.Offset>?>(null) }
+    var manualRotation by remember { mutableStateOf<RegularFocusDevelop.ManualRotation?>(null) }
     val zeroOffset = RegularHdrAlignment.Offset(0, 0)
     var manualSelections by remember { mutableStateOf(emptyList<RegularFocusDevelop.VerifiedManualSelection>()) }
     var editingRegion by remember { mutableStateOf<FocusCreationRegion?>(null) }
@@ -299,7 +304,9 @@ internal fun RegularFocusStackPanel(
     fun currentRequest(): FocusRequest? {
         val owner = selection ?: return null
         if (selectedPhotos.size < 2 || reference !in selectedPhotos.indices) return null
-        return FocusRequest(owner, selectedPhotos.map { it.uri }, reference, manualSelections, exposure, manualOffsets)
+        return FocusRequest(
+            owner, selectedPhotos.map { it.uri }, reference, manualSelections, exposure, manualOffsets, manualRotation
+        )
     }
 
     DisposableEffect(Unit) {
@@ -339,6 +346,7 @@ internal fun RegularFocusStackPanel(
                             if (selection == choice) {
                                 selectedPhotos = chosen
                                 manualOffsets = null
+                                manualRotation = null
                                 manualSelections = emptyList()
                                 editingRegion = null
                                 exposure = emptyMap()
@@ -467,7 +475,8 @@ internal fun RegularFocusStackPanel(
                     }
                 } else {
                     val prepared = prepareFocus(context, request.sources, request.reference, request.manualSelections,
-                        request.exposure, previewOnly, manualOffsets = request.offsets)
+                        request.exposure, previewOnly, manualOffsets = request.offsets,
+                        manualRotation = request.rotation)
                     staged = prepared.staged
                     if (currentRequest() == request) {
                         if (previewOnly) {
@@ -525,6 +534,7 @@ internal fun RegularFocusStackPanel(
                             ) {
                                 clearPreview()
                                 manualOffsets = null
+                                manualRotation = null
                                 status = null
                             }
                         }
@@ -540,6 +550,7 @@ internal fun RegularFocusStackPanel(
                     }
                     if (manualOffsets != null) {
                         Text("Set each photo's offset from the reference. Positive values sample farther right or down.")
+                        Text("Only one photo can be rotated at a time. Rotation may trim the edges of the stack.")
                     }
                 }
                 selectedPhotos.forEachIndexed { index, photo ->
@@ -551,6 +562,7 @@ internal fun RegularFocusStackPanel(
                                 clearPreview()
                                 reference = index
                                 if (manualOffsets != null) manualOffsets = List(selectedPhotos.size) { zeroOffset }
+                                manualRotation = null
                                 exposure = exposure - photo.uri
                                 status = null
                             }
@@ -561,8 +573,8 @@ internal fun RegularFocusStackPanel(
                         if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)
                     }
                     if (reference != index) {
-                        val offsets = alignmentRequest?.offsets
-                        if (offsets != null) {
+                        if (alignmentRequest?.offsets != null) {
+                            val offsets = alignmentRequest.offsets
                             val offset = offsets[index]
                             val canAlign = !working && !pickPending && editingRegion == null && exposurePhoto == null
                             fun applyOffset(value: RegularHdrAlignment.Offset) {
@@ -578,6 +590,17 @@ internal fun RegularFocusStackPanel(
                             }
                             FocusAlignmentAxis("y", offset.dy, "regular-focus-create-$index", canAlign) {
                                 applyOffset(offset.copy(dy = it))
+                            }
+                            val rotation = alignmentRequest.rotation
+                            val angle = rotation?.takeIf { it.sourceIndex == index }?.quarterDegrees ?: 0
+                            val canRotate = canAlign && (rotation == null || rotation.sourceIndex == index)
+                            FocusAlignmentRotation(angle, canRotate, "regular-focus-create-$index") { value ->
+                                if (!canRotate || working || pickPending || editingRegion != null ||
+                                    exposurePhoto != null || currentRequest() != alignmentRequest || value == angle
+                                ) return@FocusAlignmentRotation
+                                clearPreview()
+                                manualRotation = if (value == 0) null else RegularFocusDevelop.ManualRotation(index, value)
+                                status = null
                             }
                         }
                         val stored = exposure[photo.uri]
@@ -924,7 +947,7 @@ private fun FocusAlignmentRevisionDialog(
             if (rotationOwner != null && rotationOwner != hash) {
                 Text("Set the other photo’s rotation to zero before rotating this photo.")
             }
-            FocusAlignmentRotation(angle, canRotate, ::updateRotation)
+            FocusAlignmentRotation(angle, canRotate, onChange = ::updateRotation)
             if (changed && !canPreview) {
                 Text("This alignment would leave part of the saved crop uncovered.")
             }
@@ -941,16 +964,18 @@ private fun focusAngleLabel(quarterDegrees: Int): String =
     String.format(java.util.Locale.ROOT, "%.2f°", quarterDegrees * .25)
 
 @Composable
-private fun FocusAlignmentRotation(value: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+private fun FocusAlignmentRotation(
+    value: Int, enabled: Boolean, tag: String = "regular-focus-alignment", onChange: (Int) -> Unit
+) {
     val limit = RegularFocusDevelop.MAX_ROTATION_QUARTERS
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Rotation: " + focusAngleLabel(value), modifier = Modifier.weight(1f))
         TextButton(onClick = { if (value > -limit) onChange(value - 1) },
             enabled = enabled && value > -limit,
-            modifier = Modifier.testTag("regular-focus-alignment-rotation-minus")) { Text("−0.25°") }
+            modifier = Modifier.testTag("$tag-rotation-minus")) { Text("−0.25°") }
         TextButton(onClick = { if (value < limit) onChange(value + 1) },
             enabled = enabled && value < limit,
-            modifier = Modifier.testTag("regular-focus-alignment-rotation-plus")) { Text("+0.25°") }
+            modifier = Modifier.testTag("$tag-rotation-plus")) { Text("+0.25°") }
     }
 }
 
