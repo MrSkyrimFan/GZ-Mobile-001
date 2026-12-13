@@ -1,5 +1,5 @@
 {
-  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_RUNNING",
+  "status": "API29_QUALIFIED_API35_RUNNING",
   "assignment": "C / P09 Ellipse and Freehand root donors",
   "assignment_comment": 7663061428,
   "claim": 7663109567,
@@ -28,7 +28,7 @@
   "standard_owner": "Sol",
   "standard_reservation": false,
   "apk": "HELD",
-  "next_safe_action": "Root reads signed inputs and terminal API29/API35 receipts at meaningful milestones. Report/preserve original failure before changed retry. Carry exact C inputs and B preimages; finite #384 source applicability review has no CI access. No C Standard reservation. At01:15 cutoff checkpoint pending evidence/next action and stop monitoring/helpers.",
+  "next_safe_action": "Root reads terminal API35job150872782531 for existing run49048337400, without redispatch. API29 original receipt is already independently verified and durable. If API35 passes, complete READY with exact inputs and current-base preparation then await Sol slot before own PR. At01:15 preserve exact pending state and stop helpers/monitoring.",
   "fixture_head": "e2ad7dab58554d69218ffa21e95659bc19a34dea",
   "fixture_tree": "e1cdc9a077f19953f023020b34897836e9748be5",
   "fixture_blob": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
@@ -56,5 +56,11 @@
   "prepared_head": "33d069f47f52a4b64def786fe91df1fc626f443b",
   "prepared_tree": "19b9fd9b5199c0f63ad85b10e988a1d518aaa04e",
   "prepared_base": "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
-  "prepared_ref": "gpt/pro-root-shapes-current"
+  "prepared_ref": "gpt/pro-root-shapes-current",
+  "api29": {
+    "job": 150872782590,
+    "artifact": 16648314648,
+    "archive": "eaed23c91e5d159a8483feb690147576787455b39fec93280bc8cbdaec177587",
+    "result": "10/10; raw/JUnit10/0/0/0; required exits0; signed inputs/fresh install matched"
+  }
 }

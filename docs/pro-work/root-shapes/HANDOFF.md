@@ -27,3 +27,6 @@ Required input job150871083434 passed JVM/build/signature gates, BUILD SUCCESSFU
 
 ## Current-base preparation while mounted checks run
 Root bound actual #384b887d6d9a56cb00006d501088b9b53fbe3b41b1d/tree61ee5d2d4590e0aa6d8b31091ce09ede0ede97c4 and ordered parents to Sol receipt7663309702 and the already reviewed source snapshot. Prepared C33d069f47f52a4b64def786fe91df1fc626f443b/tree19b9fd9b5199c0f63ad85b10e988a1d518aaa04e on gpt/pro-root-shapes-current has that sole actual parent and exactly the same two qualified-candidate source/test blobs. Root verified the one-commit/two-file compare. Original signed inputs remain app2907edd66617afb126c1f77a617650e42554bf88/check1090634d33c7fc0b129f3cc44005f8f757df4276. Mounted C results remain pending; this preparation is not READY or a reservation.
+
+## API29 original terminal receipt verified
+API29job150872782590/artifact16648314648 archiveSHA256eaed23c91e5d159a8483feb690147576787455b39fec93280bc8cbdaec177587 passed10/10, exact raw starts/success completions and JUnit10/0/0/0, raw294.562s, launcher/capture/guest-proof exits0, matching signed inputs and fresh-install/package identity. API29_PROOF.json contains complete raw/JUnit critical witnesses and every file hash. API35job150872782531 remains pending at this checkpoint. No full C READY yet and no retry; root is sole evidence owner.
