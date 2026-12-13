@@ -99,6 +99,7 @@ internal fun RegularFocusPreviewDisplay(
     preview: RegularFocusPreview,
     photos: List<ChosenFocusPhoto>,
     canDiscard: Boolean,
+    discardLabel: String,
     onDiscard: () -> Unit
 ) {
     var showMap by remember(preview) { mutableStateOf(false) }
@@ -139,6 +140,6 @@ internal fun RegularFocusPreviewDisplay(
     }
     TextButton(onClick = onDiscard, enabled = canDiscard,
         modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-preview-discard")) {
-        Text("Discard preview")
+        Text(discardLabel)
     }
 }

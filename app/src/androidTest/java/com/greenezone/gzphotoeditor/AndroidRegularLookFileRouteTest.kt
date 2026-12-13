@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -12,6 +13,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -48,6 +51,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -56,7 +60,11 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularLookFile
 import com.greenezone.gzphotoeditor.editor.SavedLooks
+import com.greenezone.gzphotoeditor.ui.CollageChildPhotoState
+import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.EditTab
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
@@ -364,6 +372,201 @@ class AndroidRegularLookFileRouteTest {
         }
     }
 
+    @Test fun sameActivityCollageReplacementRefreshesRegularApplyAndExportWithoutChangingItsOwner() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val originalRegular = photo(56)
+        val originalTile = photo(113)
+        val gradeA = Grade(exposure = .75f)
+        val gradeB = Grade(exposure = -.5f)
+        val regularName = "Regular Look work"
+        val collageName = "Collage Look work"
+        RegularDngWorkspace(context).use { fixture ->
+            val regularSource = fixture.png("same-activity-regular-original", originalRegular)
+            val tileSource = fixture.png("same-activity-collage-original", originalTile)
+            val file = fixture.png("same-activity-look-output", ByteArray(0))
+            fun awaitParent(match: (CollageRootRecoveryStore.Draft) -> Boolean): CollageRootRecoveryStore.Draft {
+                var found: CollageRootRecoveryStore.Draft? = null
+                compose.waitUntil(30_000) {
+                    val root = CollageRootRecoveryStore.read(fixture.storage)
+                    found = root.draft?.takeIf { root.version != null && match(it) }
+                    found != null
+                }
+                return requireNotNull(found)
+            }
+            fun awaitChild(match: (CollageChildRecoveryStore.Draft) -> Boolean): CollageChildPhotoState {
+                var found: CollageChildPhotoState? = null
+                compose.waitUntil(30_000) {
+                    val checkpoint = CollageChildRecoveryStore.read(fixture.storage)
+                    found = checkpoint.draft?.takeIf { checkpoint.version != null && match(it) }?.child
+                    found != null
+                }
+                return requireNotNull(found)
+            }
+            fun exposure(value: Float) {
+                selectTask(EditTab.LIGHT)
+                compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(value)) }
+            }
+            fun savedTile(): SemanticsNodeInteraction {
+                compose.onNodeWithTag("regular-look-tiles").performScrollToKey("saved-$LOOK")
+                return compose.onNodeWithContentDescription("Saved look $LOOK", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+            }
+            fun tapDialog(label: String) {
+                val action = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+                compose.waitUntil(15_000) { action.isDisplayed() }
+                action.assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            mount(fixture) { picker ->
+                openPhoto(picker, regularSource)
+                val opened = awaitRegular(fixture.store) { it.uri == regularSource }
+                exposure(gradeA.exposure)
+                awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.document.grade == gradeA }
+                selectTask(EditTab.LOOKS)
+                saveLook(LOOK)
+                assertEquals(gradeA, SavedLooks.load(fixture.storage).single { it.name == LOOK }.grade)
+
+                selectTask(EditTab.CROP)
+                tap("Rotate right")
+                exposure(-.25f)
+                selectTask(EditTab.LOOKS)
+                val beforeA = awaitRegular(fixture.store) { it.ownerId == opened.ownerId &&
+                    it.document.quarterTurns == 1 && it.document.grade.exposure == -.25f && it.viewport == null }
+                savedTile().assertIsNotSelected().performTouchInput { click(center) }
+                val appliedA = awaitRegular(fixture.store) { it.ownerId == opened.ownerId &&
+                    it.document == beforeA.document.copy(grade = gradeA) }
+                assertEquals(beforeA.history.undo + beforeA.document, appliedA.history.undo)
+                savedTile().assertIsSelected()
+
+                option("Save project")
+                await("Save editable project")
+                typeDialogName(regularName)
+                tapDialog("Save")
+                await("Project saved on your phone")
+                val namedRegular = requireNotNull(ProjectStore.loadNamed(fixture.storage, regularName))
+                assertEquals(regularSource, namedRegular.content.image)
+                assertEquals(appliedA.document, namedRegular.content.document)
+                val beforeSwitch = awaitRegular(fixture.store) { it.ownerId == opened.ownerId &&
+                    it.savedRef == namedRegular.project && it.document == appliedA.document &&
+                    it.clean == appliedA.document && it.viewport == null }
+                assertEquals(appliedA.history, beforeSwitch.history)
+                lateinit var heldApplyA: () -> Boolean
+                savedTile().assertIsSelected().performSemanticsAction(SemanticsActions.OnClick) { heldApplyA = it }
+
+                compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                tap("Collage maker")
+                option("Add photos…")
+                deliverCollagePhotos(picker, listOf(regularSource, tileSource))
+                val imported = awaitParent { it.document.photos.map { photo -> photo.uri } ==
+                    listOf(regularSource.toString(), tileSource.toString()) }
+                val second = imported.document.photos[1]
+                val sourceIdentity = requireNotNull(second.sourceIdentity)
+                assertEquals(originalTile.size.toLong(), sourceIdentity.bytes)
+
+                compose.onNodeWithTag("collage-sections").performScrollToNode(hasText("Photos", substring = false))
+                tap("Photos")
+                val secondTile = compose.onNode(hasText("Photo 2", substring = false) and
+                    hasAnyAncestor(hasTestTag("collage-photos")))
+                compose.onNodeWithTag("collage-photos").performScrollToNode(hasText("Photo 2", substring = false))
+                secondTile.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                secondTile.assertIsSelected()
+                compose.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected", substring = false))
+                tap("Edit selected")
+                await("Done").assertIsDisplayed()
+
+                exposure(gradeB.exposure)
+                selectTask(EditTab.LOOKS)
+                val childExpected = second.edits.copy(grade = gradeB)
+                val child = awaitChild {
+                    it.anchor.parentId == imported.session.documentId && it.anchor.tileId == second.id &&
+                        it.child.uri == tileSource.toString() && it.child.edits == childExpected &&
+                        it.child.tool == EditTab.LOOKS.name
+                }
+                assertTrue(child.editorOwner != beforeSwitch.ownerId)
+                assertEquals(sourceIdentity, child.source)
+                assertEquals(second.edits, child.clean)
+                assertEquals(listOf(second.edits), child.history.undo)
+                assertTrue(child.history.redo.isEmpty())
+
+                tap("Save my look")
+                typeDialogName(LOOK)
+                tapDialog("Save")
+                await("Replace saved look?").assertIsDisplayed()
+                await("Replace “$LOOK” with this photo", substring = true).assertIsDisplayed()
+                tapDialog("Replace look")
+                await("Custom look replaced").assertIsDisplayed()
+                val storedLook = SavedLooks.load(fixture.storage).single { it.name == LOOK }
+                assertEquals(gradeB, storedLook.grade)
+                assertEquals(child, awaitChild {
+                    it.anchor.tileId == second.id && it.child.editorOwner == child.editorOwner &&
+                        it.child.revision == child.revision && it.child.tool == EditTab.LOOKS.name
+                })
+                assertEquals(imported.document, requireNotNull(CollageRootRecoveryStore.read(fixture.storage).draft).document)
+
+                tap("Done")
+                val appliedCollage = imported.document.copy(
+                    photos = listOf(imported.document.photos.first(), second.copy(edits = childExpected))
+                )
+                val parent = awaitParent { it.session.documentId == imported.session.documentId &&
+                    it.document == appliedCollage }
+                assertEquals(imported.session.history.undo + imported.document, parent.session.history.undo)
+                assertTrue(parent.session.history.redo.isEmpty())
+                compose.onNodeWithContentDescription("Back", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                await("Keep your collage edits?").assertIsDisplayed()
+                tapDialog("Save")
+                await("Save editable collage").assertIsDisplayed()
+                typeDialogName(collageName)
+                tapDialog("Save")
+
+                compose.waitUntil(30_000) {
+                    compose.onNodeWithTag("regular-look-tiles").isDisplayed() &&
+                        CollageStore.loadNamed(fixture.storage, collageName)?.content == appliedCollage
+                }
+                assertEquals(beforeSwitch, awaitRegular(fixture.store) { it.ownerId == beforeSwitch.ownerId })
+                savedTile().assertIsNotSelected()
+                compose.runOnIdle { heldApplyA() }
+                compose.waitForIdle()
+                assertEquals(beforeSwitch, awaitRegular(fixture.store) { it.ownerId == beforeSwitch.ownerId })
+                savedTile().assertIsNotSelected().performTouchInput { click(center) }
+
+                val appliedB = awaitRegular(fixture.store) { it.ownerId == beforeSwitch.ownerId &&
+                    it.document == beforeSwitch.document.copy(grade = gradeB) && it.viewport == null }
+                assertEquals(beforeSwitch.history.undo + beforeSwitch.document, appliedB.history.undo)
+                assertTrue(appliedB.history.redo.isEmpty())
+                assertEquals(beforeSwitch.savedRef, appliedB.savedRef)
+                assertEquals(beforeSwitch.clean, appliedB.clean)
+                // While A was the retained document, reapplying it would have been
+                // observationally idempotent. After B, the same held event must not restore A.
+                compose.runOnIdle { heldApplyA() }
+                compose.waitForIdle()
+                savedTile().assertIsSelected()
+
+                tapTag("regular-look-files")
+                tapDialog(LOOK)
+                tapTag("regular-look-file-export")
+                assertTrue(fixture.read(file).isEmpty())
+                deliver(picker, Mode.LOOK_EXPORT, file)
+                await("Saved look file verified.").assertIsDisplayed()
+                val exported = fixture.read(file)
+                val wire = ByteBuffer.wrap(exported)
+                assertEquals(0x475a4c4b, wire.int)
+                assertEquals(1, wire.short.toInt())
+                val label = ByteArray(wire.short.toInt()).also { wire.get(it) }
+                assertEquals(LOOK, label.decodeToString())
+                assertEquals(gradeB.exposure.toRawBits(), wire.int)
+                assertEquals(storedLook, RegularLookFile.decode(exported.inputStream()))
+                assertEquals(appliedB, awaitRegular(fixture.store) { it.ownerId == beforeSwitch.ownerId })
+                assertEquals(namedRegular, ProjectStore.loadNamed(fixture.storage, regularName))
+                assertArrayEquals(originalRegular, fixture.read(regularSource))
+                assertArrayEquals(originalTile, fixture.read(tileSource))
+            }
+        }
+    }
+
     private fun mount(
         workspace: RegularDngWorkspace,
         lookPreferences: SharedPreferences? = null,
@@ -471,7 +674,23 @@ class AndroidRegularLookFileRouteTest {
         }
     }
 
-    private enum class Mode { PHOTO, PNG_EXPORT, LOOK_IMPORT, LOOK_EXPORT }
+    private fun deliverCollagePhotos(picker: Pickers, photos: List<Uri>) {
+        compose.waitUntil(15_000) { picker.pending != null }
+        compose.runOnIdle {
+            val (code, mode) = requireNotNull(picker.pending)
+            assertEquals(Mode.COLLAGE_PHOTOS, mode)
+            picker.pending = null
+            val result = Intent().apply {
+                clipData = ClipData.newRawUri("Collage photos", photos.first()).apply {
+                    photos.drop(1).forEach { addItem(ClipData.Item(it)) }
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            assertTrue(picker.activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, result))
+        }
+    }
+
+    private enum class Mode { PHOTO, COLLAGE_PHOTOS, PNG_EXPORT, LOOK_IMPORT, LOOK_EXPORT }
 
     private class Pickers : ActivityResultRegistryOwner {
         @Volatile var pending: Pair<Int, Mode>? = null
@@ -484,6 +703,11 @@ class AndroidRegularLookFileRouteTest {
                 check(pending == null)
                 val mode = when (contract) {
                     is ActivityResultContracts.PickVisualMedia -> Mode.PHOTO
+                    is ActivityResultContracts.PickMultipleVisualMedia -> {
+                        assertEquals(ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            (input as PickVisualMediaRequest).mediaType)
+                        Mode.COLLAGE_PHOTOS
+                    }
                     is ActivityResultContracts.OpenDocument -> {
                         assertEquals(listOf("*/*"), (input as Array<*>).toList())
                         Mode.LOOK_IMPORT

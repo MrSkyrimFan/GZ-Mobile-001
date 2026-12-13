@@ -26,14 +26,20 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -42,6 +48,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
@@ -1248,6 +1255,145 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertArrayEquals(freshBytes, fixture.read(freshUri))
             assertArrayEquals(freshBytes, fixture.read(inputs.uris.single()))
             assertEquals(catalogBefore, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
+    @Test fun catalogTitleSortSetsNumberedBatchOrderAndMixedSelectionRequiresSeparateJobs() = runBlocking {
+        Fixture().use { fixture ->
+            val ordinary = fixture.catalog(2)
+            val zuluId = ordinary.targets[0].itemId
+            val alphaId = ordinary.targets[1].itemId
+            val managedId = UUID.randomUUID()
+            val managedBytes = batchRgba16Fixture()
+            val managedUri = fixture.media("managed-order-" + UUID.randomUUID() + ".png", managedBytes)
+            val managed = RegularCatalog.SourceAsset(UUID.randomUUID(), managedUri.toString(),
+                sha256(managedBytes), managedBytes.size.toLong(), png16Srgb = RegularCatalog.Png16Srgb(3, 2))
+            val before = snapshot(fixture.catalogStore)
+            fun rename(catalog: RegularCatalog, itemId: UUID, title: String): RegularCatalog {
+                val item = requireNotNull(catalog.item(itemId))
+                return (catalog.updateItem(item.id, item.version, item.metadata.copy(name = title))
+                    as RegularCatalog.Update.Accepted).catalog
+            }
+            val titled = rename(rename(before.catalog, zuluId, "Zulu ordinary"), alphaId, "Alpha ordinary")
+            val ready = (titled.importOriginal(managed, managedId, UUID.randomUUID(), "Bravo native", EditDocument())
+                as RegularCatalog.Update.Accepted).catalog
+            assertEquals(listOf(zuluId, alphaId, managedId), ready.query().map { it.id })
+            assertTrue(fixture.catalogStore.commit(before.identity, ready) is RegularCatalogStore.Result.Ok)
+
+            val documents = MediaDocuments(fixture)
+            val makeRunner: (Context) -> RegularBatchRunner = { context -> RegularBatchRunner(context, documents) }
+            val tree = Uri.parse("content://media/tree/batch")
+            val prefix = "Sorted-" + UUID.randomUUID().toString().take(8)
+            val expectedIds = listOf(alphaId, zuluId)
+            val expectedNames = listOf(prefix + "-001.png", prefix + "-002.png")
+            fun providerCalls() = listOf(documents.scopeClaims, documents.createCalls, documents.writeCalls, documents.readCalls)
+
+            val frozen = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch(sort = RegularCatalog.SortOrder.TITLE)
+                val rows = hasTestTag("regular-batch-items")
+                val indexOfPhoto = compose.onNode(rows).fetchSemanticsNode().config[SemanticsProperties.IndexForKey]
+                assertEquals(listOf(0, 1, 2), listOf(alphaId, managedId, zuluId).map { indexOfPhoto(it) })
+                tap("Select all shown")
+                await("Original size · 3 selected").assertIsDisplayed()
+                val folder = compose.onNodeWithText("Choose output folder…", substring = false)
+                fun assertMixedSelectionRefused() {
+                    await("Select ordinary and 16-bit Catalog photos separately for Batch export.").assertIsDisplayed()
+                    folder.assertIsDisplayed().assertIsNotEnabled()
+                    assertNull(picker.pending)
+                    assertEquals(listOf(0, 0, 0, 0), providerCalls())
+                }
+                fun format(label: String) {
+                    val chip = compose.onNodeWithText(label, substring = false)
+                    if (!chip.isDisplayed()) chip.performScrollTo()
+                    chip.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    chip.assertIsSelected()
+                }
+                assertMixedSelectionRefused()
+                format("16-bit sRGB PNG")
+                assertMixedSelectionRefused()
+                format("PNG")
+
+                tap("Clear")
+                fun selectPhoto(title: String) {
+                    val label = hasText(title, substring = false)
+                    compose.onNode(rows).performScrollToNode(label)
+                    compose.onNode(label and hasAnyAncestor(rows)).assertIsDisplayed().assertIsOff()
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNode(label and hasAnyAncestor(rows)).assertIsOn()
+                }
+                // The two checked rows are tapped in the opposite order from Title A–Z.
+                selectPhoto("Zulu ordinary")
+                selectPhoto("Alpha ordinary")
+                await("Original size · 2 selected").assertIsDisplayed()
+                compose.onNodeWithText("Select ordinary and 16-bit Catalog photos separately for Batch export.",
+                    substring = false).assertDoesNotExist()
+                touchTag("regular-batch-naming")
+                compose.onNodeWithTag("regular-batch-name-prefix").performScrollTo()
+                    .assertIsDisplayed().performTextReplacement(prefix)
+                touchTag("regular-batch-name-use")
+
+                tap("Choose output folder…")
+                deliver(picker, null)
+                assertNull(makeRunner(fixture.storage).active())
+                assertEquals(listOf(0, 0, 0, 0), providerCalls())
+                tap("Choose output folder…")
+                deliver(picker, tree)
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+                val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+                assertTrue(RegularBatchRunner.complete(completed))
+                assertEquals(expectedIds, completed.items.map { it.id })
+                assertEquals(expectedNames, completed.items.map { it.outputs.single().plan.fileName })
+                assertEquals(prefix, completed.snapshot.numberedNames?.prefix)
+                assertEquals(listOf(1, 2, 2, 2), providerCalls())
+
+                tap("Back to catalog")
+                chooseCatalogSort(RegularCatalog.SortOrder.ADDED)
+                tap("Batch export…")
+                await("2 of 2 verified").assertIsDisplayed()
+                assertEquals(completed.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                assertEquals(listOf(1, 2, 2, 2), providerCalls())
+                assertNull(picker.pending)
+                completed
+            }
+
+            fun pixels(bytes: ByteArray): IntArray {
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                try {
+                    assertEquals(3 to 2, bitmap.width to bitmap.height)
+                    return IntArray(bitmap.width * bitmap.height).also {
+                        bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                    }
+                } finally { bitmap.recycle() }
+            }
+            val alphaPixels = pixels(ordinary.sourceBytes[1])
+            val zuluPixels = pixels(ordinary.sourceBytes[0])
+            assertFalse(alphaPixels.contentEquals(zuluPixels))
+            for ((index, item) in frozen.items.withIndex()) {
+                val plannedFrom = requireNotNull(ready.item(expectedIds[index]))
+                assertEquals(plannedFrom.version, item.version)
+                assertEquals(plannedFrom.head.id, item.revisionId)
+                assertEquals(ready.sourceAsset(plannedFrom.sourceAssetId), item.source)
+                val output = item.outputs.single()
+                assertEquals(Phase.VERIFIED, output.phase)
+                assertEquals(1, output.attempts.size)
+                val receipt = requireNotNull(output.publication)
+                assertEquals(tree.toString(), receipt.destination.scopeUri)
+                val delivered = Uri.parse(receipt.destination.uri)
+                assertEquals(documents.created.getValue(output.plan.id), delivered)
+                val actualName = fixture.resolver.query(delivered,
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)!!.use {
+                    check(it.moveToFirst())
+                    it.getString(0)
+                }
+                assertEquals(expectedNames[index], actualName)
+                val bytes = fixture.read(delivered)
+                assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), receipt.independentlyRead)
+                assertArrayEquals(if (index == 0) alphaPixels else zuluPixels, pixels(bytes))
+            }
+            ordinary.uris.forEachIndexed { index, uri -> assertArrayEquals(ordinary.sourceBytes[index], fixture.read(uri)) }
+            assertArrayEquals(managedBytes, fixture.read(managedUri))
         }
     }
 
@@ -5065,7 +5211,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
-    private fun openBatch(collectionId: UUID? = null) {
+    private fun openBatch(collectionId: UUID? = null, sort: RegularCatalog.SortOrder? = null) {
         tap("Options")
         val catalogCommand = "workspace-command-open_catalog"
         compose.waitUntil(15_000) { compose.onAllNodesWithTag(catalogCommand).fetchSemanticsNodes().isNotEmpty() }
@@ -5076,8 +5222,15 @@ class AndroidRegularBatchOwnerAtScaleTest {
             compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(collectionId))
             touchTag(Tags.collection(collectionId))
         }
+        if (sort != null) chooseCatalogSort(sort)
         tap("Batch export…")
         compose.waitUntil(15_000) { compose.onNodeWithTag("regular-batch-panel").isDisplayed() }
+    }
+
+    private fun chooseCatalogSort(order: RegularCatalog.SortOrder) {
+        compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+        touchTag(Tags.SORT)
+        touchTag(Tags.sort(order))
     }
 
     private fun verifyAndSetCustomBatchJpegSize(context: Context, size: ExportPixelSize) {

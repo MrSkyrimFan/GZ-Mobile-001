@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,6 +15,15 @@ object SavedLooks {
     private const val PREFS = "gzphotoeditor.saved_looks.v1"
     private const val LIMIT = 20
     internal const val NAME_LIMIT = RegularLookFile.MAX_NAME_LENGTH
+    private val libraryRevision = MutableStateFlow(0L)
+    internal val revisions = libraryRevision.asStateFlow()
+
+    internal data class Snapshot(val revision: Long, val looks: List<Look>)
+
+    @Synchronized
+    internal fun snapshot(context: Context): Snapshot = Snapshot(libraryRevision.value, load(context))
+
+    internal fun isCurrent(revision: Long): Boolean = libraryRevision.value == revision
 
     internal sealed interface SaveResult {
         data object Saved : SaveResult
@@ -125,7 +136,10 @@ object SavedLooks {
             false
         }
 
-        if (commit(payload)) return true
+        if (commit(payload)) {
+            libraryRevision.value += 1
+            return true
+        }
         // A failed disk write can still update the in-process preference value.
         commit(previous)
         return false
@@ -144,6 +158,9 @@ object SavedLooks {
 
     @Synchronized
     fun remove(context: Context, name: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(name).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(name)) return
+        prefs.edit().remove(name).apply()
+        libraryRevision.value += 1
     }
 }
