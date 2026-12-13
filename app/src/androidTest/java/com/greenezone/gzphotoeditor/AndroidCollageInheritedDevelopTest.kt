@@ -55,6 +55,9 @@ import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
+import com.greenezone.gzphotoeditor.editor.RegularStickerRef
+import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
@@ -63,6 +66,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.util.UUID
 import java.util.zip.CRC32
 import org.junit.Assert.*
 import org.junit.Rule
@@ -1068,6 +1072,185 @@ class AndroidCollageInheritedDevelopTest {
                 assertEquals(Color.GREEN, decoded.getPixel(decoded.width * 7 / 8, decoded.height / 2))
             } finally { decoded.recycle() }
             assertArrayEquals(original, sourceFile.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test fun retiredStickerSlidersCannotOverwriteTheSelectedTileOrFinishAnotherControl() {
+        val activity = rule.activity
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "collage-sticker-sliders-").toFile()
+        val mounted = mutableStateOf(true)
+        try {
+            val files = File(folder, "work").apply { check(mkdir()) }
+            val cache = File(folder, "cache").apply { check(mkdir()) }
+            val storage = object : ContextWrapper(activity) {
+                override fun getDataDir(): File = folder
+                override fun getFilesDir(): File = files
+                override fun getCacheDir(): File = cache
+            }
+            val sourceFile = File(folder, "original.png")
+            val image = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(Color.rgb(45, 73, 112))
+                sourceFile.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { image.recycle() }
+            val original = sourceFile.readBytes()
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", sourceFile)
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(original), original.size.toLong(),
+                ProPixelSize(64, 48))
+            val artwork = requireNotNull(RegularStickerLibrary.load(activity)
+                .entry(RegularStickerRef(RegularStickerLibrary.PACK_ID, "1f951")))
+            val first = StickerOverlay(UUID.randomUUID(), artwork.ref, artwork.sha256, x = .3f,
+                rotation = -15f, opacity = .72f)
+            val second = first.copy(id = UUID.randomUUID(), x = .7f, rotation = 12f, opacity = .83f)
+            val seeded = EditDocument(grade = Grade(exposure = .25f))
+            fun withStickers(edits: EditDocument, target: StickerOverlay) =
+                edits.copy(creative = edits.creative.copy(stickers = listOf(target, second)))
+            val originalEdit = withStickers(seeded, first)
+            val sibling = CollagePhoto(uri.toString(), edits = EditDocument(mirrored = true), sourceIdentity = identity)
+            val selected = CollagePhoto(uri.toString(), edits = originalEdit, sourceIdentity = identity)
+            assertNotEquals(sibling.id, selected.id)
+            val parent = CollageDocument(photos = listOf(sibling, selected),
+                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, quality = CollageQuality.STANDARD))
+            val parentName = "Sticker slider parent"
+            val photoName = "Independent tile photo"
+            assertTrue(CollageStore.save(storage, parentName, parent))
+            assertTrue(ProjectStore.save(storage, photoName, uri, sibling.edits))
+            val savedParent = requireNotNull(CollageStore.loadNamed(storage, parentName))
+            val savedPhoto = requireNotNull(ProjectStore.loadNamed(storage, photoName))
+            val document = mutableStateOf(CollageDocument())
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(LocalContext provides storage) {
+                    CollageWorkspaceScreen(document.value, { document.value = it }, {})
+                }
+            }
+
+            fun awaitChild(edits: EditDocument, tab: EditTab): CollageChildRecoveryStore.Draft {
+                var matched: CollageChildRecoveryStore.Draft? = null
+                rule.waitUntil(20_000) {
+                    val draft = CollageChildRecoveryStore.read(storage).draft
+                    if (draft != null && draft.child.edits == edits && draft.child.tool == tab.name) matched = draft
+                    matched != null
+                }
+                return requireNotNull(matched).also { draft ->
+                    assertEquals(selected.id, draft.anchor.tileId)
+                    assertEquals(parent, draft.parent.document)
+                    assertEquals(uri.toString(), draft.child.uri)
+                    assertEquals(identity, draft.child.source)
+                    assertEquals(originalEdit, draft.child.clean)
+                    assertNull(draft.child.saved)
+                    assertEquals(first.id, draft.child.creative.stickerId)
+                    assertTrue(draft.child.history.redo.isEmpty())
+                    rule.runOnIdle { assertEquals(parent, document.value) }
+                }
+            }
+            fun slider(label: String) = rule.onNodeWithContentDescription("Adjust $label", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+            fun progress(slider: SemanticsNodeInteraction) =
+                slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+            fun retainProgress(slider: SemanticsNodeInteraction) =
+                requireNotNull(slider.fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+            fun chooseStickerControl(label: String) = choose("regular-sticker-layer-actions", label)
+            fun assertCustody() {
+                assertEquals(savedParent, CollageStore.loadNamed(storage, parentName))
+                assertEquals(savedPhoto, ProjectStore.loadNamed(storage, photoName))
+                assertArrayEquals(original, sourceFile.readBytes())
+            }
+
+            waitText("Use Options to add photos or open a saved project.")
+            option("Open project…")
+            waitText(parentName)
+            tap(parentName)
+            dialogAction("Open")
+            waitText("Saved collage opened")
+            editSecondTile()
+            choose("photo-tools", "Stickers")
+            choose("regular-sticker-layers", "Sticker 1")
+            rule.onNodeWithText("Sticker 1", substring = false).assertIsSelected()
+
+            val rotatedSticker = first.copy(rotation = 32f)
+            val rotated = withStickers(originalEdit, rotatedSticker)
+            val firstRotation = slider("Sticker rotation")
+            val previousRevision = retainProgress(firstRotation)
+            firstRotation.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(32f)) }
+            val beforeSwitch = awaitChild(rotated, EditTab.STICKERS)
+            assertEquals(listOf(originalEdit), beforeSwitch.child.history.undo)
+            rule.runOnIdle { assertTrue(previousRevision(110f)) }
+            assertEquals(32f, progress(slider("Sticker rotation")), 0f)
+            assertEquals(beforeSwitch, awaitChild(rotated, EditTab.STICKERS))
+            val retiredRotation = retainProgress(slider("Sticker rotation"))
+            chooseStickerControl("Opacity")
+            val opacity = slider("Sticker opacity")
+            assertEquals(first.opacity, progress(opacity), 0f)
+            opacity.performTouchInput {
+                down(0, center)
+                moveTo(0, Offset(width * .3f, center.y), delayMillis = 60)
+                moveTo(0, Offset(width * .42f, center.y), delayMillis = 60)
+            }
+            try {
+                val firstMove = progress(opacity)
+                assertTrue("The live opacity drag must change the sticker", firstMove < first.opacity)
+                rule.runOnIdle { assertTrue(retiredRotation(-110f)) }
+                assertEquals("The retired rotation must preserve the opacity draft", firstMove, progress(opacity), 0f)
+                opacity.performTouchInput { moveTo(0, Offset(width * .58f, center.y), delayMillis = 60) }
+                assertTrue("The current opacity gesture must accept another move", progress(opacity) > firstMove)
+                chooseStickerControl("Rotate")
+            } finally {
+                rule.onRoot().performTouchInput { up(0) }
+            }
+            assertEquals(32f, progress(slider("Sticker rotation")), 0f)
+            val retiredDockSlider = retainProgress(slider("Sticker rotation"))
+            chooseStickerControl("Opacity")
+            assertEquals("Changing controls cancels the unsettled opacity drag", first.opacity,
+                progress(slider("Sticker opacity")), 0f)
+            assertEquals(beforeSwitch, awaitChild(rotated, EditTab.STICKERS))
+
+            choose("photo-tools", "Light")
+            tap("Contrast")
+            slider("Contrast").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+            val contrasted = rotated.copy(grade = rotated.grade.copy(contrast = .25f))
+            val beforeRetiredDock = awaitChild(contrasted, EditTab.LIGHT)
+            assertEquals(beforeSwitch.child.revision + 1, beforeRetiredDock.child.revision)
+            assertEquals(listOf(originalEdit, rotated), beforeRetiredDock.child.history.undo)
+            rule.runOnIdle { assertTrue(retiredDockSlider(-135f)) }
+            assertEquals(.25f, progress(slider("Contrast")), 0f)
+            assertEquals(beforeRetiredDock, awaitChild(contrasted, EditTab.LIGHT))
+
+            choose("photo-tools", "Stickers")
+            rule.onNodeWithText("Sticker 1", substring = false).assertIsSelected()
+            chooseStickerControl("Opacity")
+            slider("Sticker opacity").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.625f)) }
+            val edited = withStickers(contrasted, rotatedSticker.copy(opacity = .625f))
+            val finalChild = awaitChild(edited, EditTab.STICKERS)
+            assertEquals(beforeRetiredDock.anchor, finalChild.anchor)
+            assertEquals(beforeRetiredDock.child.editorOwner, finalChild.child.editorOwner)
+            assertEquals(beforeRetiredDock.child.revision + 1, finalChild.child.revision)
+            assertEquals(listOf(originalEdit, rotated, contrasted), finalChild.child.history.undo)
+            assertCustody()
+
+            rule.onNodeWithText("Done", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            awaitParent("Apply selected Sticker slider edit")
+            val applied = parent.copy(photos = listOf(sibling, selected.copy(edits = edited)))
+            rule.runOnIdle { assertEquals(applied, document.value) }
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(selected.id, completed.selectedTileId)
+            assertEquals(applied, completed.document)
+            val undo = rule.onNodeWithContentDescription("Undo", substring = false)
+            val redo = rule.onNodeWithContentDescription("Redo", substring = false)
+            undo.assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(parent, document.value) }
+            undo.assertIsNotEnabled()
+            redo.assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(applied, document.value) }
+            redo.assertIsNotEnabled()
+            assertCustody()
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()

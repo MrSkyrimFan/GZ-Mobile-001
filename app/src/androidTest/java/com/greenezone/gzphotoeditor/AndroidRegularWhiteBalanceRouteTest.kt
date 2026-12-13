@@ -224,6 +224,106 @@ class AndroidRegularWhiteBalanceRouteTest {
         }
     }
 
+    @Test fun manualRawWhiteBalanceResetsEachAxisAndKeepsCapturedCalibration() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = RegularDngTestBytes.individualCalibration()
+        val identity = RegularDngTestBytes.individualCalibrationIdentity
+        val neutral = RegularWhiteBalanceEdits()
+        val warmthOnly = RegularWhiteBalanceEdits(warmth = 1f)
+        val bothAxes = warmthOnly.copy(tint = 1f)
+        val name = "Reset calibrated WB"
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.sensor("wb-reset-calibrated", original)
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val output = fixture.png("wb-reset-output", sentinel)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(source)
+                editor.exposureValue("+0.00")
+                val opened = editor.awaitRegular {
+                    it.uri == source && it.precision == identity && it.document.precisionWhiteBalance == neutral
+                }
+                editor.setExposure(-1f, "-1.00")
+                val exposed = editor.awaitRegular {
+                    it.ownerId == opened.ownerId &&
+                        it.document == opened.document.copy(grade = opened.document.grade.copy(exposure = -1f))
+                }
+
+                fun awaitWhiteBalanceEdit(
+                    prior: NativeRegularState, expected: RegularWhiteBalanceEdits
+                ): NativeRegularState {
+                    val next = editor.awaitRegular {
+                        it.ownerId == prior.ownerId &&
+                            it.document == prior.document.copy(precisionWhiteBalance = expected) &&
+                            it.history.undo == prior.history.undo + prior.document
+                    }
+                    assertEquals(source, next.uri)
+                    assertEquals(identity, next.precision)
+                    assertEquals(opened.sourceId, next.sourceId)
+                    assertEquals(opened.sourceRevision, next.sourceRevision)
+                    assertEquals(opened.precisionFormat, next.precisionFormat)
+                    assertEquals(prior.contentRevision + 1, next.contentRevision)
+                    assertEquals(0, next.history.redo.size)
+                    return next
+                }
+
+                fun resetSelectedAxis(label: String) {
+                    val slider = compose.onNodeWithContentDescription("Adjust $label", substring = false)
+                    slider.assertIsDisplayed().assertIsEnabled()
+                    compose.onNodeWithText("Reset", substring = false).assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    assertEquals(0f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                }
+
+                setControlToMaximum("Warmth")
+                val warm = awaitWhiteBalanceEdit(exposed, warmthOnly)
+                setControlToMaximum("Tint")
+                val edited = awaitWhiteBalanceEdit(warm, bothAxes)
+                resetSelectedAxis("Tint")
+                val tintReset = awaitWhiteBalanceEdit(edited, warmthOnly)
+
+                compose.onNodeWithText("Warmth", substring = false).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                resetSelectedAxis("Warmth")
+                val neutralAgain = awaitWhiteBalanceEdit(tintReset, neutral)
+                assertEquals(exposed.document, neutralAgain.document)
+
+                editor.undo()
+                editor.awaitRegular { it.ownerId == neutralAgain.ownerId && it.document == tintReset.document &&
+                    it.history.redo == listOf(neutralAgain.document) }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == neutralAgain.ownerId && it.document == exposed.document &&
+                    it.history == neutralAgain.history }
+
+                editor.saveProject(name)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(name, named.project.name)
+                assertEquals(source, named.content.image)
+                assertEquals(exposed.document, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project &&
+                    it.document == exposed.document && it.clean == exposed.document }
+            }
+
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == source && it.precision == identity && it.document == saved.document }
+                editor.exposureValue("-1.00")
+                editor.openProject(name)
+                val reopened = editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == source && it.precision == identity && it.document == saved.document }
+                assertEquals(saved.precisionFormat, reopened.precisionFormat)
+                editor.exposureValue("-1.00")
+                editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved ${identity.width} × ${identity.height} · 16-bit PNG", substring = true)
+                // Independent AB × CC × CM, Bradford adaptation and sRGB at the retained -1 EV.
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(fixture.read(output), intArrayOf(20_486, 30_328, 45_707),
+                    0, null, identity.width, identity.height)
+                assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
     private fun setControlToMaximum(label: String) {
         compose.onNodeWithText(label, substring = false).performScrollTo()
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
