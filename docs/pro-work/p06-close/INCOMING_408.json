@@ -1,0 +1,26 @@
+{
+  "base": "b154494155115c36a86c1b9f9d5b53f516f11109",
+  "incomingHead": "02bc4f6ea2d03cc702134ce7cb618961f091a692",
+  "incomingTree": "8c87a75713040ff56afda7268582bee6c6b44a6c",
+  "files": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageTwentyTileCustodyTest.kt",
+      "sha": "b389bfc1221ebb375a8a63c9b9c65f933e6e7de1"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+      "sha": "96c9ecbcee447fef6f26efdc2852d09cc9f778ac"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "c3fd99009b30a8f86718a73e275fef56df83c7d0"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "9ac385c51b1db31f11df76902c1dde637c709f39"
+    }
+  ],
+  "sourceReview": "Independent helper plus root comparison: only Collage parent production and Collage test plus two canonical docs. Both P06 methods mount ProWorkspaceScreenContent directly. No Pro/build/signature dependencies change; carry only qualified P06 test blob after actual merge binding. Proposed input only; no runtime/integration credit.",
+  "canonical": "P04 wider Canvas/Image size and P05 supported linked/refined Group/filter rows Qualified with retained bounds/failures; P06 unchanged.",
+  "reviewedAt": "2026-12-13 19:23:51 UTC"
+}

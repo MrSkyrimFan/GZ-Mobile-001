@@ -2,7 +2,7 @@
   "assignment": 7678413552,
   "ack": 7678428190,
   "claim": 7678527492,
-  "stage": "Single accepted run bound; input build in progress",
+  "stage": "Input build successful; both scoped Android tiers in progress",
   "baseline": "b154494155115c36a86c1b9f9d5b53f516f11109",
   "sourceBranch": "gpt/pro-p06-guard",
   "application": "b382e16c0780f572520ba44d1e4c65b810702588",
@@ -61,7 +61,7 @@
     "event": "push",
     "requestStart": "2026-12-13 19:21:48 UTC"
   },
-  "lastStatusRequestAt": "2026-12-13 19:22:09 UTC",
+  "lastStatusRequestAt": "2026-12-13 19:25:12 UTC",
   "preDispatchComment": 7678596479,
   "acceptedComment": 7678601485,
   "preflightNotes": "e9cfa9cf4ef1afabf786aa61dc776d5617543d40",
@@ -86,5 +86,30 @@
     "pr": 408,
     "head": "02bc4f6ea2d03cc702134ce7cb618961f091a692",
     "owner": "Sol"
-  }
+  },
+  "jobs": {
+    "build": 151201424641,
+    "api29": 151203247204,
+    "api35": 151203247225
+  },
+  "inputArtifact": {
+    "id": 16692477238,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212142030,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16692477238",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16692477238/zip",
+    "expired": false,
+    "created_at": "2026-12-13T19:22:23Z",
+    "expires_at": "2027-03-13T19:17:09Z",
+    "updated_at": "2026-12-13T19:22:23Z",
+    "digest": "sha256:cf75aa991b617939ab9b22d90a32b66df90fe85734328cdf0c9987e08be7f3ed",
+    "workflow_run": {
+      "id": 49152203787,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-p06-guard",
+      "head_sha": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0"
+    }
+  },
+  "runtimeVerified": false
 }

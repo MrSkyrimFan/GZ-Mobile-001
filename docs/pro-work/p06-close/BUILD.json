@@ -1,0 +1,19 @@
+{
+  "run": 49152203787,
+  "attempt": 1,
+  "job": 151201424641,
+  "application": "b382e16c0780f572520ba44d1e4c65b810702588",
+  "tree": "944d9d61a9ac131977ca2efbab0d18b88692bde4",
+  "check": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
+  "jobConclusion": "success",
+  "logLines": 2395,
+  "logCharacters": 356410,
+  "witnesses": [
+    "2026-12-13T19:20:59.5128587Z > Task :app:testDebugUnitTest",
+    "2026-12-13T19:21:03.7149618Z > Task :app:assembleDebug",
+    "2026-12-13T19:21:29.5127883Z > Task :app:compileDebugAndroidTestKotlin",
+    "2026-12-13T19:22:15.1129204Z > Task :app:assembleDebugAndroidTest",
+    "2026-12-13T19:22:15.2131828Z BUILD SUCCESSFUL in 4m 20s"
+  ],
+  "inspector": "Root sole evidence reader; full build log retained separately."
+}
