@@ -1,0 +1,13 @@
+{
+  "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+  "tree": "1a4f867354a4578b90cfff75335f650db1761558",
+  "parents": [
+    "1fe867cc0d643d9a2951ede113e4ef60ce21bb54",
+    "dadbfd4792d709ff6378b249882707b35e75ac29"
+  ],
+  "receipt": 7664166795,
+  "pr": 389,
+  "sourceVerified": true,
+  "solStandardReported": 49054163781,
+  "rootReadSolCi": false
+}

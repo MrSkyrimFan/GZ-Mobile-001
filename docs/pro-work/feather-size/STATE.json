@@ -59,5 +59,39 @@
     "p11": "PR389 run49052124381; separate3/3 API29/35 with original signed inputs",
     "closedInterval": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md"
   },
-  "next": "Finish three disjoint leaves, review actual source/native/fixture and selector scope, record exact preflight before sole signed publication."
+  "next": "Finish three disjoint leaves, review actual source/native/fixture and selector scope, record exact preflight before sole signed publication.",
+  "assemblyBase": {
+    "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+    "tree": "1a4f867354a4578b90cfff75335f650db1761558",
+    "preimagesConfirmed": true,
+    "receipt": 7664182839
+  },
+  "productionPreflight": {
+    "initialHead": "8d84e2115fdbcc5c655722d8819664988c282dcc",
+    "initialBlob": "9d3bc58e24c6f9f8cb9926faba36a390d26d0215",
+    "refinement": "Add one reusable native 1×1 opacity confirmation before dispatch; Kotlin arithmetic alone does not establish exact native zero-to-one rounding.",
+    "observedRuntimeFailure": false
+  },
+  "components": {
+    "mounted": {
+      "head": "fedd5b60bc2a2f0cd0c4a32634a98d805390547d",
+      "tree": "52a7e48030dd938ff33a3415824550ae487c4f9b",
+      "blob": "e99203765f9a816664e51a9ab25a939f89f934ff",
+      "review": "Root exact +253/-0 diff and original route/cleanup read; independent review pending"
+    },
+    "production": {
+      "status": "native opacity refinement in progress"
+    },
+    "guards": {
+      "status": "literal native quantization fixture in progress"
+    }
+  },
+  "localInspectorUsage": {
+    "helpProbes": {
+      "signedApk": "--help is treated as a file path; exited 1 before opening any artifact",
+      "receipt": "--help lacks two positional args; exited 1 before opening any artifact"
+    },
+    "resolution": "Read positional signature from existing scripts; no changes, artifact download or inspection was performed by these probes.",
+    "scope": "Local inspector usage only, not an Android or application failure"
+  }
 }
