@@ -1,0 +1,21 @@
+{
+  "status": "SOURCE_COMPONENTS_IN_PROGRESS_NOT_READY",
+  "assignment": "B / P09 root donor and root repair target",
+  "claim": 7662639135,
+  "base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
+  "base_tree": "92455062780180ffde8ff7ca9b828cf876871ebd",
+  "intake_cutoff_utc": "2026-12-13T01:15:00Z",
+  "core_ref": "gpt/pro-root-pair-core",
+  "core_head": "ec4c7d137f65b0b7a58c3c9b11c82af13181a6a9",
+  "core_tree": "dc62e6d52e304c79546c8f18784108cc62384acc",
+  "fixture_ref": "gpt/pro-root-pair-ui",
+  "fixture_head": null,
+  "application_ref": "gpt/pro-root-pair",
+  "verification_ref": "gpt/check-root-pair",
+  "run_id": null,
+  "evidence_owner": "GPT-6 PRO root",
+  "standard_owner": "Sol",
+  "standard_reservation": false,
+  "apk": "HELD",
+  "next_safe_action": "Finish the exact mounted fixture component, combine two claimed blobs, independently review source/owner/controls/expected pixels and isolated wrapper, then publish one focused signed five-method API29/35 check."
+}
