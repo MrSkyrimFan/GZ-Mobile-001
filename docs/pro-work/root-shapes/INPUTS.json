@@ -1,5 +1,5 @@
 {
-  "status": "PLANNED_NOT_DISPATCHED",
+  "status": "FINAL_PREFLIGHT_PENDING",
   "base": "413a009163fa00f199d68881b360ba42ce82a244",
   "base_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
   "claim": 7663109567,
@@ -62,9 +62,31 @@
   },
   "input_timeout_minutes": 35,
   "mounted_timeout_minutes": 25,
-  "application_head": null,
-  "check_head": null,
+  "application_head": "2907edd66617afb126c1f77a617650e42554bf88",
+  "check_head": "1090634d33c7fc0b129f3cc44005f8f757df4276",
   "run_id": null,
   "evidence_owner": "GPT-6 PRO root",
-  "standard_reservation": false
+  "standard_reservation": false,
+  "source_paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "600bf70b917ef5f7483a56532d58ddef7e22ccfa"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5f878b0adfc61dbb65ee8c333628a5456cf010c1"
+    }
+  ],
+  "application_tree": "ba5994efd7673ee8387217c91d4f5523e0f99c63",
+  "check_tree": "fabe6bf6889232e13cd0a659c0b79f62571678a2",
+  "workflow_blob": "8ba7107725b7dea4d1b211c674a005974f565a78",
+  "check_submitted": false,
+  "components": {
+    "core": "90a4f4983c39bf933a001147521d3f0a17443dc4",
+    "fixture": "e2ad7dab58554d69218ffa21e95659bc19a34dea"
+  }
 }
