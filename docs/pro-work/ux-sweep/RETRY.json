@@ -1,0 +1,470 @@
+{
+  "base": "b456d1be90a61db88ed3b0243c7544cea6278126",
+  "baseTree": "0ecf248a9a83a410278cefa7a7200a6465b081b6",
+  "claim": 7680749711,
+  "components": {
+    "gif": "c854b2b7c8ef8201c2d5cd5e44eba8db5d26b9e8",
+    "pro": "c5c6ab8cbed6f2ac94d94b73a9d002d944153bbd"
+  },
+  "leaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt",
+      "sha": "4a22f0e46f533dff8771d6c94dd64aebd7543600",
+      "owner": "gif"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifTimedCaptionDeck.kt",
+      "sha": "b8f7b03aac0106d85c8686113e51c47917ba4da3",
+      "owner": "gif"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHierarchyGestureTest.kt",
+      "sha": "f1bd48f602c1a8b61fb09d0b7abd06fc409594f1",
+      "owner": "pro"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProOrderedEffectsPanelTest.kt",
+      "sha": "95b229722a637415718f12b168333214fdb6eeb6",
+      "owner": "pro"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProHierarchyPanel.kt",
+      "sha": "55c1517073a7c4bf6f5a1ee88f63bb3e33bfab06",
+      "owner": "pro"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProOrderedEffectsPanel.kt",
+      "sha": "4cbd0264a2508f885b3ec7781f9ce974641a77f0",
+      "owner": "pro"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProStudioMenus.kt",
+      "sha": "01f76a3535d87a1aeaea857c20669fa28387ff67",
+      "owner": "pro"
+    }
+  ],
+  "stage": "reviewed30-before-dispatch",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder",
+    "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+    "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds",
+    "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+    "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable",
+    "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory",
+    "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+    "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos",
+    "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+    "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries",
+    "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes",
+    "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+    "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+    "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder"
+  ],
+  "sourceBranch": "gpt/pro-ux-sweep",
+  "checkBranch": "gpt/check-pro-ux-access",
+  "evidenceOwner": "root-only",
+  "noCIYet": true,
+  "handset": "HELD",
+  "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3",
+  "applicationTree": "a28cb691f3c27f87b7b06ad42b0c6b9bfe044d78",
+  "originalFailure": {
+    "run": 49166508959,
+    "check": "5cf0a7a33a7074b70ae4498f7cbff4e5ed1c8de1",
+    "application": "b456d1be90a61db88ed3b0243c7544cea6278126",
+    "comment": 7680857538
+  },
+  "combinedReason": "all26 original methods unreached plus4 separately reviewed assigned accessibility controls",
+  "independentReview": {
+    "gif": "p04_import CLEAR",
+    "pro": "p04_verifiers CLEAR; one-based document leaf ordinals, not top-first positions"
+  },
+  "standard": "Sol only; #414 occupied",
+  "cutoff": "2026-12-13T22:15:00Z",
+  "check": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3",
+  "checkTree": "05728f51221ab27a555f36af83c99689108fdcd9",
+  "importPreflight": {
+    "at": "2026-12-13T21:40Z",
+    "directive": 7680872457,
+    "classes": [
+      {
+        "class": "AndroidGifDepartureContractTest",
+        "methods": 2,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "GifGuidanceUiTest",
+        "methods": 2,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidGifWorkspacePlaybackTest",
+        "methods": 4,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidGifExportRecoveryTest",
+        "methods": 1,
+        "invalidMemberImports": 0,
+        "semanticsUse": false,
+        "semanticsImport": false,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidGifProjectRecoveryTest",
+        "methods": 4,
+        "invalidMemberImports": 0,
+        "semanticsUse": false,
+        "semanticsImport": false,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidGifVideoProjectRecoveryTest",
+        "methods": 1,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "ProGuidanceUiTest",
+        "methods": 4,
+        "invalidMemberImports": 0,
+        "semanticsUse": false,
+        "semanticsImport": false,
+        "onAllUse": false,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidProSavedSelectionGestureTest",
+        "methods": 1,
+        "invalidMemberImports": 0,
+        "semanticsUse": false,
+        "semanticsImport": false,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidProLocalToneTest",
+        "methods": 1,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "ProImportedGeometryTest",
+        "methods": 2,
+        "invalidMemberImports": 0,
+        "semanticsUse": false,
+        "semanticsImport": false,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidProDepartureContractTest",
+        "methods": 2,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidGifProjectIdentityTest",
+        "methods": 2,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidGifLegacyFramingRouteTest",
+        "methods": 1,
+        "invalidMemberImports": 0,
+        "semanticsUse": false,
+        "semanticsImport": false,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidProHierarchyGestureTest",
+        "methods": 1,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": true,
+        "onAllImport": true
+      },
+      {
+        "class": "AndroidProOrderedEffectsPanelTest",
+        "methods": 2,
+        "invalidMemberImports": 0,
+        "semanticsUse": true,
+        "semanticsImport": true,
+        "onAllUse": false,
+        "onAllImport": true
+      }
+    ],
+    "examples": [
+      {
+        "name": "hasContentDescription",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifExportRecoveryTest",
+          "AndroidGifProjectRecoveryTest",
+          "AndroidGifVideoProjectRecoveryTest"
+        ]
+      },
+      {
+        "name": "hasAnyAncestor",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifExportRecoveryTest",
+          "AndroidGifProjectRecoveryTest"
+        ]
+      },
+      {
+        "name": "hasTestTag",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifExportRecoveryTest",
+          "AndroidProSavedSelectionGestureTest"
+        ]
+      },
+      {
+        "name": "hasText",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifExportRecoveryTest",
+          "AndroidGifProjectRecoveryTest"
+        ]
+      },
+      {
+        "name": "hasClickAction",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifVideoProjectRecoveryTest",
+          "AndroidProSavedSelectionGestureTest"
+        ]
+      },
+      {
+        "name": "SemanticsMatcher",
+        "presentInPriorGifFixture": false,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "AndroidGifVideoProjectRecoveryTest",
+          "AndroidProLocalToneTest"
+        ]
+      },
+      {
+        "name": "assertIsEnabled",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "GifGuidanceUiTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifExportRecoveryTest"
+        ]
+      },
+      {
+        "name": "performScrollTo",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "GifGuidanceUiTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifExportRecoveryTest"
+        ]
+      },
+      {
+        "name": "performTouchInput",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "GifGuidanceUiTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifProjectRecoveryTest"
+        ]
+      },
+      {
+        "name": "captureToImage",
+        "presentInPriorGifFixture": true,
+        "otherPriorExamples": [
+          "AndroidGifDepartureContractTest",
+          "AndroidGifWorkspacePlaybackTest",
+          "AndroidGifProjectRecoveryTest",
+          "AndroidGifVideoProjectRecoveryTest"
+        ]
+      }
+    ],
+    "assertionsRemoved": 0,
+    "newCallsResolvedBy": "Existing androidx.compose.ui.test imports/wildcards plus explicit sibling semantics import. Check member calls against existing interaction use; no import of interaction members.",
+    "changedImports": [
+      "remove invalid assertDoesNotExist import only",
+      "AndroidProHierarchyGestureTest adds androidx.compose.ui.semantics.SemanticsProperties; existing AndroidGifWorkspacePlaybackTest and ordered-effects fixture use same declaration"
+    ],
+    "issues": []
+  },
+  "changedLeaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+      "sha": "89cdc6b9b9e14aae54c1596fa4e40febeecd6630"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifExportRecoveryTest.kt",
+      "sha": "84c6e1965c30f524e09e2c910e0a283fc7336764"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifProjectIdentityTest.kt",
+      "sha": "6e701177b717787418ea339b92cca62fa2afc612"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifProjectRecoveryTest.kt",
+      "sha": "d7a07f608c8f1d448d65e5a7e2dcd71f75ea3b94"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifVideoProjectRecoveryTest.kt",
+      "sha": "89a4d03bab483193346500b2b694e31ac781ef29"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt",
+      "sha": "4a22f0e46f533dff8771d6c94dd64aebd7543600"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProDepartureContractTest.kt",
+      "sha": "c81535838439bb47f8eddeae876f472fbf48cffb"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHierarchyGestureTest.kt",
+      "sha": "f1bd48f602c1a8b61fb09d0b7abd06fc409594f1"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProLocalToneTest.kt",
+      "sha": "d443b603066ea6b8240377751167570d7ed36424"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProOrderedEffectsPanelTest.kt",
+      "sha": "95b229722a637415718f12b168333214fdb6eeb6"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt",
+      "sha": "2311e35640f402576202829fb099d5a761c1bb01"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifGuidanceUiTest.kt",
+      "sha": "d4bce5fbe3772085aaa0acf94a51eb74a1a5b665"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGuidanceUiTest.kt",
+      "sha": "72da0698b3d33b0fd033cacddb1cbf2cf0e23406"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProImportedGeometryTest.kt",
+      "sha": "6e14a7f73424d2201d7af1de48811b4b0cfe178b"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/LinkedGifPhotosFile.kt",
+      "sha": "fe8bd94349e7d5a0cffa054d5dd920e0a6a49d13"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt",
+      "sha": "f529da6a1dca7d5969a1fa4937c2c21ef3472055"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+      "sha": "3915ae4e58b62d0cc6f2fd57b79ee833508fc3b7"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifOutputColorDeck.kt",
+      "sha": "8a500cf0857f69a0d7c885977a96b8767fe8c6b1"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifProjectDialogs.kt",
+      "sha": "3f9d648ba862f5499bc6353d5a4bd2234cac6ff6"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifTimedCaptionDeck.kt",
+      "sha": "b8f7b03aac0106d85c8686113e51c47917ba4da3"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+      "sha": "dfa08b8c7262628d474c65a41bef758a39d626db"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProFixedMaskPositionControl.kt",
+      "sha": "498703bef596d946dede07eca0626037baed0668"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProHierarchyPanel.kt",
+      "sha": "55c1517073a7c4bf6f5a1ee88f63bb3e33bfab06"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProLocalToneWorkflow.kt",
+      "sha": "fc9332c2a40472b35069a57e5c1c0d478f2f39a6"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProOrderedEffectsPanel.kt",
+      "sha": "4cbd0264a2508f885b3ec7781f9ce974641a77f0"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProSavedSelectionsPanel.kt",
+      "sha": "b4d77b7579476f22e12c7b9e4ea911157d96f4ab"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProStudioMenus.kt",
+      "sha": "01f76a3535d87a1aeaea857c20669fa28387ff67"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "sha": "48f17a02949f63099665becbe49cf710bc4c1866"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt",
+      "sha": "8057c9b65d0acb46ece5607a1efaa37fed811ff7"
+    }
+  ],
+  "lastBoardRead": "2026-12-13T21:39:52Z",
+  "lastBoardComment": 7680874153
+}

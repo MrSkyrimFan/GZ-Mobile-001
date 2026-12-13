@@ -1,13 +1,13 @@
 # Active interval checkpoint
 
-Follow Lance/Astra and full live#251 before action. See PRECHECK.md for exact scope and STATE.json for current bindings.
+Current safe point: reviewed combined30-method candidatec8727974a0b6b55dfe142c13deba93e58e2415a3, check8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3; publication is next. Read RETRY.md and RETRY.json for current input; PRECHECK.md and STATE.json preserve the original failed input and parked P09.
 
-First combined sweep run49166508959 attempt1 is accepted on check5cf0a7a33a7074b70ae4498f7cbff4e5ed1c8de1, appb456d1be90a61db88ed3b0243c7544cea6278126, application tree0ecf248a9a83a410278cefa7a7200a6465b081b6. Root GPT-6 PRO alone owns discovery, status, logs and artifacts. Last request2026-12-13 21:34:15 UTC; inputs job151247180131 was in JVM/assembly. Next permitted status request follows the3–5minute cadence. Do not redispatch. No runtime credit yet.
+Original run49166508959 failed test compilation; full log is preserved. All26 original Android selectors were unreached on both tiers. Root removed only the invalid assertDoesNotExist import, kept both assertions and audited final imports/calls. Four separately assigned accessibility controls are grouped in the same next input. No other retry or standalone build is needed.
 
-Two helpers own detached, separately claimed accessibility components (7680749711). They do not inspect CI and cannot mutate this frozen candidate. p04_import is stopped; p04_scope owns five Pro source/test leaves; p04_verifiers owns two GIF source/test leaves. Root reviews before a new combined input.
+Root GPT-6 PRO is the sole reader of its own sweep checks. No helper reads CI. All three source helpers completed and stopped after independent cross-review. Source branchgpt/pro-ux-sweep currently points atb456d1be until the exact leased update; newcheckbranchgpt/check-pro-ux-access was absent on the preflight read. Do not duplicate publication.
 
-P09 remains parked on its exact separate refs and failed build49161502175. Its cause is unread under7680094792. Do not inspect, retry, promote or include it without Astra release.
+P09 remains parked atapp06322c5b/check589877ad/run49161502175 with cause UNREAD under the owner stop. Do not inspect/retry/promote it before Astra releases the sweep.
 
-Main last verified actual#413e31c5351367891459e5d51bf752eb667656eb1ab; #414 remains Sol's occupied Standard. No READY reservation or own PR exists. Sol alone merges. Preserve all previous receipts and original failures.
+Actual main remains#413e31c5351; #414 remainsSol's occupied Standard. Sol alone integrates. Pro may open its own PR only after scoped qualification, current-base preparation, Sol slot acknowledgement and the final full board/openPR check.
 
-At22:15UTCDec13close intake, finish the current safe handoff, save exact terminal/partial receipts and remaining action, stop helpers and monitoring, then final reply in the existing ChatGPT conversation and end the turn. No autonomous restart. Handset held.
+Intake closes22:15UTCDec13. Finish current safe handoff, stop helpers and monitoring, final reply here and endturn. No autonomous restart. Handset held.

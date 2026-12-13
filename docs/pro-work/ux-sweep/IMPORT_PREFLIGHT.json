@@ -1,0 +1,249 @@
+{
+  "at": "2026-12-13T21:40Z",
+  "directive": 7680872457,
+  "classes": [
+    {
+      "class": "AndroidGifDepartureContractTest",
+      "methods": 2,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "GifGuidanceUiTest",
+      "methods": 2,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidGifWorkspacePlaybackTest",
+      "methods": 4,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidGifExportRecoveryTest",
+      "methods": 1,
+      "invalidMemberImports": 0,
+      "semanticsUse": false,
+      "semanticsImport": false,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidGifProjectRecoveryTest",
+      "methods": 4,
+      "invalidMemberImports": 0,
+      "semanticsUse": false,
+      "semanticsImport": false,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidGifVideoProjectRecoveryTest",
+      "methods": 1,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "ProGuidanceUiTest",
+      "methods": 4,
+      "invalidMemberImports": 0,
+      "semanticsUse": false,
+      "semanticsImport": false,
+      "onAllUse": false,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidProSavedSelectionGestureTest",
+      "methods": 1,
+      "invalidMemberImports": 0,
+      "semanticsUse": false,
+      "semanticsImport": false,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidProLocalToneTest",
+      "methods": 1,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "ProImportedGeometryTest",
+      "methods": 2,
+      "invalidMemberImports": 0,
+      "semanticsUse": false,
+      "semanticsImport": false,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidProDepartureContractTest",
+      "methods": 2,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidGifProjectIdentityTest",
+      "methods": 2,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidGifLegacyFramingRouteTest",
+      "methods": 1,
+      "invalidMemberImports": 0,
+      "semanticsUse": false,
+      "semanticsImport": false,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidProHierarchyGestureTest",
+      "methods": 1,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": true,
+      "onAllImport": true
+    },
+    {
+      "class": "AndroidProOrderedEffectsPanelTest",
+      "methods": 2,
+      "invalidMemberImports": 0,
+      "semanticsUse": true,
+      "semanticsImport": true,
+      "onAllUse": false,
+      "onAllImport": true
+    }
+  ],
+  "examples": [
+    {
+      "name": "hasContentDescription",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifExportRecoveryTest",
+        "AndroidGifProjectRecoveryTest",
+        "AndroidGifVideoProjectRecoveryTest"
+      ]
+    },
+    {
+      "name": "hasAnyAncestor",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifExportRecoveryTest",
+        "AndroidGifProjectRecoveryTest"
+      ]
+    },
+    {
+      "name": "hasTestTag",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifExportRecoveryTest",
+        "AndroidProSavedSelectionGestureTest"
+      ]
+    },
+    {
+      "name": "hasText",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifExportRecoveryTest",
+        "AndroidGifProjectRecoveryTest"
+      ]
+    },
+    {
+      "name": "hasClickAction",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifVideoProjectRecoveryTest",
+        "AndroidProSavedSelectionGestureTest"
+      ]
+    },
+    {
+      "name": "SemanticsMatcher",
+      "presentInPriorGifFixture": false,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "AndroidGifVideoProjectRecoveryTest",
+        "AndroidProLocalToneTest"
+      ]
+    },
+    {
+      "name": "assertIsEnabled",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "GifGuidanceUiTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifExportRecoveryTest"
+      ]
+    },
+    {
+      "name": "performScrollTo",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "GifGuidanceUiTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifExportRecoveryTest"
+      ]
+    },
+    {
+      "name": "performTouchInput",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "GifGuidanceUiTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifProjectRecoveryTest"
+      ]
+    },
+    {
+      "name": "captureToImage",
+      "presentInPriorGifFixture": true,
+      "otherPriorExamples": [
+        "AndroidGifDepartureContractTest",
+        "AndroidGifWorkspacePlaybackTest",
+        "AndroidGifProjectRecoveryTest",
+        "AndroidGifVideoProjectRecoveryTest"
+      ]
+    }
+  ],
+  "assertionsRemoved": 0,
+  "newCallsResolvedBy": "Existing androidx.compose.ui.test imports/wildcards plus explicit sibling semantics import. Check member calls against existing interaction use; no import of interaction members.",
+  "changedImports": [
+    "remove invalid assertDoesNotExist import only",
+    "AndroidProHierarchyGestureTest adds androidx.compose.ui.semantics.SemanticsProperties; existing AndroidGifWorkspacePlaybackTest and ordered-effects fixture use same declaration"
+  ],
+  "issues": []
+}
