@@ -51,5 +51,24 @@
   "helpers": {
     "p04_import": "current-base read-only review; prior fixture review completed",
     "p04_scope": "separate physical opacity read-only trace; no edits/CI"
+  },
+  "prepared417": {
+    "commit": "99138f26aac24decf8b36c8be08fb298bbbb8b8d",
+    "tree": "d1f4a8ecfd782ddf412a820be7da717559177cc8",
+    "parent": "2a5cfe9ae4b788bc4a556fdf53750537901c7ae6",
+    "paths": 29,
+    "qualifiedLeafEquality": true,
+    "runtime": "No new current-base runtime credit; source applicability review only"
+  },
+  "baseApplicability": {
+    "reviewer": "p04_import",
+    "delta": "#415 to #417; earlier base carry review retained",
+    "directOverlaps": 0,
+    "preimages": "29of29 unchanged",
+    "saveNameDialog": "All exercised dialog names valid ASCII <=27 UTF16 units; old take(28) and new unchanged-input flow agree, validation remains null",
+    "departure": "Changed WorkspaceTransferDialog; selected departure uses unchanged WorkspaceDepartureDialog",
+    "regularRecovery": "One selected GIF recovery mounts PhotoEditorScreen but journal retry avoids changed transfer/canvas branches",
+    "newRuntimeNeededForDelta": false,
+    "standard": "Sol only"
   }
 }

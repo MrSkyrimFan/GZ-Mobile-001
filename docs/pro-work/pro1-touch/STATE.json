@@ -1,0 +1,26 @@
+{
+  "role": "GPT-6 PRO 1",
+  "assignment": "7681587543 item2",
+  "claim": 7681815171,
+  "application": "1c82eb7f5b4d6c6fbd4c75209e10e98ee6f884d3",
+  "applicationTree": "ef975f2497a85c254ff679f735e9cb8c3a4ac442",
+  "parent": "3efef2e9e1887f37faa573dd9723df8c468f18c0",
+  "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOpacityTouchTest.kt",
+  "blob": "8aedab2982785f0c34f2019445a7dca6d9519773",
+  "selector": "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce",
+  "productionChanges": 0,
+  "existingAccessibleFixture": "91870d66baea51f181ef4d4ded6bebd9c0c3fc01",
+  "originalPhysicalFailure": {
+    "run": 49167632756,
+    "app": "c8727974a0b6b55dfe142c13deba93e58e2415a3",
+    "scope": "Immediate visible-right endpoint tap timed out; actual resulting opacity/history/bounds unrecorded; still unexplained"
+  },
+  "scope": "New measured split physical drag to endpoint; no SetProgress, fallback gesture or overshoot",
+  "stage": "exact source readback matched; independent preflight pending; no check/dispatch",
+  "cutoff": "2026-12-14 00:15 UTC",
+  "handset": "HELD",
+  "hostOwners": {
+    "ProWorkspaceScreen": "Pro3 successor; unchanged here",
+    "GifMakerScreen": "Pro2 successor; unchanged here"
+  }
+}

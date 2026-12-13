@@ -13,3 +13,16 @@ Check 58a9b888ffd7c058171ad8d369740db585f85ee0, tree 6008e9aa2106292c24379a7232a
 com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory
 
 Root alone owns run49173068120 attempt1. Accepted push identity directly matched after discovery22:32:50UTC/status22:32:53UTC. No runtime credit until original signed input and per-tier critical receipts independently reconcile.
+
+## Current-base preparation
+
+| Purpose | Commit | Tree |
+| --- | --- | --- |
+| Actual #417 base | 2a5cfe9ae4b788bc4a556fdf53750537901c7ae6 | 8254737aeec333148a9d09238801cba0347b464e |
+| Detached source-only carry | 99138f26aac24decf8b36c8be08fb298bbbb8b8d | d1f4a8ecfd782ddf412a820be7da717559177cc8 |
+
+The carry has actual #417 as its sole parent. Exactly 29 candidate blobs match, with no private wrapper or evidence files. The signed candidate's ancestry derives from actual #413, e31c5351367891459e5d51bf752eb667656eb1ab. #415 was the prior reviewed carry baseline, not the signed build base.
+
+Independent reviewer p04_import reviewed the additional #415 → #417 delta: 21 leaves, including eight production files, with no overlap among the 29 Pro1 paths and all 29 preimages unchanged. Shared SaveNameDialog changes preserve every exercised complete ASCII name (at most 27 UTF-16 units), so input values, validation and admission are equivalent for this scope. WorkspaceTransferDialog text changes are outside the exercised WorkspaceDepartureDialog. The one GIF recovery witness that mounts PhotoEditorScreen avoids its changed transfer and canvas branches. This delta has no build, native renderer, model, store, codec, history or decoder change.
+
+The carry retains released original hosts48f17a02949f63099665becbe49cf710bc4c1866 and3915ae4e58b62d0cc6f2fd57b79ee833508fc3b7. Their Pro3 and Pro2 successors remain separate. This source review does not require another Pro runtime pair solely for the base advance. Sol's Standard and actual merge gates remain required. The pending method gains no runtime credit from this review.
