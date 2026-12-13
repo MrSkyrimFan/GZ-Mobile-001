@@ -6095,7 +6095,7 @@ fun PhotoEditorScreen(
                         canSendBackward = canMove(-1),
                         canBringForward = canMove(1),
                         onDismiss = { if (inkTransform === request) inkTransform = null },
-                        onApply = applyTransform@{ size, rotation, orderOffset ->
+                        onApply = applyTransform@{ size, rotation, orderOffset, mirrorHorizontally, mirrorVertically ->
                             if (inkTransform !== request || document !== request.document ||
                                 photoOwnerId != request.owner || contentRevision != request.revision ||
                                 selectedTab != EditTab.DRAW || !creativeTools.transformInk || busy || exporting || compare) {
@@ -6104,7 +6104,10 @@ fun PhotoEditorScreen(
                             if (orderOffset !in -1..1 || (orderOffset != 0 && !canMove(orderOffset))) {
                                 return@applyTransform "This stroke cannot move farther in that direction."
                             }
-                            val updated = InkMath.transform(strokes[request.index], size, rotation, request.aspect)
+                            val updated = InkMath.transform(
+                                strokes[request.index], size, rotation, request.aspect,
+                                mirrorHorizontally = mirrorHorizontally, mirrorVertically = mirrorVertically
+                            )
                                 ?: return@applyTransform "Keep the stroke and brush size within the photo’s limits."
                             val next = strokes.toMutableList().apply {
                                 removeAt(request.index)
