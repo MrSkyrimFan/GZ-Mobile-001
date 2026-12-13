@@ -1,0 +1,31 @@
+{
+  "assignment": 7666255460,
+  "ack": 7666283637,
+  "claim": 7666417688,
+  "start": "2026-12-13T04:54:08.735Z",
+  "cutoff": "2026-12-13T06:45:00Z",
+  "stage": "A retained-proof review complete; one budgeted BrushPreview method in preparation; B read-only",
+  "base": "f417416b48c0afd15815a611662f4deb048642d4",
+  "baseTree": "ef411883beb251f8d590314b610df14bafca132d",
+  "sourceBranch": "gpt/pro-brush-cache",
+  "checkBranch": "gpt/check-brush-cache",
+  "notesBranch": "gpt/pro-p03-notes",
+  "ownedTest": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupCacheParityTest.kt",
+  "preimage": "7b6b619e53ae87e271ffbba29bd2287741a2fa1e",
+  "writer": "p11_model",
+  "reviews": [
+    "p11_mounted",
+    "p11_ui",
+    "root"
+  ],
+  "evidenceOwner": "root only",
+  "runs": [],
+  "handset": "HELD",
+  "priorNotes": "c8940af52898e8ee91b856f0b323eeb479e0640c",
+  "currentMain": "f417416b48c0afd15815a611662f4deb048642d4",
+  "boardLastReviewed": 7666328593,
+  "solQueue": "#401 independent and occupied; no Pro reservation",
+  "sourceWorkspace": "GitHub connector only; no application clone/mirror",
+  "priorRunWatches": "closed; none reopened",
+  "reviewCiReads": 0
+}
