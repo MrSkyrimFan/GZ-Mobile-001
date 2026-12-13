@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.util.Log
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -9,6 +10,8 @@ import com.greenezone.gzphotoeditor.editor.CanonCr2Sensor
 import com.greenezone.gzphotoeditor.editor.CanonCr2Unsupported
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkMode
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.OpenCvLensProfile
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
@@ -22,6 +25,10 @@ import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -199,7 +206,12 @@ class AndroidRegularCanon450DCr2RouteTest {
             editor.exposureValue("+0.50")
         }
 
-        RegularDngWorkspace(context).use { fixture ->
+        val beforeNamedAcknowledgment = AtomicBoolean(false)
+        val pauseNamedPublication = AtomicReference<CompletableDeferred<Unit>?>(null)
+        RegularDngWorkspace(context, beforeNativeOpenPublication = {
+            beforeNamedAcknowledgment.set(true)
+            pauseNamedPublication.get()?.await()
+        }).use { fixture ->
             val source = fixture.cr2("canon-450d-optics-original", original)
             val profile = fixture.lensCalibration("canon-450d-developed-grid", profileBytes)
             val sensorGrid = fixture.lensCalibration("canon-450d-sensor-grid", sensorGridBytes)
@@ -260,11 +272,25 @@ class AndroidRegularCanon450DCr2RouteTest {
                 tools.performScrollToNode(exposureChip)
                 compose.onNode(exposureChip).assertIsDisplayed().performTouchInput { click(center) }
                 awaitMountedExposure(editor)
+                val settled = editor.awaitRegular { it.ownerId == opened.ownerId &&
+                    it.document == calibrated.document && it.history == calibrated.history && it.viewport == null }
                 editor.saveProject(project, scrollToCommand = true)
                 val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
                 assertEquals(project, named.project.name)
                 assertEquals(source, named.content.image)
                 assertEquals(calibrated.document, named.content.document)
+                val manifest = requireNotNull(named.content.linkedWork)
+                val archived = when (val result = runBlocking { fixture.store.loadNamed(manifest, named.project) }) {
+                    is NativeWorkResult.Ok -> result.value
+                    is NativeWorkResult.Failed ->
+                        throw AssertionError("Could not read the saved Canon manifest (${result.reason})")
+                }
+                assertEquals(NativeWorkMode.REGULAR, archived.mode)
+                assertNull(archived.pro)
+                assertNull(archived.link)
+                val archivedPhoto = requireNotNull(archived.regular)
+                assertEquals(settled.copy(ownerId = archivedPhoto.ownerId, savedRef = named.project,
+                    clean = settled.document), archivedPhoto)
                 saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project &&
                     it.document == calibrated.document && it.clean == calibrated.document && it.viewport == null }
             }, afterRecreate = { editor ->
@@ -272,14 +298,103 @@ class AndroidRegularCanon450DCr2RouteTest {
                 editor.awaitRecreatedPrecisionPhoto()
                 awaitMountedExposure(editor)
 
-                editor.openProject(project, restoredPhoto = true)
-                val namedAcknowledged = editor.awaitRegular {
-                    it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
-                        it.uri == source && it.precision == identity && it.document == saved.document && it.viewport == null
+                val dialog = hasAnyAncestor(isDialog())
+                val rowMatch = hasText(project, substring = false) and dialog
+                val row = compose.onNode(rowMatch)
+                val selectedRow = compose.onNode(rowMatch and isSelected())
+                val openAction = hasText("Open project", substring = false) and dialog
+                val open = compose.onNode(openAction)
+                val openEnabled = compose.onNode(openAction and isEnabled())
+                val chooser = compose.onNodeWithText("My editable projects", substring = false)
+                var lastNamedWork: NativeRegularState? = null
+
+                fun selectProject() {
+                    editor.openMountedPhotoOption("Open project…")
+                    editor.waitText(project)
+                    row.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    row.assertIsSelected()
+                }
+
+                fun <T> confirmOpen(step: String, await: () -> T): T {
+                    beforeNamedAcknowledgment.set(false)
+                    lastNamedWork = null
+                    var clicked = false
+                    try {
+                        selectedRow.assertIsDisplayed()
+                        compose.waitUntil(15_000) { openEnabled.isDisplayed() }
+                        open.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        clicked = true
+                        return await()
+                    } catch (timeout: ComposeTimeoutException) {
+                        val state = lastNamedWork?.let {
+                            "freshOwner=${it.ownerId != saved.ownerId}, savedRef=${it.savedRef == saved.savedRef}, " +
+                                "source=${it.uri == source}, identity=${it.precision == identity}, " +
+                                "format=${it.precisionFormat == RegularPrecisionFormat.CANON_450D_CR2}, " +
+                                "recipe=${it.document == saved.document}, viewport=${it.viewport == null}"
+                        } ?: "no active native state observed during this wait"
+                        val details = "$step. openClicked=$clicked, selectedRow=${selectedRow.isDisplayed()}, " +
+                            "openEnabled=${openEnabled.isDisplayed()}, chooser=${chooser.isDisplayed()}, " +
+                            "beforeAcknowledgment=${beforeNamedAcknowledgment.get()}, $state"
+                        Log.i("GzCanon450DNamed", details)
+                        timeout.addSuppressed(AssertionError(details))
+                        throw timeout
+                    }
+                }
+
+                fun writeSourceLastByte(value: Int) {
+                    requireNotNull(context.contentResolver.openOutputStream(source, "wt")).use {
+                        it.write(original, 0, original.lastIndex)
+                        it.write(value)
+                    }
+                }
+
+                selectProject()
+                val lastByte = original.last().toInt()
+                try {
+                    writeSourceLastByte(lastByte xor 1)
+                    confirmOpen("Changed source refusal") { editor.waitText("Could not open the work") }
+                    compose.onNodeWithText("A source for this saved work is unavailable.", substring = false)
+                        .assertIsDisplayed()
+                    assertTrue("A changed original must not reach publication", !beforeNamedAcknowledgment.get())
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                } finally {
+                    writeSourceLastByte(lastByte)
+                }
+                compose.onNode(hasText("OK", substring = false) and dialog)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
+                val paused = CompletableDeferred<Unit>()
+                pauseNamedPublication.set(paused)
+                try {
+                    confirmOpen("Prepublication close") {
+                        compose.waitUntil(15_000) { beforeNamedAcknowledgment.get() }
+                    }
+                    open.assertIsDisplayed().assertIsNotEnabled()
+                    compose.onNode(hasText("Close", substring = false) and dialog)
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    chooser.assertDoesNotExist()
+                } finally {
+                    pauseNamedPublication.set(null)
+                    paused.complete(Unit)
+                }
+                awaitMountedExposure(editor)
+                compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+                    .assertIsDisplayed()
+                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+
+                selectProject()
+                val namedAcknowledged = confirmOpen("Fresh named acknowledgment") {
+                    editor.awaitRegular {
+                        lastNamedWork = it
+                        it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                            it.uri == source && it.precision == identity &&
+                            it.document == saved.document && it.viewport == null
+                    }
                 }
                 awaitMountedExposure(editor)
                 val reopened = editor.awaitRegular { it.ownerId == namedAcknowledged.ownerId && it.viewport == null }
                 assertEquals(namedAcknowledged, reopened)
+                assertEquals(saved.copy(ownerId = reopened.ownerId), reopened)
                 assertEquals(RegularPrecisionFormat.CANON_450D_CR2, reopened.precisionFormat)
                 assertEquals(saved.history, reopened.history)
 
