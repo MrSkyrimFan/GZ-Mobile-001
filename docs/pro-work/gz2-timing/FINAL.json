@@ -103,5 +103,20 @@
     "Video",
     "publication",
     "P09"
+  ],
+  "source_review_findings": [
+    {
+      "scope": "timed caption return occurrence",
+      "status": "NO_CONFIRMED_MISMATCH_SOURCE_ONLY",
+      "coordination": 7681908015,
+      "limit": "Pause/Play retains part boundary, not sub-part elapsed time or consumed loop count; no combined mounted return-caption plus finite-loop completion pass claimed."
+    },
+    {
+      "scope": "repeated unverified source during ordinary export",
+      "status": "SOURCE_CONFIRMED_UNEXECUTED_LIMITATION",
+      "coordination": 7681908194,
+      "owner_decision": "Astra/Sol admission/resource and exact frozen-path routing before full-byte pinning; no edit or exploratory CI",
+      "limit": "Existing pinning adds56MiB/full-cache-file contract; decoded-pixel consistency alternative is not implemented or equivalent to saved byte identity."
+    }
   ]
 }
