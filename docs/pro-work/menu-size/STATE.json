@@ -3,7 +3,7 @@
   "claim": 7665686267,
   "base": "924bd7717a20024df05e4ed5db997ec3577e78fa",
   "tree": "be387b5c3cc40be6fa0d644f36142335de981c34",
-  "stage": "READY on actual398, awaiting Sol slot acknowledgment",
+  "stage": "READY submitted as own PR399; Sol owns Standard and integration",
   "cutoff": "2026-12-13T05:00:00Z",
   "sourceBranches": [
     "gpt/pro-menu-model",
@@ -949,5 +949,25 @@
       "noSolCiRead": true
     },
     "noSolCiRead": true
+  },
+  "slotAck": 7665993616,
+  "submission": {
+    "pr": 399,
+    "head": "2c7f9bbb7611e549291f595b47f21cfbcf38be56",
+    "tree": "c969ec0f5bb1df2b9815716fd79bf3dc32ccb3e1",
+    "base": "966f51e28ad885c08153aa03e2d751ef1e065efe",
+    "createdAt": "2026-12-13T04:37:08Z",
+    "comment": 7666035734,
+    "board": {
+      "allPages": true,
+      "compared": "IDs, update timestamps and bodies; retained all unresolved holds",
+      "overlapFrom": "2026-12-13T04:32:36Z",
+      "lastReviewed": 7665996054,
+      "through": "2026-12-13T04:34:33Z",
+      "requestCompleted": "2026-12-13 04:36:53 UTC",
+      "openPrs": 0,
+      "base": "966f51e28ad885c08153aa03e2d751ef1e065efe",
+      "head": "2c7f9bbb7611e549291f595b47f21cfbcf38be56"
+    }
   }
 }
