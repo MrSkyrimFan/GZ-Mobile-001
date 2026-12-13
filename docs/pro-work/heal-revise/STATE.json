@@ -5,7 +5,7 @@
   "priorHalt": 7679646022,
   "startedAt": "2026-12-13 20:27:46 UTC",
   "intakeCutoff": "2026-12-13T22:15:00Z",
-  "stage": "Recreating only missing model/tests; preserved UI components reused; combined preflight pending",
+  "stage": "Combined candidate read back; first affected signed check prepared",
   "baseline": {
     "sha": "299ad31902c50a45b569851f5bf6f340da85aac8",
     "tree": "ed54662e142e4ae0636d4084d1f4cfe7dfdfd5e2",
@@ -63,7 +63,12 @@
       "model": "5eb599b93913ab27da58397d5a2b94e35091209a",
       "jvm": "44e551e830ab98746d1aea4ce33ebfeefd564e13"
     },
-    "android": "missing draft recreation in progress"
+    "android": {
+      "commit": "04ad8c33165a34ff02e4aa23027ba23c43c3de0c",
+      "tree": "de05cba0df4a7f75b7ea3fac6687f6b1472e6693",
+      "blob": "35daacc62c82bd8b5231b5540ca9be83e9be589e",
+      "earlierUnrun": "74f912f6abd6055e9c5bedee099d8a8130da649f"
+    }
   },
   "sourceBinding": [
     {
@@ -278,15 +283,24 @@
     "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
   ],
   "check": {
-    "owner": "root only",
+    "sha": "589877adbdfadf077a7d516d03886e7d9777f083",
+    "tree": "e1757d9e631a34c2881f86ba0ca4015991eb07ac",
+    "parent": "06322c5b47d133b8a4fae1a0ec9de4202d9b221c",
+    "branch": "gpt/check-heal-revise",
+    "owner": "root",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen",
+      "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+    ],
     "published": false,
-    "run": null,
-    "planned": "one combined signed app/test pair; exact four methods once per tier on original candidate"
+    "run": null
   },
   "helpers": {
-    "p04_import": "two recreated files returned, source/arithmetic preflight only; no CI",
-    "p04_scope": "read-only integration/model review active; panel reused",
-    "p04_verifiers": "only missing Android fixture recreation active; no CI"
+    "p04_import": "completed/stopped",
+    "p04_scope": "completed/stopped",
+    "p04_verifiers": "completed/stopped"
   },
   "occupiedSlot": {
     "pr": 412,
@@ -299,5 +313,130 @@
   "notesBranch": "gpt/pro-p03-notes",
   "handset": "HELD",
   "noAutonomousRestart": true,
-  "updatedAt": "2026-12-13 20:33:22 UTC"
+  "updatedAt": "2026-12-13 20:43:57 UTC",
+  "basePreparation": {
+    "base": "64ca82dc5eb10e276824d80c67d8f10921802bfe",
+    "tree": "6b261132abe2852b8436e33c7de671c89acfc3df",
+    "parents": [
+      "299ad31902c50a45b569851f5bf6f340da85aac8",
+      "3453c00d061180cd9fb08ba1994a6cb89c0a6d19"
+    ],
+    "all33Unchanged": true,
+    "review": "All13incoming412leaves match actual; four production patches scoped toRegularCollage; full-state rule applied to newfixture."
+  },
+  "application": {
+    "sha": "06322c5b47d133b8a4fae1a0ec9de4202d9b221c",
+    "tree": "7a8d90813991b7c4a30eaeba0f30062b5785cb5e",
+    "parent": "64ca82dc5eb10e276824d80c67d8f10921802bfe",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProHealDonorRevise.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5eb599b93913ab27da58397d5a2b94e35091209a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "12f556e88c31293cd0cc9ef081d78da62b815fa9"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProHealDonorTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "44e551e830ab98746d1aea4ce33ebfeefd564e13"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHealReviseTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "35daacc62c82bd8b5231b5540ca9be83e9be589e"
+      }
+    ]
+  },
+  "preflight": {
+    "completed": true,
+    "modelWorkspaceReview": "CLEAR, source only",
+    "mountedReview": "CLEAR, source only",
+    "boardAt": "2026-12-13 20:42:23 UTC",
+    "comments": 1290,
+    "openPRs": [],
+    "appDiff": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHealReviseTest.kt",
+        "before": null,
+        "sha": "35daacc62c82bd8b5231b5540ca9be83e9be589e"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProHealDonorRevise.kt",
+        "before": null,
+        "sha": "5eb599b93913ab27da58397d5a2b94e35091209a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "before": "8dab90abda2c7a40156779fe30c73c49135cd4fb",
+        "sha": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "before": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661",
+        "sha": "12f556e88c31293cd0cc9ef081d78da62b815fa9"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProHealDonorTest.kt",
+        "before": null,
+        "sha": "44e551e830ab98746d1aea4ce33ebfeefd564e13"
+      }
+    ],
+    "checkDiff": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "before": null,
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "before": null,
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "before": null,
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "before": null,
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "before": null,
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "before": "22aaa461f530542121ac0f7d9842e514ba09df00",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "before": null,
+        "sha": "cdfd8f75641b1c5a57561f2d5b8891dc4eaa1bd9"
+      }
+    ],
+    "correctionsBeforeFirstBuild": [
+      "Full persisted session equality with settled stale-tool snapshot",
+      "Actual same-coordinate canvas refusal before explicit Refresh",
+      "Actual Heal reentry after Save retires private subtool"
+    ],
+    "noRuntimeClaim": true
+  }
 }
