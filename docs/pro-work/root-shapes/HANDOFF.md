@@ -48,6 +48,6 @@ A brush opacity merged in #381df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5 with10dis
 
 ## Remaining decision and interval close
 
-C is READY but has no Standard reservation yet. Post exact READY, obtain Sol's acknowledgment for the prepared head, then immediately re-read full #251/open PRs/actual main/candidate head before opening Pro's own source-only PR. Sol alone owns Standard and merge; Lance owns acceptance.
+C READY is #251 comment 7663452048; no Standard reservation yet. Obtain Sol's acknowledgment for the prepared head, then immediately re-read full #251/open PRs/actual main/candidate head before opening Pro's own source-only PR. Sol alone owns Standard and merge; Lance owns acceptance.
 
 Astra close directive7663396807 clarifies01:15UTC closes new work; finish this existing handoff uninterrupted, preserve original results and source/check refs, keep one evidence owner, and end without indefinite integration wait. No further intake. All C evidence is now terminal and verified; no further CI polling is needed. Preserve any acknowledged slot/PR ownership and the exact next action. Handset HELD.
