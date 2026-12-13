@@ -36,6 +36,8 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.editor.hdrSdrJpegSettings
+import com.greenezone.gzphotoeditor.editor.toneMappedSdrJpegProxy
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -72,19 +74,29 @@ internal fun RegularHdrSdrExportDialog(
     var format by remember(source.identity, document) { mutableStateOf(HdrSdrFormat(ImageExportFormat.PNG)) }
     val selectedFormat = format
     val selected = choice
+    val jpegSettings = if (selectedFormat.value == ImageExportFormat.JPEG) {
+        hdrSdrJpegSettings(source.identity.width, source.identity.height)
+    } else null
+    val outputSpace = if (jpegSettings == null) selected.profile.space else PrecisionTiff16.ColorSpace.SRGB
     var resize by remember(source.identity, document) { mutableStateOf<HdrSdrResize?>(null) }
-    var proof by remember(source.identity, document, selected) { mutableStateOf<ImageBitmap?>(null) }
-    var problem by remember(source.identity, document, selected) { mutableStateOf<String?>(null) }
+    var proof by remember(source.identity, document, selected, jpegSettings) { mutableStateOf<ImageBitmap?>(null) }
+    var problem by remember(source.identity, document, selected, jpegSettings) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(source.identity, document, selected) {
+    LaunchedEffect(source.identity, document, selected, jpegSettings) {
         var unclaimed: Bitmap? = null
         try {
             val rendered = withContext(Dispatchers.Default) {
                 val task = currentCoroutineContext()
-                val raster = source.toneMappedSdrProxy(
-                    512, document, selected.whitePoint, context.cacheDir, selected.profile.space,
-                    markOutsideSrgb = selected.markOutsideSrgb, warningRange = selected.warningRange
-                ) { task.ensureActive() }
+                val raster = if (jpegSettings == null) {
+                    source.toneMappedSdrProxy(
+                        512, document, selected.whitePoint, context.cacheDir, selected.profile.space,
+                        markOutsideSrgb = selected.markOutsideSrgb, warningRange = selected.warningRange
+                    ) { task.ensureActive() }
+                } else {
+                    source.toneMappedSdrJpegProxy(512, document, selected.whitePoint, context.cacheDir, jpegSettings) {
+                        task.ensureActive()
+                    }
+                }
                 task.ensureActive()
                 Bitmap.createBitmap(raster.straightArgb, raster.width, raster.height, Bitmap.Config.ARGB_8888)
                     .also { unclaimed = it }
@@ -135,8 +147,9 @@ internal fun RegularHdrSdrExportDialog(
                 Text("Your $sourceDescription stays editable.")
                 Text("File format")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (target in listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF)) {
-                        val label = if (target == ImageExportFormat.PNG) "PNG" else "TIFF"
+                    for ((target, label) in listOf(
+                        ImageExportFormat.PNG to "PNG", ImageExportFormat.TIFF to "TIFF", ImageExportFormat.JPEG to "JPEG"
+                    )) {
                         FilterChip(selected = selectedFormat.value == target,
                             onClick = {
                                 if (format === selectedFormat && selectedFormat.value != target) {
@@ -147,19 +160,25 @@ internal fun RegularHdrSdrExportDialog(
                             modifier = Modifier.testTag("regular-hdr-sdr-format-${target.extension}"))
                     }
                 }
-                Text("Output profile")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RegularWorkingProfile.entries.forEach { profile ->
-                        FilterChip(
-                            selected = selected.profile == profile,
-                            onClick = {
-                                if (choice === selected && selected.profile != profile) {
-                                    choice = HdrSdrSelection(selected.whitePoint, profile)
-                                }
-                            },
-                            label = { Text(profile.label) },
-                            modifier = Modifier.testTag("regular-hdr-sdr-profile-${profile.token}")
-                        )
+                if (jpegSettings != null) {
+                    val size = requireNotNull(jpegSettings.customSize)
+                    Text("sRGB JPEG · White background · ${size.width} × ${size.height} pixels")
+                    Text("Fits the photo within 2,048 pixels on the long edge and 2 megapixels without enlarging it.")
+                } else {
+                    Text("Output profile")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RegularWorkingProfile.entries.forEach { profile ->
+                            FilterChip(
+                                selected = selected.profile == profile,
+                                onClick = {
+                                    if (choice === selected && selected.profile != profile) {
+                                        choice = HdrSdrSelection(selected.whitePoint, profile)
+                                    }
+                                },
+                                label = { Text(profile.label) },
+                                modifier = Modifier.testTag("regular-hdr-sdr-profile-${profile.token}")
+                            )
+                        }
                     }
                 }
                 Text("Highlight white point")
@@ -179,7 +198,7 @@ internal fun RegularHdrSdrExportDialog(
                     }
                 }
                 Text("A higher white point rolls more highlight detail into the SDR range. The proof includes your current exposure.")
-                if (selected.profile == RegularWorkingProfile.DISPLAY_P3) {
+                if (jpegSettings == null && selected.profile == RegularWorkingProfile.DISPLAY_P3) {
                     key(selected) {
                         FilterChip(
                             selected = selected.markOutsideSrgb,
@@ -204,21 +223,24 @@ internal fun RegularHdrSdrExportDialog(
                     }
                 }
                 val ready = proof
-                TextButton(enabled = ready != null, onClick = {
-                    if (resize == null && choice === selected && format === selectedFormat &&
-                        ready != null && proof === ready) {
-                        resize = HdrSdrResize(selected, selectedFormat)
-                    }
-                }, modifier = Modifier.testTag("regular-hdr-sdr-resize")) { Text("Resize output…") }
+                if (jpegSettings == null) {
+                    TextButton(enabled = ready != null, onClick = {
+                        if (resize == null && choice === selected && format === selectedFormat &&
+                            ready != null && proof === ready) {
+                            resize = HdrSdrResize(selected, selectedFormat)
+                        }
+                    }, modifier = Modifier.testTag("regular-hdr-sdr-resize")) { Text("Resize output…") }
+                }
                 if (ready != null) {
-                    val projection = if (selected.profile == RegularWorkingProfile.DISPLAY_P3) " · sRGB projection of Display P3"
+                    val projection = if (outputSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) " · sRGB projection of Display P3"
                         else ""
                     val warning = when {
-                        !selected.markOutsideSrgb -> ""
+                        jpegSettings != null || !selected.markOutsideSrgb -> ""
                         selected.warningRange == RegularProofWarningRange.BOTH -> " · gamut warning on"
                         else -> " · ${selected.warningRange.srgbProjectionLabel()}"
                     }
-                    Text("SDR proof · ${selected.whitePoint.multiplier}× white$projection$warning")
+                    val title = if (jpegSettings == null) "SDR proof" else "JPEG proof"
+                    Text("$title · ${selected.whitePoint.multiplier}× white$projection$warning")
                     Image(ready, "Tone-mapped SDR proof", Modifier.fillMaxWidth()
                         .heightIn(max = 250.dp).testTag("regular-hdr-sdr-proof"))
                 } else Text(problem ?: "Rendering SDR proof…")
@@ -230,10 +252,14 @@ internal fun RegularHdrSdrExportDialog(
                 TextButton(enabled = rendered != null, onClick = {
                     if (resize == null && choice === selected && format === selectedFormat &&
                         rendered != null && proof === rendered) {
-                        onExport(selected.whitePoint, selected.profile.space, selectedFormat.value, null, null)
+                        onExport(selected.whitePoint, outputSpace, selectedFormat.value, jpegSettings, null)
                     }
                 }, modifier = Modifier.testTag("regular-hdr-sdr-export")) {
-                    Text(if (selectedFormat.value == ImageExportFormat.PNG) "Export 16-bit PNG" else "Export 16-bit TIFF")
+                    Text(when (selectedFormat.value) {
+                        ImageExportFormat.JPEG -> "Export SDR JPEG"
+                        ImageExportFormat.TIFF -> "Export 16-bit TIFF"
+                        else -> "Export 16-bit PNG"
+                    })
                 }
             }
         },

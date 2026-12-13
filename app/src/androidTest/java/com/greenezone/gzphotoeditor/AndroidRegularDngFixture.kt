@@ -969,6 +969,8 @@ internal class RegularDngEditor(
 
     fun expectHdrSdrPngDestination() = compose.runOnIdle { pickers.expectHdrSdrDestination = true }
 
+    fun expectHdrSdrJpegDestination() = compose.runOnIdle { pickers.expectHdrSdrJpegDestination = true }
+
     fun expectHdrSdrTiffDestination() = compose.runOnIdle {
         pickers.expectHdrSdrDestination = true
         pickers.expectTiffDestination = true
@@ -983,7 +985,10 @@ internal class RegularDngEditor(
         pickers.expectOrdinaryDestination = true
     }
 
-    fun deliverPngExport(destination: Uri, beforeDelivery: () -> Unit) {
+    fun deliverPngExport(destination: Uri, beforeDelivery: () -> Unit) =
+        deliverExport(destination, beforeDelivery)
+
+    fun deliverExport(destination: Uri, beforeDelivery: () -> Unit) {
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }
@@ -1235,6 +1240,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     var expectTiffDestination = false
     var expectOrdinaryDestination = false
     var expectHdrSdrDestination = false
+    var expectHdrSdrJpegDestination = false
 
     var dngLaunches = 0
         private set
@@ -1307,15 +1313,20 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val intent = input as Intent
                     assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
                     assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
-                    val expectedMime = if (expectTiffDestination) "image/tiff" else "image/png"
+                    val expectedMime = when {
+                        expectHdrSdrJpegDestination -> "image/jpeg"
+                        expectTiffDestination -> "image/tiff"
+                        else -> "image/png"
+                    }
                     val extension = when {
+                        expectHdrSdrJpegDestination -> "jpg"
                         expectTiffDestination && expectOrdinaryDestination -> "tiff"
                         expectTiffDestination -> "tif"
                         else -> "png"
                     }
                     assertEquals(expectedMime, intent.type)
                     val stem = when {
-                        expectHdrSdrDestination -> "GZEditorPro_HDR_to_SDR"
+                        expectHdrSdrDestination || expectHdrSdrJpegDestination -> "GZEditorPro_HDR_to_SDR"
                         expectOrdinaryDestination -> "GZEditorPro_Edit"
                         else -> "GZEditorPro_16bit"
                     }
@@ -1323,6 +1334,7 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     expectTiffDestination = false
                     expectOrdinaryDestination = false
                     expectHdrSdrDestination = false
+                    expectHdrSdrJpegDestination = false
                     check(destinationCode == null)
                     destinationLaunches++
                     destinationCode = requestCode
