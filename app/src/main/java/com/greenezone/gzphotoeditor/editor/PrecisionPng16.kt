@@ -336,12 +336,12 @@ internal object PrecisionPng16 {
     fun read(source: InputStream, cancelCheck: () -> Unit = {}): Frame =
         Frame.read(source, cancelCheck, allowWorkingIcc = false)
 
-    /** Additional narrow profile admission for the native Regular photo picker and exact reopen. */
+    /** Managed sRGB and Display P3 inputs for Regular reopen and Catalog verification. */
     internal fun readManaged(source: InputStream, cancelCheck: () -> Unit): Frame =
         Frame.read(source, cancelCheck, allowWorkingIcc = true, allowSrgbGrayscale = true)
 
     internal fun readCatalog(source: InputStream, cancelCheck: () -> Unit): Frame =
-        Frame.read(source, cancelCheck, allowWorkingIcc = true)
+        readManaged(source, cancelCheck)
 
     /**
      * Applies exposure to linear Float32 RGB, clips once when writing SDR samples, and copies
