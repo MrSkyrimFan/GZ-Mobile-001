@@ -1,0 +1,29 @@
+{
+  "observedAt": "2026-12-13 19:59:50 UTC",
+  "sha": "e751e1b3cf58014a9fecbf68e0d0f4dc0a966402",
+  "tree": "3d852480ca1258f575b8537d3d4cc975b74a5629",
+  "parents": [
+    "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+    "59c4ce0eee167b508a42043fc45e5b63638b0723"
+  ],
+  "pr": 410,
+  "head": "59c4ce0eee167b508a42043fc45e5b63638b0723",
+  "fullTreeEntries": 1119,
+  "exactPreparedTree": true,
+  "qualifiedPath": {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+    "mode": "100644",
+    "type": "blob",
+    "sha": "068c28839e3c135458c3bfa66755ec365c35429c",
+    "size": 425758,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/068c28839e3c135458c3bfa66755ec365c35429c"
+  },
+  "solReceipt": 7679239924,
+  "solStandardAttributionOnly": {
+    "run": 49155230821,
+    "job": 151211100643,
+    "synthetic": "302b38dae0f4b88dd8b7194068e96e8e241f8d06",
+    "artifact": 16693368560
+  },
+  "noSolCIRead": true
+}

@@ -1,0 +1,93 @@
+{
+  "observedAt": "2026-12-13 20:04:26 UTC",
+  "actual": "299ad31902c50a45b569851f5bf6f340da85aac8",
+  "tree": "ed54662e142e4ae0636d4084d1f4cfe7dfdfd5e2",
+  "parents": [
+    "e751e1b3cf58014a9fecbf68e0d0f4dc0a966402",
+    "546e9bff75497cde82e5e101898918aa575c3571"
+  ],
+  "pr": 411,
+  "head": "546e9bff75497cde82e5e101898918aa575c3571",
+  "untruncated": true,
+  "treeEntries": 1119,
+  "allLeaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "before": "79bb90069e6f4f2c90fc2e0fc3a49c9ce42033dd",
+      "after": "e65ee324d98f1fa89b89def580df30ab37aa5907"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngRouteTest.kt",
+      "before": "72d00fa3475ae8978466039b6bb32c3e9d275ff3",
+      "after": "3d0087d6983f082cb838ae09a31654cee9742504"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTextParagraphPixelsTest.kt",
+      "before": "14d01336fd4ec984014939bbf6ca94952c3f7424",
+      "after": "c70b0f53f64eb2f83c13c5cce5f9becaf69f6473"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeRaster.kt",
+      "before": "40d2fb1ad378e1fbe9f81d9911376467bb075ffe",
+      "after": "16b2c6f83b0334902ae0d050d730cc8e5a325d1d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularDevelopLooksDialog.kt",
+      "before": "ea81d793df98ee8e89bcbdbe90b1a48ce7687a92",
+      "after": "21c782af91d43475178128d7b7e8ba42d9acdef9"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "before": "8ed6b6f12bc52a3f5e8f50c5c9792d87d4f41173",
+      "after": "5ca26fe28a1ed4b8bd2f1e4d2e8083227116cb35"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "before": "7b341c6167fa0182054fb234b4a7bcacd2d2c749",
+      "after": "1a0f8183dc7f97d2308b9ab8e06e7e4d12c3c1be"
+    }
+  ],
+  "stable": [
+    {
+      "path": "AGENTS.md",
+      "sha": "6ff0427fca205498a872db9ab3f9ab2958d95cc6"
+    },
+    {
+      "path": "docs/PARALLEL_HANDOFF.md",
+      "sha": "9b0f065c609e6f1180acb8b183ce434b91c56bdf"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "sha": "7ca217fd2ab33fd227758ef4822eb8b52b048005"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "sha": "2b4446d416ccf70e55a76c184aaaad180b498855"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "sha": "068c28839e3c135458c3bfa66755ec365c35429c"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "5ca26fe28a1ed4b8bd2f1e4d2e8083227116cb35"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "1a0f8183dc7f97d2308b9ab8e06e7e4d12c3c1be"
+    }
+  ],
+  "canonical": {
+    "P06": "Qualified engineering row with limits after actual410",
+    "P09": "Sampled Heal creation/history/frozen replay; committed Heal revision explicitly remains open"
+  },
+  "applicability": "Three Regular fixture changes; two production changes are Regular Develop Looks ownership and CreativeRaster Devanagari TextSpacing. The P04/P06/P09 photo inputs and Pro source chain are unchanged; no caption path is exercised by their native photo fixtures. Two canonical documents carry accepted dispositions.",
+  "solReceipt": 7679357555,
+  "solStandardAttributionOnly": {
+    "run": 49156065378,
+    "job": 151213776028,
+    "synthetic": "021b98391b110f05bdbce3aa8f83ef0e62c736a0",
+    "artifact": 16693593731
+  },
+  "noSolCIRead": true
+}

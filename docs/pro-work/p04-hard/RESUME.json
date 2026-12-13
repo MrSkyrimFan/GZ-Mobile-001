@@ -4,7 +4,7 @@
   "claim": 7677917065,
   "start": "2026-12-13T18:31:04.576Z",
   "intakeCutoff": "2026-12-13T20:15:00Z",
-  "status": "P04 B qualified and integrated407; approved P04/P05 canonical engineering dispositions integrated408",
+  "status": "STOPPED — P04 integrated407, P05 canonical408, P06 integrated410 and canonical411; accepted P09 gap handed off",
   "base": {
     "sha": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
     "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b"
@@ -650,11 +650,57 @@
     "check": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
     "run": 49152203787,
     "readyComment": 7678847486,
-    "privatePath": "docs/pro-work/p06-close/"
+    "privatePath": "docs/pro-work/p06-close/",
+    "actual410": {
+      "observedAt": "2026-12-13 19:59:50 UTC",
+      "sha": "e751e1b3cf58014a9fecbf68e0d0f4dc0a966402",
+      "tree": "3d852480ca1258f575b8537d3d4cc975b74a5629",
+      "parents": [
+        "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+        "59c4ce0eee167b508a42043fc45e5b63638b0723"
+      ],
+      "pr": 410,
+      "head": "59c4ce0eee167b508a42043fc45e5b63638b0723",
+      "fullTreeEntries": 1119,
+      "exactPreparedTree": true,
+      "qualifiedPath": {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "068c28839e3c135458c3bfa66755ec365c35429c",
+        "size": 425758,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/068c28839e3c135458c3bfa66755ec365c35429c"
+      },
+      "solReceipt": 7679239924,
+      "solStandardAttributionOnly": {
+        "run": 49155230821,
+        "job": 151211100643,
+        "synthetic": "302b38dae0f4b88dd8b7194068e96e8e241f8d06",
+        "artifact": 16693368560
+      },
+      "noSolCIRead": true
+    },
+    "canonical411": "299ad31902c50a45b569851f5bf6f340da85aac8",
+    "stage": "Integrated; no pending Pro action"
   },
   "canonicalDisposition": {
     "P04": "Qualified in408",
     "P05": "Qualified in408",
-    "actual": "9a1f5da250b517de99b0a3caffa5c0e713bd03de"
+    "P06": "Qualified in411",
+    "P09": "Existing Heal creation/history/replay retained; committed revision remains open in411",
+    "currentActual": "299ad31902c50a45b569851f5bf6f340da85aac8"
+  },
+  "stop": {
+    "intake": "closed voluntarily after current work before20:15UTC",
+    "helpers": "all completed and stopped",
+    "watches": "both own runs closed; no CI polling",
+    "newAssignmentRequired": true,
+    "noAutonomousRestart": true,
+    "handset": "HELD",
+    "engineeringStoppedAt": "2026-12-13 20:05:11 UTC",
+    "finalBoardRequestedAt": "2026-12-13 20:03:17 UTC",
+    "finalBoardCount": 1256,
+    "currentMain": "299ad31902c50a45b569851f5bf6f340da85aac8",
+    "monitoring": "closed"
   }
 }

@@ -5,12 +5,16 @@
   "astraDisposition": 7679198382,
   "base": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
   "baseTree": "261fc0a3d2c7e6a5cabf9c7eda505ede3953afa9",
-  "stage": "Review complete; original committed-Heal revision outcome missing; bounded future handoff only",
+  "stage": "STOPPED — accepted original committed-Heal revision gap; future bounded plan preserved",
   "sourceWritten": false,
   "newTests": false,
   "newCI": false,
   "reservation": false,
-  "canonical": "Sol to narrow previous Sampled Heal wording in next suitable existing edit; wider row remains open",
+  "canonical": {
+    "pr": 411,
+    "actual": "299ad31902c50a45b569851f5bf6f340da85aac8",
+    "status": "Integrated: previous Sampled Heal wording narrowed; wider row remains open for committed Heal revision"
+  },
   "retained": {
     "PR368": "42 carried +8 corrected/API; Group target",
     "PR383": "5/API Rectangle root pair plus Group control",
@@ -19,5 +23,36 @@
   "next": "New implementation assignment, live reconcile once, exact Pro paths/affected checks claim, typed true-Heal selected-operation revision",
   "cutoff": "2026-12-13T20:15:00Z",
   "handset": "HELD",
-  "helpers": "Three distinct source-only reviews completed; no CI reads, edits or monitoring"
+  "helpers": "Three distinct source-only reviews completed; no CI reads, edits or monitoring",
+  "currentBase": "299ad31902c50a45b569851f5bf6f340da85aac8",
+  "currentTree": "ed54662e142e4ae0636d4084d1f4cfe7dfdfd5e2",
+  "finalIndependentAudit": {
+    "helper": "p04_scope",
+    "stage": "completed and stopped",
+    "ref": "5069ac33fd90103dbd1c122d498f3eb6130247c1",
+    "files": [
+      {
+        "path": "docs/pro-work/p09-review/REVIEW.md",
+        "blob": "9d1857aec775139311bbab4e5ed6ba01fd225efc"
+      },
+      {
+        "path": "docs/pro-work/p09-review/NEXT.md",
+        "blob": "b6dc1e8a41e78d544307223333c9b8400409acad"
+      }
+    ],
+    "outcome": "CLEAR; no concrete inconsistency; no unsupported closure, split retained scope, true Heal, same-coordinate boundary, correct Pro ownership, bounded plan; no edits or CI reads"
+  },
+  "stop": {
+    "intake": "closed voluntarily after current work before20:15UTC",
+    "helpers": "all completed and stopped",
+    "watches": "both own runs closed; no CI polling",
+    "newAssignmentRequired": true,
+    "noAutonomousRestart": true,
+    "handset": "HELD",
+    "engineeringStoppedAt": "2026-12-13 20:05:11 UTC",
+    "finalBoardRequestedAt": "2026-12-13 20:03:17 UTC",
+    "finalBoardCount": 1256,
+    "currentMain": "299ad31902c50a45b569851f5bf6f340da85aac8",
+    "monitoring": "closed"
+  }
 }

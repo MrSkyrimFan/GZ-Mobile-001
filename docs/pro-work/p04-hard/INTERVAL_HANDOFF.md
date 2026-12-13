@@ -1,4 +1,6 @@
-# P04 B — active interval handoff
+# P04 B — completed interval record
+
+**Terminal status:** P04 B is integrated in #407; its approved engineering disposition is canonical through #408 and current actual #411. This is the detailed P04 historical record. Any active-checkpoint language below is superseded by the [completed and stopped interval handoff](../p06-close/INTERVAL_HANDOFF.md). No P04 run, source edit or integration action remains active.
 
 ## Current decision
 
