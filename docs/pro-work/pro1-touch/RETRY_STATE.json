@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 1",
-  "stage": "dispatched; no signed or runtime result",
+  "stage": "accepted exact run49176623075; JVM/assembly in progress at23:10:00; Android not yet observed",
   "claim": 7682205798,
   "preflight": 7682254533,
   "application": "ac3d9bbf8966453c7305261527293291e929cbff",
@@ -21,5 +21,21 @@
   "cutoff": "2026-12-14 00:15 UTC",
   "handset": "HELD",
   "discoveryStart": "2026-12-13 23:06:31 UTC",
-  "discovery": "No run returned at first discovery; next request not before23:09:31UTC"
+  "discovery": "No run returned at first discovery; next request not before23:09:31UTC",
+  "independentPreflight": {
+    "reviewer": "p04_import",
+    "result": "CLEAR",
+    "scope": "source/import/API/coordinates/state/cancellation only; no CI",
+    "application": "ac3d9bbf8966453c7305261527293291e929cbff",
+    "blob": "5e67a5a794c27bbca293929350b1403acf2f215d",
+    "waits": "all five remain 15000ms",
+    "unchangedTail": "release/commit/Transform/UndoRedo/catch/finally byte-identical",
+    "geometry": "public inner coordinates; actual-content DOWN+held center; root-contained right-edge drag overshoot; same clipped-semantics injection origin",
+    "stopped": true
+  },
+  "run": 49176623075,
+  "attempt": 1,
+  "lastStatusRequestAt": "2026-12-13 23:10:00 UTC",
+  "discoveryTransportNote": "Connector discovery normalized identity fields absent; canonical run GET matched exact check/branch/attempt",
+  "acceptedReceipt": 7682312010
 }
