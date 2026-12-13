@@ -1,5 +1,5 @@
 {
-  "status": "READY_AWAITING_SOL_SLOT",
+  "status": "PR383_OPEN_SOL_STANDARD",
   "assignment": "B / P09 root donor and root repair target",
   "claim": 7662639135,
   "base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
@@ -15,9 +15,9 @@
   "run_id": 49045707124,
   "evidence_owner": "GPT-6 PRO root",
   "standard_owner": "Sol",
-  "standard_reservation": false,
+  "standard_reservation": "Sol acknowledged exact B head; owns PR383 Standard/merge",
   "apk": "HELD",
-  "next_safe_action": "Await Sol's explicit slot acknowledgment for prepared head 413a009163fa00f199d68881b360ba42ce82a244. After acknowledgment, read full #251/open PRs/main/candidate head immediately before opening own source-only PR. Evidence collection is complete; no new test or CI poll is needed. Sol owns Standard and merge; handset held.",
+  "next_safe_action": "B source head is frozen in PR383. Sol owns Standard and merge/evidence. Root may bind actual merge from Sol's board receipt later. Separately evaluate Astra C7663061428 before the unchanged cutoff; C has no reservation. Handset held.",
   "fixture_tree": "2375cadf085d8e792242a4a5f8e7651be79dce8e",
   "application_head": "9b43d2289c7c661dd8444b72560b82c4f2ed6a0c",
   "application_tree": "eb1520fdefa02e0f024bc58995139b3a4f254997",
@@ -58,5 +58,8 @@
   },
   "original_ci_failures": [],
   "ci_retries": 0,
-  "ready_comment": 7663002367
+  "ready_comment": 7663002367,
+  "pr": 383,
+  "slot_ack": 7663052631,
+  "pr_handoff": 7663087653
 }

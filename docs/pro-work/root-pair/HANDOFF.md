@@ -72,3 +72,6 @@ A's 10 distinct methods per API remain spread across original run 49041086525 (n
 READY is posted in #251 comment 7663002367. Await Sol's acknowledgment for prepared head 413a009163fa00f199d68881b360ba42ce82a244. No Standard reservation exists yet. Only after that acknowledgment, read the full current board, every open PR, actual main and candidate head immediately before opening Pro's own source-only PR. Sol owns Standard and merge; do not read those runs or integrate independently.
 
 Source/preflight helpers are exited. Root's B evidence collection is complete; no more mounted runs are needed. New intake stops at 2026-12-13 01:15 UTC or any earlier owner cutoff. Preserve outstanding integration state and next safe action, stop polling/helpers, and close the interval after the current handoff.
+
+## Submission checkpoint
+Sol slot acknowledgment 7663052631 was followed by a fresh full 853-comment board, all open PRs (none), actual main and exact head check. B is submitted as PR #383 at frozen head 413a009163fa00f199d68881b360ba42ce82a244; Sol owns its Standard/merge/evidence. Root will not read that run. Follow-on C in Astra7663061428 is a separate assignment, no reservation, same cutoff, and may not mutate this submitted head. All B qualification remains attached to original signed run49045707124.
