@@ -4,9 +4,9 @@ Updated November 28, 2026 (America/Denver). Controlling implementation detail un
 
 ## 1. Required outcome and current baseline
 
-Lance accepts the supplied v28 functional phone paths and rejects Pro's present tool navigation. He requires Regular's familiar interface pattern throughout Pro, the complete professional capability inventory, extensive verification, and sustained engineering without routine owner-mediated relays. [Faithful owner record](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md).
+At the November 28, 2026 intake, Lance accepted the supplied v28 functional phone paths and rejected Pro's modal tool navigation. His directive established Regular's familiar interface pattern throughout Pro, the complete professional capability inventory, extensive verification and sustained engineering without routine owner-mediated relays. The v28 phone observations retain their tested scope. [Faithful owner record](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md).
 
-At this blueprint’s intake, documentation was pinned to `add7f9261c291e7189ecb1bf7797e10cba658b60` and the qualified application was PR #70 `a737086480f8f5188afb51492c28a1144ad3a3fc`. The [live qualification in the ledger](WORK_LEDGER.md#current-engineering-qualification) advances as reviewed integrations pass. The reviewed candidate/merge each passed 326/326 ordinary tests on API29/API35, JVM/build/signing and three separate recovery paths at their recorded boundaries. Those receipts remain evidence, not new runs for this documentation. The owner-tested v28 artifact is older PR #68, with its own 319-case qualification. Do not claim his phone ran PR #70.
+At that historical intake, documentation was pinned to `add7f9261c291e7189ecb1bf7797e10cba658b60` and the qualified application was PR #70 `a737086480f8f5188afb51492c28a1144ad3a3fc`. Its reviewed candidate and exact merge each passed 326/326 ordinary tests on API 29 and API 35, JVM/build/signing and three recovery paths at their recorded boundaries. Lance tested the older v28 artifact from PR #68, which has its own 319-case qualification. See the [ledger](WORK_LEDGER.md#current-engineering-qualification) for current qualification.
 
 [Implementation audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md) distinguishes functioning foundations, missing features, source-confirmed risks, and missing evidence. [Primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md) supplies the external behavioral references. The [77-family inventory](CAPABILITY_MATRIX.md) and every R0–R11 child in the [single roadmap](GZ_ENGINEERING_ROADMAP.md) remain required. A feature's presence, engineering qualification, phone observation and formal acceptance are different facts.
 
@@ -18,9 +18,9 @@ The program covers all unfinished R1–R7 work and R8 engineering preparation fo
 
 ### What must change
 
-Regular's EditorDock presents one active inline deck above a persistent horizontal tool strip. Its Tools button expands that supporting region. Pro currently opens a modal tool directory, a second modal Stack window, a long action row and a different properties structure. Replace that Pro presentation; do not simply recolor it or move the Tools button.
+Pro's modal tool directory, separate Stack window, long action row and different properties structure describe v28 at intake. P01 qualified the Regular-style persistent inline strip, one active deck and inline Layers in Pro. Preserve those interactions and verify changed paths against the retained checks and open handset scope. [P01 child dispositions](PRE_VIDEO_CHILD_EVIDENCE.md#current-pro-dispositions).
 
-Reuse Regular's approved palette, type, spacing, DockChip/SingleAdjustment patterns, normal expansion/collapse behavior and image-first layout. Share small presentation components where useful. Preserve Regular's existing tool behavior and the qualified Pro document/render/save/history/transfer controllers. A full application-shell rewrite is not required.
+Use Regular's approved palette, type, spacing, DockChip/SingleAdjustment patterns, expansion and image-first layout. Share small presentation components where useful. Preserve Regular's tool behavior and the qualified Pro document, render, save, history and transfer controllers.
 
 ### Exact interaction contract
 
@@ -31,7 +31,7 @@ Reuse Regular's approved palette, type, spacing, DockChip/SingleAdjustment patte
 | Peer tool strip | Remains visible while the dock is expanded. Selecting a visible peer tool changes the active deck in one tap. Horizontal overflow follows Regular's established pattern; retain strip position and reveal the active chip. Do not reorder tools by recent use. |
 | Active deck | Exactly one task deck above the strip, using short subtool chips and focused controls. No giant scrolling list of every possible property, nested tool-directory pages, or a duplicate dock competing for the same task. |
 | Target context | Fixed location for actual layer/object name and type; content/mask/channel/effect target when applicable. A target change is explicit. Opening a panel cannot silently retarget a stroke or commit content. |
-| Layers | Inline list in the same dock, with selected state, name/type/thumbnail, visibility and implemented lock/mask indicators. Select a layer directly in this list. Remove the separate Stack modal as primary navigation. A bounded scroll/expand inside this deck is acceptable for long trees. |
+| Layers | Inline list in the same dock, with selected state, name/type/thumbnail, visibility and implemented lock/mask indicators. Select a layer directly in this list. Use bounded scroll or expansion within the deck for long trees. |
 | Layer properties | Blend mode and Layer opacity have one editing home inside Layers. Layer opacity is not brush opacity, mask density or effect strength. Normal remains in the selector. Preserve independent values and zero-opacity recovery. |
 | Context actions | Apply/Cancel, child Done/Cancel and playback retain their existing adjacent context region. They do not move common controls or become extra Save/Export homes. |
 | Options | Retain one flat ordered menu: supported source actions, Open project/Working drafts, Save, Save as, Export, Reset all edits, Delete, Help. Preserve New Photo, distinct New Canvas/Add Photo/Replace image and child-specific ownership. |
@@ -43,7 +43,7 @@ Use at least 48dp non-overlapping effective touch targets. Retaining Regular's a
 
 ### Pro tool homes
 
-This taxonomy is an engineering decision implementing the owner's plain-language requirement. The canonical strip order is **Layers · Select · Mask · Transform · Paint · Repair · Shapes · Adjustments · Effects · Subject · Canvas**. Add each entry when its actual supported workflow exists; do not show dead promises. Existing tools remain reachable during migration.
+This taxonomy implements the owner's tool navigation requirement. The canonical strip order is **Layers · Select · Mask · Transform · Paint · Repair · Shapes · Adjustments · Effects · Subject · Canvas**. Keep supported tools reachable and add an entry when its workflow exists.
 
 | Home | Contents and target |
 | --- | --- |
@@ -65,7 +65,7 @@ Do not expose two independently editable controls for the same property. A task 
 
 From an expanded dock: one tap changes to any visible peer tool; one tap selects a visible layer; one deliberate target action selects content or mask. Tool selection and panel expansion create no content history. The first shape still moves immediately. A beginner must be able to find masking, know which image it affects, undo it and save without opening a directory of other directories.
 
-Record before/after rendered screens and actual pointer routes for Regular and Pro at the same window/insets. Check original Regular controls, layer selection during held Save, linked-finish native entry, keyboard/Back precedence, landscape busy states and full large-text decks. No static mockup or semantics-only click replaces real interaction evidence.
+For changed interactions, record before/after screens and real pointer routes in the affected workspaces at matched window sizes and insets. Retain original Regular controls, layer selection during held Save and linked-finish native entry as regression checks. Integrated handset usability and accessibility stay open for full panels, portrait and landscape, larger text, reachable targets, keyboard and Back precedence, and TalkBack. [P01 child dispositions](PRE_VIDEO_CHILD_EVIDENCE.md#current-pro-dispositions) · [Release gates](RELEASE_GATE.md).
 
 ## 3. Native foundations shared by all completion work
 
@@ -163,46 +163,50 @@ Selected Collage tiles inherit compatible Regular development and creative tools
 
 ## 6. Finish GIF and Collage without restarting their passed workflows
 
-The owner regards the current GIF workflow as working. Preserve it. Missing roadmap features and targeted risk qualification are separate from repairing a new phone defect.
+Preserve the qualified GIF and Collage behavior in the contracts below. Use the [GIF](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions) and [Collage](PRE_VIDEO_CHILD_EVIDENCE.md#collage-child-dispositions) child tables for open implementation, qualification and device evidence.
 
-| Workspace | Required remaining implementation and evidence |
+| Workspace | Enduring contract |
 | --- | --- |
-| GIF sources | Real new photo-sequence entry from the empty workspace, distinct from opening an old sequence; supported video/existing GIF/sequence routes; accurate rotation/VFR/non-square-pixel/HDR policy; grants/relink and recoverable drafts. Keep source neutrality. |
-| GIF timeline | Stable frame/segment IDs; split/remove/duplicate/reorder, per-frame holds, trim/reverse/speed, ping-pong with single endpoint policy and cumulative delay rounding. Current global frame delay is not per-frame authoring. |
-| GIF overlays/output | Timed captions/overlays with editable ranges/keyed appearance; palette/dither choices and preview decoded from actual staged bytes; disposal/transparency/loop/hold corpus and independent full-animation validation. GIF remains silent. |
-| GIF migration/performance | Reversible adopted-copy upgrade for legacy v4 anamorphic framing; preserve old intent. Measure open/edit/still/scrub/first motion/cadence and Save/copy stages separately. Close existing B2 misses and F03 on relevant workload evidence while preserving current image quality, dimensions/frame schedule and budgets. |
-| Collage | All seven layouts and 1–20 independently edited tiles, including duplicate URIs; full gaps/margins/borders/rounding/background/Fit/Fill/aspect; inherited compatible Regular tools; relink distinct from reset-on-Replace; native recovery, alpha/orientation and interrupted export. |
+| GIF sources | Preserve supported video, existing GIF and photo-sequence routes, accurate rotation, VFR, non-square-pixel and HDR handling, grants, relinking, recoverable drafts and unchanged source bytes. |
+| GIF timeline | Preserve stable frame and segment IDs, split, remove, duplicate, reorder, per-frame holds, trim, reverse, speed, single-endpoint ping-pong and cumulative delay rounding. |
+| GIF overlays/output | Preserve timed captions and overlays with editable ranges and keyed appearance, palette and dither choices, and preview decoded from actual staged bytes. Keep disposal, transparency, loop and hold checks with independent full-animation validation. GIF remains silent. |
+| GIF migration/performance | Preserve reversible adopted-copy upgrades for legacy v4 anamorphic framing and the earlier framing intent. Measure open, edit, still, scrub, first motion, cadence and Save at their applicable boundaries. Preserve requested image quality, dimensions, frame schedule and budgets. |
+| Collage | Preserve all seven layouts, 1–20 independently edited tiles including duplicate URIs, gaps, margins, borders, rounding, background, Fit, Fill, aspect and compatible inherited Regular tools. Keep relink and reset-on-Replace distinct, native recovery, alpha and orientation, and interrupted export recovery. |
 
-GIF photo-sequence creation may use a direct **New photo sequence** action in the same Options source group, invoking real source selection and its transaction. It is not another blank New command identical to Delete. The old PRO-01 restriction against inventing unsupported routes protected that bounded repair; this program explicitly implements the missing route.
+The qualified **New photo sequence** action takes the empty workspace through the real source picker to a fresh editable sequence. Opening an existing sequence remains a separate action. Preserve qualified per-frame holds through stable frame and segment identity, timeline edits, named reopen and independently decoded timing. Keep global delay and per-frame holds distinct. The earlier PRO-01 restriction on new source routes applied to that historical repair. [G06 evidence](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions).
 
-F03 has no new measured source/device/provider sample from the latest pass. Build a representative rights-cleared corpus and measure independently; obtain an actual/equivalent owner workload only when needed for that specific closure. Keep the 6-second sampled-motion and 15-second Save fixture gates, original misses, full frame/delay/color checks and truthful cancel/request versus worker-stop timing. No quality-reduction shortcut or old successful GIF script replay.
+The qualified emulator Save results cover their measured fixture boundaries. Retain those results and the earlier misses. Preserve the 6-second sampled-motion and 15-second Save fixture gates, and independently decode the output to verify dimensions, complete frame schedule, delays and color. Preserve staged and provider byte checks and the existing cancellation and worker-stop checks. [G08 emulator evidence](PRE_VIDEO_CHILD_EVIDENCE.md#gif-child-dispositions).
+
+The reported 120–300 seconds before the picker remains open physical B2/F03 evidence. Use an actual or justified equivalent rights-cleared source, device and provider. Record the recipe, output, thermal conditions and workload targets. Measure Save-to-acknowledgement and the app stages to the picker request, observed picker visibility separately, and provider copy from destination acceptance to completion. Time cancellation acknowledgement and actual worker stop separately. Use the measured bottleneck to guide any correction with output fidelity and the existing resource limits intact. [Physical workload contract](WORK_LEDGER.md#b2--measured-gif-correction-independent-work-may-overlap-b1).
 
 ## 7. Continuous execution inside the single ledger
 
-The following workstreams are an implementation order, not new family IDs or new owner approval gates. Their live status belongs only in WORK_LEDGER.
+The workstreams describe engineering dependencies for the existing required children. Start from verified main or an approved exact dependency under the [operating roles](PARALLEL_HANDOFF.md#operating-roles) and [branch and file rules](PARALLEL_HANDOFF.md#branch-and-file-rules). Use [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and the [work ledger](WORK_LEDGER.md#active-batch) for current evidence.
 
 | Workstream | Result | Dependencies and parallel boundary |
 | --- | --- | --- |
-| A — familiar Pro presentation | Regular-style inline tool usage with all current Pro functions and guards preserved | First integration surface. One UI owner for shared dock/header/screen changes. Engine researchers may work on disjoint model/test designs concurrently. |
-| B — useful image masks | Explicit content/mask target, versioned coverage, correct alpha and usable mask editing | Starts from PR #70 stable IDs/source geometry. Do not wait for unrelated catalog/interchange work. Qualify basic coverage before brush UI; group/filter masks wait for their renderer. |
+| A — familiar Pro presentation | Regular-style inline tool usage with all current Pro functions and guards preserved | Use the qualified inline baseline. Sol serializes shared dock, header and screen changes. Disjoint model and test work follows the parallel handoff. |
+| B — useful image masks | Explicit content/mask target, versioned coverage, correct alpha and usable mask editing | PR #70 records the historical stable-ID and source-geometry provenance. Work from the verified current base or approved dependency. Qualify basic coverage before brush UI. Group and filter masks wait for their renderer. Catalog and interchange can advance independently. |
 | C — full Pro foundation and tools | Tree/compositor/canvas, full P01–P11, then P12–P16 subject/deformation | Share one schema/render contract; parallelize disjoint algorithm/test modules. Complete required capacity/reference work, not just menus. |
 | D — photographic studio | R5 high precision/RAW/color/optics/merges and R6 catalog/batch/creativity/stickers | Start shared color/source/geometry contracts alongside Pro where file ownership permits. High-bit bridge/export requires the common precision contract. |
 | E — all-workspace reliability and media completion | Remaining R1/RV5 plus complete R7 GIF/Collage | Interleave dependencies with A–D; independent existing gaps can proceed concurrently. Preserve earlier passes and actual owner scope. |
 | F — integrated readiness | Full pre-Video engineering inventory, regression/output/device evidence, additions list and one handset package | Every required current-workspace child implemented/qualified or accurately blocked by named essential external evidence. Four explicit locks follow owner testing, then Video. |
 
-Choose bounded internal PRs with functional exits. Do not implement the whole schema, renderer and UI in an unreviewable monolithic diff. Equally, do not stop after A or the first mask demonstration and ask the owner to authorize B–F again. Normal engineering diagnosis, repair, testing, review, merge and continuation are already authorized.
+Choose bounded internal PRs with functional exits for schema, renderer and UI work. Continue through the authorized workstreams as their dependencies qualify. Routine diagnosis, repair, testing, review, integration and continuation are already authorized.
 
-On a genuine blocking decision/input/access issue, document the exact affected exit, evidence, alternatives and recommended decision, then continue every independent authorized item. Never call incomplete scope complete because a tool, rights-cleared source, device or context window is unavailable. Preserve a repository checkpoint so a successor continues the actual remaining work, not the original intake.
+Raise a concrete conflict with Lance's intent, the code, observed results or remaining child evidence in [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251). Astra documents the reason, revised approach, affected checks and confirming evidence. Sol integrates the correction. Preserve original observations, valid passes, agreed outcomes, resource and safety limits, required tests, owner locks and release decisions. Bring changes to those commitments or unresolved product intent to Lance. [Standing owner direction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663148720).
+
+When a decision, input or access issue blocks work, record the exact affected exit, evidence, alternatives and recommended decision. Continue independent authorized work and keep the repository checkpoint current so a successor resumes the remaining work.
 
 ### File ownership
 
-- UI owner: shared dock primitives, Pro presentation adapter, target context and command bindings; serialized ownership of ProWorkspaceScreen/EditorDock/PhotoEditorScreen/MainActivity.
-- Native owner: versioned document/tree/coverage/effect/deformation/color records, codecs, source/recovery/history and render contracts.
-- Algorithm owner(s): disjoint implementation modules for compositor, RAW/color, selections/retouch, media scheduling and batch, against the agreed native interfaces.
-- Verification owner: independent known-answer fixtures, pointer/task tests, compatibility/output/process/provider evidence and case inventories.
-- Root integrator: assigns nonconflicting files, resolves interface contracts, reviews deltas and qualification, updates canonical evidence. Reviewers must not simply approve their own output.
+- UI work covers dock primitives, the Pro presentation adapter, target context and command bindings. Use the ownership rules and claims for `ProWorkspaceScreen`, `EditorDock`, `PhotoEditorScreen` and `MainActivity`.
+- Native work covers versioned document, tree, coverage, effect, deformation and color records, codecs, sources, recovery, history and rendering contracts.
+- Algorithm work covers disjoint compositor, RAW/color, selection/retouch, media scheduling and batch modules against agreed native interfaces.
+- Independent verification covers known-answer fixtures, pointer and task tests, compatibility, output, process and provider evidence, and case inventories.
+- Sol coordinates exact owned paths, reconciles interfaces, reviews changes and qualification, and integrates the canonical evidence. Preserve independent review of the work and its evidence.
 
-The same file cannot be concurrently edited by different workers. Reconcile active Codex project-local instructions/cache notes to exact repository references; preserve historical sections. Do not alter global agent settings, unrelated projects, access controls or higher-priority rules. Do not claim to have inspected an unseen local file.
+Apply the [branch and file rules](PARALLEL_HANDOFF.md#branch-and-file-rules) to assign one writer per path. The work labels above describe responsibilities. Reconcile active GZ instructions with exact repository references and preserve historical sections. Keep global agent settings, unrelated projects, access controls and higher-priority rules outside these changes. Cite only local instructions that were inspected.
 
 ## 8. Extensive verification without repetitive qualification
 
