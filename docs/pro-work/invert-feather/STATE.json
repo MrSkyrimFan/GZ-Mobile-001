@@ -37,7 +37,7 @@
     "helpersPreviouslyComplete": true
   },
   "roles": {
-    "agents": "b7dbf821280f5d171ef34580ca58b2233050ff68",
+    "agents": "9aa7a1fbe7d4f7ab6c1b109a6db02598f6d9c4bd",
     "parallel": "8c2578da2c282457932592f67a9ebd41e16144f0",
     "standardOwner": "Sol",
     "acceptance": "Lance",
@@ -506,5 +506,120 @@
       "notesWriteConfirmed": false,
       "resolution": "Read-only recovery verified unchanged notes and completed local audits; resume first unfinished notes checkpoint through existing connector."
     }
-  ]
+  ],
+  "retry": {
+    "status": "PREFLIGHT CLEAR; not dispatched",
+    "branchPlan": {
+      "source": "gpt/pro-invert-fringe",
+      "check": "gpt/check-invert-fringe"
+    },
+    "selectors": [
+      "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction"
+    ],
+    "sourceParent": "40390a061e083b73d038cd989bbc027ce6041601",
+    "unchangedAppProduction": true,
+    "reason": "Only final inverse guard fixture changes; three original successful methods byte/behavior preserved",
+    "requiredBuildReason": "New instrumentation source requires JVM, APK assemblies and per-input signature verification",
+    "run": null,
+    "owner": "root only",
+    "lastStatusCheckAt": null,
+    "recovery": {
+      "at": "2026-12-13 03:45:03 UTC",
+      "sourceRefs": 0,
+      "checkRefs": 0,
+      "runs": 0
+    },
+    "component": {
+      "head": "f57686231dfc9efd32ce4b6d66633b2c2e504b70",
+      "tree": "e41e52e8da07b45ab76b0996f2c11a0dba9714a5",
+      "blob": "6d8cbb9f2569e00fa4bfd9c37c21b235c46d6366",
+      "sourceParent": "93d252c9655cd4dd6bd1b4d2b98525d86a3ee165",
+      "rootReview": "CLEAR; exact final block only, full interior/border domains correct, native sample cache collision-free, all earlier/succeeding source byte-identical, original hard/native/refusal guards preserved",
+      "independentReview": "p11_mounted CLEAR: literal domains, 15876 full target pixels/508 border pixels, composed native peaks, retained corner/native/arithmetic gates, all final output/A8/refusal assertions and resource lifecycle verified",
+      "preflightAborts": {
+        "message": "aborted before dispatch",
+        "count": 2,
+        "branchVerifiedUnchanged": "93d252c9655cd4dd6bd1b4d2b98525d86a3ee165",
+        "unknownMutation": false
+      }
+    },
+    "application": {
+      "sha": "952ccdd6caef6e95af7718017c5d83e9d693e031",
+      "tree": "44c16d16e952801fecc2da90de33e5948c102430",
+      "parent": "40390a061e083b73d038cd989bbc027ce6041601",
+      "onlyChangedPath": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "onlyChangedBlob": "6d8cbb9f2569e00fa4bfd9c37c21b235c46d6366"
+    },
+    "check": {
+      "sha": "74b0282774a42975ecdf7bdd2b74bb100bcd9e84",
+      "tree": "d19cdb59b93ae767bd5cf725ec60c1e83bf95462",
+      "parent": "952ccdd6caef6e95af7718017c5d83e9d693e031",
+      "onlySevenGithubLeaves": true,
+      "workflowChangedLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "singleSelector": "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+      "published": false
+    },
+    "preflight": "Root and independent native review CLEAR; native separation remains required runtime assertion"
+  },
+  "menuFeasibility": {
+    "assignment": 7665224476,
+    "acknowledgment": 7665338710,
+    "owner": "p11_model",
+    "sourceOnly": true,
+    "changesAuthorized": false,
+    "status": "finite review in progress"
+  },
+  "incoming395": {
+    "head": "afdad7dad4d7fbac26fd86941861a4e270eb3682",
+    "tree": "a3e1067deded7f963da5b735fb1e07662f2e8fd2",
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "sha": "9aa7a1fbe7d4f7ab6c1b109a6db02598f6d9c4bd"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+        "sha": "992f79a2492fb7bd00318b5b9688b2dc8fd6fba3"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+        "sha": "1517cf37731adb285e77e1b9f36f0c7145af5868"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "748c2b8a2de27c88d8c603787bb1cbeb7f86cefd"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "e0026146a169e28b480969fbf0a84582c14c166a"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "c7b1383284a86292d4a631c5248b9c478e970f3c"
+      }
+    ],
+    "status": "Actual bound to 7665328598 after full tree/preimages/six leaves verification",
+    "ciRead": false,
+    "proScopeInvalidated": false
+  },
+  "actual395": {
+    "sha": "9502adcfb2771c2940ab11c8852f20826c5ac210",
+    "tree": "a3e1067deded7f963da5b735fb1e07662f2e8fd2",
+    "parents": [
+      "92cc1970c4dea45918b5739ff0c49535edccc355",
+      "afdad7dad4d7fbac26fd86941861a4e270eb3682"
+    ],
+    "receipt": 7665328598,
+    "fullTreeCount": 1119,
+    "threePreimagesExact": true,
+    "sixIncomingLeavesExact": true,
+    "rootReadSolCi": false,
+    "sourceReview": "Three semantically reviewed R11 leaves exact; AGENTS per-run clock clause and two evidence docs only; all Pro native/source/build inputs unchanged"
+  }
 }

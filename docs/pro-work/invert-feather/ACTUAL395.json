@@ -1,0 +1,14 @@
+{
+  "sha": "9502adcfb2771c2940ab11c8852f20826c5ac210",
+  "tree": "a3e1067deded7f963da5b735fb1e07662f2e8fd2",
+  "parents": [
+    "92cc1970c4dea45918b5739ff0c49535edccc355",
+    "afdad7dad4d7fbac26fd86941861a4e270eb3682"
+  ],
+  "receipt": 7665328598,
+  "fullTreeCount": 1119,
+  "threePreimagesExact": true,
+  "sixIncomingLeavesExact": true,
+  "rootReadSolCi": false,
+  "sourceReview": "Three semantically reviewed R11 leaves exact; AGENTS per-run clock clause and two evidence docs only; all Pro native/source/build inputs unchanged"
+}
