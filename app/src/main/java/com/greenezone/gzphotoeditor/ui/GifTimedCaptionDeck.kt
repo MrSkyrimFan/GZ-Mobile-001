@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
@@ -142,7 +144,10 @@ internal fun GifTimedCaptionDeck(
         Text("Front to back", modifier = Modifier.padding(horizontal = 10.dp))
     }
     val rows = stackOrder?.asReversed()?.map { id -> items.first { it.id == id } } ?: items
-    for (item in rows) key(item.id) {
+    for ((rowIndex, item) in rows.withIndex()) key(item.id) {
+        val range = seconds(item.start) + "–" + seconds(item.end) + " s"
+        val kind = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "color bar" else "caption " + item.text
+        val targetDescription = "overlay ${rowIndex + 1}, $kind, $range"
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("gif-overlay-row-${item.id}"),
             verticalAlignment = Alignment.CenterVertically) {
             val label = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "Color bar" else item.text
@@ -157,12 +162,12 @@ internal fun GifTimedCaptionDeck(
                     },
                     modifier = Modifier.weight(1f).testTag("gif-select-overlay-${item.id}"),
                     label = {
-                        val range = seconds(item.start) + "–" + seconds(item.end) + " s"
                         Text("$label · $range", maxLines = 1)
                     })
             }
             TextButton(enabled = enabled && item.start < duration,
-                onClick = { if (canActOnList()) onInspect(item, null) }) {
+                onClick = { if (canActOnList()) onInspect(item, null) },
+                modifier = Modifier.semantics { contentDescription = "Preview $targetDescription" }) {
                 Text("Preview")
             }
             TextButton(enabled = enabled, onClick = {
@@ -181,7 +186,9 @@ internal fun GifTimedCaptionDeck(
                     initialTone = item.initialTone,
                     textSizePercent = (item.textSizePercent ?: GifTimedCaption.DEFAULT_TEXT_SIZE).toString(),
                     barOpacityPercent = item.barOpacityPercent.toString())
-            }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
+            }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}").semantics {
+                contentDescription = "Edit $targetDescription"
+            }) { Text("Edit") }
         }
         if (stackOrder != null && item.id == selectedId) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
@@ -200,7 +207,10 @@ internal fun GifTimedCaptionDeck(
                 for ((index, appearance) in appearances.withIndex()) {
                     TextButton(enabled = enabled && canInspectKey(item, appearance),
                         onClick = { if (canActOnList()) onInspect(item, appearance) },
-                        modifier = Modifier.testTag("gif-preview-appearance-key-$index")) {
+                        modifier = Modifier.testTag("gif-preview-appearance-key-$index").semantics {
+                            contentDescription = "Preview key ${index + 1} for $targetDescription, at " +
+                                seconds(item.start + appearance.offset) + " s"
+                        }) {
                         Text("Preview key ${index + 1}")
                     }
                 }
@@ -279,8 +289,22 @@ internal fun GifTimedCaptionDeck(
     val lastKey = keyOffsets.lastOrNull() ?: 0L
     val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }
     val canAddKey = enabled && keys.isSuccess && current.keys.size < GifCaptionAppearanceKeys.LIMIT
-    val frameKey = if (start == null) null else playhead?.start?.minus(start)?.takeIf { offset ->
-        offset in 2..(length - 2) && keyOffsets.all { it <= length - 2 && abs(it - offset) >= 2 }
+    val frameOffset = if (start == null) null else playhead?.start?.minus(start)
+    val frameInsideRange = frameOffset?.let { it in 2..(length - 2) } == true
+    val keysInsideRange = keyOffsets.all { it <= length - 2 }
+    val frameSeparated = frameOffset?.let { offset -> keyOffsets.all { abs(it - offset) >= 2 } } == true
+    val frameKey = frameOffset?.takeIf { frameInsideRange && keysInsideRange && frameSeparated }
+    val frameKeyUnavailable = when {
+        !enabled -> null
+        current.keys.size >= GifCaptionAppearanceKeys.LIMIT ->
+            "Maximum " + GifCaptionAppearanceKeys.LIMIT + " appearance keys. Remove a key to add another."
+        keys.isFailure -> "Complete or correct the existing appearance keys first."
+        start == null || end == null || length <= 0L -> "Set a valid start and end before adding a key at frame."
+        playhead == null -> "Pause and wait for the output frame before adding a key."
+        !keysInsideRange -> "Move existing keys inside the current range before adding another."
+        !frameInsideRange -> "Extend the range or choose a frame at least 0.02 seconds inside both ends."
+        !frameSeparated -> "Choose a frame at least 0.02 seconds from every existing key."
+        else -> null
     }
     val previous = items.firstOrNull { it.id == current.id }
     val removing = previous != null
@@ -424,13 +448,14 @@ internal fun GifTimedCaptionDeck(
                                 { value -> update { it.copy(widthPercent = value.take(3)) } },
                                 modifier = Modifier.weight(1f).testTag("gif-key-bar-width-$index"),
                                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("Width (%)") }, placeholder = { Text("Keep width") })
+                                label = { Text("Width (%)") })
                             OutlinedTextField(appearance.heightPercent,
                                 { value -> update { it.copy(heightPercent = value.take(3)) } },
                                 modifier = Modifier.weight(1f).testTag("gif-key-bar-height-$index"),
                                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text("Height (%)") }, placeholder = { Text("Keep height") })
+                                label = { Text("Height (%)") })
                         }
+                        Text("Leave both dimensions blank to keep the size, or enter both.")
                         if (keySizes[index].isFailure) Text("Enter both dimensions. Width 5–95%, height 4–30%.",
                             color = MaterialTheme.colorScheme.error)
                         OutlinedTextField(appearance.barOpacityPercent,
@@ -474,6 +499,7 @@ internal fun GifTimedCaptionDeck(
                 }, modifier = Modifier.testTag("gif-add-caption-key-at-frame")) {
                     Text("Add key at frame")
                 }
+                frameKeyUnavailable?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (stackOrder == null && cue != null && next == null) {
                     Text(if (isBar) "Color bars must have separate time ranges."
                         else "Captions on the same layer must have separate time ranges.",

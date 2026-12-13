@@ -429,15 +429,25 @@ private fun ProHierarchyRows(
             }
         }
     }
+    val duplicateNames = remember(names) {
+        names.values.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    }
     val grouping = groupingSelection != null
     val groupedIds = groupingSelection.orEmpty().mapTo(mutableSetOf()) { it.id }
 
     Column(Modifier.fillMaxWidth().testTag("pro-layer-list")
         .then(if (grouping) Modifier else Modifier.selectableGroup()).padding(horizontal = 10.dp)) {
-        for (row in rows) key(row.node.id) {
+        for ((position, row) in rows.withIndex()) key(row.node.id) {
             val target = row.target
             val indexedLayer = if (target is ProHierarchyTarget.Leaf) layerById.getValue(target.id) else null
             val layer = indexedLayer?.value
+            val targetName = names.getValue(target.id).let { name ->
+                when {
+                    name !in duplicateNames -> name
+                    indexedLayer != null -> "$name, layer ${indexedLayer.index + 1}"
+                    else -> "$name, group ${position + 1}"
+                }
+            }
             val chosen = if (grouping) target in groupingSelection.orEmpty() else selected == target
             val canToggle = enabled && row.canToggle(groupedIds)
             val selection = if (grouping) Modifier.toggleable(
@@ -459,7 +469,7 @@ private fun ProHierarchyRows(
             } else {
                 listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
                     layer.blend.label, "${(layer.opacity * 100).roundToInt()}%", lock,
-                    "Hidden by group".takeIf { row.hiddenByGroup && layer.visible })
+                    "Hidden by group".takeIf { row.hiddenByGroup })
             }.joinToString(" · ")
             val clip = (row.node as? ProLayerNode.Layer)?.clippingBase?.let(names::getValue)
             Row(
@@ -476,7 +486,7 @@ private fun ProHierarchyRows(
                     if (grouping) Checkbox(checked = chosen, onCheckedChange = null, enabled = canToggle)
                     if (layer != null) thumbnail?.invoke(layer)
                     Column(Modifier.weight(1f)) {
-                        Text(names.getValue(target.id), color = if (chosen) EditorMint else EditorWhite,
+                        Text(targetName, color = if (chosen) EditorMint else EditorWhite,
                             fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(summary, color = EditorMuted, fontSize = 11.sp)
                         if (clip != null) Text("Clipped to $clip", color = EditorMuted, fontSize = 11.sp)
@@ -489,11 +499,20 @@ private fun ProHierarchyRows(
                             .testTag("pro-layer-visibility-${indexedLayer.index}")
                             .semantics {
                                 contentDescription = (if (indexedLayer.value.visible) "Hide " else "Show ") +
-                                    indexedLayer.value.name
+                                    targetName
+                                stateDescription = listOfNotNull(
+                                    if (indexedLayer.value.visible) "Layer visibility on" else "Layer visibility off",
+                                    "Hidden by group".takeIf { row.hiddenByGroup }
+                                ).joinToString(" · ")
                             },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text(if (indexedLayer.value.visible) "Visible" else "Hidden", color = EditorMuted)
+                        Text(
+                            if (row.hiddenByGroup) {
+                                if (indexedLayer.value.visible) "Visibility on" else "Visibility off"
+                            } else if (indexedLayer.value.visible) "Visible" else "Hidden",
+                            color = EditorMuted
+                        )
                     }
                 }
             }

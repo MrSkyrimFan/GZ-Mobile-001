@@ -133,8 +133,13 @@ internal fun ProOrderedEffectsPanel(
         if (unavailable != null) {
             Text(unavailable, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-effects-status"))
         }
-        if (groupOutput && available && (stackFull || !canAdd)) {
-            Text(if (stackFull) "This group has reached its effect limit." else "This project has reached its effect limit.",
+        if (available && (stackFull || !canAdd)) {
+            val limit = when {
+                !stackFull -> "This project has reached its effect limit."
+                groupOutput -> "This group has reached its effect limit."
+                else -> "This layer has reached its effect limit."
+            }
+            Text(limit,
                 color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-effects-limit"))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -482,7 +487,7 @@ private fun EffectOrderChoice(
             .clip(shape).background(if (selected) Color(0xFF345548) else Color(0xFF292F3C))
             .border(if (selected) 1.5.dp else 1.dp, if (selected) EditorMint else Color(0xFF414B5B), shape)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .semantics { stateDescription = if (instance.enabled) "Enabled" else "Disabled" }
+            .semantics { stateDescription = if (instance.enabled) "On" else "Off" }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {

@@ -168,7 +168,12 @@ private fun ProAddPhotoPicker(
                             return@launch
                         }
                         if (layers.isNotEmpty() && !publishOrdinary(owner, layers)) return@launch
-                        if (uris.size > remaining) showNotice("Only the first 12 layers can be added.")
+                        val skipped = uris.size - layers.size
+                        if (skipped > 0) showNotice(
+                            "Added " + layers.size + (if (layers.size == 1) " photo" else " photos") +
+                                " · skipped " + skipped + (if (skipped == 1) " photo" else " photos") +
+                                " (" + ProMath.MAX_LAYERS + " layers maximum)."
+                        )
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -1064,6 +1069,8 @@ private class ProProjectDialogState(initialNotice: String?) {
     val draftName = mutableStateOf("")
     val pendingReplace = mutableStateOf<ProSaveRequest?>(null)
     val saveError = mutableStateOf<String?>(null)
+    val saveRejectedTarget = mutableStateOf<ProSaveRequest?>(null)
+    val saveRejectedReason = mutableStateOf<ProjectSaveFailure?>(null)
     val openError = mutableStateOf<String?>(null)
     val savedNames = mutableStateOf<List<String>>(emptyList())
 }
@@ -2806,6 +2813,7 @@ internal fun ProWorkspaceScreenContent(
             if (target.recipe != null) {
                 draftSelection = null
                 compoundSelection = ProCompoundSelection()
+                notice = "Selection saved. Active selection cleared."
             }
         }
     }
@@ -4298,6 +4306,8 @@ internal fun ProWorkspaceScreenContent(
         showSave = false
         pendingReplace = null
         retrySave = null
+        projectDialogs.saveRejectedTarget.value = null
+        projectDialogs.saveRejectedReason.value = null
         saveError = null
         cancelDeparture()
     }
@@ -4799,6 +4809,8 @@ internal fun ProWorkspaceScreenContent(
         } else null
         showSave = false
         retrySave = null
+        projectDialogs.saveRejectedTarget.value = null
+        projectDialogs.saveRejectedReason.value = null
         val departure = pendingDeparture
         if (exact && departure?.token?.operationId == request.token.operationId) {
             pendingDeparture = departure.copy(session = workspaceSnapshot())
@@ -4815,6 +4827,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun saveProject(request: ProSaveRequest) {
+        if (projectDialogs.saveRejectedTarget.value != null) return
         if (busy || exporting) return
         if (!owns(request.token) || latestDocument != request.document) {
             cancelSave()
@@ -4823,6 +4836,8 @@ internal fun ProWorkspaceScreenContent(
         }
         busy = true
         saveError = null
+        projectDialogs.saveRejectedTarget.value = null
+        projectDialogs.saveRejectedReason.value = null
         retrySave = request
         val ordinarySave = pendingDeparture == null
         if (!ordinarySave) departureStage = ProDepartureStage.SAVING
@@ -4849,6 +4864,13 @@ internal fun ProWorkspaceScreenContent(
                     }
                     is ProjectSaveResult.Rejected -> {
                         saveError = saveFailure(result.reason)
+                        projectDialogs.saveRejectedTarget.value = request.takeIf {
+                            result.reason == ProjectSaveFailure.TARGET_CHANGED ||
+                                result.reason == ProjectSaveFailure.FULL ||
+                                result.reason == ProjectSaveFailure.TOO_LARGE ||
+                                result.reason == ProjectSaveFailure.INVALID_DOCUMENT
+                        }
+                        projectDialogs.saveRejectedReason.value = result.reason
                         showSave = true
                     }
                 }
@@ -4863,6 +4885,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
     fun startSave(asCopy: Boolean = false) {
+        if (projectDialogs.saveRejectedTarget.value != null) return
         if (busy || exporting) return
         if (cancelGesture()) {
             notice = "Unfinished gesture canceled. Save the completed result."
@@ -4881,6 +4904,8 @@ internal fun ProWorkspaceScreenContent(
         }
         saveError = null
         retrySave = null
+        projectDialogs.saveRejectedTarget.value = null
+        projectDialogs.saveRejectedReason.value = null
         val ref = saveTarget.savedRef
         val token = departure?.token ?: operationToken()
         if (!asCopy && ref != null) {
@@ -4896,6 +4921,17 @@ internal fun ProWorkspaceScreenContent(
             if (departure != null) departureStage = ProDepartureStage.SAVING
         }
     }
+    fun saveRejectedAsCopy(request: ProSaveRequest) {
+        if (projectDialogs.saveRejectedTarget.value !== request ||
+            projectDialogs.saveRejectedReason.value != ProjectSaveFailure.TARGET_CHANGED || busy || exporting) return
+        if (!owns(request.token) || latestDocument != request.document) {
+            cancelSave()
+            notice = "The work changed. Choose Save again for the current document."
+            return
+        }
+        cancelSave()
+        startSave(asCopy = true)
+    }
     fun openProjects() {
         if (busy || exporting || pendingDeparture != null) return
         openError = null
@@ -4910,14 +4946,18 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun changeSaveName(name: String) {
+        if (projectDialogs.saveRejectedTarget.value != null) return
         if (!busy && (retrySave == null || retrySave?.intent is ProjectSaveIntent.Create)) {
             draftName = name
             retrySave = null
+            projectDialogs.saveRejectedTarget.value = null
+            projectDialogs.saveRejectedReason.value = null
             saveError = null
         }
     }
 
     fun submitSaveName() {
+        if (projectDialogs.saveRejectedTarget.value != null) return
         val request = retrySave ?: ProSaveRequest(draftName, document, workspaceSnapshot(),
             pendingDeparture?.token ?: operationToken(), ProjectSaveIntent.Create(draftName))
         saveProject(request)
@@ -5626,7 +5666,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         showExportRecovery = false
-        notice = "Exporting editable composition…"
+        notice = "Exporting flattened image…"
         val dimensions = withContext(Dispatchers.Default) {
             val coroutine = currentCoroutineContext()
             val image = ProRaster.renderOutput(context, request.document, request.size, preview = false) {
@@ -7617,10 +7657,14 @@ internal fun ProWorkspaceScreenContent(
                             }
                         },
                         WorkspaceCommand(WorkspaceCommandId.EXPORT_OPENRASTER, "Export OpenRaster…",
-                            exportAvailable, exportUnavailable,
+                            exportAvailable, if (pendingExport == null && hasPrecisionPhoto)
+                                "OpenRaster export does not support 16-bit photo layers. Save a Pro project to keep this work editable."
+                            else exportUnavailable,
                             onInvoke = { prepareLayeredExport(ProLayeredFormat.OPEN_RASTER) }),
                         WorkspaceCommand(WorkspaceCommandId.EXPORT_PSD, "Export PSD…",
-                            exportAvailable, exportUnavailable,
+                            exportAvailable, if (pendingExport == null && hasPrecisionPhoto)
+                                "PSD export does not support 16-bit photo layers. Save a Pro project to keep this work editable."
+                            else exportUnavailable,
                             onInvoke = { prepareLayeredExport(ProLayeredFormat.PSD) }),
                         WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_PRO, "Export Pro package…",
                             available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
@@ -8635,6 +8679,9 @@ internal fun ProWorkspaceScreenContent(
                                 } else {
                                     val shown = panelLayer ?: active
                                     if (active.opacity == 0f) {
+                                        Text("This layer has 0% opacity. Open Layer properties and raise Opacity to use Transform.",
+                                            color = EditorMuted, fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 14.dp).testTag("pro-transform-opacity-help"))
                                         TextButton(enabled = available, onClick = ::openLayerProperties) {
                                             Text("Layer properties")
                                         }
@@ -9061,6 +9108,7 @@ internal fun ProWorkspaceScreenContent(
                                                         commit(document.copy(savedSelections = amended)))) {
                                                     draftSelection = null
                                                     compoundSelection = ProCompoundSelection()
+                                                    notice = "Saved selection replaced. Active selection cleared."
                                                 }
                                             }
                                         },
@@ -10131,7 +10179,9 @@ internal fun ProWorkspaceScreenContent(
         channelEdit?.let { target ->
             SaveNameDialog(
                 if (target.channelId == null) "Save selection" else "Rename selection",
-                "Keep this selection in the editable project.", target.name,
+                if (target.channelId == null)
+                    "Save this selection in the editable project and clear the active selection. Use Recall to select it again."
+                else "Keep this selection in the editable project.", target.name,
                 onName = { channelEdit = target.copy(name = it, error = null) },
                 onSave = { finishChannelEdit(target) },
                 onDismiss = { channelEdit = null },
@@ -10351,6 +10401,7 @@ internal fun ProWorkspaceScreenContent(
             workingDrafts = workingDrafts,
             onName = ::changeSaveName,
             onSave = ::submitSaveName,
+            onSaveRejectedAsCopy = ::saveRejectedAsCopy,
             onReplace = ::saveProject,
             onCancelSave = ::cancelSave,
             onNamedOpen = ::openProject,
@@ -10450,6 +10501,7 @@ private fun ProSavedProjectDialogs(
     workingDrafts: List<Pair<String, String>>,
     onName: (String) -> Unit,
     onSave: () -> Unit,
+    onSaveRejectedAsCopy: (ProSaveRequest) -> Unit,
     onReplace: (ProSaveRequest) -> Unit,
     onCancelSave: () -> Unit,
     onNamedOpen: (String) -> Unit,
@@ -10463,18 +10515,63 @@ private fun ProSavedProjectDialogs(
     val pendingReplace = state.pendingReplace.value
     val pendingDelete = state.pendingSavedDelete.value
     val busy = state.busy.value
-    if (state.showSave.value && pendingReplace == null) SaveNameDialog(
-        title = "Save Pro project",
-        description = when {
-            busy -> "Saving project…"
-            state.saveError.value != null -> state.saveError.value.orEmpty()
-            else -> "Preserves individual layers, order, adjustments and local image references."
-        },
-        name = state.draftName.value,
-        onName = onName,
-        onSave = onSave,
-        onDismiss = onCancelSave
-    )
+    val rejectedTarget = state.saveRejectedTarget.value
+    val rejectedReason = state.saveRejectedReason.value
+    if (state.showSave.value && pendingReplace == null && rejectedTarget != null) {
+        val mounted = rememberProDialogMount(rejectedTarget)
+        fun ownsRejectedTarget() = mounted.get() && state.showSave.value &&
+            state.saveRejectedTarget.value === rejectedTarget && !state.busy.value && !state.exporting.value
+        fun cancelRejectedTarget() { if (ownsRejectedTarget()) onCancelSave() }
+        AlertDialog(
+            onDismissRequest = ::cancelRejectedTarget,
+            title = { Text(if (rejectedReason == ProjectSaveFailure.TARGET_CHANGED)
+                "Saved Pro project changed" else "Pro project not saved") },
+            text = { Text(when (rejectedReason) {
+                ProjectSaveFailure.TARGET_CHANGED ->
+                    "The saved project changed. Save the current work as a separate project, " +
+                        "or cancel and reopen the saved project before replacing it."
+                ProjectSaveFailure.FULL ->
+                    "The saved Pro project list is full (12 projects). Return to edits, then use Save project as " +
+                        "to choose an existing project explicitly, or delete a saved project to free a slot."
+                ProjectSaveFailure.TOO_LARGE ->
+                    "This project exceeds the saved edit limit. Return to edits and reduce the project before saving again. " +
+                        "Your current work and previous save are kept."
+                else ->
+                    "This project cannot be saved with its current content. Return to edits and correct the project before saving again. " +
+                        "Your current work and previous save are kept."
+            }) },
+            confirmButton = {
+                if (rejectedReason == ProjectSaveFailure.TARGET_CHANGED) {
+                    TextButton(onClick = {
+                        if (ownsRejectedTarget()) onSaveRejectedAsCopy(rejectedTarget)
+                    }, enabled = !busy) { Text("Save project as", color = EditorMint) }
+                } else TextButton(onClick = ::cancelRejectedTarget, enabled = !busy) {
+                    Text("Return to edits", color = EditorMint)
+                }
+            },
+            dismissButton = {
+                if (rejectedReason == ProjectSaveFailure.TARGET_CHANGED)
+                    TextButton(onClick = ::cancelRejectedTarget, enabled = !busy) { Text("Cancel") }
+            }
+        )
+    } else if (state.showSave.value && pendingReplace == null) {
+        val mounted = rememberProDialogMount(state)
+        fun ownsSaveForm() = mounted.get() && state.showSave.value &&
+            state.pendingReplace.value == null && state.saveRejectedTarget.value == null &&
+            !state.busy.value && !state.exporting.value
+        SaveNameDialog(
+            title = "Save Pro project",
+            description = when {
+                busy -> "Saving project…"
+                state.saveError.value != null -> state.saveError.value.orEmpty()
+                else -> "Preserves individual layers, order, adjustments and local image references."
+            },
+            name = state.draftName.value,
+            onName = { if (ownsSaveForm()) onName(it) },
+            onSave = { if (ownsSaveForm()) onSave() },
+            onDismiss = { if (ownsSaveForm()) onCancelSave() }
+        )
+    }
     pendingReplace?.let { request ->
         val mounted = rememberProDialogMount(request)
         fun ownsReplace() = mounted.get() && state.showSave.value &&
