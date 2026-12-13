@@ -6,12 +6,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -30,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -48,6 +53,8 @@ import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
+import com.greenezone.gzphotoeditor.editor.CropFrame
+import com.greenezone.gzphotoeditor.editor.CropRatio
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
@@ -72,6 +79,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularTextBackdropRouteTest {
@@ -156,6 +164,166 @@ class AndroidRegularTextBackdropRouteTest {
                 assertEquals(reopened.document, removed.history.undo.last())
                 editor.undo()
                 editor.awaitRegular { it.ownerId == reopened.ownerId && it.document == reopened.document }
+            }
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    @Test fun shiftedSquareCropKeepsIndependentCaptionsInTheNamedOutputFrame() {
+        val sourceWidth = 160
+        val sourceHeight = 100
+        fun sourceColor(x: Int, y: Int) = Color.rgb(x + 24, y + 32, (3 * x + 5 * y) and 255)
+        val original = ByteArrayOutputStream().also { bytes ->
+            val source = Bitmap.createBitmap(sourceWidth, sourceHeight, Bitmap.Config.ARGB_8888)
+            try {
+                val pixels = IntArray(sourceWidth * sourceHeight) { index ->
+                    sourceColor(index % sourceWidth, index / sourceWidth)
+                }
+                source.setPixels(pixels, 0, sourceWidth, 0, 0, sourceWidth, sourceHeight)
+                assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally {
+                source.recycle()
+            }
+        }.toByteArray()
+        val first = TextOverlay(content = "I", x = .25f, y = .4f, width = .20f, height = .24f,
+            size = .14f, backdrop = TextBackdrop(Color.RED, 1f))
+        val second = TextOverlay(content = "H", x = .75f, y = .65f, width = .24f, height = .22f,
+            size = .14f, backdrop = TextBackdrop(Color.BLUE, 1f))
+        val before = EditDocument(creative = CreativeDocument(text = listOf(first, second)))
+        val centered = before.copy(crop = CropRatio.SQUARE, cropFrame = CropFrame(.1875f, 0f, .8125f, 1f),
+            cropFrameRatioLocked = true)
+        // A 100 × 100 square shifted as far right as possible starts at original x = 60.
+        val shifted = centered.copy(cropFrame = CropFrame(.375f, 0f, 1f, 1f))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val baselineName = "Caption crop original"
+        val croppedName = "Caption crop right"
+        val sentinel = byteArrayOf(19, 23, 91)
+        withOwnedCaptionDocuments(context, original, sentinel) { fixture, source, destination ->
+            assertTrue(ProjectStore.save(fixture.storage, baselineName, source, before))
+            val baseline = requireNotNull(ProjectStore.loadNamed(fixture.storage, baselineName))
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(baselineName)
+                val initial = editor.awaitRegular {
+                    it.uri == source && it.savedRef == baseline.project && it.document == before
+                }
+                val tools = compose.onNodeWithTag("photo-tools")
+                compose.waitUntil(15_000) { tools.isDisplayed() }
+                tools.performScrollToNode(hasText("Crop", substring = false))
+                tap("Crop")
+                tap("1:1")
+                val preset = editor.awaitRegular { it.ownerId == initial.ownerId && it.document == centered }
+                val crop = compose.onNodeWithTag("crop-frame")
+                compose.waitUntil(15_000) { crop.isDisplayed() }
+                val inset = (16f * context.resources.displayMetrics.density).roundToInt()
+                crop.performTouchInput {
+                    val scale = minOf((width - 2f * inset) / sourceWidth, (height - 2f * inset) / sourceHeight)
+                    down(center)
+                    moveTo(center + Offset(sourceWidth * scale * .30f, 0f))
+                    up()
+                }
+                val moved = editor.awaitRegular { it.ownerId == initial.ownerId && it.document == shifted }
+                assertEquals(preset.history.undo + centered, moved.history.undo)
+                assertTrue(moved.history.redo.isEmpty())
+                assertEquals(before.creative, moved.document.creative)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == initial.ownerId && it.document == centered }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == initial.ownerId && it.document == shifted && it.history == moved.history }
+                tap("Options")
+                compose.onNodeWithText("Save project as…", substring = false)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(croppedName)
+                tap("Save")
+                editor.waitText("Project saved on your phone")
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, croppedName))
+                assertEquals(croppedName, saved.project.name)
+                assertEquals(shifted, saved.content.document)
+                editor.awaitRegular { it.ownerId == initial.ownerId && it.savedRef == saved.project && it.clean == shifted }
+            }
+            assertEquals(baseline, ProjectStore.loadNamed(fixture.storage, baselineName))
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular {
+                    it.uri == source && it.savedRef?.name == croppedName && it.document == shifted
+                }
+                editor.openProject(croppedName, restoredPhoto = true)
+                editor.awaitRegular {
+                    it.ownerId != cold.ownerId && it.savedRef == cold.savedRef && it.uri == source && it.document == shifted
+                }
+                editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved 100 × 100", substring = true)
+            }
+            val bytes = fixture.read(destination)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(100, decoded.width)
+                assertEquals(100, decoded.height)
+                assertEquals(sourceColor(61, 8), decoded.getPixel(1, 8))
+                assertEquals(sourceColor(109, 50), decoded.getPixel(49, 50))
+                assertEquals(sourceColor(158, 91), decoded.getPixel(98, 91))
+                assertEquals(Color.RED, decoded.getPixel(17, 36))
+                assertEquals(Color.BLUE, decoded.getPixel(84, 62))
+                // The captions are centered at (25, 40) and (75, 65) on the 100px output.
+                // A thin antialiased glyph can have ink coverage without a pure-white pixel.
+                val reference = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+                try {
+                    val font = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        typeface = Typeface.SANS_SERIF
+                        textSize = 14f
+                        textAlign = Paint.Align.CENTER
+                    }
+                    val baselineOffset = -(font.ascent() + font.descent()) / 2f
+                    Canvas(reference).apply {
+                        drawText("I", 25f, 40f + baselineOffset, font)
+                        drawText("H", 75f, 65f + baselineOffset, font)
+                    }
+                    val minimumCoverage = 64
+                    fun verifyInk(glyph: String, interior: Rect, onRed: Boolean): String? {
+                        val expected = mutableSetOf<Pair<Int, Int>>()
+                        val actual = mutableSetOf<Pair<Int, Int>>()
+                        for (y in interior.top until interior.bottom) {
+                            for (x in interior.left until interior.right) {
+                                if (Color.alpha(reference.getPixel(x, y)) >= minimumCoverage) expected.add(x to y)
+                                val pixel = decoded.getPixel(x, y)
+                                val base = if (onRed) Color.red(pixel) else Color.blue(pixel)
+                                val ink = if (onRed) Color.blue(pixel) else Color.red(pixel)
+                                val green = Color.green(pixel)
+                                if (Color.alpha(pixel) == 255 && base == 255 &&
+                                    green >= minimumCoverage && abs(green - ink) <= 1
+                                ) {
+                                    actual.add(x to y)
+                                }
+                            }
+                        }
+                        fun bounds(mask: Set<Pair<Int, Int>>) = if (mask.isEmpty()) Rect() else Rect(
+                            mask.minOf { it.first }, mask.minOf { it.second },
+                            mask.maxOf { it.first } + 1, mask.maxOf { it.second } + 1
+                        )
+                        assertTrue("Fixture font has no ink for " + glyph, expected.isNotEmpty())
+                        val expectedBounds = bounds(expected)
+                        val actualBounds = bounds(actual)
+                        val overlap = (-1..1).maxOf { dy ->
+                            (-1..1).maxOf { dx -> expected.count { (x, y) -> (x + dx to y + dy) in actual } }
+                        }
+                        val inPlace = abs(expectedBounds.left - actualBounds.left) <= 1 &&
+                            abs(expectedBounds.top - actualBounds.top) <= 1 &&
+                            abs(expectedBounds.right - actualBounds.right) <= 1 &&
+                            abs(expectedBounds.bottom - actualBounds.bottom) <= 1
+                        if (inPlace && overlap * 5 >= maxOf(expected.size, actual.size) * 4) return null
+                        return "Crop glyph $glyph has reference bounds $expectedBounds (${expected.size} pixels), " +
+                            "actual bounds $actualBounds (${actual.size} pixels) and $overlap matching pixels."
+                    }
+                    // Inspect pixels inside the opaque portion of each known backdrop.
+                    val mismatches = listOfNotNull(
+                        verifyInk("I", Rect(17, 30, 33, 50), onRed = true),
+                        verifyInk("H", Rect(65, 56, 85, 74), onRed = false)
+                    )
+                    assertTrue(mismatches.joinToString("\n"), mismatches.isEmpty())
+                } finally {
+                    reference.recycle()
+                }
+            } finally {
+                decoded.recycle()
             }
             assertArrayEquals(original, fixture.read(source))
         }

@@ -3,6 +3,8 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -10,24 +12,35 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+internal val LocalCompactPhotoControls = compositionLocalOf { false }
 
 @Composable
 internal fun RegularPhotoWorkspaceFrame(
@@ -36,11 +49,13 @@ internal fun RegularPhotoWorkspaceFrame(
     measureExpandedDock: Boolean,
     busy: Boolean,
     exporting: Boolean,
+    collageChildTool: EditTab?,
     onHeaderHeight: (Int) -> Unit,
     onDockHeight: (Int) -> Unit,
     canvas: @Composable () -> Unit,
     header: @Composable ColumnScope.() -> Unit,
-    dock: @Composable ColumnScope.() -> Unit
+    dock: @Composable ColumnScope.() -> Unit,
+    footer: @Composable ColumnScope.() -> Unit
 ) {
     Box(
         modifier = Modifier.fillMaxSize().background(Color(0xFF080B10)).clipToBounds(),
@@ -57,27 +72,45 @@ internal fun RegularPhotoWorkspaceFrame(
         }
 
         if (showChrome) {
-            Column(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                    .onSizeChanged { onHeaderHeight(it.height) }
-                    .background(Brush.verticalGradient(
-                        listOf(Color(0xE5090C13), Color(0xC5090C13), Color.Transparent)))
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-                    )),
-                content = header
-            )
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .then(if (measureExpandedDock) {
-                        Modifier.onSizeChanged { onDockHeight(it.height) }
-                    } else Modifier)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                    ))
-                    .background(Color(0xE5090C13)),
-                content = dock
-            )
+            val headerBackground = Brush.verticalGradient(
+                listOf(Color(0xE5090C13), Color(0xC5090C13), Color.Transparent))
+            val dockBackground = Color(0xE5090C13)
+            val regularChrome: @Composable BoxScope.() -> Unit = {
+                Column(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                        .onSizeChanged { onHeaderHeight(it.height) }
+                        .background(headerBackground)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                        )),
+                    content = header
+                )
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .then(if (measureExpandedDock) {
+                            Modifier.onSizeChanged { onDockHeight(it.height) }
+                        } else Modifier)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                        ))
+                        .background(dockBackground)
+                ) {
+                    dock()
+                    footer()
+                }
+            }
+            if (collageChildTool == null) {
+                regularChrome()
+            } else {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    if (maxHeight <= 400.dp) {
+                        CompactCollageChildChrome(collageChildTool, headerBackground, dockBackground,
+                            onHeaderHeight, onDockHeight, header, dock, footer)
+                    } else {
+                        regularChrome()
+                    }
+                }
+            }
         }
 
         if (busy || exporting) {
@@ -98,6 +131,65 @@ internal fun RegularPhotoWorkspaceFrame(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CompactCollageChildChrome(
+    tool: EditTab,
+    headerBackground: Brush,
+    dockBackground: Color,
+    onHeaderHeight: (Int) -> Unit,
+    onDockHeight: (Int) -> Unit,
+    header: @Composable ColumnScope.() -> Unit,
+    dock: @Composable ColumnScope.() -> Unit,
+    footer: @Composable ColumnScope.() -> Unit
+) {
+    val controlsScroll = rememberScrollState()
+    LaunchedEffect(tool) { controlsScroll.scrollTo(0) }
+    val controlsHeight = remember { mutableIntStateOf(0) }
+    val footerHeight = remember { mutableIntStateOf(0) }
+    val safeDrawing = WindowInsets.safeDrawing
+    Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // The footer and its bottom inset are measured first. The header uses only
+            // its remaining share, including its own safe top inset.
+            val controlsReserve = minOf(96.dp, maxHeight / 2f)
+            val headerMaxHeight = maxHeight - controlsReserve
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = headerMaxHeight)
+                        .onSizeChanged { onHeaderHeight(it.height) }
+                        .background(headerBackground)
+                        .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .verticalScroll(rememberScrollState()),
+                    content = header
+                )
+                Column(
+                    Modifier.weight(1f, fill = false).fillMaxWidth()
+                        .onSizeChanged {
+                            controlsHeight.intValue = it.height
+                            onDockHeight(controlsHeight.intValue + footerHeight.intValue)
+                        }
+                        .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .background(dockBackground)
+                        .testTag("regular-compact-controls")
+                        .verticalScroll(controlsScroll)
+                ) {
+                    CompositionLocalProvider(LocalCompactPhotoControls provides true) { dock() }
+                }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth()
+                .onSizeChanged {
+                    footerHeight.intValue = it.height
+                    onDockHeight(controlsHeight.intValue + footerHeight.intValue)
+                }
+                .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .background(dockBackground),
+            content = footer
+        )
     }
 }
 

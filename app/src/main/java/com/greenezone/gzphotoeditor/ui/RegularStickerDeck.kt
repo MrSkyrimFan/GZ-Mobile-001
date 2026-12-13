@@ -10,7 +10,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -20,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import java.util.UUID
+
+internal val LocalStickerSliderOwner = compositionLocalOf<Any?> { null }
 
 internal fun CreativeToolState.selectedSticker(document: EditDocument): StickerOverlay? =
     document.creative.stickers.firstOrNull { it.id == stickerId } ?: document.creative.stickers.lastOrNull()
@@ -56,6 +61,17 @@ internal fun RegularStickerDeck(
     }
     val index = stickers.indexOfFirst { it.id == active.id }
     var rotation by remember(active.id) { mutableStateOf(true) }
+    val owner = LocalStickerSliderOwner.current
+    val sliderMounted = remember(owner, active.id, rotation) { mutableStateOf(true) }
+    DisposableEffect(sliderMounted) { onDispose { sliderMounted.value = false } }
+    fun selectSlider(rotate: Boolean) {
+        if (!enabled || !sliderMounted.value || rotation == rotate) return
+        sliderMounted.value = false
+        // Selecting another control cancels any unfinished edit through the existing tool callback.
+        onTool(tool)
+        rotation = rotate
+    }
+
     fun changed(layers: List<StickerOverlay>): EditDocument =
         document.copy(creative = document.creative.copy(stickers = layers))
     fun apply(next: StickerOverlay, slide: Boolean = false) {
@@ -73,8 +89,8 @@ internal fun RegularStickerDeck(
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        item { DockChip("Rotate", rotation, enabled) { rotation = true } }
-        item { DockChip("Opacity", !rotation, enabled) { rotation = false } }
+        item { DockChip("Rotate", rotation, enabled) { selectSlider(true) } }
+        item { DockChip("Opacity", !rotation, enabled) { selectSlider(false) } }
         item { DockChip("Flip horizontally", active.flipHorizontal, enabled) {
             apply(active.copy(flipHorizontal = !active.flipHorizontal))
         } }
@@ -98,19 +114,26 @@ internal fun RegularStickerDeck(
             reorder(stickers.lastIndex)
         } }
     }
-    androidx.compose.runtime.key(rotation) {
+    val rotates = rotation
+    key(sliderMounted) {
         SingleAdjustment(
-            title = if (rotation) "Sticker rotation" else "Sticker opacity",
-            value = if (rotation) active.rotation else active.opacity,
-            low = if (rotation) -180f else 0f,
-            high = if (rotation) 180f else 1f,
+            title = if (rotates) "Sticker rotation" else "Sticker opacity",
+            value = if (rotates) active.rotation else active.opacity,
+            low = if (rotates) -180f else 0f,
+            high = if (rotates) 180f else 1f,
             enabled = enabled,
-            onReset = { apply(if (rotation) active.copy(rotation = 0f) else active.copy(opacity = 1f)) },
-            onChange = {
-                val value = if (it == 0f) 0f else it
-                apply(if (rotation) active.copy(rotation = value) else active.copy(opacity = value), slide = true)
+            onReset = {
+                if (sliderMounted.value) {
+                    apply(if (rotates) active.copy(rotation = 0f) else active.copy(opacity = 1f))
+                }
             },
-            onFinished = onFinish
+            onChange = { progress ->
+                if (sliderMounted.value) {
+                    val value = if (progress == 0f) 0f else progress
+                    apply(if (rotates) active.copy(rotation = value) else active.copy(opacity = value), slide = true)
+                }
+            },
+            onFinished = { if (sliderMounted.value) onFinish() }
         )
     }
 }
