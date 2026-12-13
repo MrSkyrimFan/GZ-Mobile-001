@@ -15,7 +15,7 @@
   "sourceBranch": "gpt/pro-ux-sweep",
   "checkBranch": "gpt/check-pro-ux-sweep",
   "notesBranch": "gpt/pro-p03-notes",
-  "stage": "exact-inputs-created-no-dispatch",
+  "stage": "run-accepted",
   "components": [
     [
       "trim",
@@ -299,10 +299,11 @@
   ],
   "nextFollowup": {
     "assignment": 7680601454,
-    "state": "read-only plans while first sweep freezes",
+    "state": "detached source work, five Pro and two GIF paths, no CI",
     "sharedNaming": 7680659395,
     "sharedOwner": "Sol",
-    "newSourceNotInFrozenInput": true
+    "newSourceNotInFrozenInput": true,
+    "claim": 7680749711
   },
   "application": "b456d1be90a61db88ed3b0243c7544cea6278126",
   "applicationTree": "0ecf248a9a83a410278cefa7a7200a6465b081b6",
@@ -325,5 +326,27 @@
     "head": "96175a677ef5e1d96b14ee70a652428a8d0679a6",
     "owner": "Sol",
     "read": false
-  }
+  },
+  "dispatchRequestAt": "2026-12-13 21:30:55 UTC",
+  "discovery": {
+    "head": "5cf0a7a33a7074b70ae4498f7cbff4e5ed1c8de1",
+    "event": "push",
+    "requestStarted": "2026-12-13 21:34:15 UTC"
+  },
+  "lastStatusRequestAt": "2026-12-13 21:34:15 UTC",
+  "run": 49166508959,
+  "runIdentity": {
+    "id": 49166508959,
+    "attempt": 1,
+    "head": "5cf0a7a33a7074b70ae4498f7cbff4e5ed1c8de1",
+    "branch": "gpt/check-pro-ux-sweep",
+    "event": "push",
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49166508959",
+    "status": "in_progress",
+    "conclusion": null,
+    "created": "2026-12-13T21:30:58Z"
+  },
+  "attempt": 1,
+  "acceptedComment": 7680803139,
+  "preDispatchComment": 7680743618
 }
