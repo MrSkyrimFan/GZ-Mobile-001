@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class ProCanvasExtentTest {
@@ -404,7 +405,7 @@ class ProCanvasExtentTest {
             refused("No source placement", document(photo.copy(sourcePlacement = null)))
             refused("No source dimensions", document(photo.copy(sourceSize = null)))
             refused("Unattached mask", document(photo.copy(mask = requireNotNull(photo.mask).copy(anchor = null))))
-            refused("Inverted mask", document(photo.copy(mask = requireNotNull(photo.mask).copy(inverted = true))))
+            refused("Hard inverted mask", document(photo.copy(mask = requireNotNull(photo.mask).copy(feather = 0f, inverted = true))))
             val lasso = requireNotNull(photo.mask).copy(kind = ProSelectionKind.LASSO,
                 points = listOf(BrushPoint(.25f, .25f), BrushPoint(.75f, .25f), BrushPoint(.5f, .75f)))
             refused("Freehand mask", document(photo.copy(mask = lasso)))
@@ -429,6 +430,362 @@ class ProCanvasExtentTest {
         }
     }
 
+
+    @Test
+    fun invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction() {
+        val sourceSize = ProPixelSize(256, 256)
+        val grids = listOf(sourceSize, ProPixelSize(128, 128))
+        val next = grids.last()
+        val samplingRefusal = ProCanvasExtentChange.Declined(
+            "Choose a size that reduces sampling of at least one visible photo.")
+        val imported = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/inverted-feather-root", name = "Concealed source").withNewLayerId(), sourceSize)
+        fun document(photo: ProLayer, size: ProPixelSize = sourceSize): ProDocument {
+            val base = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT, canvasSize = size)
+            return base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        }
+        fun attached(
+            kind: ProSelectionKind, photo: ProLayer = imported, diameter: Float = .5f,
+            feather: Float = .05f, aspect: Float = 1f
+        ): ProLayer = photo.copy(mask = ProToolMath.applySelection(ProSelection(
+            kind, centerX = .5f, centerY = .5f, width = diameter, height = diameter,
+            inverted = true, feather = feather), photo, aspect))
+        fun sample(photo: ProLayer, size: ProPixelSize): ProPixelSize {
+            val (edge, pixels) = ProRaster.imageDecodeBudget(photo, size.width, size.height, preview = false)
+            val source = requireNotNull(photo.sourceSize)
+            val (width, height) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
+            return ProPixelSize(width, height)
+        }
+        fun changed(work: ProDocument, target: ProPixelSize = next) {
+            assertTrue("Admitted inverse fixture must be native-valid", ProMath.valid(work))
+            assertTrue(sample(work.layers.single(), target).pixelCount <
+                sample(work.layers.single(), requireNotNull(work.canvasSize)).pixelCount)
+            val result = ProImageSize.downsample(work, target, budget)
+            assertTrue(result.toString(), result is ProCanvasExtentChange.Changed)
+            val resized = (result as ProCanvasExtentChange.Changed).document
+            assertEquals(work.copy(canvasSize = target), resized)
+            assertSame(work.layers, resized.layers)
+            assertSame(work.layerTree, resized.layerTree)
+            assertSame(work.sourceCanvasSetup, resized.sourceCanvasSetup)
+        }
+        fun refused(
+            label: String, work: ProDocument, target: ProPixelSize = next,
+            limit: Long = budget, sampling: Boolean = false
+        ) {
+            assertTrue("$label must be a valid unsupported document", ProMath.valid(work))
+            val size = work.canvasSize
+            val layers = work.layers
+            val tree = work.layerTree
+            val result = ProImageSize.downsample(work, target, limit)
+            assertTrue("$label: $result", result is ProCanvasExtentChange.Declined)
+            if (sampling) assertEquals(label, samplingRefusal, result)
+            assertEquals(size, work.canvasSize)
+            assertSame(layers, work.layers)
+            assertSame(tree, work.layerTree)
+        }
+        fun alphas(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also {
+            bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            for (index in it.indices) it[index] = Color.alpha(it[index])
+        }
+
+        // Independent inverse reference: subtract the blurred literal contour from
+        // white using native DST_OUT. Never complement bytes from a positive mask.
+        fun inverseCoverage(kind: ProSelectionKind, size: ProPixelSize, diameter: Float, feather: Float): IntArray {
+            val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.WHITE)
+                val bounds = RectF(size.width * (.5f - diameter / 2f), size.height * (.5f - diameter / 2f),
+                    size.width * (.5f + diameter / 2f), size.height * (.5f + diameter / 2f))
+                val path = Path().apply {
+                    if (kind == ProSelectionKind.RECTANGLE) addRect(bounds, Path.Direction.CW)
+                    else addOval(bounds, Path.Direction.CW)
+                }
+                Canvas(bitmap).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    blendMode = BlendMode.DST_OUT
+                    maskFilter = BlurMaskFilter(feather * minOf(size.width, size.height), BlurMaskFilter.Blur.NORMAL)
+                })
+                return alphas(bitmap)
+            } finally { bitmap.recycle() }
+        }
+        fun reference(coverage: IntArray, size: ProPixelSize, photo: RectF, opacity: Int): IntArray {
+            val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            try {
+                val mask = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                try {
+                    val opaquePhoto = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                    try {
+                        opaquePhoto.eraseColor(Color.WHITE)
+                        mask.setPixels(IntArray(coverage.size) { Color.argb(coverage[it], 255, 255, 255) },
+                            0, size.width, 0, 0, size.width, size.height)
+                        val canvas = Canvas(bitmap)
+                        val saved = canvas.saveLayer(0f, 0f, size.width.toFloat(), size.height.toFloat(),
+                            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = opacity })
+                        try {
+                            canvas.drawBitmap(opaquePhoto, null, photo, Paint(Paint.FILTER_BITMAP_FLAG))
+                            canvas.drawBitmap(mask, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
+                        } finally { canvas.restoreToCount(saved) }
+                        return alphas(bitmap)
+                    } finally { opaquePhoto.recycle() }
+                } finally { mask.recycle() }
+            } finally { bitmap.recycle() }
+        }
+        fun nativeAlpha(coverage: Int, opacity: Int): Int =
+            reference(intArrayOf(coverage), ProPixelSize(1, 1), RectF(0f, 0f, 1f, 1f), opacity).single()
+        fun photoBounds(size: ProPixelSize, scale: Float): RectF {
+            // These fixtures are centered square photos; this literal fit is independent
+            // of Pro's geometry, projection, coverage bands and eligibility witness.
+            val side = minOf(size.width, size.height) * scale
+            return RectF((size.width - side) / 2f, (size.height - side) / 2f,
+                (size.width + side) / 2f, (size.height + side) / 2f)
+        }
+        fun render(work: ProDocument, size: ProPixelSize): IntArray {
+            val seen = mutableListOf<ProPixelSize>()
+            val output = ProRaster.renderWithLoader(work.copy(canvasSize = size), size.width, size.height,
+                preview = false) { layer, edge, pixels ->
+                val source = requireNotNull(layer.sourceSize)
+                val (width, height) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
+                seen += ProPixelSize(width, height)
+                val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(Color.WHITE)
+                    image
+                } catch (problem: Throwable) {
+                    image.recycle()
+                    throw problem
+                }
+            }
+            return try {
+                assertEquals(listOf(sample(work.layers.single(), size)), seen)
+                alphas(output)
+            } finally { output.recycle() }
+        }
+        fun compareNative(
+            work: ProDocument, size: ProPixelSize, coverage: IntArray, bounds: RectF,
+            points: List<Pair<Int, Int>>
+        ): IntArray {
+            assertTrue("Native comparison fixture must be valid", ProMath.valid(work))
+            assertTrue("Native output grid must be valid", ProMath.valid(work.copy(canvasSize = size)))
+            val photo = work.layers.single()
+            val opacity = (photo.opacity * 255f).roundToInt()
+            val expected = reference(coverage, size, bounds, opacity)
+            val actual = render(work, size)
+            assertArrayEquals("Independent inverse photo-mask output at $size", expected, actual)
+            // A8 is the implementation being checked, not the oracle. The known
+            // coordinates below have full opaque photo footprints on each grid.
+            ProRaster.FeatherCoverage(photo, size.width, size.height).use { feather ->
+                val row = IntArray(size.width)
+                for (y in points.map { it.second }.distinct()) {
+                    feather.readRow(y, row)
+                    for ((x, _) in points.filter { it.second == y }) {
+                        val index = y * size.width + x
+                        assertEquals("A8 versus independent ARGB inverse at $x,$y on $size", coverage[index], row[x])
+                        assertEquals("Native opacity at $x,$y on $size", nativeAlpha(row[x], opacity), actual[index])
+                    }
+                }
+            }
+            return actual
+        }
+        fun corners(first: Int, last: Int) = listOf(first to first, last to first, first to last, last to last)
+
+        for (kind in listOf(ProSelectionKind.RECTANGLE, ProSelectionKind.ELLIPSE)) {
+            val photo = attached(kind)
+            val mask = requireNotNull(photo.mask)
+            val work = document(photo)
+            assertEquals(sourceSize, sample(photo, grids.first()))
+            assertEquals(ProPixelSize(166, 166), sample(photo, next))
+            for (size in grids) {
+                val coverage = inverseCoverage(kind, size, .5f, .05f)
+                val points = corners(0, size.width - 1)
+                val pixels = compareNative(work, size, coverage, photoBounds(size, 1f), points)
+                assertEquals("Concealed center on $size", 0, pixels[size.height / 2 * size.width + size.width / 2])
+                assertTrue("Native exterior on $size", points.any { (x, y) -> pixels[y * size.width + x] > 0 })
+            }
+            changed(work)
+            val leaf = ProLayerNode.Layer(requireNotNull(photo.layerId))
+            changed(work.copy(layerTree = ProLayerTree(listOf(leaf))))
+
+            val inset = imported.copy(scale = .5f)
+            val soft = attached(kind, photo = inset, diameter = 1f, feather = .2f)
+            val softMasks = grids.map { inverseCoverage(kind, it, 1f, .2f) }
+            val fullPeaks = grids.indices.map { index ->
+                reference(softMasks[index], grids[index], photoBounds(grids[index], .5f), 255).maxOrNull()!!
+            }
+            assertEquals(ProPixelSize(166, 166), sample(soft, grids.first()))
+            assertEquals(ProPixelSize(96, 96), sample(soft, next))
+            assertTrue("Native residual exterior must be positive and partial for $kind: $fullPeaks",
+                fullPeaks.all { it in 1..127 })
+            for ((index, size) in grids.withIndex()) {
+                val pixels = compareNative(document(soft), size, softMasks[index], photoBounds(size, .5f),
+                    corners(size.width / 4, size.width * 3 / 4 - 1))
+                assertEquals("Actual full-opacity residual exterior at $size", fullPeaks[index], requireNotNull(pixels.maxOrNull()))
+            }
+            changed(document(soft))
+            val boundary = (1..255).first { opacity ->
+                fullPeaks.all { (it * opacity + 127) / 255 > 0 && nativeAlpha(it, opacity) > 0 }
+            }
+            assertTrue("A nonzero opacity byte below the boundary must exist", boundary > 1)
+            for (opacity in listOf(1, boundary - 1, boundary).distinct()) {
+                val faded = document(soft.copy(opacity = opacity / 255f))
+                assertTrue(ProMath.valid(faded))
+                assertEquals(opacity, (faded.layers.single().opacity * 255f).roundToInt())
+                val peaks = grids.indices.map { index ->
+                    val size = grids[index]
+                    val points = corners(size.width / 4, size.width * 3 / 4 - 1)
+                    val pixels = compareNative(faded, size, softMasks[index], photoBounds(size, .5f), points)
+                    if (opacity == boundary) {
+                        assertTrue("A fully contained native witness must survive at $size",
+                            points.any { (x, y) -> pixels[y * size.width + x] > 0 })
+                    }
+                    pixels.maxOrNull()!!
+                }
+                if (opacity == boundary) {
+                    assertTrue(peaks.all { it > 0 })
+                    changed(faded)
+                } else {
+                    if (opacity == 1) assertEquals("Residual coverage must die after nonzero layer opacity",
+                        listOf(0, 0), peaks)
+                    assertTrue("At least one grid must fail the prior native/arithmetic opacity boundary",
+                        peaks.indices.any { peaks[it] == 0 || (fullPeaks[it] * opacity + 127) / 255 == 0 })
+                    refused("Native opacity boundary", faded, sampling = true)
+                }
+            }
+            val empty = attached(kind, photo = inset, diameter = 1f, feather = .005f)
+            val emptyWork = document(empty)
+            assertTrue(sample(empty, next).pixelCount < sample(empty, sourceSize).pixelCount)
+            for (size in grids) {
+                val coverage = inverseCoverage(kind, size, 1f, .005f)
+                val pixels = compareNative(emptyWork, size, coverage, photoBounds(size, .5f),
+                    corners(size.width / 4, size.width * 3 / 4 - 1))
+                assertTrue("The enclosing inverse contour must have no native exterior at $size", pixels.all { it == 0 })
+            }
+            refused("Empty native exterior despite decode reduction", emptyWork, sampling = true)
+            for (silent in listOf(photo.copy(visible = false), photo.copy(opacity = 0f), photo.copy(opacity = .001f))) {
+                refused("Hidden or zero-byte photo", document(silent), sampling = true)
+            }
+            refused("Hard inverted contour", document(photo.copy(mask = mask.copy(feather = 0f))))
+            refused("Missing attachment", document(photo.copy(mask = mask.copy(anchor = null))))
+            refused("Missing source dimensions", document(photo.copy(sourceSize = null)))
+            refused("Missing placement", document(photo.copy(sourcePlacement = null)))
+            refused("Nonproportional size", work, ProPixelSize(128, 96))
+            refused("Pixel budget", work, limit = next.pixelCount - 1)
+            refused("Rotated photo", document(photo.copy(rotationDegrees = 15f)))
+            refused("Rotated attachment", document(photo.copy(mask = mask.copy(
+                anchor = requireNotNull(mask.anchor).copy(rotation = 15f)))))
+            refused("Precise photo", document(photo.copy(advancedPrecision = ProPrecisionTransform(scaleX = 1.25))))
+            refused("Photo perspective", document(photo.copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .125))))
+            refused("Non-Normal photo", document(photo.copy(blend = ProBlend.MULTIPLY)))
+            refused("Native precision source", document(photo.copy(precisionPng16 = ProPrecisionPngRef(
+                ProMaskSourceRef("b".repeat(64), 1024L, sourceSize), RegularWorkingProfile.SRGB))))
+            val lasso = mask.copy(kind = ProSelectionKind.LASSO,
+                points = listOf(BrushPoint(.25f, .25f), BrushPoint(.75f, .25f), BrushPoint(.5f, .75f)))
+            refused("Freehand inverse", document(photo.copy(mask = lasso)))
+            val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000096", "Inverse owner", listOf(leaf))
+            refused("Group-owned inverse", work.copy(layerTree = ProLayerTree(listOf(group))))
+            val sibling = ProImageGeometry.recordImport(
+                ProLayer("content://fixture/inverse-sibling").withNewLayerId(), sourceSize)
+            val pair = work.copy(layers = listOf(photo, sibling), layerTree = ProLayerTree(listOf(
+                leaf, ProLayerNode.Layer(requireNotNull(sibling.layerId)))))
+            refused("Additional root photo", pair)
+            refused("Clipping run", pair.copy(layerTree = ProLayerTree(listOf(
+                leaf, ProLayerNode.Layer(requireNotNull(sibling.layerId), clippingBase = photo.layerId)))))
+        }
+
+        // A valid wide canvas has real decode reduction but loses its last whole
+        // photo pixel on the proposed grid. The refusal is not a decode-floor fixture.
+        val wideBefore = ProPixelSize(256, 4)
+        val wideNext = ProPixelSize(128, 2)
+        val narrow = attached(ProSelectionKind.RECTANGLE, photo = imported.copy(scale = .5f), aspect = 64f)
+        val narrowWork = document(narrow, wideBefore)
+        assertEquals(ProPixelSize(166, 166), sample(narrow, wideBefore))
+        assertEquals(ProPixelSize(96, 96), sample(narrow, wideNext))
+        assertEquals(RectF(127f, 1f, 129f, 3f), photoBounds(wideBefore, .5f))
+        assertEquals(RectF(63.5f, .5f, 64.5f, 1.5f), photoBounds(wideNext, .5f))
+        val narrowPoints = listOf(127 to 1, 128 to 1, 127 to 2, 128 to 2)
+        val previousNarrow = compareNative(narrowWork, wideBefore,
+            inverseCoverage(ProSelectionKind.RECTANGLE, wideBefore, .5f, .05f), photoBounds(wideBefore, .5f), narrowPoints)
+        assertTrue(narrowPoints.any { (x, y) -> previousNarrow[y * 256 + x] > 0 })
+        refused("No full photo pixel on the proposed grid", narrowWork, wideNext, sampling = true)
+
+        // Exterior confined to fractional photo pixels is deliberately conservative.
+        // Integer contour bounds put prior full pixel 1 outside [2, 254] and the
+        // proposed full pixel 1 inside [1, 127]. Native fringe coverage is measured.
+        val edgeScale = 255f / 256f
+        val edgeDiameter = 252f / 256f
+        val edgePhoto = attached(ProSelectionKind.RECTANGLE, photo = imported.copy(scale = edgeScale),
+            diameter = edgeDiameter, feather = .0001f)
+        assertTrue(ProMath.valid(document(edgePhoto)))
+        assertEquals(sourceSize, sample(edgePhoto, grids[0]))
+        assertEquals(ProPixelSize(166, 166), sample(edgePhoto, grids[1]))
+        val edgeMasks = grids.map { inverseCoverage(ProSelectionKind.RECTANGLE, it, edgeDiameter, .0001f) }
+        val edgeFull = grids.indices.map { index ->
+            reference(edgeMasks[index], grids[index], photoBounds(grids[index], edgeScale), 255)
+        }
+        fun referencePeak(pixels: IntArray, width: Int, includes: (Int, Int) -> Boolean): Triple<Int, Int, Int> {
+            var bestIndex = -1
+            var bestAlpha = -1
+            for (index in pixels.indices) {
+                if (includes(index % width, index / width) && pixels[index] > bestAlpha) {
+                    bestIndex = index
+                    bestAlpha = pixels[index]
+                }
+            }
+            check(bestIndex >= 0)
+            return Triple(bestIndex % width, bestIndex / width, bestAlpha)
+        }
+        // Scan only these already allocated small test references. The literal photo
+        // bounds define complete pixels independently of the production corner witness.
+        val priorFullPeak = referencePeak(edgeFull[0], 256) { x, y -> x in 1..254 && y in 1..254 }
+        val proposedFringePeak = referencePeak(edgeFull[1], 128) { x, y -> x == 0 || x == 127 || y == 0 || y == 127 }
+        val proposedFullPeak = referencePeak(edgeFull[1], 128) { x, y -> x in 1..126 && y in 1..126 }
+        val priorCorners = corners(1, 254).map { (x, y) -> edgeFull[0][y * 256 + x] }
+        val proposedCorners = corners(1, 126).map { (x, y) -> edgeFull[1][y * 128 + x] }
+        val nativeSamples = mutableMapOf<Int, Int>()
+        fun fringeAlpha(coverage: Int, opacity: Int): Int = if (coverage == 0) 0 else {
+            nativeSamples.getOrPut(coverage * 256 + opacity) { nativeAlpha(coverage, opacity) }
+        }
+        val edgeOpacity = (1..255).firstOrNull { opacity ->
+            (priorFullPeak.third * opacity + 127) / 255 > 0 &&
+                fringeAlpha(priorFullPeak.third, opacity) > 0 &&
+                priorCorners.any { (it * opacity + 127) / 255 > 0 && fringeAlpha(it, opacity) > 0 } &&
+                fringeAlpha(proposedFringePeak.third, opacity) > 0 &&
+                fringeAlpha(proposedFullPeak.third, opacity) == 0
+        }
+        val edgeDiagnostic = if (edgeOpacity == null) {
+            val bytes = priorCorners + proposedCorners +
+                listOf(priorFullPeak.third, proposedFringePeak.third, proposedFullPeak.third)
+            // Reuse scalar samples, skip zero coverage, and probe each distinct byte once.
+            val firstPositive = bytes.distinct().associateWith { coverage ->
+                if (coverage == 0) null else (1..255).firstOrNull { fringeAlpha(coverage, it) > 0 }
+            }
+            val fringeIndex = proposedFringePeak.second * 128 + proposedFringePeak.first
+            val photoOnlyFringe = reference(IntArray(128 * 128) { 255 }, grids[1],
+                photoBounds(grids[1], edgeScale), 255)[fringeIndex]
+            " photoScale=255/256 maskDiameter=252/256 feather=.0001" +
+                " priorFullPeak(x,y,a)=" + priorFullPeak + " proposedFringePeak(x,y,a)=" + proposedFringePeak +
+                " proposedFullPeak(x,y,a)=" + proposedFullPeak +
+                " priorCorners=" + priorCorners + " proposedCorners=" + proposedCorners +
+                " fringeMask=" + edgeMasks[1][fringeIndex] + " fringePhoto=" + photoOnlyFringe +
+                " nativeFirst=" + firstPositive +
+                " priorArithmeticFirst=" + priorCorners.map { if (it == 0) null else (128 + it - 1) / it }
+        } else ""
+        assertNotNull("The literal fractional fringe must separate native edge pixels from full photo pixels" +
+            edgeDiagnostic, edgeOpacity)
+        val fringe = document(edgePhoto.copy(opacity = requireNotNull(edgeOpacity) / 255f))
+        for ((index, size) in grids.withIndex()) {
+            val pixels = compareNative(fringe, size, edgeMasks[index], photoBounds(size, edgeScale),
+                corners(1, size.width - 2))
+            if (index == 0) assertTrue(corners(1, 254).any { (x, y) -> pixels[y * 256 + x] > 0 })
+            else {
+                val witness = proposedFringePeak.second * 128 + proposedFringePeak.first
+                assertTrue("Actual native fractional exterior remains visible", pixels[witness] > 0)
+                assertTrue("Every fully contained proposed photo pixel must be noncontributing",
+                    (1..126).all { y -> (1..126).all { x -> pixels[y * 128 + x] == 0 } })
+                assertTrue(corners(1, 126).all { (x, y) -> pixels[y * 128 + x] == 0 })
+            }
+        }
+        refused("Only fractional exterior on the proposed grid", fringe, sampling = true)
+    }
 
     private fun composition(): ProDocument {
         val base = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = originalSize)
