@@ -713,21 +713,22 @@ internal class RegularBatchRunner(
                 // An older marker matched to an acknowledged attempt is safe to remove. An
                 // unknown create stays blocked, even when the provider returned no usable URI.
                 if (files.unconfirmedReservation(output)) return@withContext
-                fun createDestination(): RegularBatchExport.Destination {
+                // Let Cancel win during read-only first-delivery checks before authorizing creation.
+                val preparedCreate = if (retrySnapshot == null && documents is RegularBatchCreatePreflight) {
+                    documents.prepareCreate(plan)
+                } else null
+                var created: RegularBatchExport.Destination? = null
+                val authorization = store.withCurrentSnapshot(requireNotNull(opened.identity)) {
+                    active.ensureActive()
                     files.releaseReservation(plan.id)
-                    return documents.create(plan) { files.reserve(plan.id, attemptId) }
+                    val reserve = { files.reserve(plan.id, attemptId) }
+                    created = if (preparedCreate == null) documents.create(plan, reserve) else preparedCreate(reserve)
                 }
-                val target = if (retrySnapshot == null) {
-                    createDestination()
-                } else {
-                    var created: RegularBatchExport.Destination? = null
-                    val authorization = store.withCurrentSnapshot(retrySnapshot) {
-                        active.ensureActive()
-                        created = createDestination()
-                    }
-                    if (authorization is RegularBatchExportStore.Result.Failed) throw IOException(STALE_RETRY)
-                    requireNotNull(created)
+                if (authorization is RegularBatchExportStore.Result.Failed) {
+                    if (retrySnapshot != null) throw IOException(STALE_RETRY)
+                    return@withContext
                 }
+                val target = requireNotNull(created)
                 val attempt = Attempt(attemptId, target)
                 val copying = if (retrySnapshot == null) change(store, allowCanceled = true) {
                     it.beginCopy(it.revision, plan.id, attempt)
@@ -736,6 +737,7 @@ internal class RegularBatchRunner(
                     if (next !is Update.Accepted) throw IOException("The batch state changed before this action.")
                     requireNotNull(committed(store, retrySnapshot, next.job).job)
                 }
+                // A target without an acknowledged COPYING attempt retains its reservation.
                 if (copying.output(plan.id)?.currentAttempt != attempt) return@withContext
                 files.releaseReservation(plan.id)
                 val measured = try {

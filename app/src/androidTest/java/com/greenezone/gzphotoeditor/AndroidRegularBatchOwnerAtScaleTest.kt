@@ -77,6 +77,7 @@ import com.greenezone.gzphotoeditor.editor.RegularJpegXmp
 import com.greenezone.gzphotoeditor.ui.LocalRegularBatchRunnerFactory
 import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.RegularBatchCreatePreflight
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
 import com.greenezone.gzphotoeditor.ui.nativeBatchFileIdentity
@@ -101,6 +102,8 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -109,7 +112,9 @@ import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1054,6 +1059,220 @@ class AndroidRegularBatchOwnerAtScaleTest {
             val actual = fixture.read(outputUri)
             assertArrayEquals(completedBytes, actual)
             assertArrayEquals(pixels(inputs.sourceBytes[sourceIndex]), pixels(actual))
+            inputs.uris.forEachIndexed { index, uri ->
+                assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri))
+            }
+        }
+    }
+
+    @Test fun cancelBatchStopsBeforeCreateAndSettlesAnActiveCopyBeforeResume() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(3)
+            val catalogBefore = snapshot(fixture.catalogStore).identity
+            val folder = Uri.parse("content://media/tree/held-batch-cancel")
+            val media = MediaDocuments(fixture)
+            val selectedId = AtomicReference<UUID>()
+            val pausePreflight = AtomicBoolean(true)
+            val preflightEntered = CountDownLatch(1)
+            val releasePreflight = CountDownLatch(1)
+            val copyEntered = CountDownLatch(1)
+            val releaseCopy = CountDownLatch(1)
+            val prefixSize = 12
+            val documents = object : RegularBatchDocuments by media, RegularBatchCreatePreflight {
+                private fun holdPreflight(plan: RegularBatchExport.OutputPlan) {
+                    if (plan.id == selectedId.get() && pausePreflight.compareAndSet(true, false)) {
+                        preflightEntered.countDown()
+                        check(releasePreflight.await(45, TimeUnit.SECONDS)) { "Batch create preflight was not released." }
+                    }
+                }
+
+                override fun prepareCreate(plan: RegularBatchExport.OutputPlan):
+                    (() -> Unit) -> RegularBatchExport.Destination {
+                    holdPreflight(plan)
+                    return { beforeCreate -> media.create(plan, beforeCreate) }
+                }
+
+                override fun create(
+                    plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+                ): RegularBatchExport.Destination {
+                    holdPreflight(plan)
+                    return media.create(plan, beforeCreate)
+                }
+
+                override fun write(target: RegularBatchExport.Destination): OutputStream {
+                    val stream = media.write(target)
+                    if (media.created[selectedId.get()]?.toString() != target.uri) return stream
+                    return object : FilterOutputStream(stream) {
+                        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                            if (copyEntered.count == 0L) {
+                                out.write(buffer, offset, length)
+                                return
+                            }
+                            check(length > prefixSize)
+                            out.write(buffer, offset, prefixSize)
+                            out.flush()
+                            copyEntered.countDown()
+                            check(releaseCopy.await(45, TimeUnit.SECONDS)) { "Batch provider copy was not released." }
+                            out.write(buffer, offset + prefixSize, length - prefixSize)
+                        }
+                    }
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, documents)
+            val started = runner.start(fixture.catalogStore, inputs.targets, folder, ImageExportFormat.PNG).job
+            val (prior, selected, pending) = started.items.map { it.outputs.single() }
+            selectedId.set(selected.plan.id)
+            val jobId = started.jobId
+            val seeded = runner.runOutput(jobId, prior.plan.id) {}.job
+            val kept = requireNotNull(seeded.output(prior.plan.id))
+            assertEquals(Phase.VERIFIED, kept.phase)
+            assertEquals(selected, seeded.output(selected.plan.id))
+            assertEquals(pending, seeded.output(pending.plan.id))
+
+            fun providerCounts() = listOf(media.scopeClaims, media.createCalls, media.writeCalls, media.readCalls)
+            fun replaceOutputs(job: RegularBatchExport, vararg rows: RegularBatchExport.Output) = job.items.map { item ->
+                item.copy(outputs = item.outputs.map { existing ->
+                    rows.firstOrNull { it.plan.id == existing.plan.id } ?: existing
+                })
+            }
+            suspend fun awaitStatus(status: JobStatus): RegularBatchExport = withTimeout(15_000) {
+                var job = requireNotNull(runner.active()).job
+                while (job.status != status) {
+                    delay(25)
+                    job = requireNotNull(runner.active()).job
+                }
+                job
+            }
+            fun deliveredBytes(output: RegularBatchExport.Output, sourceIndex: Int): ByteArray {
+                val receipt = requireNotNull(output.publication)
+                assertEquals(output.attempts.single().id, receipt.attemptId)
+                val bytes = fixture.read(Uri.parse(receipt.destination.uri))
+                assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), receipt.independentlyRead)
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                try {
+                    assertEquals(3, bitmap.width)
+                    assertEquals(2, bitmap.height)
+                    val samples = IntArray(6)
+                    bitmap.getPixels(samples, 0, 3, 0, 0, 3, 2)
+                    val expected = IntArray(6) { index ->
+                        val red = 20 + sourceIndex + 3 * index
+                        Color.rgb(red, red + 24, red + 53)
+                    }
+                    assertArrayEquals(expected, samples)
+                } finally {
+                    bitmap.recycle()
+                }
+                return bytes
+            }
+
+            val keptBytes = deliveredBytes(kept, 0)
+            val canceledPending = pending.copy(phase = Phase.CANCELED)
+            val settled = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                try {
+                    mount(host, fixture, picker) { RegularBatchRunner(it, documents) }
+                    openBatch()
+                    await("1 of 3 verified").assertIsDisplayed()
+                    tap("Resume batch")
+                    compose.waitUntil(15_000) { preflightEntered.count == 0L }
+                    val beforeCreate = requireNotNull(runner.active()).job
+                    val staged = requireNotNull(beforeCreate.output(selected.plan.id))
+                    assertEquals(Phase.STAGED, staged.phase)
+                    assertEquals(selected.copy(phase = Phase.STAGED, stage = staged.stage), staged)
+                    assertEquals(seeded.snapshot.copy(revision = seeded.revision + 1,
+                        items = replaceOutputs(seeded, staged)), beforeCreate.snapshot)
+                    val stage = requireNotNull(staged.stage)
+                    val stageFile = fixture.stage(jobId, stage)
+                    val frozenBytes = stageFile.readBytes()
+                    val reservation = File(stageFile.parentFile, "${selected.plan.id}.creation")
+                    assertEquals(listOf(1, 1, 1, 1), providerCounts())
+
+                    tap("Cancel batch")
+                    val canceledBeforeCreate = awaitStatus(JobStatus.CANCELED)
+                    assertEquals(beforeCreate.snapshot.copy(revision = beforeCreate.revision + 1,
+                        status = JobStatus.CANCELED,
+                        items = replaceOutputs(beforeCreate, staged.copy(phase = Phase.CANCELED), canceledPending)),
+                        canceledBeforeCreate.snapshot)
+                    await("Canceling…").assertIsDisplayed()
+                    releasePreflight.countDown()
+                    await("Resume batch").assertIsEnabled()
+                    assertEquals(canceledBeforeCreate.snapshot, requireNotNull(runner.active()).job.snapshot)
+                    assertEquals(listOf(1, 1, 1, 1), providerCounts())
+                    assertEquals(setOf(prior.plan.id), media.created.keys)
+                    assertFalse(reservation.exists())
+                    assertArrayEquals(frozenBytes, stageFile.readBytes())
+
+                    tap("Resume batch")
+                    compose.waitUntil(15_000) { copyEntered.count == 0L }
+                    val copying = requireNotNull(runner.active()).job
+                    val active = requireNotNull(copying.output(selected.plan.id))
+                    assertEquals(Phase.COPYING, active.phase)
+                    val attempt = active.attempts.single()
+                    val target = Uri.parse(attempt.destination.uri)
+                    assertEquals(staged.copy(phase = Phase.COPYING, attempts = listOf(attempt)), active)
+                    assertEquals(canceledBeforeCreate.snapshot.copy(
+                        revision = canceledBeforeCreate.revision + 2, status = JobStatus.ACTIVE,
+                        items = replaceOutputs(canceledBeforeCreate, active, pending)), copying.snapshot)
+                    assertEquals(setOf(prior.plan.id, selected.plan.id), media.created.keys)
+                    assertEquals(target, media.created[selected.plan.id])
+                    assertEquals(listOf(1, 2, 2, 1), providerCounts())
+                    assertArrayEquals(frozenBytes.copyOf(prefixSize), fixture.read(target))
+
+                    tap("Cancel batch")
+                    val canceling = awaitStatus(JobStatus.CANCEL_REQUESTED)
+                    assertEquals(copying.snapshot.copy(revision = copying.revision + 1,
+                        status = JobStatus.CANCEL_REQUESTED, items = replaceOutputs(copying, canceledPending)),
+                        canceling.snapshot)
+                    await("Canceling…").assertIsDisplayed()
+                    await("1 of 3 verified").assertIsDisplayed()
+                    assertEquals(listOf(1, 2, 2, 1), providerCounts())
+
+                    releaseCopy.countDown()
+                    await("2 of 3 verified").assertIsDisplayed()
+                    await("Resume batch").assertIsEnabled()
+                    assertNull(picker.pending)
+                    val finished = requireNotNull(runner.active()).job
+                    val receipt = RegularBatchExport.Publication(attempt.id, attempt.destination, stage.bytes)
+                    val verified = active.copy(phase = Phase.VERIFIED, publication = receipt)
+                    assertEquals(canceling.snapshot.copy(revision = canceling.revision + 1,
+                        status = JobStatus.CANCELED, items = replaceOutputs(canceling, verified)), finished.snapshot)
+                    assertArrayEquals(frozenBytes, deliveredBytes(verified, 1))
+                    assertFalse(stageFile.exists())
+                    assertFalse(reservation.exists())
+                    assertEquals(listOf(1, 2, 2, 2), providerCounts())
+                    finished
+                } finally {
+                    releasePreflight.countDown()
+                    releaseCopy.countDown()
+                }
+            }
+
+            val verified = requireNotNull(settled.output(selected.plan.id))
+            val copiedBytes = deliveredBytes(verified, 1)
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                val picker = FolderPicker()
+                mount(fresh, fixture, picker) { RegularBatchRunner(it, documents) }
+                openBatch()
+                await("2 of 3 verified").assertIsDisplayed()
+                assertEquals(settled.snapshot, requireNotNull(runner.active()).job.snapshot)
+                tap("Resume batch")
+                await("3 of 3 verified").assertIsDisplayed()
+                await("New batch").assertIsEnabled()
+                assertNull(picker.pending)
+            }
+            val complete = requireNotNull(runner.active()).job
+            val resumed = requireNotNull(complete.output(pending.plan.id))
+            assertEquals(Phase.VERIFIED, resumed.phase)
+            assertEquals(pending.plan, resumed.plan)
+            assertEquals(settled.snapshot.copy(revision = settled.revision + 4, status = JobStatus.ACTIVE,
+                items = replaceOutputs(settled, resumed)), complete.snapshot)
+            assertEquals(setOf(prior.plan.id, selected.plan.id, pending.plan.id), media.created.keys)
+            assertEquals(3, media.created.values.toSet().size)
+            assertEquals(listOf(1, 3, 3, 3), providerCounts())
+            assertArrayEquals(keptBytes, deliveredBytes(kept, 0))
+            assertArrayEquals(copiedBytes, deliveredBytes(verified, 1))
+            deliveredBytes(resumed, 2)
+            assertEquals(catalogBefore, snapshot(fixture.catalogStore).identity)
             inputs.uris.forEachIndexed { index, uri ->
                 assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri))
             }
