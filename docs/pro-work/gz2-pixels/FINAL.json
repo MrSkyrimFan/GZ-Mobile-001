@@ -1,5 +1,5 @@
 {
-  "state": "RUNNING_INPUTS",
+  "state": "FAILED_BUILD_CORRECTION_PENDING",
   "updated_utc": "2026-12-13T22:57:14Z",
   "assignment": 7681924316,
   "base_application": "5e4610c2425cb2349ae87c264d4d152605a91b7b",
@@ -23,5 +23,8 @@
   ],
   "dispatch_utc": "2026-12-13 23:05:28 UTC",
   "last_lookup_utc": "2026-12-13 23:06:29 UTC",
-  "helpers": "completed/stopped"
+  "helpers": "completed/stopped",
+  "failed_run": 49176517155,
+  "failure_comment": 7682367630,
+  "monitoring": "CLOSED"
 }

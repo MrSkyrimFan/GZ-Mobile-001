@@ -1,0 +1,35 @@
+{
+  "state": "FAILED_ANDROID_TEST_COMPILATION",
+  "run": 49176517155,
+  "attempt": 1,
+  "application": "f3c3e1f900249377730b54dcacd2ae97908e2d6f",
+  "application_tree": "886821c9a4e4174e4d9592349e261b56793539fd",
+  "check": "de02496d930eff9102695deccc8f82c754859c7c",
+  "check_tree": "6c56964c89a0f54c22578414efce113809c46b68",
+  "job_id": 151279167174,
+  "terminal_lookup_utc": "2026-12-13 23:12:54 UTC",
+  "error_lines": [
+    "2026-12-13T23:10:17.4383803Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoSourceExportTest.kt:529:21 Type argument for reified type parameter 'T' was inferred to the intersection of ['Comparable<*>?' & 'Serializable?']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged.",
+    "2026-12-13T23:10:17.4386339Z > Task :app:compileDebugAndroidTestKotlin FAILED",
+    "2026-12-13T23:10:17.6593146Z BUILD FAILED in 3m 52s",
+    "2026-12-13T23:10:18.1482977Z ##[error]Process completed with exit code 1."
+  ],
+  "android_methods_started": 0,
+  "signed_input_archive": false,
+  "planned_fix": "Explicit toTypedArray<Any?> for heterogeneous MatrixCursor query row; no behavior or production edits.",
+  "source_leaves": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoPixelPins.kt",
+      "sha": "5f96ca48d7cec100e967e9eed3bc327afc6e7fcb"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt",
+      "sha": "7a25c6b0d5176862c75093ce469c308a3ec0c5c7"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoSourceExportTest.kt",
+      "sha": "8fb623208017e9f4dbbd15c088cb9b228f9ea1ab"
+    }
+  ],
+  "monitoring": "CLOSED"
+}
