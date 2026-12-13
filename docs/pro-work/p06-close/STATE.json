@@ -2,7 +2,7 @@
   "assignment": 7678413552,
   "ack": 7678428190,
   "claim": 7678527492,
-  "stage": "Signed check published once; first discovery unindexed",
+  "stage": "Single accepted run bound; input build in progress",
   "baseline": "b154494155115c36a86c1b9f9d5b53f516f11109",
   "sourceBranch": "gpt/pro-p06-guard",
   "application": "b382e16c0780f572520ba44d1e4c65b810702588",
@@ -52,16 +52,16 @@
     "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput",
     "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen"
   ],
-  "run": null,
-  "attempt": null,
+  "run": 49152203787,
+  "attempt": 1,
   "dispatchRequestAt": "2026-12-13 19:17:06 UTC",
   "dispatchAt": "2026-12-13 19:17:07 UTC",
   "discovery": {
     "head": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
     "event": "push",
-    "requestStart": "2026-12-13 19:17:07 UTC"
+    "requestStart": "2026-12-13 19:21:48 UTC"
   },
-  "lastStatusRequestAt": "2026-12-13 19:17:07 UTC",
+  "lastStatusRequestAt": "2026-12-13 19:22:09 UTC",
   "preDispatchComment": 7678596479,
   "acceptedComment": 7678601485,
   "preflightNotes": "e9cfa9cf4ef1afabf786aa61dc776d5617543d40",
@@ -74,5 +74,17 @@
   },
   "cutoff": "2026-12-13T20:15:00Z",
   "handset": "HELD",
-  "standard": "No reservation; Sol only"
+  "standard": "No reservation; Sol only",
+  "runIdentity": {
+    "head": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
+    "tree": "702051a784e7eb53c53954287ba1e813ff588207",
+    "event": "push",
+    "created": "2026-12-13T19:17:09Z",
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49152203787"
+  },
+  "occupiedStandard": {
+    "pr": 408,
+    "head": "02bc4f6ea2d03cc702134ce7cb618961f091a692",
+    "owner": "Sol"
+  }
 }
