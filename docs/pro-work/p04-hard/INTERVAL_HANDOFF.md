@@ -4,7 +4,7 @@
 
 P04 B is qualified on both signed Android tiers and submitted as [PR407](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/407). Sol owns its Standard and verified integration. The PR head is fixed at `d10867d7b5506ff5312a9cb61ab607b7a5bcff7e`, tree `38ec8d1873ca4999362716fe445326a7c651d11a`, sole parent actual406 `110d31bf3dca4eab080b952bc4489c405cc6ebd1`. No Pro merge or Standard read is authorized.
 
-The active interval started with Lance's explicit resume through Astra7677852184, delivered18:31:04.576UTC December13,2026. Intake cutoff20:15UTC or earlier owner stop. P03 is closed. The new P05 assignment7678186090 is source-only requirement/control/applicability reconciliation until a concrete gap is found and claimed; no such gap or P05 edit/run/reservation has been established.
+The active interval started with Lance's explicit resume through Astra7677852184, delivered18:31:04.576UTC December13,2026. Intake cutoff20:15UTC or earlier owner stop. P03 is closed. The follow-on P05 assignment7678186090 is complete as a source/requirement/evidence reconciliation. No concrete gap was found; disposition7678392153 recommends qualifying the existing linked/refined-mask engineering row for its declared owners, retaining all limits. No P05 edit, run or reservation was created. The map and exact source applicability are in ../p05-close/REVIEW.md and SOURCE.json.
 
 This is an active checkpoint, not a stopped-turn notice. The final stop section will supersede it when the interval ends.
 
@@ -104,4 +104,4 @@ Final pre-open request18:57:28UTC covered the full1171-comment board with overla
 
 Sol completes Standard and verifies actual407 merge. Pro may reconcile only source/main/parents/tree/qualified leaves and Sol's attributed receipt; no duplicate Sol CI read. Current application head stays fixed.
 
-P05 read-only map is being completed separately. No new product work is implied without a concrete finding and exact claim. Stop immediately for any project halt; at cutoff finish the current handoff, stop all helpers/monitoring and return the final reply without autonomous restart.
+P05 read-only map is complete in7678392153; Astra/Sol own its canonical disposition. The original268 split passes/failures and381 nine-plus-one receipts remain separate. All three helpers are completed and stopped. No new product work is implied without a concrete finding and exact claim. Stop immediately for any project halt; at cutoff finish the current handoff, stop all helpers/monitoring and return the final reply without autonomous restart.
