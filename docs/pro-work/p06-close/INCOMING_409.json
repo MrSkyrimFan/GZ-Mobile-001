@@ -1,0 +1,45 @@
+{
+  "base": "9a1f5da250b517de99b0a3caffa5c0e713bd03de",
+  "head": "ac18f097bf6a7928291fda610e08cc32815c2a3f",
+  "tree": "261fc0a3d2c7e6a5cabf9c7eda505ede3953afa9",
+  "files": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+      "sha": "6c50a99b3aa42997ea436c9761a5d826e19ad25d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+      "sha": "95b54395ab3d3bd56bd8dc582c139dcbe6951693"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt",
+      "sha": "b71afedd345cb29c00beea6beeb700b516a4dc3d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+      "sha": "cc8a1c929f7f476dc660946bb9ac5b927a177aa2"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+      "sha": "980810d3bd73f1a6d4dbc3e6482318e9a866e07e"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchDocuments.kt",
+      "sha": "41a82874fd7bca66e8e9d919a1673c85642f3861"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+      "sha": "315308eb443eed1411cbee4217741bbf14de3b71"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "sha": "8ed6b6f12bc52a3f5e8f50c5c9792d87d4f41173"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "sha": "7b341c6167fa0182054fb234b4a7bcacd2d2c749"
+    }
+  ],
+  "review": "Independent helper complete recursive-tree and source/caller review plus root fixed-input comparison. Six Regular Batch production leaves, one Batch fixture and two canonical docs; no Pro, build, instrumentation or ordinary Pro PNG dependency change. Both P06 methods directly mount ProWorkspaceScreenContent. Exact test preimageed7aea77b922c52cbc0a98050f68a1cfbd103582 is unchanged. Preserve original signed input; carry only qualified068c28839e3c135458c3bfa66755ec365c35429c after actual merge binding. No source-based repeat/widen reason.",
+  "scope": "Proposed source only; no merge or runtime credit; no Sol CI read."
+}

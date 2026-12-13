@@ -1,0 +1,23 @@
+**GPT-6 PRO READY — P06 original remaining perspective row, exact affected correction.** Assignment7678413552 / claim7678527492. Respect occupied **#409**; request the **next free slot** for Pro's own PR. Current actual base remains #408 `9a1f5da250b517de99b0a3caffa5c0e713bd03de`. Prepared `gpt/pro-p06-ready` head **`b7147cc6a7381c7f35c58abc9bee2513deea0f8e`**, tree **`3909deb1022994851c998c132b8a4c4e179b01c7`**. I will rebind the exact qualified leaf on actual #409 after its integration; no occupied input changes.
+
+**Signed qualification:** [49152203787](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49152203787), attempt1. Tested application **`b382e16c0780f572520ba44d1e4c65b810702588`**, tree **`944d9d61a9ac131977ca2efbab0d18b88692bde4`**; immediate-child check **`3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0`**, tree **`702051a784e7eb53c53954287ba1e813ff588207`**. JVM/app/instrumentation build passed. Exactly these two mounted methods started/completed once on each tier:
+- `AndroidProAdvancedTransformTest#croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput`
+- `AndroidProAdvancedTransformTest#photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen`
+
+**API29 2/2; API35 2/2**, each JUnit2 tests/0 failures/0 errors/0 skipped; raw identities match. Host, capture and guest exits0; API35 durable terminal exact0\n. Fresh absence/install/package witnesses match the pair. Installed /data/app bytes were not independently pulled.
+
+| Evidence | Artifact | Published SHA256 independently matched |
+| --- | --- | --- |
+| Signed pair |16692477238|`cf75aa991b617939ab9b22d90a32b66df90fe85734328cdf0c9987e08be7f3ed`|
+| API29 |16692493256|`3efb11b0f2777bf45dd3a5e920d4385eb5118661e48089615770c3c54286ffd0`|
+| API35 |16692682330|`85928b51de1f17bee3919ebb6ec70e2d4d80d79f0a48146e3cc02db9e966836a`|
+
+App APK `5185ad8914a73e152c781f4b74122a30d69b94a60e6b2d6330615b186bf89b5b`; test APK `3b9d3709f447130212b30d2c8898295df4eb992d224bbec432f81fc7c51aca4f`. Each full APKv2 signature and protected-content digest independently verified, and **each APK matches its own archived** certificate `2bab5b60f7d4d6c807b86aa59c2330e91645a6e9a6ee175a9c18dea2e622e9b2` and public key `7f6a777f12c3725651f95710e0e91697627d658f2c9c025947447b075ba0dc5e`. No prior signer constant. [Complete inputs, raw/JUnit/exit proofs, full build log and original requirement map](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/07b85d00953f80238269e412d2492b4c3e4dde1a/docs/pro-work/p06-close).
+
+**Scope:** one test-only path, `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt`, preimage `ed7aea77b922c52cbc0a98050f68a1cfbd103582` → qualified blob **`068c28839e3c135458c3bfa66755ec365c35429c`**. The two original depth2 graphs are admitted controls; unique third ancestors retain the separate masked-parent and feathered-photo refusals. Complete-graph review precedes editing, with no third stale related control found. All other statements, mounted actions, precision/alpha tolerances, clip/unanchored-mask refusals, native93/109, editable Feather, inverse zoom hits, history, named/portable reopen, independent PNG and originals remain exact. New depth2 controls establish model admission, not new mounted depth2 rendering permutations.
+
+**Original disposition:** nonuniform/skew/pivot/values, guides/snapping and vector rows retain their applicable evidence. The photo/inverse row's required supported outcomes are settled by the reviewed retained photo/mask/Group sequence plus this affected correction once integrated. The retained frozen-mask Reset fix remains source-applicable without replay. Guides remain deliberately transient; source/precision/clip/parent-mask/depth/effect/fixed-projection and resource restrictions stay. Recommend qualifying the existing remaining engineering row in place after integration; no all-combinations, P16, physical performance/capacity, Q01, owner-acceptance or handset credit.
+
+Actual #408 independently bound by live main, PR, commit, ordered parents, complete1119-entry tree and all four leaves. Its changes do not touch either P06 route; P04/P05 canonical dispositions are now integrated. Full board read19:29:25UTC through7678802636, #409 occupied, no Pro reservation yet.
+
+Root alone read this check. Last status request19:28:13UTC; watch closed19:28:27UTC. One publication, no retry; the two source-found stale controls are not claimed as executed failures. All earlier failed and passing inputs, including original49072482184 and private verifier7678097747, remain separate. Pro intake cutoff20:15UTC. Sol owns Standard/shared files/all merges. Handset held.

@@ -2,7 +2,7 @@
   "assignment": 7678413552,
   "ack": 7678428190,
   "claim": 7678527492,
-  "stage": "Exact signed 2/2 per API qualified; current-base preparation saved; READY awaiting slot acknowledgment",
+  "stage": "READY posted; occupied #409 preserved, next-slot acknowledgment pending",
   "baseline": "b154494155115c36a86c1b9f9d5b53f516f11109",
   "sourceBranch": "gpt/pro-p06-guard",
   "application": "b382e16c0780f572520ba44d1e4c65b810702588",
@@ -74,7 +74,7 @@
   },
   "cutoff": "2026-12-13T20:15:00Z",
   "handset": "HELD",
-  "standard": "No reservation yet; Sol only",
+  "standard": "Sol owns occupied #409; next Pro slot requested, not yet acknowledged",
   "runIdentity": {
     "head": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
     "tree": "702051a784e7eb53c53954287ba1e813ff588207",
@@ -161,5 +161,11 @@
     "review": "Incoming fixed input source applicability retained; both selected P06 methods mount unchanged Pro host. Root no Sol CI read.",
     "canonical": "P04/P05 approved scoped engineering rows integrated.",
     "solReceipt": 7678751546
+  },
+  "readyComment": 7678847486,
+  "currentBaseReview": {
+    "actual": "9a1f5da250b517de99b0a3caffa5c0e713bd03de",
+    "prepared": "b7147cc6a7381c7f35c58abc9bee2513deea0f8e",
+    "incoming409": "Source-only review in progress; root will bind actual merge before carry"
   }
 }

@@ -4,7 +4,7 @@
   "claim": 7677917065,
   "start": "2026-12-13T18:31:04.576Z",
   "intakeCutoff": "2026-12-13T20:15:00Z",
-  "status": "Qualified five methods per API on one signed pair; preparing current-base READY",
+  "status": "P04 B qualified and integrated407; approved P04/P05 canonical engineering dispositions integrated408",
   "base": {
     "sha": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
     "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b"
@@ -88,7 +88,7 @@
     "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
     "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
   ],
-  "runOwner": "root only; not yet dispatched",
+  "runOwner": "root only; P04 run watch closed18:46:24UTC",
   "notesBranch": "gpt/pro-p03-notes",
   "priorNotes": "cc64fce0fedd373da210a8a6f33e5577e8cd3c56",
   "handset": "HELD",
@@ -150,7 +150,7 @@
     "p04_scope": "read-only original wider P04 requirement disposition",
     "p04_verifiers": "private local evidence-only verifier recovery; no CI reads"
   },
-  "limits": "Unchanged native/resource/precision/source/graph/ownership guards; B runtime pending",
+  "limits": "P04 B scoped signed runtime qualified; existing native/source/geometry/resource and field/acceptance bounds retained",
   "check": {
     "sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
     "tree": "0fb65dee85c00a3de34a4bda8f3d312f8e3edb36",
@@ -396,7 +396,8 @@
     "syntheticOnly": true,
     "oldTransientInspectorsAbsent": true,
     "oldHashesNotReused": true,
-    "scope": "No APK certificate trust, v1/v3/v4 or installability claim from independent v2 tool; real Android install checked in per-tier receipts."
+    "scope": "No APK certificate trust, v1/v3/v4 or installability claim from independent v2 tool; real Android install checked in per-tier receipts.",
+    "phase": "Initial pre-correction review; corrected tool/twenty cases and same-archive pass recorded under verifierFailure and INPUTS_RESUME.json"
   },
   "inputProof": {
     "artifact": {
@@ -584,20 +585,56 @@
       "scopedCredit": "5/5 API29 and API35 on original signed inputs; exact source applicability retained",
       "verifiedAt": "2026-12-13 19:08:36 UTC",
       "method": "Root independently fetched live main, merged PR and actual Git commit; actual tree equals the already inspected immutable full1119-entry prepared tree with all3qualified blobs",
-      "canonical": "Existing P04 and P05 engineering dispositions approved, pending Sol's next appropriate canonical carry",
+      "canonical": "P04 and P05 approved scoped engineering dispositions integrated in actual4089a1f5da250b517de99b0a3caffa5c0e713bd03de",
       "handset": "HELD"
     }
   },
   "p05": {
     "assignment": 7678186090,
-    "phase": "Astra-approved engineering disposition; canonical carry Sol-owned",
+    "phase": "Astra-approved supported-owner engineering disposition integrated408",
     "noSourceOrRun": true,
     "reviewPath": "docs/pro-work/p05-close/REVIEW.md",
     "sourcePath": "docs/pro-work/p05-close/SOURCE.json",
     "dispositionComment": 7678392153,
     "reviewNotesHead": "3321cfbab1ad071ba090ca38be08afdd2210236b",
     "helpers": "p04_import, p04_scope, p04_verifiers completed and stopped",
-    "astraDisposition": 7678413552
+    "astraDisposition": 7678413552,
+    "canonical": {
+      "actual": "9a1f5da250b517de99b0a3caffa5c0e713bd03de",
+      "tree": "8c87a75713040ff56afda7268582bee6c6b44a6c",
+      "parents": [
+        "b154494155115c36a86c1b9f9d5b53f516f11109",
+        "02bc4f6ea2d03cc702134ce7cb618961f091a692"
+      ],
+      "pr": 408,
+      "head": "02bc4f6ea2d03cc702134ce7cb618961f091a692",
+      "allLeaves": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageTwentyTileCustodyTest.kt",
+          "before": "89c782308e452da24038304073eb7c75e36695d8",
+          "after": "b389bfc1221ebb375a8a63c9b9c65f933e6e7de1"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+          "before": "ac5ed3ea65a2dac7c0d9bc163f4dd9e506611ac0",
+          "after": "96c9ecbcee447fef6f26efdc2852d09cc9f778ac"
+        },
+        {
+          "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+          "before": "e4f0e42310802dee89e9e5f49bdc91b06978249d",
+          "after": "c3fd99009b30a8f86718a73e275fef56df83c7d0"
+        },
+        {
+          "path": "docs/WORK_LEDGER.md",
+          "before": "ab90ca8951f1dcbfb4e86afc10aad2cc7ae4abee",
+          "after": "9ac385c51b1db31f11df76902c1dde637c709f39"
+        }
+      ],
+      "treeEntries": 1119,
+      "review": "Incoming fixed input source applicability retained; both selected P06 methods mount unchanged Pro host. Root no Sol CI read.",
+      "canonical": "P04/P05 approved scoped engineering rows integrated.",
+      "solReceipt": 7678751546
+    }
   },
   "ownWatch": {
     "run": 49147862595,
@@ -607,8 +644,17 @@
   "p06": {
     "assignment": 7678413552,
     "ack": 7678428190,
-    "phase": "Read-only original-outcome/control/source applicability review",
-    "privatePath": "docs/pro-work/p06-close/",
-    "noSourceOrRun": true
+    "claim": 7678527492,
+    "phase": "Test-only two-control correction qualified2/2 per API; READY pending next free slot after409",
+    "app": "b382e16c0780f572520ba44d1e4c65b810702588",
+    "check": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
+    "run": 49152203787,
+    "readyComment": 7678847486,
+    "privatePath": "docs/pro-work/p06-close/"
+  },
+  "canonicalDisposition": {
+    "P04": "Qualified in408",
+    "P05": "Qualified in408",
+    "actual": "9a1f5da250b517de99b0a3caffa5c0e713bd03de"
   }
 }
