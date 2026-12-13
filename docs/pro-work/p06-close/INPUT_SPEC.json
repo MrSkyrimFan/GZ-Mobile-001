@@ -1,0 +1,21 @@
+{
+  "run": null,
+  "attempt": null,
+  "application": "b382e16c0780f572520ba44d1e4c65b810702588",
+  "application_tree": "944d9d61a9ac131977ca2efbab0d18b88692bde4",
+  "check": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen"
+  ],
+  "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+  "required": [
+    "published ZIP size/SHA256/CRC/unique entries",
+    "exact check/application tree and two-selector CSV",
+    "actual APK byte hashes/binary packages",
+    "independent APKv2 signatures and protected-content digest",
+    "each APK against its own archived certificate/public key, then pair equality",
+    "exact per-tier raw starts/completions/JUnit and all exits"
+  ],
+  "priorSignerConstant": false
+}

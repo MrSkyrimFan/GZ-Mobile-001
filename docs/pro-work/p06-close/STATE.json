@@ -1,0 +1,78 @@
+{
+  "assignment": 7678413552,
+  "ack": 7678428190,
+  "claim": 7678527492,
+  "stage": "Signed check published once; first discovery unindexed",
+  "baseline": "b154494155115c36a86c1b9f9d5b53f516f11109",
+  "sourceBranch": "gpt/pro-p06-guard",
+  "application": "b382e16c0780f572520ba44d1e4c65b810702588",
+  "applicationTree": "944d9d61a9ac131977ca2efbab0d18b88692bde4",
+  "sourceDiff": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "preimage": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+      "blob": "068c28839e3c135458c3bfa66755ec365c35429c"
+    }
+  ],
+  "checkBranch": "gpt/check-p06-guard",
+  "check": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
+  "checkTree": "702051a784e7eb53c53954287ba1e813ff588207",
+  "checkDiff": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "sha": "793a2f4a6751ba8aa2eba69ae1440e652df771e8"
+    }
+  ],
+  "evidenceOwner": "root",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen"
+  ],
+  "run": null,
+  "attempt": null,
+  "dispatchRequestAt": "2026-12-13 19:17:06 UTC",
+  "dispatchAt": "2026-12-13 19:17:07 UTC",
+  "discovery": {
+    "head": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
+    "event": "push",
+    "requestStart": "2026-12-13 19:17:07 UTC"
+  },
+  "lastStatusRequestAt": "2026-12-13 19:17:07 UTC",
+  "preDispatchComment": 7678596479,
+  "acceptedComment": 7678601485,
+  "preflightNotes": "e9cfa9cf4ef1afabf786aa61dc776d5617543d40",
+  "independentReview": "PASS exact source/diff/graphs; not runtime",
+  "mountedPreflight": "PASS source preflight; not runtime",
+  "failures": {
+    "newRuntime": [],
+    "sourceFinding": "Two stale negative controls recorded before edits, not executed failures",
+    "priorRetained": "P04 import/local verifier failures and original P06 scope/corrections retained separately"
+  },
+  "cutoff": "2026-12-13T20:15:00Z",
+  "handset": "HELD",
+  "standard": "No reservation; Sol only"
+}
