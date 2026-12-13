@@ -1,0 +1,63 @@
+{
+  "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663863925",
+  "claim": 7664066531,
+  "stage": "ACTIVE source; not dispatched",
+  "interval": {
+    "start": "2026-12-13T01:23:55Z",
+    "cutoff": "2026-12-13T03:15:00Z",
+    "sameIntervalAsP11": true
+  },
+  "base": {
+    "sha": "1fe867cc0d643d9a2951ede113e4ef60ce21bb54",
+    "tree": "08a1bcd06a1316417f56bd91a7c5dbb35480ba33",
+    "pr": 388
+  },
+  "prerequisite": {
+    "p11": 389,
+    "submittedAt": "2026-12-13T02:01:31Z",
+    "priority": "P11 corrections first",
+    "standardOwner": "Sol",
+    "receipt": 7664079599
+  },
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "preimage": "635c8ad492d2f688c06feb9ca186104f3af3432c"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "preimage": "85fd552e2341033175b795d332ce732b4d6bed03"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "preimage": "9ab4a7847148bfbc31d5492538bd0bb6be970ba5"
+    }
+  ],
+  "owners": {
+    "production": "p11_model",
+    "mounted": "p11_mounted",
+    "refusalTests": "p11_ui",
+    "assemblyNotesAndSignedEvidence": "root"
+  },
+  "evidence": {
+    "status": "Not dispatched",
+    "run": null,
+    "originalFailures": []
+  },
+  "limits": {
+    "scope": "one ordinary root photo, attached non-inverted axis-aligned feathered Rectangle or Ellipse, proportional reduction",
+    "graphWidening": false,
+    "sharedPaths": false,
+    "codecChange": false,
+    "wholeImageEligibility": false,
+    "precisionWidening": false,
+    "standardReservation": null,
+    "handset": "HELD"
+  },
+  "prior": {
+    "enlargement": "#317 run48313947089; separate original22/22 API29/35",
+    "p11": "PR389 run49052124381; separate3/3 API29/35 with original signed inputs",
+    "closedInterval": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md"
+  },
+  "next": "Finish three disjoint leaves, review actual source/native/fixture and selector scope, record exact preflight before sole signed publication."
+}
