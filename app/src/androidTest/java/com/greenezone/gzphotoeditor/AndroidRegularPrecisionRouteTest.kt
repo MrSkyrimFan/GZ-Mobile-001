@@ -715,6 +715,12 @@ class AndroidRegularPrecisionRouteTest {
                     .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
                     .performClick().assertIsSelected()
                 val slider = compose.onNodeWithContentDescription("Adjust Texture", substring = false)
+                fun textureValue(value: String) {
+                    editor.waitText(value, substring = false)
+                    compose.onNodeWithText(value, substring = false).assertIsDisplayed()
+                    slider.assertIsDisplayed().assertIsEnabled().assertContentDescriptionEquals("Adjust Texture")
+                }
+
                 fun adjust(amount: Float, document: EditDocument): NativeRegularState {
                     slider.assertIsDisplayed().assertIsEnabled()
                         .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(amount)) }
@@ -751,18 +757,18 @@ class AndroidRegularPrecisionRouteTest {
 
                 val raised = adjust(1f, positive)
                 assertEquals(listOf(neutral), raised.history.undo)
-                editor.exposureValue("+1.00")
+                textureValue("+1.00")
                 export(enhanced, raised, 56_185)
 
                 val lowered = adjust(-1f, negative)
                 assertEquals(listOf(neutral, positive), lowered.history.undo)
-                editor.exposureValue("-1.00")
+                textureValue("-1.00")
                 compose.onNode(hasText("Reset", substring = false) and hasClickAction())
                     .assertIsDisplayed().assertIsEnabled().performClick()
                 val reset = editor.awaitRegular { it.ownerId == mounted.ownerId && it.document == neutral }
                 assertTrue(reset.document.precisionDetail.isNeutral)
                 assertEquals(listOf(neutral, positive, negative), reset.history.undo)
-                editor.exposureValue("+0.00")
+                textureValue("+0.00")
                 export(neutralOutput, reset, 49_152)
 
                 editor.undo()
