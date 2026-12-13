@@ -5562,6 +5562,12 @@ class AndroidRegularCatalogRouteTest {
                     }
                     readArchive(output)
                     awaitText("One original photo needs relinking.")
+                    val reviewList = compose.onNodeWithTag(CatalogBackupTags.LIST)
+                    reviewList.performScrollToKey("backup-merge")
+                    compose.onNodeWithText("Restore merges this backup into your current catalog. A conflict stops the restore.")
+                        .assertIsDisplayed()
+                    reviewList.performScrollToKey("backup-relink-options")
+                    compose.onNodeWithText("Choose matching originals now or relink them later.").assertIsDisplayed()
                     compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
                     chooseOriginal(other)
                     awaitText("The selected photo does not match the backup source.")

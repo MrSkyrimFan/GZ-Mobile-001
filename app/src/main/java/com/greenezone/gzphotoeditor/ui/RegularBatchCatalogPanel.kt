@@ -400,8 +400,8 @@ internal fun RegularBatchCatalogPanel(
             onDismissRequest = ::dismissConfirmation,
             title = { Text("Skip unconfirmed output?") },
             text = {
-                Text("The folder may already contain “${request.output.plan.fileName}”. " +
-                    "Skipping keeps any existing file and your prepared copy.")
+                Text("“${request.output.plan.fileName}” may already exist. " +
+                    "Skipping keeps any existing files and your prepared copy.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -924,6 +924,9 @@ internal fun RegularBatchCatalogPanel(
                             }
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)
+                            if (!creationUnresolved && output.canSkipFailedPreparation) {
+                                Text("No file was created for this output.", style = MaterialTheme.typography.bodySmall)
+                            }
                             if (output.phase == Phase.VERIFIED) output.stage?.pixelSize?.let { size ->
                                 Text("Saved ${size.width} × ${size.height}",
                                     style = MaterialTheme.typography.bodySmall,
@@ -1008,7 +1011,7 @@ internal fun RegularBatchCatalogPanel(
                                         launchWork { runner.reconcile(job.jobId, job.revision, output.plan.id, attempt.id) }
                                     }, modifier = Modifier.heightIn(min = 48.dp)
                                         .testTag("regular-batch-verify-output-${output.plan.id}")) {
-                                        Text("Verify existing output")
+                                        Text(if (creationUnresolved) "Verify earlier copy" else "Verify existing output")
                                     }
                                 }
                                 if (!creationUnresolved &&
@@ -1042,7 +1045,10 @@ private fun BatchStatus(value: String) {
 
 private fun batchOutputStatus(output: RegularBatchExport.Output, unresolvedCreation: Boolean): String =
     if (output.skippedDestinationSetup != null) "Skipped · Destination setup unconfirmed"
-    else if (unresolvedCreation) "Destination setup unconfirmed. Check the selected folder."
+    else if (unresolvedCreation) {
+        if (output.currentAttempt == null) "A file may already exist in the selected folder."
+        else "The retry may have created a file in the new folder."
+    }
     else when (output.phase) {
         Phase.PLANNED -> "Waiting to prepare"
         Phase.STAGED -> "Prepared"
