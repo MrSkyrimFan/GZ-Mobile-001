@@ -349,7 +349,7 @@ internal fun independentlyPackedDisplayP3Png16(icc: ByteArray, conflict: Boolean
         if (conflict) png.writeFixtureChunk("sRGB", byteArrayOf(0))
     }
 
-private fun independentlyPackedSrgbGrayAlphaPng16(tagged: Boolean = true): ByteArray =
+internal fun independentlyPackedSrgbGrayAlphaPng16(tagged: Boolean = true): ByteArray =
     independentlyPackedPng16(colorType = 4, channels = 2, samples = intArrayOf(
         32_768, 12_345, 32_770, 12_346, 52_001, 54_321,
         320, 32_769, 321, 65_535, 40_000, 1
