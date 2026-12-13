@@ -104,13 +104,16 @@ internal data class RegularCatalogPanelActions(
     val onFolderMutation: ((RegularCatalogMutation) -> Unit)? = null,
     val originalXmpLabel: String = "Read XMP from original JPEG…",
     val originalIptcLabel: String = "Read IPTC from original JPEG…",
-    val originalExifLabel: String = "View original JPEG EXIF…"
+    val originalExifLabel: String = "View original JPEG EXIF…",
+    val onFlagPhotos: ((List<RegularCatalogItemTarget>, RegularCatalog.Flag) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
     const val PANEL = "regular-catalog-panel"
     const val RATE_PHOTOS = "regular-catalog-rate-photos"
     const val GROUP_RATING = "regular-catalog-group-rating"
+    const val FLAG_PHOTOS = "regular-catalog-flag-photos"
+    const val GROUP_FLAG = "regular-catalog-group-flag"
     const val STATUS = "regular-catalog-status"
     const val LIST = "regular-catalog-list"
     const val IMPORT = "regular-catalog-import"
@@ -197,14 +200,14 @@ internal fun RegularCatalogPanel(
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
     var emptyCollectionDraft by remember { mutableStateOf<EmptyCollectionDraft?>(null) }
-    val ratingScope = selectedCollectionId to filters
-    val liveRatingScope by rememberUpdatedState(ratingScope)
-    var ratingDraft by remember(ratingScope) { mutableStateOf<CatalogRatingDraft?>(null) }
+    val cullingScope = selectedCollectionId to filters
+    val liveCullingScope by rememberUpdatedState(cullingScope)
+    var cullingDraft by remember(cullingScope) { mutableStateOf<CatalogCullingDraft<*>?>(null) }
     val hasCatalogForeground = {
         !showStacks && filterDialog == null && folderDialog == null && sortDialog == null &&
             smartDraft == null && deleteSmart == null &&
             syncDraft == null && pasteDraft == null && nameDraft == null && membershipDraft == null &&
-            manualCollectionDraft == null && emptyCollectionDraft == null && ratingDraft == null
+            manualCollectionDraft == null && emptyCollectionDraft == null && cullingDraft == null
     }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     val liveSelectedTarget by rememberUpdatedState(selectedTarget)
@@ -220,7 +223,7 @@ internal fun RegularCatalogPanel(
             nameDraft = null
             manualCollectionDraft = null
             emptyCollectionDraft = null
-            ratingDraft = null
+            cullingDraft = null
             filterDialog = null
             folderDialog = null
             sortDialog = null
@@ -291,6 +294,9 @@ internal fun RegularCatalogPanel(
     val visible = remember(catalog, selectedCollectionId, filters, sort) {
         catalog.query(filters.query(selectedCollectionId), sort)
     }
+    fun canStartCulling() = mounted.value && liveActionsEnabled && liveCullingScope == cullingScope &&
+        liveCatalog === catalog && hasCatalogForeground()
+
     Surface(modifier.fillMaxWidth().testTag(RegularCatalogPanelTags.PANEL)) {
         Column {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -514,9 +520,18 @@ internal fun RegularCatalogPanel(
                     item(key = RegularCatalogPanelTags.RATE_PHOTOS) {
                         CatalogAction("Rate photos…", RegularCatalogPanelTags.RATE_PHOTOS,
                             !busy && hasCatalogForeground(), {
-                                if (mounted.value && liveActionsEnabled && liveRatingScope == ratingScope &&
-                                    liveCatalog === catalog && hasCatalogForeground()) {
-                                    ratingDraft = CatalogRatingDraft(CatalogPhotoSelection(visible))
+                                if (canStartCulling()) {
+                                    cullingDraft = CatalogCullingDraft.Rating(CatalogPhotoSelection(visible))
+                                }
+                            })
+                    }
+                }
+                if (visible.size > 1 && actions.onFlagPhotos != null) {
+                    item(key = RegularCatalogPanelTags.FLAG_PHOTOS) {
+                        CatalogAction("Flag photos…", RegularCatalogPanelTags.FLAG_PHOTOS,
+                            !busy && hasCatalogForeground(), {
+                                if (canStartCulling()) {
+                                    cullingDraft = CatalogCullingDraft.Flag(CatalogPhotoSelection(visible))
                                 }
                             })
                     }
@@ -703,19 +718,27 @@ internal fun RegularCatalogPanel(
             )
         }
     }
-    ratingDraft?.let { draft ->
-        val ratePhotos = actions.onRatePhotos
-        if (ratePhotos != null) {
-            fun ownsDraft() = mounted.value && liveActionsEnabled && liveRatingScope == ratingScope &&
-                ratingDraft === draft
-            CatalogRatePhotosDialog(draft, !busy, onCancel = { if (ownsDraft()) ratingDraft = null },
-                onApply = {
-                    val rating = draft.rating
-                    if (ownsDraft() && rating != null && draft.photos.checked.isNotEmpty()) {
-                        ratingDraft = null
-                        ratePhotos(draft.photos.selectedTargets(), rating)
-                    }
-                })
+    cullingDraft?.let { draft ->
+        fun ownsDraft() = mounted.value && liveActionsEnabled && liveCullingScope == cullingScope &&
+            cullingDraft === draft
+        fun takeTargets(): List<RegularCatalogItemTarget>? {
+            if (!ownsDraft() || draft.photos.checked.isEmpty()) return null
+            val targets = draft.photos.selectedTargets()
+            cullingDraft = null
+            return targets
+        }
+        val cancel: () -> Unit = { if (ownsDraft()) cullingDraft = null }
+        when (draft) {
+            is CatalogCullingDraft.Rating -> actions.onRatePhotos?.let { rate ->
+                CatalogCullingDialog(draft, !busy, cancel) { rating ->
+                    takeTargets()?.let { rate(it, rating) }
+                }
+            }
+            is CatalogCullingDraft.Flag -> actions.onFlagPhotos?.let { flag ->
+                CatalogCullingDialog(draft, !busy, cancel) { value ->
+                    takeTargets()?.let { flag(it, value) }
+                }
+            }
         }
     }
     syncDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
@@ -812,8 +835,39 @@ private class CatalogPhotoSelection(val candidates: List<RegularCatalog.Item>) {
     fun selectedTargets(): List<RegularCatalogItemTarget> = candidates.filter { it.id in checked }.map { it.target() }
 }
 
-private class CatalogRatingDraft(val photos: CatalogPhotoSelection) {
-    var rating by mutableStateOf<Int?>(null)
+private sealed class CatalogCullingDraft<T : Any>(
+    val photos: CatalogPhotoSelection,
+    val title: String,
+    val label: String,
+    val placeholder: String,
+    val applyLabel: String,
+    val choiceTag: String,
+    val options: List<T>,
+    val optionLabel: (T) -> String
+) {
+    var choice by mutableStateOf<T?>(null)
+
+    class Rating(photos: CatalogPhotoSelection) : CatalogCullingDraft<Int>(
+        photos = photos,
+        title = "Rate photos",
+        label = "Rating",
+        placeholder = "Choose rating",
+        applyLabel = "Apply rating",
+        choiceTag = RegularCatalogPanelTags.GROUP_RATING,
+        options = (0..5).toList(),
+        optionLabel = ::ratingLabel
+    )
+
+    class Flag(photos: CatalogPhotoSelection) : CatalogCullingDraft<RegularCatalog.Flag>(
+        photos = photos,
+        title = "Flag photos",
+        label = "Flag",
+        placeholder = "Choose flag",
+        applyLabel = "Apply flag",
+        choiceTag = RegularCatalogPanelTags.GROUP_FLAG,
+        options = listOf(RegularCatalog.Flag.PICKED, RegularCatalog.Flag.REJECTED, RegularCatalog.Flag.UNFLAGGED),
+        optionLabel = ::flagLabel
+    )
 }
 
 private class CatalogMetadataDraft(val target: RegularCatalogItemTarget)
@@ -970,23 +1024,24 @@ private fun CatalogCollectionPhotosDialog(
 }
 
 @Composable
-private fun CatalogRatePhotosDialog(
-    draft: CatalogRatingDraft, enabled: Boolean, onCancel: () -> Unit, onApply: () -> Unit
+private fun <T : Any> CatalogCullingDialog(
+    draft: CatalogCullingDraft<T>, enabled: Boolean, onCancel: () -> Unit, onApply: (T) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
-        title = { Text("Rate photos") },
+        title = { Text(draft.title) },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                CatalogChoice<Int?>("Rating", draft.rating, (0..5).toList(),
-                    { rating -> rating?.let(::ratingLabel) ?: "Choose rating" }, enabled,
-                    RegularCatalogPanelTags.GROUP_RATING, { draft.rating = it }, Modifier.fillMaxWidth())
+                CatalogChoice<T?>(draft.label, draft.choice, draft.options,
+                    { option -> option?.let(draft.optionLabel) ?: draft.placeholder }, enabled,
+                    draft.choiceTag, { draft.choice = it }, Modifier.fillMaxWidth())
                 CatalogPhotoChoices(draft.photos, enabled)
             }
         },
         confirmButton = {
-            TextButton(onClick = onApply, enabled = enabled && draft.rating != null && draft.photos.checked.isNotEmpty(),
-                modifier = Modifier.heightIn(min = 48.dp)) { Text("Apply rating") }
+            TextButton(onClick = { draft.choice?.let(onApply) },
+                enabled = enabled && draft.choice != null && draft.photos.checked.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(draft.applyLabel) }
         },
         dismissButton = {
             TextButton(onClick = onCancel, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
