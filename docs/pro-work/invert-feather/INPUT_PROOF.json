@@ -1,0 +1,82 @@
+{
+  "artifact": {
+    "id": 16654246913,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 211866283,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16654246913",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16654246913/zip",
+    "expired": false,
+    "created_at": "2026-12-13T03:31:49Z",
+    "expires_at": "2027-03-13T03:27:02Z",
+    "updated_at": "2026-12-13T03:31:49Z",
+    "digest": "sha256:e04a9e2703af82e05c712edc16294ab2120f8ca41e2397bd54d93c55a3a597a2",
+    "workflow_run": {
+      "id": 49061567148,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-invert-feather",
+      "head_sha": "d7c27fb040278ce891370d1140170605df2616bc"
+    }
+  },
+  "run": 49061567148,
+  "attempt": 1,
+  "archive_sha256": "e04a9e2703af82e05c712edc16294ab2120f8ca41e2397bd54d93c55a3a597a2",
+  "archive_size": 211866283,
+  "archive_crc": "PASS",
+  "unique_entries": 8,
+  "metadata": {
+    "apks.sha256": "bcf4a85fdc77c54694534e72ce152a9627a4bbb39197fd4e72a53f92a654e10e  app.apk\ne42f09c4c05ba2a5a536f0900a4ab6a4de64024dc013d82afc781fcdd33f2e54  test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f\nSigner #1 certificate SHA-1 digest: 1d01982bea784440f6854511822749d8f016a398\nSigner #1 certificate MD5 digest: 8c07659830019128757cf971aaadf702\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e832ca9cc670498573a6ae5c4611bb456f8f192cfd477202195659a949bde833\nSigner #1 public key SHA-1 digest: 6dbd3dcca25f8fc2b82d21a41f427668ad25cc29\nSigner #1 public key MD5 digest: edbeda2b4664eb75e223f20efa59ba7b\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f\nSigner #1 certificate SHA-1 digest: 1d01982bea784440f6854511822749d8f016a398\nSigner #1 certificate MD5 digest: 8c07659830019128757cf971aaadf702\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: e832ca9cc670498573a6ae5c4611bb456f8f192cfd477202195659a949bde833\nSigner #1 public key SHA-1 digest: 6dbd3dcca25f8fc2b82d21a41f427668ad25cc29\nSigner #1 public key MD5 digest: edbeda2b4664eb75e223f20efa59ba7b\n",
+    "pilot-checkout.txt": "d7c27fb040278ce891370d1140170605df2616bc\n",
+    "application-tree.txt": "c51af849ec7f7acd3c1b568773a8f7a794e9c1bf\n",
+    "precheck-methods.csv": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen,com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction,com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction\n"
+  },
+  "selector_csv_sha256": "f4479a8ca8ebb751f51b63a4c1b8405965f6d2656f23530cfcf01b6d13afc353",
+  "inspect_signed_apk_script_sha256": "0b2b1d1eef0f181db077cc2142b09c384c7bf9e1cc67132d5105d5bf6e74e4af",
+  "inspect_receipt_script_sha256": "1209d53e1a3fe41275d41658048ba6ea36a66c08d2be2131d548949c6c899a66",
+  "app": {
+    "file": "/workspace/scratch/96228d269f56/verification/invert-feather/app.apk",
+    "size": 70256332,
+    "sha256": "bcf4a85fdc77c54694534e72ce152a9627a4bbb39197fd4e72a53f92a654e10e",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "v2_signers": [
+      {
+        "certificate_sha256": "d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f",
+        "public_key_sha256": "e832ca9cc670498573a6ae5c4611bb456f8f192cfd477202195659a949bde833",
+        "signed_data_tail_hex": "00000000",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "df6d9cc55d9a612273aef65278c1f0407474019fc73094a590d28c0aa3ceb41f"
+          }
+        ]
+      }
+    ]
+  },
+  "test": {
+    "file": "/workspace/scratch/96228d269f56/verification/invert-feather/test.apk",
+    "size": 191003975,
+    "sha256": "e42f09c4c05ba2a5a536f0900a4ab6a4de64024dc013d82afc781fcdd33f2e54",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "v2_signers": [
+      {
+        "certificate_sha256": "d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f",
+        "public_key_sha256": "e832ca9cc670498573a6ae5c4611bb456f8f192cfd477202195659a949bde833",
+        "signed_data_tail_hex": "00000000",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "f37dcf713c999d800a605e76f5204dce145c719bacf148f3c9eefd4749d00397"
+          }
+        ]
+      }
+    ]
+  },
+  "signer": "d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f",
+  "signer_binding": "Each independently extracted certificate equals its own archived signature receipt; current app and test match. No prior-run signer constant."
+}

@@ -47,11 +47,11 @@
     "owner": "root",
     "run": 49061567148,
     "failures": [],
-    "status": "inputs JVM/build in progress",
+    "status": "both Android tiers pending as of03:33:39",
     "dispatchReceipt": 7665137695,
     "dispatchAt": "2026-12-13 03:27:00 UTC",
     "attempt": 1,
-    "lastStatusCheckAt": "2026-12-13 03:30:24 UTC",
+    "lastStatusCheckAt": "2026-12-13 03:33:39 UTC",
     "watch": {
       "owner": "root",
       "lastStatusCheckAt": "2026-12-13 03:27:14 UTC",
@@ -72,7 +72,17 @@
         ],
         "artifacts": []
       }
-    ]
+    ],
+    "signedInput": {
+      "artifact": 16654246913,
+      "archiveSha256": "e04a9e2703af82e05c712edc16294ab2120f8ca41e2397bd54d93c55a3a597a2",
+      "appSha256": "bcf4a85fdc77c54694534e72ce152a9627a4bbb39197fd4e72a53f92a654e10e",
+      "testSha256": "e42f09c4c05ba2a5a536f0900a4ab6a4de64024dc013d82afc781fcdd33f2e54",
+      "signer": "d4b5756b05df1a4a6f7517fcfd5afc4badee971da3177593c9c5c23a1b74827f",
+      "status": "independent v2, whole-file digests, own-receipt binding, source/tree/selectors verified"
+    },
+    "inputs": "independently verified; current certificate bound to current archived app/test receipts",
+    "buildJob": 150914146059
   },
   "receiptCorrection": {
     "actual392": 7664786490,
@@ -309,7 +319,7 @@
     "minDefaultMinutes": 3,
     "maxDefaultMinutes": 5,
     "lastStatusChecks": {
-      "49061567148": "2026-12-13 03:30:24 UTC"
+      "49061567148": "2026-12-13 03:33:39 UTC"
     },
     "sourceAndBoardDoNotTriggerJobs": true
   },
