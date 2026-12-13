@@ -102,10 +102,10 @@ class GifPhotoSourceExportTest {
         val blue = backing.keys.single { it.name == "blue.png" }
         val sentinel = byteArrayOf(19, 39, 59, 79)
         val output = File(folder, "output.gif").apply { writeBytes(sentinel) }
-        val authority = "gz.fixture." + UUID.randomUUID().toString().replace("-", "")
-        val provider = ChangingPhotoProvider(authority, mapOf("A" to red, "B" to green, "C" to blue), output)
+        val providerAuthority = "gz.fixture." + UUID.randomUUID().toString().replace("-", "")
+        val provider = ChangingPhotoProvider(providerAuthority, mapOf("A" to red, "B" to green, "C" to blue), output)
         provider.attachInfo(target, ProviderInfo().apply {
-            this.authority = authority
+            authority = providerAuthority
             exported = false
             grantUriPermissions = true
         })
@@ -221,7 +221,8 @@ class GifPhotoSourceExportTest {
             val firstRead = changedKey + ":" + if (changedKey == "A") red.name else green.name
             val triggerRead = triggerKey + ":" + if (triggerKey == "B") green.name else blue.name
             val changedRead = changedKey + ":" + replacement.name
-            assertTrue("The first occurrence used the original: $reads", reads.indexOf(firstRead) >= 0)
+            assertTrue("The first occurrence preceded the intervening source: $reads",
+                reads.indexOf(firstRead) >= 0 && reads.indexOf(firstRead) < reads.indexOf(triggerRead))
             assertTrue("The later occurrence used different decoded pixels: $reads",
                 reads.indexOf(triggerRead) >= 0 && reads.indexOf(changedRead) > reads.indexOf(triggerRead))
             val failed = requireNotNull(journal.read(ExportWorkspace.GIF))
