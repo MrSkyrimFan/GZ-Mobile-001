@@ -1,0 +1,32 @@
+{
+  "minBudget": 2097152,
+  "cappedBudget": 65536,
+  "larger257Pixels": 66049,
+  "rows": [
+    {
+      "memoryClassMB": 128,
+      "budget": 3355443,
+      "currentOutput": 1831,
+      "target": 1024,
+      "oldDecode": 1785,
+      "newDecode": 998
+    },
+    {
+      "memoryClassMB": 256,
+      "budget": 10066329,
+      "currentOutput": 3172,
+      "target": 2048,
+      "oldDecode": 3093,
+      "newDecode": 1997
+    },
+    {
+      "memoryClassMB": 512,
+      "budget": 23488102,
+      "currentOutput": 4096,
+      "target": 2048,
+      "oldDecode": 3464,
+      "newDecode": 1997
+    }
+  ],
+  "scope": "Independent calculations from reviewed source, not native measurements or actual device memory observation"
+}

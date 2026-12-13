@@ -392,7 +392,8 @@
     "minDefaultMinutes": 3,
     "maxDefaultMinutes": 5,
     "lastStatusChecks": {
-      "49061567148": "2026-12-13 03:36:54 UTC"
+      "49061567148": "2026-12-13 03:36:54 UTC",
+      "49063323763": "2026-12-13 03:47:45 UTC"
     },
     "sourceAndBoardDoNotTriggerJobs": true
   },
@@ -508,7 +509,7 @@
     }
   ],
   "retry": {
-    "status": "PREFLIGHT CLEAR; not dispatched",
+    "status": "in_progress",
     "branchPlan": {
       "source": "gpt/pro-invert-fringe",
       "check": "gpt/check-invert-fringe"
@@ -520,9 +521,9 @@
     "unchangedAppProduction": true,
     "reason": "Only final inverse guard fixture changes; three original successful methods byte/behavior preserved",
     "requiredBuildReason": "New instrumentation source requires JVM, APK assemblies and per-input signature verification",
-    "run": null,
+    "run": 49063323763,
     "owner": "root only",
-    "lastStatusCheckAt": null,
+    "lastStatusCheckAt": "2026-12-13 03:47:45 UTC",
     "recovery": {
       "at": "2026-12-13 03:45:03 UTC",
       "sourceRefs": 0,
@@ -563,9 +564,13 @@
         100
       ],
       "singleSelector": "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
-      "published": false
+      "published": true
     },
-    "preflight": "Root and independent native review CLEAR; native separation remains required runtime assertion"
+    "preflight": "Root and independent native review CLEAR; native separation remains required runtime assertion",
+    "dispatchAt": "2026-12-13 03:47:34 UTC",
+    "dispatchComment": 7665390444,
+    "attempt": 1,
+    "acceptedComment": 7665396489
   },
   "menuFeasibility": {
     "assignment": 7665224476,
@@ -573,7 +578,32 @@
     "owner": "p11_model",
     "sourceOnly": true,
     "changesAuthorized": false,
-    "status": "finite review in progress"
+    "status": "COMPLETE source-only: capped false-negative and max-edge reachability limitation; new native large-grid behavior unmeasured",
+    "flag": 7665355357,
+    "inputs": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "sha": "b956557b43307134caff875a9ef3afbe2ec1513e"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImagePipeline.kt",
+        "sha": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt",
+        "sha": "77c2f4fb820bf8767774a59be7abd7a415da3f9c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt",
+        "sha": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6"
+      }
+    ],
+    "correctionProposed": "Preserve successful probes; after both refuse add one distinct budget-aware intermediate ratio multiplier: effective=before.within(existinglimits),m=min((effectiveW-1)/stepW,(effectiveH-1)/stepH), candidate step*((m+1)/2) ifm>=1; enable only on unchanged downsample Changed. Conservative, not exhaustive.",
+    "selectorsProposed": "Capped256 bothshapes with direct128 control plus actual4096 mounted route recordingmemoryclass and actualdecoder/native/output/history/owner checks; retainedrefusals and staleApply; no tests dispatched."
   },
   "incoming395": {
     "head": "afdad7dad4d7fbac26fd86941861a4e270eb3682",
