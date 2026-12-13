@@ -1,126 +1,311 @@
-{
-  "status": "planned; Android runtime pending",
-  "groups": [
-    {
-      "area": "GIF trim and partial imports",
-      "methods": 2,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
-        "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder"
-      ],
-      "scope": "actual picker/trim controls, retained refusal start, correct accepted range and counts, frame order, history and originals"
+[
+  {
+    "area": "GIF trim and partial imports",
+    "methods": 2,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder"
+    ],
+    "scope": "actual picker/trim controls, retained refusal start, correct accepted range and counts, frame order, history and originals",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+      "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
     },
-    {
-      "area": "GIF palette, keys and existing playback/output",
-      "methods": 5,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
-        "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
-        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
-        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
-        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds"
-      ],
-      "scope": "palette resets and key admission; physical playback/reverse and independent encoded overlay pixels"
-    },
-    {
-      "area": "GIF export retry",
-      "methods": 1,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination"
-      ],
-      "scope": "frozen prepared output, ambiguous previous copy and deliberately chosen destination"
-    },
-    {
-      "area": "GIF older checkpoints and missing sources",
-      "methods": 5,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
-        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
-        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
-        "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
-        "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource"
-      ],
-      "scope": "real failed latest checkpoint, older-copy review/Cancel, correct root owner, named timeline and verified relink"
-    },
-    {
-      "area": "Pro guidance, effects, masks and precision",
-      "methods": 4,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
-        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
-        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
-        "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable"
-      ],
-      "scope": "large-text panel controls, eligibility/refusals, zero opacity targeted history, real16-bit canvas and layered-export refusal"
-    },
-    {
-      "area": "Pro saved selections",
-      "methods": 1,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
-      ],
-      "scope": "actual Save/Replace clearing incl identical no-op, history, cold named reopen, independently decoded PNG and original"
-    },
-    {
-      "area": "Pro tone limits",
-      "methods": 1,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork"
-      ],
-      "scope": "photo320 and document960 point limits plus8 strokes, settled refused work/history/source"
-    },
-    {
-      "area": "Pro partial imports",
-      "methods": 2,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
-        "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos"
-      ],
-      "scope": "actual11+3 and10+3 picker routes, native placement IDs, accepted prefix/order, history and originals"
-    },
-    {
-      "area": "Pro fixed versus retryable Save",
-      "methods": 2,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
-        "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed"
-      ],
-      "scope": "stale named version, explicit new copy,12-project capacity recovery, storage retry, retired callbacks and full settled snapshots"
-    },
-    {
-      "area": "GIF fixed versus retryable Save",
-      "methods": 2,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
-        "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries"
-      ],
-      "scope": "actual stale Update/Replace, explicit new copies,12-project capacity/delete, real storage obstruction/retry, retired dialog callbacks"
-    },
-    {
-      "area": "Legacy GIF corrected copy control",
-      "methods": 1,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes"
-      ],
-      "scope": "Create-only name, exact source verification, changed-source refusal, restored-source retry, named original and output"
-    },
-    {
-      "area": "Pro accessible targets and availability",
-      "methods": 3,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
-        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
-        "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement"
-      ],
-      "scope": "same-name leaf ordinals, own visibility separate from hidden parent, physical locked refusal, Off effect still selectable; actual busy/old-owner controls"
-    },
-    {
-      "area": "GIF accessible overlay targets",
-      "methods": 1,
-      "selectors": [
-        "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder"
-      ],
-      "scope": "duplicate captions/bars, exact0.25/0.15 key inspection, native green/red frame distinction, no publication on Cancel, reorder/reopen/decoded output"
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
     }
-  ]
-}
+  },
+  {
+    "area": "GIF palette, keys and existing playback/output",
+    "methods": 5,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+      "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds"
+    ],
+    "scope": "palette resets and key admission; physical playback/reverse and independent encoded overlay pixels",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+      "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "GIF export retry",
+    "methods": 1,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination"
+    ],
+    "scope": "frozen prepared output, ambiguous previous copy and deliberately chosen destination",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "GIF older checkpoints and missing sources",
+    "methods": 5,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+      "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource"
+    ],
+    "scope": "real failed latest checkpoint, older-copy review/Cancel, correct root owner, named timeline and verified relink",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork"
+    ],
+    "followupSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+      "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource"
+    ],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "Pro guidance, effects, masks and precision",
+    "methods": 4,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable"
+    ],
+    "scope": "large-text panel controls, eligibility/refusals, zero opacity targeted history, real16-bit canvas and layered-export refusal",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable"
+    ],
+    "followupSelectors": [
+      "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit"
+    ],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "Pro saved selections",
+    "methods": 1,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+    ],
+    "scope": "actual Save/Replace clearing incl identical no-op, history, cold named reopen, independently decoded PNG and original",
+    "retainedPassedSelectors": [],
+    "followupSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+    ],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "Pro tone limits",
+    "methods": 1,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork"
+    ],
+    "scope": "photo320 and document960 point limits plus8 strokes, settled refused work/history/source",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "Pro partial imports",
+    "methods": 2,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+      "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos"
+    ],
+    "scope": "actual11+3 and10+3 picker routes, native placement IDs, accepted prefix/order, history and originals",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+      "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "Pro fixed versus retryable Save",
+    "methods": 2,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+      "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed"
+    ],
+    "scope": "stale named version, explicit new copy,12-project capacity recovery, storage retry, retired callbacks and full settled snapshots",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+      "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "GIF fixed versus retryable Save",
+    "methods": 2,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries"
+    ],
+    "scope": "actual stale Update/Replace, explicit new copies,12-project capacity/delete, real storage obstruction/retry, retired dialog callbacks",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+      "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "Legacy GIF corrected copy control",
+    "methods": 1,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes"
+    ],
+    "scope": "Create-only name, exact source verification, changed-source refusal, restored-source retry, named original and output",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "Pro accessible targets and availability",
+    "methods": 3,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+      "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+      "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement"
+    ],
+    "scope": "same-name leaf ordinals, own visibility separate from hidden parent, physical locked refusal, Off effect still selectable; actual busy/old-owner controls",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+      "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+      "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  },
+  {
+    "area": "GIF accessible overlay targets",
+    "methods": 1,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder"
+    ],
+    "scope": "duplicate captions/bars, exact0.25/0.15 key inspection, native green/red frame distinction, no publication on Cancel, reorder/reopen/decoded output",
+    "retainedPassedSelectors": [
+      "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder"
+    ],
+    "followupSelectors": [],
+    "retainedInput": {
+      "run": 49167632756,
+      "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3"
+    },
+    "followupInput": {
+      "run": 49170225349,
+      "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+      "status": "pending"
+    }
+  }
+]
