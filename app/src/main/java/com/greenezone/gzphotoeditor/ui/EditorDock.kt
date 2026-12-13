@@ -405,28 +405,38 @@ private fun LooksDeck(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "no-filter") {
-            LookTile("None", thumbnails.getOrNull(0) ?: original, activeLook == "none", enabled) {
+            LookTile("None", "No look", thumbnails.getOrNull(0) ?: original, activeLook == "none", enabled) {
                 selectMountedLook("none", Grade())
             }
         }
         itemsIndexed(Looks.all, key = { index, _ -> "preset-$index" }) { index, look ->
             LookTile(
-                look.name, thumbnails.getOrNull(index + 1),
+                look.name, "Preset look ${look.name}", thumbnails.getOrNull(index + 1),
                 activeLook == "preset-$index", enabled
             ) { selectMountedLook("preset-$index", look.grade) }
         }
         items(savedLooks, key = { "saved-" + it.name }) { look ->
             LookTile(
-                look.name, null, activeLook == "saved-" + look.name, enabled
+                look.name, "Saved look ${look.name}", null, activeLook == "saved-" + look.name, enabled
             ) { selectMountedLook("saved-" + look.name, look.grade) }
         }
     }
 }
 
 @Composable
-private fun LookTile(title: String, bitmap: Bitmap?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun LookTile(
+    title: String,
+    accessibleLabel: String,
+    bitmap: Bitmap?,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
     Column(
-        modifier = Modifier.width(84.dp).clickable(enabled = enabled, onClick = onClick),
+        modifier = Modifier.width(84.dp).clickable(enabled = enabled, onClick = onClick).semantics {
+            this.selected = isSelected
+            contentDescription = accessibleLabel
+        },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -434,22 +444,22 @@ private fun LookTile(title: String, bitmap: Bitmap?, selected: Boolean, enabled:
             modifier = Modifier.size(width = 82.dp, height = 74.dp)
                 .clip(RoundedCornerShape(13.dp))
                 .background(ChipIdle)
-                .border(if (selected) 2.dp else 1.dp,
-                    if (selected) EditorMint else Color(0xFF555E68),
+                .border(if (isSelected) 2.dp else 1.dp,
+                    if (isSelected) EditorMint else Color(0xFF555E68),
                     RoundedCornerShape(13.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = title + " filter preview",
+                    contentDescription = null,
                     modifier = Modifier.matchParentSize().clip(RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop
                 )
             } else {
                 Text("★", color = EditorMint, fontSize = 23.sp)
             }
-            if (selected) Box(
+            if (isSelected) Box(
                 modifier = Modifier.align(Alignment.TopEnd)
                     .padding(4.dp)
                     .size(9.dp)
@@ -459,9 +469,9 @@ private fun LookTile(title: String, bitmap: Bitmap?, selected: Boolean, enabled:
         }
         Text(
             title,
-            color = if (selected) EditorWhite else EditorMuted,
+            color = if (isSelected) EditorWhite else EditorMuted,
             fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
