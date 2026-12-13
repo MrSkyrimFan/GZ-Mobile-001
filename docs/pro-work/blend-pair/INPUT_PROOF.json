@@ -1,0 +1,66 @@
+{
+  "run": 49052124381,
+  "job": 150883418021,
+  "artifact": 16649937095,
+  "archive_sha256": "abfe51ffb7ea503468e60673c06eacf8ababd1b9b05b235ecc2f20743b5d393e",
+  "size": 211721215,
+  "application": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
+  "application_tree": "2c29bd04e12b74db7134cca915b640e12608fe6e",
+  "check": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+  "check_tree": "a3832c3904bf484b935d34be3cf5342f77d4c430",
+  "apks": [
+    {
+      "file": "verification/blend-pair/app.apk",
+      "size": 70108876,
+      "sha256": "910917ec04a63f31e25b457764ddf80e211e4bce8959b0a1fce360870b0b2d51",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "v2_signers": [
+        {
+          "certificate_sha256": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb",
+          "public_key_sha256": "ed2e6eaf95383b4240d30e57e81c4adedd5f0bf0b197ef2f7c8e347e81bc6f5b",
+          "signed_data_tail_hex": "00000000",
+          "algorithms": [
+            {
+              "algorithm": "0x103",
+              "signature_verified": true,
+              "chunked_digest_verified": true,
+              "content_digest": "995d73ee78fa8fa002bc4c01463ab95a2ff1b34c67003aa5af5f203b3e267972"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "verification/blend-pair/test.apk",
+      "size": 190730667,
+      "sha256": "4aa2dabf80c331ffbef2be2aee03ccb27bbfaf6a4054e26a686dc04a88678956",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+      "v2_signers": [
+        {
+          "certificate_sha256": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb",
+          "public_key_sha256": "ed2e6eaf95383b4240d30e57e81c4adedd5f0bf0b197ef2f7c8e347e81bc6f5b",
+          "signed_data_tail_hex": "00000000",
+          "algorithms": [
+            {
+              "algorithm": "0x103",
+              "signature_verified": true,
+              "chunked_digest_verified": true,
+              "content_digest": "1bb01eedbeb9031756007b22b20627044365720f9d22ee7ddf6648c0e96bd584"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "records": {
+    "apks.sha256": "910917ec04a63f31e25b457764ddf80e211e4bce8959b0a1fce360870b0b2d51  app.apk\n4aa2dabf80c331ffbef2be2aee03ccb27bbfaf6a4054e26a686dc04a88678956  test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb\nSigner #1 certificate SHA-1 digest: 5d080373b807c3a3f87c6324b3143adeed42f1aa\nSigner #1 certificate MD5 digest: 93ce87ad8e82aa477e74a88ee2e53370\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ed2e6eaf95383b4240d30e57e81c4adedd5f0bf0b197ef2f7c8e347e81bc6f5b\nSigner #1 public key SHA-1 digest: 62397143dde348f693d5da552b69d5d40c3b35d5\nSigner #1 public key MD5 digest: 90f8b682e8dde71bf33912dca568fc9d\n",
+    "application-tree.txt": "2c29bd04e12b74db7134cca915b640e12608fe6e\n",
+    "pilot-checkout.txt": "980a642c93ea39abb1911bdcc05650a967b2a1a4\n",
+    "precheck-methods.csv": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng,com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically,com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb\nSigner #1 certificate SHA-1 digest: 5d080373b807c3a3f87c6324b3143adeed42f1aa\nSigner #1 certificate MD5 digest: 93ce87ad8e82aa477e74a88ee2e53370\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ed2e6eaf95383b4240d30e57e81c4adedd5f0bf0b197ef2f7c8e347e81bc6f5b\nSigner #1 public key SHA-1 digest: 62397143dde348f693d5da552b69d5d40c3b35d5\nSigner #1 public key MD5 digest: 90f8b682e8dde71bf33912dca568fc9d\n"
+  },
+  "selector_sha256": "e31cc18f6eac52e0a20d08437c9c1f8184dea8048ce3188964eb03eeb11a42e1",
+  "input_gate": "JVM/app/test assembly/v2 passed; input job read once",
+  "installed_bytes": "Not pulled from /data/app"
+}

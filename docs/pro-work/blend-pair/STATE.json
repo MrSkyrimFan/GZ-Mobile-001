@@ -77,7 +77,15 @@
     "originalFailure": null,
     "api29": "pending",
     "api35": "pending",
-    "signedInputs": "pending",
+    "signedInputs": {
+      "status": "passed and independently verified",
+      "job": 150883418021,
+      "artifact": 16649937095,
+      "archiveSha256": "abfe51ffb7ea503468e60673c06eacf8ababd1b9b05b235ecc2f20743b5d393e",
+      "appSha256": "910917ec04a63f31e25b457764ddf80e211e4bce8959b0a1fce360870b0b2d51",
+      "testSha256": "4aa2dabf80c331ffbef2be2aee03ccb27bbfaf6a4054e26a686dc04a88678956",
+      "signer": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb"
+    },
     "inputJob": 150883418021,
     "lastObserved": "2026-12-13T01:44:35Z",
     "inputPhase": "Verify JVM and assemble one exact app and instrumentation pair",
@@ -175,19 +183,20 @@
     "verifiedSevenGithubLeaves": true
   },
   "currentObservedMain": {
-    "sha": "65697fc88ea63adeb3e109e57de86b9174ec2c22",
-    "tree": "0aa8f5033955bf0f7eded742c66f59bf9badce66",
+    "sha": "6bd8049067013fc20cb05653665d3e813f541e05",
+    "tree": "a9b7255e2e39baa5afb46dd07fb6d7418c910f60",
     "parents": [
-      "87e614b2a0ee29ea1de32748c5186144e794eadd",
-      "22ad7ad44bbabd3133ed46c21844ef5cc087da23"
+      "65697fc88ea63adeb3e109e57de86b9174ec2c22",
+      "f5f99a3064eac22350eedb92ed42674ffde5e067"
     ],
-    "pr": 386,
-    "solReceipt": 7663732338,
-    "rootVerification": "Actual branches/main tree and ordered parents match source-reviewed proposed carry. Sol Standard not read by Pro.",
-    "roleBlobs": {
-      "AGENTS": "383362cdb127275250e5e265d8d9e0395358eea1",
-      "PARALLEL": "8c2578da2c282457932592f67a9ebd41e16144f0",
-      "BLUEPRINT": "94d39df4406434fb96a394dd5653b21ec4c214db"
-    }
+    "pr": 387,
+    "solReceipt": 7663888704
+  },
+  "nextAssignment": {
+    "comment": 7663863925,
+    "id": "P04",
+    "phase": "read-only feasibility",
+    "sourceClaimCondition": "After P11 PR submission or explicit Astra blocker disposition",
+    "cutoff": "2026-12-13T03:15:00Z"
   }
 }
