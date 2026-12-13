@@ -1,5 +1,5 @@
 {
-  "status": "CHECK_PUBLISHED_ACCEPTED_RUN_PENDING",
+  "status": "SIGNED_CHECK_RUNNING",
   "assignment": "B / P09 root donor and root repair target",
   "claim": 7662639135,
   "base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
@@ -12,12 +12,12 @@
   "fixture_head": "28afd743000c23ca988e8a32cf7d5cb4101c2aba",
   "application_ref": "gpt/pro-root-pair",
   "verification_ref": "gpt/check-root-pair",
-  "run_id": null,
+  "run_id": 49045707124,
   "evidence_owner": "GPT-6 PRO root",
   "standard_owner": "Sol",
   "standard_reservation": false,
   "apk": "HELD",
-  "next_safe_action": "Identify the single accepted run for gpt/check-root-pair at exact 1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a. Do not republish or dispatch. Root owns all evidence. No Standard reservation; Sol #382 occupies slot.",
+  "next_safe_action": "Root reads signed input and terminal API29/API35 receipts at meaningful milestones. Preserve and report any original failure before correction or retry. Source current-base applicability review may continue without CI access. B has no Standard reservation.",
   "fixture_tree": "2375cadf085d8e792242a4a5f8e7651be79dce8e",
   "application_head": "9b43d2289c7c661dd8444b72560b82c4f2ed6a0c",
   "application_tree": "eb1520fdefa02e0f024bc58995139b3a4f254997",
@@ -27,5 +27,7 @@
   "check_tree": "b2dd986a10f9608dc9c5befdc54b382bbeddcb63",
   "preflight_comment": 7662810401,
   "preflight": "CLEAR independent final source/wrapper review",
-  "check_published": true
+  "check_published": true,
+  "run_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49045707124",
+  "accepted_comment": 7662819221
 }
