@@ -708,33 +708,79 @@ class ProCanvasExtentTest {
         refused("No full photo pixel on the proposed grid", narrowWork, wideNext, sampling = true)
 
         // Exterior confined to fractional photo pixels is deliberately conservative.
-        // Literal contour bounds cross the fractional fringe, so a tiny native blur
-        // need not be assumed to retain a tail beyond an enclosing contour.
+        // Integer contour bounds put prior full pixel 1 outside [2, 254] and the
+        // proposed full pixel 1 inside [1, 127]. Native fringe coverage is measured.
         val edgeScale = 255f / 256f
-        val edgeDiameter = 253f / 256f
+        val edgeDiameter = 252f / 256f
         val edgePhoto = attached(ProSelectionKind.RECTANGLE, photo = imported.copy(scale = edgeScale),
             diameter = edgeDiameter, feather = .0001f)
+        assertTrue(ProMath.valid(document(edgePhoto)))
+        assertEquals(sourceSize, sample(edgePhoto, grids[0]))
+        assertEquals(ProPixelSize(166, 166), sample(edgePhoto, grids[1]))
         val edgeMasks = grids.map { inverseCoverage(ProSelectionKind.RECTANGLE, it, edgeDiameter, .0001f) }
         val edgeFull = grids.indices.map { index ->
             reference(edgeMasks[index], grids[index], photoBounds(grids[index], edgeScale), 255)
         }
-        val edgeOpacity = (1..255).firstOrNull { opacity ->
-            corners(1, 254).any { (x, y) ->
-                val coverage = edgeFull[0][y * 256 + x]
-                (coverage * opacity + 127) / 255 > 0 && nativeAlpha(coverage, opacity) > 0
-            } && nativeAlpha(edgeFull[1][64 * 128], opacity) > 0 &&
-                corners(1, 126).all { (x, y) -> nativeAlpha(edgeFull[1][y * 128 + x], opacity) == 0 }
+        fun referencePeak(pixels: IntArray, width: Int, includes: (Int, Int) -> Boolean): Triple<Int, Int, Int> {
+            var bestIndex = -1
+            var bestAlpha = -1
+            for (index in pixels.indices) {
+                if (includes(index % width, index / width) && pixels[index] > bestAlpha) {
+                    bestIndex = index
+                    bestAlpha = pixels[index]
+                }
+            }
+            check(bestIndex >= 0)
+            return Triple(bestIndex % width, bestIndex / width, bestAlpha)
         }
-        assertNotNull("The literal fractional fringe must separate native edge pixels from full photo pixels", edgeOpacity)
+        // Scan only these already allocated small test references. The literal photo
+        // bounds define complete pixels independently of the production corner witness.
+        val priorFullPeak = referencePeak(edgeFull[0], 256) { x, y -> x in 1..254 && y in 1..254 }
+        val proposedFringePeak = referencePeak(edgeFull[1], 128) { x, y -> x == 0 || x == 127 || y == 0 || y == 127 }
+        val proposedFullPeak = referencePeak(edgeFull[1], 128) { x, y -> x in 1..126 && y in 1..126 }
+        val priorCorners = corners(1, 254).map { (x, y) -> edgeFull[0][y * 256 + x] }
+        val proposedCorners = corners(1, 126).map { (x, y) -> edgeFull[1][y * 128 + x] }
+        val nativeSamples = mutableMapOf<Int, Int>()
+        fun fringeAlpha(coverage: Int, opacity: Int): Int = if (coverage == 0) 0 else {
+            nativeSamples.getOrPut(coverage * 256 + opacity) { nativeAlpha(coverage, opacity) }
+        }
+        val edgeOpacity = (1..255).firstOrNull { opacity ->
+            (priorFullPeak.third * opacity + 127) / 255 > 0 &&
+                fringeAlpha(priorFullPeak.third, opacity) > 0 &&
+                priorCorners.any { (it * opacity + 127) / 255 > 0 && fringeAlpha(it, opacity) > 0 } &&
+                fringeAlpha(proposedFringePeak.third, opacity) > 0 &&
+                fringeAlpha(proposedFullPeak.third, opacity) == 0
+        }
+        val edgeDiagnostic = if (edgeOpacity == null) {
+            val bytes = priorCorners + proposedCorners +
+                listOf(priorFullPeak.third, proposedFringePeak.third, proposedFullPeak.third)
+            // Reuse scalar samples, skip zero coverage, and probe each distinct byte once.
+            val firstPositive = bytes.distinct().associateWith { coverage ->
+                if (coverage == 0) null else (1..255).firstOrNull { fringeAlpha(coverage, it) > 0 }
+            }
+            val fringeIndex = proposedFringePeak.second * 128 + proposedFringePeak.first
+            val photoOnlyFringe = reference(IntArray(128 * 128) { 255 }, grids[1],
+                photoBounds(grids[1], edgeScale), 255)[fringeIndex]
+            " photoScale=255/256 maskDiameter=252/256 feather=.0001" +
+                " priorFullPeak(x,y,a)=" + priorFullPeak + " proposedFringePeak(x,y,a)=" + proposedFringePeak +
+                " proposedFullPeak(x,y,a)=" + proposedFullPeak +
+                " priorCorners=" + priorCorners + " proposedCorners=" + proposedCorners +
+                " fringeMask=" + edgeMasks[1][fringeIndex] + " fringePhoto=" + photoOnlyFringe +
+                " nativeFirst=" + firstPositive +
+                " priorArithmeticFirst=" + priorCorners.map { if (it == 0) null else (128 + it - 1) / it }
+        } else ""
+        assertNotNull("The literal fractional fringe must separate native edge pixels from full photo pixels" +
+            edgeDiagnostic, edgeOpacity)
         val fringe = document(edgePhoto.copy(opacity = requireNotNull(edgeOpacity) / 255f))
-        assertEquals(sourceSize, sample(edgePhoto, grids[0]))
-        assertEquals(ProPixelSize(166, 166), sample(edgePhoto, grids[1]))
         for ((index, size) in grids.withIndex()) {
             val pixels = compareNative(fringe, size, edgeMasks[index], photoBounds(size, edgeScale),
                 corners(1, size.width - 2))
             if (index == 0) assertTrue(corners(1, 254).any { (x, y) -> pixels[y * 256 + x] > 0 })
             else {
-                assertTrue("Actual native fractional exterior remains visible", pixels[64 * 128] > 0)
+                val witness = proposedFringePeak.second * 128 + proposedFringePeak.first
+                assertTrue("Actual native fractional exterior remains visible", pixels[witness] > 0)
+                assertTrue("Every fully contained proposed photo pixel must be noncontributing",
+                    (1..126).all { y -> (1..126).all { x -> pixels[y * 128 + x] == 0 } })
                 assertTrue(corners(1, 126).all { (x, y) -> pixels[y * 128 + x] == 0 })
             }
         }
