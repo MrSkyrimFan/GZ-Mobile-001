@@ -306,11 +306,13 @@ internal fun ProEffectActionDialog(
                 removal != null -> TextButton(
                     onClick = { onEvent(ProEffectActionEvent.Remove(removal)) }, enabled = !model.busy
                 ) { Text("Remove action") }
-                selection is ProActionLibraryEntry.Available -> TextButton(
-                    onClick = { ready?.let { onEvent(ProEffectActionEvent.Apply(it)) } },
-                    enabled = !model.busy && (ready?.changedCount ?: 0) > 0,
-                    modifier = Modifier.testTag("pro-effect-action-apply")
-                ) { Text("Apply action") }
+                selection is ProActionLibraryEntry.Available -> key(ready) {
+                    TextButton(
+                        onClick = { ready?.let { onEvent(ProEffectActionEvent.Apply(it)) } },
+                        enabled = !model.busy && (ready?.changedCount ?: 0) > 0,
+                        modifier = Modifier.testTag("pro-effect-action-apply")
+                    ) { Text("Apply action") }
+                }
             }
         },
         dismissButton = {
