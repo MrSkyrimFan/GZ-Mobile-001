@@ -89,7 +89,10 @@ def verify_apk(apk, receipt):
         signed,sigs,keybytes=parts
         signatures=[(u32(v,0),fields(v[4:])) for v in fields(sigs)]
         assert all(len(v)==1 for _,v in signatures)
-        signed_parts=fields(signed);assert len(signed_parts)==3
+        signed_parts=fields(signed)
+        # AOSP V2SchemeSigner also writes one empty trailing length-prefixed field.
+        # The signature below still verifies the complete original signed-data bytes.
+        assert len(signed_parts)==3 or (len(signed_parts)==4 and signed_parts[3]==b"")
         digests=[(u32(v,0),fields(v[4:])) for v in fields(signed_parts[0])]
         assert [a for a,_ in signatures]==[a for a,_ in digests]
         assert len(set(a for a,_ in signatures))==len(signatures)

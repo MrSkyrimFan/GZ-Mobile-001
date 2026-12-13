@@ -1,0 +1,59 @@
+{
+  "artifact_id": 16700711526,
+  "archive_bytes": 212501672,
+  "archive_sha256": "2d02a480c0ed3432825ba95425425d938d9b0c75e7ccc4b8df49f0cd37f79a34",
+  "archive_digest_matched": true,
+  "crc_verified": true,
+  "entries": [
+    "apks.sha256",
+    "app-signature.txt",
+    "app.apk",
+    "application-tree.txt",
+    "pilot-checkout.txt",
+    "precheck-methods.csv",
+    "test-signature.txt",
+    "test.apk"
+  ],
+  "check": "c419ab9784b4e6eb6b648505541df205dd5b09fb",
+  "application_commit": "0b6bb2c22a7654a763cf5759ba96bff0cc9aeeac",
+  "application_tree": "169402d7857c8d77c6a3c3ad8db8498d88fb0da8",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+  ],
+  "apks": [
+    {
+      "file": "app.apk",
+      "size": 70731468,
+      "sha256": "02fef29353a46c0eef44c07ce98111035cbe037b408ea51df2dd2c84cea20b71",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "v2_signers": [
+        {
+          "algorithm": "0x103",
+          "signature_verified": true,
+          "content_digest_verified": true,
+          "certificate_sha256": "b98dd2d12ceacb8511d5d5b09bb9e215027890ed9296e6f3dd726ac7dd7a15fd",
+          "public_key_sha256": "4cc9465d1761f4c751d88ece06be96a8e6e9218f0acc843611e3e94e19749144"
+        }
+      ],
+      "archived_apksigner_receipt": "app-signature.txt"
+    },
+    {
+      "file": "test.apk",
+      "size": 192450575,
+      "sha256": "c7c25cf524e25b9c4403bb1b8174329fdfb22ee5ec4b42569e1a0b00be76db70",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+      "v2_signers": [
+        {
+          "algorithm": "0x103",
+          "signature_verified": true,
+          "content_digest_verified": true,
+          "certificate_sha256": "b98dd2d12ceacb8511d5d5b09bb9e215027890ed9296e6f3dd726ac7dd7a15fd",
+          "public_key_sha256": "4cc9465d1761f4c751d88ece06be96a8e6e9218f0acc843611e3e94e19749144"
+        }
+      ],
+      "archived_apksigner_receipt": "test-signature.txt"
+    }
+  ]
+}
