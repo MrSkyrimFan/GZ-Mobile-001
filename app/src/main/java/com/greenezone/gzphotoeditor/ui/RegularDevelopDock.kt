@@ -330,6 +330,7 @@ internal fun RegularDevelopDock(
         DevelopControl.LUMINANCE_NOISE -> detail.luminanceNoise
         DevelopControl.COLOR_NOISE -> detail.colorNoise
         DevelopControl.SHARPEN -> detail.sharpen
+        DevelopControl.TEXTURE -> detail.texture
         DevelopControl.UPRIGHT -> perspective.vertical
         DevelopControl.HORIZONTAL_UPRIGHT -> perspective.horizontal
         DevelopControl.STRAIGHTEN -> perspective.straighten
@@ -355,6 +356,7 @@ internal fun RegularDevelopDock(
             DevelopControl.LUMINANCE_NOISE -> document.copy(precisionDetail = detail.copy(luminanceNoise = amount))
             DevelopControl.COLOR_NOISE -> document.copy(precisionDetail = detail.copy(colorNoise = amount))
             DevelopControl.SHARPEN -> document.copy(precisionDetail = detail.copy(sharpen = amount))
+            DevelopControl.TEXTURE -> document.copy(precisionDetail = detail.copy(texture = amount))
             DevelopControl.UPRIGHT -> document.copy(precisionPerspective = perspective.copy(vertical = amount))
             DevelopControl.HORIZONTAL_UPRIGHT -> document.copy(precisionPerspective = perspective.copy(horizontal = amount))
             DevelopControl.STRAIGHTEN -> document.copy(precisionPerspective = perspective.copy(straighten = amount))
