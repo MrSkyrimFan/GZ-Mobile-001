@@ -97,18 +97,14 @@
       "signer": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb"
     },
     "inputJob": 150883418021,
-    "lastObserved": "2026-12-13T01:44:35Z",
+    "lastObserved": "2026-12-13 01:53:17 UTC",
     "inputPhase": "Verify JVM and assemble one exact app and instrumentation pair",
     "helperStatus": "All finite source assignments complete; no CI owner besides root",
     "evidenceWatchClosedAt": "2026-12-13 01:53:17 UTC"
   },
   "queue": {
-    "slot": "P11 #389",
-    "acknowledgments": [
-      7663994781,
-      7664015988
-    ],
-    "occupied": "Sol Standard for Pro #389",
+    "slot": null,
+    "occupied": null,
     "integrationOwner": "Sol",
     "handset": "HELD"
   },
@@ -223,12 +219,26 @@
     "actualBaseReceipt": 7664015988
   },
   "readyComment": 7663974644,
-  "stage": "SUBMITTED: PR #389; Sol owns Standard and integration",
+  "stage": "MERGED and actual source bound",
   "pullRequest": {
     "number": 389,
     "head": "dadbfd4792d709ff6378b249882707b35e75ac29",
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/389",
     "submittedAt": "2026-12-13T02:01:31Z",
     "boardReceipt": 7664060608
-  }
+  },
+  "actualMerge": {
+    "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+    "tree": "1a4f867354a4578b90cfff75335f650db1761558",
+    "parents": [
+      "1fe867cc0d643d9a2951ede113e4ef60ce21bb54",
+      "dadbfd4792d709ff6378b249882707b35e75ac29"
+    ],
+    "receipt": 7664166795,
+    "pr": 389,
+    "sourceVerified": true,
+    "solStandardReported": 49054163781,
+    "rootReadSolCi": false
+  },
+  "pendingP11": "None; preserve source and original signed proof. Respond only to a specific new finding."
 }

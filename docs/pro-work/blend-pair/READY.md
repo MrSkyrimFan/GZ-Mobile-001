@@ -1,3 +1,13 @@
+# P11 current disposition: merged and source verified
+
+Actual PR #389 merge **bdf95b72341caa70235f6f6871d8e0c5e093cb19**, tree **1a4f867354a4578b90cfff75335f650db1761558**, ordered parents **1fe867cc0d643d9a2951ede113e4ef60ce21bb54 / dadbfd4792d709ff6378b249882707b35e75ac29**, verified by root against Sol [7664166795](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7664166795). Root read the complete actual tree and all six qualified blobs. Board acknowledgment: [7664182839](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7664182839).
+
+Sol reports Standard49054163781/verify150890002558 on synthetic e0e7b098de6864f9a5cdb4b9e4ab1e80824ce4d1, artifact16651043110 SHA-256 6a7e67b9250c0614a80749fd5b28982718b17691f3ae55a0bb44775d6759edd4. This is attributed to Sol's integration receipt, not an additional root CI read. Root's original signed scoped proof remains run49052124381, 3/3 on each API, original application f8444c2b34f9acc4285079d67d45e4cdc80222f9/check980a642c93ea39abb1911bdcc05650a967b2a1a4. Its evidence watch remains closed. No repeat gate or PR is needed.
+
+P11 is complete for this assigned engineering slice. P04 continues under claim7664066531 in this same interval, intake cutoff03:15UTC. Handset remains held; Lance owns acceptance. The records below preserve the exact preparation and original input chronology; earlier waiting-slot statuses are historical.
+
+---
+
 # P11 Blend + Opacity — READY
 
 [Coordination READY](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663974644) records the qualified scope and requests the next free slot after Sol's occupied #388. Pro remains the intended source-only PR submitter. Sol owns Standard and integration.
