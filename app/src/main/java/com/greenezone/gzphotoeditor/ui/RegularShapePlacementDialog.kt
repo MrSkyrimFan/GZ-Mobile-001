@@ -189,11 +189,13 @@ internal fun RegularInkTransformDialog(
     canSendBackward: Boolean,
     canBringForward: Boolean,
     onDismiss: () -> Unit,
-    onApply: (Double, Double, Int) -> String?
+    onApply: (Double, Double, Int, Boolean, Boolean) -> String?
 ) {
     var size by remember { mutableStateOf("100") }
     var degrees by remember { mutableStateOf("0") }
     var orderOffset by remember { mutableStateOf(0) }
+    var mirrorHorizontally by remember { mutableStateOf(false) }
+    var mirrorVertically by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun selectOrder(offset: Int) {
@@ -207,7 +209,7 @@ internal fun RegularInkTransformDialog(
         error = when {
             scale == null || scale !in 1.0..400.0 -> "Enter a size from 1% to 400%."
             angle == null || angle !in -180.0..180.0 -> "Enter a rotation from −180° to 180°."
-            else -> onApply(scale, angle, orderOffset)
+            else -> onApply(scale, angle, orderOffset, mirrorHorizontally, mirrorVertically)
         }
     }
 
@@ -242,6 +244,17 @@ internal fun RegularInkTransformDialog(
                     modifier = Modifier.fillMaxWidth().testTag("regular-ink-rotation"),
                     singleLine = true
                 )
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DockChip("Mirror left–right", mirrorHorizontally) {
+                        mirrorHorizontally = !mirrorHorizontally
+                        error = null
+                    }
+                    DockChip("Mirror up–down", mirrorVertically) {
+                        mirrorVertically = !mirrorVertically
+                        error = null
+                    }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DockChip("Send backward", orderOffset == -1, canSendBackward) { selectOrder(-1) }
