@@ -28,7 +28,9 @@ internal object PrecisionPng16 {
     private const val MAX_CHUNKS = 4_096
     private const val BUFFER_BYTES = 16 * 1024
     private const val MAX_SAMPLE = 65_535
+    private const val GRAYSCALE = 0
     private const val RGB = 2
+    private const val GRAYSCALE_ALPHA = 4
     private const val RGBA = 6
     private const val IHDR = 0x49484452
     private const val ITXT = 0x69545874
@@ -256,11 +258,14 @@ internal object PrecisionPng16 {
 
         companion object {
             internal fun read(
-                source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean
-            ): Frame = Frame(checkNotNull(decodeSdr(source, cancelCheck, allowWorkingIcc).raster))
+                source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean,
+                allowSrgbGrayscale: Boolean = false
+            ): Frame = Frame(checkNotNull(decodeSdr(source, cancelCheck, allowWorkingIcc,
+                allowSrgbGrayscale = allowSrgbGrayscale).raster))
 
             internal fun readForPicker(source: InputStream, cancelCheck: () -> Unit): PickerImage {
-                val image = decodeSdr(source, cancelCheck, allowWorkingIcc = true, inspectUntagged = true)
+                val image = decodeSdr(source, cancelCheck, allowWorkingIcc = true, inspectUntagged = true,
+                    allowSrgbGrayscale = true)
                 val raster = image.raster
                 return if (raster == null) PickerImage.Untagged(image.width, image.height)
                     else PickerImage.Opened(Frame(raster))
@@ -333,10 +338,10 @@ internal object PrecisionPng16 {
 
     /** Additional narrow profile admission for the native Regular photo picker and exact reopen. */
     internal fun readManaged(source: InputStream, cancelCheck: () -> Unit): Frame =
-        Frame.read(source, cancelCheck, allowWorkingIcc = true)
+        Frame.read(source, cancelCheck, allowWorkingIcc = true, allowSrgbGrayscale = true)
 
     internal fun readCatalog(source: InputStream, cancelCheck: () -> Unit): Frame =
-        readManaged(source, cancelCheck)
+        Frame.read(source, cancelCheck, allowWorkingIcc = true)
 
     /**
      * Applies exposure to linear Float32 RGB, clips once when writing SDR samples, and copies
@@ -576,10 +581,11 @@ internal object PrecisionPng16 {
         cancelCheck: () -> Unit,
         allowWorkingIcc: Boolean,
         inspectUntagged: Boolean = false,
-        assignedSpace: PrecisionTiff16.ColorSpace? = null
+        assignedSpace: PrecisionTiff16.ColorSpace? = null,
+        allowSrgbGrayscale: Boolean = false
     ): DecodedImage = try {
         decode(source, cancelCheck, allowWorkingIcc, inspectUntagged = inspectUntagged,
-            assignedSpace = assignedSpace).also { cancelCheck() }
+            assignedSpace = assignedSpace, allowSrgbGrayscale = allowSrgbGrayscale).also { cancelCheck() }
     } catch (truncated: EOFException) {
         throw IOException("Truncated 16-bit PNG.", truncated)
     }
@@ -590,7 +596,8 @@ internal object PrecisionPng16 {
         allowWorkingIcc: Boolean,
         requireRec2020Pq: Boolean = false,
         inspectUntagged: Boolean = false,
-        assignedSpace: PrecisionTiff16.ColorSpace? = null
+        assignedSpace: PrecisionTiff16.ColorSpace? = null,
+        allowSrgbGrayscale: Boolean = false
     ): DecodedImage {
         cancelCheck()
         val input = PngInput(DataInputStream(source))
@@ -602,10 +609,13 @@ internal object PrecisionPng16 {
         val height = header.getInt()
         val depth = header.get().toInt()
         val colorType = header.get().toInt()
+        val grayscale = colorType == GRAYSCALE || colorType == GRAYSCALE_ALPHA
+        val hasAlpha = colorType == RGBA || colorType == GRAYSCALE_ALPHA
         checked(width in 1..MAX_EDGE && height in 1..MAX_EDGE &&
             width.toLong() * height <= MAX_PIXELS, "16-bit PNG dimensions exceed the supported limit.")
-        checked(depth == 16 && (colorType == RGB || colorType == RGBA),
-            "Only 16-bit RGB or RGBA PNG is supported.")
+        checked(depth == 16 && (colorType == RGB || colorType == RGBA || (allowSrgbGrayscale && grayscale)),
+            if (allowSrgbGrayscale) "Only 16-bit RGB, RGBA or explicit sRGB grayscale PNG is supported."
+            else "Only 16-bit RGB or RGBA PNG is supported.")
         checked(header.get().toInt() == 0 && header.get().toInt() == 0 && header.get().toInt() == 0,
             "Only standard noninterlaced PNG compression and filtering are supported.")
 
@@ -662,6 +672,7 @@ internal object PrecisionPng16 {
                         if (masteringDisplay) sawMasteringDisplay = true else sawContentLight = true
                     }
                     ICCP -> {
+                        checked(!grayscale, "16-bit grayscale PNG requires an explicit sRGB chunk.")
                         checked(allowWorkingIcc, "Unsupported PNG chunk: iCCP.")
                         checked(profile == null && image == null && intent == null,
                             "Duplicate, conflicting or misplaced PNG ICC profile.")
@@ -696,6 +707,7 @@ internal object PrecisionPng16 {
                     IDAT -> {
                         checked(!imageDataEnded, "PNG IDAT chunks must be consecutive.")
                         val data = image ?: run {
+                            checked(!grayscale || intent != null, "16-bit grayscale PNG requires an explicit sRGB chunk.")
                             val untagged = intent == null && profile == null && gamma == null && colorants == null
                             val renderingIntent = when {
                                 requireRec2020Pq -> {
@@ -711,7 +723,6 @@ internal object PrecisionPng16 {
                                     "An explicit sRGB or supported embedded ICC profile is required."
                                 else "An explicit sRGB chunk is required.")
                             }
-                            val hasAlpha = colorType == RGBA
                             val info = renderingIntent?.let { value ->
                                 val space = assignedSpace ?: profile?.space ?: PrecisionTiff16.ColorSpace.SRGB
                                 val expectedColors = if (space == PrecisionTiff16.ColorSpace.SRGB) srgbChromaticities
@@ -727,7 +738,7 @@ internal object PrecisionPng16 {
                                 }, "PNG chromaticities conflict with the declared RGB profile.")
                                 Info(width, height, hasAlpha, value, space)
                             }
-                            ImageData(width, height, hasAlpha, info, cancelCheck).also { image = it }
+                            ImageData(width, height, hasAlpha, grayscale, info, cancelCheck).also { image = it }
                         }
                         input.readData(chunk, scratch, data::consume)
                     }
@@ -898,14 +909,16 @@ internal object PrecisionPng16 {
     private class ImageData(
         private val width: Int,
         private val height: Int,
-        hasAlpha: Boolean,
+        private val hasAlpha: Boolean,
+        private val grayscale: Boolean,
         private val info: Info?,
         private val cancelCheck: () -> Unit
     ) {
-        private val channels = if (hasAlpha) 4 else 3
+        private val rasterChannels = if (hasAlpha) 4 else 3
         // A picker can validate untagged scanlines without retaining a renderable raster.
-        private val samples = info?.let { ShortArray(width * height * channels) }
-        private val pixelBytes = 2 * channels
+        private val samples = info?.let { ShortArray(width * height * rasterChannels) }
+        // Filters operate on the encoded samples, before expanding gray to the canonical RGB raster.
+        private val pixelBytes = 2 * (if (grayscale) rasterChannels - 2 else rasterChannels)
         private var row = ByteArray(1 + width * pixelBytes)
         private var previous = ByteArray(row.size)
         private var rowUsed = 0
@@ -956,10 +969,14 @@ internal object PrecisionPng16 {
                 }
             }
             if (samples != null) {
-                for (i in 1 until row.size step 2) {
-                    val high = row[i].toInt() and 255
-                    val low = row[i + 1].toInt() and 255
-                    samples[sampleIndex++] = ((high shl 8) or low).toShort()
+                if (grayscale) {
+                    for (i in 1 until row.size step pixelBytes) {
+                        val gray = readSample(i)
+                        repeat(3) { samples[sampleIndex++] = gray }
+                        if (hasAlpha) samples[sampleIndex++] = readSample(i + 2)
+                    }
+                } else {
+                    for (i in 1 until row.size step 2) samples[sampleIndex++] = readSample(i)
                 }
             }
             val old = previous
@@ -967,6 +984,12 @@ internal object PrecisionPng16 {
             row = old
             rowUsed = 0
             rows++
+        }
+
+        private fun readSample(offset: Int): Short {
+            val high = row[offset].toInt() and 255
+            val low = row[offset + 1].toInt() and 255
+            return ((high shl 8) or low).toShort()
         }
 
         fun finish(): DecodedImage {

@@ -42,11 +42,15 @@ object InkMath {
     }
 
     internal fun transform(
-        stroke: InkStroke, sizePercent: Double, degrees: Double, aspect: Float
+        stroke: InkStroke, sizePercent: Double, degrees: Double, aspect: Float,
+        mirrorHorizontally: Boolean = false, mirrorVertically: Boolean = false
     ): InkStroke? {
         if (stroke.points.isEmpty() || !aspect.isFinite() || aspect <= 0f ||
             !sizePercent.isFinite() || sizePercent <= 0 || !degrees.isFinite()) return null
-        if (sizePercent == 100.0 && degrees % 360.0 == 0.0) return stroke
+        val mirrors = mirrorHorizontally || mirrorVertically
+        if (mirrors && stroke.erase) return null
+        val neutralSizeAndRotation = sizePercent == 100.0 && degrees % 360.0 == 0.0
+        if (neutralSizeAndRotation && !mirrors) return stroke
         val scale = sizePercent / 100
         val thickness = (stroke.thickness * scale).toFloat()
         if (thickness !in 0.0015f..0.16f) return null
@@ -57,10 +61,19 @@ object InkMath {
         val centerY = (stroke.points.minOf { it.y }.toDouble() + stroke.points.maxOf { it.y }) / 2
         val points = ArrayList<BrushPoint>(stroke.points.size)
         for (point in stroke.points) {
-            val x = (point.x - centerX) * aspect
-            val y = point.y - centerY
-            val nextX = centerX + (x * cosine - y * sine) * scale / aspect
-            val nextY = centerY + (x * sine + y * cosine) * scale
+            val localX = if (mirrorHorizontally) 2 * centerX - point.x else point.x.toDouble()
+            val localY = if (mirrorVertically) 2 * centerY - point.y else point.y.toDouble()
+            val nextX: Double
+            val nextY: Double
+            if (neutralSizeAndRotation) {
+                nextX = localX
+                nextY = localY
+            } else {
+                val x = (localX - centerX) * aspect
+                val y = localY - centerY
+                nextX = centerX + (x * cosine - y * sine) * scale / aspect
+                nextY = centerY + (x * sine + y * cosine) * scale
+            }
             if (nextX !in -1e-7..1.0000001 || nextY !in -1e-7..1.0000001) return null
             points += BrushPoint(nextX.toFloat().coerceIn(0f, 1f), nextY.toFloat().coerceIn(0f, 1f))
         }

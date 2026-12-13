@@ -617,6 +617,8 @@ fun PhotoEditorScreen(
     restoredCollageChild: CollageChildPhotoState? = null,
     onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null,
     registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null,
+    canKeepCollageChildDraft: (CollageChildRevision) -> Boolean = { false },
+    onKeepCollageChildDraft: ((CollageChildRevision) -> Boolean)? = null,
     collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -6095,7 +6097,7 @@ fun PhotoEditorScreen(
                         canSendBackward = canMove(-1),
                         canBringForward = canMove(1),
                         onDismiss = { if (inkTransform === request) inkTransform = null },
-                        onApply = applyTransform@{ size, rotation, orderOffset ->
+                        onApply = applyTransform@{ size, rotation, orderOffset, mirrorHorizontally, mirrorVertically ->
                             if (inkTransform !== request || document !== request.document ||
                                 photoOwnerId != request.owner || contentRevision != request.revision ||
                                 selectedTab != EditTab.DRAW || !creativeTools.transformInk || busy || exporting || compare) {
@@ -6104,7 +6106,10 @@ fun PhotoEditorScreen(
                             if (orderOffset !in -1..1 || (orderOffset != 0 && !canMove(orderOffset))) {
                                 return@applyTransform "This stroke cannot move farther in that direction."
                             }
-                            val updated = InkMath.transform(strokes[request.index], size, rotation, request.aspect)
+                            val updated = InkMath.transform(
+                                strokes[request.index], size, rotation, request.aspect,
+                                mirrorHorizontally = mirrorHorizontally, mirrorVertically = mirrorVertically
+                            )
                                 ?: return@applyTransform "Keep the stroke and brush size within the photo’s limits."
                             val next = strokes.toMutableList().apply {
                                 removeAt(request.index)
@@ -6320,10 +6325,18 @@ fun PhotoEditorScreen(
             )
             tileExit?.let { exit ->
                 key(exit) {
+                    val keep = onKeepCollageChildDraft.takeIf { exit.workspace == null }
+                    val keepReady = keep != null && canKeepCollageChildDraft(exit.target.child)
                     WorkspaceDepartureDialog(
                         title = "Apply tile changes?",
-                        message = if (exit.workspace == null) "Apply the changes to this tile or discard them and return to the collage."
-                            else "Resolve this tile first. The collage will remain open until its own departure is resolved.",
+                        message = when {
+                            exit.workspace != null ->
+                                "Resolve this tile first. The collage will remain open until its own departure is resolved."
+                            keep != null && !keepReady ->
+                                "Keep will be available after the latest tile edits are retained. You can also apply or discard the changes."
+                            keep != null -> "Apply the changes, keep a draft, or discard the changes and return to the collage."
+                            else -> "Apply the changes to this tile or discard them and return to the collage."
+                        },
                         saveLabel = "Apply to tile",
                         discardLabel = "Discard tile changes",
                         onSave = { finishCollageTile(exit) },
@@ -6335,7 +6348,15 @@ fun PhotoEditorScreen(
                                 else onRequestCollageWorkspace?.invoke(mode, null)
                             }
                         },
-                        onCancel = { if (tileExit === exit) tileExit = null }
+                        onCancel = { if (tileExit === exit) tileExit = null },
+                        keepDraftLabel = "Keep tile draft",
+                        keepDraftEnabled = keepReady,
+                        onKeepDraft = keep?.let { retain ->
+                            {
+                                if (ownsCollageApplyForeground(exit) && ownsCollageApplyTarget(exit.target) &&
+                                    !cancelDraft() && retain(exit.target.child)) tileExit = null
+                            }
+                        }
                     )
                 }
             }

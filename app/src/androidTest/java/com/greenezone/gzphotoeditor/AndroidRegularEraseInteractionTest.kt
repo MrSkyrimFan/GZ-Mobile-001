@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -62,6 +63,7 @@ class AndroidRegularEraseInteractionTest {
 
     private fun fixture(
         initial: EditDocument = EditDocument(), collage: Boolean = false, bindCollageSources: Boolean = false,
+        paintSource: (Bitmap) -> Unit = {},
         run: (String) -> Unit
     ) = RegularDngWorkspace(InstrumentationRegistry.getInstrumentation().targetContext).use { fixture ->
         val storage = fixture.storage
@@ -83,6 +85,7 @@ class AndroidRegularEraseInteractionTest {
             val bitmap = Bitmap.createBitmap(256, 128, Bitmap.Config.ARGB_8888)
             try {
                 bitmap.eraseColor(baseColor)
+                paintSource(bitmap)
                 resolver.openOutputStream(source, "wt")!!.use {
                     assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
@@ -729,6 +732,125 @@ class AndroidRegularEraseInteractionTest {
                     (bitmap.height * .2f).toInt()))
                 assertEquals(Color.RED, bitmap.getPixel(bitmap.width / 2, (bitmap.height * .35f).toInt()))
                 assertEquals(Color.YELLOW, bitmap.getPixel(bitmap.width / 2, bitmap.height * 7 / 8))
+            }
+        }
+    }
+
+    @Test fun selectedTileMirrorsOnlyOneStrokeOnEachAxisAcrossCropAndNamedPng() {
+        val guide = InkStroke(
+            listOf(BrushPoint(.125f, .4375f), BrushPoint(.75f, .4375f), BrushPoint(.75f, .125f),
+                BrushPoint(.4375f, .125f), BrushPoint(.4375f, .75f)),
+            color = Color.GREEN, thickness = .05f
+        )
+        val red = InkStroke(
+            listOf(BrushPoint(.25f, .25f), BrushPoint(.25f, .625f), BrushPoint(.625f, .625f)),
+            color = Color.RED, thickness = .04f
+        )
+        val legacyErase = InkStroke(listOf(BrushPoint(.9375f, .875f)), thickness = .03f, erase = true)
+        val original = EditDocument(
+            cropFrame = CropFrame(.0625f, .1875f, .8125f, .9375f),
+            creative = CreativeDocument(strokes = listOf(guide, red, legacyErase))
+        )
+        val horizontal = red.copy(points = listOf(
+            BrushPoint(.625f, .25f), BrushPoint(.625f, .625f), BrushPoint(.25f, .625f)
+        ))
+        val vertical = red.copy(points = listOf(
+            BrushPoint(.25f, .625f), BrushPoint(.25f, .25f), BrushPoint(.625f, .25f)
+        ))
+        fixture(initial = original, collage = true, bindCollageSources = true, paintSource = { bitmap ->
+            bitmap.setPixels(IntArray(16 * 16) { Color.MAGENTA }, 0, 16, 40, 32, 16, 16)
+        }) {
+            val before = rule.runOnIdle { observedCollage }
+            val leftRight = rule.onNodeWithText("Mirror left–right", substring = false)
+            val upDown = rule.onNodeWithText("Mirror up–down", substring = false)
+            val apply = rule.onNode(hasText("Apply", substring = false) and hasAnyAncestor(isDialog()))
+            val cancel = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+
+            fun chooseRedStroke() {
+                tab("Draw")
+                val action = hasText("Transform stroke", substring = false) and hasClickAction()
+                rule.onNodeWithTag("regular-draw-actions").performScrollToNode(action)
+                rule.onNode(action).assertIsDisplayed().assertIsEnabled().performClick()
+                val target = canvas().assertIsDisplayed()
+                // Crop (16, 24) to (208, 120) leaves a 192 × 96 image with the fixture's 2:1 aspect.
+                val image = fitted(target)
+                target.performTouchInput { click(image.at(.25f, .32f)) }
+                rule.onNodeWithTag("regular-ink-size").assertIsDisplayed()
+            }
+
+            fun selectMirror(option: SemanticsNodeInteraction) {
+                option.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick().assertIsSelected()
+            }
+
+            fun applyReflection(option: SemanticsNodeInteraction, other: SemanticsNodeInteraction,
+                expectedStroke: InkStroke): CollageDocument {
+                chooseRedStroke()
+                val unselected = SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected) or
+                    SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)
+                other.performScrollTo().assertIsDisplayed().assertIsEnabled().assert(unselected)
+                selectMirror(option)
+                apply.assertIsDisplayed().assertIsEnabled().performClick()
+                val edited = original.copy(creative = original.creative.copy(
+                    strokes = listOf(guide, expectedStroke, legacyErase)
+                ))
+                rule.waitUntil(15_000) {
+                    CollageChildRecoveryStore.read(context).draft?.child?.let {
+                        it.edits == edited && it.history.undo.lastOrNull() == original
+                    } == true
+                }
+                rule.runOnIdle { assertEquals(before, observedCollage) }
+                finishTile()
+                val expected = before.copy(photos = listOf(before.photos.first().copy(edits = edited), before.photos[1]))
+                rule.runOnIdle { assertEquals(expected, observedCollage) }
+                return expected
+            }
+
+            fun assertCropAndSibling(bitmap: Bitmap) {
+                assertEquals(1600, bitmap.width)
+                assertEquals(1600, bitmap.height)
+                val tileHeight = bitmap.height / 2
+                // The source marker's center (48, 40) is (1/6, 1/6) after the selected tile's crop.
+                assertEquals(Color.MAGENTA, bitmap.getPixel(bitmap.width / 6, tileHeight / 6))
+                assertEquals(baseColor, bitmap.getPixel(bitmap.width * 3 / 16, tileHeight * 5 / 16))
+                assertEquals(Color.MAGENTA, bitmap.getPixel(bitmap.width * 3 / 16, tileHeight + tileHeight * 5 / 16))
+                assertEquals(Color.YELLOW, bitmap.getPixel(bitmap.width / 2, tileHeight + tileHeight * 3 / 4))
+            }
+
+            chooseRedStroke()
+            selectMirror(leftRight)
+            selectMirror(upDown)
+            cancel.assertIsDisplayed().performClick()
+            finishTile()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+
+            editSelectedTile()
+            val horizontallyMirrored = applyReflection(leftRight, upDown, horizontal)
+            exportPng(collage = true) { bitmap ->
+                assertCropAndSibling(bitmap)
+                val y = bitmap.height / 2 * 7 / 16
+                assertEquals(Color.RED, bitmap.getPixel(bitmap.width * 5 / 8, y))
+                assertEquals(Color.GREEN, bitmap.getPixel(bitmap.width / 4, y))
+            }
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+            rule.onNodeWithContentDescription("Redo").performClick()
+            rule.runOnIdle { assertEquals(horizontallyMirrored, observedCollage) }
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+
+            editSelectedTile()
+            val verticallyMirrored = applyReflection(upDown, leftRight, vertical)
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+            rule.onNodeWithContentDescription("Redo").performClick()
+            rule.runOnIdle { assertEquals(verticallyMirrored, observedCollage) }
+            saveAndReopenCollage(verticallyMirrored)
+            exportPng(collage = true) { bitmap ->
+                assertCropAndSibling(bitmap)
+                val x = bitmap.width * 7 / 16
+                val tileHeight = bitmap.height / 2
+                assertEquals(Color.RED, bitmap.getPixel(x, tileHeight / 4))
+                assertEquals(Color.GREEN, bitmap.getPixel(x, tileHeight * 5 / 8))
             }
         }
     }
