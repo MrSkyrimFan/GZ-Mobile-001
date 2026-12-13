@@ -787,6 +787,182 @@ class ProCanvasExtentTest {
         refused("Only fractional exterior on the proposed grid", fringe, sampling = true)
     }
 
+    @Test
+    fun imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap() {
+        val sourceSize = ProPixelSize(256, 256)
+        val half = ProPixelSize(128, 128)
+        val cap = sourceSize.pixelCount
+        val samplingReason = "Choose a size that reduces sampling of at least one visible photo."
+        fun photo(
+            kind: ProSelectionKind, source: ProPixelSize = sourceSize, scale: Float = .75f,
+            diameter: Float = .5f, feather: Float = .05f, aspect: Float = 1f
+        ): ProLayer {
+            val imported = ProImageGeometry.recordImport(
+                ProLayer("content://fixture/menu-source", name = "Menu source", scale = scale).withNewLayerId(), source)
+            return imported.copy(mask = ProToolMath.applySelection(ProSelection(
+                kind, centerX = .5f, centerY = .5f, width = diameter, height = diameter,
+                inverted = true, feather = feather), imported, aspect))
+        }
+        fun document(layer: ProLayer, size: ProPixelSize = sourceSize): ProDocument {
+            val base = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+            return base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        }
+        fun sample(layer: ProLayer, size: ProPixelSize): ProPixelSize {
+            val (edge, pixels) = ProRaster.imageDecodeBudget(layer, size.width, size.height, preview = false)
+            val source = requireNotNull(layer.sourceSize)
+            val (width, height) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
+            return ProPixelSize(width, height)
+        }
+        fun legal(work: ProDocument, target: ProPixelSize, limit: Long) {
+            assertTrue(ProMath.valid(work))
+            val result = ProImageSize.downsample(work, target, limit)
+            assertTrue(result.toString(), result is ProCanvasExtentChange.Changed)
+            val resized = (result as ProCanvasExtentChange.Changed).document
+            assertEquals(work.copy(canvasSize = target), resized)
+            assertSame(work.layers, resized.layers)
+            assertSame(work.layerTree, resized.layerTree)
+            assertSame(work.sourceCanvasSetup, resized.sourceCanvasSetup)
+        }
+        fun oldProbesFail(work: ProDocument, smallest: ProPixelSize, larger: ProPixelSize, limit: Long) {
+            assertTrue(ProMath.valid(work))
+            assertTrue(ProImageSize.downsample(work, smallest, limit) is ProCanvasExtentChange.Declined)
+            assertTrue(ProImageSize.resize(work, larger, limit) is ProCanvasExtentChange.Declined)
+        }
+        fun unavailable(
+            label: String, work: ProDocument, target: ProPixelSize = half,
+            limit: Long = cap, reason: String = samplingReason
+        ) {
+            assertTrue("$label must be a valid document", ProMath.valid(work))
+            val before = work.copy()
+            assertFalse(label, ProImageSize.canResize(work, limit))
+            val result = ProImageSize.downsample(work, target, limit)
+            assertTrue("$label: $result", result is ProCanvasExtentChange.Declined)
+            assertTrue("$label: $result", (result as ProCanvasExtentChange.Declined).reason.contains(reason))
+            assertEquals(before, work)
+        }
+        fun nativePeak(work: ProDocument, size: ProPixelSize): Int {
+            assertTrue("Native menu fixture must be valid", ProMath.valid(work))
+            require(size.width <= 256 && size.height <= 256)
+            val output = ProRaster.renderWithLoader(work.copy(canvasSize = size), size.width, size.height,
+                preview = false) { layer, edge, pixels ->
+                val source = requireNotNull(layer.sourceSize)
+                val (width, height) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
+                val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(Color.WHITE)
+                    image
+                } catch (problem: Throwable) {
+                    image.recycle()
+                    throw problem
+                }
+            }
+            return try {
+                val colors = IntArray(size.pixelCount.toInt())
+                output.getPixels(colors, 0, size.width, 0, 0, size.width, size.height)
+                colors.maxOf { Color.alpha(it) }
+            } finally { output.recycle() }
+        }
+
+        for (kind in listOf(ProSelectionKind.RECTANGLE, ProSelectionKind.ELLIPSE)) {
+            val layer = photo(kind)
+            val work = document(layer)
+            oldProbesFail(work, ProPixelSize(1, 1), ProPixelSize(257, 257), cap)
+            assertEquals(ProPixelSize(250, 250), sample(layer, sourceSize))
+            assertEquals(ProPixelSize(125, 125), sample(layer, half))
+            assertTrue(nativePeak(work, sourceSize) > 0)
+            assertTrue(nativePeak(work, half) > 0)
+            legal(work, half, cap)
+            assertTrue("A legal capped $kind intermediate must remain reachable", ProImageSize.canResize(work, cap))
+            val rooted = work.copy(layerTree = ProLayerTree(listOf(
+                ProLayerNode.Layer(requireNotNull(layer.layerId)))))
+            assertTrue(ProMath.valid(rooted))
+            legal(rooted, half, cap)
+            assertTrue(ProImageSize.canResize(rooted, cap))
+
+            val empty = document(photo(kind, scale = .5f, diameter = 1f, feather = .005f))
+            assertTrue(sample(empty.layers.single(), half).pixelCount < sample(empty.layers.single(), sourceSize).pixelCount)
+            assertEquals(0, nativePeak(empty, sourceSize))
+            unavailable("Empty inverse exterior", empty)
+            val soft = document(photo(kind, scale = .5f, diameter = 1f, feather = .2f))
+            assertTrue(nativePeak(soft, sourceSize) > 0)
+            val quantized = soft.copy(layers = listOf(soft.layers.single().copy(opacity = 1f / 255f)))
+            assertEquals(1, (quantized.layers.single().opacity * 255f).roundToInt())
+            assertEquals(0, nativePeak(quantized, sourceSize))
+            unavailable("Native coverage disappears after nonzero opacity", quantized)
+        }
+
+        val ratioSize = ProPixelSize(256, 128)
+        val ratioLayer = photo(ProSelectionKind.RECTANGLE, aspect = 2f)
+        val ratioWork = document(ratioLayer, ratioSize)
+        oldProbesFail(ratioWork, ProPixelSize(2, 1), ProPixelSize(258, 129), ratioSize.pixelCount)
+        legal(ratioWork, ProPixelSize(128, 64), ratioSize.pixelCount)
+        assertTrue(ProImageSize.canResize(ratioWork, ratioSize.pixelCount))
+        assertEquals(ProCanvasExtentChange.Declined("Keep the current width-to-height ratio."),
+            ProImageSize.downsample(ratioWork, ProPixelSize(128, 65), ratioSize.pixelCount))
+
+        // This is the actual large-canvas/small-source condition. Menu checks use
+        // bounded native coverage; this guard never creates a 4096px output bitmap.
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val memoryClass = (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass
+        val deviceBudget = GeometryMath.safeExportPixels(memoryClass)
+        val largeSize = ProPixelSize(4096, 4096)
+        val largeLayer = photo(ProSelectionKind.ELLIPSE)
+        val largeWork = document(largeLayer, largeSize)
+        val effective = largeSize.within(ProMath.MAX_EXPORT_EDGE, deviceBudget)
+        val midpoint = ProPixelSize(effective.width / 2, effective.height / 2)
+        android.util.Log.i("GZProMenuGuard",
+            "memoryClass=$memoryClass budget=$deviceBudget effective=$effective midpoint=$midpoint")
+        assertEquals(sourceSize, largeLayer.sourceSize)
+        assertEquals(sourceSize, sample(largeLayer, effective))
+        assertEquals("A canvas-only midpoint still decodes the complete source", sourceSize, sample(largeLayer, midpoint))
+        assertEquals(ProPixelSize(125, 125), sample(largeLayer, half))
+        oldProbesFail(largeWork, ProPixelSize(1, 1), ProPixelSize(4097, 4097), deviceBudget)
+        legal(largeWork, half, deviceBudget)
+        assertTrue("The real 4096/256 source-aware menu case must be reachable",
+            ProImageSize.canResize(largeWork, deviceBudget))
+
+        val ordinary = photo(ProSelectionKind.RECTANGLE)
+        val work = document(ordinary)
+        val invalid = work.copy(layers = listOf(ordinary.copy(opacity = Float.NaN)))
+        assertFalse(ProMath.valid(invalid))
+        assertFalse("Invalid opacity must not reach native opacity conversion", ProImageSize.canResize(invalid, cap))
+        for (limit in listOf(0L, -1L)) {
+            unavailable("Nonpositive budget", work, limit = limit, reason = "full-size export limit")
+        }
+        val native = document(photo(ProSelectionKind.RECTANGLE, source = ProPixelSize(96, 96)))
+        assertEquals(ProPixelSize(96, 96), sample(native.layers.single(), sourceSize))
+        assertEquals(ProPixelSize(96, 96), sample(native.layers.single(), half))
+        unavailable("No actual decode decrease", native)
+        unavailable("Hidden source", document(ordinary.copy(visible = false)))
+        unavailable("Zero-byte source opacity", document(ordinary.copy(opacity = .001f)))
+
+        val compositionReason = "eligible native photo composition"
+        unavailable("Hard inverted mask", document(ordinary.copy(mask = ordinary.mask!!.copy(feather = 0f))),
+            reason = compositionReason)
+        unavailable("Missing attachment", document(ordinary.copy(mask = ordinary.mask!!.copy(anchor = null))),
+            reason = compositionReason)
+        val leaf = ProLayerNode.Layer(requireNotNull(ordinary.layerId))
+        val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000097", "Menu owner", listOf(leaf))
+        unavailable("Unsupported Group owner", work.copy(layerTree = ProLayerTree(listOf(group))),
+            reason = compositionReason)
+
+        val wideSize = ProPixelSize(256, 4)
+        val narrow = photo(ProSelectionKind.RECTANGLE, scale = .5f, aspect = 64f)
+        val narrowWork = document(narrow, wideSize)
+        assertEquals(ProPixelSize(166, 166), sample(narrow, wideSize))
+        assertEquals(ProPixelSize(125, 125), sample(narrow, ProPixelSize(192, 3)))
+        assertEquals(ProPixelSize(96, 96), sample(narrow, ProPixelSize(128, 2)))
+        // Every smaller exact-ratio multiplier has a square photo under two pixels
+        // wide, centered on an integer x. No complete horizontal pixel fits.
+        for (multiplier in 1..3) {
+            val side = multiplier * .5f
+            val center = multiplier * 32f
+            assertEquals(kotlin.math.ceil(center - side / 2f).toInt(), kotlin.math.floor(center + side / 2f).toInt())
+        }
+        unavailable("No complete pixel in a reduced proportional view", narrowWork,
+            ProPixelSize(128, 2), wideSize.pixelCount)
+    }
+
     private fun composition(): ProDocument {
         val base = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = originalSize)
         val first = ProImageGeometry.recordImport(ProLayer("content://fixture/main", name = "Main", x = .375f,
