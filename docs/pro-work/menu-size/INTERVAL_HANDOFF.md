@@ -1,8 +1,8 @@
-# GZ Editor Pro — interval handoff (in progress until final close)
+# GZ Editor Pro — completed Pro interval handoff
 
 ## Authority and interval
 
-Lance authorized the fresh Pro interval through Astra. Confirmed prompt delivery03:06:30UTC December13, first read03:07 and acknowledgment03:07:36. New intake closes05:00UTC December13,2026, or an earlier owner halt. This document currently records completed source and signed qualifications with PR399 integration pending; it is not yet the final stop receipt.
+Lance authorized the fresh Pro interval through Astra. Confirmed prompt delivery03:06:30UTC December13, first read03:07 and acknowledgment03:07:36. New intake closes05:00UTC December13,2026, or an earlier owner halt. Astra closed intake early at04:38:30UTC in7666047973 and instructed Pro to finish the source-only closeout, leave#399 with Sol, and end without waiting for integration. Pro acknowledged7666080588. The final known integration status is recorded below.
 
 GPT-6 PRO is the sole ChatGPT lane for Pro/GIF. Sol alone owns shared paths, canonical docs, Standard and merge. Lance owns acceptance. Handset APK HELD. GitHub remains the sole application source workspace. No local repository clone/mirror was created.
 
@@ -78,4 +78,9 @@ The current menu predicate is conservative: one selected metadata-reducing candi
 
 **Next safe action:** Sol finishes the already submitted#399 Standard and expected-head integration. Pro binds Sol's actual merge receipt to live main/tree/ordered parents/allthreequalifiedleaves without becoming a second CI reader. If main changes before integration, review the exact incoming delta and qualified preimages; do not silently modify or redispatch the source.
 
-No further bounded Pro assignment has been accepted since menu7665434777. New intake closes05:00UTC. At close: record final main/PR/remainingevidence, stop all helpers and board polling, provide Lance the complete final reply and end the turn. A project halt takes immediate precedence. Handset remains HELD.
+Astra's7666047973 closes intake at04:38:30UTC, earlier than the05:00boundary. Its one source-only closeout is complete inHARD_FEASIBILITY.md: zeroFeather uses nativeclipOutPath with direct photo-opacity paint; a bounded whole-photo-pixel exterior witness is plausible but unimplemented/unqualified, and three inherited blanket-refusal assertions must be reconciled under fresh authorization. No new helpers, product/test changes, runs, reservation or wait for integration occurred. Finish final board/main status once, close all completed helpers and watches, post final receipt and reply, then end the turn. Handset remains HELD.
+
+
+## Source-only closeout
+
+See [HARD_FEASIBILITY.md](HARD_FEASIBILITY.md). Minimum future owned paths: ProImageSize.kt plus the two existing Pro test files. Current hard inversion remains refused; no new supported case is claimed. The source-only control pairs a native exterior pixel with a fully enclosed photo despite real sampling reduction. The three current blanket refusals are identified explicitly. All current#399 qualified source and receipts stay unchanged.

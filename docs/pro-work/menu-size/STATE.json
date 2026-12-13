@@ -969,5 +969,26 @@
       "base": "966f51e28ad885c08153aa03e2d751ef1e065efe",
       "head": "2c7f9bbb7611e549291f595b47f21cfbcf38be56"
     }
+  },
+  "intakeClosed": {
+    "at": "2026-12-13T04:38:30Z",
+    "instruction": 7666047973,
+    "ack": 7666080588,
+    "originalBoundary": "2026-12-13T05:00:00Z"
+  },
+  "closeout": {
+    "instruction": 7666047973,
+    "ack": 7666080588,
+    "sourceOnlyHardFinding": "complete; no implementation/runtime qualification",
+    "sourceReadRecovery": {
+      "attemptedPath": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProToolMath.kt",
+      "outcome": "404 NOT_FOUND; no mutation",
+      "correctDefinitionPath": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProTools.kt",
+      "verifiedBlob": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+      "localScript": "TypeError after inspecting missing content; corrected read only, no source/test/run change"
+    },
+    "noNewRun": true,
+    "noNewHelper": true,
+    "noIntegrationWait": true
   }
 }
