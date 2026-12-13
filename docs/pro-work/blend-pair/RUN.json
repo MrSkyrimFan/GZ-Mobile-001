@@ -1,0 +1,16 @@
+{
+  "run": 49052124381,
+  "attempt": 1,
+  "acceptedAt": "2026-12-13T01:38:07Z",
+  "head": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+  "application": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
+  "tree": "2c29bd04e12b74db7134cca915b640e12608fe6e",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically",
+    "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+  ],
+  "owner": "root only",
+  "status": "in_progress",
+  "outcomes": "pending"
+}

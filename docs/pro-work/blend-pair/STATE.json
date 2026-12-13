@@ -65,9 +65,19 @@
   },
   "evidence": {
     "owner": "root only",
-    "run": null,
-    "status": "not dispatched",
-    "originalFailure": "No new run yet"
+    "run": 49052124381,
+    "attempt": 1,
+    "status": "in_progress",
+    "acceptedAt": "2026-12-13T01:38:07Z",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically",
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+    ],
+    "originalFailure": null,
+    "api29": "pending",
+    "api35": "pending",
+    "signedInputs": "pending"
   },
   "queue": {
     "slot": null,
@@ -120,7 +130,7 @@
     "tree": "a3832c3904bf484b935d34be3cf5342f77d4c430",
     "parent": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
     "branch": "gpt/check-blend-pair",
-    "published": false,
+    "published": true,
     "template": "1090634d33c7fc0b129f3cc44005f8f757df4276",
     "changedOnlySevenGithubLeaves": [
       ".github/scripts/android-test-with-receipts.sh",
@@ -156,6 +166,7 @@
         "path": ".github/scripts/android-test-with-receipts.sh",
         "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
       }
-    ]
+    ],
+    "verifiedSevenGithubLeaves": true
   }
 }
