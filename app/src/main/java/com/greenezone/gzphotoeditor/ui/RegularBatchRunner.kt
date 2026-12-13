@@ -78,7 +78,8 @@ internal class RegularBatchRunner(
     data class State(
         val job: RegularBatchExport,
         val unresolvedCreations: Set<UUID>,
-        val warning: String? = null
+        val warning: String? = null,
+        val skippableReservations: Map<UUID, UUID> = emptyMap()
     )
 
     val customDeliveryPixelLimit = minOf(ExportPixelSize.MAX_PIXELS, GeometryMath.safeExportPixels(
@@ -315,6 +316,21 @@ internal class RegularBatchRunner(
             ?: throw IOException("The batch changed. Review this output before skipping it.")
         state(requireNotNull(committed(store, requireNotNull(opened.identity), skipped.job).job))
     }
+
+    suspend fun skipUnconfirmedDestination(jobId: UUID, revision: Long, outputId: UUID, reservationId: UUID): State =
+        serialized {
+            if (activeId() != jobId) throw IOException("This batch is no longer active.")
+            val store = store(jobId)
+            val opened = read(store)
+            val job = requireNotNull(opened.job)
+            val skipped = job.skipUnconfirmedDestination(revision, outputId, reservationId) as? Update.Accepted
+                ?: throw IOException("The batch changed. Review this output before skipping it.")
+            val output = requireNotNull(job.output(outputId))
+            if (stages(jobId).unresolvedReservation(output)?.attemptId != reservationId) {
+                throw IOException("Destination setup changed. Review this output before skipping it.")
+            }
+            state(requireNotNull(committed(store, requireNotNull(opened.identity), skipped.job).job))
+        }
 
     /** Reconciliation reads the exact displayed target without opening it for writing. */
     suspend fun reconcile(jobId: UUID, revision: Long, outputId: UUID, attemptId: UUID): State = serialized {
@@ -713,21 +729,25 @@ internal class RegularBatchRunner(
                 // An older marker matched to an acknowledged attempt is safe to remove. An
                 // unknown create stays blocked, even when the provider returned no usable URI.
                 if (files.unconfirmedReservation(output)) return@withContext
-                fun createDestination(): RegularBatchExport.Destination {
-                    files.releaseReservation(plan.id)
-                    return documents.create(plan) { files.reserve(plan.id, attemptId) }
-                }
-                val target = if (retrySnapshot == null) {
-                    createDestination()
-                } else {
-                    var created: RegularBatchExport.Destination? = null
-                    val authorization = store.withCurrentSnapshot(retrySnapshot) {
-                        active.ensureActive()
-                        created = createDestination()
+                // Let Cancel win during read-only first-delivery checks before authorizing creation.
+                val preparedCreate = if (retrySnapshot == null && documents is RegularBatchCreatePreflight) {
+                    documents.prepareCreate(plan)
+                } else null
+                var created: RegularBatchExport.Destination? = null
+                val authorization = store.withCurrentSnapshot(requireNotNull(opened.identity)) {
+                    active.ensureActive()
+                    if (files.unconfirmedReservation(output)) {
+                        throw IOException("Destination setup remains unconfirmed for this output.")
                     }
-                    if (authorization is RegularBatchExportStore.Result.Failed) throw IOException(STALE_RETRY)
-                    requireNotNull(created)
+                    files.releaseReservation(plan.id)
+                    val reserve = { files.reserve(plan.id, attemptId) }
+                    created = if (preparedCreate == null) documents.create(plan, reserve) else preparedCreate(reserve)
                 }
+                if (authorization is RegularBatchExportStore.Result.Failed) {
+                    if (retrySnapshot != null) throw IOException(STALE_RETRY)
+                    return@withContext
+                }
+                val target = requireNotNull(created)
                 val attempt = Attempt(attemptId, target)
                 val copying = if (retrySnapshot == null) change(store, allowCanceled = true) {
                     it.beginCopy(it.revision, plan.id, attempt)
@@ -736,6 +756,7 @@ internal class RegularBatchRunner(
                     if (next !is Update.Accepted) throw IOException("The batch state changed before this action.")
                     requireNotNull(committed(store, retrySnapshot, next.job).job)
                 }
+                // A target without an acknowledged COPYING attempt retains its reservation.
                 if (copying.output(plan.id)?.currentAttempt != attempt) return@withContext
                 files.releaseReservation(plan.id)
                 val measured = try {
@@ -859,13 +880,22 @@ internal class RegularBatchRunner(
 
     private fun state(job: RegularBatchExport): State {
         val files = stages(job.jobId)
-        val unresolved = job.items.flatMap { it.outputs }.filter {
-            (it.phase == Phase.PLANNED || it.phase == Phase.STAGED || it.phase == Phase.UNCERTAIN ||
-                it.canSkipFailedPreparation) && files.unconfirmedReservation(it)
-        }.mapTo(linkedSetOf()) { it.plan.id }
+        val unresolved = linkedSetOf<UUID>()
+        val skippable = linkedMapOf<UUID, UUID>()
+        for (item in job.items) for (output in item.outputs) {
+            if (output.phase != Phase.PLANNED && output.phase != Phase.UNCERTAIN &&
+                !output.canSkipUnconfirmedDestination && !output.canSkipFailedPreparation) continue
+            val reservation = files.unresolvedReservation(output) ?: continue
+            unresolved += output.plan.id
+            val attemptId = reservation.attemptId
+            if (attemptId != null && output.canSkipUnconfirmedDestination &&
+                (job.status == JobStatus.ACTIVE || job.status == JobStatus.CANCELED)) {
+                skippable[output.plan.id] = attemptId
+            }
+        }
         val warning = if (job.awaitingStorage)
             "Batch paused for storage. Free space or resolve pending writes to continue." else null
-        return State(job, unresolved, warning)
+        return State(job, unresolved, warning, skippable)
     }
 
     private fun stages(id: UUID) = StageFiles(context, id, availableStageBytes)
@@ -946,19 +976,30 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
         NativeWorkFiles.syncDirectory(base)
     }
 
-    fun unconfirmedReservation(output: Output): Boolean {
+    data class UnresolvedReservation(val attemptId: UUID?)
+
+    fun unconfirmedReservation(output: Output): Boolean = unresolvedReservation(output) != null
+
+    fun unresolvedReservation(output: Output): UnresolvedReservation? {
         val marker = reservation(output.plan.id)
         val path = marker.toPath()
-        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return false
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || marker.length() != 36L) return true
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return null
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || marker.length() != 36L) {
+            return UnresolvedReservation(null)
+        }
         val attempt = try {
-            marker.inputStream().use { input ->
+            java.io.DataInputStream(Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)).use { input ->
                 val bytes = ByteArray(36)
-                java.io.DataInputStream(input).readFully(bytes)
-                if (input.read() != -1) null else UUID.fromString(bytes.toString(Charsets.US_ASCII))
+                input.readFully(bytes)
+                val text = bytes.toString(Charsets.US_ASCII)
+                UUID.fromString(text).takeIf {
+                    input.read() == -1 && it.toString() == text &&
+                        (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L)
+                }
             }
-        } catch (_: Exception) { return true }
-        return output.attempts.none { it.id == attempt }
+        } catch (_: Exception) { null }
+        return if (attempt != null && output.attempts.any { it.id == attempt }) null
+        else UnresolvedReservation(attempt)
     }
 
     fun cleanupUnreferenced(job: RegularBatchExport) {

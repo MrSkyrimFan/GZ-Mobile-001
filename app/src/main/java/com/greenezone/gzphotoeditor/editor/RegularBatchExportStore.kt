@@ -256,6 +256,8 @@ internal class RegularBatchExportStore(
         }) return false
         val staysActive = before.status == RegularBatchExport.JobStatus.ACTIVE &&
             after.status == RegularBatchExport.JobStatus.ACTIVE
+        val staysCanceled = before.status == RegularBatchExport.JobStatus.CANCELED &&
+            after.status == RegularBatchExport.JobStatus.CANCELED
         var changedRows = 0
         var planChanged = false
         var outputSkipped = false
@@ -276,7 +278,7 @@ internal class RegularBatchExportStore(
                                 phase = RegularBatchExport.Phase.COPYING, attempts = replacement.attempts
                             ) && previous.currentAttempt?.destination?.scopeUri !=
                             replacement.currentAttempt?.destination?.scopeUri)
-                    preservesCanceledRows && preservesOutput(previous, replacement, staysActive)
+                    preservesCanceledRows && preservesOutput(previous, replacement, staysActive, staysCanceled)
                 }
         }
         if (canceledFreshCopy) {
@@ -290,11 +292,17 @@ internal class RegularBatchExportStore(
     }
 
     private fun preservesOutput(
-        before: RegularBatchExport.Output, after: RegularBatchExport.Output, staysActive: Boolean
+        before: RegularBatchExport.Output, after: RegularBatchExport.Output, staysActive: Boolean, staysCanceled: Boolean
     ): Boolean {
         if (before.phase != RegularBatchExport.Phase.SKIPPED && after.phase == RegularBatchExport.Phase.SKIPPED) {
-            return staysActive && before.canSkipFailedPreparation &&
-                after == before.copy(phase = RegularBatchExport.Phase.SKIPPED)
+            val reservation = after.skippedDestinationSetup
+            return if (reservation == null) {
+                staysActive && before.canSkipFailedPreparation &&
+                    after == before.copy(phase = RegularBatchExport.Phase.SKIPPED)
+            } else {
+                (staysActive || staysCanceled) && before.canSkipUnconfirmedDestination &&
+                    after == before.copy(phase = RegularBatchExport.Phase.SKIPPED, skippedDestinationSetup = reservation)
+            }
         }
         if (before.plan != after.plan) {
             if (!staysActive || !before.canRedirectStage) return false

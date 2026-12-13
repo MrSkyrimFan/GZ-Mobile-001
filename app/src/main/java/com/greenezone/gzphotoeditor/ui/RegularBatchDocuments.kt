@@ -27,6 +27,7 @@ internal interface RegularBatchDocuments {
         throw IOException("This batch destination cannot check an alternate filename.")
     }
     fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination
+
     fun write(target: RegularBatchExport.Destination): OutputStream
     fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream =
         throw IOException("This batch destination cannot protect a native original.")
@@ -35,7 +36,13 @@ internal interface RegularBatchDocuments {
         throw IOException("This batch destination cannot distinguish native output from its original.")
 }
 
-internal class SafRegularBatchDocuments(private val resolver: ContentResolver) : RegularBatchDocuments {
+/** Read-only provider checks can finish before authorizing the returned create action. */
+internal interface RegularBatchCreatePreflight {
+    fun prepareCreate(plan: RegularBatchExport.OutputPlan): (() -> Unit) -> RegularBatchExport.Destination
+}
+
+internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
+    RegularBatchDocuments, RegularBatchCreatePreflight {
     override fun persistScope(tree: Uri) {
         requireTree(tree)
         try {
@@ -67,27 +74,31 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
 
     override fun create(
         plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
-    ): RegularBatchExport.Destination {
+    ): RegularBatchExport.Destination = prepareCreate(plan)(beforeCreate)
+
+    override fun prepareCreate(plan: RegularBatchExport.OutputPlan): (() -> Unit) -> RegularBatchExport.Destination {
         val tree = Uri.parse(plan.scopeUri)
         requireScope(tree)
         val parentId = requireTree(tree)
         val existing = checkedChildren(tree, parentId, plan)
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
-        beforeCreate()
-        val created = DocumentsContract.createDocument(resolver, parent, plan.mime, plan.fileName)
-            ?: throw IOException("The provider did not confirm the new batch file.")
-        if (created.authority != tree.authority) throw IOException("The provider returned a different authority.")
-        val createdId = DocumentsContract.getDocumentId(created)
-        if (createdId == parentId || createdId in existing) {
-            throw IOException("The provider did not return a fresh batch file.")
+        return { beforeCreate ->
+            beforeCreate()
+            val created = DocumentsContract.createDocument(resolver, parent, plan.mime, plan.fileName)
+                ?: throw IOException("The provider did not confirm the new batch file.")
+            if (created.authority != tree.authority) throw IOException("The provider returned a different authority.")
+            val createdId = DocumentsContract.getDocumentId(created)
+            if (createdId == parentId || createdId in existing) {
+                throw IOException("The provider did not return a fresh batch file.")
+            }
+            val child = DocumentsContract.buildDocumentUriUsingTree(tree, createdId)
+            val confirmed = documentInfo(child)
+            if (confirmed.id != createdId || confirmed.name != plan.fileName || confirmed.mime != plan.mime ||
+                confirmed.bytes != 0L || confirmed.flags and Document.FLAG_SUPPORTS_WRITE == 0) {
+                throw IOException("The provider could not attest the new empty batch file.")
+            }
+            RegularBatchExport.Destination(tree.toString(), child.toString(), objectKey(tree, createdId))
         }
-        val child = DocumentsContract.buildDocumentUriUsingTree(tree, createdId)
-        val confirmed = documentInfo(child)
-        if (confirmed.id != createdId || confirmed.name != plan.fileName || confirmed.mime != plan.mime ||
-            confirmed.bytes != 0L || confirmed.flags and Document.FLAG_SUPPORTS_WRITE == 0) {
-            throw IOException("The provider could not attest the new empty batch file.")
-        }
-        return RegularBatchExport.Destination(tree.toString(), child.toString(), objectKey(tree, createdId))
     }
 
     private fun checkedChildren(
