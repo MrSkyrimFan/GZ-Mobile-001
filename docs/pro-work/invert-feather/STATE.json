@@ -393,9 +393,16 @@
     "maxDefaultMinutes": 5,
     "lastStatusChecks": {
       "49061567148": "2026-12-13 03:36:54 UTC",
-      "49063323763": "2026-12-13 03:47:45 UTC"
+      "49063323763": "2026-12-13 03:50:53 UTC"
     },
-    "sourceAndBoardDoNotTriggerJobs": true
+    "sourceAndBoardDoNotTriggerJobs": true,
+    "discoveryRule": 7665402939,
+    "futureDiscoveryRecord": [
+      "request start",
+      "expected head",
+      "expected event",
+      "observed run ID"
+    ]
   },
   "actual394": {
     "sha": "92cc1970c4dea45918b5739ff0c49535edccc355",
@@ -523,7 +530,7 @@
     "requiredBuildReason": "New instrumentation source requires JVM, APK assemblies and per-input signature verification",
     "run": 49063323763,
     "owner": "root only",
-    "lastStatusCheckAt": "2026-12-13 03:47:45 UTC",
+    "lastStatusCheckAt": "2026-12-13 03:50:53 UTC",
     "recovery": {
       "at": "2026-12-13 03:45:03 UTC",
       "sourceRefs": 0,
@@ -570,7 +577,29 @@
     "dispatchAt": "2026-12-13 03:47:34 UTC",
     "dispatchComment": 7665390444,
     "attempt": 1,
-    "acceptedComment": 7665396489
+    "acceptedComment": 7665396489,
+    "discovery": {
+      "requestStart": "2026-12-13 03:47:45 UTC",
+      "expectedHead": "74b0282774a42975ecdf7bdd2b74bb100bcd9e84",
+      "expectedEvent": "push",
+      "observedRun": 49063323763,
+      "observedEvent": "push",
+      "rulePublishedAfterThisDiscovery": true
+    },
+    "statusHistory": [
+      {
+        "at": "2026-12-13 03:50:53 UTC",
+        "jobs": [
+          {
+            "id": 150919785899,
+            "name": "inputs",
+            "status": "in_progress",
+            "conclusion": null
+          }
+        ],
+        "artifacts": []
+      }
+    ]
   },
   "menuFeasibility": {
     "assignment": 7665224476,
@@ -603,7 +632,11 @@
       }
     ],
     "correctionProposed": "Preserve successful probes; after both refuse add one distinct budget-aware intermediate ratio multiplier: effective=before.within(existinglimits),m=min((effectiveW-1)/stepW,(effectiveH-1)/stepH), candidate step*((m+1)/2) ifm>=1; enable only on unchanged downsample Changed. Conservative, not exhaustive.",
-    "selectorsProposed": "Capped256 bothshapes with direct128 control plus actual4096 mounted route recordingmemoryclass and actualdecoder/native/output/history/owner checks; retainedrefusals and staleApply; no tests dispatched."
+    "selectorsProposed": "Capped256 bothshapes with direct128 control plus actual4096 mounted route recordingmemoryclass and actualdecoder/native/output/history/owner checks; retainedrefusals and staleApply; no tests dispatched.",
+    "resultComment": 7665414216,
+    "helpersComplete": true,
+    "additionalLimit": "The optional 4096-canvas/256-source counterexample remains hidden under a lone midpoint probe because its source already fits that midpoint decode budget. Use the large-source examples to qualify the proposed minimal fix, or explicitly authorize a separate decode-aware candidate. No exhaustive fix claimed.",
+    "caveatComment": 7665451207
   },
   "incoming395": {
     "head": "afdad7dad4d7fbac26fd86941861a4e270eb3682",
@@ -651,5 +684,26 @@
     "sixIncomingLeavesExact": true,
     "rootReadSolCi": false,
     "sourceReview": "Three semantically reviewed R11 leaves exact; AGENTS per-run clock clause and two evidence docs only; all Pro native/source/build inputs unchanged"
+  },
+  "boardCoverage": {
+    "method": "fetch_issue_comments all pages; full-history overlap",
+    "count": 1018,
+    "previousLastReviewed": 7665367752,
+    "previousLastUpdated": "2026-12-13T03:45:35Z",
+    "lastReviewedId": 7665422777,
+    "lastReviewedUpdated": "2026-12-13T03:50:07Z",
+    "comparison": [
+      "id",
+      "updated_at",
+      "body"
+    ],
+    "newOrEditedCount": 8,
+    "rule": 7665402939,
+    "unresolved": [
+      "inverse guard retry pending",
+      "4096 menu availability source-only limitation",
+      "Sol owns Standard/integration",
+      "handset held"
+    ]
   }
 }

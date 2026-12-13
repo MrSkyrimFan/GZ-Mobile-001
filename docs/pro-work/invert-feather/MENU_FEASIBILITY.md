@@ -50,3 +50,7 @@ This adds one bounded native witness candidate only after current probes fail. I
 4. Preserve exact ratio and budget refusal; no exhaustive visibility claim.
 
 This follow-up was source feasibility only. Implementation and a new signed check await an explicit bounded assignment in #251.
+
+## Root applicability addendum — midpoint scope
+
+The optional4096-canvas/256-source example is a valid additional reachability limitation, but it is **not a passing acceptance case for the single-midpoint proposal**: at the midpoint under actual device budgets, the256 source already fits the decode budget, so no source sampling decrease occurs. Direct128 can still reduce it. Use the sufficiently large-source examples to qualify the minimal midpoint correction, or explicitly assign a separate bounded decode-aware candidate if the small-source case must also be covered. No exhaustive discovery was promised, and no new menu implementation or check has been authorized.
