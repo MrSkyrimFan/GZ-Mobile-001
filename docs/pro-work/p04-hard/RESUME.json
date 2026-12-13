@@ -1,0 +1,348 @@
+{
+  "assignment": 7677852184,
+  "ack": 7677896485,
+  "claim": 7677917065,
+  "start": "2026-12-13T18:31:04.576Z",
+  "intakeCutoff": "2026-12-13T20:15:00Z",
+  "status": "Complete exact source/check preflight; ready for one accepted check",
+  "base": {
+    "sha": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "tree": "c092967e730ef0ec4dd99840eed7530a770c8c8b"
+  },
+  "app": {
+    "sha": "060fb1b39b665fb41152206cccf6bbdd8cb81107",
+    "tree": "ce794923b086e6c0a297dbf399e53826f3919daf",
+    "branch": "gpt/pro-hard-resume",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ca217fd2ab33fd227758ef4822eb8b52b048005"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2b4446d416ccf70e55a76c184aaaad180b498855"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ed7aea77b922c52cbc0a98050f68a1cfbd103582"
+      }
+    ]
+  },
+  "originalFailure": {
+    "run": 49072482184,
+    "attempt": 1,
+    "application": "c2ecb02fdc2df565e089ecf84db0d28241806dee",
+    "applicationTree": "3f3b76a607b9506f283a8e59fdb09dcfdb55bac3",
+    "check": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+    "checkTree": "7284805d48bac465833c23bf6709e589017da17b",
+    "inputJob": 150949009283,
+    "firstFailedBoundary": ":app:compileDebugAndroidTestKotlin",
+    "compiler": "AndroidProAdvancedTransformTest.kt:6731:29 Unresolved reference 'getOrNull'.",
+    "cause": "New SemanticsConfiguration.getOrNull assertion omitted the androidx.compose.ui.semantics.getOrNull extension import. Root and independent import preflight missed it.",
+    "jobConclusion": "failure",
+    "processExit": 1,
+    "artifacts": [],
+    "api29": {
+      "status": "not started; dependent matrix skipped",
+      "methodStarts": 0,
+      "runnerReason": "not emitted before instrumentation",
+      "matchCount": "not emitted"
+    },
+    "api35": {
+      "status": "not started; dependent matrix skipped",
+      "methodStarts": 0,
+      "runnerReason": "not emitted before instrumentation",
+      "matchCount": "not emitted"
+    },
+    "completedBuildTasks": [
+      "2026-12-13T05:40:22.2621134Z > Task :app:assembleDebug",
+      "2026-12-13T05:40:43.9492540Z > Task :app:testDebugUnitTest"
+    ],
+    "unreached": "Signed pair publication and all five native/mounted selectors on both APIs",
+    "correctionOwner": "p11_mounted for missing import; root combined source/check/evidence",
+    "nextScope": "HELD. Only after explicit Lance resume through Astra and fresh source/board reconciliation: the same five selectors are all unreached; no automatic retry.",
+    "lastStatusRequestAt": "2026-12-13 05:43:11 UTC",
+    "watchClosedAt": "2026-12-13 05:43:20 UTC",
+    "runtimeClaim": false,
+    "ownerHalt": [
+      7666908871,
+      7666916388
+    ]
+  },
+  "correction": {
+    "head": "1a4f598380ee608612519e7b25740753224be7c5",
+    "exactImportOnly": true,
+    "blob": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+    "independentReview": "p04_import CLEAR; current existing Catalog/API and both DockChip states bound; no assertion weakening"
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+  ],
+  "runOwner": "root only; not yet dispatched",
+  "notesBranch": "gpt/pro-p03-notes",
+  "priorNotes": "cc64fce0fedd373da210a8a6f33e5577e8cd3c56",
+  "handset": "HELD",
+  "priorP03": "closed and retained, no replay",
+  "baseDelta": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageInheritedDevelopTest.kt",
+      "original": "9c4a5ff80e85161c30772ffaea996c0f444afc02",
+      "current": "586dc18ceb487937bcca238e0bcd27fb3dbd7b58"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "original": "8108a0723e682396b6e7b85647fd35ab82e1f03f",
+      "current": "d07a7d990976408f0d2ba98712fb0825366c3d80"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularStickerRouteTest.kt",
+      "original": "cbee4e91f59e387bb7dd8ce78a8e762caa305ba3",
+      "current": "ce483dd671443c058951e0ac4838f9dc0086bb19"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGroupCacheParityTest.kt",
+      "original": "7b6b619e53ae87e271ffbba29bd2287741a2fa1e",
+      "current": "929ae0b335873090530d67b3bdb65673284e4bfe"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "original": "2b4446d416ccf70e55a76c184aaaad180b498855",
+      "current": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "original": "7ca217fd2ab33fd227758ef4822eb8b52b048005",
+      "current": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+      "original": "3f9ced1105d1b5200212c83f506be476d1c520bf",
+      "current": "396dcb6edb65f1dec7b1dee4a5596ec5d03719ed"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+      "original": "a69f0ed51dff279e4cc0e0e59d0a37e87decc7fc",
+      "current": "ac5ed3ea65a2dac7c0d9bc163f4dd9e506611ac0"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "original": "fe3dc29691381e56bb1ec572cd196c24c3f7030d",
+      "current": "93bead38013e4b2bdc9eeb2c82c6c6e5dce1ca6d"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "original": "84ea1a5b6a325f230c55895749ab422e703ed825",
+      "current": "f87ef5831ffaa93d0bc137706488ddf9467c98d5"
+    }
+  ],
+  "helperAssignments": {
+    "p04_import": "read-only exact import and both-state contract; completed",
+    "p04_scope": "read-only original wider P04 requirement disposition",
+    "p04_verifiers": "private local evidence-only verifier recovery; no CI reads"
+  },
+  "limits": "Unchanged native/resource/precision/source/graph/ownership guards; B runtime pending",
+  "check": {
+    "sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
+    "tree": "0fb65dee85c00a3de34a4bda8f3d312f8e3edb36",
+    "branch": "gpt/check-hard-resume",
+    "workflowBlob": "65f945102ba7e2f98abb2700e91bb54960b9fb8b",
+    "runnerBlobs": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ]
+  },
+  "preflight": {
+    "reviewedAt": "2026-12-13 18:36:18 UTC",
+    "base": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "baseTree": "c092967e730ef0ec4dd99840eed7530a770c8c8b",
+    "app": "060fb1b39b665fb41152206cccf6bbdd8cb81107",
+    "appTree": "ce794923b086e6c0a297dbf399e53826f3919daf",
+    "check": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
+    "checkTree": "0fb65dee85c00a3de34a4bda8f3d312f8e3edb36",
+    "appLeaves": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "before": "d07a7d990976408f0d2ba98712fb0825366c3d80",
+        "after": "ed7aea77b922c52cbc0a98050f68a1cfbd103582"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "before": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
+        "after": "2b4446d416ccf70e55a76c184aaaad180b498855"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "before": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+        "after": "7ca217fd2ab33fd227758ef4822eb8b52b048005"
+      }
+    ],
+    "checkLeaves": [
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "before": "22aaa461f530542121ac0f7d9842e514ba09df00",
+        "after": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "after": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "after": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "after": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "after": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "after": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "after": "65f945102ba7e2f98abb2700e91bb54960b9fb8b"
+      }
+    ],
+    "appCount": 1119,
+    "checkCount": 1125,
+    "untruncated": true,
+    "parentChecks": true,
+    "importOnly": true,
+    "workflowChanges": [
+      {
+        "line": 5,
+        "old": "    branches: [\"gpt/check-hard-size\"]",
+        "new": "    branches: [\"gpt/check-hard-resume\"]"
+      },
+      {
+        "line": 12,
+        "old": "  PILOT_APP_COMMIT: c2ecb02fdc2df565e089ecf84db0d28241806dee",
+        "new": "  PILOT_APP_COMMIT: 060fb1b39b665fb41152206cccf6bbdd8cb81107"
+      },
+      {
+        "line": 13,
+        "old": "  EXPECTED_APPLICATION_TREE: 3f3b76a607b9506f283a8e59fdb09dcfdb55bac3",
+        "new": "  EXPECTED_APPLICATION_TREE: ce794923b086e6c0a297dbf399e53826f3919daf"
+      }
+    ],
+    "selectors": [
+      {
+        "selector": "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+        "definitions": 1
+      },
+      {
+        "selector": "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+        "definitions": 1
+      },
+      {
+        "selector": "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+        "definitions": 1
+      },
+      {
+        "selector": "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+        "definitions": 1
+      },
+      {
+        "selector": "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap",
+        "definitions": 1
+      }
+    ],
+    "originalFailure": {
+      "run": 49072482184,
+      "attempt": 1,
+      "application": "c2ecb02fdc2df565e089ecf84db0d28241806dee",
+      "applicationTree": "3f3b76a607b9506f283a8e59fdb09dcfdb55bac3",
+      "check": "c4d8fdfb73f8f693f878a92c2835067a7534e664",
+      "checkTree": "7284805d48bac465833c23bf6709e589017da17b",
+      "inputJob": 150949009283,
+      "firstFailedBoundary": ":app:compileDebugAndroidTestKotlin",
+      "compiler": "AndroidProAdvancedTransformTest.kt:6731:29 Unresolved reference 'getOrNull'.",
+      "cause": "New SemanticsConfiguration.getOrNull assertion omitted the androidx.compose.ui.semantics.getOrNull extension import. Root and independent import preflight missed it.",
+      "jobConclusion": "failure",
+      "processExit": 1,
+      "artifacts": [],
+      "api29": {
+        "status": "not started; dependent matrix skipped",
+        "methodStarts": 0,
+        "runnerReason": "not emitted before instrumentation",
+        "matchCount": "not emitted"
+      },
+      "api35": {
+        "status": "not started; dependent matrix skipped",
+        "methodStarts": 0,
+        "runnerReason": "not emitted before instrumentation",
+        "matchCount": "not emitted"
+      },
+      "completedBuildTasks": [
+        "2026-12-13T05:40:22.2621134Z > Task :app:assembleDebug",
+        "2026-12-13T05:40:43.9492540Z > Task :app:testDebugUnitTest"
+      ],
+      "unreached": "Signed pair publication and all five native/mounted selectors on both APIs",
+      "correctionOwner": "p11_mounted for missing import; root combined source/check/evidence",
+      "nextScope": "HELD. Only after explicit Lance resume through Astra and fresh source/board reconciliation: the same five selectors are all unreached; no automatic retry.",
+      "lastStatusRequestAt": "2026-12-13 05:43:11 UTC",
+      "watchClosedAt": "2026-12-13 05:43:20 UTC",
+      "runtimeClaim": false,
+      "ownerHalt": [
+        7666908871,
+        7666916388
+      ]
+    },
+    "reasonForFive": "Every method unreached on both APIs after original instrumentation compile failure; retain prior separate receipts, no other replay",
+    "independentImportReview": "p04_import CLEAR exact one import; current compile-qualified Catalog/dependency blobs; Selected true property and absent false convention match actual panel/DockChip/owner checked Invert callback",
+    "scopeReview": "p04_scope supports wider original engineering row disposition conditional on exact five-method signed success and integration; physical/capacity/final gates separate",
+    "boardLastReviewed": 7677946479,
+    "solOccupied": 405,
+    "noProReservation": true,
+    "rootOnlyReader": true,
+    "handset": "HELD"
+  }
+}
