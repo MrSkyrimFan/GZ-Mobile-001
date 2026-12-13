@@ -4,8 +4,8 @@
   "cutoff_utc": "2026-12-13T23:45:00Z",
   "base": "2a8a6317c589181b6f7c5df439e70291aa5ab0f0",
   "base_tree": "c67771db9dbb9b821b67b110251e02e8b7f6b8d7",
-  "app": "144a564ff536cb8b65109f1ff2685548f82f6407",
-  "app_tree": "a5a548dbabccf50563604d42894a4a07c5e139c5",
+  "app": "0b6bb2c22a7654a763cf5759ba96bff0cc9aeeac",
+  "app_tree": "169402d7857c8d77c6a3c3ad8db8498d88fb0da8",
   "components": [
     "a7b213ffd95b3e20f83477005959ddc62a2f1911",
     "7bd98a4be1aeb8c9652c6115c35193484d13af32"
@@ -25,7 +25,7 @@
     },
     {
       "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt",
-      "sha": "e471bcd93dbcd7627a9aec1a218c58db663b6610"
+      "sha": "432fe16d9438ce6dafed1f3bd859d7ab55ce57a9"
     },
     {
       "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionLimitTest.kt",
@@ -37,14 +37,14 @@
     "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
     "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
   ],
-  "status": "source cross-reviewed; exact check submitted; runtime pending",
+  "status": "first fixture compilation failed; equivalent syntax correction submitted; three methods unreached",
   "root_evidence_owner": "Pro 3 root only",
   "held": [
-    "Pro 1-owned host release required for stale Cancel successor",
     "P09",
     "handset",
     "Video",
-    "publication"
+    "publication",
+    "Pro 1 dependency for Cancel successor pending integration"
   ],
   "coordination": {
     "assignment": 7681154192,
@@ -52,9 +52,32 @@
     "stale_cancel": 7681219454,
     "routing": 7681236663,
     "recovery": 7681264337,
-    "verification_claim": 7681310154
+    "verification_claim": 7681310154,
+    "failure": 7681442461,
+    "retry": 7681498010,
+    "cancel_claim": 7681480609
   },
-  "check": "b5d481065ba8b98b49bae8800d8c150b223e7518",
-  "check_tree": "ed41299fb253057f6820356dc6c3f6d2f5e03c1c",
-  "last_run_discovery_request_utc": "2026-12-13 22:07:22 UTC"
+  "check": "c419ab9784b4e6eb6b648505541df205dd5b09fb",
+  "check_tree": "ea96b5e08995bafe0e5e62f0208a27418eddf47c",
+  "last_run_discovery_request_utc": "2026-12-13 22:07:22 UTC",
+  "first_failure": {
+    "run": 49170368844,
+    "job": 151259516681,
+    "app": "144a564ff536cb8b65109f1ff2685548f82f6407",
+    "check": "b5d481065ba8b98b49bae8800d8c150b223e7518",
+    "lastRequest": "2026-12-13 22:13:36 UTC",
+    "reason": [
+      "2026-12-13T22:12:14.0089103Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:108:17 Return type mismatch: expected 'Boolean', actual 'Unit'.",
+      "2026-12-13T22:12:14.0094267Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:17 Syntax error: Unexpected token.",
+      "2026-12-13T22:12:14.0098462Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:18 Unresolved reference 'current'.",
+      "2026-12-13T22:12:14.0100739Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:25 Syntax error: Expecting an element.",
+      "2026-12-13T22:12:14.0102699Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:38 Unresolved reference 'not' for operator '!'.",
+      "2026-12-13T22:12:14.0104621Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:39 Syntax error: Expecting an element.",
+      "2026-12-13T22:12:14.0106769Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:47 Syntax error: Expecting an element.",
+      "2026-12-13T22:12:14.0108677Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:55 Syntax error: Expecting an expression.",
+      "2026-12-13T22:12:14.0110682Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt:109:57 Unresolved reference 'enabled'."
+    ],
+    "androidMethodsStarted": 0,
+    "artifacts": 0
+  }
 }
