@@ -90,6 +90,7 @@ internal sealed interface ProEffectActionEvent {
     data class StartRemove(val displayed: ProEffectActionDialogModel, val action: ProEffectAction) : ProEffectActionEvent
     data class Remove(val request: ProActionRemoval) : ProEffectActionEvent
     data class CancelRemove(val request: ProActionRemoval) : ProEffectActionEvent
+    data class CancelSave(val identity: Any) : ProEffectActionEvent
     data class Apply(val plan: ProEffectActionPlan) : ProEffectActionEvent
     data object Back : ProEffectActionEvent
 }
@@ -107,7 +108,8 @@ internal fun ProEffectActionDialog(
     val ready = (model.preflight as? ProActionPreflight.Ready)?.plan
     val draft = model.saveDraft
     val removal = model.removal
-    val dismiss = removal?.let { ProEffectActionEvent.CancelRemove(it) } ?: ProEffectActionEvent.Back
+    val dismiss = removal?.let { ProEffectActionEvent.CancelRemove(it) }
+        ?: draft?.let { ProEffectActionEvent.CancelSave(it.identity) } ?: ProEffectActionEvent.Back
     val title = when {
         draft?.pattern is ProGroupVisibilityActionPattern -> "Save group visibility action"
         draft?.pattern is ProGroupOpacityActionPattern -> "Save group opacity action"
@@ -166,6 +168,18 @@ internal fun ProEffectActionDialog(
                             else -> "Groups"
                         }
                         Text("$targetLabel · ${model.targetNames.joinToString(", ")}")
+                        if (model.entries.size >= ProActionLibrary.MAX_ACTIONS) {
+                            Text(
+                                "Saved actions is full (${ProActionLibrary.MAX_ACTIONS}).",
+                                modifier = Modifier.testTag("pro-effect-action-limit")
+                            )
+                            Text(
+                                if (model.entries.any { it is ProActionLibraryEntry.Available })
+                                    "Select an available action and use Remove saved action to make room. Your Pro document is kept."
+                                else "All saved actions are unavailable. They are kept, and none can be removed here to free a slot.",
+                                modifier = Modifier.testTag("pro-effect-action-limit-help")
+                            )
+                        }
                         if (model.capture != null) {
                             val capture = model.capture as? ProActionCapture.Ready
                             TextButton(
@@ -261,7 +275,13 @@ internal fun ProEffectActionDialog(
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) { Text("Remove saved action…") }
                             }
-                            is ProActionLibraryEntry.Unavailable -> Text(selection.reason)
+                            is ProActionLibraryEntry.Unavailable -> {
+                                Text(selection.reason)
+                                Text(
+                                    "This action cannot be applied. It remains in Saved actions; your Pro document is unchanged.",
+                                    modifier = Modifier.testTag("pro-effect-action-unavailable-help")
+                                )
+                            }
                             null -> if (model.entries.isEmpty() && !model.busy) Text("No saved actions")
                         }
                         for (entry in model.entries) {
@@ -294,7 +314,7 @@ internal fun ProEffectActionDialog(
             }
         },
         dismissButton = {
-            key(removal) {
+            key(draft?.identity, removal) {
                 TextButton(onClick = { onEvent(dismiss) }, enabled = !model.busy) {
                     Text(if (draft != null || removal != null) "Cancel" else "Close")
                 }
