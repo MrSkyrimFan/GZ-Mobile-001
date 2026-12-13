@@ -1,0 +1,26 @@
+{
+  "actual386": {
+    "sha": "65697fc88ea63adeb3e109e57de86b9174ec2c22",
+    "tree": "0aa8f5033955bf0f7eded742c66f59bf9badce66",
+    "parents": [
+      "87e614b2a0ee29ea1de32748c5186144e794eadd",
+      "22ad7ad44bbabd3133ed46c21844ef5cc087da23"
+    ],
+    "pr": 386,
+    "solReceipt": 7663732338,
+    "rootVerification": "Actual branches/main tree and ordered parents match source-reviewed proposed carry. Sol Standard not read by Pro.",
+    "roleBlobs": {
+      "AGENTS": "383362cdb127275250e5e265d8d9e0395358eea1",
+      "PARALLEL": "8c2578da2c282457932592f67a9ebd41e16144f0",
+      "BLUEPRINT": "94d39df4406434fb96a394dd5653b21ec4c214db"
+    }
+  },
+  "proposed387": {
+    "head": "f5f99a3064eac22350eedb92ed42674ffde5e067",
+    "tree": "a9b7255e2e39baa5afb46dd07fb6d7418c910f60",
+    "parent": "65697fc88ea63adeb3e109e57de86b9174ec2c22",
+    "review": "Independent exact9leafdiff:7RegularPanorama+2canonicaldocs. All6P11preimages and Pro/native/store/action/history/PNG/build/signing/roles unchanged. No P11 applicability issue.",
+    "actualMerge": "pending root binding",
+    "evidenceOwner": "Sol; no ProCIread"
+  }
+}
