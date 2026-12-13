@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -222,11 +224,22 @@ class AndroidRegularCanon450DCr2RouteTest {
             Log.i("GzCanon450DRestore", entry)
         }
 
+        val exportStartedAt = AtomicLong(-1L)
+        val exportStages = ConcurrentLinkedQueue<String>()
+        fun recordExportStage(stage: String) {
+            val startedAt = exportStartedAt.get()
+            if (startedAt < 0L) return
+            val entry = "$stage at ${SystemClock.elapsedRealtime() - startedAt}ms"
+            exportStages.add(entry)
+            Log.i("GzCanon450DExport", entry)
+        }
+
         RegularDngWorkspace(context, beforeNativeOpenPublication = {
             beforeNamedAcknowledgment.set(true)
             pauseNamedPublication.get()?.await()
         }).use { fixture ->
             fixture.onNativeRestoreStage = ::recordRestoreStage
+            fixture.onNativeExportStage = ::recordExportStage
             val source = fixture.cr2("canon-450d-optics-original", original)
             val profile = fixture.lensCalibration("canon-450d-developed-grid", profileBytes)
             val sensorGrid = fixture.lensCalibration("canon-450d-sensor-grid", sensorGridBytes)
@@ -424,6 +437,7 @@ class AndroidRegularCanon450DCr2RouteTest {
                 assertEquals(saved.history, reopened.history)
 
                 editor.openMountedPhotoOption("Export image…")
+                lateinit var exportAttemptId: String
                 editor.deliverPngExport(output) {
                     val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
                     val request = requireNotNull(PhotoExportRequest.decode(pending))
@@ -432,8 +446,57 @@ class AndroidRegularCanon450DCr2RouteTest {
                     assertEquals(identity, request.precision)
                     assertEquals(reopened.document, request.edits)
                     assertArrayEquals(sentinel, fixture.read(output))
+                    exportAttemptId = pending.id
+                    exportStartedAt.set(SystemClock.elapsedRealtime())
+                    recordExportStage("Destination picker result requested")
                 }
-                waitForOutput("Saved $WIDTH × $HEIGHT · 16-bit PNG")
+                try {
+                    waitForOutput("Saved $WIDTH × $HEIGHT · 16-bit PNG")
+                } catch (timeout: ComposeTimeoutException) {
+                    val elapsed = SystemClock.elapsedRealtime() - exportStartedAt.get()
+                    val stages = exportStages.joinToString().ifEmpty { "none" }
+                    val journalPhase = runCatching {
+                        val pending = journal.read(ExportWorkspace.PHOTO)
+                        when {
+                            pending == null -> "no readable record"
+                            pending.id == exportAttemptId -> pending.phase.name
+                            else -> "different request (${pending.phase.name})"
+                        }
+                    }.getOrElse { "unavailable (${it.javaClass.simpleName})" }
+                    val outputBytes = runCatching {
+                        context.contentResolver.openFileDescriptor(output, "r")?.use {
+                            it.statSize.takeIf { size -> size >= 0L }?.toString()
+                        } ?: "unavailable"
+                    }.getOrElse { "unavailable (${it.javaClass.simpleName})" }
+                    val visibleStatus = runCatching {
+                        val exportStatus = listOf(
+                            "Export failed:", "Could not start the export", "Export destination cannot overwrite",
+                            "could not be restored.", "Choose a new destination to retry",
+                            "Your export settings and edits were kept.", "Exporting image…",
+                            "Export canceled", "• Original unchanged"
+                        ).map { hasText(it, substring = true) }.reduce { left, right -> left or right }
+                        val notices = compose.onAllNodes(exportStatus, useUnmergedTree = true)
+                        notices.fetchSemanticsNodes().flatMapIndexed { index, node ->
+                            if (notices[index].isDisplayed()) {
+                                node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                            } else emptyList()
+                        }.distinct().take(3).joinToString(" | ") { it.lineSequence().joinToString(" ") }
+                            .ifEmpty { "none" }
+                    }.getOrElse { "unavailable (${it.javaClass.simpleName})" }
+                    val details = "Canon PNG delivery at ${elapsed}ms after requesting the picker result. " +
+                        "stages=[$stages], journalPhase=$journalPhase, destinationBytes=$outputBytes, " +
+                        "visibleStatus=$visibleStatus"
+                    timeout.addSuppressed(AssertionError(details))
+                    Log.i("GzCanon450DExport", details)
+                    throw timeout
+                }
+                val recordedExportStages = exportStages.toList()
+                val destinationClosed = recordedExportStages.indexOfFirst { it.startsWith("Destination write closed at ") }
+                val completionAcknowledged = recordedExportStages.indexOfFirst {
+                    it.startsWith("Completion acknowledged at ")
+                }
+                assertTrue("The host must close the destination before acknowledging completion: $recordedExportStages",
+                    destinationClosed >= 0 && completionAcknowledged > destinationClosed)
                 val outside = CanonCr2Rgb16Point(WIDTH - 1, HEIGHT - 1, IntArray(3), IntArray(3))
                 CanonCr2Rgb16Witness(WIDTH, HEIGHT).assertPng(context.contentResolver, output,
                     fixture.storage.cacheDir, listOf(inputAnchor.copy(x = unwarped.x), outside))

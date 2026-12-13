@@ -588,6 +588,7 @@ internal class RegularDngWorkspace private constructor(
     val storage: Context = contextFor(target)
     val store = NativeWorkStore(storage)
     var onNativeRestoreStage: ((String) -> Unit)? = null
+    var onNativeExportStage: ((String) -> Unit)? = null
 
     fun withEditor(compose: ComposeTestRule, test: (RegularDngEditor) -> Unit) =
         withEditor(compose, verifyPhotoPackageFont = null, test = test)
@@ -717,7 +718,8 @@ internal class RegularDngWorkspace private constructor(
                     PhotoEditorScreen(
                         recoverStandaloneRegular = true,
                         beforeNativeOpenPublication = beforeNativeOpenPublication,
-                        onNativeRestoreStage = onNativeRestoreStage
+                        onNativeRestoreStage = onNativeRestoreStage,
+                        onNativeExportStage = onNativeExportStage
                     )
                 }
             }

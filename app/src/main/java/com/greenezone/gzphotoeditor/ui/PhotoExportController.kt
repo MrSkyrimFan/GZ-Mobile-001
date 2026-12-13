@@ -689,6 +689,7 @@ internal class PhotoExportController(
     private val scope: CoroutineScope,
     private val journal: PendingExportJournal,
     restorePending: Boolean,
+    private val onExportStage: ((String) -> Unit)? = null,
     private val report: (String) -> Unit
 ) {
     private val resolver = context.contentResolver
@@ -767,6 +768,7 @@ internal class PhotoExportController(
             }
             val claimed = journal.claim(active, output) ?: return
             pending = claimed
+            onExportStage?.invoke("Destination claimed")
             write(output, request, claimed)
         } catch (error: Exception) {
             retainForRetry(record, error.message ?: "Could not start the export")
@@ -973,18 +975,21 @@ internal class PhotoExportController(
                     pending = null
                     val message = "Saved " + dimensions + " • Original unchanged"
                     completed = CompletedPhotoExport(record.nativeOwnerId, request.source, request.edits, message)
+                    onExportStage?.invoke("Completion acknowledged")
                     report(message)
                 }
             } catch (cancelled: CancellationException) {
                 // Keep the recorded phase so a new host can offer a new destination.
                 throw cancelled
             } catch (_: OutOfMemoryError) {
+                onExportStage?.invoke("Writer failed: out of memory")
                 retainForRetry(record, when {
                     request.precision == null -> "Not enough memory to export. Choose a smaller size."
                     request.hdrSdrJpeg -> "Not enough memory to create the HDR-to-SDR JPEG."
                     else -> "Export failed: not enough memory for this 16-bit image."
                 })
             } catch (error: Exception) {
+                onExportStage?.invoke("Writer failed: ${error.javaClass.simpleName}")
                 retainForRetry(record, "Export failed: " + (error.message ?: "unknown error"))
             } finally {
                 running.value = false
@@ -1023,6 +1028,7 @@ internal class PhotoExportController(
             var sourceStat: StructStat? = null
             val aliasMessage = if (managedHdr) "Choose a destination outside the native HDR source vault."
                 else "Export destination cannot overwrite the original."
+            onExportStage?.invoke("Precision source open and decode started")
             val source = if (managedHdr) {
                 val nativeAuthority = context.packageName + ".hdrmerge"
                 val packageAuthority = context.packageName + ".nativework"
@@ -1098,12 +1104,14 @@ internal class PhotoExportController(
                     RegularDevelopSource.open(it, request.precisionFormat, identity) { ensureActive() }
                 }
             }
+            onExportStage?.invoke("Precision source decoded and verified")
             val catalogCameraRaw = request.protectCatalogOriginal &&
                 RegularRawCameraCapability.forFormat(request.precisionFormat) != null
             var outputWidth = identity.width
             var outputHeight = identity.height
             writeStagedImage(context.cacheDir,
                 openDestination = {
+                    onExportStage?.invoke("Stage complete; opening destination")
                     if (assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
                         request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision ||
                         layeredOriginals.isNotEmpty()) {
@@ -1136,6 +1144,7 @@ internal class PhotoExportController(
                     }
                 },
                 checkActive = { ensureActive() }) { stream ->
+                onExportStage?.invoke("Develop and encode started")
                 val space = request.tiffColorSpace
                 when {
                     request.hdrSdrJpeg -> {
@@ -1185,8 +1194,10 @@ internal class PhotoExportController(
                         stream, request.edits, context.cacheDir, request.sharpenPngOutput
                     ) { ensureActive() }
                 }
+                onExportStage?.invoke("Develop and encode finished")
                 true
             }
+            onExportStage?.invoke("Destination write closed")
             val format = when (request.tiffColorSpace) {
                 null -> when {
                     request.hdrSdrJpeg -> "Tone-mapped SDR · JPEG · sRGB"
@@ -1448,13 +1459,14 @@ internal class PhotoExportController(
 internal fun rememberPhotoExportController(
     journal: PendingExportJournal,
     restorePending: Boolean,
+    onExportStage: ((String) -> Unit)? = null,
     report: (String) -> Unit
 ): PhotoExportController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val latestReport by rememberUpdatedState(report)
     val owner = remember(context, journal, restorePending) {
-        PhotoExportController(context, scope, journal, restorePending) { latestReport(it) }
+        PhotoExportController(context, scope, journal, restorePending, onExportStage) { latestReport(it) }
     }
     RecoverableExportPicker(
         pending = owner.pending,

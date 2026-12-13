@@ -172,6 +172,57 @@ class RegularCanonNativeLatticeTest {
         assertTrue((pieceSamples until actual.size).all { actual[it].isNaN() })
     }
 
+    @Test fun canon450dNativeLensWindowReusesRowsWithoutChangingAnyOutputBits() {
+        val camera = RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
+        val width = camera.width
+        val height = camera.height
+        val fx = 2136.0
+        val fy = 1424.0
+        val anchorOffset = 540.0
+        // Physical 450D fixture calibration, including the OpenCV pixel-center adjustment.
+        val calibration = RegularLensCalibration(
+            focalX = fx / width, focalY = fy / height,
+            centerX = (867.0 + .5) / width, centerY = (981.0 + .5) / height,
+            radial1 = fx * fx / (anchorOffset * anchorOffset * anchorOffset)
+        )
+        assertEquals(140, calibration.sourceRowWindow(height))
+
+        fun sample(x: Int, y: Int, channel: Int): Float =
+            ((x * 97 + y * 53 + channel * 1457) and 0xffff) / 65_535f
+
+        val rowSize = width * 3
+        fun reader(fills: IntArray): (Int, FloatArray) -> Unit = { y, row ->
+            assertEquals(rowSize, row.size)
+            fills[y]++
+            for (index in row.indices) row[index] = sample(index / 3, y, index % 3)
+        }
+
+        val originalFills = IntArray(height)
+        val nativeFills = IntArray(height)
+        val original = RegularOptics(width, height, false, calibration, reader(originalFills))
+        val native = RegularOptics.forCanon450dNativeDelivery(calibration, reader(nativeFills))
+        val expected = FloatArray(rowSize)
+        val actual = FloatArray(rowSize)
+        // Include the padded edges, calibration anchor and contiguous high-reuse scanlines.
+        val scanlines = listOf(0..2, 978..983, 2400..2411, 2600..2611, (height - 3) until height).flatten()
+        for (y in scanlines) {
+            original.writeRow(y, expected)
+            native.writeRow(y, actual)
+            assertArrayEquals("Full native lens row $y",
+                IntArray(rowSize) { expected[it].toRawBits() }, IntArray(rowSize) { actual[it].toRawBits() })
+            if (y == 981) {
+                assertArrayEquals("Lens anchor moves source x=1408 to output x=1407",
+                    IntArray(3) { sample(1408, y, it).toRawBits() },
+                    IntArray(3) { actual[1407 * 3 + it].toRawBits() })
+            }
+        }
+
+        assertEquals("Standard cache source row fills", 2750, originalFills.sum())
+        assertEquals("Bounded native cache source row fills", 262, nativeFills.sum())
+        assertArrayEquals("Each source row needed by this scanline selection is filled exactly once",
+            IntArray(height) { if (originalFills[it] > 0) 1 else 0 }, nativeFills)
+    }
+
     @Test fun registeredCanonSizeIsRestrictedToItsNativeFormatAndBoundedOriginal() {
         val camera = RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12
         val identity = RegularPrecisionSource.Identity(camera.sampleSha256, 10_586_467, 3456, 2304)

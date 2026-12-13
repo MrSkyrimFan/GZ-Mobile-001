@@ -631,6 +631,7 @@ fun PhotoEditorScreen(
     canKeepCollageChildDraft: (CollageChildRevision) -> Boolean = { false },
     onKeepCollageChildDraft: ((CollageChildRevision) -> Boolean)? = null,
     onNativeRestoreStage: ((String) -> Unit)? = null,
+    onNativeExportStage: ((String) -> Unit)? = null,
     collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -758,7 +759,9 @@ fun PhotoEditorScreen(
     var exportNoticeVersion by remember { mutableIntStateOf(0) }
     var operationBusy by remember { mutableStateOf(false) }
     val busy by remember { derivedStateOf { operationBusy || tilePublishing() } }
-    val photoExport = rememberPhotoExportController(startupJournal, restorePending = tileEntryBaseline == null) {
+    val photoExport = rememberPhotoExportController(
+        startupJournal, restorePending = tileEntryBaseline == null, onExportStage = onNativeExportStage
+    ) {
         exportNoticeVersion++
         notice = it
     }

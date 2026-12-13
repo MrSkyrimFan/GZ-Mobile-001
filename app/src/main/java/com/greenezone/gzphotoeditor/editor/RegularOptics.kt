@@ -135,6 +135,7 @@ internal class RegularOptics private constructor(
     private val hasAlpha: Boolean,
     private val calibration: RegularLensCalibration,
     private val previewColumns: IntArray?,
+    private val useCanon450dWindow: Boolean,
     private val readSourceRow: (Int, FloatArray) -> Unit
 ) {
     constructor(
@@ -143,7 +144,8 @@ internal class RegularOptics private constructor(
         hasAlpha: Boolean,
         calibration: RegularLensCalibration,
         readSourceRow: (Int, FloatArray) -> Unit
-    ) : this(width, height, hasAlpha, calibration, null, readSourceRow)
+    ) : this(width, height, hasAlpha, calibration, previewColumns = null,
+        useCanon450dWindow = false, readSourceRow = readSourceRow)
 
     init {
         require(width in 1..MAX_EDGE && height in 1..MAX_EDGE &&
@@ -157,12 +159,12 @@ internal class RegularOptics private constructor(
     private val sample = DoubleArray(2)
     private val cache = Array(minOf(
         height,
-        if (previewColumns == null) minOf(MAX_CACHE_ROWS, MAX_CACHE_FLOATS / rowSize)
-        else (CANON_450D_PREVIEW_SAMPLE_FLOATS - output.size) / rowSize,
+        if (useCanon450dWindow) (CANON_450D_SAMPLE_FLOATS - output.size) / rowSize
+        else minOf(MAX_CACHE_ROWS, MAX_CACHE_FLOATS / rowSize),
         maxOf(MIN_CACHE_ROWS, calibration.sourceRowWindow(height))
     )) { FloatArray(rowSize) }
     private val rows = IntArray(cache.size) { -1 }
-    private val slotsByRow = if (previewColumns == null) null else IntArray(height) { -1 }
+    private val slotsByRow = if (useCanon450dWindow) IntArray(height) { -1 } else null
     private val use = LongArray(cache.size)
     private var generation = 0L
 
@@ -281,8 +283,8 @@ internal class RegularOptics private constructor(
         private const val MAX_CACHE_ROWS = 64
         // Retain the previous worst-case sample payload of twelve maximum-width RGBA rows.
         private const val MAX_CACHE_FLOATS = MIN_CACHE_ROWS * MAX_EDGE * 4
-        // Include the projected output row in the preview's sample budget.
-        private const val CANON_450D_PREVIEW_SAMPLE_FLOATS = 8 * 1024 * 1024 / 4
+        // Both Canon optical paths budget the source window and their own output row together.
+        private const val CANON_450D_SAMPLE_FLOATS = 8 * 1024 * 1024 / 4
 
         fun forCanon450dProjectedPreview(
             previewWidth: Int, calibration: RegularLensCalibration, readSourceRow: (Int, FloatArray) -> Unit
@@ -290,7 +292,19 @@ internal class RegularOptics private constructor(
             require(previewWidth in 1..PrecisionPng16.MAX_EDGE)
             val camera = CanonCr2Layout.EOS_450D
             val columns = IntArray(previewWidth) { (2 * it + 1) * camera.outputWidth / (2 * previewWidth) }
-            return RegularOptics(camera.outputWidth, camera.outputHeight, false, calibration, columns, readSourceRow)
+            return forCanon450d(calibration, columns, readSourceRow)
+        }
+
+        fun forCanon450dNativeDelivery(
+            calibration: RegularLensCalibration, readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics = forCanon450d(calibration, null, readSourceRow)
+
+        private fun forCanon450d(
+            calibration: RegularLensCalibration, previewColumns: IntArray?, readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics {
+            val camera = CanonCr2Layout.EOS_450D
+            return RegularOptics(camera.outputWidth, camera.outputHeight, false, calibration, previewColumns,
+                useCanon450dWindow = true, readSourceRow = readSourceRow)
         }
     }
 }
