@@ -2,7 +2,7 @@
 
 ## Current status
 
-**PR #381 is open; Sol owns Standard, canonical evidence and actual merge.** Sol acknowledged the exact slot in7662570551. Pro opened its own PR after a fresh full825-comment board/open-PR/main/head check, then handed it off in7662616079.
+**PR #381 is merged and exact.** Actual main df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5, tree ea38e27903dcbbb0791fab8b32b0a6af50e3c82d, ordered parents4dad460a62e1dbad6f82c7d68390febb6b6a67fd and2d28ccde1bc6278d2146378b76e5d933bbd41485. Sol receipt7662722146 owns Standard49044288767 and actual merge verification; root bound actual main to the exact prepared tree without reading Sol's CI.
 
 - Prepared ref: `gpt/pro-fx-opacity-current`.
 - Prepared head: `2d28ccde1bc6278d2146378b76e5d933bbd41485`.
@@ -91,3 +91,7 @@ Completed: READY7662555442, Sol slot acknowledgment7662570551, fresh full-board/
 After this durable A handoff, B may be claimed separately while intake remains open: feathered root donor, unmasked native-grid root target and an independent isolated Group, with the exact constraints in Astra's successor handoff. It has not yet been started in this record.
 
 STATE.json is current. INPUTS.json and FIX_INPUTS.json preserve their pre-dispatch snapshots. PROOF/FAIL records describe the original run; FIX_PROOF describes the corrected run. Private source, verification and notes refs remain separate. Handset held.
+
+## Integrated checkpoint
+
+Sol verified #381 actual merge df1fc24d0fc5e905ad4142edaa209e25dd1a1fb5 / tree ea38e27903dcbbb0791fab8b32b0a6af50e3c82d in7662722146. Its ordered parents match current-base preparation and all13 Pro leaves. Standard49044288767 belongs to Sol; root did not read its run/artifacts. Original nine controls per API and corrected mounted method per API stay credited to their separate sources, with failures preserved. B claim7662639135 is separate and its two paths do not overlap A. Handset held.
