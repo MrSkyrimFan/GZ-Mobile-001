@@ -1,0 +1,12 @@
+[
+  {
+    "component": "05a99a325ac270185731a9eaa2fb7f248399fbe9",
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+    "finding": "Legacy photo effect control sets effect INVERT on kind IMAGE then invokes helper requiring ProMath.valid. ProMath permits non-NONE legacy effect only on ADJUSTMENT, so this is an invalid fixture rather than a valid unsupported composition.",
+    "firstEvidence": "Independent p11_mounted read of ProMath.valid and new test",
+    "correctionOwner": "p11_ui",
+    "action": "Preserve invalid-document/decline/unchanged-state control explicitly; no relaxation; group preflight corrections before dispatch",
+    "status": "correction pending",
+    "ci": "not dispatched"
+  }
+]

@@ -1,7 +1,7 @@
 {
   "assignment": 7666255460,
   "claim": 7666684145,
-  "stage": "three components implementing under claimed exact base",
+  "stage": "Model and mounted components CLEAR; guard narrow pre-dispatch correction pending",
   "base": "7381248c882f029bcf3285661124586c8a1ce610",
   "baseTree": "4039fb6c13ae197b089dedd0428226bcd8bf6296",
   "sourceBranch": "gpt/pro-hard-size",
@@ -38,18 +38,87 @@
       "owner": "p11_ui",
       "branch": "gpt/pro-hard-guards",
       "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
-      "preimage": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70"
+      "preimage": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
+      "originalHead": "05a99a325ac270185731a9eaa2fb7f248399fbe9",
+      "originalBlob": "a9d37b81938d98887fdddb2cdfc4f1d35867e429",
+      "review": "Only invalid legacy IMAGE-effect control needs explicit-invalid correction; other native/source/adverse controls CLEAR"
     },
     {
       "owner": "p11_mounted",
       "branch": "gpt/pro-hard-mounted",
       "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
-      "preimage": "d07a7d990976408f0d2ba98712fb0825366c3d80"
+      "preimage": "d07a7d990976408f0d2ba98712fb0825366c3d80",
+      "head": "2b996c5ee2d8603aeafb3e036fd1604410cdefd5",
+      "tree": "117c33f8fb05590c8f36ff7df800fc6cba6fe376",
+      "blob": "8108a0723e682396b6e7b85647fd35ab82e1f03f",
+      "review": "Root and independent model helper CLEAR exact component",
+      "rootReview": {
+        "verdict": "CLEAR subject to independent mounted review and guard cross-check",
+        "head": "2b996c5ee2d8603aeafb3e036fd1604410cdefd5",
+        "tree": "117c33f8fb05590c8f36ff7df800fc6cba6fe376",
+        "blob": "8108a0723e682396b6e7b85647fd35ab82e1f03f",
+        "onlyClaimedPath": true,
+        "oldFileRecoveredByteExact": true,
+        "writerReader": {
+          "source": "Actual256x256 ARGB PNG, all source alpha255 and red/blue samples measured before model expectation",
+          "reader": "ProMaskSource actual identity and dimensions; fixture source64 default preserved",
+          "names": 25,
+          "documentCodecRoundTrip": true
+        },
+        "oracle": {
+          "fullTargetAlpha": "literal Rect/Oval clipOutPath, direct opaque bitmap Paint.alpha128, full128x128 reference",
+          "baseline": "sparse effective output pixels,3x3 native tiles using full-grid geometry and integer translation",
+          "rgb": "seam-safe known red/blue points; native/picker PNG full arrays",
+          "visibility": "full-photo-cell bound plus opaque witness on current and target grids"
+        },
+        "lifecycle": [
+          "one withWork",
+          "both shapes with blank unmount/remount",
+          "enabled actual menu",
+          "Cancel unchanged",
+          "stale Apply against fresh dialog refused",
+          "one Image size history edit",
+          "unchanged layers/tree/source/anchor/setup",
+          "Undo/Redo",
+          "exact named Save and actual Open",
+          "Invert mask separate edit then Undo",
+          "four named records preserved",
+          "original URI bytes exact"
+        ],
+        "sourceCallback": "ProWorkspace onInvert lines9326-9330 copies selected layer.mask.inverted only under deck and edit ownership",
+        "cleanup": "large baseline bitmap recycled before small evidence arrays; every oracle/loader/export bitmap bounded/recycled; fixture owns source/output URI deletion and temporary named folders",
+        "limits": [
+          "native API29/35 qualification pending",
+          "no physical capacity",
+          "no full textured RGB resampling oracle"
+        ]
+      },
+      "independentReview": "p11_model CLEAR exact component, native oracle, decode, public Invert selected semantics, history/export readiness, remount and cleanup"
     }
   ],
   "sourceWorkspace": "GitHub connector only, no local application clone/checkout/mirror",
   "evidenceOwner": "root only; no run yet",
   "cutoff": "2026-12-13T06:45:00Z",
   "priorReceiptsRetained": true,
-  "handset": "HELD"
+  "handset": "HELD",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+  ],
+  "affectedScopeReason": "Three inherited methods have materially changed hard-inverse assertions; keep original signed proof but qualify their exact new assertions together with new guard and mounted method. Unchanged old mounted methods excluded.",
+  "preflightFindings": [
+    {
+      "component": "05a99a325ac270185731a9eaa2fb7f248399fbe9",
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "finding": "Legacy photo effect control sets effect INVERT on kind IMAGE then invokes helper requiring ProMath.valid. ProMath permits non-NONE legacy effect only on ADJUSTMENT, so this is an invalid fixture rather than a valid unsupported composition.",
+      "firstEvidence": "Independent p11_mounted read of ProMath.valid and new test",
+      "correctionOwner": "p11_ui",
+      "action": "Preserve invalid-document/decline/unchanged-state control explicitly; no relaxation; group preflight corrections before dispatch",
+      "status": "correction pending",
+      "ci": "not dispatched"
+    }
+  ]
 }

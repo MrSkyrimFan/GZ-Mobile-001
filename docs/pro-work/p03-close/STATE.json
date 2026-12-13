@@ -24,9 +24,9 @@
   ],
   "handset": "HELD",
   "priorNotes": "c8940af52898e8ee91b856f0b323eeb479e0640c",
-  "currentMain": "7381248c882f029bcf3285661124586c8a1ce610",
+  "currentMain": "29573d9305c9ea39fbda57ee991e5d0b5da66228",
   "boardLastReviewed": 7666667761,
-  "solQueue": "#402 occupied; Pro requests next eligible slot after READY",
+  "solQueue": "PR403 owns sole Standard slot; Sol reader/integrator; Pro does not inspect",
   "sourceWorkspace": "GitHub connector only; no application clone/mirror",
   "priorRunWatches": "closed; none reopened",
   "reviewCiReads": 0,
@@ -209,13 +209,137 @@
   },
   "acceptedComment": 7666537609,
   "prepared": {
-    "head": "f632101244cdafbd71fc76258154e32ad0287ec0",
-    "tree": "7e2d13748c4276c57788fe699eaae57db0df5b30",
-    "base": "7381248c882f029bcf3285661124586c8a1ce610",
-    "branch": "gpt/pro-cache-ready",
+    "head": "0a4dce34e551ea8c75020584b1d46cbcf7243fd0",
+    "tree": "f838f75b34384576e20022469914d751c33108fd",
+    "base": "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+    "branch": "gpt/pro-cache-main",
     "sameQualifiedBlob": true
   },
   "readyComment": 7666683934,
   "reservationDirection": 7666690316,
-  "hardClaim": 7666684145
+  "hardClaim": 7666684145,
+  "pr": {
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/403",
+    "number": 403,
+    "state": "open",
+    "merged": false,
+    "mergeable": false,
+    "draft": false,
+    "body": "## Why\nThe production BrushPreview uses budgeted source decodes, while the retained #257 mask-stroke cache check uses ordinary decode geometry. The missing witness was actual decode reduction, retained object/byte ownership and release together with independent proxy/native/final pixels.\n\n## Changes\nAdd one focused method in ProGroupCacheParityTest. It writes eight opaque1024²PNG sources around an editable drawing in an isolated Group, measures the production640 and320 preview paths, checks source retention and A/B/A replay, cancellation recovery, explicit recycle and a new cache after owner reorder, and compares independent colors plus complete native/decodedPNG arrays. Original source bytes and editable documents are preserved.\n\nThe original #257 method remains byte-identical and its64²source helper default is preserved. There is no production or shared-file change.\n\n## Inputs and qualification\nApplication9d1da41b7a8dc32cee79dcfdfe4fdac8e4d9048d; treee5cbfdda618dd706d140c811f537a4f1e0fdd2d9; checkb71dd98be9ddf4aa1b324fb274586849c9bef90b. [Run49070476841](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49070476841). API29 andAPI35 each have exactly1rawstart/1success andJUnit1/1,zeroerrors/failures/skips,allrequiredexits0. Independent input artifact hashes, APKv2 signatures/contentdigests, own certificate receipts, binary packages and both raw archives verified. JVM/build/signing passed. No failure/retry in the new check.\n\nPrepared on actual #402 `29573d9305c9ea39fbda57ee991e5d0b5da66228`: head `0a4dce34e551ea8c75020584b1d46cbcf7243fd0`, tree `f838f75b34384576e20022469914d751c33108fd`; one exact qualified test blob `929ae0b335873090530d67b3bdb65673284e4bfe`. All nine incoming #402 leaves are bound. The isolated Regular Batch Skip and canonical updates do not change this ordinary Pro scope. [Sol's slot acknowledgment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7666721925) and [Astra's disposition](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7666690316) preserve the physical-capacity row.\n\n[READY7666683934](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7666683934) · [Detailed disposition and source applicability](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/44007893430586882c9aad343230096646cf4be2/docs/pro-work/p03-close/REVIEW.md).\n\nPrior #257/#270, Defringe and ordered-shadow signed receipts retain their own scope and original failures. This check does not prove physical capacity, texture-resampling fidelity, sustained cadence or every possible late-result/error branch. #270 canceled-provider results do not force a completed late bitmap.\n\nRoot alone reads the scoped run. Sol owns Standard/integration and canonical records. Handset remains held.\n",
+    "title": "Qualify bounded Pro brush preview cache and final pixel parity",
+    "base": "main",
+    "base_sha": "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+    "head": "gpt/pro-cache-main",
+    "head_sha": "0a4dce34e551ea8c75020584b1d46cbcf7243fd0",
+    "head_repo_id": 1466079323,
+    "head_repo_full_name": "MrSkyrimFan/GZ-Mobile-001",
+    "merge_commit_sha": null,
+    "user": {
+      "login": "MrSkyrimFan",
+      "name": "MrSkyrimFan",
+      "email": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+      "id": 221766395
+    },
+    "requested_reviewers": null,
+    "requested_team_reviewers": null,
+    "diff": null,
+    "comments": null,
+    "created_at": "2026-12-13T05:30:28Z",
+    "updated_at": "2026-12-13T05:30:28Z",
+    "closed_at": null,
+    "merged_at": null,
+    "commits": 1,
+    "changed_files": 1,
+    "additions": 214,
+    "deletions": 4,
+    "display_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/403",
+    "display_title": "Qualify bounded Pro brush preview cache and final pixel parity"
+  },
+  "openedComment": 7666748747,
+  "actual402": {
+    "sha": "29573d9305c9ea39fbda57ee991e5d0b5da66228",
+    "tree": "e2bccf8e61f19d253b8273dd83867ecffcac9909",
+    "parents": [
+      "7381248c882f029bcf3285661124586c8a1ce610",
+      "77147dd14284910addcf82401b8a680697d037b8"
+    ],
+    "receipt": 7666721925,
+    "delta": [
+      {
+        "path": "AGENTS.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6ff0427fca205498a872db9ab3f9ab2958d95cc6",
+        "size": 23277,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/6ff0427fca205498a872db9ab3f9ab2958d95cc6"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b56a3b9314e0686504131b08cbb36f02f9af5e6f",
+        "size": 260640,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/b56a3b9314e0686504131b08cbb36f02f9af5e6f"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "393a02f0e3102823dc032f6f0202379e7211a112",
+        "size": 37203,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/393a02f0e3102823dc032f6f0202379e7211a112"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5c35f96054c0e1d68dcde4777d30374ce2d32a84",
+        "size": 39192,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/5c35f96054c0e1d68dcde4777d30374ce2d32a84"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "acae61df84cffa5b2a3aaf7c379e2c7982d63178",
+        "size": 17437,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/acae61df84cffa5b2a3aaf7c379e2c7982d63178"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fcc62a7da3a07be1d31f31b8794740d4aa757e5b",
+        "size": 60239,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/fcc62a7da3a07be1d31f31b8794740d4aa757e5b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b2cf5ccab7a95a4f68af7d4b0a634203084c10a",
+        "size": 60612,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/4b2cf5ccab7a95a4f68af7d4b0a634203084c10a"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fe3dc29691381e56bb1ec572cd196c24c3f7030d",
+        "size": 445888,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/fe3dc29691381e56bb1ec572cd196c24c3f7030d"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "84ea1a5b6a325f230c55895749ab422e703ed825",
+        "size": 1018008,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/84ea1a5b6a325f230c55895749ab422e703ed825"
+      }
+    ],
+    "review": "Root full-tree binding and independent p11_model source applicability CLEAR; no relevant Pro/native/build input changed",
+    "instructions": "6ff0427fca205498a872db9ab3f9ab2958d95cc6 compiled caller guidance"
+  }
 }
