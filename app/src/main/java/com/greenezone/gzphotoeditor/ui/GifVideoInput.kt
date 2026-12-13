@@ -66,7 +66,7 @@ internal fun openGifVideoInput(
     val clip = requireNotNull(fresh.video)
     checkActive()
     val time = GifVideoMath.frameTimesMs(clip).firstOrNull()
-        ?: throw IOException("The video has no first frame.")
+        ?: throw IOException("This source has no first frame.")
 
     fun sample(route: GifPreviewRoute) {
         readers.open(context, GifVideoReaderRequest(clip, route), checkActive).use { reader ->
@@ -76,7 +76,7 @@ internal fun openGifVideoInput(
                 // Android frame acquisition may finish after the user cancels.
                 checkActive()
                 if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0)
-                    throw IOException("The first video frame is unavailable.")
+                    throw IOException("The first frame of this source is unavailable.")
             } finally {
                 if (!bitmap.isRecycled) bitmap.recycle()
             }

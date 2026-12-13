@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -236,6 +237,119 @@ class AndroidProHierarchyGestureTest {
             assertEquals(1, work.multiplePickers)
             assertEquals(4, work.destinations)
         }
+    }
+
+    @Test fun sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups() = withWork { work, _ ->
+        val blueBytes = bytes(work.blue)
+        val redBytes = bytes(work.red)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.blue.toString() }
+        waitForEditableCanvas()
+        rule.openProTool("Layers")
+        tapText("+ Add layer", scroll = true)
+        tapText("Add Photo", scroll = true)
+        rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+        waitForEditableCanvas()
+        val sharedName = "Same photo"
+        for (index in 0..1) {
+            tapTag("pro-layer-$index")
+            tapText("Rename", scroll = true)
+            rule.onNode(hasText("Rename layer", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(sharedName)
+            tapDialogSave()
+            rule.waitUntil(15_000) { work.document.value.layers[index].name == sharedName }
+        }
+        val flat = snapshot(work)
+        assertNull(flat.document.layerTree)
+        assertEquals(listOf(sharedName, sharedName), flat.document.layers.map { it.name })
+        for (index in 0..1) {
+            rule.onNodeWithTag("pro-layer-$index").performScrollTo()
+                .assertTextContains("$sharedName, layer ${index + 1}")
+            rule.onNodeWithContentDescription("Hide $sharedName, layer ${index + 1}", substring = false)
+                .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Layer visibility on"))
+        }
+        rule.onNodeWithContentDescription("Hide $sharedName, layer 1", substring = false)
+            .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { !work.document.value.layers[0].visible }
+        val flatHidden = snapshot(work)
+        assertCheckpoint(flat, flatHidden)
+        assertEquals(flat.document.copy(layers = listOf(flat.document.layers[0].copy(visible = false),
+            flat.document.layers[1])), flatHidden.document)
+        rule.onNodeWithContentDescription("Show $sharedName, layer 1", substring = false)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Layer visibility off"))
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == flat.document }
+
+        tapTag("pro-group-select")
+        tapTag("pro-layer-1")
+        tapTag("pro-layer-0")
+        tapTag("pro-group-create")
+        waitForGroup(work) { it.visible && it.children.size == 2 }
+        val group = snapshot(work).group
+        tapTag("pro-group-visibility")
+        waitForGroup(work) { !it.visible }
+        tapTag("pro-layer-1")
+        rule.waitForIdle()
+        for (index in 0..1) {
+            rule.onNodeWithTag("pro-layer-$index").performScrollTo()
+                .assertTextContains("$sharedName, layer ${index + 1}")
+                .assertTextContains("Hidden by group", substring = true)
+        }
+        val leafOn = snapshot(work)
+        assertFalse(leafOn.group.visible)
+        assertTrue(leafOn.document.layers.all { it.visible })
+        val on = rule.onNodeWithContentDescription("Hide $sharedName, layer 2", substring = false)
+            .performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .assertTextContains("Visibility on")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                "Layer visibility on · Hidden by group"))
+        on.performTouchInput { click(center) }
+        rule.waitUntil(15_000) { !work.document.value.layers[1].visible }
+        val leafOff = snapshot(work)
+        assertCheckpoint(leafOn, leafOff)
+        assertEquals(leafOn.document.copy(layers = listOf(leafOn.document.layers[0],
+            leafOn.document.layers[1].copy(visible = false))), leafOff.document)
+        assertEquals(leafOn.group, leafOff.group)
+        rule.onNodeWithTag("pro-layer-1").assertTextContains("Hidden by group", substring = true)
+        rule.onNodeWithContentDescription("Show $sharedName, layer 2", substring = false)
+            .assertIsEnabled().assertTextContains("Visibility off")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                "Layer visibility off · Hidden by group"))
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == leafOn.document }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == leafOff.document }
+        val restoredOff = snapshot(work)
+        rule.onNodeWithContentDescription("Show $sharedName, layer 2", substring = false)
+            .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == leafOn.document }
+        val restoredOn = snapshot(work)
+        assertCheckpoint(restoredOff, restoredOn)
+        assertFalse(restoredOn.group.visible)
+        assertEquals(leafOn.group, restoredOn.group)
+
+        tapTag("pro-group-${group.id}")
+        tapTag("pro-group-lock")
+        waitForGroup(work) { it.locked && !it.visible }
+        tapTag("pro-layer-1")
+        rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+        val blocked = rule.onNodeWithContentDescription("Hide $sharedName, layer 2", substring = false)
+            .performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                "Layer visibility on · Hidden by group"))
+        rule.waitForIdle()
+        val locked = snapshot(work)
+        blocked.performTouchInput { click(center) }
+        rule.waitForIdle()
+        assertEquals(locked, snapshot(work))
+        assertEquals(listOf(sharedName, sharedName), locked.document.layers.map { it.name })
+        assertArrayEquals(blueBytes, bytes(work.blue))
+        assertArrayEquals(redBytes, bytes(work.red))
     }
 
     @Test fun actualClipAndIndividualLockKeepTheBaseEdgeAndOneHistoryPerAction() =

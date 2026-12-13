@@ -253,6 +253,205 @@ class AndroidGifProjectIdentityTest {
         assertEquals(working, current)
     }
 
+    @Test fun stalePhotoUpdateAndReplaceRequireAnExplicitNewProject() = withProjects { storage ->
+        val red = photo("gz-stale-save-red.png", Color.RED)
+        val blue = photo("gz-stale-save-blue.png", Color.BLUE)
+        val originals = listOf(red, blue).associateWith { uri ->
+            requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        }
+        val initial = GifDocument(frames = listOf(red.toString(), blue.toString()), delayMs = 350)
+        val name = "Changed photo project"
+        assertTrue(GifStore.save(storage, name, initial))
+        val firstRef = requireNotNull(GifStore.loadNamed(storage, name)).project
+        mount(storage.filesDir)
+        videoOpen(name)
+        waitPhotoColor(Color.RED)
+        rule.onNodeWithText("Timing").performScrollTo().performClick()
+        rule.onNodeWithText("Play once").performClick()
+        rule.waitUntil(15_000) { !current.forever }
+        val working = current
+        val foreign = initial.copy(delayMs = 610)
+        assertTrue(GifStore.save(storage, name, foreign))
+        val foreignRef = requireNotNull(GifStore.loadNamed(storage, name)).project
+        assertEquals(firstRef.id, foreignRef.id)
+        assertNotEquals(firstRef.version, foreignRef.version)
+
+        photoSave()
+        awaitText("GIF project not saved")
+        rule.onNodeWithText("Retry", substring = false).assertDoesNotExist()
+        val abandonedCopy = requireNotNull(rule.onNodeWithText("Choose another name")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { abandonedCopy() }
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        assertEquals(working, current)
+        assertEquals(foreignRef, GifStore.loadNamed(storage, name)?.project)
+        assertEquals(foreign, GifStore.load(storage, name))
+        rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == initial }
+        rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == working }
+
+        photoSave()
+        awaitText("GIF project not saved")
+        rule.onNodeWithText("Choose another name").performClick()
+        rule.onNodeWithText("Save GIF project as").assertIsDisplayed()
+        assertEquals("", draftName())
+        submitName("Rescued photo copy")
+        val rescued = requireNotNull(GifStore.loadNamed(storage, "Rescued photo copy"))
+        assertEquals(working, rescued.content)
+        assertNotEquals(foreignRef.id, rescued.project.id)
+        assertEquals(foreignRef, GifStore.loadNamed(storage, name)?.project)
+
+        videoFile("Save project as…")
+        rule.onNode(hasSetTextAction()).performTextReplacement(name)
+        rule.onNodeWithText("Save", substring = false).performClick()
+        awaitText("Replace GIF project?")
+        val abandonedConflictName = requireNotNull(rule.onNodeWithText("Choose another name")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val abandonedConflictCancel = requireNotNull(rule.onNodeWithText("Cancel")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val secondForeign = initial.copy(delayMs = 830)
+        assertTrue(GifStore.save(storage, name, secondForeign))
+        val secondForeignRef = requireNotNull(GifStore.loadNamed(storage, name)).project
+        assertNotEquals(foreignRef.version, secondForeignRef.version)
+        rule.onNodeWithText("Replace", substring = false).performClick()
+        awaitText("GIF project not saved")
+        rule.onNodeWithText("Retry", substring = false).assertDoesNotExist()
+        assertEquals(working, current)
+        assertEquals(secondForeignRef, GifStore.loadNamed(storage, name)?.project)
+        rule.runOnIdle { abandonedConflictName() }
+        rule.onNodeWithText("GIF project not saved").assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        assertEquals(working, current)
+        assertEquals(secondForeignRef, GifStore.loadNamed(storage, name)?.project)
+        assertEquals(secondForeign, GifStore.load(storage, name))
+        val abandonedRefusalCancel = requireNotNull(rule.onNodeWithText("Cancel")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        rule.onNodeWithText("Choose another name").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Replacement rescued")
+        rule.runOnIdle { abandonedConflictCancel() }
+        rule.onNodeWithText("Save GIF project as").assertIsDisplayed()
+        assertEquals("Replacement rescued", draftName())
+        assertEquals(working, current)
+        assertEquals(secondForeignRef, GifStore.loadNamed(storage, name)?.project)
+        rule.runOnIdle { abandonedRefusalCancel() }
+        rule.onNodeWithText("Save GIF project as").assertIsDisplayed()
+        assertEquals("Replacement rescued", draftName())
+        assertEquals(working, current)
+        assertEquals(secondForeignRef, GifStore.loadNamed(storage, name)?.project)
+        submitName()
+        val secondCopy = requireNotNull(GifStore.loadNamed(storage, "Replacement rescued"))
+        assertEquals(working, secondCopy.content)
+        assertNotEquals(secondForeignRef.id, secondCopy.project.id)
+        assertEquals(rescued, GifStore.loadNamed(storage, "Rescued photo copy"))
+        assertEquals(secondForeign, GifStore.load(storage, name))
+
+        restartWorkspace()
+        videoOpen("Replacement rescued")
+        rule.waitUntil(15_000) { current == working }
+        waitPhotoColor(Color.RED)
+        assertEquals(working, current)
+        photoOpen(name)
+        rule.waitUntil(15_000) { current == secondForeign }
+        waitPhotoColor(Color.RED)
+        assertEquals(secondForeign, current)
+        assertEquals(secondForeignRef, GifStore.loadNamed(storage, name)?.project)
+        originals.forEach { (uri, bytes) ->
+            assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        }
+    }
+
+    @Test fun fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries() = withProjects { storage ->
+        val red = photo("gz-full-save-red.png", Color.RED)
+        val blue = photo("gz-full-save-blue.png", Color.BLUE)
+        val originals = listOf(red, blue).associateWith { uri ->
+            requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        }
+        val initial = GifDocument(frames = listOf(red.toString(), blue.toString()))
+        val protected = (1..12).associate { slot -> "Capacity $slot" to initial.copy(delayMs = 350 + slot * 10) }
+        protected.forEach { (name, document) -> assertTrue(GifStore.save(storage, name, document)) }
+        val references = protected.keys.associateWith { requireNotNull(GifStore.loadNamed(storage, it)).project }
+        assertEquals(12, GifStore.names(storage).size)
+        mount(storage.filesDir, initial)
+        waitPhotoColor(Color.RED)
+        rule.onNodeWithText("Timing").performScrollTo().performClick()
+        rule.onNodeWithText("Play once").performClick()
+        rule.waitUntil(15_000) { !current.forever }
+        val working = current
+        photoSave()
+        val abandonedName = requireNotNull(rule.onNode(hasSetTextAction()).fetchSemanticsNode()
+            .config[SemanticsActions.SetText].action)
+        val abandonedSave = requireNotNull(rule.onNodeWithText("Save", substring = false).fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action)
+        submitName("Capacity recovery")
+        awaitText("GIF project not saved")
+        rule.runOnIdle {
+            abandonedName(androidx.compose.ui.text.AnnotatedString("Retired name"))
+            abandonedSave()
+        }
+        rule.onNodeWithText("The saved GIF project list is full", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Retry", substring = false).assertDoesNotExist()
+        rule.onNodeWithText("Choose another name", substring = false).assertDoesNotExist()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(working, current)
+        assertNull(GifStore.loadNamed(storage, "Capacity recovery"))
+        assertEquals(12, GifStore.names(storage).size)
+
+        videoFile("Open project…")
+        rule.onNodeWithContentDescription("Delete Capacity 12").performScrollTo().performClick()
+        awaitText("Delete GIF project?")
+        rule.onNodeWithText("Delete", substring = false).performClick()
+        awaitText("Saved GIF projects")
+        rule.onNodeWithText("Close").performClick()
+        assertEquals(working, current)
+        assertEquals(11, GifStore.names(storage).size)
+
+        val name = "Capacity recovery"
+        val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+        val base = File(storage.filesDir, "gz_gif_projects/$key.gzgif")
+        val obstruction = File(base.path + ".new")
+        assertTrue(obstruction.mkdir())
+        photoSave()
+        rule.onNode(hasSetTextAction()).performTextReplacement(name)
+        rule.runOnIdle {
+            abandonedName(androidx.compose.ui.text.AnnotatedString("Retired name"))
+            abandonedSave()
+        }
+        assertEquals(name, draftName())
+        assertNull(GifStore.loadNamed(storage, name))
+        assertEquals(working, current)
+        submitName()
+        awaitText("GIF project not saved")
+        rule.onNodeWithText("Could not save this GIF project. Retry or cancel; your edits remain here.")
+            .assertIsDisplayed()
+        rule.onNodeWithText("Retry", substring = false).assertIsEnabled()
+        assertEquals(working, current)
+        assertNull(GifStore.loadNamed(storage, name))
+        assertTrue(obstruction.isDirectory)
+        assertTrue(obstruction.delete())
+        rule.onNodeWithText("Retry", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(storage, name)?.content == working &&
+                rule.onAllNodesWithText("Saving GIF project").fetchSemanticsNodes().isEmpty() &&
+                rule.onAllNodesWithText("GIF project not saved").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(working, current)
+        assertEquals(12, GifStore.names(storage).size)
+        protected.filterKeys { it != "Capacity 12" }.forEach { (savedName, document) ->
+            assertEquals(document, GifStore.load(storage, savedName))
+            assertEquals(references.getValue(savedName), GifStore.loadNamed(storage, savedName)?.project)
+        }
+        restartWorkspace()
+        videoOpen(name)
+        rule.waitUntil(15_000) { current == working }
+        waitPhotoColor(Color.RED)
+        assertEquals(working, current)
+        originals.forEach { (uri, bytes) ->
+            assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        }
+    }
+
     private val media = mutableListOf<Uri>()
 
     private fun withProjects(test: (Context) -> Unit) {

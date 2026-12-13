@@ -484,6 +484,8 @@ class AndroidGifWorkspacePlaybackTest {
                 assertTrue(Color.red(displayed[1]) - Color.red(displayed[0]) > 20)
             } finally { sample.recycle() }
             assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            rule.onNodeWithText("Edit saved GIF opens the rendered animation as a new source. Save the project to keep editable settings.",
+                substring = false).assertIsDisplayed()
             // Reopen the bytes written by the actual Save GIF action.
             rule.onNodeWithText("Edit saved GIF").performClick()
             rule.onNodeWithText("Discard", substring = false).performClick()
@@ -935,6 +937,8 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals("0.2", timedKey.config[SemanticsProperties.EditableText].text)
             rule.onNodeWithTag("gif-key-tone-1-GOLD").performScrollTo().assertIsSelected()
             rule.onNodeWithTag("gif-add-caption-key-at-frame").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithText("Choose a frame at least 0.02 seconds from every existing key.", substring = false)
+                .performScrollTo().assertIsDisplayed()
             rule.onNodeWithTag("gif-key-tone-1-CYAN").performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithText("Apply color bar").assertIsEnabled().performClick()
             val authored = rule.runOnIdle { latest }
@@ -1613,6 +1617,64 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(adopted.items, authoredTrack.items.filterNot { it.id == secondBar.id })
             assertEquals(listOf(back.id, front.id, firstBar.id, secondBar.id), authoredTrack.stackOrder)
 
+            fun namedAction(description: String, text: String, ancestor: String): SemanticsNodeInteraction =
+                rule.onNode(hasContentDescription(description, substring = false) and
+                    hasAnyAncestor(hasTestTag(ancestor)))
+                    .assert(hasText(text, substring = false)).assert(hasClickAction()).assertIsEnabled()
+
+            fun assertOverlayName(id: String, target: String, displayed: Boolean = false) {
+                val preview = namedAction("Preview $target", "Preview", "gif-overlay-row-$id")
+                val edit = namedAction("Edit $target", "Edit", "gif-overlay-row-$id")
+                    .assert(hasTestTag("gif-edit-timed-overlay-$id"))
+                if (displayed) {
+                    preview.performScrollTo().assertIsDisplayed()
+                    edit.performScrollTo().assertIsDisplayed()
+                }
+            }
+            assertOverlayName(secondBar.id, "overlay 1, color bar, 0.1–0.55 s", displayed = true)
+            assertOverlayName(firstBar.id, "overlay 2, color bar, 0.2–0.5 s", displayed = true)
+            assertOverlayName(front.id, "overlay 3, caption Hi, 0.1–0.4 s", displayed = true)
+            assertOverlayName(back.id, "overlay 4, caption Hi, 0–0.4 s", displayed = true)
+            val beforeInspections = rule.runOnIdle { publishes }
+            fun inspectNamedKey(id: String, target: String, at: String, frameIndex: Int,
+                baseColor: Int, originalStart: String
+            ) {
+                namedAction("Preview key 1 for $target, at $at s", "Preview key 1", "gif-overlay-keys-$id")
+                    .assert(hasTestTag("gif-preview-appearance-key-0"))
+                    .performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+                waitFrame(frameIndex)
+                rule.waitUntil(15_000) {
+                    val image = rule.onNodeWithTag("gif-frame").captureToImage().asAndroidBitmap()
+                    try {
+                        val pixel = image.getPixel(image.width / 2, image.height / 2)
+                        kotlin.math.abs(Color.red(pixel) - Color.red(baseColor)) <= 24 &&
+                            kotlin.math.abs(Color.green(pixel) - Color.green(baseColor)) <= 24 &&
+                            kotlin.math.abs(Color.blue(pixel) - Color.blue(baseColor)) <= 24
+                    } finally { image.recycle() }
+                }
+                namedAction("Edit $target", "Edit", "gif-overlay-row-$id")
+                    .assert(hasTestTag("gif-edit-timed-overlay-$id"))
+                    .performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+                val startField = rule.onNodeWithTag("gif-timed-caption-start")
+                assertEquals(originalStart, startField.fetchSemanticsNode()
+                    .config[SemanticsProperties.EditableText].text)
+                val useFrame = hasText("Use frame start", substring = false) and isEnabled() and
+                    hasAnyAncestor(isDialog())
+                rule.waitUntil(15_000) { rule.onAllNodes(useFrame).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNode(useFrame).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+                assertEquals(at, startField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().performTouchInput { click(center) }
+                rule.runOnIdle {
+                    assertEquals(authored, latest)
+                    assertEquals(beforeInspections, publishes)
+                }
+            }
+            inspectNamedKey(firstBar.id, "overlay 2, color bar, 0.2–0.5 s",
+                "0.25", 2, Color.GREEN, "0.2")
+            inspectNamedKey(secondBar.id, "overlay 1, color bar, 0.1–0.55 s",
+                "0.15", 1, Color.RED, "0.1")
+
             val firstBarRow = rule.onNodeWithTag("gif-select-overlay-${firstBar.id}")
             val secondBarRow = rule.onNodeWithTag("gif-select-overlay-${secondBar.id}")
             val moveForward = rule.onNodeWithTag("gif-move-overlay-forward")
@@ -1651,6 +1713,14 @@ class AndroidGifWorkspacePlaybackTest {
             val reorderedTrack = GifTimedCaptions(authoredTrack.items, listOf(back.id, front.id, secondBar.id, firstBar.id))
             val reordered = authored.copy(timedCaptions = reorderedTrack)
             assertEquals(reordered, rule.runOnIdle { latest })
+            assertOverlayName(firstBar.id, "overlay 1, color bar, 0.2–0.5 s")
+            assertOverlayName(secondBar.id, "overlay 2, color bar, 0.1–0.55 s")
+            namedAction("Preview key 1 for overlay 1, color bar, 0.2–0.5 s, at 0.25 s",
+                "Preview key 1", "gif-overlay-keys-${firstBar.id}")
+                .assert(hasTestTag("gif-preview-appearance-key-0"))
+            namedAction("Preview key 1 for overlay 2, color bar, 0.1–0.55 s, at 0.15 s",
+                "Preview key 1", "gif-overlay-keys-${secondBar.id}")
+                .assert(hasTestTag("gif-preview-appearance-key-0"))
             rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
             assertEquals(authored, rule.runOnIdle { latest })
             rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
@@ -1692,6 +1762,10 @@ class AndroidGifWorkspacePlaybackTest {
             waitFrame(1)
             tab("Caption")
             rule.onNodeWithTag("gif-select-overlay-${firstBar.id}").performScrollTo().assertIsDisplayed()
+            assertOverlayName(firstBar.id, "overlay 1, color bar, 0.2–0.5 s")
+            assertOverlayName(secondBar.id, "overlay 2, color bar, 0.1–0.55 s")
+            assertOverlayName(front.id, "overlay 3, caption Hi, 0.1–0.4 s")
+            assertOverlayName(back.id, "overlay 4, caption Hi, 0–0.4 s")
 
             val (staged, saveDeadline) = stage(reordered)
             verifyDecoded(staged, goldInFront = true)
@@ -1952,8 +2026,12 @@ class AndroidGifWorkspacePlaybackTest {
             fun sizeField(index: Int, field: String, value: String) {
                 rule.onNodeWithTag("gif-key-bar-$field-$index").performScrollTo().performTextReplacement(value)
             }
+            rule.onAllNodesWithText("Leave both dimensions blank to keep the size, or enter both.", substring = false)
+                .onFirst().performScrollTo().assertIsDisplayed()
             sizeField(0, "width", "60")
             apply.assertIsNotEnabled()
+            rule.onNodeWithText("Enter both dimensions. Width 5–95%, height 4–30%.", substring = false)
+                .performScrollTo().assertIsDisplayed()
             sizeField(0, "height", "16")
             sizeField(1, "width", "75")
             sizeField(1, "height", "9")

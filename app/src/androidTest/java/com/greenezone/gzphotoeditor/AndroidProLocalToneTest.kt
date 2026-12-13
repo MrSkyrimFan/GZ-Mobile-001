@@ -899,6 +899,67 @@ class AndroidProLocalToneTest {
         assertTrue(remappedProgram.strokes.map { it.id }.intersect(listOf(dodge.id, burn.id).toSet()).isEmpty())
     }
 
+
+    @Test fun tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork() = withWork { work, _ ->
+        val original = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        val imported = snapshot(work).document
+        val photo = imported.layers.single()
+        val opened = ProMaskSource.open(work.context, work.photo, 1, 1, null) {}
+        val source = try { opened.source } finally { opened.bitmap.recycle() }
+
+        fun toned(layer: ProLayer, count: Int, strokeCount: Int = 0): ProLayer {
+            val lengths = if (strokeCount > 0) List(strokeCount) { 1 } else
+                buildList { var remaining = count; while (remaining > 0) {
+                    val take = minOf(96, remaining); add(take); remaining -= take
+                } }
+            val strokes = lengths.map { length ->
+                ProLocalToneStroke(UUID.randomUUID().toString(), ProLocalToneKind.DODGE, 50,
+                    ProMaskStroke(List(length) { index ->
+                        ProMaskPoint(.25f + (index % 12) * .025f, .25f + (index / 12) * .025f)
+                    }, .07f, 255, hardness = .75f))
+            }
+            return layer.copy(localTone = ProLocalToneRecord(requireNotNull(layer.layerId),
+                requireNotNull(layer.nativePlacementId), source, strokes))
+        }
+        fun checkRefusal(layers: List<ProLayer>, expected: String) {
+            val document = imported.copy(layers = layers)
+            assertTrue(ProMath.valid(document))
+            rule.runOnIdle {
+                work.document.value = document
+                work.session.value = ProWorkspaceSession(documentEstablished = true,
+                    selectedLayer = layers.lastIndex, entryDocument = document,
+                    resetDocument = document)
+                work.generation.intValue++
+            }
+            waitForEditableCanvas()
+            rule.openProTool("Repair")
+            tag("pro-local-tone-open")
+            waitText("Tap or drag to lighten or darken midtones on the photo.")
+            val settled = snapshot(work)
+            canvas.performTouchInput { click(center) }
+            waitText(expected)
+            assertEquals(settled, snapshot(work))
+            assertEquals(document, snapshot(work).document)
+            rule.onNodeWithTag("pro-local-tone-apply").assertDoesNotExist()
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+        checkRefusal(listOf(toned(photo, 320)),
+            "This photo has reached its Dodge & burn point limit (320). " +
+                "Remove a stroke from this photo to add another.")
+        fun independentPhoto() = ProImageGeometry.recordImport(photo.withNewLayerId(), source.size)
+        val fullPhotos = List(3) { toned(independentPhoto(), 320) }
+        checkRefusal(fullPhotos + independentPhoto(),
+            "This project has reached its Dodge & burn point limit (960). " +
+                "Remove a stroke from a photo in this project to add another.")
+        checkRefusal(listOf(toned(photo, 8, strokeCount = 8)),
+            "This photo has reached its stroke limit. Remove a stroke to add another.")
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
     private fun tonalBitmap(): Bitmap =
         Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888).apply {
             val pixels = IntArray(EDGE * EDGE) {

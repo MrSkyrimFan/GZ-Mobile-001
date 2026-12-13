@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -144,9 +145,13 @@ internal fun ProLayerList(
     onVisibility: (Int) -> Unit,
     thumbnailWorkKey: Any? = null
 ) {
+    val duplicateNames = remember(document.layers) {
+        document.layers.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
+    }
     Column(Modifier.fillMaxWidth().testTag("pro-layer-list").selectableGroup().padding(horizontal = 10.dp)) {
         document.layers.indices.reversed().forEach { index ->
             val layer = document.layers[index]
+            val targetName = if (layer.name in duplicateNames) "${layer.name}, layer ${index + 1}" else layer.name
             key(layer.layerId, layer.nativePlacementId, index.takeIf {
                 layer.layerId == null && layer.nativePlacementId == null
             }) {
@@ -162,7 +167,7 @@ internal fun ProLayerList(
                     ) {
                         ProLayerThumbnail(layer, enabled, thumbnailWorkKey)
                         Column(Modifier.weight(1f)) {
-                            Text(layer.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            Text(targetName, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontWeight = FontWeight.SemiBold, color = if (isSelected) EditorMint else EditorWhite)
                             Text(
                                 listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
@@ -176,7 +181,10 @@ internal fun ProLayerList(
                         enabled = enabled,
                         modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
                             .testTag("pro-layer-visibility-" + index)
-                            .semantics { contentDescription = (if (layer.visible) "Hide " else "Show ") + layer.name },
+                            .semantics {
+                                contentDescription = (if (layer.visible) "Hide " else "Show ") + targetName
+                                stateDescription = if (layer.visible) "Layer visibility on" else "Layer visibility off"
+                            },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Text(if (layer.visible) "Visible" else "Hidden", color = EditorMuted)

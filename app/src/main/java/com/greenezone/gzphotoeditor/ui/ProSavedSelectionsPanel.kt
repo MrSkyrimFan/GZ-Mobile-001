@@ -51,6 +51,11 @@ internal fun ProSavedSelectionsPanel(
                 Text("Save current selection")
             }
         }
+        if (canSave) {
+            Text("Saving clears the active selection. Recall the saved selection to select it again.",
+                color = EditorMuted, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 8.dp).testTag("pro-saved-selection-save-help"))
+        }
         if (saved.channels.isEmpty()) {
             Text("No saved selections", color = EditorMuted, fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 8.dp))
@@ -62,6 +67,11 @@ internal fun ProSavedSelectionsPanel(
             }
         }
         if (selected != null) {
+            if (canSave) {
+                Text("Replacing clears the active selection, even when the saved shape is unchanged.",
+                    color = EditorMuted, fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp).testTag("pro-saved-selection-replace-help"))
+            }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { onRecall(selected.id) }, enabled = enabled) { Text("Recall") }
