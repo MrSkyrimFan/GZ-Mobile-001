@@ -1046,12 +1046,39 @@ class AndroidRegularDngRouteTest {
         )
     }
 
+    @Test fun actualD50D65DngDevelopsAndReexportsFromItsNamedOriginal() {
+        val d50 = DualColorCalibration(23, intArrayOf(50_000, 0, 0, 0, 100_000, 0, 0, 0, 150_000))
+        val d65 = DualColorCalibration(21, intArrayOf(62_500, 0, 0, 0, 100_000, 0, 0, 0, 150_000))
+        val original = dualIlluminantDng(DualCaptureWhite.D55_XY, warmColor = d50, coolColor = d65)
+        val duplicate = dualIlluminantDng(DualCaptureWhite.D55_XY,
+            warmColor = d50, coolColor = d65.copy(illuminant = 23))
+        val failure = assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(duplicate) }
+        assertTrue(failure.message.orEmpty().contains("requires distinct"))
+
+        // The original strip gives camera RGB .25, .5, .75. Using CIE D50/D55/D65
+        // temperatures of 5003/5503/6504 K gives a D65 matrix weight of .393704.
+        // The inverse of that blended matrix, ICC Bradford adaptation, and sRGB
+        // encoding at -1 EV give these 16-bit samples. Treating D50 as D55 gives
+        // red 36746 instead. Allow 12 codes for the fitted CCT and rounding.
+        verifyCalibratedDngRoute(
+            original,
+            RegularPrecisionSource.Identity(D50_PROFILE_SHA256, 964L, 3, 4),
+            intArrayOf(32_009, 35_966, 36_703),
+            malformedReplacement = duplicate,
+            channelTolerance = 12,
+            reexportNamed = true
+        )
+    }
+
     private enum class DualCaptureWhite(val tag: Int, val components: IntArray) {
         WARM_XY(50_729, intArrayOf(447_580, 407_450)),
         INTERIOR_XY(50_729, intArrayOf(354_096, 358_607)),
         COOL_XY(50_729, intArrayOf(312_710, 329_030)),
+        D55_XY(50_729, intArrayOf(332_430, 347_440)),
         INTERIOR_NEUTRAL(50_728, intArrayOf(857_068, 932_786, 770_160))
     }
+
+    private data class DualColorCalibration(val illuminant: Int, val matrix: IntArray)
 
     private data class DngField(val tag: Int, val type: Int, val count: Int, val bytes: ByteArray)
 
@@ -1059,21 +1086,26 @@ class AndroidRegularDngRouteTest {
         white: DualCaptureWhite,
         reverseSlots: Boolean = false,
         pairedProfile: Boolean = false,
-        omitSecondForwardMatrix: Boolean = false
+        omitSecondForwardMatrix: Boolean = false,
+        warmColor: DualColorCalibration = DualColorCalibration(
+            17, intArrayOf(55_000, -4_000, 3_000, 4_000, 100_000, -1_000, 2_000, 4_000, 72_000)
+        ),
+        coolColor: DualColorCalibration = DualColorCalibration(
+            21, intArrayOf(86_000, 3_000, -2_000, -3_000, 95_000, 4_000, 2_000, 2_000, 92_000)
+        )
     ): ByteArray {
         fun rational(tag: Int, type: Int, values: IntArray, denominator: Int) =
             DngField(tag, type, values.size, ByteBuffer.allocate(values.size * 8).order(ByteOrder.LITTLE_ENDIAN)
                 .apply { values.forEach { putInt(it).putInt(denominator) } }.array())
 
         fun matrix(tag: Int, values: IntArray) = rational(tag, 10, values, 100_000)
-        val warmColor = intArrayOf(55_000, -4_000, 3_000, 4_000, 100_000, -1_000, 2_000, 4_000, 72_000)
-        val coolColor = intArrayOf(86_000, 3_000, -2_000, -3_000, 95_000, 4_000, 2_000, 2_000, 92_000)
+        val (first, second) = if (reverseSlots) coolColor to warmColor else warmColor to coolColor
         val entries = mutableListOf(
-            matrix(50_721, if (reverseSlots) coolColor else warmColor),
-            matrix(50_722, if (reverseSlots) warmColor else coolColor),
+            matrix(50_721, first.matrix),
+            matrix(50_722, second.matrix),
             rational(white.tag, 5, white.components, 1_000_000),
-            DngField(50_778, 3, 1, byteArrayOf((if (reverseSlots) 21 else 17).toByte(), 0)),
-            DngField(50_779, 3, 1, byteArrayOf((if (reverseSlots) 17 else 21).toByte(), 0))
+            DngField(50_778, 3, 1, byteArrayOf(first.illuminant.toByte(), 0)),
+            DngField(50_779, 3, 1, byteArrayOf(second.illuminant.toByte(), 0))
         )
         if (pairedProfile) {
             val warmCamera = intArrayOf(105_000, 2_000, 0, -1_000, 100_000, 0, 0, 1_000, 95_000)
@@ -1251,5 +1283,6 @@ class AndroidRegularDngRouteTest {
     private companion object {
         const val PROJECT = "Named calibrated DNG fixture"
         const val DUAL_PROFILE_SHA256 = "f0ef7dbb04d804355f05facf463507eda357c6a14bf09382492e9a250284be94"
+        const val D50_PROFILE_SHA256 = "7771c99464bba7bd2ce0606b521784f2fc77e8caf12f840297fac4cd8f0bc128"
     }
 }

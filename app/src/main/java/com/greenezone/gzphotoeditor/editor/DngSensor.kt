@@ -605,7 +605,7 @@ internal object DngSensor {
     private fun requireLinearRawCalibration(ifd0: Directory, calibration: Calibration) {
         supported(calibration.neutral != null && DngCalibrationIlluminant.fromTag(calibration.illuminant) != null &&
             intArrayOf(COLOR_MATRIX_2, CAMERA_CALIBRATION_2, CALIBRATION_ILLUMINANT_2, FORWARD_MATRIX_2).none(ifd0::has),
-            "LinearRaw DNG requires one Standard A, D55 or D65 calibration with AsShotNeutral.")
+            "LinearRaw DNG requires one Standard A, D50, D55 or D65 calibration with AsShotNeutral.")
     }
 
     private fun resolveWhiteChromaticity(calibration: Calibration, profile: ProfileTransforms): DoubleArray {
@@ -694,7 +694,7 @@ internal object DngSensor {
                 if (forward2 != null) "Alternate DNG ForwardMatrix profiles are unsupported without a complete calibration."
                 else "More than one DNG color calibration requires both ColorMatrix and illuminant tags."
             hasDualFields && (firstIlluminant == null || secondIlluminant == null || firstIlluminant == secondIlluminant) ->
-                "More than one DNG color calibration requires distinct Standard A, D55 or D65 illuminants."
+                "More than one DNG color calibration requires distinct Standard A, D50, D55 or D65 illuminants."
             hasDualFields && version < MIN_DUAL_CALIBRATION_VERSION -> "Dual DNG calibrations require DNG 1.2 or later."
             hasDualFields && ((forward == null) != (forward2 == null)) ->
                 "Dual DNG calibration requires a matched ForwardMatrix pair."

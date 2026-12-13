@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 internal enum class DngCalibrationIlluminant(val tag: Int, val x: Double, val y: Double) {
     // CIE 015:2018 Table 9.1, CIE 1931 2° chromaticities.
     STANDARD_A(17, .44758, .40745),
+    D50(23, .34567, .35850),
     D55(20, .33243, .34744),
     D65(21, .31271, .32903);
 
