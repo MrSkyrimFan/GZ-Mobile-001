@@ -139,7 +139,10 @@ class GifPhotoTrack(items: List<GifPhotoFrame>) {
 
         internal fun fromLegacy(uris: List<String>, holdMs: Int, identity: () -> String): GifPhotoTrack {
             require(uris.size <= GifMath.MAX_FRAMES && holdMs in MIN_HOLD_MS..MAX_HOLD_MS)
-            return GifPhotoTrack(uris.map { GifPhotoFrame(identity(), it, holdMs) })
+            // Legacy export rounds each hold independently before a native track exists.
+            // Preserve that cadence when source verification or timing tools adopt the frames.
+            val encodedHoldMs = GifCaptionSchedule.toTicks(holdMs) * 10
+            return GifPhotoTrack(uris.map { GifPhotoFrame(identity(), it, encodedHoldMs) })
         }
     }
 }

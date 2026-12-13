@@ -26,6 +26,33 @@ class GifPhotoTrackTest {
         assertSame(longer, longer.withHold(id(3), 1100))
     }
 
+    @Test fun legacyAdoptionPreservesEncodedHoldsWithoutRewritingTheDocument() {
+        val cases = listOf(100 to 100, 101 to 100, 104 to 100, 105 to 110,
+            109 to 110, 110 to 110, 1494 to 1490, 1495 to 1500, 1499 to 1500, 1500 to 1500)
+        for ((authored, encoded) in cases) {
+            val legacy = GifDocument(frames = listOf(red, blue, red), delayMs = authored)
+            var next = 0
+            val track = GifPhotoTrack.fromLegacy(legacy.frames, legacy.delayMs) { id(++next) }
+            assertEquals("Adopted hold for $authored ms", List(3) { encoded }, track.frames.map { it.holdMs })
+            assertEquals(List(3) { encoded / 10 },
+                track.playback(GifPhotoDirection.FORWARD, 100).map { it.delayCentiseconds })
+            assertEquals(listOf(id(1), id(2), id(3)), track.frames.map { it.id })
+            assertEquals(legacy.frames, track.frames.map { it.uri })
+            assertTrue(track.frames.all { it.sourceIdentity == null })
+            val adopted = legacy.withPhotoTrack(track)
+            assertEquals(authored, adopted.delayMs)
+            assertEquals(legacy.frames, adopted.frames)
+            assertNull(legacy.photoTrack)
+            assertEquals(authored, legacy.delayMs)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GifPhotoTrack.fromLegacy(listOf(red, blue), 99) { id(1) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GifPhotoTrack.fromLegacy(listOf(red, blue), 1501) { id(1) }
+        }
+    }
+
     @Test fun splitPreservesTotalHoldAndDuplicateKeepDifferentFrameIdentity() {
         val original = GifPhotoTrack(listOf(frame(1, red, 590), frame(2, blue, 100)))
         assertNull(original.splitHold(id(1), 520, id(3)))
