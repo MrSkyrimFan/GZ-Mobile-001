@@ -12,6 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -79,10 +82,17 @@ class ProOpacityTouchTest {
                 val description = if (it.config.contains(SemanticsProperties.StateDescription)) {
                     it.config[SemanticsProperties.StateDescription]
                 } else "<absent>"
-                "full=$full clipped=${it.boundsInRoot} progress=$progress state=$description"
+                val inner = it.layoutInfo.coordinates
+                val innerPosition = inner.positionInRoot()
+                val innerFull = Rect(innerPosition.x, innerPosition.y,
+                    innerPosition.x + inner.size.width, innerPosition.y + inner.size.height)
+                "full=$full clipped=${it.boundsInRoot} inner=$innerFull " +
+                    "innerClipped=${inner.boundsInRoot()} progress=$progress state=$description"
             } ?: "slider absent"
             val current = state.first.layers.getOrNull(state.second.selectedLayer)
-            return "phase=$phase $bounds $coordinates modelOpacity=${current?.opacity} " +
+            val metrics = activity.resources.displayMetrics
+            return "phase=$phase $bounds $coordinates density=${metrics.density} " +
+                "densityDpi=${metrics.densityDpi} modelOpacity=${current?.opacity} " +
                 "opacityBits=${current?.opacity?.toRawBits()} selected=${state.second.selectedLayer} " +
                 "layerId=${current?.layerId} workId=${state.second.saveTarget.workId} " +
                 "ownerId=${state.second.ownerId} contentRevision=${state.second.contentRevision} " +
@@ -128,17 +138,39 @@ class ProOpacityTouchTest {
             assertEquals(0f, node.config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
             assertEquals(0f..1f, node.config[SemanticsProperties.ProgressBarRangeInfo].range)
 
-            // Injection coordinates start at the clipped bounds, not at the unclipped layout origin.
-            val startRoot = Offset(full.left + 1f, full.center.y)
-            val middleRoot = full.center
-            val endRoot = Offset(full.right - 1f, full.center.y)
+            // Material3 expands semantics beyond the pointer-input contents. Measure both.
+            val inner = node.layoutInfo.coordinates
+            assertTrue("Slider input layout is attached", inner.isAttached)
+            val innerOrigin = inner.positionInRoot()
+            val innerFull = Rect(innerOrigin.x, innerOrigin.y,
+                innerOrigin.x + inner.size.width, innerOrigin.y + inner.size.height)
+            val innerVisible = inner.boundsInRoot()
+            val rootBounds = inner.findRootCoordinates().boundsInRoot()
+            assertTrue("Nonempty Slider input contents", innerFull.width > 2f && innerFull.height > 2f)
+            assertEquals("Input left edge visible", innerFull.left, innerVisible.left, 1f)
+            assertEquals("Input right edge visible", innerFull.right, innerVisible.right, 1f)
+            assertEquals("Input top edge visible", innerFull.top, innerVisible.top, 1f)
+            assertEquals("Input bottom edge visible", innerFull.bottom, innerVisible.bottom, 1f)
+
+            // DOWN must enter actual contents. A distinct held move checks the uncommitted draft.
+            val startRoot = Offset(innerFull.left + innerFull.width * .25f, innerFull.center.y)
+            val middleRoot = innerFull.center
+            // Keep the declared right-edge endpoint as a bounded in-window drag overshoot.
+            val endRoot = Offset(full.right - 1f, innerFull.center.y)
+            for (point in listOf(startRoot, middleRoot)) {
+                assertTrue("DOWN and held move enter actual input contents: $point in $innerVisible",
+                    innerVisible.contains(point))
+            }
             for (point in listOf(startRoot, middleRoot, endRoot)) {
                 assertTrue("Measured physical point is reachable: $point in $visible", visible.contains(point))
+                assertTrue("Physical point stays in the composition root: $point in $rootBounds",
+                    rootBounds.contains(point))
             }
             val start = startRoot - visible.topLeft
             val middle = middleRoot - visible.topLeft
             val endpoint = endRoot - visible.topLeft
-            coordinates = "root=[$startRoot,$middleRoot,$endRoot] local=[$start,$middle,$endpoint]"
+            coordinates = "root=[$startRoot,$middleRoot,$endRoot] local=[$start,$middle,$endpoint] " +
+                "measuredInput=$innerFull inputVisible=$innerVisible rootBounds=$rootBounds"
             val before = rule.runOnIdle { document to session }
             assertEquals(initial, before.first)
             assertEquals(0, before.second.selectedLayer)
@@ -163,6 +195,11 @@ class ProOpacityTouchTest {
             assertEquals("Physical control remains at the measured position", visible, held.boundsInRoot)
             assertEquals(node.positionInRoot, held.positionInRoot)
             assertEquals(node.size, held.size)
+            val heldInner = held.layoutInfo.coordinates
+            assertTrue("Held Slider input layout remains attached", heldInner.isAttached)
+            assertEquals(innerOrigin, heldInner.positionInRoot())
+            assertEquals(inner.size, heldInner.size)
+            assertEquals(innerVisible, heldInner.boundsInRoot())
 
             phase = "released endpoint"
             slider.performTouchInput {
