@@ -18,7 +18,7 @@ internal object ProImageSize {
         val larger = ProPixelSize(size.width + step.width, size.height + step.height)
         return downsample(document, step, exportPixelBudget) is ProCanvasExtentChange.Changed ||
             resize(document, larger, exportPixelBudget) is ProCanvasExtentChange.Changed ||
-            canReduceInvertedFeather(document, step, exportPixelBudget)
+            canReduceInvertedAnalytic(document, step, exportPixelBudget)
     }
 
     fun canDownsample(document: ProDocument, exportPixelBudget: Long): Boolean {
@@ -26,16 +26,16 @@ internal object ProImageSize {
         return downsample(document, ratioStep(size), exportPixelBudget) is ProCanvasExtentChange.Changed
     }
 
-    private fun canReduceInvertedFeather(
+    private fun canReduceInvertedAnalytic(
         document: ProDocument, step: ProPixelSize, exportPixelBudget: Long
     ): Boolean {
         if (exportPixelBudget <= 0 || !ProMath.valid(document)) return false
         val layer = document.layers.singleOrNull() ?: return false
         val mask = layer.mask ?: return false
-        if (layer.kind != ProLayerKind.IMAGE || !mask.inverted || !(mask.feather > 0f) ||
+        if (layer.kind != ProLayerKind.IMAGE || !mask.inverted ||
             (mask.kind != ProSelectionKind.RECTANGLE && mask.kind != ProSelectionKind.ELLIPSE) ||
             !layer.visible || opacityByte(layer.opacity) == 0 ||
-            !supportsRootFeatherReduction(document, layer) ||
+            !supportsRootAnalyticReduction(document, layer) ||
             !supportsComposition(document, enlarge = false)) return false
         val previous = document.canvasSize?.within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget) ?: return false
         if (!hasFullPhotoPixel(layer, previous)) return false
@@ -104,10 +104,11 @@ internal object ProImageSize {
             anchor.rotation == 0f && anchor.precision == null &&
             document.layerTree?.groupMasks?.isNotEmpty() != true
         return aligned && (mask.feather == 0f && !mask.inverted ||
-            mask.feather > 0f && supportsRootFeatherReduction(document, layer))
+            (mask.feather > 0f || mask.feather == 0f && mask.inverted) &&
+                supportsRootAnalyticReduction(document, layer))
     }
 
-    private fun supportsRootFeatherReduction(document: ProDocument, layer: ProLayer): Boolean {
+    private fun supportsRootAnalyticReduction(document: ProDocument, layer: ProLayer): Boolean {
         if (document.layers.size != 1 || layer.kind != ProLayerKind.IMAGE ||
             layer.blend != ProBlend.NORMAL || layer.effect != ProPixelEffect.NONE ||
             layer.precisionPng16 != null || layer.paintedMask != null || layer.compoundMask != null) return false
@@ -233,6 +234,12 @@ internal object ProImageSize {
                     val nextSample = exportSampleSize(layer, next)
                     return if (featheredAnalyticAlpha(layer, analytic, next, nextSample, alpha) > 0) contribution else 0
                 }
+                if (analytic.inverted) {
+                    val contribution = hardInvertedAnalyticAlpha(layer, analytic, previous, previousSample, alpha)
+                    if (contribution == 0) return 0
+                    val nextSample = exportSampleSize(layer, next)
+                    return if (hardInvertedAnalyticAlpha(layer, analytic, next, nextSample, alpha) > 0) contribution else 0
+                }
                 return if (hasAnalyticSample(layer, analytic, previous, previousSample)) alpha else 0
             }
             if (layer.paintedMask == null) return alpha
@@ -357,6 +364,53 @@ internal object ProImageSize {
         }
         val sample = photo.pointAt(x, y) ?: return false
         return sample.x < 1f && sample.y < 1f
+    }
+
+    private fun hardInvertedAnalyticAlpha(
+        layer: ProLayer, mask: ProSelection, output: ProPixelSize, decoded: ProPixelSize, opacity: Int
+    ): Int {
+        val photo = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
+        val canvas = photo.canvasBounds()
+        val frame = ProMath.bounds(layer, output.width, output.height)
+        // A whole photo cell avoids admitting fractional photo-edge coverage.
+        val left = maxOf(canvas.left, ceil(frame.left).toInt())
+        val top = maxOf(canvas.top, ceil(frame.top).toInt())
+        val right = minOf(canvas.right, floor(frame.right).toInt())
+        val bottom = minOf(canvas.bottom, floor(frame.bottom).toInt())
+        if (left >= right || top >= bottom) return 0
+        val columns = listOf(left, right - 1).distinct()
+        val rows = listOf(top, bottom - 1).distinct()
+        val path = ProToolMath.projectedPath(mask, layer, output.width, output.height)
+        val destination = RectF(frame.left, frame.top, frame.right, frame.bottom)
+        // Match the ordinary hard-mask bitmap draw, including native opacity rounding.
+        // Two reusable pixels avoid source decoding and a full-size output raster.
+        val sourcePixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        try {
+            sourcePixel.eraseColor(Color.WHITE)
+            val nativePixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            try {
+                val nativeCanvas = Canvas(nativePixel)
+                val nativePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = opacity.coerceIn(0, 255)
+                    blendMode = BlendMode.SRC_OVER
+                }
+                for (y in rows) for (x in columns) {
+                    val point = photo.pointAt(x + .5f, y + .5f) ?: continue
+                    if (point.x >= 1f || point.y >= 1f) continue
+                    nativePixel.eraseColor(Color.TRANSPARENT)
+                    val saved = nativeCanvas.save()
+                    try {
+                        nativeCanvas.translate(-x.toFloat(), -y.toFloat())
+                        nativeCanvas.clipOutPath(path)
+                        nativeCanvas.drawBitmap(sourcePixel, null, destination, nativePaint)
+                    } finally { nativeCanvas.restoreToCount(saved) }
+                    val alpha = nativePixel.getPixel(0, 0) ushr 24
+                    if (alpha > 0) return alpha
+                }
+            } finally { nativePixel.recycle() }
+        } finally { sourcePixel.recycle() }
+        // Four finite witnesses can conservatively refuse a visible fringe.
+        return 0
     }
 
     private fun featheredAnalyticAlpha(
