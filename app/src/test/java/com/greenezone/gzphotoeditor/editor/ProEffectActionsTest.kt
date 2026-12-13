@@ -802,6 +802,180 @@ class ProEffectActionsTest {
         assertEquals(before.layers, hidden.layers)
     }
 
+    @Test
+    fun photoBlendOpacityCapturesWithoutEffectsAndKeepsEachIndependentDestinationStack() {
+        val donor = photo(1, "Effect-free donor", "content://fixture/donor")
+            .copy(blend = ProBlend.MULTIPLY, opacity = amount)
+        val training = document(donor)
+        assertNull(donor.effectStack)
+        assertTrue(ProEffectActions.capture(training, id(1)) is ProActionCapture.Declined)
+        val pattern = requireNotNull(ProEffectActions.capturePhotoBlendOpacity(training, id(1)))
+        assertEquals(ProPhotoBlendOpacityActionPattern(ProBlend.MULTIPLY, amount), pattern)
+        assertEquals(ProEffectScope.LAYER_CONTENT, pattern.scope)
+        val action = ProEffectAction(id(99), "Blend and opacity", pattern)
+
+        val source = ProMaskSourceRef("a".repeat(64), 32L, size)
+        val firstPhoto = photo(2, "Masked destination", "content://fixture/first").copy(
+            x = .3f, y = .4f, scale = .6f, visible = false, opacity = .8f,
+            edits = EditDocument(quarterTurns = 1),
+            mask = ProSelection(ProSelectionKind.RECTANGLE))
+        val invert = ProEffectInstance(id(12), ProPixelEffect.INVERT)
+        val mask = ProPaintedEffectMask(id(13), invert.id, id(2),
+            requireNotNull(firstPhoto.nativePlacementId), source)
+        val first = withEffects(firstPhoto, listOf(invert.copy(maskId = mask.id, paintedMask = mask),
+            ProEffectInstance(id(14), ProPixelEffect.GRAYSCALE, .25f, enabled = false)))
+        val second = withEffects(photo(3, "Distinct destination", "content://fixture/second")
+            .copy(blend = ProBlend.SCREEN, opacity = .2f),
+            listOf(ProEffectInstance(id(15), ProPixelEffect.THRESHOLD, .75f)))
+        val sibling = withEffects(photo(4, "Unselected", "content://fixture/untouched")
+            .copy(blend = ProBlend.OVERLAY, opacity = .4f),
+            listOf(ProEffectInstance(id(16), ProPixelEffect.POSTERIZE, .2f)))
+        val tree = ProLayerTree(listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3)),
+            ProLayerNode.Layer(id(4))))
+        val before = document(first, second, sibling).copy(layerTree = tree)
+        assertTrue(ProMath.valid(before))
+        val plan = (ProEffectActions.preflight(before, setOf(id(3), id(2)), action) as ProActionPreflight.Ready).plan
+        assertEquals(listOf(
+            ProPhotoBlendOpacityTarget(ProBlendActionTarget(id(2), first.name, ProBlend.NORMAL, ProBlend.MULTIPLY),
+                ProOpacityActionTarget(id(2), first.name, .8f, amount)),
+            ProPhotoBlendOpacityTarget(ProBlendActionTarget(id(3), second.name, ProBlend.SCREEN, ProBlend.MULTIPLY),
+                ProOpacityActionTarget(id(3), second.name, .2f, amount))), plan.targets)
+        assertEquals(2, plan.changedCount)
+        val after = (ProEffectActions.apply(plan, before) {
+            error("A blend and opacity action must not replace or allocate effects.")
+        } as ProActionApplication.Applied).document
+        assertEquals(before.copy(layers = listOf(first.copy(blend = pattern.blend, opacity = amount),
+            second.copy(blend = pattern.blend, opacity = amount), sibling)), after)
+        assertSame(tree, after.layerTree)
+        assertSame(first.effectStack, after.layers[0].effectStack)
+        assertSame(second.effectStack, after.layers[1].effectStack)
+        assertSame(mask, after.layers[0].effectStack?.effects?.first()?.paintedMask)
+        assertSame(first.mask, after.layers[0].mask)
+        assertSame(sibling, after.layers.last())
+        assertEquals(before.layers.map { it.uri to it.nativePlacementId },
+            after.layers.map { it.uri to it.nativePlacementId })
+        assertSame(donor, training.layers.single())
+        assertNull(training.layers.single().effectStack)
+    }
+
+    @Test
+    fun photoBlendOpacityReviewsBothValuesAndCommitsOneUndoableEditWithoutRepeatingNoOps() {
+        val matched = photo(1, "Already matched", "content://fixture/matched")
+            .copy(blend = ProBlend.MULTIPLY, opacity = amount)
+        val opacityOnly = photo(2, "Opacity differs", "content://fixture/opacity").copy(blend = ProBlend.MULTIPLY)
+        val blendOnly = photo(3, "Blend differs", "content://fixture/blend").copy(opacity = amount)
+        val before = document(matched, opacityOnly, blendOnly)
+        val action = ProEffectAction(id(99), "Both settings", ProPhotoBlendOpacityActionPattern(ProBlend.MULTIPLY, amount))
+        val selected = setOf(id(1), id(2), id(3))
+        val plan = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        val targets = plan.targets.filterIsInstance<ProPhotoBlendOpacityTarget>()
+        assertEquals(3, targets.size)
+        assertEquals(listOf(false, false, true), targets.map { it.blend.changes })
+        assertEquals(listOf(false, true, false), targets.map { it.opacity.changes })
+        assertEquals(2, plan.changedCount)
+        val after = (ProEffectActions.apply(plan, before) as ProActionApplication.Applied).document
+        assertSame(matched, after.layers[0])
+        assertEquals(listOf(ProBlend.MULTIPLY, ProBlend.MULTIPLY, ProBlend.MULTIPLY), after.layers.map { it.blend })
+        assertEquals(listOf(amount, amount, amount), after.layers.map { it.opacity })
+
+        val history = ProHistory().checkpoint(before, after)
+        assertEquals(1, history.undo.size)
+        assertTrue(history.redo.isEmpty())
+        val (undone, withRedo) = requireNotNull(history.undo(after))
+        assertEquals(before, undone)
+        assertTrue(withRedo.undo.isEmpty())
+        assertEquals(1, withRedo.redo.size)
+        val (redone, restored) = requireNotNull(withRedo.redo(undone))
+        assertEquals(after, redone)
+        assertEquals(1, restored.undo.size)
+        assertTrue(restored.redo.isEmpty())
+        val repeated = (ProEffectActions.preflight(after, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(3, repeated.targets.size)
+        assertEquals(0, repeated.changedCount)
+        assertSame(ProActionApplication.Unchanged, ProEffectActions.apply(repeated, after))
+        assertSame(restored, restored.checkpoint(after, after))
+        assertTrue(ProEffectActions.apply(plan, before.copy()) is ProActionApplication.Declined)
+        assertTrue(ProEffectActions.apply(plan, after) is ProActionApplication.Declined)
+    }
+
+    @Test
+    fun photoBlendOpacityRefusesInvalidLockedAndIncompatibleTargetsWithoutPartialSettings() {
+        for (invalid in listOf(-0.0f, -.01f, 1.01f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ProPhotoBlendOpacityActionPattern(ProBlend.MULTIPLY, invalid)
+            }
+        }
+        val first = photo(2, "First", "content://fixture/first")
+        val second = photo(3, "Second", "content://fixture/second")
+        val before = document(first, second)
+        val action = ProEffectAction(id(99), "Both settings", ProPhotoBlendOpacityActionPattern(ProBlend.MULTIPLY, .5f))
+        val selected = setOf(id(2), id(3))
+        assertEquals(ProActionPreflight.Declined("This action sets photo blend and opacity together."),
+            ProEffectActions.preflight(before, selected, action, ProEffectActionMode.APPEND))
+        rejected(before, emptySet(), action, "Select compatible native layers")
+        rejected(before, setOf("invalid"), action, "Select compatible native layers")
+        rejected(before, setOf(id(2), id(8)), action, "only native photo layers")
+        val locked = before.copy(layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(2)),
+            ProLayerNode.Layer(id(3), locked = true))))
+        rejected(locked, selected, action, "Second is locked")
+        assertNull(ProEffectActions.capturePhotoBlendOpacity(locked, id(3)))
+        val ancestor = before.copy(layerTree = ProLayerTree(listOf(ProLayerNode.Group(id(40), "Locked parent",
+            listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3))), locked = true))))
+        rejected(ancestor, selected, action, "First is locked")
+        assertNull(ProEffectActions.capturePhotoBlendOpacity(ancestor, id(2)))
+        val adjustment = ProLayer("", name = "Grade", kind = ProLayerKind.ADJUSTMENT, layerId = id(7))
+        rejected(document(first, adjustment), setOf(id(2), id(7)), action, "only native photo layers")
+        assertNull(ProEffectActions.capturePhotoBlendOpacity(document(adjustment), id(7)))
+        val unbound = ProLayer("content://fixture/legacy", name = "Legacy", layerId = id(8))
+        rejected(document(first, unbound), setOf(id(2), id(8)), action, "identified native photo source")
+        assertNull(ProEffectActions.capturePhotoBlendOpacity(document(unbound), id(8)))
+        assertNull(ProEffectActions.capturePhotoBlendOpacity(before, id(8)))
+        val forged = ProEffectActionPlan(locked, action, ProEffectActionMode.REPLACE, listOf(
+            ProPhotoBlendOpacityTarget(ProBlendActionTarget(id(2), first.name, ProBlend.NORMAL, ProBlend.MULTIPLY),
+                ProOpacityActionTarget(id(2), first.name, 1f, .5f)),
+            ProPhotoBlendOpacityTarget(ProBlendActionTarget(id(3), second.name, ProBlend.NORMAL, ProBlend.MULTIPLY),
+                ProOpacityActionTarget(id(3), second.name, 1f, .5f))))
+        assertTrue(ProEffectActions.apply(forged, locked) is ProActionApplication.Declined)
+        for (unchanged in listOf(before, locked, ancestor)) {
+            assertSame(first, unchanged.layers[0])
+            assertSame(second, unchanged.layers[1])
+            assertTrue(unchanged.layers.all { it.blend == ProBlend.NORMAL && it.opacity == 1f })
+        }
+    }
+
+    @Test
+    fun photoBlendOpacityChecksTheFinalNativeAndExportScratchWithoutAnIntermediateCommit() {
+        val feathered = photo(2, "Zero Feather", "content://fixture/first").copy(opacity = 0f,
+            mask = ProSelection(ProSelectionKind.RECTANGLE, feather = .05f))
+        val other = photo(3, "Zero sibling", "content://fixture/second").copy(opacity = 0f)
+        val parent = ProLayerNode.Group(id(40), "Half parent",
+            listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3))), opacity = .5f,
+            compositing = ProGroupCompositing.PASS_THROUGH)
+        val before = document(feathered, other).copy(canvasSize = ProPixelSize(1024, 1024),
+            layerTree = ProLayerTree(listOf(parent)))
+        val action = ProEffectAction(id(99), "Blend and opacity",
+            ProPhotoBlendOpacityActionPattern(ProBlend.MULTIPLY, .5f))
+        val selected = setOf(id(2), id(3))
+        assertTrue(ProMath.valid(before))
+        val ready = (ProEffectActions.preflight(before, selected, action) as ProActionPreflight.Ready).plan
+        val shown = (ProEffectActions.apply(ready, before) as ProActionApplication.Applied).document
+        assertTrue(shown.layers.all { it.blend == ProBlend.MULTIPLY && it.opacity == .5f })
+        // Partial parent, feather bitmap and isolated photo surface coexist: 3 * width * height * 4.
+        assertTrue(ProRaster.supportsGroupComposition(shown, ProPixelSize(1024, 1024)))
+        assertFalse(ProRaster.supportsGroupComposition(shown, ProPixelSize(1700, 1700)))
+        val reason = "The resulting photo blend and opacity exceed the group rendering budget."
+        assertEquals(ProActionPreflight.Declined(reason), ProEffectActions.preflight(
+            before, selected, action, exportSize = ProPixelSize(1700, 1700)))
+        val larger = before.copy(canvasSize = ProPixelSize(1700, 1700))
+        assertTrue(ProRaster.supportsGroupComposition(larger, requireNotNull(larger.canvasSize)))
+        assertEquals(ProActionPreflight.Declined(reason), ProEffectActions.preflight(larger, selected, action))
+        val forged = ProEffectActionPlan(before, action, ProEffectActionMode.REPLACE, ready.targets, ProPixelSize(1700, 1700))
+        assertEquals(ProActionApplication.Declined(reason), ProEffectActions.apply(forged, before))
+        assertSame(feathered, before.layers[0])
+        assertSame(other, before.layers[1])
+        assertTrue(before.layers.all { it.blend == ProBlend.NORMAL && it.opacity == 0f })
+    }
+
     private fun rejected(document: ProDocument, ids: Set<String>, action: ProEffectAction, reason: String) {
         val result = ProEffectActions.preflight(document, ids, action)
         assertTrue(result is ProActionPreflight.Declined)
