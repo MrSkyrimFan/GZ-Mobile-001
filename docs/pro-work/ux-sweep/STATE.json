@@ -1,0 +1,329 @@
+{
+  "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7680094792",
+  "sweepIndex": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7680235721",
+  "acknowledgement": 7680138861,
+  "base": "e31c5351367891459e5d51bf752eb667656eb1ab",
+  "baseTree": "7c7f4b8a6a71a74e6298fd35a3aa8767b901679d",
+  "roles": {
+    "rules": "1ed83301ff87596d950588cc5513880d3ffe0693",
+    "parallel": "9b0f065c609e6f1180acb8b183ce434b91c56bdf",
+    "source": "GPT-6 PRO",
+    "ciReader": "root GPT-6 PRO only",
+    "standard": "Sol only",
+    "integration": "Sol only"
+  },
+  "sourceBranch": "gpt/pro-ux-sweep",
+  "checkBranch": "gpt/check-pro-ux-sweep",
+  "notesBranch": "gpt/pro-p03-notes",
+  "stage": "exact-inputs-created-no-dispatch",
+  "components": [
+    [
+      "trim",
+      "c169ab731ea52d6864c1c1092a6095bbd269dfb1"
+    ],
+    [
+      "gifGuide",
+      "f598bb57d559cb2e4929f40d2f45e6b3650fac28"
+    ],
+    [
+      "proTests",
+      "f4557efa9cfc17440449332355305aaebc12f9f7"
+    ],
+    [
+      "proRoot",
+      "9397d80dfa17ba7bd8aaae3a58b5a9be786fe39e"
+    ],
+    [
+      "tone",
+      "e7a44527670994a1efc5f2c84053b3bc0b14d849"
+    ],
+    [
+      "proImport",
+      "62f4809decc60723f56dc643b169322e1f0a2016"
+    ],
+    [
+      "proSave",
+      "6d69004d8041d018dda85adafc7de05ccbd85130"
+    ],
+    [
+      "gifSave",
+      "3bb4158bc78c80ef8836bef868313b71cfe565ed"
+    ]
+  ],
+  "leaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+      "sha": "89cdc6b9b9e14aae54c1596fa4e40febeecd6630",
+      "preimage": "4b283f37096555b557ef9645324bf82e202d2d52"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifExportRecoveryTest.kt",
+      "sha": "84c6e1965c30f524e09e2c910e0a283fc7336764",
+      "preimage": "26f65cee33a1db8a833d6b01b6ddfed74b7c6c3a"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifProjectIdentityTest.kt",
+      "sha": "6e701177b717787418ea339b92cca62fa2afc612",
+      "preimage": "72ec96aa873e7b92e86f820f07139a0923554d7e"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifProjectRecoveryTest.kt",
+      "sha": "d7a07f608c8f1d448d65e5a7e2dcd71f75ea3b94",
+      "preimage": "06f76d1fb0cfb309fe04384eee7fcbda7bd2fdf2"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifVideoProjectRecoveryTest.kt",
+      "sha": "89a4d03bab483193346500b2b694e31ac781ef29",
+      "preimage": "f95109052671d07deaba2defb5a70b7142912358"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt",
+      "sha": "9f92e6757b941eef044cde9d17878db88148eea9",
+      "preimage": "3588941718105b47ab1ba576b05c8425b38acfa5"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProDepartureContractTest.kt",
+      "sha": "67fd462b64a1c16f9d679f027886b37e8fd2fe65",
+      "preimage": "6cc503eb41b2e8b5cc8345d0d60c215f149660d6"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProLocalToneTest.kt",
+      "sha": "d443b603066ea6b8240377751167570d7ed36424",
+      "preimage": "5d3a21b8bd5b814fa42634da087fce8f0d89b7fc"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt",
+      "sha": "2311e35640f402576202829fb099d5a761c1bb01",
+      "preimage": "79b2d9df744a06f132e6f197fadd2e24d09df259"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifGuidanceUiTest.kt",
+      "sha": "d4bce5fbe3772085aaa0acf94a51eb74a1a5b665",
+      "preimage": null
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGuidanceUiTest.kt",
+      "sha": "72da0698b3d33b0fd033cacddb1cbf2cf0e23406",
+      "preimage": null
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProImportedGeometryTest.kt",
+      "sha": "6e14a7f73424d2201d7af1de48811b4b0cfe178b",
+      "preimage": "1c4b74e57dffe1b1a929c7bd76260561500da580"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/LinkedGifPhotosFile.kt",
+      "sha": "fe8bd94349e7d5a0cffa054d5dd920e0a6a49d13",
+      "preimage": "7fa5f5a58cf316dfdd74eb46e1f434f003cdf077"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt",
+      "sha": "f529da6a1dca7d5969a1fa4937c2c21ef3472055",
+      "preimage": "0b6b09bfc0b8de420e0eb351292f32dbfdcdfdcb"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+      "sha": "3915ae4e58b62d0cc6f2fd57b79ee833508fc3b7",
+      "preimage": "266cf225009cf7794d0e602e8dd592a49467d9d4"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifOutputColorDeck.kt",
+      "sha": "8a500cf0857f69a0d7c885977a96b8767fe8c6b1",
+      "preimage": "86ce09305590becb04fc0eb723fa7f8ab93829a6"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifProjectDialogs.kt",
+      "sha": "3f9d648ba862f5499bc6353d5a4bd2234cac6ff6",
+      "preimage": "064ff4ff6d1fe9772a4c942b9be7b28e34d7912c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifTimedCaptionDeck.kt",
+      "sha": "79e89e5aedd0f16bd9165f839ec15658ead67e67",
+      "preimage": "00eda2644b4532c9a4e8e6db47b0ce71185d8aa6"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+      "sha": "dfa08b8c7262628d474c65a41bef758a39d626db",
+      "preimage": "c98d79b38fcd5bf7e88962f79202732c59824c04"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProFixedMaskPositionControl.kt",
+      "sha": "498703bef596d946dede07eca0626037baed0668",
+      "preimage": "35821cbea280bc32d80574319ea5b630915f0efe"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProLocalToneWorkflow.kt",
+      "sha": "fc9332c2a40472b35069a57e5c1c0d478f2f39a6",
+      "preimage": "e365b2813e532ef077df1a87d05500241d4d67bc"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProOrderedEffectsPanel.kt",
+      "sha": "28813b8f2f816abc16556725961df4984a0f0378",
+      "preimage": "d61d13f39118b72cb100dff1e758caae8d1cdc8d"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProSavedSelectionsPanel.kt",
+      "sha": "b4d77b7579476f22e12c7b9e4ea911157d96f4ab",
+      "preimage": "8973c10e7cc156c8e5a797c1fa37f1d7e4c6a24b"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "sha": "48f17a02949f63099665becbe49cf710bc4c1866",
+      "preimage": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt",
+      "sha": "8057c9b65d0acb46ece5607a1efaa37fed811ff7",
+      "preimage": "902e9e3e0fc5e1b361231e46f503198c79f97dd2"
+    }
+  ],
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder",
+    "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+    "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds",
+    "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+    "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable",
+    "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory",
+    "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+    "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos",
+    "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+    "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries",
+    "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes"
+  ],
+  "sourceCorrections": [
+    {
+      "component": "d66f3f51b33cad829b64af22a05e8ac9fc6c0e11",
+      "kind": "prebuild fixture",
+      "finding": "withNewLayerId retains nativePlacementId; use ProImageGeometry.recordImport per project-limit photo before tone binding",
+      "by": "p04_scope",
+      "executed": false
+    },
+    {
+      "component": "bf63f9db612bcd93b6d1bc04281bc888b8c80a65",
+      "kind": "prebuild production callback guard",
+      "finding": "held naming SetText callback could clear fixed Create refusal; early refuse while saveRejectedTarget is retained",
+      "by": "p04_scope",
+      "executed": false
+    },
+    {
+      "component": "9c3cc50274f4c4dc173683ccf5bea4008bb6722b",
+      "kind": "prebuild production guard hardening",
+      "finding": "Apply same known-fixed-refusal guard at startSave/saveProject as name/submit routes; explicit Save-as clears through cancel before beginning fresh Create",
+      "by": "root",
+      "executed": false
+    },
+    {
+      "component": "14fcdd424c94d93bde8a25efd45bc4c9bcf9a0ca",
+      "kind": "prebuild production retired form guard",
+      "finding": "bind ordinary Pro save form callbacks to mounted form; retired Save/SetText cannot act after cancellation or on later Save-as form",
+      "by": "root",
+      "executed": false
+    },
+    {
+      "component": "8f1c084cd2d3b56d236e141348bb7f2d3875cc2a",
+      "kind": "prebuild retired dialog dismissal ownership",
+      "finding": "Conflict/fixed-refusal Cancel remained active after same capture switched to naming; bind to originating dialog and retain held-callback test",
+      "by": "p04_scope",
+      "executed": false
+    }
+  ],
+  "cutoff": "2026-12-13T22:15:00Z",
+  "handset": "HELD",
+  "ownerAcceptance": "not granted",
+  "video": "separate owner gates",
+  "p09": {
+    "state": "PARKED until Astra releases sweep",
+    "app": "06322c5b47d133b8a4fae1a0ec9de4202d9b221c",
+    "tree": "7a8d90813991b7c4a30eaeba0f30062b5785cb5e",
+    "check": "589877adbdfadf077a7d516d03886e7d9777f083",
+    "checkTree": "e1757d9e631a34c2881f86ba0ca4015991eb07ac",
+    "sourceBranch": "gpt/pro-heal-revise",
+    "checkBranch": "gpt/check-heal-revise",
+    "run": 49161502175,
+    "attempt": 1,
+    "firstBoundary": "inputs job151231242254 failed Verify JVM and assemble one exact app and instrumentation pair; signed upload and Android skipped",
+    "cause": "UNREAD under P09 stop",
+    "androidCredit": 0,
+    "lastRequest": "2026-12-13T20:51:01Z",
+    "watchClosed": "2026-12-13T20:51:42Z",
+    "noRetry": true,
+    "noPromotion": true,
+    "stopReceipt": 7680138861
+  },
+  "retained": {
+    "p03": "closed",
+    "p04": {
+      "run": 49147862595,
+      "methodsPerTier": 5,
+      "integrated": 407,
+      "originalFailure": 49072482184,
+      "parserFailure": 7678097747
+    },
+    "p05": {
+      "mapPR": 408,
+      "noExtraCI": true
+    },
+    "p06": {
+      "run": 49152203787,
+      "methodsPerTier": 2,
+      "integrated": 410,
+      "canonical": 411
+    },
+    "p09Prior": "#368 corrected8 per API plus carried42; original8 API29 failures retained; #3835 per API; #38510 per API; each separate input",
+    "receipt392": "7664786490 (correct); 7664701170 historical opening only",
+    "originalNotes": "f5db975483da861af6f45ef60469a53539d04b4b"
+  },
+  "limits": [
+    "No handset or OEM/assistive-technology proof",
+    "B2/F03, RV5, sustained workload, workspace owner locks, Video and publication remain separate",
+    "TOO_LARGE/INVALID_DOCUMENT fixed branches source-reviewed; mounted real FULL and TARGET_CHANGED bounded controls",
+    "Low-memory retry wording source-only",
+    "Precision fixture proves actual native canvas and refused layered export; Save dialog cancel only, not new precision named-save/export credit",
+    "Retained semantics callback invocation is distinct from physical taps",
+    "GIF Save controls observe current document and Undo/Redo, not entire session-state equivalence"
+  ],
+  "nextFollowup": {
+    "assignment": 7680601454,
+    "state": "read-only plans while first sweep freezes",
+    "sharedNaming": 7680659395,
+    "sharedOwner": "Sol",
+    "newSourceNotInFrozenInput": true
+  },
+  "application": "b456d1be90a61db88ed3b0243c7544cea6278126",
+  "applicationTree": "0ecf248a9a83a410278cefa7a7200a6465b081b6",
+  "check": "5cf0a7a33a7074b70ae4498f7cbff4e5ed1c8de1",
+  "checkTree": "4b2f067128d575f5e4b7ef74ca568a16fec566af",
+  "finalSourceReview": {
+    "by": "root",
+    "gifCancelCorrection": "3bb4158bc78c80ef8836bef868313b71cfe565ed",
+    "finding": 7680689531,
+    "sourceDiff": 25,
+    "checkDiff": 7,
+    "selectorCount": 26,
+    "allSelectorsPresent": true,
+    "checkParentEqualsApp": true
+  },
+  "lastBoardReadAt": "2026-12-13T21:29:48Z",
+  "lastBoardComment": 7680698146,
+  "occupiedStandard": {
+    "pr": 414,
+    "head": "96175a677ef5e1d96b14ee70a652428a8d0679a6",
+    "owner": "Sol",
+    "read": false
+  }
+}
