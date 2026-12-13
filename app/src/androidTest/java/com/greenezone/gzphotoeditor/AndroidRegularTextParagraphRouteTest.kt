@@ -275,6 +275,10 @@ class AndroidRegularTextParagraphRouteTest {
                 editor.openProject(name)
                 val opened = editor.awaitRegular { it.uri == input && it.document == before && it.savedRef != null }
                 selectText()
+                val limitGuidance = compose.onNodeWithText(
+                    "Limit of 32 captions reached. Delete one to add another.", substring = false
+                )
+                limitGuidance.assertDoesNotExist()
                 captionControl("Text 31").assertIsEnabled().performTouchInput { click(center) }
                 captionControl("Text 31").assertIsSelected()
                 val selected = editor.awaitRegular {
@@ -290,6 +294,8 @@ class AndroidRegularTextParagraphRouteTest {
                 captionControl("Text 32").assertIsSelected()
                 captionControl("+ Add text").assertIsNotEnabled()
                 captionControl("Duplicate").assertIsNotEnabled()
+                captionControl("Delete").assertIsEnabled()
+                limitGuidance.assertIsDisplayed()
                 assertEquals(capped, editor.awaitRegular { it.ownerId == opened.ownerId })
 
                 editor.openMountedPhotoOption("Save project")

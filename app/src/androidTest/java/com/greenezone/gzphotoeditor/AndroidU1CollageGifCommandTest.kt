@@ -27,6 +27,9 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -47,17 +50,23 @@ import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
+import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -66,6 +75,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,6 +89,141 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidU1CollageGifCommandTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun canvasAccessibilityAnnouncesAndTogglesControlsWithoutEditing() =
+        withCollageTestImage(rule.activity) { source ->
+            isolated { storage, mounted ->
+                val original = bytes(source)
+                val (document, _) = collage(source)
+                val current = mutableStateOf(document)
+                val session = mutableStateOf(CollageWorkspaceSession(section = CollageSection.TILES))
+                rule.setContent {
+                    if (mounted.value) Workspace(storage) {
+                        CollageWorkspaceScreenContent(current.value, { current.value = it }, {}, {},
+                            session.value, { session.value = it })
+                    }
+                }
+
+                awaitCollagePreview()
+                val photoTwo = rule.onNode(hasText("Photo 2") and hasAnyAncestor(hasTestTag("collage-photos")))
+                photoTwo.assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                photoTwo.assertIsSelected()
+                checkCanvasChrome(rule.onNodeWithContentDescription("Collage canvas. Tap to hide or show tools."))
+                photoTwo.assertIsSelected()
+                assertEquals(document, current.value)
+                assertArrayEquals(original, bytes(source))
+            }
+        }
+
+    @Test fun regularCanvasAccessibilityAnnouncesAndTogglesControlsWithoutEditing() {
+        RegularDngWorkspace(rule.activity).use { media ->
+            val original = RegularDngTestBytes.regularPng()
+            val source = media.png("regular-canvas-controls", original)
+            assertArrayEquals(original, media.read(source))
+            isolated { storage, mounted ->
+                val context = storageContext(rule.activity, storage)
+                val name = "Canvas controls"
+                assertTrue(ProjectStore.save(context, name, source, EditDocument(quarterTurns = 1)))
+                val saved = requireNotNull(ProjectStore.loadNamed(context, name))
+                assertEquals(name, saved.project.name)
+                assertEquals(source, saved.content.image)
+                val nativeStore = NativeWorkStore(context)
+                rule.setContent {
+                    if (mounted.value) Workspace(storage) {
+                        PhotoEditorScreen(recoverStandaloneRegular = true)
+                    }
+                }
+
+                fun activeRegular(): NativeRegularState {
+                    var regular: NativeRegularState? = null
+                    rule.waitUntil(15_000) {
+                        regular = runBlocking {
+                            val catalog = (nativeStore.recover() as NativeWorkResult.Ok).value
+                            val active = catalog.active ?: return@runBlocking null
+                            when (val loaded = nativeStore.load(active.ref)) {
+                                is NativeWorkResult.Ok -> requireNotNull(loaded.value.state.regular)
+                                is NativeWorkResult.Failed -> {
+                                    // A canvas viewport checkpoint can replace the active ref between reads.
+                                    assertEquals(NativeWorkFailure.STALE, loaded.reason)
+                                    null
+                                }
+                            }
+                        }
+                        regular != null
+                    }
+                    return requireNotNull(regular)
+                }
+
+                option("open_project")
+                waitText(saved.project.name)
+                tapDialog(saved.project.name)
+                tapDialog("Open project")
+                val canvasViewport = SemanticsMatcher.keyIsDefined(RegularCanvasViewportKey)
+                val canvases = rule.onAllNodes(canvasViewport, useUnmergedTree = true)
+                rule.waitUntil(15_000) {
+                    if (rule.onAllNodesWithText("Could not open the work", substring = false)
+                            .fetchSemanticsNodes().isNotEmpty()) {
+                        val dialogText = rule.onAllNodes(hasAnyAncestor(isDialog()), useUnmergedTree = true)
+                            .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                            .joinToString(" ") { it.text }
+                        throw AssertionError("Opening the Regular canvas fixture failed. " + dialogText)
+                    }
+                    canvases.fetchSemanticsNodes().isNotEmpty()
+                }
+                canvases.assertCountEquals(1)
+                waitText("Project restored")
+                val before = activeRegular()
+                assertEquals(source, before.uri)
+                assertEquals(saved.project, before.savedRef)
+                assertEquals(saved.content.document, before.document)
+                val canvas = rule.onNode(canvasViewport, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .assertContentDescriptionEquals("Photo editing canvas. Tap to hide or show tools.")
+                checkCanvasChrome(canvas)
+
+                val after = activeRegular()
+                assertEquals(before.ownerId, after.ownerId)
+                assertEquals(before.uri, after.uri)
+                assertEquals(before.savedRef, after.savedRef)
+                assertEquals(before.contentRevision, after.contentRevision)
+                assertEquals(before.document, after.document)
+                assertEquals(before.history, after.history)
+                assertEquals(saved, ProjectStore.loadNamed(context, name))
+                assertArrayEquals(original, media.read(source))
+            }
+        }
+    }
+
+    private fun assertCanvasChrome(canvas: SemanticsNodeInteraction, shown: Boolean) {
+        val description = if (shown) "Editing controls shown" else "Editing controls hidden"
+        val action = if (shown) "Hide editing controls" else "Show editing controls"
+        canvas.assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description))
+            .assert(SemanticsMatcher("canvas action label is " + action) {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == action
+            })
+    }
+
+    private fun checkCanvasChrome(canvas: SemanticsNodeInteraction) {
+        val options = rule.onNodeWithTag("workspace-options")
+        val tools = rule.onNodeWithTag("workspace-tools-bar")
+        assertCanvasChrome(canvas, shown = true)
+        options.assertIsDisplayed()
+        tools.assertIsDisplayed()
+
+        canvas.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        assertCanvasChrome(canvas, shown = false)
+        options.assertDoesNotExist()
+        tools.assertDoesNotExist()
+
+        canvas.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        assertCanvasChrome(canvas, shown = true)
+        options.assertIsDisplayed()
+        tools.assertIsDisplayed()
+        rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
+    }
 
     @Test fun collageResetRetainsTwoSameSourceTilesAndOneUndo() = withCollageTestImage(rule.activity) { source ->
         isolated { storage, mounted ->

@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -18,7 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -260,6 +264,134 @@ class AndroidRegularSaveBudgetTest {
             journal.read(ExportWorkspace.PHOTO)?.let(journal::discard)
             resolver.delete(source, null, null)
             resolver.delete(replacement, null, null)
+        }
+    }
+
+    @Test fun projectNameKeepsInvalidInputAndAnExactSupplementaryNameCanBeCorrectedOrCanceled() {
+        val root = Files.createTempDirectory(context.cacheDir.toPath(), "regular-project-name-").toFile()
+        val storage = object : ContextWrapper(context) { override fun getFilesDir() = root }
+        val mounted = mutableStateOf(true)
+        val sources = mutableListOf<Uri>()
+        try {
+            val source = createPhoto("regular-name-current", Color.BLUE).also { sources += it }
+            val protectedSource = createPhoto("regular-name-protected", Color.RED).also { sources += it }
+            fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            val currentBytes = bytes(source)
+            val protectedBytes = bytes(protectedSource)
+            val prefix = "Project name limit".padEnd(26, 'x')
+            val camera = "\uD83D\uDCF7"
+            val exactFit = prefix + camera
+            val crossing = prefix + "x" + camera
+            val longer = exactFit + " extra"
+            val corrected = prefix + "\uD83D\uDCF8"
+            assertEquals(28, exactFit.length)
+            assertEquals(29, crossing.length)
+            assertEquals(28, corrected.length)
+            assertTrue(ProjectStore.save(storage, exactFit, protectedSource, EditDocument(mirrored = true)))
+            val existing = requireNotNull(ProjectStore.loadNamed(storage, exactFit))
+            val payload = requireNotNull(regularProjectPayloadFile(storage, exactFit))
+            val priorBytes = payload.readBytes()
+
+            val picker = object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                        input: I, options: ActivityOptionsCompat?) {
+                        check(contract is ActivityResultContracts.PickVisualMedia)
+                        dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(source))
+                    }
+                }
+            }
+            rule.setContent {
+                if (mounted.value) {
+                    val host = LocalContext.current
+                    val editorStorage = remember(host) {
+                        object : ContextWrapper(host) { override fun getFilesDir() = root }
+                    }
+                    CompositionLocalProvider(
+                        LocalContext provides editorStorage, LocalActivityResultRegistryOwner provides picker,
+                    ) {
+                        MaterialTheme(colorScheme = darkColorScheme()) { PhotoEditorScreen() }
+                    }
+                }
+            }
+            command("New Photo")
+            waitForPhoto()
+            command("Save project as…")
+            val inDialog = hasAnyAncestor(isDialog())
+            fun dialogText(label: String) = hasText(label, substring = false) and inDialog
+            val field = rule.onNode(hasSetTextAction() and inDialog)
+            val save = rule.onNode(dialogText("Save"))
+            val collision = rule.onNode(dialogText("Replace saved project?"))
+            val namingTitle = rule.onNode(dialogText("Save editable project"))
+            val limitMessage = "Use up to 28 characters. Some characters, such as emoji, count as two."
+            val incompleteMessage = "Remove or replace the incomplete character in the name."
+            fun assertEntry(expected: String) {
+                assertEquals(expected, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            }
+            fun enterInvalid(value: String, message: String) {
+                field.performTextReplacement(value)
+                assertEntry(value)
+                rule.onNode(dialogText(message)).assertIsDisplayed()
+                save.assertIsDisplayed().assertIsNotEnabled().performTouchInput { click(center) }
+                collision.assertDoesNotExist()
+                assertArrayEquals(priorBytes, payload.readBytes())
+            }
+
+            enterInvalid(crossing, limitMessage)
+            enterInvalid(prefix + "\uD83D", incompleteMessage)
+            enterInvalid(prefix + "\uDCF7", incompleteMessage)
+            enterInvalid(longer, limitMessage)
+            assertEquals(listOf(exactFit), ProjectStore.listMetadata(storage)?.map { it.project.name })
+
+            field.performTextReplacement(exactFit)
+            assertEntry(exactFit)
+            rule.onNode(dialogText(limitMessage)).assertDoesNotExist()
+            save.assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(dialogText("Replace saved project?")).fetchSemanticsNodes().isNotEmpty()
+            }
+            collision.assertIsDisplayed()
+            rule.onNode(dialogText("Cancel") and hasClickAction()).performClick()
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+            }
+            collision.assertDoesNotExist()
+            namingTitle.assertDoesNotExist()
+            field.assertDoesNotExist()
+            waitForPhoto()
+            assertEquals(listOf(exactFit), ProjectStore.listMetadata(storage)?.map { it.project.name })
+            assertEquals(existing, ProjectStore.loadNamed(storage, exactFit))
+            assertArrayEquals(priorBytes, payload.readBytes())
+            assertArrayEquals(currentBytes, bytes(source))
+            assertArrayEquals(protectedBytes, bytes(protectedSource))
+
+            command("Save project as…")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(dialogText("Save editable project")).fetchSemanticsNodes().isNotEmpty()
+            }
+            namingTitle.assertIsDisplayed()
+            assertEntry("")
+            save.assertIsDisplayed().assertIsNotEnabled()
+            field.performTextReplacement(corrected)
+            assertEntry(corrected)
+            save.assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Project saved on your phone", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            val saved = requireNotNull(ProjectStore.loadNamed(storage, corrected))
+            assertEquals(corrected, saved.project.name)
+            assertNotEquals(existing.project.id, saved.project.id)
+            assertEquals(source, saved.content.image)
+            assertEquals(EditDocument(), saved.content.document)
+            assertEquals(existing, ProjectStore.loadNamed(storage, exactFit))
+            assertArrayEquals(priorBytes, payload.readBytes())
+            assertArrayEquals(currentBytes, bytes(source))
+            assertArrayEquals(protectedBytes, bytes(protectedSource))
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            sources.forEach { resolver.delete(it, null, null) }
+            root.deleteRecursively()
         }
     }
 

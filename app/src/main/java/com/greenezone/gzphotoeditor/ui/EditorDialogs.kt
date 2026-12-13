@@ -291,6 +291,8 @@ fun TextEditDialog(
     )
 }
 
+private const val DEFAULT_SAVE_NAME_LIMIT = 28
+
 @Composable
 fun SaveNameDialog(
     title: String,
@@ -303,7 +305,13 @@ fun SaveNameDialog(
     enabled: Boolean = true,
     validateName: ((String) -> String?)? = null
 ) {
-    val validationError = validateName?.invoke(name)
+    val validationError = if (validateName != null) validateName(name) else when {
+        name.length > DEFAULT_SAVE_NAME_LIMIT ->
+            "Use up to $DEFAULT_SAVE_NAME_LIMIT characters. Some characters, such as emoji, count as two."
+        !Charsets.UTF_8.newEncoder().canEncode(name) ->
+            "Remove or replace the incomplete character in the name."
+        else -> null
+    }
     val fieldError = validationError ?: error
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -313,7 +321,7 @@ fun SaveNameDialog(
                 Text(description, color = EditorMuted, fontSize = 13.sp)
                 TextField(
                     value = name,
-                    onValueChange = { onName(if (validateName == null) it.take(28) else it) },
+                    onValueChange = onName,
                     enabled = enabled,
                     singleLine = true,
                     label = { Text("Name") },
