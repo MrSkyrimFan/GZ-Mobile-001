@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifAspect
+import com.greenezone.gzphotoeditor.editor.GifCaptionSchedule
 import com.greenezone.gzphotoeditor.editor.GifCaptionStack
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
@@ -1382,7 +1383,7 @@ private fun GifMakerRouteContent(
         if (plan == null) {
             var remainingLoops = document.repeatCount ?: 0
             while (playing) {
-                delay(document.delayMs.toLong())
+                delay(GifCaptionSchedule.toTicks(document.delayMs) * 10L)
                 if (index >= document.frames.lastIndex) {
                     if (document.forever || remainingLoops > 0) {
                         index = 0
