@@ -248,10 +248,18 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
     /** Requires an explicit fresh destination. The unresolved prior attempt stays in history. */
     fun beginFreshCopy(expected: Long, outputId: UUID, uncertainAttempt: UUID, fresh: Attempt): Update =
-        editOutput(expected, outputId) { output ->
-            need(status == JobStatus.ACTIVE && output.phase == Phase.UNCERTAIN &&
-                output.currentAttempt?.id == uncertainAttempt, Rejection.WRONG_PHASE)
-            startAttempt(output, fresh)
+        change(expected) {
+            val output = outputs[outputId] ?: throw RejectedTransition(Rejection.MISSING)
+            need((status == JobStatus.ACTIVE || status == JobStatus.CANCELED) &&
+                output.phase == Phase.UNCERTAIN && output.currentAttempt?.id == uncertainAttempt,
+                Rejection.WRONG_PHASE)
+            if (status == JobStatus.CANCELED) {
+                need(fresh.destination.scopeUri != requireNotNull(output.currentAttempt).destination.scopeUri,
+                    Rejection.UNSAFE_DESTINATION)
+            }
+            val copying = startAttempt(output, fresh)
+            replaced(mapOutputs { if (it.plan.id == outputId) copying else it },
+                requested = if (status == JobStatus.CANCELED) JobStatus.CANCEL_REQUESTED else status)
         }
 
     fun markUncertain(expected: Long, outputId: UUID, attemptId: UUID): Update =

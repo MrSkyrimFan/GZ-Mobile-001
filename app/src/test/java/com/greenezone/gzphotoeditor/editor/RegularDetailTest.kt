@@ -81,6 +81,91 @@ class RegularDetailTest {
         assertThrows(IllegalArgumentException::class.java) { RegularDetailEdits(sharpen = -0f) }
     }
 
+    @Test fun signedTextureMovesTheMidFrequencyBandWithoutChangingAlphaOrSharpen() {
+        // IEC sRGB inverse transfer for codes 49152 and 32768, before detail.
+        val inside = .5225393823471771f
+        val outside = .2140482022981852f
+        val alpha = 32_769f / 65_535f
+        val source = FloatArray(5 * 5 * 4)
+        for (y in 0..4) for (x in 0..4) {
+            val offset = (y * 5 + x) * 4
+            val transparent = x == 1 && y == 1
+            val gray = when {
+                transparent -> 1f
+                x in 1..3 && y in 1..3 -> inside
+                else -> outside
+            }
+            source.fill(gray, offset, offset + 3)
+            source[offset + 3] = when {
+                transparent -> 0f
+                x == 2 && y == 2 -> alpha
+                else -> 1f
+            }
+        }
+        // The center sees 7 + alpha inner coverage, and 16 opaque outer samples.
+        // Their weighted means and the midtone envelope give the independent linear reference.
+        for ((edits, expected) in listOf(
+            RegularDetailEdits() to inside,
+            RegularDetailEdits(sharpen = 1f) to inside,
+            RegularDetailEdits(texture = 1f) to .7056071388276345f,
+            RegularDetailEdits(texture = -1f) to .33947162586671975f
+        )) {
+            val result = row(source, 5, 5, 2, alpha = true, edits = edits)
+            assertArrayEquals(floatArrayOf(expected, expected, expected, alpha), result.copyOfRange(8, 12), 2e-7f)
+            assertEquals(alpha, result[11], 0f)
+        }
+        val transparent = row(source, 5, 5, 1, alpha = true, edits = RegularDetailEdits(texture = -1f))
+        assertArrayEquals(floatArrayOf(1f, 1f, 1f, 0f), transparent.copyOfRange(4, 8), 0f)
+    }
+
+    @Test fun fullWidthTextureRoundTripsThroughTheBoundedDevelopLookWire() {
+        val negativeBand = RegularPrecisionGradeRgb(-1f, -1f, -1f)
+        val curve = RegularPrecisionCurveEdits(.2f, .45f, .8f)
+        val legacyDetail = RegularDetailEdits(1f, 1f, 1f)
+        val legacy = EditDocument(
+            grade = Grade(exposure = -.12345679f),
+            precisionDetail = legacyDetail,
+            precisionTone = RegularPrecisionToneEdits(
+                highlightsEv = -.75f, shadowsEv = -.75f, contrast = -1f,
+                colorGrade = RegularPrecisionColorGradeEdits(shadows = negativeBand, midtones = negativeBand),
+                whitesEv = -.75f, blacksEv = -.75f, gamma = -1f
+            ),
+            precisionCurve = curve,
+            precisionSaturation = RegularPrecisionSaturationEdits(-1f),
+            precisionComponentCurves = RegularPrecisionChannelCurvesEdits(curve, curve, curve),
+            precisionColorMixer = RegularPrecisionColorMixerEdits(List(ColorBand.entries.size) { ColorMix(-1f, -1f, -1f) })
+        )
+        val textured = legacy.copy(precisionDetail = legacyDetail.copy(texture = -1f))
+        val name = "Texture"
+        val look = RegularDevelopLook.capture(name, RegularWorkingProfile.SRGB, textured)
+        val legacyLook = RegularDevelopLook.capture(name, RegularWorkingProfile.SRGB, legacy)
+        assertEquals("1065353216,1065353216,1065353216", legacyDetail.wire())
+        assertEquals(legacyDetail.wire() + ",-1082130432", textured.precisionDetail.wire())
+        assertEquals(legacyLook.recipe().replace(
+            "precision.detail=${legacyDetail.wire()}", "precision.detail=${textured.precisionDetail.wire()}"
+        ), look.recipe())
+        assertTrue(legacyLook.recipe().length in 2339..2350)
+        assertTrue(look.recipe().length in 2351..2362)
+        assertEquals(legacy, EditDocumentCodec.decode(legacyLook.recipe()))
+        assertEquals(textured, EditDocumentCodec.decode(look.recipe()))
+        assertEquals(textured, look.applyTo(EditDocument()))
+        assertTrue(ProPrecisionBridge.supportsLinkedFinish(textured))
+        assertEquals(textured.precisionDetail, ProPrecisionBridge.layerColorRecipe(textured)?.precisionDetail)
+        assertNull(RegularDetailEdits.read(legacyDetail.wire() + ",0"))
+        assertNull(RegularDetailEdits.read(legacyDetail.wire() + ",-2147483648"))
+        assertThrows(IllegalArgumentException::class.java) { legacyDetail.copy(texture = 1.01f) }
+
+        val library = (0 until 20).map { index ->
+            val fullName = "青".repeat(26) + index.toString().padStart(2, '0')
+            RegularDevelopLook.capture(fullName, RegularWorkingProfile.SRGB, textured)
+        }
+        val bytes = RegularDevelopLooks.encode(library)
+        assertTrue(bytes.size <= 49 * 1024)
+        val reopened = RegularDevelopLooks.decode(bytes)
+        assertEquals(library, reopened)
+        assertArrayEquals(bytes, RegularDevelopLooks.encode(reopened))
+    }
+
     private fun row(
         source: FloatArray, width: Int, height: Int, y: Int, alpha: Boolean = false, edits: RegularDetailEdits
     ): FloatArray {
