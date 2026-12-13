@@ -1771,12 +1771,14 @@ internal fun CollageWorkspaceScreenContent(
         val slot = recoverySlot
         keepingTileDraft = true
         scope.launch {
+            var acquired = false
             var kept = false
             try {
                 rootRecoveryMutation.withLock {
                     withContext(Dispatchers.IO) {
                         check(CollageRootRecoveryStore.read(context, slot) == parent)
                         CollageChildRecoveryStore.pauseMountedDraft(context, mounted, checkpoint)
+                        acquired = true
                     }
                     check(editingTile === entry && resolveTile(entry, null) != null && observedChild == revision &&
                         acknowledgedChild == checkpoint && acknowledgedRoot == parent && recoverySlot == slot &&
@@ -1791,7 +1793,7 @@ internal fun CollageWorkspaceScreenContent(
                 conflictNotice = "Could not keep the current tile draft. Your edits are still open."
             } finally {
                 try {
-                    if (!kept) withContext(NonCancellable + Dispatchers.IO) {
+                    if (acquired && !kept) withContext(NonCancellable + Dispatchers.IO) {
                         CollageChildRecoveryStore.resumeMountedDraft(mounted, checkpoint)
                     }
                 } finally { keepingTileDraft = false }
