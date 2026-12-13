@@ -103,9 +103,12 @@
     "evidenceWatchClosedAt": "2026-12-13 01:53:17 UTC"
   },
   "queue": {
-    "slot": null,
-    "occupied": "Sol #388",
-    "head": "0232b39fe1989b97d3f34097b69e08b111e236b4",
+    "slot": "P11 #389",
+    "acknowledgments": [
+      7663994781,
+      7664015988
+    ],
+    "occupied": "Sol Standard for Pro #389",
     "integrationOwner": "Sol",
     "handset": "HELD"
   },
@@ -194,55 +197,38 @@
     "verifiedSevenGithubLeaves": true
   },
   "currentObservedMain": {
-    "sha": "6bd8049067013fc20cb05653665d3e813f541e05",
-    "tree": "a9b7255e2e39baa5afb46dd07fb6d7418c910f60",
+    "sha": "1fe867cc0d643d9a2951ede113e4ef60ce21bb54",
+    "tree": "08a1bcd06a1316417f56bd91a7c5dbb35480ba33",
     "parents": [
-      "65697fc88ea63adeb3e109e57de86b9174ec2c22",
-      "f5f99a3064eac22350eedb92ed42674ffde5e067"
+      "6bd8049067013fc20cb05653665d3e813f541e05",
+      "0232b39fe1989b97d3f34097b69e08b111e236b4"
     ],
-    "pr": 387,
-    "solReceipt": 7663888704
+    "pr": 388,
+    "solReceipt": 7664015988
   },
   "nextAssignment": {
     "comment": 7663863925,
     "id": "P04",
-    "phase": "read-only feasibility",
-    "sourceClaimCondition": "After P11 PR submission or explicit Astra blocker disposition",
+    "phase": "ACTIVE source",
+    "claim": 7664066531,
     "cutoff": "2026-12-13T03:15:00Z"
   },
   "currentCandidate": {
-    "head": "c85a42a80a411a77e20428effe08608ee6988253",
-    "tree": "ad43d5b27199142a0738a3536907579cfb440eba",
-    "base": "6bd8049067013fc20cb05653665d3e813f541e05",
-    "baseTree": "a9b7255e2e39baa5afb46dd07fb6d7418c910f60",
     "branch": "gpt/pro-blend-pair-current",
-    "leaves": [
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
-        "sha": "4f368861ed73abc6f6d6b3f23f2177923d1a52f7"
-      },
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
-        "sha": "a88cb979c716570b24ed40b4737ecd03790493cc"
-      },
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
-        "sha": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11"
-      },
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
-        "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
-      },
-      {
-        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
-        "sha": "8decb4babd45580c4bc99b379dec831582cb8c8a"
-      },
-      {
-        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
-        "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
-      }
-    ]
+    "head": "dadbfd4792d709ff6378b249882707b35e75ac29",
+    "tree": "1a4f867354a4578b90cfff75335f650db1761558",
+    "base": "1fe867cc0d643d9a2951ede113e4ef60ce21bb54",
+    "priorPreparation": "c85a42a80a411a77e20428effe08608ee6988253",
+    "slotAcknowledgment": 7663994781,
+    "actualBaseReceipt": 7664015988
   },
   "readyComment": 7663974644,
-  "stage": "READY; awaiting next slot after #388"
+  "stage": "SUBMITTED: PR #389; Sol owns Standard and integration",
+  "pullRequest": {
+    "number": 389,
+    "head": "dadbfd4792d709ff6378b249882707b35e75ac29",
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/389",
+    "submittedAt": "2026-12-13T02:01:31Z",
+    "boardReceipt": 7664060608
+  }
 }

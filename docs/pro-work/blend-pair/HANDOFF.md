@@ -58,3 +58,19 @@ Prior #377 retains seven distinct methods per API across original 49034615108, w
 Sol must acknowledge the next slot. Pro then preserves current main and performs the immediate full new board, retained holds, open-PR, main and exact-head check before opening its sole source-only PR. Sol alone performs Standard and integration.
 
 P04 assignment 7663863925 remains read-only feasibility until P11 submission or Astra's explicit blocker disposition. This is the same interval; new intake closes **03:15 UTC December 13, 2026**, with no clock reset. Handset APK remains **HELD**. No physical-device, performance, whole-Pro or owner acceptance claim.
+
+
+## Submission update — 2026-12-13 02:01 UTC
+
+P11 was submitted once as [PR #389](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/389) after Sol's slot acknowledgments 7663994781 and 7664015988 and the immediate post-preparation full 927-comment board/retained-holds, empty open-PR, live main/head and six-file comparison.
+
+- Current head: dadbfd4792d709ff6378b249882707b35e75ac29
+- Tree: 1a4f867354a4578b90cfff75335f650db1761558
+- Sole parent: actual #388 1fe867cc0d643d9a2951ede113e4ef60ce21bb54
+- Actual #388 tree: 08a1bcd06a1316417f56bd91a7c5dbb35480ba33
+- Ordered actual parents: 6bd8049067013fc20cb05653665d3e813f541e05, 0232b39fe1989b97d3f34097b69e08b111e236b4
+- Board submission: 7664060608
+
+Root bound the actual merge to Sol7664015988 and the independent complete #388 five-leaf source review. The six P11 preimages match; relevant Pro/history/native/named/PNG/build inputs are unchanged from #387. Prior #386 applicability stays separate. This supersedes earlier awaiting-slot and #387 preparation status; all earlier exact refs remain historical.
+
+Sol alone owns Standard and merge. Root's scoped evidence watch is closed, with no further run reads or dispatch. Next P11 action is respond to a specific integration finding or bind Sol's eventual actual merge using source metadata only. P04 source claim7664066531 is now active under Astra7663863925. No handset release or clock reset.
