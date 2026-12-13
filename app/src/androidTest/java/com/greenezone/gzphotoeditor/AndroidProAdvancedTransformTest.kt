@@ -471,7 +471,7 @@ class AndroidProAdvancedTransformTest {
         assertTrue("Two isolated ancestors retain the admitted Group mask",
             ProMath.valid(authored.document.withLayerTree(nestedMaskedTree)))
         val tooDeepMaskedGroup = ProLayerNode.Group(id(9), "Too deep masked group", listOf(nestedMaskedGroup))
-        assertFalse("Three masked ancestors remain outside photo perspective admission",
+        assertFalse("Masked ancestry at depth three remains outside photo perspective admission",
             ProMath.valid(authored.document.withLayerTree(
                 ProLayerTree(listOf(ProLayerNode.Layer(id(3)), tooDeepMaskedGroup)))))
         val clippingRun = listOf(ProLayerNode.Layer(id(3)), ProLayerNode.Layer(id(1), clippingBase = id(3)))
