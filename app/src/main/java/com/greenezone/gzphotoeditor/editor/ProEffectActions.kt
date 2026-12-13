@@ -88,6 +88,18 @@ internal data class ProPhotoBlendActionPattern(val blend: ProBlend) : ProActionP
     override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
 }
 
+/** Two source-independent photo settings; each destination keeps its own effects. */
+internal data class ProPhotoBlendOpacityActionPattern(
+    val blend: ProBlend,
+    val opacity: Float
+) : ProActionPattern {
+    override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
+
+    init {
+        require(opacity in 0f..1f && opacity.toRawBits() >= 0)
+    }
+}
+
 internal data class ProPhotoVisibilityActionPattern(val visible: Boolean) : ProActionPattern {
     override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
 }
@@ -222,6 +234,15 @@ internal data class ProGroupVisibilityActionTarget(
     override val changes: Boolean get() = existingVisibility != resultingVisibility
 }
 
+internal data class ProPhotoBlendOpacityTarget(
+    val blend: ProBlendActionTarget,
+    val opacity: ProOpacityActionTarget
+) : ProActionTarget {
+    override val id: String get() = blend.id
+    override val name: String get() = blend.name
+    override val changes: Boolean get() = blend.changes || opacity.changes
+}
+
 internal data class ProPhotoAppearanceTarget(
     val effectTarget: ProEffectActionTarget,
     val blend: ProBlendActionTarget,
@@ -307,6 +328,12 @@ internal object ProEffectActions {
         return ProPhotoBlendActionPattern(layer.blend)
     }
 
+    fun capturePhotoBlendOpacity(document: ProDocument, id: String): ProPhotoBlendOpacityActionPattern? {
+        val blend = capturePhotoBlend(document, id) ?: return null
+        val opacity = capturePhotoOpacity(document, id) ?: return null
+        return ProPhotoBlendOpacityActionPattern(blend.blend, opacity.opacity)
+    }
+
     fun capturePhotoVisibility(document: ProDocument, id: String): ProPhotoVisibilityActionPattern? {
         val layer = document.layers.firstOrNull { it.layerId == id } ?: return null
         if (layer.kind != ProLayerKind.IMAGE || document.layerTree?.canEdit(id) == false ||
@@ -377,6 +404,8 @@ internal object ProEffectActions {
                 return preflightPhotoOpacity(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoBlendActionPattern ->
                 return preflightPhotoBlend(document, selectedIds, action, value, mode, exportSize)
+            is ProPhotoBlendOpacityActionPattern ->
+                return preflightPhotoBlendOpacity(document, selectedIds, action, value, mode, exportSize)
             is ProGroupAppearanceActionPattern ->
                 return preflightGroupAppearance(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoAppearanceActionPattern ->
@@ -439,6 +468,32 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("These layers would exceed the project's ordered effects limit.")
         }
         return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+    }
+
+    private fun preflightPhotoBlendOpacity(
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProPhotoBlendOpacityActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
+    ): ProActionPreflight {
+        if (mode != ProEffectActionMode.REPLACE) {
+            return ProActionPreflight.Declined("This action sets photo blend and opacity together.")
+        }
+        val photos = document.layers.filter { it.layerId?.let(selectedIds::contains) == true }
+        if (photos.size != selectedIds.size || photos.any { it.kind != ProLayerKind.IMAGE }) {
+            return ProActionPreflight.Declined("This blend and opacity action needs only native photo layers.")
+        }
+        val targets = photos.map { layer ->
+            val id = requireNotNull(layer.layerId)
+            if (document.layerTree?.canEdit(id) == false) return ProActionPreflight.Declined("${layer.name} is locked.")
+            sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
+            ProPhotoBlendOpacityTarget(
+                ProBlendActionTarget(id, layer.name, layer.blend, pattern.blend),
+                ProOpacityActionTarget(id, layer.name, layer.opacity, pattern.opacity))
+        }
+        val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        // Validate the complete result, never a separately committed blend or opacity edit.
+        val result = apply(plan, document)
+        if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        return ProActionPreflight.Ready(plan)
     }
 
     private fun preflightPhotoAppearance(
@@ -696,6 +751,7 @@ internal object ProEffectActions {
             is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value, plan.exportSize)
             is ProGroupAppearanceActionPattern -> return applyGroupAppearance(plan, current, changing, value, newEffectId)
             is ProPhotoAppearanceActionPattern -> return applyPhotoAppearance(plan, current, changing, value, newEffectId)
+            is ProPhotoBlendOpacityActionPattern -> return applyPhotoBlendOpacity(plan, current, changing, value)
             is ProPhotoBlendActionPattern -> {
                 val next = current.copy(layers = current.layers.map { layer ->
                     if (layer.layerId?.let(changing::contains) == true) layer.copy(blend = value.blend) else layer
@@ -758,6 +814,32 @@ internal object ProEffectActions {
             }
         }
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
+        return ProActionApplication.Applied(next)
+    }
+
+    private fun applyPhotoBlendOpacity(
+        plan: ProEffectActionPlan, current: ProDocument, changing: Set<String>, pattern: ProPhotoBlendOpacityActionPattern
+    ): ProActionApplication {
+        val selected = plan.targets.mapTo(mutableSetOf()) { it.id }
+        val photos = current.layers.filter { it.layerId?.let(selected::contains) == true }
+        val incompatible = "The selected photos changed. Review the blend and opacity action again."
+        if (plan.mode != ProEffectActionMode.REPLACE ||
+            plan.targets.any { it !is ProPhotoBlendOpacityTarget } ||
+            photos.size != selected.size ||
+            photos.any { it.kind != ProLayerKind.IMAGE || sourceProblem(it) != null } ||
+            selected.any { current.layerTree?.canEdit(it) == false }) {
+            return ProActionApplication.Declined(incompatible)
+        }
+        val next = current.copy(layers = current.layers.map { layer ->
+            if (layer.layerId?.let(changing::contains) == true) layer.copy(blend = pattern.blend, opacity = pattern.opacity)
+            else layer
+        })
+        if (!ProMath.valid(next)) {
+            return ProActionApplication.Declined("The resulting photo blend and opacity do not fit this Pro project.")
+        }
+        if (!supportsActionComposition(next, plan.exportSize)) {
+            return ProActionApplication.Declined("The resulting photo blend and opacity exceed the group rendering budget.")
+        }
         return ProActionApplication.Applied(next)
     }
 

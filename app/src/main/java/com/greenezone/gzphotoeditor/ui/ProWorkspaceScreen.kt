@@ -4390,6 +4390,9 @@ internal fun ProWorkspaceScreenContent(
         val blendCapture = if (hierarchy == null && group == null) {
             ProEffectActions.capturePhotoBlend(document, ids.single())
         } else null
+        val blendOpacityCapture = if (hierarchy == null && group == null) {
+            ProEffectActions.capturePhotoBlendOpacity(document, ids.single())
+        } else null
         val appearanceCapture = if (hierarchy == null && group == null) {
             ProEffectActions.capturePhotoAppearance(document, ids.single(), capture)
         } else null
@@ -4403,7 +4406,7 @@ internal fun ProWorkspaceScreenContent(
             capture = capture, opacityCapture = opacityCapture, blendCapture = blendCapture,
             appearanceCapture = appearanceCapture, visibilityCapture = visibilityCapture,
             targetNames = names, groupTarget = groupTargets, groupVisibilityCapture = groupVisibilityCapture,
-            groupAppearanceCapture = groupAppearanceCapture
+            groupAppearanceCapture = groupAppearanceCapture, blendOpacityCapture = blendOpacityCapture
         )
         val state = ProEffectActionState(target, initial)
         effectActionState = state
@@ -4459,7 +4462,7 @@ internal fun ProWorkspaceScreenContent(
                     (event.pattern !== capture && event.pattern !== dialog.opacityCapture &&
                         event.pattern !== dialog.blendCapture && event.pattern !== dialog.appearanceCapture &&
                         event.pattern !== dialog.visibilityCapture && event.pattern !== dialog.groupVisibilityCapture &&
-                        event.pattern !== dialog.groupAppearanceCapture) ||
+                        event.pattern !== dialog.groupAppearanceCapture && event.pattern !== dialog.blendOpacityCapture) ||
                     dialog.entries.size >= ProActionLibrary.MAX_ACTIONS) return
                 update(dialog.copy(saveDraft = ProActionSaveDraft(event.pattern), error = null))
             }
