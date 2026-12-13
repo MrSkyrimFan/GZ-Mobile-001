@@ -1,0 +1,61 @@
+{
+  "role": "Pro 1",
+  "base": "2a8a6317c589181b6f7c5df439e70291aa5ab0f0",
+  "application": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+  "applicationTree": "fbe170b04156ccb697f66445b4590976f90fab8e",
+  "applicationParent": "c8727974a0b6b55dfe142c13deba93e58e2415a3",
+  "check": "895c077bb00b065efd773ac8a9a2ae83078c1cf8",
+  "checkTree": "891c20460e25a12f9f88104749c4056a84f5a120",
+  "checkBranch": "gpt/check-ux-five",
+  "sourceBranch": "gpt/pro-ux-sweep",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+    "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+    "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+  ],
+  "changedLeaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifProjectRecoveryTest.kt",
+      "sha": "1c87eca97217c0fd1618830d78a99235177c959b"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifVideoProjectRecoveryTest.kt",
+      "sha": "0fca6aca3fbaaf234bf45bf3a5461307e83bba92"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt",
+      "sha": "e549d606f8a14f4e7c2f171c9720efaed2695493"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGuidanceUiTest.kt",
+      "sha": "91870d66baea51f181ef4d4ded6bebd9c0c3fc01"
+    }
+  ],
+  "originalRuntime": 49167632756,
+  "originalFailureReceipt": 7681214440,
+  "archiveReceipt": 7681252593,
+  "diagnosisReceipt": 7681276300,
+  "components": [
+    "3e25108736350bdb37fe5d7bbe168f5795ea65cb",
+    "d1268601b87b61601cd90a1bc076e05cede6cc69"
+  ],
+  "preflight": "Root exact component/readback and independent p04_import source/import preflight clear. Assertions/budgets unchanged; zero-opacity interaction now explicit accessibility SetProgress, original physical endpoint unqualified.",
+  "run": 49170225349,
+  "evidenceOwner": "/root GPT-6 PRO 1",
+  "stage": "one affected five-method signed pair accepted; pending",
+  "cutoff": "2026-12-13T22:15:00Z",
+  "handset": "HELD",
+  "standard": "Sol occupied #416; no Pro reservation",
+  "preDispatchComment": 7681309101,
+  "dispatchRequestAt": "2026-12-13 22:06:01 UTC",
+  "attempt": 1,
+  "lastStatusRequestAt": "2026-12-13T22:06:27Z",
+  "prepared415": {
+    "base": "2a8a6317c589181b6f7c5df439e70291aa5ab0f0",
+    "tree": "c67771db9dbb9b821b67b110251e02e8b7f6b8d7",
+    "preparedTree": "b532a63ff487599c02ee5d9c26e5a039cf485968",
+    "qualified": false
+  }
+}

@@ -1,0 +1,118 @@
+[
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt",
+    "sha": "89cdc6b9b9e14aae54c1596fa4e40febeecd6630"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifExportRecoveryTest.kt",
+    "sha": "84c6e1965c30f524e09e2c910e0a283fc7336764"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifProjectIdentityTest.kt",
+    "sha": "6e701177b717787418ea339b92cca62fa2afc612"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifProjectRecoveryTest.kt",
+    "sha": "1c87eca97217c0fd1618830d78a99235177c959b"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifVideoProjectRecoveryTest.kt",
+    "sha": "0fca6aca3fbaaf234bf45bf3a5461307e83bba92"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt",
+    "sha": "4a22f0e46f533dff8771d6c94dd64aebd7543600"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProDepartureContractTest.kt",
+    "sha": "c81535838439bb47f8eddeae876f472fbf48cffb"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHierarchyGestureTest.kt",
+    "sha": "f1bd48f602c1a8b61fb09d0b7abd06fc409594f1"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProLocalToneTest.kt",
+    "sha": "d443b603066ea6b8240377751167570d7ed36424"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProOrderedEffectsPanelTest.kt",
+    "sha": "95b229722a637415718f12b168333214fdb6eeb6"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt",
+    "sha": "e549d606f8a14f4e7c2f171c9720efaed2695493"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifGuidanceUiTest.kt",
+    "sha": "d4bce5fbe3772085aaa0acf94a51eb74a1a5b665"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProGuidanceUiTest.kt",
+    "sha": "91870d66baea51f181ef4d4ded6bebd9c0c3fc01"
+  },
+  {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProImportedGeometryTest.kt",
+    "sha": "6e14a7f73424d2201d7af1de48811b4b0cfe178b"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/LinkedGifPhotosFile.kt",
+    "sha": "fe8bd94349e7d5a0cffa054d5dd920e0a6a49d13"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt",
+    "sha": "f529da6a1dca7d5969a1fa4937c2c21ef3472055"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+    "sha": "3915ae4e58b62d0cc6f2fd57b79ee833508fc3b7"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifOutputColorDeck.kt",
+    "sha": "8a500cf0857f69a0d7c885977a96b8767fe8c6b1"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifProjectDialogs.kt",
+    "sha": "3f9d648ba862f5499bc6353d5a4bd2234cac6ff6"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifTimedCaptionDeck.kt",
+    "sha": "b8f7b03aac0106d85c8686113e51c47917ba4da3"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifVideoInput.kt",
+    "sha": "dfa08b8c7262628d474c65a41bef758a39d626db"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProFixedMaskPositionControl.kt",
+    "sha": "498703bef596d946dede07eca0626037baed0668"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProHierarchyPanel.kt",
+    "sha": "55c1517073a7c4bf6f5a1ee88f63bb3e33bfab06"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProLocalToneWorkflow.kt",
+    "sha": "fc9332c2a40472b35069a57e5c1c0d478f2f39a6"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProOrderedEffectsPanel.kt",
+    "sha": "4cbd0264a2508f885b3ec7781f9ce974641a77f0"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProSavedSelectionsPanel.kt",
+    "sha": "b4d77b7579476f22e12c7b9e4ea911157d96f4ab"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProStudioMenus.kt",
+    "sha": "01f76a3535d87a1aeaea857c20669fa28387ff67"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+    "sha": "48f17a02949f63099665becbe49cf710bc4c1866"
+  },
+  {
+    "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt",
+    "sha": "8057c9b65d0acb46ece5607a1efaa37fed811ff7"
+  }
+]
