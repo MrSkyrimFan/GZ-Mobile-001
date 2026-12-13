@@ -2,7 +2,7 @@
   "assignment": 7678413552,
   "ack": 7678428190,
   "claim": 7678527492,
-  "stage": "READY posted; occupied #409 preserved, next-slot acknowledgment pending",
+  "stage": "PR410 submitted in acknowledged slot; Sol Standard and integration pending",
   "baseline": "b154494155115c36a86c1b9f9d5b53f516f11109",
   "sourceBranch": "gpt/pro-p06-guard",
   "application": "b382e16c0780f572520ba44d1e4c65b810702588",
@@ -74,7 +74,7 @@
   },
   "cutoff": "2026-12-13T20:15:00Z",
   "handset": "HELD",
-  "standard": "Sol owns occupied #409; next Pro slot requested, not yet acknowledged",
+  "standard": "Occupied410; Sol sole evidence reader and integrator; Pro no CI read",
   "runIdentity": {
     "head": "3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0",
     "tree": "702051a784e7eb53c53954287ba1e813ff588207",
@@ -167,5 +167,117 @@
     "actual": "9a1f5da250b517de99b0a3caffa5c0e713bd03de",
     "prepared": "b7147cc6a7381c7f35c58abc9bee2513deea0f8e",
     "incoming409": "Source-only review in progress; root will bind actual merge before carry"
+  },
+  "slotAck": 7678920317,
+  "astraDisposition": 7678910067,
+  "finalPreparation": {
+    "base": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+    "head": "59c4ce0eee167b508a42043fc45e5b63638b0723",
+    "tree": "3d852480ca1258f575b8537d3d4cc975b74a5629",
+    "branch": "gpt/pro-p06-final",
+    "diff": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "before": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+        "after": "068c28839e3c135458c3bfa66755ec365c35429c"
+      }
+    ],
+    "entries": 1119,
+    "untruncated": true,
+    "slotAck": 7678920317,
+    "actual409Receipt": 7679051471,
+    "sourceApplicability": "All nine409 leaves exact; unchanged selected P06 preimage and relevant dependencies. Same signed test blob carried; no repeated check.",
+    "qualifiedInput": "b382e16c0780f572520ba44d1e4c65b810702588",
+    "signedRun": 49152203787
+  },
+  "actual409": {
+    "actual": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+    "tree": "261fc0a3d2c7e6a5cabf9c7eda505ede3953afa9",
+    "parents": [
+      "9a1f5da250b517de99b0a3caffa5c0e713bd03de",
+      "ac18f097bf6a7928291fda610e08cc32815c2a3f"
+    ],
+    "head": "ac18f097bf6a7928291fda610e08cc32815c2a3f",
+    "pr": 409,
+    "changedLeaves": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+        "before": "b33c141b46f26e8a4228ec7cb4db39abb5f0ea9c",
+        "after": "6c50a99b3aa42997ea436c9761a5d826e19ad25d"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExport.kt",
+        "before": "393a02f0e3102823dc032f6f0202379e7211a112",
+        "after": "95b54395ab3d3bd56bd8dc582c139dcbe6951693"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportCodec.kt",
+        "before": "5c35f96054c0e1d68dcde4777d30374ce2d32a84",
+        "after": "b71afedd345cb29c00beea6beeb700b516a4dc3d"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBatchExportStore.kt",
+        "before": "acae61df84cffa5b2a3aaf7c379e2c7982d63178",
+        "after": "cc8a1c929f7f476dc660946bb9ac5b927a177aa2"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+        "before": "f8dc309880fb9a3fd7564aefc19661f967a4e05a",
+        "after": "980810d3bd73f1a6d4dbc3e6482318e9a866e07e"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchDocuments.kt",
+        "before": "68acf0cd1c26bc0e0b7c79268f596ef48e8317c9",
+        "after": "41a82874fd7bca66e8e9d919a1673c85642f3861"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+        "before": "d8ccbba2693e9669a25eed7301d8069bbf73527a",
+        "after": "315308eb443eed1411cbee4217741bbf14de3b71"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "before": "c3fd99009b30a8f86718a73e275fef56df83c7d0",
+        "after": "8ed6b6f12bc52a3f5e8f50c5c9792d87d4f41173"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "before": "9ac385c51b1db31f11df76902c1dde637c709f39",
+        "after": "7b341c6167fa0182054fb234b4a7bcacd2d2c749"
+      }
+    ],
+    "entries": 1119,
+    "solReceipt": 7679051471,
+    "scope": "Root source binding; Sol Standard attributed only, no CI read. Relevant P06 inputs unchanged."
+  },
+  "submission": {
+    "pr": 410,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/410",
+    "head": "59c4ce0eee167b508a42043fc45e5b63638b0723",
+    "tree": "3d852480ca1258f575b8537d3d4cc975b74a5629",
+    "base": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+    "branch": "gpt/pro-p06-final",
+    "createdAt": "2026-12-13T19:45:32Z",
+    "preOpen": {
+      "requestStart": "2026-12-13 19:44:47 UTC",
+      "fullComments": 1238,
+      "intervalStartOverlap": "2026-12-13T19:42:26Z",
+      "lastComment": 7679112098,
+      "lastCommentUpdated": "2026-12-13T19:44:30Z",
+      "idsUpdatesBodiesCompared": true,
+      "main": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+      "head": "59c4ce0eee167b508a42043fc45e5b63638b0723",
+      "openPRs": [],
+      "slotAcknowledgment": 7678920317,
+      "actual409Clearance": 7679051471,
+      "decision": "Clear for P06 only. New shared R13 ownership correction/hold remains separate and unmerged. Sol R11/Look READY explicitly preserves P06 priority. No unresolved P06 or project halt in full board."
+    },
+    "comment": 7679134067
+  },
+  "p09": {
+    "assignment": 7679023970,
+    "finding": 7679178634,
+    "astraDisposition": 7679198382,
+    "stage": "Review complete, existing-Heal revision remains open; no source/check/new slot"
   }
 }

@@ -1,0 +1,14 @@
+{
+  "requestStart": "2026-12-13 19:44:47 UTC",
+  "fullComments": 1238,
+  "intervalStartOverlap": "2026-12-13T19:42:26Z",
+  "lastComment": 7679112098,
+  "lastCommentUpdated": "2026-12-13T19:44:30Z",
+  "idsUpdatesBodiesCompared": true,
+  "main": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+  "head": "59c4ce0eee167b508a42043fc45e5b63638b0723",
+  "openPRs": [],
+  "slotAcknowledgment": 7678920317,
+  "actual409Clearance": 7679051471,
+  "decision": "Clear for P06 only. New shared R13 ownership correction/hold remains separate and unmerged. Sol R11/Look READY explicitly preserves P06 priority. No unresolved P06 or project halt in full board."
+}

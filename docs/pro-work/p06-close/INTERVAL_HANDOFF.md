@@ -4,9 +4,9 @@ This checkpoint is active, not a stopped-turn notice. Fresh owner-authorized int
 
 ## Current outcome and next action
 
-P03 remains closed with no replay. P04 B is qualified5/5 per API and integrated407; P04 and P05's approved scoped engineering dispositions are now canonical in actual408. P06's two stale photo-perspective controls are corrected and qualified2/2 per API. READY7678847486 requests the next free slot after Sol's occupied409.
+P03 remains closed with no replay. P04 B is qualified5/5 per API and integrated407; P04 and P05's approved scoped engineering dispositions are now canonical in actual408. P06's two stale photo-perspective controls are corrected and qualified2/2 per API. READY7678847486, slotACK7678920317 and actual409clearance7679051471 led to submittedPR410. Astra7678910067 accepted the conditional P06 engineering disposition.
 
-Pro must wait for Sol's slot acknowledgment, bind actual409 and its scoped source applicability, carry only the same qualified test blob, perform the final full board/open-PR/main/head check, and open its own PR. Sol alone owns Standard, canonical documents and merging. No PR currently belongs to Pro for P06. No extra check or replay is authorized by a green status alone.
+PR410 is open at59c4ce0eee167b508a42043fc45e5b63638b0723/tree3d852480ca1258f575b8537d3d4cc975b74a5629, sole parent actual409585ff225c11faaab2a8f4e5db8bc2a9ec01c1107. Sol owns Standard/final pre-merge/actual merge. Pro must preserve the submitted head, read no Sol CI and bind the actual merge when reported if this turn remains active. All source/current-base preparation and final opening checks are complete. P09 is a separate completed review identifying the original existing-Heal revision gap; no P09 source/check/reservation exists.
 
 ## Exact current P06 inputs
 
@@ -15,7 +15,7 @@ app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransfor
 ed7aea77b922c52cbc0a98050f68a1cfbd103582 →068c28839e3c135458c3bfa66755ec365c35429c.
 
 Prepared on actual4089a1f5da250b517de99b0a3caffa5c0e713bd03de:
-gpt/pro-p06-ready headb7147cc6a7381c7f35c58abc9bee2513deea0f8e, tree3909deb1022994851c998c132b8a4c4e179b01c7. Full tree1119 entries, exactly one application difference. Source-only incoming409 review is pending.
+gpt/pro-p06-ready headb7147cc6a7381c7f35c58abc9bee2513deea0f8e, tree3909deb1022994851c998c132b8a4c4e179b01c7. Full tree1119 entries, exactly one application difference. Incoming409 review is CLEAR and actual409 is bound by live main, merged PR, ordered parents, exact tree and nine leaves. Final410 adds only the signed068c2883 test blob on that base; the older408 preparation remains preserved.
 
 Check3e7d57cefb5958e5b2a28ea49127dd6aea90f8b0/tree702051a784e7eb53c53954287ba1e813ff588207, gpt/check-p06-guard, immediate parent tested app. Seven private runner leaves; exact two-method CSV. Single run49152203787 attempt1. Build151201424641; API29 job151203247204; API35 job151203247225. Exactly2starts/completions/JUnit cases each, zero failures/errors/skips, required exits0 and API35 terminal exact0\\n.
 
@@ -46,3 +46,9 @@ Retain397 original49061567148 passes/fringe failure, corrected49063323763 and399
 GitHub connector is sole source workspace; no local app clone/mirror. Private evidence lives on gpt/pro-p03-notes. Source/check/notes branches stay separate. One root evidence reader per own run; helpers never read CI. Existing budgets/precision/native/ownership/refusal/originals guards, physical/provider/OEM/capacity/Q01 and Lance acceptance stay. Handset HELD.
 
 At owner halt or cutoff, stop new intake, finish only the permitted safe handoff, preserve exact refs and pending owner actions, stop all helpers and monitors, post STOPPED in251 and return the complete reply here. No autonomous restart. If all current authorized work finishes earlier, end the interval then.
+
+## P06 submission and P09 review receipts
+
+PR410 opened19:45:32UTC. Final read19:44:47UTC covered all1238comments, comparing IDs/update times/bodies with overlap19:42:26Z through19:44:30Z, last7679112098; openPRsempty, main/head matched. PreOpen.json and SUBMISSION.json retain the decision. Sol7679139171 owns its Standard.
+
+P09 assignment7679023970/ACK7679040578/finding7679178634/Astra7679198382 is complete as a concrete-gap review. Original CQ28 requires revision of a committed Heal, but mounted donor editing is Clone-only and Heal rearm appends a new ID. Same-coordinate Clone rebase also remains a deliberately refused boundary. Keep the wider P09 row open; Sol should narrow prior “editable Heal” wording on the next suitable canonical carry. ../p09-review/REVIEW.md, SOURCE.json, NEXT.md and STATE.json preserve exact source/evidence/limits and a proposed typed true-Heal correction. No new code or CI for this review; no additional stack permutations. The private Pro repair body is Pro-owned under current rules; no shared dependency is established. All source-only helpers finished.

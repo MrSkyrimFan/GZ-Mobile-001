@@ -1,0 +1,23 @@
+{
+  "assignment": 7679023970,
+  "ack": 7679040578,
+  "finding": 7679178634,
+  "astraDisposition": 7679198382,
+  "base": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+  "baseTree": "261fc0a3d2c7e6a5cabf9c7eda505ede3953afa9",
+  "stage": "Review complete; original committed-Heal revision outcome missing; bounded future handoff only",
+  "sourceWritten": false,
+  "newTests": false,
+  "newCI": false,
+  "reservation": false,
+  "canonical": "Sol to narrow previous Sampled Heal wording in next suitable existing edit; wider row remains open",
+  "retained": {
+    "PR368": "42 carried +8 corrected/API; Group target",
+    "PR383": "5/API Rectangle root pair plus Group control",
+    "PR385": "10/API Ellipse/Freehand root pairs plus two distinct controls"
+  },
+  "next": "New implementation assignment, live reconcile once, exact Pro paths/affected checks claim, typed true-Heal selected-operation revision",
+  "cutoff": "2026-12-13T20:15:00Z",
+  "handset": "HELD",
+  "helpers": "Three distinct source-only reviews completed; no CI reads, edits or monitoring"
+}

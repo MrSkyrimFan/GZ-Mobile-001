@@ -1,0 +1,20 @@
+{
+  "base": "585ff225c11faaab2a8f4e5db8bc2a9ec01c1107",
+  "head": "59c4ce0eee167b508a42043fc45e5b63638b0723",
+  "tree": "3d852480ca1258f575b8537d3d4cc975b74a5629",
+  "branch": "gpt/pro-p06-final",
+  "diff": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "before": "ed7aea77b922c52cbc0a98050f68a1cfbd103582",
+      "after": "068c28839e3c135458c3bfa66755ec365c35429c"
+    }
+  ],
+  "entries": 1119,
+  "untruncated": true,
+  "slotAck": 7678920317,
+  "actual409Receipt": 7679051471,
+  "sourceApplicability": "All nine409 leaves exact; unchanged selected P06 preimage and relevant dependencies. Same signed test blob carried; no repeated check.",
+  "qualifiedInput": "b382e16c0780f572520ba44d1e4c65b810702588",
+  "signedRun": 49152203787
+}
