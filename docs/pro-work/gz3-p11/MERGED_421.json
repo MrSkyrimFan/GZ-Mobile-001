@@ -1,0 +1,36 @@
+{
+  "pr": 421,
+  "merge": "cb5c4c84407251349a07f36a32e5996ed453908e",
+  "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
+  "parents": [
+    "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "0e41f8940b2152186979a857394576c5aa0b7f28"
+  ],
+  "head": "0e41f8940b2152186979a857394576c5aa0b7f28",
+  "merged_at": "2026-12-13T23:32:50Z",
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "53240fc1238b0d021373993a247faeb196657aa1"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "de6f3982fa625e97b91caaf5ba60c1dad48f87ff"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionCancelTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "463032ed6afe3e39b307571f73de0a5b93235fae"
+    }
+  ],
+  "root_verified": true,
+  "sol_receipt": 7682653919,
+  "standard": "Sol-owned, reported passed; root did not read its CI",
+  "scoped_run": 49172025491,
+  "scoped_result": "1/1 each API29/API35 independently verified on qualified input"
+}
