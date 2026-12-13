@@ -72,6 +72,32 @@ class RegularCanonNativeLatticeTest {
         }
     }
 
+    @Test fun canon450dSampledPreviewPreservesCropSitesAndSliceSeams() {
+        val layout = CanonCr2Layout.EOS_450D
+        val camera = RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
+        val firstSeam = layout.sliceWidth - layout.cropLeft
+        val secondSeam = 2 * layout.sliceWidth - layout.cropLeft
+        val columns = intArrayOf(0, 1, firstSeam - 1, firstSeam, secondSeam - 1, secondSeam,
+            camera.width - 2, camera.width - 1)
+        assertArrayEquals(intArrayOf(0, 1, 1407, 1408, 2847, 2848, 4270, 4271), columns)
+
+        val blackLevels = intArrayOf(509, 517, 521, 513)
+        val sample: (Int, Int) -> Double = { x, y ->
+            val black = blackLevels[(y and 1) * 2 + (x and 1)]
+            val slice = minOf(x / layout.sliceWidth, layout.fullSlices)
+            val code = (x * 29 + y * 47 + slice * 1031) and 0x3fff
+            (code - black).toDouble() / (15_319 - black)
+        }
+        val full = FloatArray(camera.width * 3)
+        val sparse = FloatArray(columns.size * 3)
+        for (y in listOf(0, 1, 980, 981, camera.height - 2, camera.height - 1)) {
+            camera.writeDemosaicedCameraRow(y, 0, camera.width, full, 1.8, 1.3, sample, { it }, {})
+            camera.writeDemosaicedCameraRow(y, 0, columns.size, sparse, 1.8, 1.3, sample, { it }, {}, columns)
+            val expected = IntArray(sparse.size) { full[columns[it / 3] * 3 + it % 3].toRawBits() }
+            assertArrayEquals(expected, IntArray(sparse.size) { sparse[it].toRawBits() })
+        }
+    }
+
     @Test fun registeredCanonSizeIsRestrictedToItsNativeFormatAndBoundedOriginal() {
         val camera = RegularRawCameraCapability.CANON_EOS_350D_LOSSLESS_12
         val identity = RegularPrecisionSource.Identity(camera.sampleSha256, 10_586_467, 3456, 2304)

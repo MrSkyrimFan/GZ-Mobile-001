@@ -112,6 +112,26 @@ internal fun RegularDevelopSource.developedProxy(
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
     val display = PrecisionTiff16.ColorSpace.SRGB
+    val lens = document.precisionLens
+    val calibrationProfile = lens.calibrationProfile
+    if (proof == null && this is RegularRawCameraSource && format == RegularPrecisionFormat.CANON_450D_CR2 &&
+        calibrationProfile != null && document.copy(precisionLens = RegularLensEdits()).hasExposureOnlyPrecisionDevelop()) {
+        require(document.supportsPrecisionRecipe())
+        require(calibrationProfile.matchesSource(format, identity)) { "The lens calibration does not match this source." }
+        val nativeWidth = identity.width
+        val nativeHeight = identity.height
+        val longer = maxOf(nativeWidth, nativeHeight)
+        val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
+        val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
+        val source = linearRows(display, checkActive)
+        val optics = RegularOptics.forCanon450dProjectedPreview(width, lens.calibration(nativeWidth, nativeHeight),
+            source.read)
+        // Keep interpolation on the native grid and omit only destination sites the display cannot sample.
+        val projected = RegularLinearRows(hasAlpha = false) { y, row ->
+            optics.writeRow((2 * y + 1) * nativeHeight / (2 * height), row, checkActive)
+        }
+        return projected.toPrecisionSdrProxy(width, height, maxEdge, exposure, checkActive)
+    }
     val sampled = proof?.sampleSpace(document.precisionProfile, inputWorkingProfile(), display) ?: display
     return withDevelopedRows(sampled, document, checkActive, scratchDirectory, maxEdge) {
             source, sourceWidth, sourceHeight ->
