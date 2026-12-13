@@ -3885,6 +3885,133 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun labelsCheckedCatalogPhotosAtomicallyAndClearsOnlyThoseLabels() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 27)
+            val otherBytes = png(8, 54)
+            val original = fixture.createMedia(originalBytes)
+            val other = fixture.createMedia(otherBytes)
+            val first = UUID.randomUUID()
+            val copy = UUID.randomUUID()
+            val unchecked = UUID.randomUUID()
+            val alreadyClear = UUID.randomUUID()
+            val checked = setOf(first, copy)
+            val copiedRecipe = EditDocument(grade = Grade(exposure = .6f))
+            val changedRecipe = EditDocument(grade = Grade(exposure = -.4f))
+            fun accepted(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fun source(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+
+            fixture.changeCatalog { initial ->
+                val imported = accepted(initial.importOriginal(source(original, originalBytes), first,
+                    UUID.randomUUID(), "Lakeshore"))
+                val copied = accepted(imported.virtualCopy(first, 1, copy, UUID.randomUUID(), "Lakeshore copy"))
+                val edited = accepted(copied.edit(copy, 1, UUID.randomUUID(), copiedRecipe))
+                val withClear = accepted(edited.virtualCopy(first, 1, alreadyClear, UUID.randomUUID(), "No label yet"))
+                val withOther = accepted(withClear.importOriginal(source(other, otherBytes), unchecked,
+                    UUID.randomUUID(), "Leave out"))
+                val item = requireNotNull(withOther.item(unchecked))
+                withOther.updateItem(item.id, item.version, item.metadata.copy(
+                    rating = 3, colorLabel = RegularCatalog.ColorLabel.GREEN
+                ))
+            }
+
+            fun inDialog(label: String) = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+
+            fun chooseLabel(label: String, copyName: String = "Lakeshore copy", includeClear: Boolean = false) {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.LABEL_PHOTOS)
+                panelAction(Tags.LABEL_PHOTOS)
+                awaitText("Label photos")
+                inDialog("Apply label").assertIsNotEnabled()
+                compose.onNodeWithTag(Tags.collectionCandidate(copy)).assertTextContains("$copyName · Virtual copy")
+                val targets = if (includeClear) checked + alreadyClear else checked
+                for (id in targets) {
+                    compose.onNodeWithTag(Tags.collectionCandidate(id)).assertIsOff().performClick().assertIsOn()
+                }
+                compose.onNodeWithTag(Tags.collectionCandidate(unchecked)).assertIsOff()
+                if (!includeClear) compose.onNodeWithTag(Tags.collectionCandidate(alreadyClear)).assertIsOff()
+                inDialog("Apply label").assertIsNotEnabled()
+                panelAction(Tags.GROUP_LABEL)
+                val choices = listOf("No label", "Red", "Yellow", "Green", "Blue", "Purple")
+                val optionTag = "${Tags.GROUP_LABEL}-${choices.indexOf(label)}"
+                compose.onNodeWithTag(optionTag).assertTextContains(label).assertIsDisplayed().performClick()
+                inDialog("Apply label").assertIsEnabled()
+            }
+
+            fun expectedLabels(snapshot: RegularCatalog.Snapshot, label: RegularCatalog.ColorLabel?) =
+                snapshot.copy(items = snapshot.items.map { item ->
+                    if (item.id in checked) {
+                        item.copy(version = item.version + 1, metadata = item.metadata.copy(colorLabel = label))
+                    } else item
+                })
+
+            lateinit var dirty: NativeRegularState
+            lateinit var cleared: RegularCatalog.Snapshot
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(first)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == original }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                openCatalog()
+                val initial = fixture.catalog().dehydrate()
+                chooseLabel("Red")
+                inDialog("Cancel").assertIsEnabled().performClick()
+                assertEquals(initial, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                chooseLabel("Blue")
+                val newName = "Updated copy"
+                fixture.changeCatalog { catalog ->
+                    val previous = requireNotNull(catalog.item(copy))
+                    val edited = accepted(catalog.edit(copy, previous.version, UUID.randomUUID(), changedRecipe))
+                    edited.renameItem(copy, requireNotNull(edited.item(copy)).version, newName)
+                }
+                val changed = fixture.catalog().dehydrate()
+                assertNotEquals(initial.items.single { it.id == copy }.head, changed.items.single { it.id == copy }.head)
+                inDialog("Apply label").performClick()
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                assertEquals(changed, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                chooseLabel("Blue", newName)
+                inDialog("Apply label").performClick()
+                awaitText("Color labels updated.")
+                val labeled = expectedLabels(changed, RegularCatalog.ColorLabel.BLUE)
+                assertEquals(labeled, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+
+                chooseLabel("No label", newName, includeClear = true)
+                inDialog("Apply label").performClick()
+                cleared = expectedLabels(labeled, null)
+                compose.waitUntil(15_000) { fixture.catalog().item(first)?.metadata?.colorLabel == null }
+                val actualClear = fixture.catalog().dehydrate()
+                assertEquals(cleared, actualClear)
+                assertEquals(labeled.items.single { it.id == alreadyClear },
+                    actualClear.items.single { it.id == alreadyClear })
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+                val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+                compose.waitUntil(15_000) { options.isDisplayed() && canvas.isDisplayed() }
+                openCatalog()
+                assertEquals(cleared, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(originalBytes, fixture.read(original))
+                assertArrayEquals(otherBytes, fixture.read(other))
+            }
+        }
+    }
+
     @Test fun typedCatalogBayerDngRetainsDevelopEditsAndOriginalThroughNamedOpenAndColdRelink() {
         verifyTypedCatalogPrecision(bayerDng = true)
     }
