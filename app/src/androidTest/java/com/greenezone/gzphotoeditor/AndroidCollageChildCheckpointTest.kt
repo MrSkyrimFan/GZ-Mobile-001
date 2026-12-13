@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -611,13 +613,52 @@ class AndroidCollageChildCheckpointTest {
             return bounds
         }
 
-        fun compactTarget(node: SemanticsNodeInteraction, viewport: Rect): SemanticsNodeInteraction {
-            val bounds = node.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().boundsInRoot
-            assertTrue("Expected a 48dp target inside $viewport, found $bounds",
-                bounds.width + 1f >= minTouch && bounds.height + 1f >= minTouch &&
-                    bounds.left >= viewport.left - 1f && bounds.right <= viewport.right + 1f &&
+        fun assertReachableTouch(label: String, node: SemanticsNode, viewport: Rect) {
+            val position = node.positionInRoot
+            val layout = Rect(position.x, position.y, position.x + node.size.width, position.y + node.size.height)
+            val clipped = node.boundsInRoot
+            val touch = node.touchBoundsInRoot
+            val scrollParents = generateSequence(node.parent) { it.parent }.filter {
+                SemanticsProperties.HorizontalScrollAxisRange in it.config ||
+                    SemanticsProperties.VerticalScrollAxisRange in it.config
+            }.toList()
+            // Scrollable containers clip on their scroll axis. The compact host or platform window clips both axes.
+            val reachable = scrollParents.fold(touch.intersect(viewport)) { area, parent ->
+                val clip = parent.boundsInRoot
+                val horizontal = SemanticsProperties.HorizontalScrollAxisRange in parent.config
+                val vertical = SemanticsProperties.VerticalScrollAxisRange in parent.config
+                area.intersect(Rect(
+                    if (horizontal) clip.left else area.left, if (vertical) clip.top else area.top,
+                    if (horizontal) clip.right else area.right, if (vertical) clip.bottom else area.bottom
+                ))
+            }
+            Log.i("GzCompactTileBack", "$label layout=$layout clipped=$clipped touch=$touch " +
+                "reachable=$reachable viewport=$viewport scroll=${scrollParents.map { it.boundsInRoot }}")
+            assertTrue("$label needs 48dp of accessible touch area, found $reachable",
+                reachable.width + 1f >= minTouch && reachable.height + 1f >= minTouch)
+            assertTrue("$label center must be reachable: visual=$clipped touch=$reachable",
+                reachable.contains(clipped.center))
+        }
+
+        fun compactTarget(label: String, node: SemanticsNodeInteraction, viewport: Rect): SemanticsNodeInteraction {
+            val semantics = node.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+            val bounds = semantics.boundsInRoot
+            assertReachableTouch(label, semantics, viewport)
+            assertTrue("$label visible bounds $bounds fall outside $viewport",
+                bounds.left >= viewport.left - 1f && bounds.right <= viewport.right + 1f &&
                     bounds.top >= viewport.top - 1f && bounds.bottom <= viewport.bottom + 1f)
             return node
+        }
+
+        fun revealCollageChip(rowTag: String, label: String, index: Int): SemanticsNodeInteraction {
+            val rowMatcher = hasTestTag(rowTag)
+            val row = rule.onNode(rowMatcher)
+            row.performScrollToIndex(index)
+            val chip = rule.onNode(hasText(label, substring = false) and hasClickAction() and hasAnyAncestor(rowMatcher))
+            chip.performScrollTo()
+            // The chip scroll reaches its horizontal row. Reveal that row in the outer vertical dock.
+            row.performScrollTo()
+            return chip
         }
 
         fun nodeView(node: SemanticsNodeInteraction): View =
@@ -637,10 +678,16 @@ class AndroidCollageChildCheckpointTest {
                 WindowRect(origin[0], origin[1], origin[0] + view.width, origin[1] + view.height) to
                     WindowRect().also(view::getWindowVisibleDisplayFrame)
             }
+            fun WindowRect.toComposeRect() = Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
             val bounds = semantics.boundsInRoot.translate(root.left.toFloat(), root.top.toFloat())
             val center = bounds.center
-            assertTrue("$label needs a 48dp target, found $bounds",
-                bounds.width + 1f >= minTouch && bounds.height + 1f >= minTouch)
+            val screenTouch = semantics.touchBoundsInRoot.translate(root.left.toFloat(), root.top.toFloat())
+            val frame = root.toComposeRect().intersect(visible.toComposeRect())
+            val reachableFrame = if (keyboard != null && center.y < keyboard.top &&
+                screenTouch.left < keyboard.right && screenTouch.right > keyboard.left) {
+                Rect(frame.left, frame.top, frame.right, minOf(frame.bottom, keyboard.top.toFloat()))
+            } else frame
+            assertReachableTouch(label, semantics, reachableFrame.translate(-root.left.toFloat(), -root.top.toFloat()))
             assertTrue("$label target $bounds falls outside its window $root",
                 bounds.left >= root.left - 1f && bounds.right <= root.right + 1f &&
                     bounds.top >= root.top - 1f && bounds.bottom <= root.bottom + 1f)
@@ -703,31 +750,29 @@ class AndroidCollageChildCheckpointTest {
             }
 
             val parentViewport = compactViewport("Parent")
-            val sections = rule.onNodeWithTag("collage-sections").performScrollTo()
-            sections.performScrollToIndex(CollageSection.TILES.ordinal)
-            val photos = rule.onNode(hasText("Photos", substring = false) and
-                hasAnyAncestor(hasTestTag("collage-sections")))
-            compactTarget(photos, parentViewport).performTouchInput { click(center) }.assertIsSelected()
-            rule.onNodeWithTag("collage-photos").performScrollTo()
-            val second = rule.onNodeWithText("Photo 2", substring = false)
-            compactTarget(second, parentViewport).performTouchInput { click(center) }.assertIsSelected()
-            rule.onNodeWithTag("collage-tile-actions").performScrollTo()
-            val edit = rule.onNodeWithText("Edit selected", substring = false)
-            compactTarget(edit, parentViewport).performTouchInput { click(center) }
+            val photos = revealCollageChip("collage-sections", "Photos", CollageSection.TILES.ordinal)
+            compactTarget("Photos", photos, parentViewport).performTouchInput { click(center) }.assertIsSelected()
+            val second = revealCollageChip("collage-photos", "Photo 2", 1)
+            compactTarget("Photo 2", second, parentViewport).performTouchInput { click(center) }.assertIsSelected()
+            val edit = revealCollageChip("collage-tile-actions", "Edit selected", 0)
+            compactTarget("Edit selected", edit, parentViewport).performTouchInput { click(center) }
 
             val lookStrip = hasTestTag("regular-look-tiles")
-            val goldenText = hasText("Golden", substring = false)
-            val goldenAction = goldenText and hasAnyAncestor(lookStrip) and isEnabled()
+            val goldenIndex = Looks.all.indexOfFirst { it.name == "Golden" }
+            check(goldenIndex >= 0)
+            val goldenAction = hasText("Golden", substring = false) and hasClickAction() and
+                hasAnyAncestor(lookStrip) and isEnabled()
             rule.waitUntil("selected tile Looks dock", 15_000) {
                 rule.onAllNodes(lookStrip).fetchSemanticsNodes().size == 1
             }
-            rule.onNode(lookStrip).performScrollToNode(goldenText)
-            rule.waitUntil("enabled Golden look", 15_000) {
-                rule.onAllNodes(goldenAction).fetchSemanticsNodes().size == 1
+            rule.onNode(lookStrip).performScrollToKey("preset-$goldenIndex")
+            val golden = rule.onNode(goldenAction)
+            rule.waitUntil("displayed enabled Golden look", 15_000) {
+                rule.onAllNodes(goldenAction).fetchSemanticsNodes().size == 1 && golden.isDisplayed()
             }
             val childViewport = compactViewport("Selected tile")
-            rule.onNode(goldenAction).assertIsDisplayed().performTouchInput { click(center) }
-            val edited = tile.edits.copy(grade = Looks.all.single { it.name == "Golden" }.grade)
+            golden.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            val edited = tile.edits.copy(grade = Looks.all[goldenIndex].grade)
             rule.waitUntil("dirty Photo 2 checkpoint", 30_000) {
                 CollageChildRecoveryStore.read(storage).draft?.let {
                     it.anchor.tileId == tile.id && it.child.edits == edited &&
@@ -763,7 +808,7 @@ class AndroidCollageChildCheckpointTest {
             val saveAs = rule.onNodeWithTag("workspace-command-save_as")
             val export = rule.onNodeWithTag("workspace-command-export")
             fun openChildOptions() {
-                compactTarget(rule.onNodeWithTag("workspace-options"), childViewport)
+                compactTarget("Child Options", rule.onNodeWithTag("workspace-options"), childViewport)
                     .performTouchInput { click(center) }
                 rule.waitUntil("selected tile Options", 15_000) {
                     rule.onAllNodesWithTag("workspace-command-save").fetchSemanticsNodes().size == 1
