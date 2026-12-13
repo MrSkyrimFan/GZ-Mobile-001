@@ -405,7 +405,18 @@ class ProCanvasExtentTest {
             refused("No source placement", document(photo.copy(sourcePlacement = null)))
             refused("No source dimensions", document(photo.copy(sourceSize = null)))
             refused("Unattached mask", document(photo.copy(mask = requireNotNull(photo.mask).copy(anchor = null))))
-            refused("Hard inverted mask", document(photo.copy(mask = requireNotNull(photo.mask).copy(feather = 0f, inverted = true))))
+            // Hard inversion now has its own native exterior admission; an enclosed photo remains refused.
+            changed(document(photo.copy(mask = requireNotNull(photo.mask).copy(feather = 0f, inverted = true))))
+            val hardEmptyPhoto = attached(kind, feather = 0f, diameter = 1f,
+                photo = imported.copy(scale = .5f)).let {
+                it.copy(mask = requireNotNull(it.mask).copy(inverted = true))
+            }
+            val hardEmptyWork = document(hardEmptyPhoto)
+            assertEquals(ProPixelSize(166, 166), sampleSize(hardEmptyPhoto, 256))
+            assertEquals(ProPixelSize(96, 96), sampleSize(hardEmptyPhoto, 128))
+            assertEquals(0, renderedPeak(hardEmptyWork, 256))
+            assertEquals(0, renderedPeak(hardEmptyWork, 128))
+            refused("Enclosed hard inverted mask", hardEmptyWork, reason = "visible photo")
             val lasso = requireNotNull(photo.mask).copy(kind = ProSelectionKind.LASSO,
                 points = listOf(BrushPoint(.25f, .25f), BrushPoint(.75f, .25f), BrushPoint(.5f, .75f)))
             refused("Freehand mask", document(photo.copy(mask = lasso)))
@@ -663,7 +674,14 @@ class ProCanvasExtentTest {
             for (silent in listOf(photo.copy(visible = false), photo.copy(opacity = 0f), photo.copy(opacity = .001f))) {
                 refused("Hidden or zero-byte photo", document(silent), sampling = true)
             }
-            refused("Hard inverted contour", document(photo.copy(mask = mask.copy(feather = 0f))))
+            changed(document(photo.copy(mask = mask.copy(feather = 0f))))
+            val hardEmptyPhoto = attached(kind, photo = imported.copy(scale = .5f), diameter = 1f, feather = 0f)
+            val hardEmptyWork = document(hardEmptyPhoto)
+            assertEquals(ProPixelSize(166, 166), sample(hardEmptyPhoto, sourceSize))
+            assertEquals(ProPixelSize(96, 96), sample(hardEmptyPhoto, next))
+            for (size in grids) assertTrue("An enclosing hard contour leaves no native exterior",
+                render(hardEmptyWork, size).all { it == 0 })
+            refused("Enclosed hard inverted contour", hardEmptyWork, sampling = true)
             refused("Missing attachment", document(photo.copy(mask = mask.copy(anchor = null))))
             refused("Missing source dimensions", document(photo.copy(sourceSize = null)))
             refused("Missing placement", document(photo.copy(sourcePlacement = null)))
@@ -937,8 +955,16 @@ class ProCanvasExtentTest {
         unavailable("Zero-byte source opacity", document(ordinary.copy(opacity = .001f)))
 
         val compositionReason = "eligible native photo composition"
-        unavailable("Hard inverted mask", document(ordinary.copy(mask = ordinary.mask!!.copy(feather = 0f))),
-            reason = compositionReason)
+        val hardWork = document(ordinary.copy(mask = ordinary.mask!!.copy(feather = 0f)))
+        oldProbesFail(hardWork, ProPixelSize(1, 1), ProPixelSize(257, 257), cap)
+        legal(hardWork, half, cap)
+        assertTrue("The eligible hard inverse also reaches the capped menu", ProImageSize.canResize(hardWork, cap))
+        val hardEmptyWork = document(photo(ProSelectionKind.RECTANGLE, scale = .5f, diameter = 1f, feather = 0f))
+        assertEquals(ProPixelSize(166, 166), sample(hardEmptyWork.layers.single(), sourceSize))
+        assertEquals(ProPixelSize(96, 96), sample(hardEmptyWork.layers.single(), half))
+        assertEquals(0, nativePeak(hardEmptyWork, sourceSize))
+        assertEquals(0, nativePeak(hardEmptyWork, half))
+        unavailable("Enclosed hard inverted mask", hardEmptyWork)
         unavailable("Missing attachment", document(ordinary.copy(mask = ordinary.mask!!.copy(anchor = null))),
             reason = compositionReason)
         val leaf = ProLayerNode.Layer(requireNotNull(ordinary.layerId))
@@ -961,6 +987,308 @@ class ProCanvasExtentTest {
         }
         unavailable("No complete pixel in a reduced proportional view", narrowWork,
             ProPixelSize(128, 2), wideSize.pixelCount)
+    }
+
+
+    @Test
+    fun hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = context.contentResolver
+        val sourceSize = ProPixelSize(256, 256)
+        val next = ProPixelSize(128, 128)
+        val grids = listOf(sourceSize, next)
+        val cap = sourceSize.pixelCount
+        val samplingReason = "Choose a size that reduces sampling of at least one visible photo."
+        val compositionReason = "eligible native photo composition"
+        val uri = requireNotNull(resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+                    "gz-hard-" + java.util.UUID.randomUUID().toString().take(8) + ".png")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+            }))
+        try {
+            val original = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            try {
+                original.eraseColor(Color.WHITE)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use {
+                    check(original.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            } finally { original.recycle() }
+            resolver.update(uri, android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null)
+            fun sourceBytes() = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            val originalBytes = sourceBytes()
+            assertTrue(originalBytes.size.toLong() in 1..ProMaskSource.MAX_BYTES)
+            assertEquals(sourceSize, ProImageGeometry.sourceSize(resolver, uri))
+            val opened = ProMaskSource.open(context, uri, sourceSize.edge, sourceSize.pixelCount)
+            val identity = opened.source
+            try {
+                assertEquals(sourceSize, ProPixelSize(opened.bitmap.width, opened.bitmap.height))
+                assertEquals(Color.WHITE, opened.bitmap.getPixel(128, 128))
+            } finally { opened.bitmap.recycle() }
+            val imported = ProImageGeometry.recordImport(
+                ProLayer(uri.toString(), name = "Hard inverse", x = .375f, y = .5f, scale = .75f,
+                    opacity = 128f / 255f, originalIdentity = identity).withNewLayerId(), sourceSize)
+
+            fun document(photo: ProLayer, size: ProPixelSize = sourceSize): ProDocument {
+                val base = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT, canvasSize = size)
+                return base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+            }
+            fun attached(
+                kind: ProSelectionKind, photo: ProLayer = imported,
+                centerX: Float = .5f, centerY: Float = .5f,
+                width: Float = .5f, height: Float = .5f, aspect: Float = 1f
+            ): ProLayer = photo.copy(mask = ProToolMath.applySelection(ProSelection(
+                kind, centerX = centerX, centerY = centerY, width = width, height = height,
+                inverted = true, feather = 0f), photo, aspect))
+            fun colors(bitmap: Bitmap) = IntArray(bitmap.width * bitmap.height).also {
+                bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            }
+            fun render(work: ProDocument, size: ProPixelSize): Pair<ProPixelSize, IntArray> {
+                assertTrue("Rendered hard fixture must be native-valid", ProMath.valid(work))
+                assertTrue(ProMath.valid(work.copy(canvasSize = size)))
+                var sampled: ProPixelSize? = null
+                val output = ProRaster.renderWithLoader(work.copy(canvasSize = size), size.width, size.height,
+                    preview = false) { layer, edge, pixels ->
+                    assertEquals(uri.toString(), layer.uri)
+                    assertEquals(identity, layer.originalIdentity)
+                    assertNull("This fixture has exactly one decoded photo", sampled)
+                    val image = ProMaskSource.open(context, android.net.Uri.parse(layer.uri),
+                        edge, pixels, layer.originalIdentity).bitmap
+                    try {
+                        sampled = ProPixelSize(image.width, image.height)
+                        image
+                    } catch (problem: Throwable) {
+                        image.recycle()
+                        throw problem
+                    }
+                }
+                return try { requireNotNull(sampled) to colors(output) } finally { output.recycle() }
+            }
+            // Independent hard-native operation: literal full-grid path, clipOutPath and
+            // direct photo Paint alpha. No Feather, alpha complement, or opacity save-layer.
+            fun reference(
+                kind: ProSelectionKind, size: ProPixelSize, photo: RectF, contour: RectF, opacity: Int
+            ): IntArray {
+                val output = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                try {
+                    output.eraseColor(Color.TRANSPARENT)
+                    val opaque = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                    try {
+                        opaque.eraseColor(Color.WHITE)
+                        val path = Path().apply {
+                            if (kind == ProSelectionKind.RECTANGLE) addRect(contour, Path.Direction.CW)
+                            else addOval(contour, Path.Direction.CW)
+                        }
+                        val canvas = Canvas(output)
+                        val saved = canvas.save()
+                        try {
+                            canvas.clipOutPath(path)
+                            canvas.drawBitmap(opaque, null, photo,
+                                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                                    alpha = opacity
+                                    blendMode = BlendMode.SRC_OVER
+                                })
+                        } finally { canvas.restoreToCount(saved) }
+                        return colors(output)
+                    } finally { opaque.recycle() }
+                } finally { output.recycle() }
+            }
+            fun compare(
+                label: String, work: ProDocument, size: ProPixelSize,
+                photo: RectF, contour: RectF, expectedDecode: ProPixelSize
+            ): IntArray {
+                val layer = work.layers.single()
+                val opacity = (layer.opacity * 255f).roundToInt()
+                val actual = render(work, size)
+                val expected = reference(requireNotNull(layer.mask).kind, size, photo, contour, opacity)
+                android.util.Log.i("GZHardGuard",
+                    "$label grid=$size decoded=" + actual.first + " photo=$photo opacity=$opacity nativePeak=" +
+                        actual.second.maxOf { Color.alpha(it) })
+                assertEquals("$label actual source decode on $size", expectedDecode, actual.first)
+                assertArrayEquals("$label independent native hard clipping on $size", expected, actual.second)
+                return actual.second
+            }
+            fun changed(work: ProDocument, target: ProPixelSize = next, limit: Long = cap) {
+                assertTrue("Admitted hard fixture must be valid", ProMath.valid(work))
+                val result = ProImageSize.downsample(work, target, limit)
+                assertTrue(result.toString(), result is ProCanvasExtentChange.Changed)
+                val resized = (result as ProCanvasExtentChange.Changed).document
+                assertEquals(work.copy(canvasSize = target), resized)
+                assertSame(work.layers, resized.layers)
+                assertSame(work.layerTree, resized.layerTree)
+                assertSame(work.sourceCanvasSetup, resized.sourceCanvasSetup)
+            }
+            fun refused(
+                label: String, work: ProDocument, target: ProPixelSize = next,
+                limit: Long = cap, reason: String = samplingReason
+            ) {
+                assertTrue("$label must reach its intended guard as a valid document", ProMath.valid(work))
+                val before = work.copy()
+                val result = ProImageSize.downsample(work, target, limit)
+                assertTrue("$label: $result", result is ProCanvasExtentChange.Declined)
+                assertTrue("$label: $result", (result as ProCanvasExtentChange.Declined).reason.contains(reason))
+                assertEquals(before, work)
+                assertSame(before.layers, work.layers)
+                assertSame(before.layerTree, work.layerTree)
+            }
+            fun mainPhoto(size: ProPixelSize) = RectF(0f, size.height / 8f,
+                size.width * .75f, size.height * .875f)
+            fun insetContour(size: ProPixelSize) = RectF(size.width * .25f, size.height * .25f,
+                size.width * .75f, size.height * .75f)
+            fun decodedSize(size: ProPixelSize) = if (size == sourceSize) ProPixelSize(250, 250)
+                else ProPixelSize(125, 125)
+
+            for (kind in listOf(ProSelectionKind.RECTANGLE, ProSelectionKind.ELLIPSE)) {
+                val photo = attached(kind)
+                val mask = requireNotNull(photo.mask)
+                val work = document(photo)
+                for (size in grids) {
+                    val pixels = compare("$kind hard exterior", work, size,
+                        mainPhoto(size), insetContour(size), decodedSize(size))
+                    fun at(x: Int, y: Int) = pixels[(y * size.height / 128) * size.width + x * size.width / 128]
+                    assertEquals(128, Color.alpha(at(12, 64)))
+                    assertEquals(Color.TRANSPARENT, at(64, 64))
+                    assertEquals(if (kind == ProSelectionKind.ELLIPSE) 128 else 0, Color.alpha(at(38, 38)))
+                    assertEquals(Color.TRANSPARENT, at(100, 64))
+                }
+                changed(work)
+                val leaf = ProLayerNode.Layer(requireNotNull(photo.layerId))
+                val rooted = work.copy(layerTree = ProLayerTree(listOf(leaf)))
+                changed(rooted)
+                assertSame(ProCanvasExtentChange.Unchanged, ProImageSize.resize(work, sourceSize, cap))
+
+                // Both original menu probes fail at this exact cap; the intermediate is legal.
+                assertTrue(ProImageSize.downsample(work, ProPixelSize(1, 1), cap) is ProCanvasExtentChange.Declined)
+                assertTrue(ProImageSize.resize(work, ProPixelSize(257, 257), cap) is ProCanvasExtentChange.Declined)
+                assertTrue("A capped hard $kind reduction must be reachable", ProImageSize.canResize(work, cap))
+                assertTrue(ProImageSize.canResize(rooted, cap))
+
+                val low = document(photo.copy(opacity = 1f / 255f))
+                assertEquals(1, (low.layers.single().opacity * 255f).roundToInt())
+                val lowAlphas = grids.map { size ->
+                    val pixels = compare("$kind direct byte-one opacity", low, size,
+                        mainPhoto(size), insetContour(size), decodedSize(size))
+                    val alpha = Color.alpha(pixels[(size.height / 2) * size.width + size.width * 3 / 32])
+                    assertTrue(alpha in 0..1)
+                    assertEquals("The fully covered exterior reaches the native peak", alpha,
+                        pixels.maxOf { Color.alpha(it) })
+                    alpha
+                }
+                android.util.Log.i("GZHardGuard", "$kind direct byte-one witnesses=$lowAlphas")
+                if (lowAlphas.all { it > 0 }) changed(low)
+                else refused("Native direct opacity has no witness on both grids", low)
+                val roundedZero = document(photo.copy(opacity = .49f / 255f))
+                assertEquals(0, (roundedZero.layers.single().opacity * 255f).roundToInt())
+                for (size in grids) {
+                    assertTrue(compare("$kind rounded-zero opacity", roundedZero, size,
+                        mainPhoto(size), insetContour(size), decodedSize(size)).all { Color.alpha(it) == 0 })
+                }
+                refused("Rounded-zero direct opacity", roundedZero)
+                assertFalse(ProImageSize.canResize(roundedZero, cap))
+
+                val enclosed = document(attached(kind, photo = imported.copy(x = .5f, scale = .5f),
+                    width = 1f, height = 1f))
+                for (size in grids) {
+                    val frame = RectF(size.width * .25f, size.height * .25f,
+                        size.width * .75f, size.height * .75f)
+                    val contour = RectF(0f, 0f, size.width.toFloat(), size.height.toFloat())
+                    val expectedDecode = if (size == sourceSize) ProPixelSize(166, 166) else ProPixelSize(96, 96)
+                    assertTrue(compare("$kind enclosed despite actual decode reduction", enclosed, size,
+                        frame, contour, expectedDecode).all { it == Color.TRANSPARENT })
+                }
+                refused("Enclosed hard inverse has no native exterior", enclosed)
+                assertFalse(ProImageSize.canResize(enclosed, cap))
+
+                val floorSize = ProPixelSize(64, 64)
+                val floorNext = ProPixelSize(32, 32)
+                val floorWork = document(photo, floorSize)
+                for (size in listOf(floorSize, floorNext)) {
+                    assertTrue(compare("$kind unchanged decode floor", floorWork, size,
+                        mainPhoto(size), insetContour(size), ProPixelSize(96, 96)).any { Color.alpha(it) > 0 })
+                }
+                refused("No actual source decode decrease", floorWork, floorNext, floorSize.pixelCount)
+                assertFalse(ProImageSize.canResize(floorWork, floorSize.pixelCount))
+
+                for (silent in listOf(photo.copy(visible = false), photo.copy(opacity = 0f))) {
+                    refused("Hidden or zero-opacity photo", document(silent))
+                    assertFalse(ProImageSize.canResize(document(silent), cap))
+                }
+                refused("Nonproportional hard reduction", work, ProPixelSize(128, 96),
+                    reason = "width-to-height ratio")
+                refused("Hard output pixel budget", work, limit = next.pixelCount - 1,
+                    reason = "full-size export limit")
+                for (limit in listOf(0L, -1L)) {
+                    refused("Nonpositive hard budget", work, limit = limit, reason = "full-size export limit")
+                    assertFalse(ProImageSize.canResize(work, limit))
+                }
+                refused("Unattached hard mask", document(photo.copy(mask = mask.copy(anchor = null))),
+                    reason = compositionReason)
+                refused("Missing source dimensions", document(photo.copy(sourceSize = null, originalIdentity = null)),
+                    reason = compositionReason)
+                refused("Missing source placement", document(photo.copy(sourcePlacement = null, originalIdentity = null)),
+                    reason = compositionReason)
+                refused("Rotated hard photo", document(photo.copy(rotationDegrees = 15f)),
+                    reason = compositionReason)
+                refused("Rotated hard attachment", document(photo.copy(mask = mask.copy(
+                    anchor = requireNotNull(mask.anchor).copy(rotation = 15f)))), reason = compositionReason)
+                refused("Affine hard pose", document(photo.copy(advancedPrecision = ProPrecisionTransform(scaleX = 1.25))),
+                    reason = compositionReason)
+                refused("Perspective hard pose", document(photo.copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .125))),
+                    reason = compositionReason)
+                refused("Non-Normal hard photo", document(photo.copy(blend = ProBlend.MULTIPLY)),
+                    reason = compositionReason)
+                refused("Legacy photo effect", document(photo.copy(effect = ProPixelEffect.INVERT)),
+                    reason = compositionReason)
+                refused("Precision source model", document(photo.copy(
+                    precisionPng16 = ProPrecisionPngRef(identity, RegularWorkingProfile.SRGB))),
+                    reason = compositionReason)
+                val lasso = mask.copy(kind = ProSelectionKind.LASSO,
+                    points = listOf(BrushPoint(.25f, .25f), BrushPoint(.75f, .25f), BrushPoint(.5f, .75f)))
+                refused("Hard Freehand outside the admitted scope", document(photo.copy(mask = lasso)),
+                    reason = compositionReason)
+                val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000098", "Hard owner", listOf(leaf))
+                refused("Group-owned hard inverse", work.copy(layerTree = ProLayerTree(listOf(group))),
+                    reason = compositionReason)
+                val sibling = ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Hard sibling",
+                    originalIdentity = identity).withNewLayerId(), sourceSize)
+                val pair = work.copy(layers = listOf(photo, sibling), layerTree = ProLayerTree(listOf(
+                    leaf, ProLayerNode.Layer(requireNotNull(sibling.layerId)))))
+                refused("Additional root owner", pair, reason = compositionReason)
+                // This valid clipping graph fails the single-root scope before any native probe.
+                refused("Clipping graph outside the single-root scope", pair.copy(layerTree = ProLayerTree(listOf(
+                    leaf, ProLayerNode.Layer(requireNotNull(sibling.layerId), clippingBase = photo.layerId)))),
+                    reason = compositionReason)
+
+                // The cutout is far left: the prior tiny photo is visibly outside it.
+                // A centered hard cutout would hide that photo before the target-cell test.
+                val wideSize = ProPixelSize(256, 4)
+                val wideNext = ProPixelSize(128, 2)
+                val narrow = attached(kind, photo = imported.copy(x = .5f, scale = .5f, opacity = 1f),
+                    centerX = .1f, width = .1f, aspect = 64f)
+                val narrowWork = document(narrow, wideSize)
+                val priorFrame = RectF(127f, 1f, 129f, 3f)
+                val targetFrame = RectF(63.5f, .5f, 64.5f, 1.5f)
+                val prior = compare("$kind prior whole-cell exterior", narrowWork, wideSize, priorFrame,
+                    RectF(12.8f, 1f, 38.4f, 3f), ProPixelSize(166, 166))
+                for ((x, y) in listOf(127 to 1, 128 to 1, 127 to 2, 128 to 2)) {
+                    assertTrue("Prior full photo cell $x,$y is visible", Color.alpha(prior[y * 256 + x]) > 0)
+                }
+                val proposed = compare("$kind fractional target exterior", narrowWork, wideNext, targetFrame,
+                    RectF(6.4f, .5f, 19.2f, 1.5f), ProPixelSize(96, 96))
+                val targetPeak = proposed.maxOf { Color.alpha(it) }
+                android.util.Log.i("GZHardGuard", "$kind fractional target peak=$targetPeak frame=$targetFrame")
+                assertTrue("Fractional photo coverage is real even without a whole target cell", targetPeak > 0)
+                assertEquals(kotlin.math.ceil(targetFrame.left).toInt(), kotlin.math.floor(targetFrame.right).toInt())
+                assertEquals(kotlin.math.ceil(targetFrame.top).toInt(), kotlin.math.floor(targetFrame.bottom).toInt())
+                refused("No complete target photo pixel despite actual decode reduction", narrowWork, wideNext,
+                    wideSize.pixelCount)
+                assertFalse(ProImageSize.canResize(narrowWork, wideSize.pixelCount))
+            }
+            assertArrayEquals("The ordinary PNG remains byte-for-byte original", originalBytes, sourceBytes())
+        } finally { resolver.delete(uri, null, null) }
     }
 
     private fun composition(): ProDocument {
