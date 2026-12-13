@@ -1,0 +1,57 @@
+{
+  "sha": "110d31bf3dca4eab080b952bc4489c405cc6ebd1",
+  "tree": "00e3335ad1f8b0a98fe62fc007443761f6b94c0b",
+  "orderedParents": [
+    "53eafaf0064141a08d99f5fd1f8bdc5c72965d38",
+    "0c1462666fe24d6b30ad895744e83555014b5968"
+  ],
+  "allThreeLeaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageInheritedDevelopTest.kt",
+      "preimage": "586dc18ceb487937bcca238e0bcd27fb3dbd7b58",
+      "blob": "9e42a7c821441cc8249d94947f3b43bf0c80e093"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "preimage": "d7aad53a0b18b3dbdb08d51d1501eec309acfaed",
+      "blob": "e4f0e42310802dee89e9e5f49bdc91b06978249d"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "preimage": "dfbb042531b06178fef9d5cf7a4e8468a92a3d99",
+      "blob": "ab90ca8951f1dcbfb4e86afc10aad2cc7ae4abee"
+    }
+  ],
+  "matchesReviewedSource": true,
+  "solReceipt": 7678270859,
+  "standardOwner": "Sol only; no Pro CI read",
+  "sourceReview": {
+    "head": "0c1462666fe24d6b30ad895744e83555014b5968",
+    "tree": "00e3335ad1f8b0a98fe62fc007443761f6b94c0b",
+    "parent": "53eafaf0064141a08d99f5fd1f8bdc5c72965d38",
+    "reviewer": "p04_import; source only, no CI",
+    "verdict": "CLEAR; root actual merge binding required",
+    "untruncated1119": true,
+    "changed": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageInheritedDevelopTest.kt",
+        "preimage": "586dc18ceb487937bcca238e0bcd27fb3dbd7b58",
+        "blob": "9e42a7c821441cc8249d94947f3b43bf0c80e093",
+        "diff": "+216/-0 one test only, existing helpers/class initialization unchanged"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "preimage": "d7aad53a0b18b3dbdb08d51d1501eec309acfaed",
+        "blob": "e4f0e42310802dee89e9e5f49bdc91b06978249d"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "preimage": "dfbb042531b06178fef9d5cf7a4e8468a92a3d99",
+        "blob": "ab90ca8951f1dcbfb4e86afc10aad2cc7ae4abee"
+      }
+    ],
+    "bPreimagesUnchanged": true,
+    "all19RelevantDependenciesIdentical": true,
+    "applicability": "No production/build/Pro/shared fixture helper or instruction changes; relevant signature/caller unchanged. Full test APK/inventory differs. Original signed proof remains scoped to its actual input."
+  }
+}

@@ -19,13 +19,13 @@ Only `ProImageSize.kt`, `ProCanvasExtentTest.kt` and `AndroidProAdvancedTransfor
 | Android10 / API29 | 5 starts, 5 successful completions | 5 passed, 0 errors/failures/skips | Host, capture and guest0 |
 | Android15 / API35 | 5 starts, 5 successful completions | 5 passed, 0 errors/failures/skips | Host, capture and guest0; durable terminal0 |
 
-JVM unit task, application and instrumentation assembly, signing, installed-input identity and independent APKv2 signature/content-digest verification passed. Input artifact16690657411, API29 receipt16690548508, API35 receipt16690458220.
+JVM unit task, application and instrumentation assembly, signing, exact archived-input binding, fresh-install receipts and independent APKv2 signature/content-digest verification passed. Installed /data/app bytes were not independently pulled. Input artifact16690657411, API29 receipt16690548508, API35 receipt16690458220.
 
 Signed application `060fb1b39b665fb41152206cccf6bbdd8cb81107`, tree `ce794923b086e6c0a297dbf399e53826f3919daf`; check `07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f`, tree `0fb65dee85c00a3de34a4bda8f3d312f8e3edb36`.
 
 The five affected methods cover both mask shapes, full current/target native grids, real decode reduction, independent PNG pixels, original bytes, capped public menu, Cancel/stale Apply refusal, one history entry, Undo/Redo, editable mask history and exact named reopen. The mounted authored4096/source256 case actually decodes125×125 at target128×128; model guards independently observe250×250→125×125 and refuse decode-floor, zero-opacity, invisible and unsupported cases.
 
-CURRENT_BASE_PREPARATION
+Current-base submission: `d10867d7b5506ff5312a9cb61ab607b7a5bcff7e`, tree `38ec8d1873ca4999362716fe445326a7c651d11a`, sole parent actual #406 `110d31bf3dca4eab080b952bc4489c405cc6ebd1`. Its only three changed blobs exactly match the signed application. The incoming #405 Regular Batch changes and #406 Collage test/documentation changes were individually reviewed; relevant Pro/native/decoder/store/history/host/build dependencies and all three preimages retain applicability. This is a source-applicability carry, not a claim that the signed pair was built from this integration tree. Sol acknowledged the following slot in [7678191971](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7678191971), now clear after [actual #406](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7678270859).
 
 [READY and complete proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7678167301). [Private input/raw/JUnit/build evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/c6f6a6d5690d0815753c4182bf8b67d8e8f4d702/docs/pro-work/p04-hard).
 
