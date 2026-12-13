@@ -794,7 +794,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 touchTag("regular-batch-resume-output-$waitingId")
                 await("2 of 3 verified · 1 skipped", 60_000).assertIsDisplayed()
                 tap("New batch")
-                await("Original size · 0 selected · 0 files").assertIsDisplayed()
+                await("Choose output folder…").assertIsDisplayed()
+                compose.onNodeWithTag("regular-batch-outputs").assertDoesNotExist()
                 assertNull(picker.pending)
             }
 
