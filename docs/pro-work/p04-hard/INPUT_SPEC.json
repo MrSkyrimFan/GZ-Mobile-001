@@ -1,0 +1,43 @@
+{
+  "run": 49147862595,
+  "attempt": 1,
+  "application": "060fb1b39b665fb41152206cccf6bbdd8cb81107",
+  "application_tree": "ce794923b086e6c0a297dbf399e53826f3919daf",
+  "check": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeMenuDownsamplesHardInvertedMasksFromA4096Canvas",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#hardInvertedRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#imageSizeAvailabilityFindsSourceAwareInverseReductionAtTheCap"
+  ],
+  "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+  "required": [
+    "published ZIP size/SHA256/CRC/unique entries",
+    "exact check/app tree and five-selector CSV",
+    "actual APK bytes and binary packages",
+    "independent v2 cryptography and whole-content chunk digest",
+    "each APK own archived cert/public key then current pair equality",
+    "per-tier exact raw starts/completions/JUnit and exits"
+  ],
+  "priorSignerConstant": false,
+  "artifact": {
+    "id": 16690657411,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212115598,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411/zip",
+    "expired": false,
+    "created_at": "2026-12-13T18:41:47Z",
+    "expires_at": "2027-03-13T18:36:24Z",
+    "updated_at": "2026-12-13T18:41:47Z",
+    "digest": "sha256:b77bb0e3cc4c29a93dd9cf53630882b9fdbc97ccd03d2462ede7be44abc0e251",
+    "workflow_run": {
+      "id": 49147862595,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-hard-resume",
+      "head_sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f"
+    }
+  }
+}

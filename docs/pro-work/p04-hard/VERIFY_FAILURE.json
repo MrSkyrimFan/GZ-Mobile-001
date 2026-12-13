@@ -1,0 +1,82 @@
+{
+  "phase": "independent signed-input verification",
+  "time": "2026-12-13 18:45:10 UTC",
+  "run": 49147862595,
+  "attempt": 1,
+  "application": "060fb1b39b665fb41152206cccf6bbdd8cb81107",
+  "check": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f",
+  "artifact": {
+    "id": 16690657411,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212115598,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16690657411/zip",
+    "expired": false,
+    "created_at": "2026-12-13T18:41:47Z",
+    "expires_at": "2027-03-13T18:36:24Z",
+    "updated_at": "2026-12-13T18:41:47Z",
+    "digest": "sha256:b77bb0e3cc4c29a93dd9cf53630882b9fdbc97ccd03d2462ede7be44abc0e251",
+    "workflow_run": {
+      "id": 49147862595,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-hard-resume",
+      "head_sha": "07c5ea5f1e4c45bee3e4587c1a466e4c9c6cc14f"
+    }
+  },
+  "archiveHashAndSizeMatched": true,
+  "verifier": "verify_apks.py",
+  "verifierSha256": "f84a0161c38fc881d4a7b8dcd9486c870ac54c5b031df1fafad3b695d797a596",
+  "orchestrator": "verify_inputs.py",
+  "orchestratorSha256": "0b654100753259ed13c16b3105fac1d603380c1b703a8631ac93f486c885381a",
+  "result": {
+    "passed": false,
+    "error_type": "ValueError",
+    "error": "signed data: trailing bytes"
+  },
+  "runtimeFailure": false,
+  "action": "Preserve failure; root alone inspect exact signed tail, helper official parser research without artifact reads. No CI retry.",
+  "actualTailEvidence": {
+    "app.apk": [
+      {
+        "signed_data_size": 808,
+        "signed_data_sha256": "2bf83e3c5e58d069069c01d35da4481151e09642b30a0479b5f443917dc8ac2c",
+        "fields": {
+          "digests": 44,
+          "certs": 748,
+          "attrs": 0
+        },
+        "tail_hex": "00000000",
+        "tail_size": 4,
+        "signature_algorithms": [
+          "0x103"
+        ],
+        "signature_verified_before_tail_parse": true,
+        "computed_digest": "1bfd6682d0b818364cbe5826ee6c0fe57ba9f60aade73ef2fb16f1ca027d70c5",
+        "signed_digest": "1bfd6682d0b818364cbe5826ee6c0fe57ba9f60aade73ef2fb16f1ca027d70c5"
+      }
+    ],
+    "test.apk": [
+      {
+        "signed_data_size": 808,
+        "signed_data_sha256": "0818eb51e229b2877580af1c94ef0a33bda030904fafb3cd6517f2f71aaf37ce",
+        "fields": {
+          "digests": 44,
+          "certs": 748,
+          "attrs": 0
+        },
+        "tail_hex": "00000000",
+        "tail_size": 4,
+        "signature_algorithms": [
+          "0x103"
+        ],
+        "signature_verified_before_tail_parse": true,
+        "computed_digest": "b2ece059c4bb161a9beae71f2e9e1cdabe9d36d1cd04668e044ce3268fee28e1",
+        "signed_digest": "b2ece059c4bb161a9beae71f2e9e1cdabe9d36d1cd04668e044ce3268fee28e1"
+      }
+    ]
+  },
+  "failureComment": 7678097747,
+  "correction": "Bounded AOSP fourth-empty-field support only; full signed bytes remain authenticated; no app/check change; local reinspection pending",
+  "currentInspector": "60eb0b9fb7356bf9f36850ab9a86f1c4e1e487c483ad59c43b9d9860ce69aac6"
+}

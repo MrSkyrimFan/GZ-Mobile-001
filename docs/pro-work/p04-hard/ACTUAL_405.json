@@ -1,0 +1,77 @@
+{
+  "pr": 405,
+  "sha": "53eafaf0064141a08d99f5fd1f8bdc5c72965d38",
+  "tree": "b47753a58a973082e28b6bef8fdebf3eb50d88c8",
+  "orderedParents": [
+    "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "dafc61ca8ad95f735e532916798929d4ba09fe50"
+  ],
+  "allEightLeaves": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchOwnerAtScaleTest.kt",
+      "blob": "b33c141b46f26e8a4228ec7cb4db39abb5f0ea9c"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchPairProcessRecovery.kt",
+      "blob": "ecd9b83ed2ff7959eda293879dead6eab0b0c468"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBatchRunnerTest.kt",
+      "blob": "9d54e63068ebe849d474916a6a090288b6b56b9d"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt",
+      "blob": "c34af0cb10659f2fb1af298aae622e946efbd1db"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchCatalogPanel.kt",
+      "blob": "f8dc309880fb9a3fd7564aefc19661f967a4e05a"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularBatchRunner.kt",
+      "blob": "d8ccbba2693e9669a25eed7301d8069bbf73527a"
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "blob": "d7aad53a0b18b3dbdb08d51d1501eec309acfaed"
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "blob": "dfbb042531b06178fef9d5cf7a4e8468a92a3d99"
+    }
+  ],
+  "matchesPreparedSourceReview": true,
+  "solReceipt": 7678054942,
+  "standardOwner": "Sol; no Pro CI read",
+  "bApplicability": {
+    "preparedHead": "dafc61ca8ad95f735e532916798929d4ba09fe50",
+    "preparedTree": "b47753a58a973082e28b6bef8fdebf3eb50d88c8",
+    "base": "3c77e4c62f037dbe9f2cee6f8f88716407722b77",
+    "baseTree": "c092967e730ef0ec4dd99840eed7530a770c8c8b",
+    "candidate": "060fb1b39b665fb41152206cccf6bbdd8cb81107",
+    "candidateTree": "ce794923b086e6c0a297dbf399e53826f3919daf",
+    "allTreesUntruncated1119": true,
+    "reviewer": "p04_import; source-only, no CI reads",
+    "verdict": "CLEAR; actual merge binding still required",
+    "changedPaths": {
+      "application": [
+        "AndroidRegularBatchOwnerAtScaleTest.kt",
+        "AndroidRegularBatchPairProcessRecovery.kt",
+        "AndroidRegularBatchRunnerTest.kt",
+        "AndroidU1ProcessRecoveryTest.kt",
+        "ui/RegularBatchCatalogPanel.kt",
+        "ui/RegularBatchRunner.kt"
+      ],
+      "canonical": [
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/WORK_LEDGER.md"
+      ]
+    },
+    "signature": "RegularBatchRunner.reconcile(jobId,revision,outputId,attemptId), updated actual panel and runner/pair-recovery callers; two explicit r12-after-close external phase branches; no B selector or Pro host signature change",
+    "bPreimagesUnchanged": true,
+    "allRelevantBDependenciesUnchanged": true,
+    "buildAndManifestUnchanged": true,
+    "completeApkIdentityDifferent": true,
+    "noNewBQualificationImplied": true
+  }
+}

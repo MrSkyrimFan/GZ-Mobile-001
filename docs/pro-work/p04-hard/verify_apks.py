@@ -304,6 +304,14 @@ def inspect(path, signature_receipt=None, expected_package=None):
             digests = algorithm_records(signed_reader.lp(), "digests")
             certificates = sequence(signed_reader.lp(), "certificates")
             attributes = sequence(signed_reader.lp(), "attributes")
+            # AOSP apksig V2SchemeSigner emits a fourth, empty LP element.
+            # The untouched full signed_data (including this field) has already
+            # passed cryptographic signature verification above. Accept only
+            # the older three-field form or that exact four-byte empty field.
+            # https://android.googlesource.com/platform/tools/apksig/+/6be64b9/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java
+            signed_data_tail = signed_reader.take(len(signed_reader.data) - signed_reader.pos)
+            require(signed_data_tail in (b"", b"\0\0\0\0"),
+                    "Unsupported signed-data trailing field")
             signed_reader.end()
             require([x[0] for x in signatures] == [x[0] for x in digests], "Signature and digest algorithm lists differ")
             require(bool(certificates), "Signer has no certificate")
@@ -328,6 +336,8 @@ def inspect(path, signature_receipt=None, expected_package=None):
                             "certificate_chain_sha256": [hashlib.sha256(c).hexdigest() for c in certificates],
                             "public_key_sha256": hashlib.sha256(public_bytes).hexdigest(),
                             "algorithms": verified_algorithms, "attribute_ids": [hex(x) for x in attribute_ids],
+                            "signed_data_tail_hex": signed_data_tail.hex(),
+                            "signed_data_tail_form": "apksig-empty-fourth-field" if signed_data_tail else "three-field",
                             "ignored_unknown_algorithms": [hex(a) for a, _ in signatures if a not in ALGORITHMS]})
         result = {"file": str(path.resolve()), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                   "signing_block_start": block_start, "central_directory_start": cd_start,

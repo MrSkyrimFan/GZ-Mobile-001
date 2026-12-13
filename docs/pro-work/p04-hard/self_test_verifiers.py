@@ -46,7 +46,7 @@ def binary_manifest(package, utf8=True):
     return struct.pack("<HHI", 3, 8, 8 + len(rest)) + rest
 
 
-def signed_synthetic_apk(key, certificate, utf8=True, duplicate=False, mismatched_ids=False):
+def signed_synthetic_apk(key, certificate, utf8=True, duplicate=False, mismatched_ids=False, signed_tail=b""):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as archive:
         archive.writestr("AndroidManifest.xml", binary_manifest("example.synthetic.test", utf8))
@@ -63,7 +63,7 @@ def signed_synthetic_apk(key, certificate, utf8=True, duplicate=False, mismatche
     digest = hashlib.sha256(b"\x5a" + struct.pack("<I", len(leaves)) + b"".join(leaves)).digest()
     public = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     cert_der = certificate.public_bytes(serialization.Encoding.DER)
-    signed_data = lp(lp(struct.pack("<I", 0x0103) + lp(digest))) + lp(lp(cert_der)) + lp(b"")
+    signed_data = lp(lp(struct.pack("<I", 0x0103) + lp(digest))) + lp(lp(cert_der)) + lp(b"") + signed_tail
     algorithm = 0x0104 if mismatched_ids else 0x0103
     signature = key.sign(signed_data, padding.PKCS1v15(), hashes.SHA512() if mismatched_ids else hashes.SHA256())
     signatures = lp(struct.pack("<I", algorithm) + lp(signature))
@@ -152,7 +152,29 @@ def main():
         proof = verify_apks.inspect(apk_path, receipt_path, "example.synthetic.test")
         assert proof["v2_signers"][0]["algorithms"][0]["signature_verified"]
         assert proof["v2_signers"][0]["algorithms"][0]["chunked_digest_verified"]
+        assert proof["v2_signers"][0]["signed_data_tail_hex"] == ""
         results.append({"case": "valid RSA256 multichunk ZIP and UTF8 manifest with own receipt", "passed": True})
+        padded, _ = signed_synthetic_apk(key, cert, signed_tail=lp(b""))
+        apk_path.write_bytes(padded)
+        proof = verify_apks.inspect(apk_path, receipt_path, "example.synthetic.test")
+        assert proof["v2_signers"][0]["signed_data_tail_hex"] == "00000000"
+        assert proof["v2_signers"][0]["signed_data_tail_form"] == "apksig-empty-fourth-field"
+        results.append({"case": "AOSP apksig signed empty fourth field", "passed": True})
+        changed_tail = bytearray(padded)
+        cert_der = cert.public_bytes(serialization.Encoding.DER)
+        tail_start = padded.find(cert_der) + len(cert_der) + 4
+        assert changed_tail[tail_start:tail_start + 4] == b"\0" * 4
+        changed_tail[tail_start] = 1
+        apk_path.write_bytes(changed_tail)
+        expect_reject("changed signed fourth field without resigning", lambda: verify_apks.inspect(apk_path), results)
+        for label, tail in (("truncated fourth field", b"\0" * 3),
+                            ("nonempty signed fourth field", lp(b"X")),
+                            ("additional empty fifth field", lp(b"") + lp(b"")),
+                            ("bytes after empty fourth field", lp(b"") + b"X")):
+            malformed, _ = signed_synthetic_apk(key, cert, signed_tail=tail)
+            apk_path.write_bytes(malformed)
+            expect_reject(label, lambda: verify_apks.inspect(apk_path), results)
+        apk_path.write_bytes(apk)
         expect_reject("wrong expected binary package", lambda: verify_apks.inspect(apk_path, expected_package="wrong.package"), results)
         receipt_path.write_text(receipt.replace(hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest(), "0" * 64))
         expect_reject("wrong own archived certificate", lambda: verify_apks.inspect(apk_path, receipt_path), results)
