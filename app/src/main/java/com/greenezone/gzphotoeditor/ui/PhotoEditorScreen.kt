@@ -7,7 +7,9 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -218,6 +220,21 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+
+// Private diagnostic for the mounted Canon EOS 450D fixture.
+private class Canon450dHostTrace(
+    private val route: String,
+    private val startedAtNanos: Long = SystemClock.elapsedRealtimeNanos()
+) {
+    fun stage(name: String) = stageAt(name, SystemClock.elapsedRealtimeNanos())
+
+    fun stageAt(name: String, atNanos: Long) {
+        val elapsedMs = (atNanos - startedAtNanos) / 1_000_000L
+        Log.i("GzCanon450DHost", "route=$route attemptNs=$startedAtNanos elapsedMs=$elapsedMs stage=$name")
+    }
+
+    fun failure(phase: String, error: Throwable) = stage("$phase failure=" + error.javaClass.simpleName)
+}
 
 private class ProWorkingSaveReceipt(val expected: NativeWorkState) {
     val result = CompletableDeferred<NativeWorkFailure?>()
@@ -1031,17 +1048,23 @@ fun PhotoEditorScreen(
         beforePreparing: suspend () -> Boolean = { true },
         onPrecisionProfileRequired: ((RegularPrecisionSource.OpenResult.AssignmentRequired) -> Unit)? = null,
         onLoadFinished: () -> Unit = {},
+        canon450dTrace: Canon450dHostTrace? = null,
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
     ) {
         val request = ++loadingToken
+        canon450dTrace?.stage("load scheduled")
         scope.launch {
+            canon450dTrace?.stage("load started")
             operationBusy = true
             if (!restoringExport) notice = "Opening photo…"
             var unownedPhoto: PreparedRegularPhoto? = null
             var originalGrant: ProLinkGrantLeases.Lease? = null
             try {
-                if (!beforePreparing()) return@launch
+                if (!beforePreparing()) {
+                    canon450dTrace?.stage("load preflight declined")
+                    return@launch
+                }
                 if (provisionalOriginalGrant) {
                     withContext(Dispatchers.IO) { originalGrant = holdRegularOriginalGrant(resolver, uri) }
                 } else {
@@ -1081,7 +1104,8 @@ fun PhotoEditorScreen(
                                     throw IOException("The Catalog ${precisionFormat.name} profile does not match the verified source.")
                                 }
                             }
-                        } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
+                        } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat,
+                            onPreparationStage = canon450dTrace?.let { it::stage })
                     }
                     expectedCatalog != null -> prepareCatalogPhoto(context, uri, expectedCatalog, restored)
                     else -> {
@@ -1096,22 +1120,31 @@ fun PhotoEditorScreen(
                     }
                 }
                 unownedPhoto = prepared
-                if (request != loadingToken || !beforePublish()) return@launch
+                canon450dTrace?.stage("photo preparation complete")
+                if (request != loadingToken || !beforePublish()) {
+                    canon450dTrace?.stage("load publication ownership declined")
+                    return@launch
+                }
+                canon450dTrace?.stage("load publication started")
                 publish(prepared, { request == loadingToken }) {
                     originalGrant?.adopted()
                     installPreparedPhoto(prepared, uri, restored, establishBaseline, restoringExport,
                         projectRef, restoredOwnerId)
                     unownedPhoto = null
+                    canon450dTrace?.stage("photo installed")
                     onLoaded()
                 }
             } catch (cancelled: CancellationException) {
+                canon450dTrace?.failure("load cancelled", cancelled)
                 throw cancelled
-            } catch (_: OutOfMemoryError) {
+            } catch (memory: OutOfMemoryError) {
+                canon450dTrace?.failure("load failed", memory)
                 if (request == loadingToken) {
                     val message = "There is not enough memory to open this photo."
                     if (expectedCatalog != null && !restoringExport) onCatalogFailure(message) else notice = message
                 }
             } catch (error: Exception) {
+                canon450dTrace?.failure("load failed", error)
                 if (request == loadingToken && expectedCatalog != null && !restoringExport) {
                     onCatalogFailure(error.message ?: "The catalog photo could not be opened.")
                 } else if (request == loadingToken && unownedPhoto == null && onVerifiedSourceFailure != null) {
@@ -1137,6 +1170,7 @@ fun PhotoEditorScreen(
                     else "Could not open photo: " + (error.message ?: "file missing or permission revoked")
                 }
             } finally {
+                canon450dTrace?.stage("load finalizing")
                 unownedPhoto?.discard()
                 originalGrant?.let { lease ->
                     withContext(NonCancellable) { withContext(Dispatchers.IO) { lease.close() } }
@@ -1162,6 +1196,7 @@ fun PhotoEditorScreen(
                         pendingDeparture = null
                     }
                 }
+                canon450dTrace?.stage("load finalized")
             }
         }
     }
@@ -2095,7 +2130,11 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun openPreparedPhoto(candidate: PhotoReplacement, reconnect: RegularNamedOriginalRequest? = null) {
+    fun openPreparedPhoto(
+        candidate: PhotoReplacement,
+        reconnect: RegularNamedOriginalRequest? = null,
+        canon450dTrace: Canon450dHostTrace? = null
+    ) {
         val hdrMerge = candidate.hdrMerge
         val focusStack = candidate.focusStack
         val panorama = candidate.panorama
@@ -2106,8 +2145,13 @@ fun PhotoEditorScreen(
             focusStack?.discard()
             panorama?.discard()
         }
-        val pending = pendingDeparture ?: run { discardUnsubmittedComposite(); return }
+        val pending = pendingDeparture ?: run {
+            canon450dTrace?.stage("open declined without a pending departure")
+            discardUnsubmittedComposite()
+            return
+        }
         if (!departureOwned(pending)) {
+            canon450dTrace?.stage("open departure ownership declined")
             discardUnsubmittedComposite()
             cancelDeparture()
             return
@@ -2163,6 +2207,7 @@ fun PhotoEditorScreen(
         val standaloneOpen = recoverStandaloneRegular && tileEntryBaseline == null && onDoneCollagePhoto == null &&
             (outgoing != null || knownVacant && !legacyExportOwner)
         if (!standaloneOpen) {
+            canon450dTrace?.stage("standalone open declined")
             if (reconnect != null) {
                 cancelDeparture()
                 reportOpenFailure("The current photo changed. Open the saved project again.")
@@ -2203,6 +2248,7 @@ fun PhotoEditorScreen(
         }
         var packageInstallation = false
         var compositePublicationSubmitted = false
+        canon450dTrace?.stage("standalone open accepted")
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
@@ -2247,6 +2293,7 @@ fun PhotoEditorScreen(
                 if (packageInstallation) packaged?.finishInstallation()
                 if (!compositePublicationSubmitted) discardUnsubmittedComposite()
             },
+            canon450dTrace = canon450dTrace,
             publish = publication@{ photo, loadIsCurrent, install ->
                 if (packaged != null && photo.dimensions != (packaged.recipe.width to packaged.recipe.height)) {
                     reportOpenFailure("The photo package's original geometry could not be verified.")
@@ -2273,13 +2320,16 @@ fun PhotoEditorScreen(
                     }
                 )
                 val next = NativeWorkState(owner, NativeWorkMode.REGULAR, regular, pro = null, link = null)
+                canon450dTrace?.stage("native work staging started")
                 val staged = when (val result = nativeStore.prepare(next)) {
                     is NativeWorkResult.Ok -> result.value
                     is NativeWorkResult.Failed -> {
+                        canon450dTrace?.stage("native work staging declined")
                         if (loadIsCurrent() && ownsDeparture()) reportOpenFailure(nativeWorkMessage(result.reason))
                         return@publication
                     }
                 }
+                canon450dTrace?.stage("native work staged")
                 var parked: NativeWorkPrepared? = null
                 try {
                     if (reblendPrior != null) {
@@ -2327,6 +2377,7 @@ fun PhotoEditorScreen(
                     var catalogRejected = false
                     var namedRejected = false
                     var reblendExportHeld = false
+                    canon450dTrace?.stage("native publication gate entered")
                     val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
                         write = { catalog ->
                             if (verifiedNamed != null && (!namedVersionUnchanged() || !stillOwned())) {
@@ -2352,7 +2403,10 @@ fun PhotoEditorScreen(
                                         if (hdrMerge != null || focusStack != null || panorama != null) {
                                             compositePublicationSubmitted = true
                                         }
+                                        canon450dTrace?.stage("native acknowledgement started")
                                         val result = nativeStore.acknowledge(catalog.revision, staged, displaced = parked)
+                                        canon450dTrace?.stage(if (result is NativeWorkResult.Ok)
+                                            "native acknowledgement stored" else "native acknowledgement declined")
                                         if (result is NativeWorkResult.Ok && packaged != null) {
                                             withContext(Dispatchers.IO) { packaged.adopted() }
                                         }
@@ -2399,6 +2453,7 @@ fun PhotoEditorScreen(
                                 notice = "Photo package opened"
                             }
                         })
+                    if (failed != null) canon450dTrace?.stage("native publication declined")
                     if (failed != null && stillOwned()) {
                         if (namedRejected) cancelDeparture()
                         reportOpenFailure(when {
@@ -2945,7 +3000,11 @@ fun PhotoEditorScreen(
         )
     }
 
-    suspend fun prepareNativePhoto(state: NativeWorkState, recoveredOwner: Boolean = false): PreparedRegularPhoto? {
+    suspend fun prepareNativePhoto(
+        state: NativeWorkState,
+        recoveredOwner: Boolean = false,
+        onPreparationStage: ((String) -> Unit)? = null
+    ): PreparedRegularPhoto? {
         val regular = state.regular ?: return null
         if (recoveredOwner && regular.uri.authority == context.packageName + ".nativework") {
             withContext(Dispatchers.IO) { RegularPortablePhotoFile.restoreAcceptedArtwork(context, regular.uri) }
@@ -2965,7 +3024,8 @@ fun PhotoEditorScreen(
                 }
                 return prepareDecodedPrecisionPhoto(context, currentCamera, regular.document)
             }
-            return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat)
+            return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat,
+                onPreparationStage = onPreparationStage)
         }
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
             val id = UUID.fromString(regular.sourceId.removePrefix(CATALOG_SOURCE_PREFIX))
@@ -3904,6 +3964,10 @@ fun PhotoEditorScreen(
 
     LaunchedEffect(nativeStore, needsNativeRestore) {
         if (!needsNativeRestore) return@LaunchedEffect
+        val restoreAttempt = Canon450dHostTrace("native-restore")
+        // The catalog does not identify the camera format until its active record is loaded.
+        restoreAttempt.stage("native restore record load started (unclassified)")
+        var canon450dRestore: Canon450dHostTrace? = null
         var prepared: PreparedRegularPhoto? = null
         var preserveIndependentPro = false
         try {
@@ -3917,6 +3981,7 @@ fun PhotoEditorScreen(
                     return@LaunchedEffect
                 }
             }
+            val catalogReadAt = SystemClock.elapsedRealtimeNanos()
             nativeCatalog = catalog
             val route = catalog.route
             val active = catalog.active
@@ -3938,6 +4003,7 @@ fun PhotoEditorScreen(
                 }
                 return@LaunchedEffect
             }
+            val activeReadStartedAt = SystemClock.elapsedRealtimeNanos()
             when (val loaded = nativeStore.load(active.ref)) {
                 is NativeWorkResult.Failed -> {
                     proDocument = ProDocument()
@@ -3947,9 +4013,20 @@ fun PhotoEditorScreen(
                 }
                 is NativeWorkResult.Ok -> {
                     val state = loaded.value.state
+                    val regular = state.regular
+                    if (regular?.precisionFormat == RegularPrecisionFormat.CANON_450D_CR2 &&
+                        regular.precision != null) {
+                        canon450dRestore = restoreAttempt
+                        restoreAttempt.stageAt("native catalog read complete", catalogReadAt)
+                        restoreAttempt.stageAt("native active record read started", activeReadStartedAt)
+                        restoreAttempt.stage("native active record loaded (Canon 450D)")
+                    }
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
-                    prepared = prepareNativePhoto(state, recoveredOwner = true)
+                    canon450dRestore?.stage("restore photo preparation started")
+                    prepared = prepareNativePhoto(state, recoveredOwner = true,
+                        onPreparationStage = canon450dRestore?.let { it::stage })
+                    canon450dRestore?.stage("restore photo preparation complete")
                     applyNativeWork(state, prepared, preserveIndependentPro)
                     prepared = null
                     nativeActive = loaded.value
@@ -3957,17 +4034,21 @@ fun PhotoEditorScreen(
                     val keepExportRoute = standaloneRegular && (preserveIndependentPro ||
                         startupWorkspace == ExportWorkspace.COLLAGE || startupWorkspace == ExportWorkspace.GIF)
                     workspaceNavigation = WorkspaceNavigation(current = if (keepExportRoute) recoveredWorkspace else nativeRoute)
+                    canon450dRestore?.stage("native work installed")
                 }
             }
         } catch (cancelled: CancellationException) {
+            canon450dRestore?.failure("restore cancelled", cancelled)
             throw cancelled
-        } catch (_: OutOfMemoryError) {
+        } catch (memory: OutOfMemoryError) {
+            canon450dRestore?.failure("restore failed", memory)
             if (!preserveIndependentPro) {
                 proDocument = ProDocument()
                 proSession = ProWorkspaceSession()
             }
             nativeOpenError = "There is not enough memory to restore the previous editing session."
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            canon450dRestore?.failure("restore failed", error)
             if (!preserveIndependentPro) {
                 proDocument = ProDocument()
                 proSession = ProWorkspaceSession()
@@ -3976,6 +4057,7 @@ fun PhotoEditorScreen(
         } finally {
             prepared?.discard()
             nativeReady = true
+            canon450dRestore?.stage("restore finalized nativeReady=true")
         }
     }
 
@@ -4172,10 +4254,19 @@ fun PhotoEditorScreen(
     photoPickerToken?.let { launchToken ->
         key(launchToken.operationId) {
             val kind = pendingDeparture?.takeIf { it.token == launchToken }?.kind
+            val pickerTrace = remember {
+                if (kind == PhotoDepartureKind.PICK_CANON_450D) Canon450dHostTrace("picker") else null
+            }
             fun accept(uri: Uri?) {
-                val pending = pendingDeparture ?: return
+                val pending = pendingDeparture ?: run {
+                    pickerTrace?.stage("picker callback declined without a pending request uriPresent=${uri != null}")
+                    return
+                }
                 if (photoPickerToken != launchToken || pending.token != launchToken ||
-                    pending.kind != kind || !departureOwned(pending)) return
+                    pending.kind != kind || !departureOwned(pending)) {
+                    pickerTrace?.stage("picker callback ownership declined uriPresent=${uri != null}")
+                    return
+                }
                 val format = when (pending.kind) {
                     PhotoDepartureKind.PICK_PHOTO -> null
                     PhotoDepartureKind.PICK_PRECISION -> RegularPrecisionFormat.PNG16
@@ -4193,11 +4284,16 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_CANON_20D -> RegularPrecisionFormat.CANON_20D_CR2
                     PhotoDepartureKind.PICK_SONY_A7S_III -> RegularPrecisionFormat.SONY_A7S_III_ARW
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
-                    else -> return
+                    else -> {
+                        pickerTrace?.stage("picker callback kind declined uriPresent=${uri != null}")
+                        return
+                    }
                 }
+                pickerTrace?.stage("picker callback accepted uriPresent=${uri != null}")
                 photoPickerToken = null
                 if (uri == null) cancelDeparture()
-                else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format))
+                else openPreparedPhoto(PhotoReplacement(uri, precisionFormat = format),
+                    canon450dTrace = pickerTrace.takeIf { format == RegularPrecisionFormat.CANON_450D_CR2 })
             }
             if (kind == PhotoDepartureKind.PICK_DNG || kind == PhotoDepartureKind.PICK_TIFF ||
                 kind == PhotoDepartureKind.PICK_HDR_PQ ||
@@ -4223,7 +4319,9 @@ fun PhotoEditorScreen(
                             arrayOf("image/x-sony-arw", "image/arw", "application/octet-stream")
                         else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
                     }
+                    pickerTrace?.stage("picker launch started")
                     picker.launch(mimeTypes)
+                    pickerTrace?.stage("picker launch returned")
                 }
             } else {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), ::accept)

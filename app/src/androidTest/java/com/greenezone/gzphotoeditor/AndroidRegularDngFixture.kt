@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
@@ -845,6 +846,9 @@ internal class RegularDngEditor(
     fun openCanonCr2(uri: Uri?, eos450d: Boolean = false) =
         openCanonCr2Input(if (eos450d) "Open Canon EOS 450D CR2…" else "Open Canon EOS 350D CR2…", uri)
 
+    fun openCanon450dWithRegistryAcknowledgment(uri: Uri) =
+        openCanonCr2Input("Open Canon EOS 450D CR2…", uri, requireDispatchAcceptance = true)
+
     fun openCanon400dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 400D CR2…", uri)
 
     fun openCanon40dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 40D CR2…", uri)
@@ -857,13 +861,18 @@ internal class RegularDngEditor(
 
     fun openCanon500dCr2(uri: Uri?) = openCanonCr2Input("Open Canon 500D, T1i or Kiss X3 CR2…", uri)
 
-    private fun openCanonCr2Input(command: String, uri: Uri?) {
+    private fun openCanonCr2Input(command: String, uri: Uri?, requireDispatchAcceptance: Boolean = false) {
         tap("Options")
         waitText(command)
         compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
         compose.waitUntil(15_000) { pickers.inputReady }
-        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.CR2) }
+        compose.runOnIdle {
+            val accepted = pickers.deliverInput(uri, RegularFixtureInput.CR2)
+            if (requireDispatchAcceptance) {
+                check(accepted) { "The activity result registry did not accept the Canon 450D picker result." }
+            }
+        }
     }
 
     fun openSonyA7sIiiArw(uri: Uri?) =
@@ -1099,7 +1108,62 @@ internal class RegularDngEditor(
     fun awaitPro(predicate: (NativeProState) -> Boolean): NativeProState =
         awaitWork { state -> state.pro?.takeIf { state.mode == NativeWorkMode.PRO && predicate(it) } }
 
-    private fun <T : Any> awaitWork(select: (NativeWorkState) -> T?): T {
+    fun awaitRegularWithOpeningEvidence(predicate: (NativeRegularState) -> Boolean): NativeRegularState {
+        val sampledStatuses = linkedSetOf<String>()
+        var nextSample = 0L
+        val sampleStatus: () -> Unit = {
+            val now = SystemClock.elapsedRealtime()
+            if (now >= nextSample) {
+                nextSample = now + 500
+                runCatching { mountedPhotoStatuses() }.onSuccess { sampledStatuses.addAll(it) }
+            }
+        }
+        try {
+            return awaitWork(onPoll = sampleStatus) { it.regular?.takeIf(predicate) }
+        } catch (timeout: ComposeTimeoutException) {
+            val finalMount = runCatching { mountedPhotoSummary() }
+                .getOrElse { "unable to inspect mounted photo: ${it.message}" }
+            val samples = sampledStatuses.take(12)
+            Log.i("GzMountedNativeWork", "Photo acknowledgment timed out. Sampled status text=$samples. $finalMount")
+            throw timeout
+        }
+    }
+
+    private fun mountedPhotoStatuses(): List<String> {
+        val exactLabels = setOf(
+            "Opening photo…",
+            "Processing…",
+            "Restoring work…",
+            "Choose Options → New Photo to begin.",
+            "Media opened",
+            "Project restored",
+            "There is not enough memory to open this photo.",
+            "Could not open the work",
+            "The previous editing session needs its source media before it can reopen.",
+            "There is not enough memory to restore the previous editing session."
+        )
+        fun isPhotoStatus(text: String) = text in exactLabels ||
+            text.startsWith("Could not open photo:") || text.contains("unsupported or unreadable")
+
+        val statusNode = SemanticsMatcher("photo opening and restoration status") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { isPhotoStatus(it.text) }
+        }
+        return compose.onAllNodes(statusNode, useUnmergedTree = true).fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+            .map { it.text }.filter(::isPhotoStatus).map { it.take(160) }.distinct()
+    }
+
+    private fun mountedPhotoSummary(): String {
+        val options = compose.onNodeWithTag("workspace-options")
+        val enabledOptions = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+        val headers = compose.onAllNodesWithTag("workspace-header").fetchSemanticsNodes().size
+        return "Headers=$headers, Options visible=${options.isDisplayed()}, " +
+            "enabled Options visible=${enabledOptions.isDisplayed()}, canvas visible=${canvas.isDisplayed()}, " +
+            "mounted status text=${mountedPhotoStatuses()}"
+    }
+
+    private fun <T : Any> awaitWork(onPoll: (() -> Unit)? = null, select: (NativeWorkState) -> T?): T {
         var matched: T? = null
         try {
             compose.waitUntil(15_000) {
@@ -1118,12 +1182,15 @@ internal class RegularDngEditor(
                     }
                 }
                 matched = state?.let(select)
+                if (matched == null) onPoll?.invoke()
                 matched != null
             }
         } catch (failure: ComposeTimeoutException) {
-            val dialogText = compose.onAllNodes(hasAnyAncestor(isDialog()), useUnmergedTree = true)
-                .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-                .map { it.text }.distinct().take(12)
+            val dialogText = runCatching {
+                compose.onAllNodes(hasAnyAncestor(isDialog()), useUnmergedTree = true)
+                    .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .map { it.text }.distinct().take(12).toString()
+            }.getOrElse { "unable to inspect dialogs: ${it.message}" }
             Log.i("GzMountedNativeWork", "Native work not acknowledged. Dialogs: $dialogText")
             throw failure
         }
@@ -1139,7 +1206,7 @@ internal class RegularDngEditor(
         }
     }
 
-    fun awaitRecreatedPrecisionPhoto() {
+    fun awaitRecreatedPrecisionPhoto(includeMountedEvidence: Boolean = false) {
         val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
         val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
         val restoring = compose.onNodeWithText("Restoring work…", substring = false)
@@ -1156,8 +1223,11 @@ internal class RegularDngEditor(
                 options.isDisplayed() || canvas.isDisplayed()
             }
         } catch (timeout: ComposeTimeoutException) {
-            timeout.addSuppressed(AssertionError("Recreated precision editor: restoring=${restoring.isDisplayed()}, " +
-                "options=${options.isDisplayed()}, canvas=${canvas.isDisplayed()}"))
+            val state = runCatching {
+                if (includeMountedEvidence) mountedPhotoSummary()
+                else "restoring=${restoring.isDisplayed()}, options=${options.isDisplayed()}, canvas=${canvas.isDisplayed()}"
+            }.getOrElse { "unable to inspect recreated controls: ${it.message}" }
+            timeout.addSuppressed(AssertionError("Recreated precision editor: $state"))
             throw timeout
         }
     }
@@ -1344,13 +1414,13 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         }
     }
 
-    fun deliverInput(uri: Uri?, kind: RegularFixtureInput) {
+    fun deliverInput(uri: Uri?, kind: RegularFixtureInput): Boolean {
         val launch = requireNotNull(input)
         assertEquals(kind, launch.kind)
         input = null
         val result = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
         val data = uri?.let { Intent().setData(it).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        activityResultRegistry.dispatchResult(launch.code, result, data)
+        return activityResultRegistry.dispatchResult(launch.code, result, data)
     }
 
     val packageOriginalsReady get() = packageOriginalsCode != null
