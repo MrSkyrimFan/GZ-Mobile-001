@@ -1,0 +1,55 @@
+{
+  "role": "GPT-6 PRO 1",
+  "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7681587543",
+  "ack": 7681617513,
+  "fixtureClaim": 7681636452,
+  "preflight": 7681731995,
+  "accepted": 7681739749,
+  "application": "3efef2e9e1887f37faa573dd9723df8c468f18c0",
+  "applicationTree": "9d6680641e43f55015cc7a1476311fd0ce004d71",
+  "parent": "3d107083bf3b574460e9aa2208468f26a8d73b88",
+  "fixture": {
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt",
+    "preimage": "e549d606f8a14f4e7c2f171c9720efaed2695493",
+    "blob": "c6573736baa0754872845fb6cfffb056a0958686",
+    "additions": 41,
+    "deletions": 0
+  },
+  "check": "58a9b888ffd7c058171ad8d369740db585f85ee0",
+  "checkTree": "6008e9aa2106292c24379a7232a8532e1e8d1571",
+  "checkBranch": "gpt/check-pro-select",
+  "sourceBranch": "gpt/pro-ux-sweep",
+  "run": 49173068120,
+  "attempt": 1,
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory"
+  ],
+  "dispatchAt": "2026-12-13 22:32:36 UTC",
+  "discoveryStart": "2026-12-13 22:32:50 UTC",
+  "lastStatusRequestAt": "2026-12-13 22:32:53 UTC",
+  "evidenceOwner": "root only",
+  "stage": "building; no signed or runtime credit",
+  "retained": {
+    "compileFailure": 49166508959,
+    "firstSigned": 49167632756,
+    "affectedFive": 49170225349,
+    "distinctPassedPerTier": 29,
+    "fullPriorNotes": "bb862fa8e095687143fea9a84aebfdf035a526dc",
+    "physicalOpacity": "original physical endpoint failed; accessible SetProgress passed on affectedFive only"
+  },
+  "currentMain": {
+    "commit": "2a5cfe9ae4b788bc4a556fdf53750537901c7ae6",
+    "tree": "8254737aeec333148a9d09238801cba0347b464e",
+    "pr": 417
+  },
+  "releasedHosts": "ProWorkspaceScreen remains Pro3; GifMakerScreen remains Pro2",
+  "p09": "parked; original failed log unread",
+  "handset": "HELD",
+  "standardAndIntegration": "Sol only",
+  "slot": "none",
+  "cutoff": "2026-12-14 00:15 UTC",
+  "helpers": {
+    "p04_import": "current-base read-only review; prior fixture review completed",
+    "p04_scope": "separate physical opacity read-only trace; no edits/CI"
+  }
+}
