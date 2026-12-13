@@ -1,0 +1,114 @@
+{
+  "sha": "f41752a6544264defa2d4f7430e4e16d88d766ee",
+  "tree": "bd873b0dfe1f1a8607230006cf8fbdc2ae85eef0",
+  "parent": "9502adcfb2771c2940ab11c8852f20826c5ac210",
+  "branch": "gpt/pro-invert-395",
+  "leaves": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b956557b43307134caff875a9ef3afbe2ec1513e"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5484f3f33bd248a4f5a5a4dc0ac3b4a2f8ac920f"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d8cbb9f2569e00fa4bfd9c37c21b235c46d6366"
+    }
+  ],
+  "qualified": true,
+  "status": "READY with source applicability; final live main/slot checks still required",
+  "sourceOriginal": "40390a061e083b73d038cd989bbc027ce6041601",
+  "sourceCorrection": "952ccdd6caef6e95af7718017c5d83e9d693e031",
+  "fullTreeReadback": true,
+  "sameThreeQualifiedBlobs": true,
+  "onlyCarryDelta": [
+    {
+      "path": "AGENTS.md",
+      "from": {
+        "sha": "b7dbf821280f5d171ef34580ca58b2233050ff68",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "to": {
+        "sha": "9aa7a1fbe7d4f7ab6c1b109a6db02598f6d9c4bd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCatalogRouteTest.kt",
+      "from": {
+        "sha": "fbdd9dfe1c0012812ff6fe0097cd95c0223ae1b0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "to": {
+        "sha": "992f79a2492fb7bd00318b5b9688b2dc8fd6fba3",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+      "from": {
+        "sha": "224410ba48fc098f9fbddf610336100f9b9bcc60",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "to": {
+        "sha": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "from": {
+        "sha": "9d6fc2d23c23ea6809e2f11f8e3058463252d881",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "to": {
+        "sha": "748c2b8a2de27c88d8c603787bb1cbeb7f86cefd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "from": {
+        "sha": "e0a0127529b977ee589981d70a7c0b4905d7c34f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "to": {
+        "sha": "e0026146a169e28b480969fbf0a84582c14c166a",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/WORK_LEDGER.md",
+      "from": {
+        "sha": "5c44c98871bc51ae0974a8764b81d9505fe58f57",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "to": {
+        "sha": "c7b1383284a86292d4a631c5248b9c478e970f3c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "sourceApplicability": "Exactly the six previously reviewed #395 leaves differ from corrected test input; three Pro blobs match exactly. Shared R11 defaults/Pro routes reviewed; workflow/build/native kernel unchanged. Actual commit/tree/parents bound.",
+  "standard": "Sol only, not reserved"
+}

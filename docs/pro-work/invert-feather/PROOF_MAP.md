@@ -17,4 +17,4 @@ Signed run: 49061567148 (attempt 1). Root is the sole evidence reader.
 
 Mounted PNG oracle is independently constructed at the reduced 128 grid; the 256 grid uses actual decode/render/history observations there. The new native guard independently covers both 256 and 128 grids. Its synthetic loader records requested decode sizes; actual source decoding is proved by the mounted cases. Eligibility uses at most two rows and four fully contained photo pixels per grid. It does not exhaustively scan visibility or decode source alpha. Finite witness failure remains conservative. No unsupported graph or limit is relaxed.
 
-Runtime results are pending. This map is source preflight, not a pass receipt.
+Runtime scope is qualified: original49061567148 supplies both mounted methods and the existing positive guard; corrected49063323763 supplies the inverse guard. Both tiers agree. Preserve original failure and two-input allocation; see READY.md.
