@@ -129,13 +129,22 @@ internal data class RegularLensCalibration(
  * Pulls undistorted output pixels from the original linear RGB(A) grid. A short source-row cache
  * belongs to one sequential render. A failed or canceled row never updates the destination.
  */
-internal class RegularOptics(
+internal class RegularOptics private constructor(
     private val width: Int,
     private val height: Int,
     private val hasAlpha: Boolean,
     private val calibration: RegularLensCalibration,
+    canon450dPreviewCache: Boolean,
     private val readSourceRow: (Int, FloatArray) -> Unit
 ) {
+    constructor(
+        width: Int,
+        height: Int,
+        hasAlpha: Boolean,
+        calibration: RegularLensCalibration,
+        readSourceRow: (Int, FloatArray) -> Unit
+    ) : this(width, height, hasAlpha, calibration, false, readSourceRow)
+
     init {
         require(width in 1..MAX_EDGE && height in 1..MAX_EDGE &&
             width.toLong() * height <= MAX_PIXELS)
@@ -147,10 +156,13 @@ internal class RegularOptics(
     private val output = FloatArray(rowSize)
     private val sample = DoubleArray(2)
     private val cache = Array(minOf(
-        height, MAX_CACHE_ROWS, MAX_CACHE_FLOATS / rowSize,
+        height,
+        if (canon450dPreviewCache) CANON_450D_PREVIEW_SAMPLE_FLOATS / rowSize - 1
+        else minOf(MAX_CACHE_ROWS, MAX_CACHE_FLOATS / rowSize),
         maxOf(MIN_CACHE_ROWS, calibration.sourceRowWindow(height))
     )) { FloatArray(rowSize) }
     private val rows = IntArray(cache.size) { -1 }
+    private val slotsByRow = if (canon450dPreviewCache) IntArray(height) { -1 } else null
     private val use = LongArray(cache.size)
     private var generation = 0L
 
@@ -221,12 +233,14 @@ internal class RegularOptics(
     }
 
     private fun sourceRow(y: Int, checkActive: () -> Unit): FloatArray {
-        val found = rows.indexOf(y)
+        val found = slotsByRow?.get(y) ?: rows.indexOf(y)
         if (found >= 0) {
             use[found] = ++generation
             return cache[found]
         }
         val slot = rows.indexOf(-1).takeIf { it >= 0 } ?: use.indices.minBy { use[it] }
+        val evicted = rows[slot]
+        if (evicted >= 0) slotsByRow?.set(evicted, -1)
         rows[slot] = -1
         val row = cache[slot]
         row.fill(Float.NaN)
@@ -236,6 +250,7 @@ internal class RegularOptics(
         if (hasAlpha) require((3 until row.size step channels).all { row[it] in 0f..1f })
         checkActive()
         rows[slot] = y
+        slotsByRow?.set(y, slot)
         use[slot] = ++generation
         return row
     }
@@ -247,5 +262,22 @@ internal class RegularOptics(
         private const val MAX_CACHE_ROWS = 64
         // Retain the previous worst-case sample payload of twelve maximum-width RGBA rows.
         private const val MAX_CACHE_FLOATS = MIN_CACHE_ROWS * MAX_EDGE * 4
+        // The calibrated preview's sample budget includes its optical output row.
+        private const val CANON_450D_PREVIEW_SAMPLE_FLOATS = 8 * 1024 * 1024 / 4
+
+        fun forCanon450dCalibratedPreview(
+            calibration: RegularLensCalibration,
+            readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics {
+            val camera = CanonCr2Layout.EOS_450D
+            return RegularOptics(
+                width = camera.outputWidth,
+                height = camera.outputHeight,
+                hasAlpha = false,
+                calibration = calibration,
+                canon450dPreviewCache = true,
+                readSourceRow = readSourceRow
+            )
+        }
     }
 }
