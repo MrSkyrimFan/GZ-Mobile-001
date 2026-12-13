@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -2343,7 +2344,8 @@ internal fun CollageWorkspaceScreenContent(
                 Canvas(Modifier.fillMaxSize()
                     .semantics {
                         contentDescription = "Collage canvas. Tap to hide or show tools."
-                        onClick(label = "Hide or show editing controls") {
+                        stateDescription = if (toolsVisible) "Editing controls shown" else "Editing controls hidden"
+                        onClick(label = if (toolsVisible) "Hide editing controls" else "Show editing controls") {
                             toolsVisible = !toolsVisible
                             true
                         }
