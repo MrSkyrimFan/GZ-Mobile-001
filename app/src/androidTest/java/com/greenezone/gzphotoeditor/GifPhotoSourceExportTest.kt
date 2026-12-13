@@ -526,7 +526,7 @@ class GifPhotoSourceExportTest {
                     OpenableColumns.DISPLAY_NAME -> file.name
                     OpenableColumns.SIZE -> file.length()
                     else -> null
-                } }.toTypedArray())
+                } }.toTypedArray<Any?>())
             }
         }
 
