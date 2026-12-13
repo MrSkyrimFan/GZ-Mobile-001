@@ -158,7 +158,7 @@
     "p11": "PR389 run49052124381; separate3/3 API29/35 with original signed inputs",
     "closedInterval": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md"
   },
-  "next": "Sol owns Standard/integration. Pro binds actual merge receipt without opening another PR or reading Sol CI. Read-only inverted-feather feasibility first; no source edits/check yet.",
+  "next": "Bind Sol's actual392 receipt with source metadata, preserve proof and completed read-only inverted feasibility, close interval; no new inverse source/check.",
   "assemblyBase": {
     "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
     "tree": "1a4f867354a4578b90cfff75335f650db1761558",
@@ -347,12 +347,19 @@
     "submittedAt": "2026-12-13T02:51:28Z",
     "submissionComment": 7664690800,
     "standardOwner": "Sol",
-    "rootReadStandard": false
+    "rootReadStandard": false,
+    "solStandard": {
+      "run": 49058516269,
+      "receipt": 7664701170,
+      "owner": "Sol",
+      "rootReadCi": false,
+      "status": "Sol-reported active; no Pro CI read"
+    }
   },
   "followOn": {
     "assignment": 7664606394,
     "acknowledgment": 7664690800,
-    "status": "bounded source-only feasibility review",
+    "status": "source feasibility complete; interval constraint, no implementation or qualification",
     "sourceBasis": "cbe3719e2abc1c13ee066bb7539ad84746baf94a",
     "sourceEdits": false,
     "checkPublished": false,
@@ -362,7 +369,15 @@
       "p11_ui"
     ],
     "cutoff": "2026-12-13T03:15:00Z",
-    "requires": "Separate candidate rebound after actual392; no speculative run if safe proof/handoff exceeds interval."
+    "requires": "Separate candidate rebound after actual392; no speculative run if safe proof/handoff exceeds interval.",
+    "productionFeasible": "Inverted-only fully contained photo pixels: first/last x and y, at most2rows/4centers, actual native inverted band+opacity on each grid; preserve positive path.",
+    "remainingProof": "ALPHA_8 versus ARGB inverse native parity, empty and quantized-noncontributing exterior, four affected selectors and full independent custody/history/output proof.",
+    "helperStatus": "All three finite read-only reviews complete; no helper mutations or CI reads",
+    "candidateBranch": null,
+    "checkBranch": null,
+    "run": null,
+    "next": "On later authorization bind actual392/current source and claim exact3preimages; implement separate candidate and perform full preflight before one scoped signed check.",
+    "qualificationBudgetBasis": "Prior dispatch-to-proof18m26 excluding implementation/preflight/base binding;18m34remain at02:56:26 before03:15 cutoff."
   },
   "connectorReadIncident": {
     "at": "2026-12-13T02:51Z",
