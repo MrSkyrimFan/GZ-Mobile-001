@@ -64,6 +64,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
 import kotlin.math.abs
@@ -1320,6 +1321,307 @@ class AndroidRegularFocusPreviewRouteTest {
         }
     }
 
+    @Test fun savedFocusRotatesOneCoveredDonorAndReopensNamedAndEmbeddedCopies() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val nativeRoot = File(context.filesDir, "regular-focus-v1")
+        fun stages() = nativeRoot.listFiles().orEmpty().filter { it.extension == "gzfocus" }.toSet()
+        val inherited = stages()
+        val originalName = "Focus before rotation"
+        val revisedName = "Focus rotated donor"
+        val marker = byteArrayOf(37, 19, 59)
+        var importedUri: Uri? = null
+        val originals = listOf(0, 1, 6).map { offset ->
+            ByteArrayOutputStream().also { bytes ->
+                PrecisionPng16.writeLinearSrgb(64, 64, bytes) { y, row ->
+                    for (x in 0 until 64) {
+                        for (channel in 0..2) row[x * 3 + channel] = scene(x - offset, y - offset) + .025f * channel
+                    }
+                }
+            }.toByteArray()
+        }
+        val originalByHash = originals.associateBy(::sha)
+        val (referenceHash, donorHash, guardHash) = originals.map(::sha)
+        val crop = RegularHdrAlignment.Crop(0, 0, 58, 58)
+        val regions = listOf(
+            RegularFocusStack.ManualRegion(donorHash, RegularFocusStack.Region(0, 0, 24, 58)),
+            RegularFocusStack.ManualRegion(referenceHash, RegularFocusStack.Region(29, 0, 50, 58), id = 2)
+        )
+
+        fun save(name: String) {
+            command("save")
+            waitText("Save editable project")
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            touchText("Save")
+            waitText("Project saved on your phone")
+        }
+        try {
+            RegularDngWorkspace(context).use { sender ->
+                val uris = originals.mapIndexed { i, bytes -> sender.png("focus-rotation-$i", bytes) }
+                val png = sender.png("focus-rotated", marker)
+                val archive = sender.photoPackage("focus-rotated")
+                lateinit var original: NativeRegularState
+                lateinit var originalBytes: ByteArray
+                lateinit var revised: NativeRegularState
+                lateinit var revisedBytes: ByteArray
+                mount(sender) { pickers ->
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, uris)
+                    touchText("Manual", scroll = true)
+                    touchTag("regular-focus-create-1-x-plus", scroll = true)
+                    touchTag("regular-focus-create-1-y-plus", scroll = true)
+                    repeat(6) {
+                        touchTag("regular-focus-create-2-x-plus", scroll = true)
+                        touchTag("regular-focus-create-2-y-plus", scroll = true)
+                    }
+                    configureManualRegion()
+                    touchTag("regular-focus-region-2", scroll = true)
+                    touchTag("regular-focus-region-source-0", scroll = true)
+                    listOf("50", "0", "85", "100").forEachIndexed { edge, value ->
+                        compose.onNodeWithTag("regular-focus-region-edge-$edge").performScrollTo().performTextReplacement(value)
+                    }
+                    touchTag("regular-focus-region-apply")
+                    waitText("Edit second focus region…")
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 58 × 58")
+                    touchTag("regular-focus-stack-submit")
+                    val accepted = awaitRegular(sender.store) { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
+                    waitText("Focus stack · Source map retained")
+                    save(originalName)
+                    original = awaitRegular(sender.store) { it.ownerId == accepted.ownerId && it.savedRef?.name == originalName }
+                    originalBytes = sender.read(original.uri)
+                }
+
+                assertEquals(4, originalBytes[5].toInt())
+                val before = RegularFocusSource.open(originalBytes.inputStream(), original.precision)
+                assertEquals(crop, before.recipe.crop)
+                assertEquals(referenceHash, before.recipe.referenceSha256)
+                assertEquals(regions, before.recipe.manualRegions)
+                assertEquals(mapOf(referenceHash to RegularHdrAlignment.Offset(0, 0),
+                    donorHash to RegularHdrAlignment.Offset(1, 1), guardHash to RegularHdrAlignment.Offset(6, 6)),
+                    before.recipe.inputs.associate { it.identity.sha256 to it.offset })
+                val donorIndex = before.recipe.inputs.indexOfFirst { it.identity.sha256 == donorHash }
+                val referenceIndex = before.recipe.inputs.indexOfFirst { it.identity.sha256 == referenceHash }
+                val preview = "regular-focus-alignment-preview"
+                val plus = "regular-focus-alignment-rotation-plus"
+                val minus = "regular-focus-alignment-rotation-minus"
+                val adopt = "regular-focus-alignment-revision-adopt"
+                mount(sender) {
+                    openNamed(originalName)
+                    val reopened = awaitRegular(sender.store) {
+                        it.ownerId != original.ownerId && it.savedRef == original.savedRef && it.uri == original.uri
+                    }
+                    command("focus_map")
+                    compose.onNodeWithTag("regular-focus-alignment-revise-$referenceIndex").assertDoesNotExist()
+                    val kept = stages()
+                    fun startRotation() {
+                        touchTag("regular-focus-alignment-revise-$donorIndex", scroll = true)
+                        waitText("Rotation: 0.00°")
+                    }
+                    startRotation()
+                    repeat(8) { touchTag(plus, scroll = true) }
+                    waitText("Rotation: 2.00°")
+                    waitText("This alignment would leave part of the saved crop uncovered.")
+                    compose.onNodeWithTag(preview).performScrollTo().assertIsNotEnabled()
+                    assertEquals(kept, stages())
+                    assertEquals(reopened, awaitRegular(sender.store) { it.ownerId == reopened.ownerId })
+
+                    repeat(4) { touchTag(minus, scroll = true) }
+                    waitText("Rotation: 1.00°")
+                    touchTag(preview, scroll = true)
+                    waitText("Aligned focus preview · 58 × 58")
+                    compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
+                    val canceled = requireNotNull(compose.onNodeWithTag(adopt).performScrollTo()
+                        .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    val close = requireNotNull(compose.onNodeWithText("Close").fetchSemanticsNode()
+                        .config[SemanticsActions.OnClick].action)
+                    compose.runOnIdle {
+                        close()
+                        canceled()
+                    }
+                    compose.waitUntil(15_000L) { stages() == kept }
+                    assertEquals(reopened, awaitRegular(sender.store) { it.ownerId == reopened.ownerId })
+                    assertArrayEquals(originalBytes, sender.read(original.uri))
+
+                    startRotation()
+                    repeat(4) { touchTag(plus, scroll = true) }
+                    touchTag(preview, scroll = true)
+                    waitText("Aligned focus preview · 58 × 58")
+                    compose.onNodeWithTag(adopt).performScrollTo().assertIsEnabled()
+                    val staged = (stages() - kept).single().readBytes()
+                    touchTag(adopt, scroll = true)
+                    waitText("Revised focus copy opened. Previous focus stack kept in working drafts.")
+                    val copy = awaitRegular(sender.store) { it.ownerId != reopened.ownerId && it.uri != reopened.uri }
+                    assertEquals(null, copy.savedRef)
+                    assertEquals(reopened.document, copy.document)
+                    revisedBytes = sender.read(copy.uri)
+                    assertArrayEquals(staged, revisedBytes)
+                    assertEquals(8, revisedBytes[5].toInt())
+                    assertArrayEquals(originalBytes, sender.read(original.uri))
+                    save(revisedName)
+                    revised = awaitRegular(sender.store) { it.ownerId == copy.ownerId && it.savedRef?.name == revisedName }
+                }
+
+                val expected = RegularFocusSource.open(revisedBytes.inputStream(), revised.precision)
+                val uncovered = focusMasterWithUncoveredDonor(revisedBytes, donorHash)
+                val failure = runCatching { RegularFocusSource.open(uncovered.inputStream()) }.exceptionOrNull()
+                assertEquals("The focus inputs do not cover the saved crop.", failure?.message)
+                assertEquals(crop, expected.recipe.crop)
+                assertEquals(referenceHash, expected.recipe.referenceSha256)
+                assertEquals(regions, expected.recipe.manualRegions)
+                assertEquals(before.recipe.inputs.map {
+                    if (it.identity.sha256 == donorHash) it.copy(angleQuarterDegrees = 4) else it
+                }, expected.recipe.inputs)
+                for ((x, hash) in listOf(17 to donorHash, 18 to donorHash, 34 to referenceHash)) {
+                    assertEquals(RegularFocusStack.Decision.MANUAL, expected.contribution(x, 21).decision)
+                    assertEquals(hash, expected.contribution(x, 21).source.identity.sha256)
+                }
+
+                sender.withEditor(compose) { editor ->
+                    editor.openProject(originalName, scrollToCommand = true)
+                    val prior = editor.awaitRegular { it.savedRef == original.savedRef && it.uri == original.uri }
+                    assertArrayEquals(originalBytes, sender.read(prior.uri))
+                    editor.openProject(revisedName, scrollToCommand = true)
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != revised.ownerId && it.savedRef == revised.savedRef && it.uri == revised.uri
+                    }
+                    assertArrayEquals(revisedBytes, sender.read(reopened.uri))
+                    editor.openMountedPhotoOption("Export image…")
+                    editor.deliverPngExport(png) { assertArrayEquals(marker, sender.read(png)) }
+                    editor.waitText("Saved 58 × 58 · 16-bit PNG", substring = true)
+                    editor.sendPhotoPackage(archive)
+                    editor.waitText("Photo package saved")
+                }
+                val output = sender.read(png)
+                assertRotatedFocusPng(output, originals[0], originals[1])
+                val packageBytes = sender.read(archive)
+                val magic = "GZREGULAR-PHOTO-5\n".toByteArray(Charsets.US_ASCII)
+                assertArrayEquals(magic, packageBytes.copyOfRange(0, magic.size))
+
+                RegularDngWorkspace(context).use { receiver ->
+                    val portablePng = receiver.png("focus-rotated-rebound", marker)
+                    receiver.withEditor(compose) { editor ->
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Photo package opened")
+                        val imported = editor.awaitRegular {
+                            it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT &&
+                                it.uri.authority == context.packageName + ".nativework"
+                        }
+                        importedUri = imported.uri
+                        assertNotEquals(revised.ownerId, imported.ownerId)
+                        assertEquals(revised.document, imported.document)
+                        val restoredBytes = receiver.read(imported.uri)
+                        assertEquals(8, restoredBytes[5].toInt())
+                        val restored = RegularFocusSource.open(restoredBytes.inputStream(), imported.precision)
+                        assertEquals(crop, restored.recipe.crop)
+                        assertEquals(referenceHash, restored.recipe.referenceSha256)
+                        assertEquals(regions, restored.recipe.manualRegions)
+                        assertEquals(expected.recipe.inputs,
+                            restored.recipe.inputs.zip(expected.recipe.inputs).map { (actual, written) -> actual.copy(uri = written.uri) })
+                        for (input in restored.recipe.inputs) {
+                            assertTrue(input.uri !in uris.map(Uri::toString))
+                            assertArrayEquals(originalByHash.getValue(input.identity.sha256), receiver.read(Uri.parse(input.uri)))
+                        }
+                        val expectedRow = FloatArray(crop.width * 3)
+                        val restoredRow = FloatArray(expectedRow.size)
+                        for (y in 0 until crop.height) {
+                            expected.copyRow(y, expectedRow)
+                            restored.copyRow(y, restoredRow)
+                            assertArrayEquals(expectedRow, restoredRow, 0f)
+                            for (x in 0 until crop.width) {
+                                val originalWinner = expected.contribution(x, y)
+                                val reboundWinner = restored.contribution(x, y)
+                                assertEquals(originalWinner.source.identity, reboundWinner.source.identity)
+                                assertEquals(originalWinner.decision, reboundWinner.decision)
+                            }
+                        }
+                        editor.openMountedPhotoOption("Export image…")
+                        editor.deliverPngExport(portablePng) { assertArrayEquals(marker, receiver.read(portablePng)) }
+                        editor.waitText("Saved 58 × 58 · 16-bit PNG", substring = true)
+                    }
+                    assertArrayEquals(output, receiver.read(portablePng))
+                }
+                assertArrayEquals(packageBytes, sender.read(archive))
+                assertArrayEquals(originalBytes, sender.read(original.uri))
+                for ((bytes, uri) in originals.zip(uris)) assertArrayEquals(bytes, sender.read(uri))
+            }
+        } finally {
+            (stages() - inherited).forEach { it.delete() }
+            importedUri?.let { uri ->
+                val path = uri.pathSegments
+                check(uri.authority == context.packageName + ".nativework" && path.size == 3 &&
+                    path.first() == "regular-package-sources" && path.last() == "original.photo")
+                val id = UUID.fromString(path[1]).toString()
+                check(id == path[1])
+                val folder = File(context.filesDir, "regular-package-sources-v1/$id")
+                val files = requireNotNull(folder.listFiles())
+                val names = setOf("original.photo", "original.sha256", "managed.format") +
+                    originalByHash.keys.map { it + ".focus-input" }
+                assertEquals(names, files.map { it.name }.toSet())
+                files.forEach { assertTrue(it.delete()) }
+                assertTrue(folder.delete())
+            }
+        }
+    }
+
+    private fun focusMasterWithUncoveredDonor(bytes: ByteArray, donorHash: String): ByteArray {
+        val changed = bytes.copyOf()
+        DataInputStream(bytes.inputStream()).use { wire ->
+            assertEquals(0x475a4653, wire.readInt())
+            assertEquals(8, wire.readUnsignedShort())
+            repeat(4) { wire.readInt() }
+            wire.readUnsignedByte()
+            repeat(wire.readUnsignedByte()) {
+                wire.readUTF()
+                val sha = wire.readUTF()
+                wire.readLong()
+                wire.readInt()
+                wire.readInt()
+                // The signed X/Y/exposure, format and profile bytes precede each donor angle.
+                repeat(5) { wire.readByte() }
+                val angleIndex = bytes.size - wire.available()
+                val angle = wire.readByte().toInt()
+                if (sha == donorHash) {
+                    assertEquals(4, angle)
+                    changed[angleIndex] = 8
+                    return changed
+                }
+            }
+        }
+        error("The rotated donor is missing from the native fixture.")
+    }
+
+    private fun assertRotatedFocusPng(bytes: ByteArray, reference: ByteArray, donor: ByteArray) {
+        val output = focusPng16Row(bytes, 58, 58, 21)
+        val control = focusPng16Row(reference, 64, 64, 21)
+        val donorTop = focusPng16Row(donor, 64, 64, 22)
+        val donorBottom = focusPng16Row(donor, 64, 64, 23)
+        fun linear(code: Int): Double {
+            val value = code / 65_535.0
+            return if (value <= .04045) value / 12.92 else ((value + .055) / 1.055).pow(2.4)
+        }
+
+        // These inverse source coordinates were calculated from the 64 × 64 donor center, +1° and (+1,+1).
+        val points = listOf(17.836258254234526 to 22.23705438291761, 18.836105949390916 to 22.219601976480327)
+        for ((i, point) in points.withIndex()) {
+            val (sx, sy) = point
+            val x0 = sx.toInt()
+            val fx = sx - x0
+            val fy = sy - 22
+            for (channel in 0..2) {
+                val a = linear(focusPngSample(donorTop, x0, channel))
+                val b = linear(focusPngSample(donorTop, x0 + 1, channel))
+                val c = linear(focusPngSample(donorBottom, x0, channel))
+                val d = linear(focusPngSample(donorBottom, x0 + 1, channel))
+                val bilinear = a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy
+                val got = focusPngSample(output, 17 + i, channel)
+                assertTrue(abs(srgb(bilinear.toFloat(), 65_535) - got) <= 1)
+                assertNotEquals(focusPngSample(donorTop, 18 + i, channel), got)
+            }
+        }
+        for (channel in 0..2) assertEquals(focusPngSample(control, 34, channel), focusPngSample(output, 34, channel))
+    }
+
     @Test fun savedFocusCanExcludeOneUnassignedDonorAndReopenBothNamedStacks() =
         verifySavedFocusExclusion(clearAssignedRegions = false)
 
@@ -1716,6 +2018,11 @@ class AndroidRegularFocusPreviewRouteTest {
     }
 
     private fun pngSamples(bytes: ByteArray): List<Int> {
+        val raw = focusPng16Row(bytes, 62, 63, 21)
+        return listOf(16, 26).map { focusPngSample(raw, it, 0) }
+    }
+
+    private fun focusPng16Row(bytes: ByteArray, width: Int, height: Int, y: Int): ByteArray {
         val parts = ByteArrayOutputStream()
         DataInputStream(bytes.inputStream()).use { png ->
             assertEquals(0x89504e470d0a1a0aUL.toLong(), png.readLong())
@@ -1724,8 +2031,8 @@ class AndroidRegularFocusPreviewRouteTest {
                 when (val type = png.readInt()) {
                     0x49484452 -> {
                         assertEquals(13, count)
-                        assertEquals(62, png.readInt())
-                        assertEquals(63, png.readInt())
+                        assertEquals(width, png.readInt())
+                        assertEquals(height, png.readInt())
                         assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), ByteArray(5).also(png::readFully))
                     }
                     0x49444154 -> parts.write(ByteArray(count).also(png::readFully))
@@ -1736,12 +2043,15 @@ class AndroidRegularFocusPreviewRouteTest {
             }
         }
         return DataInputStream(InflaterInputStream(parts.toByteArray().inputStream())).use { pixels ->
-            val raw = ByteArray(1 + 62 * 6)
-            repeat(22) { pixels.readFully(raw) }
+            val raw = ByteArray(1 + width * 6)
+            repeat(y + 1) { pixels.readFully(raw) }
             assertEquals(0, raw[0].toInt())
-            listOf(16, 26).map { ByteBuffer.wrap(raw).getShort(1 + 6 * it).toInt() and 0xffff }
+            raw
         }
     }
+
+    private fun focusPngSample(row: ByteArray, x: Int, channel: Int): Int =
+        ByteBuffer.wrap(row).getShort(1 + 6 * x + 2 * channel).toInt() and 0xffff
 
     private fun srgb(linear: Float, max: Int): Int =
         ((1.055 * linear.toDouble().pow(1.0 / 2.4) - .055) * max).roundToInt()

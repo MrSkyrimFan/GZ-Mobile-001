@@ -31,8 +31,15 @@ internal class RegularFocusSource private constructor(
         val offset: RegularHdrAlignment.Offset,
         val exposureQuarterStops: Int = 0,
         val format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
-        val sourceColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+        val sourceColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+        val angleQuarterDegrees: Int = 0
     ) {
+        init {
+            require(angleQuarterDegrees in -RegularFocusDevelop.MAX_ROTATION_QUARTERS..RegularFocusDevelop.MAX_ROTATION_QUARTERS) {
+                "Invalid native focus rotation."
+            }
+        }
+
         fun matches(source: RegularDevelopSource): Boolean =
             identity == source.identity && format == source.format && sourceColorSpace == source.focusSourceColorSpace()
     }
@@ -186,6 +193,7 @@ internal class RegularFocusSource private constructor(
         private const val RETAINED_CROP_VERSION = 5
         private const val TYPED_INPUTS_VERSION = 6
         private const val PROFILED_INPUTS_VERSION = 7
+        private const val ROTATED_INPUT_VERSION = 8
         private const val INPUT_PNG16 = 0
         private const val INPUT_TIFF16 = 1
         private const val INPUT_SRGB = 0
@@ -205,10 +213,7 @@ internal class RegularFocusSource private constructor(
             lineage.sources.zip(recipe.inputs).forEach { (source, input) ->
                 require(source.identity == input.identity.focusIdentity() &&
                     source.exposureQuarterStops == input.exposureQuarterStops &&
-                    source.sourceToGrid == RegularFocusStack.Alignment(
-                        1.0, 0.0, (-(crop.left + input.offset.dx)).toDouble(),
-                        0.0, 1.0, (-(crop.top + input.offset.dy)).toDouble()
-                    ))
+                    source.sourceToGrid == RegularFocusDevelop.SamplingGeometry(input, crop).sourceToGrid)
             }
             require(lineage.manualRegions == recipe.manualRegions)
             val out = DataOutputStream(destination)
@@ -242,6 +247,7 @@ internal class RegularFocusSource private constructor(
             val crop = recipe.crop
             val regions = recipe.manualRegions
             val version = when {
+                recipe.inputs.any { it.angleQuarterDegrees != 0 } -> ROTATED_INPUT_VERSION
                 recipe.inputs.any { it.sourceColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3 } -> PROFILED_INPUTS_VERSION
                 recipe.inputs.any { it.format == RegularPrecisionFormat.TIFF16 } -> TYPED_INPUTS_VERSION
                 layout.retainedCrop -> RETAINED_CROP_VERSION
@@ -271,9 +277,10 @@ internal class RegularFocusSource private constructor(
                 if (version >= TYPED_INPUTS_VERSION) {
                     out.writeByte(if (input.format == RegularPrecisionFormat.TIFF16) INPUT_TIFF16 else INPUT_PNG16)
                 }
-                if (version == PROFILED_INPUTS_VERSION) {
+                if (version >= PROFILED_INPUTS_VERSION) {
                     out.writeByte(if (input.sourceColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) INPUT_DISPLAY_P3 else INPUT_SRGB)
                 }
+                if (version == ROTATED_INPUT_VERSION) out.writeByte(input.angleQuarterDegrees)
             }
             if (version >= EXPOSURE_CORRECTION_VERSION) out.writeByte(regions.size)
             regions.forEachIndexed { index, manual ->
@@ -299,7 +306,7 @@ internal class RegularFocusSource private constructor(
             val input = DataInputStream(DigestInputStream(measured, digest))
             require(input.readInt() == MAGIC) { "Unsupported native focus result." }
             val version = input.readUnsignedShort()
-            require(version in AUTOMATIC_VERSION..PROFILED_INPUTS_VERSION) { "Unsupported native focus result." }
+            require(version in AUTOMATIC_VERSION..ROTATED_INPUT_VERSION) { "Unsupported native focus result." }
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val reference = input.readUnsignedByte()
             val size = input.readUnsignedByte()
@@ -323,13 +330,17 @@ internal class RegularFocusSource private constructor(
                     INPUT_DISPLAY_P3 -> PrecisionTiff16.ColorSpace.DISPLAY_P3
                     else -> throw IOException("Unknown native focus photo profile.")
                 }
-                Input(uri, identity, offset, correction, format, colorSpace)
+                val angle = if (version == ROTATED_INPUT_VERSION) input.readByte().toInt() else 0
+                Input(uri, identity, offset, correction, format, colorSpace, angle)
             }
             require(version != TYPED_INPUTS_VERSION || inputs.any { it.format == RegularPrecisionFormat.TIFF16 }) {
                 "A typed focus stack must retain a TIFF original."
             }
             require(version != PROFILED_INPUTS_VERSION || inputs.any { it.sourceColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3 }) {
                 "A profiled focus stack must retain a Display P3 original."
+            }
+            require(version != ROTATED_INPUT_VERSION || inputs.count { it.angleQuarterDegrees != 0 } == 1) {
+                "A rotated focus stack must retain one rotated original."
             }
             val regionCount = when (version) {
                 MANUAL_REGION_VERSION -> 1
@@ -340,7 +351,7 @@ internal class RegularFocusSource private constructor(
                 ORDERED_REGIONS_VERSION -> input.readUnsignedByte().also {
                     require(it in 1..RegularFocusStack.MAX_MANUAL_REGIONS) { "Invalid native focus region count." }
                 }
-                RETAINED_CROP_VERSION, TYPED_INPUTS_VERSION, PROFILED_INPUTS_VERSION -> input.readUnsignedByte().also {
+                RETAINED_CROP_VERSION, TYPED_INPUTS_VERSION, PROFILED_INPUTS_VERSION, ROTATED_INPUT_VERSION -> input.readUnsignedByte().also {
                     require(it in 0..RegularFocusStack.MAX_MANUAL_REGIONS) { "Invalid native focus region count." }
                 }
                 else -> 0
@@ -438,7 +449,9 @@ internal class RegularFocusSource private constructor(
             require(hashes == hashes.distinct().sorted())
             val reference = hashes.indexOf(recipe.referenceSha256)
             require(reference >= 0 && inputs[reference].offset == RegularHdrAlignment.Offset(0, 0) &&
-                inputs[reference].exposureQuarterStops == 0) { "Invalid native focus reference." }
+                inputs[reference].exposureQuarterStops == 0 && inputs[reference].angleQuarterDegrees == 0) {
+                "Invalid native focus reference."
+            }
             for (input in inputs) {
                 val uri = URI(input.uri)
                 require(input.uri.toByteArray(Charsets.UTF_8).size in 1..MAX_URI_BYTES &&
@@ -451,9 +464,10 @@ internal class RegularFocusSource private constructor(
                     "Invalid native focus exposure correction."
                 }
             }
-            val offsets = inputs.map { it.offset }
-            val retainedCrop = recipe.crop != RegularHdrAlignment.commonCrop(first.width, first.height, offsets)
-            require(!retainedCrop || RegularHdrAlignment.coversCrop(first.width, first.height, recipe.crop, offsets)) {
+            val rotated = inputs.any { it.angleQuarterDegrees != 0 }
+            val retainedCrop = rotated || recipe.crop !=
+                RegularHdrAlignment.commonCrop(first.width, first.height, inputs.map { it.offset })
+            require(!retainedCrop || RegularFocusDevelop.coversSavedCrop(recipe.crop, inputs)) {
                 "The focus inputs do not cover the saved crop."
             }
             val manualSources = RegularFocusStack.validateManualSources(

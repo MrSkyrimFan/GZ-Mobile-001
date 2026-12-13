@@ -110,6 +110,8 @@ private data class FocusPreviewCandidate(
     val request: FocusRequest, val staged: PreparedFocusStack, val proof: RegularFocusPreview
 )
 
+private data class FocusDonorRotation(val sourceSha256: String, val quarterDegrees: Int)
+
 private sealed interface FocusRevision {
     val retained: RegularFocusSource.Recipe
 
@@ -123,6 +125,10 @@ private sealed interface FocusRevision {
 
     data class Alignment(
         override val retained: RegularFocusSource.Recipe, val offsets: Map<String, RegularHdrAlignment.Offset>
+    ) : FocusRevision
+
+    data class Rotation(
+        override val retained: RegularFocusSource.Recipe, val donor: FocusDonorRotation
     ) : FocusRevision
 
     data class Exclusion(
@@ -190,6 +196,9 @@ private suspend fun prepareFocus(
                     )
                     is FocusRevision.Alignment -> RegularFocusDevelop.reviseAlignment(
                         revision.retained, sources, revision.offsets, ::ensureActive
+                    )
+                    is FocusRevision.Rotation -> RegularFocusDevelop.reviseRotation(
+                        revision.retained, sources, revision.donor.sourceSha256, revision.donor.quarterDegrees, ::ensureActive
                     )
                     is FocusRevision.Exclusion -> RegularFocusDevelop.reviseExclusion(
                         revision.retained, revision.revised, sources, ::ensureActive
@@ -837,7 +846,8 @@ private fun FocusExposureRevisionDialog(
 }
 
 private class FocusAlignmentDraft(
-    val index: Int, val offsets: Map<String, RegularHdrAlignment.Offset> = emptyMap()
+    val index: Int, val offsets: Map<String, RegularHdrAlignment.Offset> = emptyMap(),
+    val rotation: FocusDonorRotation? = null
 )
 
 @Composable
@@ -846,62 +856,101 @@ private fun FocusAlignmentRevisionDialog(
 ) {
     val recipe = source.recipe
     val donors = remember(recipe) { recipe.inputs.withIndex().filter { it.value.identity.sha256 != recipe.referenceSha256 } }
+    val rotatedDonor = remember(recipe) { donors.singleOrNull { it.value.angleQuarterDegrees != 0 } }
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf(FocusAlignmentDraft(index)) }
-    var requested by remember { mutableStateOf<Map<String, RegularHdrAlignment.Offset>?>(null) }
-
-    val offsets = requested
-    if (offsets != null) {
+    var previewRequested by remember { mutableStateOf(false) }
+    val displayed = draft
+    val rotation = displayed.rotation
+    if (previewRequested) {
+        val frozen = if (rotation != null) FocusRevision.Rotation(recipe, rotation)
+            else FocusRevision.Alignment(recipe, displayed.offsets)
         val summary = donors.mapNotNull { (donorIndex, donor) ->
-            offsets[donor.identity.sha256]?.let { offset ->
-                "Focus photo ${donorIndex + 1} · ${donor.identity.sha256.take(8)} · X ${offset.dx}, Y ${offset.dy} px"
+            val hash = donor.identity.sha256
+            val change = when {
+                rotation != null && rotation.sourceSha256 == hash -> "Rotation " + focusAngleLabel(rotation.quarterDegrees)
+                else -> displayed.offsets[hash]?.let { offset -> "X ${offset.dx}, Y ${offset.dy} px" }
             }
+            change?.let { "Focus photo ${donorIndex + 1} · ${hash.take(8)} · $it" }
         }.joinToString("\n")
-        FocusInputRevisionPreview(FocusRevision.Alignment(recipe, offsets),
-            "Revised focus alignment", "regular-focus-alignment-revision", summary, onAdopt, onDismiss)
+        FocusInputRevisionPreview(frozen, "Revised focus alignment", "regular-focus-alignment-revision",
+            summary, onAdopt, onDismiss)
         return
     }
 
-    val displayed = draft
     val input = recipe.inputs[displayed.index]
     val hash = input.identity.sha256
     val proposed = displayed.offsets[hash] ?: input.offset
-    val changed = displayed.offsets.isNotEmpty()
-    val canPreview = changed && RegularFocusDevelop.canReviseAlignment(recipe, displayed.offsets)
-    fun isCurrentDraft() = scope.isActive && requested == null && draft === displayed
+    val angle = rotation?.takeIf { it.sourceSha256 == hash }?.quarterDegrees ?: input.angleQuarterDegrees
+    val rotationOwner = rotation?.sourceSha256 ?: rotatedDonor?.value?.identity?.sha256
+    val canRotate = displayed.offsets.isEmpty() && (rotationOwner == null || rotationOwner == hash)
+    val changed = displayed.offsets.isNotEmpty() || rotation != null
+    val canPreview = when {
+        rotation != null -> RegularFocusDevelop.canReviseRotation(recipe, rotation.sourceSha256, rotation.quarterDegrees)
+        displayed.offsets.isNotEmpty() -> RegularFocusDevelop.canReviseAlignment(recipe, displayed.offsets)
+        else -> false
+    }
+    fun isCurrentDraft() = scope.isActive && !previewRequested && draft === displayed
     fun update(offset: RegularHdrAlignment.Offset) {
-        if (!isCurrentDraft()) return
+        if (!isCurrentDraft() || rotation != null) return
         val next = if (offset == input.offset) displayed.offsets - hash else displayed.offsets + (hash to offset)
         draft = FocusAlignmentDraft(displayed.index, next)
     }
+    fun updateRotation(quarterDegrees: Int) {
+        if (!isCurrentDraft() || !canRotate) return
+        val next = if (quarterDegrees == input.angleQuarterDegrees) null else FocusDonorRotation(hash, quarterDegrees)
+        draft = FocusAlignmentDraft(displayed.index, rotation = next)
+    }
 
     RegularCompositeInspectionDialog("Revise focus alignment", "regular-focus-alignment",
-        { if (requested == null) onDismiss() }) {
+        { if (!previewRequested) onDismiss() }) {
         Text("Focus photo ${displayed.index + 1} · ${hash.take(8)}")
-        Text("Offsets change where the selected photo is sampled. The reference and saved crop stay fixed.")
+        Text("The reference and saved crop stay fixed. Preview rotation separately from offsets.")
         if (donors.size > 1) {
             donors.forEach { (donorIndex, donor) ->
-                val suffix = if (donor.identity.sha256 in displayed.offsets) " · adjusted" else ""
+                val donorHash = donor.identity.sha256
+                val suffix = if (donorHash in displayed.offsets || donorHash == rotation?.sourceSha256) " · adjusted" else ""
                 FilterChip(selected = donorIndex == displayed.index, onClick = {
                     if (isCurrentDraft() && donorIndex != displayed.index) {
-                        draft = FocusAlignmentDraft(donorIndex, displayed.offsets)
+                        draft = FocusAlignmentDraft(donorIndex, displayed.offsets, rotation)
                     }
                 }, label = { Text("Focus photo ${donorIndex + 1}$suffix") },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-alignment-source-$donorIndex"))
             }
         }
         key(displayed) {
-            FocusAlignmentAxis("x", proposed.dx) { update(proposed.copy(dx = it)) }
-            FocusAlignmentAxis("y", proposed.dy) { update(proposed.copy(dy = it)) }
+            FocusAlignmentAxis("x", proposed.dx, enabled = rotation == null) { update(proposed.copy(dx = it)) }
+            FocusAlignmentAxis("y", proposed.dy, enabled = rotation == null) { update(proposed.copy(dy = it)) }
+            if (rotationOwner != null && rotationOwner != hash) {
+                Text("Set the other photo’s rotation to zero before rotating this photo.")
+            }
+            FocusAlignmentRotation(angle, canRotate, ::updateRotation)
             if (changed && !canPreview) {
                 Text("This alignment would leave part of the saved crop uncovered.")
             }
             Button(onClick = {
-                if (isCurrentDraft() && canPreview) requested = displayed.offsets
+                if (isCurrentDraft() && canPreview) previewRequested = true
             }, enabled = canPreview, modifier = Modifier.testTag("regular-focus-alignment-preview")) {
                 Text("Preview revised alignment")
             }
         }
+    }
+}
+
+private fun focusAngleLabel(quarterDegrees: Int): String =
+    String.format(java.util.Locale.ROOT, "%.2f°", quarterDegrees * .25)
+
+@Composable
+private fun FocusAlignmentRotation(value: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+    val limit = RegularFocusDevelop.MAX_ROTATION_QUARTERS
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Rotation: " + focusAngleLabel(value), modifier = Modifier.weight(1f))
+        TextButton(onClick = { if (value > -limit) onChange(value - 1) },
+            enabled = enabled && value > -limit,
+            modifier = Modifier.testTag("regular-focus-alignment-rotation-minus")) { Text("−0.25°") }
+        TextButton(onClick = { if (value < limit) onChange(value + 1) },
+            enabled = enabled && value < limit,
+            modifier = Modifier.testTag("regular-focus-alignment-rotation-plus")) { Text("+0.25°") }
     }
 }
 
