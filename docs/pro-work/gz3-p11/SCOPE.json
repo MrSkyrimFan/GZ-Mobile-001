@@ -1,0 +1,57 @@
+{
+  "role": "GZ Pro 3",
+  "intake_utc": "2026-12-13T21:58:00Z",
+  "cutoff_utc": "2026-12-13T23:45:00Z",
+  "base": "2a8a6317c589181b6f7c5df439e70291aa5ab0f0",
+  "base_tree": "c67771db9dbb9b821b67b110251e02e8b7f6b8d7",
+  "app": "144a564ff536cb8b65109f1ff2685548f82f6407",
+  "app_tree": "a5a548dbabccf50563604d42894a4a07c5e139c5",
+  "components": [
+    "a7b213ffd95b3e20f83477005959ddc62a2f1911",
+    "7bd98a4be1aeb8c9652c6115c35193484d13af32"
+  ],
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+      "sha": "7a39d0dc64fb7f34b76f9004b96ca3da88be0a59"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+      "sha": "0906bdd998626f75898f8e605aa225a8afa7e678"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "sha": "cc9aa044f5e1f5f65d7a17d422883e0795f72d25"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProInteropRefusalTest.kt",
+      "sha": "e471bcd93dbcd7627a9aec1a218c58db663b6610"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionLimitTest.kt",
+      "sha": "21eb764eb0b464b20ba03b69f84c4d42950c61e7"
+    }
+  ],
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProInteropRefusalTest#namedGroupEffectsRefuseBothFormatsAndSupportedReviewCancelsWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#fullLibraryExplainsRefusalAndFreesOnlyAnExplicitlyRemovedAction",
+    "com.greenezone.gzphotoeditor.ProActionLimitTest#unavailableOnlyLibraryExplainsWhyNoActionCanBeRemoved"
+  ],
+  "status": "source prepared; independent preflight pending; no CI or runtime result",
+  "root_evidence_owner": "Pro 3 root only",
+  "held": [
+    "Pro 1-owned host release required for stale Cancel successor",
+    "P09",
+    "handset",
+    "Video",
+    "publication"
+  ],
+  "coordination": {
+    "assignment": 7681154192,
+    "claim": 7681219222,
+    "stale_cancel": 7681219454,
+    "routing": 7681236663,
+    "recovery": 7681264337,
+    "verification_claim": 7681310154
+  }
+}
