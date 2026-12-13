@@ -3,7 +3,7 @@
   "claim": 7665686267,
   "base": "924bd7717a20024df05e4ed5db997ec3577e78fa",
   "tree": "be387b5c3cc40be6fa0d644f36142335de981c34",
-  "stage": "one signed pair accepted, qualification pending",
+  "stage": "signed input independently verified; Android pair pending",
   "cutoff": "2026-12-13T05:00:00Z",
   "sourceBranches": [
     "gpt/pro-menu-model",
@@ -17,7 +17,7 @@
     "id": 49065880021,
     "attempt": 1,
     "owner": "root only",
-    "lastStatusRequestAt": "2026-12-13 04:20:59 UTC",
+    "lastStatusRequestAt": "2026-12-13 04:24:04 UTC",
     "status": "in_progress",
     "jobsRead": 1,
     "jobs": [
@@ -219,6 +219,32 @@
         }
       ],
       "artifacts": []
+    },
+    {
+      "at": "2026-12-13 04:24:04 UTC",
+      "jobs": [
+        {
+          "id": 150927961051,
+          "name": "inputs",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 150929611854,
+          "name": "exact-repair-precheck (35)",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "id": 150929611892,
+          "name": "exact-repair-precheck (29)",
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ],
+      "artifacts": [
+        16656077822
+      ]
     }
   ],
   "dependencyActual397": {
@@ -260,5 +286,24 @@
       "sha256": "50f2c942d2c05634b2bd5e82b594cd248c2123d52958c2e8ede5810869016e50",
       "attribution": "Sol7665791961 only"
     }
+  },
+  "signedInput": {
+    "artifact": 16656077822,
+    "archiveSha256": "1e7e389255445d0a18bdba8b408242f62a15a6ff207df7c22ef09e546f79d888",
+    "appSha256": "d51ed851fd3e74c1b06dcc7c0a53603d029516fe948ffaace21f963babbd1fa7",
+    "testSha256": "6785845bd8a6a2d5c20748c3daed70e9b722a54e60f368e2b6d675fa4dadfe88",
+    "signer": "e99da489f29b5ed23dc140257637b6726c903a6cd96654ce838db1e71f5bb816",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "testPackage": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "independentV2": true,
+    "ownReceiptBinding": true
+  },
+  "build": {
+    "job": 150927961051,
+    "jvm": true,
+    "app": true,
+    "test": true,
+    "v2": true,
+    "duration": "5m15s"
   }
 }
