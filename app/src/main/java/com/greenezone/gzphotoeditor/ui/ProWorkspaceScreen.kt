@@ -4434,9 +4434,14 @@ internal fun ProWorkspaceScreenContent(
                 (dialog.selected as? ProActionLibraryEntry.Available)?.action === request.action
 
         if (event == ProEffectActionEvent.Back) {
-            if (dialog.removal != null) return
-            if (dialog.saveDraft != null) update(dialog.copy(saveDraft = null, error = null))
-            else effectActionState = null
+            if (dialog.removal != null || dialog.saveDraft != null) return
+            effectActionState = null
+            return
+        }
+        if (event is ProEffectActionEvent.CancelSave) {
+            if (dialog.removal == null && dialog.saveDraft?.identity === event.identity) {
+                update(dialog.copy(saveDraft = null, error = null))
+            }
             return
         }
         if (event is ProEffectActionEvent.CancelRemove) {
@@ -4538,7 +4543,7 @@ internal fun ProWorkspaceScreenContent(
                     }
                 }
             }
-            ProEffectActionEvent.Back, is ProEffectActionEvent.CancelRemove -> Unit
+            ProEffectActionEvent.Back, is ProEffectActionEvent.CancelSave, is ProEffectActionEvent.CancelRemove -> Unit
         }
     }
 
@@ -4554,7 +4559,9 @@ internal fun ProWorkspaceScreenContent(
             busy || exporting -> notice = "Wait for the current Pro operation to finish."
             effectActionState != null -> {
                 val state = effectActionState ?: return
-                val event = state.dialog.removal?.let { ProEffectActionEvent.CancelRemove(it) } ?: ProEffectActionEvent.Back
+                val event = state.dialog.removal?.let { ProEffectActionEvent.CancelRemove(it) }
+                    ?: state.dialog.saveDraft?.let { ProEffectActionEvent.CancelSave(it.identity) }
+                    ?: ProEffectActionEvent.Back
                 onEffectActionEvent(event, state.owner)
             }
             subjectOutline != null -> {

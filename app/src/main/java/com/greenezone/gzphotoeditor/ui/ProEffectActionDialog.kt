@@ -90,6 +90,7 @@ internal sealed interface ProEffectActionEvent {
     data class StartRemove(val displayed: ProEffectActionDialogModel, val action: ProEffectAction) : ProEffectActionEvent
     data class Remove(val request: ProActionRemoval) : ProEffectActionEvent
     data class CancelRemove(val request: ProActionRemoval) : ProEffectActionEvent
+    data class CancelSave(val identity: Any) : ProEffectActionEvent
     data class Apply(val plan: ProEffectActionPlan) : ProEffectActionEvent
     data object Back : ProEffectActionEvent
 }
@@ -107,7 +108,8 @@ internal fun ProEffectActionDialog(
     val ready = (model.preflight as? ProActionPreflight.Ready)?.plan
     val draft = model.saveDraft
     val removal = model.removal
-    val dismiss = removal?.let { ProEffectActionEvent.CancelRemove(it) } ?: ProEffectActionEvent.Back
+    val dismiss = removal?.let { ProEffectActionEvent.CancelRemove(it) }
+        ?: draft?.let { ProEffectActionEvent.CancelSave(it.identity) } ?: ProEffectActionEvent.Back
     val title = when {
         draft?.pattern is ProGroupVisibilityActionPattern -> "Save group visibility action"
         draft?.pattern is ProGroupOpacityActionPattern -> "Save group opacity action"
@@ -312,7 +314,7 @@ internal fun ProEffectActionDialog(
             }
         },
         dismissButton = {
-            key(removal) {
+            key(draft?.identity, removal) {
                 TextButton(onClick = { onEvent(dismiss) }, enabled = !model.busy) {
                     Text(if (draft != null || removal != null) "Cancel" else "Close")
                 }
