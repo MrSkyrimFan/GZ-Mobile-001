@@ -1,6 +1,6 @@
 # Pro 3 P11 / S07 current checkpoint
 
-Interval started2026-12-13 21:58UTC; stop new intake23:45UTC or earlier hold. Sol alone integrates. All coordination in issue251. All three helpers are completed and stopped. Missing-asset review closed in 7681836551. The separate all-unavailable action-library source question is closed in ACTION_REACHABILITY.md; no confirmed supported current-app dead end or new run.
+Interval started2026-12-13 21:58UTC; stop new intake23:45UTC or earlier hold. Sol alone integrates. All coordination in issue251. The actions helper currently owns the separately claimed same-dialog Apply fixture; the other helpers are completed/stopped. Missing-asset review closed in 7681836551. The separate all-unavailable action-library source question is closed in ACTION_REACHABILITY.md; no confirmed supported current-app dead end or new run.
 
 ## Guidance integrated in #418
 
@@ -12,19 +12,25 @@ Behavior: ORA/PSD Group-effects explanations and full/unavailable Saved actions 
 
 Root and independent source reviews verified #416/#417 deltas outside these exact tested routes. CARRY.md records the assumptions and exact shared files. No repeat Android run solely for source carry. Normal Standard and actual merge gates were completed for #418; the Cancel successor retains its own gates.
 
-## Qualified Cancel successor, parent dependency held
+## Cancel READY on actual #419
 
 Qualification7681752082: component 96db24f2ef9d7b98c032fc7f153ad865cc4db1c7 / tree fb88dee5d33c79dc831b0efbd5627b5fb2bae980, branchgpt/gz3-cancel-part, parentPro1e0a46816ba25d833b471ffe6a1ebe83712d25023. Combinedapp 4c8e2069257c741892b452ba74913782eac12da2 / tree 6d6e7c97cefbeb61d8d549addd87336f5ad40a4d, branchgpt/gz3-p11-combined. Check 88ee4804fff5330e1279f16f69172afff2b5a18b; run49172025491 attempt1 SUCCESS, required JVM/build and1/1 eachAPI29/API35. No runtime retry. CANCEL_QUALIFIED.json records exact signed input, both proofs and three changed leaves; raw receipts are adjacent.
 
 Retains releasedhost48f17a02949f63099665becbe49cf710bc4c1866, resulting53240fc1238b0d021373993a247faeb196657aa1. Dialogde6f3982fa625e97b91caaf5ba60c1dad48f87ff retains the guidance changes. NewCanceltest463032ed6afe3e39b307571f73de0a5b93235fae. The test independently invokes staleA Cancel and oldouterClose against namedB, then currentCancel/currentActivityBack/libraryClose/freshSave, preserving full seeded history, document, selection/revisions/savedtarget/priorproject/actionbytes/originalphotos.
 
-This is NOT an eligible current-main READY until Pro1's parent is actually qualified/integrated and relevant base verified by Sol. Pro1 resumed for its solely owned saved-selection fixture correction; no Pro3 reads or duplication of that run. After actualparentcarry, retain only these three leaves beyond the already integrated guidance. Reconcile any changed relevant dependency. Cancelmonitor closed; laststatus22:32:45UTC. No otherPro3CI in flight.
+The parent is now integrated as #419 015e1fe683c142be16ac9788f2be04218680800f, tree a9d9f07c13ce03a7a2429f473d024e88573acf67; root verified its exact ordered parents and relevant source identities. Eligible READY7682276800: branch gpt/gz3-cancel-ready, head 4b5491eba41a2585a379e4dafefe3e574d6cce8f, tree ebde8e6150468b80c78c3a65f3417fce649a8b58, sole parent actual #419. Exactly the three qualified leaves, no private files; compare/readback passed. Await Sol slot acknowledgment before final full-board/queue check and own PR. CANCEL_READY.json preserves this binding. Pro1's signed selection correction is preserved under its sole evidence ownership; Pro3 did not read that run. Current carry retains only the three Cancel leaves beyond integrated guidance. Reconcile any newer relevant dependency before submission. Cancelmonitor closed; laststatus22:32:45UTC. No otherPro3CI in flight.
 
 ## Recovery review
 
 7681264337 retained source/fixture evidence for selectedleaf, authoredmasks and historydocumentstates. Fingerprint limits remain explicit; not every historymetadata/baseline is covered. No new contentloss confirmed and no schemafix/duplicate recoveryrun.
 
 Distinct source question7681762709 is closed by7681836551. Root checked complete native-load/all-history failure, no-empty-checkpoint overwrite, preview/source custody and inline mask data. Existing linked/embedded/mask-source/failed-open fixtures retain precise scope; no new defect or run. The history-only missing-record boundary has source-level support, not a new direct runtime proof. See RECOVERY.md.
+
+## Distinct same-dialog Apply observation
+
+Source question7682063866, concern7682116206, fixture/runner claim7682247718. Current production is unchanged. The existing engine and close/reopen stale-target tests are intact. A possible same-node Apply rebinding after selecting another action or Replace/Append needs an exact runtime discriminator; STALE_APPLY_REVIEW.md preserves source evidence and the unverified pinned-binary limitation.
+
+The actions helper solely prepares one new method in AndroidProEffectActionRouteTest.kt from dd6e9f93 on qualified combined4c8e2069, separate gpt/gz3-apply-observe-part. Root owns final preflight/runner and sole future CI reading. No dispatch yet. Observe both same-view changes with protected populated work and fresh action controls, Undo/Redo, named reopen and independent PNG. A pass closes the concern without a fabricated fix; any failure must be recorded before an affected correction. This work must not delay the qualified Cancel submission. Do not modify the frozen Cancel source/check.
 
 ## Provenance and safeguards
 
@@ -34,4 +40,4 @@ All source edits were throughGitHub connector; no clone/checkout/mirror. Private
 
 ## First continuation steps
 
-Read the full new #251 overlap, current main and open PRs. Preserve earlier READY/reservations/holds. Guidance #418 is integrated and verified; do not reopen its monitoring. After actual Pro 1 parent integration, prepare the three-leaf Cancel successor on current main and post exact READY for Sol's acknowledged next eligible slot. Preserve Pro 2 timing ordering and other lane work. Both source-only recovery questions and the unavailable-library question are closed at their documented limits. At 23:45 UTC stop new intake, safely finish the current handoff, record exact refs/results/helpers in #251, stop all helpers/timers/monitoring and end the turn with a final reply here.
+Read the full new #251 overlap, current main and open PRs. Preserve earlier READY/reservations/holds. Guidance #418 is integrated and verified; do not reopen its monitoring. Cancel READY7682276800 is bound to actual #419; use Sol's acknowledged slot, final full-board/queue/base checks and own PR, then leave Standard to Sol. Continue the separately claimed Apply fixture only with exact composed preflight and one focused selector per tier. Preserve closed recovery/unavailable-library reviews and all original failures. At 23:45 UTC stop new intake, safely finish current handoff, record exact refs/results/helpers in #251, stop all helpers/timers/monitoring and end the turn with a final reply here.
