@@ -356,5 +356,38 @@
       }
     ],
     "reason": "GIF timing-only delta; no GIF workspace, timeline adoption, engine or timing fixture entered by direct Pro two-shape mount. All11 reached physical inputs identical."
+  },
+  "readyReceipt": 7682507995,
+  "queue": {
+    "lastRead": "2026-12-13 23:24:16 UTC",
+    "solReservationForPredecessor": 7682524975,
+    "order": "Pro3 Cancel then this later qualified Pro1 return; Sol controls slot",
+    "ownSlot": null,
+    "ownPR": null
+  },
+  "prospective421": {
+    "reviewer": "p04_scope independent; root exact production diff readback",
+    "result": "CLEAR source applicability, prospective only",
+    "base": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "candidate": "0e41f8940b2152186979a857394576c5aa0b7f28",
+    "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
+    "files": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionCancelTest.kt",
+        "sha": "463032ed6afe3e39b307571f73de0a5b93235fae"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "de6f3982fa625e97b91caaf5ba60c1dad48f87ff"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "53240fc1238b0d021373993a247faeb196657aa1"
+      }
+    ],
+    "reason": "Only Saved-actions event handling / requestBack branch / dialog cancel identity change. effectActionState stays null; fixture never opens it or invokes Back; actual Undo/Redo call unchanged restoreHistory. All physical staging/finish/owner/geometry code unchanged.",
+    "carry": "Retain successor host53240fc and dialogde6f; add only qualified test5e67a5a7 after actual merge identity verification",
+    "helperStopped": true,
+    "noCIRead": true
   }
 }
