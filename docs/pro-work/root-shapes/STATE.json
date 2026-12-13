@@ -45,10 +45,16 @@
     "head": "e0d98710036b0453e0e59951db312c87c6edeb01",
     "tree": "61ee5d2d4590e0aa6d8b31091ce09ede0ede97c4",
     "parent": "045f18687610bbf79a8867421ad02c7a6b894199",
-    "actual_merge_bound": false
+    "actual_merge_bound": true,
+    "actual_merge": "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
+    "merge_receipt": 7663309702
   },
   "input_job": 150871083434,
   "input_artifact": 16648183607,
   "api29_job": 150872782590,
-  "api35_job": 150872782531
+  "api35_job": 150872782531,
+  "prepared_head": "33d069f47f52a4b64def786fe91df1fc626f443b",
+  "prepared_tree": "19b9fd9b5199c0f63ad85b10e988a1d518aaa04e",
+  "prepared_base": "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
+  "prepared_ref": "gpt/pro-root-shapes-current"
 }

@@ -1,0 +1,39 @@
+{
+  "status": "PREPARED_RUNTIME_PENDING",
+  "ref": "gpt/pro-root-shapes-current",
+  "head": "33d069f47f52a4b64def786fe91df1fc626f443b",
+  "tree": "19b9fd9b5199c0f63ad85b10e988a1d518aaa04e",
+  "base": "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
+  "base_tree": "61ee5d2d4590e0aa6d8b31091ce09ede0ede97c4",
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "600bf70b917ef5f7483a56532d58ddef7e22ccfa"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5f878b0adfc61dbb65ee8c333628a5456cf010c1"
+    }
+  ],
+  "tested_inputs": {
+    "app": "2907edd66617afb126c1f77a617650e42554bf88",
+    "tree": "ba5994efd7673ee8387217c91d4f5523e0f99c63",
+    "check": "1090634d33c7fc0b129f3cc44005f8f757df4276",
+    "run": 49048337400
+  },
+  "base_review": {
+    "status": "CLEAR_SOURCE_APPLICABILITY_ONLY",
+    "head": "e0d98710036b0453e0e59951db312c87c6edeb01",
+    "tree": "61ee5d2d4590e0aa6d8b31091ce09ede0ede97c4",
+    "parent": "045f18687610bbf79a8867421ad02c7a6b894199",
+    "actual_merge_bound": true,
+    "actual_merge": "b887d6d9a56cb00006d501088b9b53fbe3b41b1d",
+    "merge_receipt": 7663309702
+  },
+  "standard_reservation": false,
+  "apk": "HELD"
+}
