@@ -734,6 +734,21 @@ class AndroidRegularHdrMotionRouteTest {
                             compose.onNodeWithTag("regular-hdr-local-policy-BALANCED").performScrollTo()
                                 .assertIsSelected()
                             compose.onNodeWithTag("regular-hdr-second-local-policy-BALANCED").assertDoesNotExist()
+                            compose.onNodeWithText("Adding a motion area again restores its last bounds and policy.", substring = false)
+                                .performScrollTo().assertIsDisplayed()
+                            compose.onNodeWithTag("regular-hdr-add-second-motion-area").performScrollTo()
+                            touch("regular-hdr-add-second-motion-area")
+                            compose.onNodeWithTag("regular-hdr-second-local-policy-OFF").performScrollTo()
+                                .assertIsSelected()
+                            listOf(region.left, region.top, region.right, region.bottom).forEachIndexed { index, value ->
+                                val edge = compose.onNodeWithTag("regular-hdr-second-motion-edge-$index")
+                                    .performScrollTo().fetchSemanticsNode()
+                                assertEquals(value.toString(), edge.config[SemanticsProperties.EditableText].text)
+                            }
+                            compose.onNodeWithTag("regular-hdr-add-second-motion-area").performScrollTo()
+                            touch("regular-hdr-add-second-motion-area")
+                            compose.onNodeWithTag("regular-hdr-local-policy-BALANCED").performScrollTo()
+                                .assertIsSelected()
                             touch("regular-hdr-motion-preview-action")
                             val preview = compose.onAllNodesWithTag("regular-hdr-motion-preview")
                             compose.waitUntil(15_000) { preview.fetchSemanticsNodes().isNotEmpty() }

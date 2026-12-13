@@ -102,8 +102,8 @@ internal fun RegularStickerDeck(
                 y = (active.y + .045f).coerceAtMost(1f))
             onCommitAndSelect(changed(stickers + copy), tool.copy(stickerId = copy.id))
         } }
-        item { DockChip("Move sticker down", false, enabled && index > 0) { reorder(index - 1) } }
-        item { DockChip("Move sticker up", false, enabled && index < stickers.lastIndex) { reorder(index + 1) } }
+        item { DockChip("Move sticker layer toward back", false, enabled && index > 0) { reorder(index - 1) } }
+        item { DockChip("Move sticker layer toward front", false, enabled && index < stickers.lastIndex) { reorder(index + 1) } }
         item { DockChip("Delete sticker", false, enabled) {
             val layers = stickers.filterNot { it.id == active.id }
             val next = layers.getOrNull(index.coerceAtMost(layers.lastIndex))

@@ -21,10 +21,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -394,6 +397,105 @@ class AndroidRegularFocusPreviewRouteTest {
             }
         } finally {
             owned.forEach { it.delete() }
+        }
+    }
+
+    @Test fun changingFocusReferenceExplainsAndClearsAConfiguredPreview() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.applicationContext.filesDir, "regular-focus-v1")
+        fun stages() = folder.listFiles().orEmpty().filter { it.extension == "gzfocus" }.toSet()
+        val inherited = stages()
+        val referenceBytes = source(true, 0, 0)
+        val nextBytes = source(false, 0, 0)
+        val movedBytes = source(false, 1, 1)
+        val protected = EditDocument(grade = Grade(exposure = .25f))
+        val warning = compose.onNodeWithText("Changing the reference clears any manual offsets, rotation and preview. " +
+            "The new reference's exposure correction resets to 0 EV.", substring = false)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val reference = fixture.png("focus-switch-reference", referenceBytes)
+            val next = fixture.png("focus-switch-next", nextBytes)
+            val moved = fixture.png("focus-switch-aligned", movedBytes)
+            assertTrue(ProjectStore.save(fixture.storage, PREVIOUS, reference, protected))
+            val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PREVIOUS))
+            mount(fixture) { pickers ->
+                openNamed(PREVIOUS)
+                val prior = awaitRegular(fixture.store) {
+                    it.uri == reference && it.document == protected && it.savedRef == named.project
+                }
+                command("open_focus")
+                touchText("Choose focus photos…", scroll = true)
+                deliver(pickers, Pick.BRACKET, listOf(reference, next, moved))
+                touchText("Manual", scroll = true)
+                warning.assertDoesNotExist()
+                touchTag("regular-focus-create-2-x-plus", scroll = true)
+                touchTag("regular-focus-create-2-y-plus", scroll = true)
+                touchTag("regular-focus-create-2-rotation-plus", scroll = true)
+
+                fun correctExposure(index: Int, stops: Float, label: String) {
+                    touchTag("regular-focus-exposure-$index", scroll = true)
+                    compose.onNodeWithTag("regular-focus-exposure-slider").performScrollTo().assertIsDisplayed()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(stops)) }
+                    compose.onNodeWithText(label, substring = false).assertIsDisplayed()
+                    touchTag("regular-focus-exposure-apply")
+                    waitText("Exposure correction · $label")
+                }
+
+                correctExposure(1, .25f, "+0.25 EV")
+                correctExposure(2, -.25f, "-0.25 EV")
+                fun previewRecipe(): RegularFocusSource.Recipe {
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview ·", substring = true)
+                    compose.onNodeWithTag("regular-focus-preview-ready").performScrollTo().assertIsDisplayed()
+                    return (stages() - inherited).single().inputStream().use { RegularFocusSource.open(it).recipe }
+                }
+
+                val originalRecipe = previewRecipe()
+                assertEquals(sha(referenceBytes), originalRecipe.referenceSha256)
+                assertEquals(1, originalRecipe.inputs.single { it.uri == next.toString() }.exposureQuarterStops)
+                val originalMoved = originalRecipe.inputs.single { it.uri == moved.toString() }
+                assertEquals(RegularHdrAlignment.Offset(1, 1), originalMoved.offset)
+                assertEquals(1, originalMoved.angleQuarterDegrees)
+                assertEquals(-1, originalMoved.exposureQuarterStops)
+                val oldOpen = requireNotNull(compose.onNodeWithTag("regular-focus-stack-submit")
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+                warning.performScrollTo().assertIsDisplayed()
+                val newReference = compose.onNode(hasText("focus-switch-next", substring = true) and hasClickAction())
+                newReference.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                newReference.assertIsSelected()
+                compose.onNodeWithText("Manual", substring = false).performScrollTo().assertIsSelected()
+                compose.onNodeWithText("X offset: 1 px", substring = false).assertDoesNotExist()
+                compose.onNodeWithText("Y offset: 1 px", substring = false).assertDoesNotExist()
+                compose.onNodeWithText("Rotation: 0.25°", substring = false).assertDoesNotExist()
+                compose.onNodeWithTag("regular-focus-exposure-1").assertDoesNotExist()
+                compose.onNodeWithText("Exposure correction · -0.25 EV", substring = false)
+                    .performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("regular-focus-preview-ready").assertDoesNotExist()
+                compose.onNodeWithText("Open previewed stack", substring = false).assertDoesNotExist()
+                compose.runOnIdle { oldOpen() }
+                assertEquals(inherited, stages())
+                assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
+
+                val rebuilt = previewRecipe()
+                assertEquals(sha(nextBytes), rebuilt.referenceSha256)
+                assertEquals(RegularHdrAlignment.Crop(0, 0, 64, 64), rebuilt.crop)
+                val expectedInputs = listOf(reference, next, moved)
+                assertEquals(expectedInputs.map { it.toString() }.toSet(), rebuilt.inputs.map { it.uri }.toSet())
+                assertEquals(listOf(0, 0, -1), expectedInputs.map { source ->
+                    rebuilt.inputs.single { it.uri == source.toString() }.exposureQuarterStops
+                })
+                assertTrue(rebuilt.inputs.all { it.offset == RegularHdrAlignment.Offset(0, 0) &&
+                    it.angleQuarterDegrees == 0 })
+                touchText("Cancel")
+                compose.onNodeWithTag("regular-focus-stack-panel").assertDoesNotExist()
+                assertEquals(inherited, stages())
+                assertEquals(prior, awaitRegular(fixture.store) { it.ownerId == prior.ownerId })
+            }
+            assertEquals(named, ProjectStore.loadNamed(fixture.storage, PREVIOUS))
+            assertArrayEquals(referenceBytes, fixture.read(reference))
+            assertArrayEquals(nextBytes, fixture.read(next))
+            assertArrayEquals(movedBytes, fixture.read(moved))
         }
     }
 

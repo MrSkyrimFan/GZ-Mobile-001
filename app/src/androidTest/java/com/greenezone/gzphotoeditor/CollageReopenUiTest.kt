@@ -270,6 +270,263 @@ class CollageReopenUiTest {
         }
     }
 
+    @Test fun staleCollageSaveAndReplaceKeepWorkingEditsForNewName() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = Files.createTempDirectory(target.cacheDir.toPath(), "collage-stale-save-").toFile()
+        val storage = object : ContextWrapper(target) { override fun getFilesDir(): File = folder }
+        val resolver = target.contentResolver
+        val mounted = mutableStateOf(true)
+        var hasContent = false
+        var ownedSource: Uri? = null
+        val updateName = "Update conflict"
+        val replaceName = "Replace conflict"
+        val newName = "Independent collage"
+        try {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-collage-stale-${System.nanoTime()}.png")
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                })).also { ownedSource = it }
+            val bitmap = Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888)
+            val originalBytes = try {
+                bitmap.eraseColor(Color.RED)
+                ByteArrayOutputStream().also { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    .toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalBytes) }
+            assertEquals(1, resolver.update(uri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null))
+
+            fun save(intent: ProjectSaveIntent, content: CollageDocument): NamedProjectRef {
+                val result = CollageStore.saveNamed(storage, intent, content)
+                assertTrue("Fixture save: $result", result is ProjectSaveResult.Saved)
+                return (result as ProjectSaveResult.Saved).project
+            }
+            fun assertOriginalBytes() {
+                requireNotNull(resolver.openInputStream(uri)).use { assertArrayEquals(originalBytes, it.readBytes()) }
+            }
+
+            val first = CollagePhoto(uri.toString(), EditDocument(grade = Grade(exposure = -.2f)))
+            val second = CollagePhoto(uri.toString(), EditDocument(grade = Grade(exposure = .2f)))
+            val published = CollageDocument(listOf(first, second), CollageLayout(template = CollageTemplate.STACKED))
+            val working = published.copy(photos = listOf(second, first))
+            val updateTarget = save(ProjectSaveIntent.Create(updateName), published)
+            val replaceTarget = save(ProjectSaveIntent.Create(replaceName), published)
+
+            var observed = CollageDocument()
+            rule.setContent {
+                if (mounted.value) {
+                    val host = LocalContext.current
+                    val hostStorage = remember(host) {
+                        object : ContextWrapper(host) { override fun getFilesDir(): File = folder }
+                    }
+                    var current by remember { mutableStateOf(CollageDocument()) }
+                    CompositionLocalProvider(LocalContext provides hostStorage) {
+                        CollageWorkspaceScreen(current, { current = it; observed = it }, {})
+                    }
+                }
+            }
+            hasContent = true
+
+            val inDialog = hasAnyAncestor(isDialog())
+            fun dialogText(label: String) = hasText(label, substring = false) and inDialog
+            fun waitDialog(label: String) {
+                rule.waitUntil(15_000) { rule.onAllNodes(dialogText(label)).fetchSemanticsNodes().isNotEmpty() }
+            }
+            fun action(label: String) {
+                val node = rule.onNodeWithText(label, substring = false)
+                if (!node.isDisplayed()) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performClick()
+            }
+            fun option(label: String) {
+                rule.onNodeWithTag("workspace-options").assertIsEnabled().performClick()
+                action(label)
+            }
+            fun dialogAction(label: String) {
+                rule.onNode(dialogText(label) and hasClickAction()).assertIsDisplayed().assertIsEnabled().performClick()
+            }
+            fun assertStaleSave() {
+                waitDialog("Collage not saved")
+                rule.onNode(dialogText("Retry")).assertDoesNotExist()
+                rule.onNode(dialogText("Save as") and hasClickAction()).assertIsEnabled()
+                rule.runOnIdle { assertEquals(working, observed) }
+                assertOriginalBytes()
+            }
+
+            option("Open project…")
+            waitDialog(updateName)
+            dialogAction(updateName)
+            dialogAction("Open")
+            rule.waitUntil(15_000) { rule.onNodeWithContentDescription("Photo collage preview").isDisplayed() }
+            rule.runOnIdle { assertEquals(published, observed) }
+            action("Photos")
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Move right"))
+            action("Move right")
+            rule.runOnIdle { assertEquals(working, observed) }
+
+            option("Save project")
+            waitDialog("Save collage changes?")
+            val updated = published.copy(layout = published.layout.copy(gap = .03f))
+            val newerUpdate = save(ProjectSaveIntent.Update(updateTarget), updated)
+            assertEquals(updateTarget.id, newerUpdate.id)
+            assertNotEquals(updateTarget.version, newerUpdate.version)
+            dialogAction("Save")
+            assertStaleSave()
+            dialogAction("Cancel")
+            rule.onNode(dialogText("Collage not saved")).assertDoesNotExist()
+            rule.runOnIdle { assertEquals(working, observed) }
+            assertEquals(NamedProject(newerUpdate, updated), CollageStore.loadNamed(storage, updateName))
+
+            option("Save project as…")
+            waitDialog("Save collage as")
+            val name = rule.onNode(hasSetTextAction() and inDialog)
+            name.performTextReplacement(replaceName)
+            dialogAction("Save")
+            waitDialog("Replace saved collage?")
+            assertTrue(CollageStore.deleteNamed(storage, replaceTarget))
+            val replacement = published.copy(layout = published.layout.copy(gap = .05f))
+            val newerReplace = save(ProjectSaveIntent.Create(replaceName), replacement)
+            assertNotEquals(replaceTarget.id, newerReplace.id)
+            val priorPayloads = requireNotNull(File(folder, "gz_collages").listFiles())
+                .filter { it.extension == "gzc" }.associateWith { it.readBytes() }
+            assertEquals(2, priorPayloads.size)
+            dialogAction("Replace")
+            assertStaleSave()
+            assertEquals(NamedProject(newerReplace, replacement), CollageStore.loadNamed(storage, replaceName))
+
+            dialogAction("Save as")
+            waitDialog("Save collage as")
+            rule.onNode(dialogText("Save")).assertIsNotEnabled()
+            name.performTextReplacement(replaceName)
+            dialogAction("Save")
+            rule.onNode(dialogText("Enter a new name for this collage.")).assertIsDisplayed()
+            rule.onNode(dialogText("Replace saved collage?")).assertDoesNotExist()
+            name.performTextReplacement(updateName)
+            dialogAction("Save")
+            waitDialog("That name is already in use. Choose a new name.")
+            rule.onNode(dialogText("Replace saved collage?")).assertDoesNotExist()
+            name.performTextReplacement(newName)
+            dialogAction("Save")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Collage project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val copied = requireNotNull(CollageStore.loadNamed(storage, newName))
+            assertEquals(newName, copied.project.name)
+            assertNotEquals(newerUpdate.id, copied.project.id)
+            assertNotEquals(newerReplace.id, copied.project.id)
+            assertEquals(working, copied.content)
+            assertEquals(NamedProject(newerUpdate, updated), CollageStore.loadNamed(storage, updateName))
+            assertEquals(NamedProject(newerReplace, replacement), CollageStore.loadNamed(storage, replaceName))
+            priorPayloads.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+            rule.runOnIdle { assertEquals(working, observed) }
+            assertOriginalBytes()
+        } finally {
+            if (hasContent) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            ownedSource?.let { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test fun fullCollageLibraryReturnsToTheCurrentEditsWithoutRetry() {
+        val activity = rule.activity
+        val bitmap = Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888)
+        val originalBytes = try {
+            bitmap.eraseColor(Color.RED)
+            ByteArrayOutputStream().also { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                .toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+        RegularDngWorkspace(activity).use { fixture ->
+            val storage = fixture.storage
+            val uri = fixture.png("collage-save-full", originalBytes)
+            assertEquals(1, activity.contentResolver.update(uri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes), originalBytes.size.toLong(),
+                ProPixelSize(12, 12))
+            val first = CollagePhoto(uri.toString(), EditDocument(grade = Grade(exposure = -.25f)),
+                sourceIdentity = identity)
+            val second = CollagePhoto(uri.toString(), EditDocument(grade = Grade(exposure = .25f)),
+                sourceIdentity = identity)
+            val original = CollageDocument(listOf(first, second), CollageLayout(template = CollageTemplate.STACKED))
+            val working = original.copy(photos = listOf(second, first))
+            val savedNames = (1..12).map { "Saved collage $it" }
+            val savedBefore = savedNames.associateWith { name ->
+                val result = CollageStore.saveNamed(storage, ProjectSaveIntent.Create(name), original)
+                assertTrue("Fixture save: $result", result is ProjectSaveResult.Saved)
+                requireNotNull(CollageStore.loadNamed(storage, name))
+            }
+
+            val mounted = mutableStateOf(true)
+            var observed = original
+            val inDialog = hasAnyAncestor(isDialog())
+            fun dialogText(label: String) = hasText(label, substring = false) and inDialog
+            fun action(label: String) {
+                val node = rule.onNode(hasText(label, substring = false) and hasClickAction())
+                if (!node.isDisplayed()) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+            fun assertProtected() {
+                rule.runOnIdle { assertEquals(working, observed) }
+                assertEquals(savedNames.toSet(), CollageStore.names(storage).toSet())
+                savedBefore.forEach { (name, saved) -> assertEquals(saved, CollageStore.loadNamed(storage, name)) }
+                assertArrayEquals(originalBytes, fixture.read(uri))
+            }
+
+            try {
+                rule.setContent {
+                    if (mounted.value) {
+                        val host = LocalContext.current
+                        val hostStorage = remember(host) {
+                            object : ContextWrapper(host) { override fun getFilesDir(): File = storage.filesDir }
+                        }
+                        var current by remember { mutableStateOf(original) }
+                        CompositionLocalProvider(LocalContext provides hostStorage) {
+                            CollageWorkspaceScreen(current, { current = it; observed = it }, {})
+                        }
+                    }
+                }
+                val preview = rule.onNodeWithContentDescription("Photo collage preview")
+                rule.waitUntil(15_000) { preview.isDisplayed() }
+                action("Photos")
+                rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Move right"))
+                action("Move right")
+                rule.runOnIdle { assertEquals(working, observed) }
+
+                val options = rule.onNodeWithTag("workspace-options")
+                options.assertIsEnabled().performTouchInput { click(center) }
+                action("Save project")
+                rule.waitUntil(15_000) { rule.onNode(dialogText("Save editable collage")).isDisplayed() }
+                val newName = "Collage over the limit"
+                rule.onNode(hasSetTextAction() and inDialog).assertIsDisplayed().performTextReplacement(newName)
+                rule.onNode(dialogText("Save") and hasClickAction()).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.waitUntil(15_000) { rule.onNode(dialogText("Collage not saved")).isDisplayed() }
+                rule.onNode(dialogText("All 12 saved collage slots are full. Free a slot in Saved collages " +
+                    "before saving a new project. Your current edits are still open.")).assertIsDisplayed()
+                rule.onNode(dialogText("Retry")).assertDoesNotExist()
+                assertNull(CollageStore.loadNamed(storage, newName))
+
+                rule.onNode(dialogText("Back to collage") and hasClickAction()).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.onNode(dialogText("Collage not saved")).assertDoesNotExist()
+                preview.assertIsDisplayed()
+                rule.onNodeWithContentDescription("Undo").assertIsDisplayed().assertIsEnabled()
+                assertProtected()
+            } finally {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+        }
+    }
+
     @Test fun failedAtomicCollageWritePreservesPublishedProject() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val folder = Files.createTempDirectory(target.cacheDir.toPath(), "collage-atomic-").toFile()

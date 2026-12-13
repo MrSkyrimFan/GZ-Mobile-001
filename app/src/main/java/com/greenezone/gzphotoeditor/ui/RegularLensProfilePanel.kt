@@ -59,6 +59,8 @@ private class VerifiedCalibration(val target: RegularLensProfileTarget, val prof
 // the panel is left. A new mounted panel must wait for the old stream to close.
 private val calibrationReads = Mutex()
 
+private fun RegularPrecisionSource.Identity.calibrationGrid() = "developed $width × $height pixel grid"
+
 @Composable
 internal fun RegularLensProfilePanel(
     access: RegularLensProfileAccess, enabled: Boolean, isVisible: () -> Boolean
@@ -103,7 +105,8 @@ internal fun RegularLensProfilePanel(
                 } catch (_: Exception) {
                     ensureActive()
                     if (liveAccess.target() == original) {
-                        notice = "Use a supported pinhole OpenCV JSON calibration for this photo's original size."
+                        notice = "Could not open calibration. Use a supported pinhole OpenCV JSON calibration " +
+                            "for the ${original.source.calibrationGrid()}."
                     }
                 } finally {
                     loading = false
@@ -115,7 +118,7 @@ internal fun RegularLensProfilePanel(
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val grid = target?.source
         Text(if (grid == null) "Pinhole OpenCV JSON"
-            else "Pinhole OpenCV JSON · ${grid.width} × ${grid.height} photo grid",
+            else "Pinhole OpenCV JSON must match the ${grid.calibrationGrid()}.",
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             DockChip("Open calibration…", false, enabled && target != null && !loading && requested == null) {
@@ -168,6 +171,8 @@ internal fun RegularLensProfilePanel(
                 }
             }
             if (!fringeAvailable) Text("This profile has no remaining safe fringe adjustment.",
+                style = MaterialTheme.typography.bodySmall)
+            if (!distortionAvailable) Text("This profile has no remaining safe distortion adjustment.",
                 style = MaterialTheme.typography.bodySmall)
         }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

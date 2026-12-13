@@ -338,6 +338,10 @@ internal fun RegularHdrMergePanel(
                     }
                 }
 
+                if (bracket.any { it.offsetText != HdrBracketOffsetText("0", "0") }) {
+                    Text("Changing the reference clears all entered alignment offsets.", style = MaterialTheme.typography.bodySmall)
+                }
+
                 val offsetReference = reference
                 val bracketSelection = selection
                 bracket.forEachIndexed { index, photo ->
@@ -352,7 +356,7 @@ internal fun RegularHdrMergePanel(
                                 status = null
                             }
                         }
-                    ), verticalAlignment = Alignment.CenterVertically) {
+                    ).testTag("regular-hdr-reference-$index"), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = reference == index, onClick = null, enabled = !working)
                         Text(photo.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (reference == index) Text("Reference", style = MaterialTheme.typography.bodySmall)

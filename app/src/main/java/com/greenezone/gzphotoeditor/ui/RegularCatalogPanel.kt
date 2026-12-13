@@ -500,8 +500,13 @@ internal fun RegularCatalogPanel(
                 }
                 if (actions.onFilterChange != null) {
                     item(key = "metadata-filters") {
+                        val filterCount = listOf(
+                            filters.minimumRating != 0, filters.flag != null, filters.tags.isNotEmpty(),
+                            filters.favoritesOnly, filters.colorLabel != null, filters.searchText.isNotBlank()
+                        ).count { it }
                         val filterLabel = when {
-                            filters.favoritesOnly && filters.colorLabel == null -> "Favorites only"
+                            filterCount > 1 -> "$filterCount filters active"
+                            filters.favoritesOnly -> "Favorites only"
                             filters.colorLabel != null -> filters.colorLabel.label + " label filter"
                             filters.active -> "Filters active"
                             else -> "Filter photos…"
@@ -552,6 +557,10 @@ internal fun RegularCatalogPanel(
                 if (visible.isEmpty()) {
                     item(key = "empty") {
                         Text(when {
+                            activeFolder != null && activeCollection != null && filters.active ->
+                                "No photos match this folder, collection and filters together. Change one to broaden results."
+                            activeFolder != null && activeCollection != null ->
+                                "No photos match both this folder and collection. Choose All photos or another folder."
                             filters.active -> "No photos match these filters."
                             activeFolder != null -> "No photos in this folder."
                             selectedCollectionId == null -> "No photos in the catalog."

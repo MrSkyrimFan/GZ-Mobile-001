@@ -47,7 +47,11 @@ internal class CollageExportStages(filesDirectory: File, private val journal: Pe
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            throw IOException("The saved collage output could not be verified. Discard this export to render a new copy.", failure)
+            throw IOException(
+                "The local rendered copy could not be verified before writing to the destination. " +
+                    "Choose Discard request, then start a new export.",
+                failure
+            )
         }
     }
 
