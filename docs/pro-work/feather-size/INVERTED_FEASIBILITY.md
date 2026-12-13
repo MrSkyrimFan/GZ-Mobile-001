@@ -130,3 +130,8 @@ The two existing positive mounted selectors retain their original3/3signed input
 6. Obtain Sol's slot acknowledgment and immediate full-board/open-PR/main/head clearance before one own source-only PR. Sol owns Standard/merge, Lance acceptance, handset stays HELD.
 
 There is no inverse source or run to recover, cancel, repeat or infer as passed from this interval.
+
+
+## Subsequent integration binding at interval closure
+
+Positive #392 merged as8cdcfdf5f23244230c5f678d928ea83505b08523, treec73d5b6f33f841656ea73760a74614a2f79f9756, ordered parents6135064543801368244e850dba268bcdd4e3bd84 / cbe3719e2abc1c13ee066bb7539ad84746baf94a. Root bound Sol7664786490 to the complete actual tree and exact three assessed preimages. Thus the positive merge prerequisite is satisfied at closure; future work still must reconcile then-current main and any later shared changes. This did not trigger inverse implementation or qualification. The timing constraint above describes the assessment decision at02:56:26, not a claim that Sol remained unmerged after02:59:30.

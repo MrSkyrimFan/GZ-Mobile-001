@@ -1,6 +1,14 @@
-# Current status — PR392 submitted; inverse feasibility complete
+# Final status — P04 merged and source verified
 
-Positive Feather remains qualified3/3 per API in its original signed input and submitted as PR392. Sol owns the active Standard and merge. Inverted Feather is a source-grounded feasibility finding with an explicit interval constraint, **not implemented or qualified**; see INVERTED_FEASIBILITY.md. All three finite source reviewers are complete. No inverse source/check/PR/reservation exists. The historical preparation and original failures below remain exact.
+Actual [PR #392](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/392) merge **8cdcfdf5f23244230c5f678d928ea83505b08523**, tree **c73d5b6f33f841656ea73760a74614a2f79f9756**, ordered parents **6135064543801368244e850dba268bcdd4e3bd84 / cbe3719e2abc1c13ee066bb7539ad84746baf94a**. Root read the complete actual tree, verified all three qualified P04 blobs and the six retained P11 blobs, and bound the result to Sol [7664786490](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7664786490).
+
+Sol separately reports Standard 49058516269, verify 150904316073, synthetic d6040832fc172d150e7fe36ba71d12c180fb91dc, artifact 16652523910 SHA256 2d182cd9ddfff641bd5609c451346079048beb975b0dfff46dc3b26fa7d8b14f. This is Sol's integration receipt, not root CI inspection. Original scoped run 49055663323, app 5fc12351f72ba7074e33506d868807dd199f75b0 and check abc22dd6230a149872d0ab9e893e26eb54f57ba1 remain distinct and unchanged. No repeat gate or PR.
+
+P11 #389 is also complete and all its qualified leaves remain in this actual main. Inverted Feather has only a completed [source-feasibility/interval-constraint handoff](INVERTED_FEASIBILITY.md), board 7664759021; no source edits, candidate/check branch, CI run, PR or reservation exists. Final full board read at 03:00:28UTC covered 966 comments, through 7664788673, with actual main 8cdcfdf5f23244230c5f678d928ea83505b08523 and no open PRs. Sol's subsequent C03 carry and R10/R11 work remain separate. Read live state again on future authorization.
+
+Both Pro scoped evidence watches are closed. All three finite helpers completed; no active helper, root session or background poller remains. New intake is closed while finishing this interval's final handoff. Handset stays **HELD**; Lance owns acceptance. Historical waiting-slot and submission sections below preserve chronology and are superseded by this header.
+
+---
 
 # P04 READY — editable feathered root-photo Image size reduction
 
@@ -103,7 +111,7 @@ P11 #389 retains original signed49052124381 **3/3 per API**, original appf8444c2
 
 Retain the separately recorded earlier P04 #317 grouped perspective/Freehand enlargement scope (run 48313947089, 22/22 per API) and original controls; the present run adds only the three selected new methods. No handset, performance, entire-workspace or owner acceptance claim.
 
-READY was returned in7664568484. Sol acknowledged the exact slot in7664585566; the immediate full-board/holds/open-PR/main/head check cleared the single source-only PR392. Sol's active Standard49058516269 is attributed to7664701170, not a root CI read. Root's scoped evidence watch remains closed. The next positive action is a source-metadata binding of Sol's actual merge receipt; no repeat check or PR. Inverted follow-on source feasibility is complete and recorded in INVERTED_FEASIBILITY.md; no inverted source/check exists. Complete the current handoff and end this interval by the assigned closure process.
+READY was returned in7664568484. Sol acknowledged the exact slot in7664585566; the immediate full-board/holds/open-PR/main/head check cleared the single source-only PR392. Sol's active Standard 49058516269 is attributed to7664701170, not a root CI read. Root's scoped evidence watch remains closed. The next positive action is a source-metadata binding of Sol's actual merge receipt; no repeat check or PR. Inverted follow-on source feasibility is complete and recorded in INVERTED_FEASIBILITY.md; no inverted source/check exists. Complete the current handoff and end this interval by the assigned closure process.
 
 
 ## PR submission and follow-on assessment — 02:52 UTC

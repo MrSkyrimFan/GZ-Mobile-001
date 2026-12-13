@@ -1,0 +1,65 @@
+{
+  "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+  "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+  "parents": [
+    "6135064543801368244e850dba268bcdd4e3bd84",
+    "cbe3719e2abc1c13ee066bb7539ad84746baf94a"
+  ],
+  "pr": 392,
+  "solReceipt": 7664786490,
+  "rootSourceVerified": true,
+  "completeTree": true,
+  "treeEntries": 1119,
+  "qualifiedP04Leaves": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "sha": "3c8a5ee82c0730e105f77251170d6b37cba6d455"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "sha": "e99203765f9a816664e51a9ab25a939f89f934ff"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
+    }
+  ],
+  "retainedP11Leaves": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+      "sha": "4f368861ed73abc6f6d6b3f23f2177923d1a52f7"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+      "sha": "a88cb979c716570b24ed40b4737ecd03790493cc"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+      "sha": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+      "sha": "8decb4babd45580c4bc99b379dec831582cb8c8a"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+      "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
+    }
+  ],
+  "solStandard": {
+    "run": 49058516269,
+    "job": 150904316073,
+    "synthetic": "d6040832fc172d150e7fe36ba71d12c180fb91dc",
+    "artifact": 16652523910,
+    "archiveSha256": "2d182cd9ddfff641bd5609c451346079048beb975b0dfff46dc3b26fa7d8b14f",
+    "source": "Sol7664786490",
+    "rootReadCi": false
+  },
+  "originalScopedRun": 49055663323,
+  "originalApp": "5fc12351f72ba7074e33506d868807dd199f75b0",
+  "originalCheck": "abc22dd6230a149872d0ab9e893e26eb54f57ba1"
+}

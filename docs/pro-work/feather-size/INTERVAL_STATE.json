@@ -1,0 +1,461 @@
+{
+  "interval": {
+    "start": "2026-12-13T01:23:55Z",
+    "cutoff": "2026-12-13T03:15:00Z",
+    "root": "GPT-6 PRO",
+    "sameInterval": true
+  },
+  "status": "Work complete; final handoff being posted; new intake closed",
+  "p11": {
+    "pr": 389,
+    "actual": {
+      "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+      "tree": "1a4f867354a4578b90cfff75335f650db1761558",
+      "parents": [
+        "1fe867cc0d643d9a2951ede113e4ef60ce21bb54",
+        "dadbfd4792d709ff6378b249882707b35e75ac29"
+      ],
+      "receipt": 7664166795,
+      "pr": 389,
+      "sourceVerified": true,
+      "solStandardReported": 49054163781,
+      "rootReadSolCi": false
+    },
+    "application": {
+      "head": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
+      "tree": "2c29bd04e12b74db7134cca915b640e12608fe6e",
+      "parent": "87e614b2a0ee29ea1de32748c5186144e794eadd",
+      "branch": "gpt/pro-blend-pair",
+      "leaves": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+          "sha": "4f368861ed73abc6f6d6b3f23f2177923d1a52f7"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+          "sha": "a88cb979c716570b24ed40b4737ecd03790493cc"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+          "sha": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+          "sha": "8decb4babd45580c4bc99b379dec831582cb8c8a"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+          "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
+        }
+      ],
+      "exactOnlySixLeaves": true
+    },
+    "check": {
+      "head": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+      "tree": "a3832c3904bf484b935d34be3cf5342f77d4c430",
+      "parent": "f8444c2b34f9acc4285079d67d45e4cdc80222f9",
+      "branch": "gpt/check-blend-pair",
+      "published": true,
+      "template": "1090634d33c7fc0b129f3cc44005f8f757df4276",
+      "changedOnlySevenGithubLeaves": [
+        ".github/scripts/android-test-with-receipts.sh",
+        ".github/scripts/android-attach-logcat-timings.py",
+        ".github/scripts/android-instrumentation-receipt.py",
+        ".github/scripts/android-process-recovery.sh",
+        ".github/scripts/android-shard-inventory.py",
+        ".github/scripts/android-shard-runner.sh",
+        ".github/workflows/android-sharded-pilot.yml"
+      ],
+      "runners": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        }
+      ],
+      "verifiedSevenGithubLeaves": true
+    },
+    "evidence": {
+      "owner": "root only",
+      "run": 49052124381,
+      "attempt": 1,
+      "status": "completed/success",
+      "acceptedAt": "2026-12-13T01:38:07Z",
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically",
+        "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit"
+      ],
+      "originalFailure": null,
+      "api29": {
+        "status": "3/3 verified",
+        "job": 150885468011,
+        "artifact": 16650152554,
+        "sha256": "2ef3cd00d984c5d0efcfe5ce9d9a4b543b056c92b30f9546ad9d55d40959347a"
+      },
+      "api35": {
+        "status": "3/3 verified",
+        "job": 150885468055,
+        "artifact": 16650730108,
+        "sha256": "364bbda4855aff45b488a8d6c65a6978461b840a120eee1ddc73bde09f29e247"
+      },
+      "signedInputs": {
+        "status": "passed and independently verified",
+        "job": 150883418021,
+        "artifact": 16649937095,
+        "archiveSha256": "abfe51ffb7ea503468e60673c06eacf8ababd1b9b05b235ecc2f20743b5d393e",
+        "appSha256": "910917ec04a63f31e25b457764ddf80e211e4bce8959b0a1fce360870b0b2d51",
+        "testSha256": "4aa2dabf80c331ffbef2be2aee03ccb27bbfaf6a4054e26a686dc04a88678956",
+        "signer": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb"
+      },
+      "inputJob": 150883418021,
+      "lastObserved": "2026-12-13 01:53:17 UTC",
+      "inputPhase": "Verify JVM and assemble one exact app and instrumentation pair",
+      "helperStatus": "All finite source assignments complete; no CI owner besides root",
+      "evidenceWatchClosedAt": "2026-12-13 01:53:17 UTC"
+    },
+    "notes": "52a48cf7e847b7ca5e203e00eea3450fb70b8206",
+    "readyComment": 7663974644
+  },
+  "p04": {
+    "pr": {
+      "number": 392,
+      "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/392",
+      "head": "cbe3719e2abc1c13ee066bb7539ad84746baf94a",
+      "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+      "base": "6135064543801368244e850dba268bcdd4e3bd84",
+      "submittedAt": "2026-12-13T02:51:28Z",
+      "submissionComment": 7664690800,
+      "standardOwner": "Sol",
+      "rootReadStandard": false,
+      "solStandard": {
+        "run": 49058516269,
+        "job": 150904316073,
+        "synthetic": "d6040832fc172d150e7fe36ba71d12c180fb91dc",
+        "artifact": 16652523910,
+        "archiveSha256": "2d182cd9ddfff641bd5609c451346079048beb975b0dfff46dc3b26fa7d8b14f",
+        "source": "Sol7664786490",
+        "rootReadCi": false,
+        "status": "Sol-reported passed and integrated"
+      },
+      "status": "merged",
+      "actual": "8cdcfdf5f23244230c5f678d928ea83505b08523"
+    },
+    "application": {
+      "head": "5fc12351f72ba7074e33506d868807dd199f75b0",
+      "tree": "923455c8b7412e13a4d6920f9db01a370acc9bdf",
+      "base": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+      "branch": "gpt/pro-feather-size",
+      "leaves": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+          "sha": "3c8a5ee82c0730e105f77251170d6b37cba6d455"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+          "sha": "e99203765f9a816664e51a9ab25a939f89f934ff"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+          "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
+        }
+      ]
+    },
+    "check": {
+      "head": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+      "tree": "c73ede7f259fc2564e1d8fad0c7b64e25b86f514",
+      "branch": "gpt/check-feather-size",
+      "parent": "5fc12351f72ba7074e33506d868807dd199f75b0",
+      "published": true,
+      "existingRuns": 0,
+      "existingRefs": 0,
+      "sevenGithubLeavesOnly": true,
+      "template": "980a642c93ea39abb1911bdcc05650a967b2a1a4",
+      "workflowChangedLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ],
+      "runners": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        }
+      ],
+      "heaps": {
+        "api29": "256m",
+        "api35": "192m"
+      },
+      "timeoutsMinutes": {
+        "inputs": 35,
+        "tiers": 25
+      }
+    },
+    "evidence": {
+      "owner": "root only",
+      "status": "completed/success; exact3/3 each tier independently verified",
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootRectangleFeatherWithEditablePixelsAndReopen",
+        "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootEllipseFeatherWithEditablePixelsAndReopen",
+        "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction"
+      ],
+      "originalFailures": [],
+      "preflightComment": 7664273851,
+      "publishedAt": "2026-12-13 02:18:39 UTC",
+      "run": 49055663323,
+      "attempt": 1,
+      "acceptedAt": "2026-12-13T02:18:41Z",
+      "acceptedComment": 7664287349,
+      "input": {
+        "job": 150894998059,
+        "artifact": 16652021267,
+        "archiveSha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+        "appSha256": "c00b9dab8d5a1fdee656a4058ed273bdc699378ec42a4bac28dcf1dcccf23ee3",
+        "testSha256": "d69bc175d30e3d823b8917e47067de99ccd4367041c52675b85d67b9f512b2b5",
+        "signer": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+        "build": "BUILD SUCCESSFUL in6m50s; required full JVM/app/test assembly and v2 signing",
+        "jvmXmlCollected": false
+      },
+      "api29": {
+        "job": 150897245673,
+        "artifact": 16651992095,
+        "sha256": "4398c670d8720faf0a9103a4fb80b5ede82aa028df34e72996af22ff822ac564",
+        "raw": "3starts/3successes once each",
+        "junit": {
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "files": [
+            "ordinary/TEST-android-shard.xml"
+          ]
+        },
+        "timeSeconds": "37.902"
+      },
+      "api35": {
+        "job": 150897245695,
+        "artifact": 16651479053,
+        "sha256": "c86a0ac63452a51599730b37d70507c9b1a1e12d7ff87455cb1f627a5ff1c0d9",
+        "raw": "3starts/3successes once each",
+        "junit": {
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "files": [
+            "ordinary/TEST-android-shard.xml"
+          ]
+        },
+        "timeSeconds": "68.432",
+        "preInstrumentationIncident": {
+          "kind": "Stock launcher ANR",
+          "recoveredBy": "unchanged existing readiness path before instrumentation",
+          "original": "home-readiness.txt",
+          "fileSha256": "886fdbbe5414a3196a3d98b0a32d2ec65ab14eca38b305bb0c3cac0023b8b467",
+          "applicationFailure": false,
+          "additionalCiDispatch": false
+        }
+      },
+      "applicationFailures": [],
+      "localVerifierFailures": [
+        {
+          "kind": "local input-verifier caller assertion",
+          "at": "2026-12-13T02:32:29Z",
+          "run": 49055663323,
+          "artifact": 16652021267,
+          "archiveSha256": "f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db",
+          "exception": "AssertionError at inline Python line34; hard-coded comparison to previous P11 input signer",
+          "expectedWrong": "e1f533e0947ee7801e58dd7efcaf903d7af7e9a8933e61e6fc5a5edb610609cb",
+          "currentArchiveAppAndTestSigner": "a1b8ab4d87cec03b33effed5f54c62b980176c8bd14bbb382a39c96c95d1f205",
+          "reached": [
+            "archive digest matched official artifact metadata",
+            "ZIP unique entries and CRC passed",
+            "both APKs extracted",
+            "source/tree/selectors and package assertions passed",
+            "independent inspect_signed_apk completed both signature and full-content-digest validations"
+          ],
+          "unfinished": [
+            "caller comparison to current archived signer",
+            "declared APK digest comparisons",
+            "input-proof JSON serialization"
+          ],
+          "resolution": "Keep existing bytes; compare each independently extracted certificate to its matching current archived apksigner receipt and require current app/test signer equality. Do not impose another input's debug certificate. Existing inspector remains unchanged.",
+          "ciRetry": false,
+          "artifactRedownload": false,
+          "applicationChange": false
+        }
+      ],
+      "ciRetries": 0,
+      "artifactDownloadsEach": 1,
+      "watchClosedAt": "2026-12-13 02:37:07 UTC",
+      "localVerifierDisposition": "Corrected caller binds own input certificate; identical bytes and unchanged independent inspectors, no CI re-dispatch."
+    },
+    "notes": "36404295fee5b8893f383ed0ab401362499ec141",
+    "readyComment": 7664568484,
+    "actual": {
+      "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+      "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+      "parents": [
+        "6135064543801368244e850dba268bcdd4e3bd84",
+        "cbe3719e2abc1c13ee066bb7539ad84746baf94a"
+      ],
+      "pr": 392,
+      "solReceipt": 7664786490,
+      "rootSourceVerified": true,
+      "completeTree": true,
+      "treeEntries": 1119,
+      "qualifiedP04Leaves": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+          "sha": "3c8a5ee82c0730e105f77251170d6b37cba6d455"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+          "sha": "e99203765f9a816664e51a9ab25a939f89f934ff"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+          "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
+        }
+      ],
+      "retainedP11Leaves": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+          "sha": "4f368861ed73abc6f6d6b3f23f2177923d1a52f7"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+          "sha": "a88cb979c716570b24ed40b4737ecd03790493cc"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+          "sha": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+          "sha": "8decb4babd45580c4bc99b379dec831582cb8c8a"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+          "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
+        }
+      ],
+      "solStandard": {
+        "run": 49058516269,
+        "job": 150904316073,
+        "synthetic": "d6040832fc172d150e7fe36ba71d12c180fb91dc",
+        "artifact": 16652523910,
+        "archiveSha256": "2d182cd9ddfff641bd5609c451346079048beb975b0dfff46dc3b26fa7d8b14f",
+        "source": "Sol7664786490",
+        "rootReadCi": false
+      },
+      "originalScopedRun": 49055663323,
+      "originalApp": "5fc12351f72ba7074e33506d868807dd199f75b0",
+      "originalCheck": "abc22dd6230a149872d0ab9e893e26eb54f57ba1"
+    }
+  },
+  "inverted": {
+    "assignment": 7664606394,
+    "claim": 7664690800,
+    "feasibilityComment": 7664759021,
+    "notes": "36404295fee5b8893f383ed0ab401362499ec141",
+    "status": "Source feasibility complete; interval constraint; not implemented or qualified",
+    "candidateBranch": null,
+    "checkBranch": null,
+    "run": null,
+    "next": "Read latest main/roles/board/open PRs, bind actual392 and later shared changes; reclaim three exact Pro leaves and prepare separate inverted candidate with four affected selectors after full preflight.",
+    "actual392Bound": true
+  },
+  "coordination": {
+    "observedMain": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+    "lastCompleteBoardCount": 966,
+    "lastRead": "2026-12-13T03:00:28Z",
+    "solStandardRun": 49058516269,
+    "solStandardReceipt": 7664701170,
+    "solCiRead": false,
+    "solQueue": "C03 next carry per7664788673; R10 solexhigh gate; R11/S01 NativeWorkStore/reconnect preflightper7664733939/7664786490; allseparate.",
+    "earlierFailures": "Original377/381 and other prior receipts retained; current P04 local signer caller error and stocklauncher readiness recovery retained separately.",
+    "handset": "HELD",
+    "observedTree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+    "lastReadComment": 7664788673,
+    "openPrsAtRead": [],
+    "solStandardStatus": "Sol-reportedpassed/integrated; rootverifiedactualtree/parents/9qualifiedleaves",
+    "roles": {
+      "agents": "b7dbf821280f5d171ef34580ca58b2233050ff68",
+      "parallelHandoff": "8c2578da2c282457932592f67a9ebd41e16144f0"
+    }
+  },
+  "shutdown": {
+    "helpers": "Allthreecomplete, confirmedlist_agents; noactivechildren",
+    "rootCiWatches": "P11 closed01:53:17; P04 closed02:37:07",
+    "newCiDispatches": 0,
+    "inversionMutations": 0,
+    "rootPolling": "closed after final03:00:28board/source reconciliation and actualtreebinding",
+    "ownerAcceptance": "Lance",
+    "integrationOwner": "Sol",
+    "newIntakeClosed": true,
+    "rootBackgroundSessions": 0,
+    "finalCommentPending": true
+  }
+}

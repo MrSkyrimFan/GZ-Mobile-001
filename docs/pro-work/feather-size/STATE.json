@@ -1,7 +1,7 @@
 {
   "assignment": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663863925",
   "claim": 7664066531,
-  "stage": "PR #392 submitted; Sol owns Standard and integration",
+  "stage": "MERGED #392; actual source tree/parents verified; interval closing",
   "interval": {
     "start": "2026-12-13T01:23:55Z",
     "cutoff": "2026-12-13T03:15:00Z",
@@ -38,7 +38,7 @@
     "mounted": "p11_mounted",
     "refusalTests": "p11_ui",
     "assemblyNotesAndSignedEvidence": "root",
-    "helpers": "All finite source and independent review assignments complete; no helper CI owner"
+    "helpers": "All three finite source-only helper tasks completed; list_agents confirmed no active children"
   },
   "evidence": {
     "owner": "root only",
@@ -158,7 +158,7 @@
     "p11": "PR389 run49052124381; separate3/3 API29/35 with original signed inputs",
     "closedInterval": "3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md"
   },
-  "next": "Bind Sol's actual392 receipt with source metadata, preserve proof and completed read-only inverted feasibility, close interval; no new inverse source/check.",
+  "next": "End this authorized interval after final handoff. No outstanding Pro application/check/PR. Inversion is source-feasibility only; next work requires a newly authorized interval and current-source reconciliation.",
   "assemblyBase": {
     "sha": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
     "tree": "1a4f867354a4578b90cfff75335f650db1761558",
@@ -283,14 +283,14 @@
     }
   },
   "currentObservedMain": {
-    "sha": "6135064543801368244e850dba268bcdd4e3bd84",
-    "tree": "327b91f8190f1d3f94e34b5cc223a8e69ae81805",
+    "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+    "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
     "parents": [
-      "d871cd20397e9c86e541e557a0571e8918cd1953",
-      "6a9fd7387aa8de7adbe2065af3a6730d01f19802"
+      "6135064543801368244e850dba268bcdd4e3bd84",
+      "cbe3719e2abc1c13ee066bb7539ad84746baf94a"
     ],
-    "pr": 391,
-    "solReceipt": 7664535227,
+    "pr": 392,
+    "solReceipt": 7664786490,
     "rootReadSolCi": false
   },
   "currentCandidate": {
@@ -337,7 +337,7 @@
     "review391": "complete, exact actual binding and shared semantic review"
   },
   "readyComment": 7664568484,
-  "pendingSlot": "Acknowledged by Sol7664585566; consumed by PR392",
+  "pendingSlot": "Consumed by mergedPR392; no further reservation",
   "pr": {
     "number": 392,
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/392",
@@ -350,11 +350,16 @@
     "rootReadStandard": false,
     "solStandard": {
       "run": 49058516269,
-      "receipt": 7664701170,
-      "owner": "Sol",
+      "job": 150904316073,
+      "synthetic": "d6040832fc172d150e7fe36ba71d12c180fb91dc",
+      "artifact": 16652523910,
+      "archiveSha256": "2d182cd9ddfff641bd5609c451346079048beb975b0dfff46dc3b26fa7d8b14f",
+      "source": "Sol7664786490",
       "rootReadCi": false,
-      "status": "Sol-reported active; no Pro CI read"
-    }
+      "status": "Sol-reported passed and integrated"
+    },
+    "status": "merged",
+    "actual": "8cdcfdf5f23244230c5f678d928ea83505b08523"
   },
   "followOn": {
     "assignment": 7664606394,
@@ -376,13 +381,92 @@
     "candidateBranch": null,
     "checkBranch": null,
     "run": null,
-    "next": "On later authorization bind actual392/current source and claim exact3preimages; implement separate candidate and perform full preflight before one scoped signed check.",
-    "qualificationBudgetBasis": "Prior dispatch-to-proof18m26 excluding implementation/preflight/base binding;18m34remain at02:56:26 before03:15 cutoff."
+    "next": "On a newly authorized interval reconcile live main/roles/holds/openPRs, retain verified actual392 and later shared applicability, then reclaim3Propreimages before a separate inverted candidate.",
+    "qualificationBudgetBasis": "Prior dispatch-to-proof18m26 excluding implementation/preflight/base binding;18m34remain at02:56:26 before03:15 cutoff.",
+    "feasibilityComment": 7664759021,
+    "actual392Bound": true
   },
   "connectorReadIncident": {
     "at": "2026-12-13T02:51Z",
     "kind": "Percent-encoded slash in branches fetch rejected as invalid repository URL",
     "scope": "Read-only pre-PR metadata lookup; no mutation attempted",
     "resolution": "Read ordinary github.com branch URL successfully; full board/main/head/openPR check completed before single create_pull_request."
+  },
+  "actualMerge": {
+    "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+    "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+    "parents": [
+      "6135064543801368244e850dba268bcdd4e3bd84",
+      "cbe3719e2abc1c13ee066bb7539ad84746baf94a"
+    ],
+    "pr": 392,
+    "solReceipt": 7664786490,
+    "rootSourceVerified": true,
+    "completeTree": true,
+    "treeEntries": 1119,
+    "qualifiedP04Leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "sha": "3c8a5ee82c0730e105f77251170d6b37cba6d455"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "sha": "e99203765f9a816664e51a9ab25a939f89f934ff"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "sha": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
+      }
+    ],
+    "retainedP11Leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectActions.kt",
+        "sha": "4f368861ed73abc6f6d6b3f23f2177923d1a52f7"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProActionLibrary.kt",
+        "sha": "a88cb979c716570b24ed40b4737ecd03790493cc"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "sha": "2865966a6853b22db2c97cc3f6d7a9cb387a2d11"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProEffectActionsTest.kt",
+        "sha": "8decb4babd45580c4bc99b379dec831582cb8c8a"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "sha": "dd6e9f93d58e076f9c0e8525fc6c601d1bf20c63"
+      }
+    ],
+    "solStandard": {
+      "run": 49058516269,
+      "job": 150904316073,
+      "synthetic": "d6040832fc172d150e7fe36ba71d12c180fb91dc",
+      "artifact": 16652523910,
+      "archiveSha256": "2d182cd9ddfff641bd5609c451346079048beb975b0dfff46dc3b26fa7d8b14f",
+      "source": "Sol7664786490",
+      "rootReadCi": false
+    },
+    "originalScopedRun": 49055663323,
+    "originalApp": "5fc12351f72ba7074e33506d868807dd199f75b0",
+    "originalCheck": "abc22dd6230a149872d0ab9e893e26eb54f57ba1"
+  },
+  "shutdown": {
+    "newIntakeClosed": true,
+    "evidenceWatchesClosed": true,
+    "activeHelpers": 0,
+    "activeRootExecSessions": 0,
+    "backgroundPolling": false,
+    "finalBoardRead": "2026-12-13T03:00:28Z",
+    "finalBoardCount": 966,
+    "latestReadComment": 7664788673,
+    "openPrsAtRead": [],
+    "handset": "HELD"
   }
 }
