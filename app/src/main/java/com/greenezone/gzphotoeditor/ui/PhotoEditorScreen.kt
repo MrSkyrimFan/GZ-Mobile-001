@@ -3121,16 +3121,20 @@ fun PhotoEditorScreen(
         return true
     }
 
+    fun regularBringUnavailable(source: NativeWorkState): String? {
+        if (source.mode != NativeWorkMode.REGULAR || source.supportsPrecisionBring()) return null
+        return if (source.link?.isLayeredPrecision == true) {
+            "Bring supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion for this layered 16-bit composition."
+        } else {
+            "Bring to Pro is unavailable for this work. Bring supports exposure, color profiles, white balance, " +
+                "tone, curves and color adjustments on supported 16-bit PNG and TIFF photos."
+        }
+    }
+
     fun launchNativeSwitch(request: RegularProSwitchRequest, bring: Boolean, save: ProjectSaveIntent? = null) {
         if (switchBusy || switchBecameStale(request)) return
-        if (bring && request.source.mode == NativeWorkMode.REGULAR &&
-            !request.source.supportsPrecisionBring()) {
-            switchError = if (request.source.link?.isLayeredPrecision == true) {
-                "Bring supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion for this layered 16-bit composition."
-            } else {
-                "Bring supports exposure, color profiles, white balance, tone, curves and color adjustments " +
-                    "on supported 16-bit PNG and TIFF photos."
-            }
+        if (bring) regularBringUnavailable(request.source)?.let {
+            switchError = it
             return
         }
         val ordinarySave = request.source.regular?.takeIf {
@@ -4443,7 +4447,7 @@ fun PhotoEditorScreen(
             proDocument != null && ProPrecisionBridge.isLayeredPrecision(proDocument) &&
                 proDocument.layerTree?.groupEffectStacks?.isNotEmpty() == true ->
                 "Bring to Regular is unavailable for layered 16-bit projects with group effects. You can keep editing in Pro."
-            else -> null
+            else -> regularBringUnavailable(request.source)
         }
         WorkspaceTransferDialog(
             state = WorkspaceTransferPresentation(

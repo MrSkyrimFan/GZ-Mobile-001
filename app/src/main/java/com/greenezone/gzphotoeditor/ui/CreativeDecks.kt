@@ -113,6 +113,7 @@ fun TextDeck(
     ownsCaptionNumericGesture: ((EditDocument, EditDocument?) -> Boolean)? = null
 ) {
     val layers = document.creative.text
+    val atLimit = layers.size >= CreativeRaster.MAX_TEXT
     val index = tool.textIndex.coerceIn(0, layers.lastIndex.coerceAtLeast(0))
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
@@ -151,7 +152,7 @@ fun TextDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         item {
-            DockChip("+ Add text", false, enabled && layers.size < CreativeRaster.MAX_TEXT) {
+            DockChip("+ Add text", false, enabled && !atLimit) {
                 captionGeneration++
                 onNew()
             }
@@ -182,7 +183,7 @@ fun TextDeck(
                     onCommit(next)
                 }
             }
-            item { DockChip("Duplicate", false, enabled && layers.size < CreativeRaster.MAX_TEXT,
+            item { DockChip("Duplicate", false, enabled && !atLimit,
                 bindAccessibilityAction = true) {
                 commitAndSelect(document.copy(creative = document.creative.copy(
                     text = layers + current.copy(x = (current.x + .06f).coerceAtMost(1f),
@@ -195,6 +196,11 @@ fun TextDeck(
                 )), tool.copy(textIndex = index.coerceAtMost(layers.lastIndex - 1).coerceAtLeast(0)))
             } }
         }
+    }
+    if (atLimit) {
+        Text("Limit of ${CreativeRaster.MAX_TEXT} captions reached. Delete one to add another.",
+            color = EditorWhite, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 12.dp))
     }
     if (current == null) {
         Text("Add text to place an editable caption on the photo.",
@@ -393,7 +399,7 @@ fun DrawDeck(
         item { DockChip("Eraser", tool.erase, enabled) {
             onTool(tool.copy(erase = true, moveInk = false, transformInk = false))
         } }
-        item { DockChip("Undo stroke", false,
+        item { DockChip("Remove last stroke", false,
             enabled && document.creative.strokes.isNotEmpty(), bindAccessibilityAction = true) {
             onCommit(document.copy(creative = document.creative.copy(
                 strokes = document.creative.strokes.dropLast(1)
@@ -459,6 +465,7 @@ fun ShapesDeck(
     }
 ) {
     val layers = document.creative.shapes
+    val atLimit = layers.size >= CreativeRaster.MAX_SHAPES
     val index = tool.shapeIndex.coerceIn(0, layers.lastIndex.coerceAtLeast(0))
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
@@ -495,12 +502,17 @@ fun ShapesDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         itemsIndexed(ShapeKind.entries) { _, kind ->
-            DockChip("+ " + kind.label, false, enabled && layers.size < CreativeRaster.MAX_SHAPES) {
+            DockChip("+ " + kind.label, false, enabled && !atLimit) {
                 onCommitAndSelect(document.copy(creative = document.creative.copy(
                     shapes = layers + ShapeOverlay(kind = kind, color = tool.inkColor)
                 )), tool.copy(shapeIndex = layers.size))
             }
         }
+    }
+    if (atLimit) {
+        Text("Limit of ${CreativeRaster.MAX_SHAPES} shapes reached. Delete one to add another.",
+            color = EditorWhite, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 12.dp))
     }
     if (current == null) {
         Text("Add a shape, then drag to position and resize on the photo.",

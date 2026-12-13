@@ -522,7 +522,7 @@ class AndroidRegularEraseInteractionTest {
             drawAction(label).performSemanticsAction(SemanticsActions.OnClick) { captured = it }
             return captured
         }
-        val staleUndo = captureDrawAction("Undo stroke")
+        val staleRemoval = captureDrawAction("Remove last stroke")
         val staleClear = captureDrawAction("Clear drawing")
         val drawCanvas = canvas()
         val drawImage = fitted(drawCanvas)
@@ -533,10 +533,10 @@ class AndroidRegularEraseInteractionTest {
         }
         rule.waitForIdle()
         rule.runOnIdle {
-            staleUndo()
+            staleRemoval()
             staleClear()
         }
-        drawAction("Undo stroke").performClick()
+        drawAction("Remove last stroke").performClick()
         finishTile()
         rule.runOnIdle { assertEquals("A held Draw action changed the acknowledged tile", healthy, observedCollage) }
 

@@ -119,9 +119,19 @@ internal fun WorkspaceTransferDialog(
         title = { Text("Switch to " + state.destination.label + "?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Discard or save the current work to open a blank workspace. Bring current work to continue editing it there.")
+                val blankWorkspace = if (state.saveUnavailable == null) {
+                    "Discard or save the current work to open a blank workspace."
+                } else {
+                    "Discard the current work to open a blank workspace."
+                }
+                val instructions = if (state.bringUnavailable == null) {
+                    "$blankWorkspace Bring current work to continue editing it there."
+                } else {
+                    blankWorkspace
+                }
+                Text(instructions)
                 state.saveUnavailable?.let { Text(it) }
-                state.bringUnavailable?.let { Text(it) }
+                state.bringUnavailable?.takeUnless { it == state.saveUnavailable }?.let { Text(it) }
                 state.name?.let { name ->
                     OutlinedTextField(value = name, onValueChange = onNameChange,
                         enabled = !state.working, singleLine = true, label = { Text("Project name") },

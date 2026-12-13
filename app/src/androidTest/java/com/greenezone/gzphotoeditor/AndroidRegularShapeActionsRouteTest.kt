@@ -230,6 +230,10 @@ class AndroidRegularShapeActionsRouteTest {
                 editor.openProject(name)
                 val opened = editor.awaitRegular { it.uri == source && it.document == before && it.savedRef != null }
                 selectShapes()
+                val limitGuidance = compose.onNodeWithText(
+                    "Limit of 64 shapes reached. Delete one to add another.", substring = false
+                )
+                limitGuidance.assertDoesNotExist()
                 selectShape("Rectangle 63")
                 compose.onNodeWithText("Rectangle 63", substring = false).assertIsSelected()
                 val selected = editor.awaitRegular {
@@ -252,13 +256,20 @@ class AndroidRegularShapeActionsRouteTest {
                     compose.onNodeWithTag("regular-shape-action-duplicate")
                         .assertIsDisplayed().assertIsNotEnabled()
                 }
+                val delete = hasText("Delete", substring = false)
+                compose.onNodeWithTag("regular-shape-layers").performScrollToNode(delete)
+                compose.onNode(delete and hasAnyAncestor(hasTestTag("regular-shape-layers")))
+                    .assertIsDisplayed().assertIsEnabled()
+                limitGuidance.assertIsDisplayed()
                 assertEquals(capped, editor.awaitRegular { it.ownerId == opened.ownerId })
 
                 editor.undo()
                 editor.awaitRegular { it.ownerId == opened.ownerId && it.document == before }
+                limitGuidance.assertDoesNotExist()
                 editor.redo()
                 editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected &&
                     it.history == capped.history }
+                limitGuidance.assertIsDisplayed()
                 editor.openMountedPhotoOption("Save project")
                 editor.waitText("Project saved on your phone")
                 val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))

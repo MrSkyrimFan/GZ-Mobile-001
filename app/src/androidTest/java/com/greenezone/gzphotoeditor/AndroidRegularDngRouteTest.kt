@@ -39,6 +39,51 @@ import org.junit.runner.RunWith
 class AndroidRegularDngRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun unsupportedDngBringExplainsRefusalBeforeActionAndKeepsRegularWork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bytes = RegularDngTestBytes.supported()
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.sensor("bring-unsupported", bytes)
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(source)
+                val original = editor.awaitRegular { it.uri == source }
+                assertEquals(RegularPrecisionFormat.DNG, original.precisionFormat)
+                editor.setExposure(-1f, "-1.00")
+                val edited = editor.awaitRegular {
+                    it.ownerId == original.ownerId && it.document.grade.exposure == -1f
+                }
+                assertEquals(listOf(original.document), edited.history.undo)
+
+                val workspace = compose.onNodeWithContentDescription("Choose editing workspace")
+                compose.waitUntil(15_000) { workspace.isDisplayed() }
+                workspace.assertIsEnabled().performClick()
+                compose.onNodeWithText("Photo editing Pro", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performClick()
+
+                val dialog = hasAnyAncestor(isDialog())
+                compose.onNode(hasText("Switch to Photo editing Pro?", substring = false) and dialog)
+                    .assertIsDisplayed()
+                val refusal = hasText("Bring to Pro is unavailable for this work.", substring = true) and dialog
+                compose.onAllNodes(refusal).assertCountEquals(1)
+                compose.onNode(refusal).performScrollTo().assertIsDisplayed()
+                compose.onNode(hasText("Bring current work to continue editing it there.", substring = true) and dialog)
+                    .assertDoesNotExist()
+                compose.onNode(hasText("Bring current work", substring = false) and dialog)
+                    .performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+                compose.onNode(hasText("Save current work", substring = false) and dialog)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                compose.onNode(hasText("Cancel", substring = false) and dialog)
+                    .assertIsDisplayed().assertIsEnabled().performClick()
+
+                compose.onNodeWithText("Switch to Photo editing Pro?", substring = false).assertDoesNotExist()
+                workspace.assertIsEnabled()
+                editor.exposureValue("-1.00")
+                assertEquals(edited, editor.awaitRegular { it.ownerId == original.ownerId })
+                assertArrayEquals(bytes, fixture.read(source))
+            }
+        }
+    }
+
     @Test fun rawDevelopLookSurvivesReopenAndAppliesOnlySelectedCompatibleAdjustments() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val donorBytes = RegularDngTestBytes.supported()
