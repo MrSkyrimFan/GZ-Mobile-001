@@ -34,6 +34,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.DevelopControl
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.EditHistory
@@ -41,6 +42,7 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
@@ -1086,15 +1088,24 @@ class AndroidRegularPrecisionRouteTest {
             val project = "Calibrated lens fixture"
             val vignetteProject = "Calibrated vignette"
             lateinit var corrected: EditDocument
+            val lightViewport = NativeRegularViewport(tool = "LOOKS", zoom = 1f, panX = 0f, panY = 0f,
+                precisionControl = DevelopControl.LIGHT)
 
             withPerspectiveEditor(fixture) { pickers ->
                 openPhoto("Open 16-bit PNG…", pickers, source)
                 exposureValue("+0.00")
                 val opened = awaitRegular(fixture.store) { it.uri == source && it.precision == photoIdentity }
                 developChoice("Vignette")
+                compose.onNodeWithText("Vignette", substring = false).assertIsSelected()
                 compose.onNodeWithContentDescription("Adjust Vignette", substring = false)
                     .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.5f)) }
-                val manual = awaitRegular(fixture.store) { it.document.precisionLens.edgeLight == .5f }
+                val manualEdits = opened.document.copy(
+                    precisionLens = opened.document.precisionLens.copy(edgeLight = .5f)
+                )
+                // The Vignette viewport can publish after its edit. Compare the full settled state.
+                val manual = awaitRegular(fixture.store) {
+                    it.ownerId == opened.ownerId && it.document == manualEdits && it.viewport == lightViewport
+                }
 
                 developChoice("Lens calibration")
                 chooseCalibration(pickers, null)
@@ -1135,7 +1146,10 @@ class AndroidRegularPrecisionRouteTest {
                 assertEquals(manual, awaitRegular(fixture.store) { it.ownerId == opened.ownerId })
                 applyCalibration.performTouchInput { click() }
                 waitText("Calibration active · 5 × 5")
-                val edited = awaitRegular(fixture.store) { it.document.precisionLens.calibrationProfile != null }
+                val edited = awaitRegular(fixture.store) {
+                    it.ownerId == opened.ownerId && it.document.precisionLens.calibrationProfile != null &&
+                        it.viewport == lightViewport
+                }
                 val applied = requireNotNull(edited.document.precisionLens.calibrationProfile)
                 assertEquals(sha256(profileBytes), applied.sha256)
                 assertEquals(5, applied.width)
@@ -1178,29 +1192,45 @@ class AndroidRegularPrecisionRouteTest {
                 }
                 assertEquals(photoIdentity, savedState.precision)
                 assertEquals(edited.history.undo, savedState.history.undo)
-                awaitRegular(fixture.store) { it.savedRef == named.project && it.document == corrected }
+                assertEquals(lightViewport, savedState.viewport)
+                awaitRegular(fixture.store) {
+                    it.savedRef == named.project && it.document == corrected && it.viewport == lightViewport
+                }
             }
 
             withPerspectiveEditor(fixture) { pickers ->
-                exposureValue("+0.00")
-                val recovered = awaitRegular(fixture.store) { it.document == corrected && it.savedRef != null }
+                val recovered = awaitRegular(fixture.store) {
+                    it.document == corrected && it.savedRef != null && it.viewport == lightViewport
+                }
+                val restoredVignette = compose.onNodeWithContentDescription("Adjust Vignette", substring = false)
+                compose.waitUntil(15_000) { restoredVignette.isDisplayed() }
+                restoredVignette.assertIsNotEnabled()
                 tap("Options")
                 tap("Open project…")
                 compose.onNodeWithText(project, substring = false).performScrollTo().assertIsDisplayed().performClick()
                 tap("Open project")
-                var reopened = awaitRegular(fixture.store) { it.ownerId != recovered.ownerId && it.document == corrected }
-                assertEquals(photoIdentity, reopened.precision)
-                assertEquals(recovered.savedRef, reopened.savedRef)
+                val namedWithLight = awaitRegular(fixture.store) {
+                    it.ownerId != recovered.ownerId && it.document == corrected && it.viewport == lightViewport
+                }
+                assertEquals(photoIdentity, namedWithLight.precision)
+                assertEquals(recovered.savedRef, namedWithLight.savedRef)
 
                 val opticalCells = listOf(0 to 4, 1 to 4)
                 val neutralOptical = awaitGridPixels(opticalCells, "lens-corrected green mixing") { pixels ->
                     Color.green(pixels[1]) - Color.green(pixels[0]) >= 10
                 }.last()
-                awaitMountedExposure(reopened.ownerId)
+                compose.onNodeWithText("Exposure", substring = false).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                awaitMountedExposure(namedWithLight.ownerId)
+                exposureValue("+0.00")
+                var reopened = awaitRegular(fixture.store) { it.ownerId == namedWithLight.ownerId && it.viewport == null }
+                assertEquals(namedWithLight.copy(viewport = null), reopened)
                 compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
                     .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.25f)) }
                 val brighter = corrected.copy(grade = corrected.grade.copy(exposure = .25f))
-                val exposed = awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == brighter }
+                val exposed = awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.document == brighter && it.viewport == null
+                }
                 awaitGridPixels(opticalCells, "brighter lens-corrected sample") { pixels ->
                     Color.blue(pixels[1]) - Color.blue(neutralOptical) >= 3
                 }
@@ -1212,7 +1242,9 @@ class AndroidRegularPrecisionRouteTest {
                 compose.onNodeWithText("Edited", substring = false).assertIsEnabled().performTouchInput { click(center) }
                 assertEquals(exposed, awaitRegular(fixture.store) { it.ownerId == exposed.ownerId })
                 compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
-                val restoredGeometry = awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == corrected }
+                val restoredGeometry = awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.document == corrected && it.viewport == null
+                }
                 assertEquals(reopened.history.undo, restoredGeometry.history.undo)
                 assertEquals(listOf(brighter), restoredGeometry.history.redo)
                 reopened = restoredGeometry
@@ -1257,12 +1289,17 @@ class AndroidRegularPrecisionRouteTest {
                 developChoice("Vignette")
                 val slider = compose.onNodeWithContentDescription("Adjust Vignette", substring = false)
                 slider.assertIsDisplayed().assertIsNotEnabled()
+                val reopenedWithLight = reopened.copy(viewport = lightViewport)
+                assertEquals(reopenedWithLight, awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.viewport == lightViewport
+                })
                 compose.runOnIdle { staleEnable() }
-                assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+                slider.assertIsDisplayed().assertIsNotEnabled()
+                assertEquals(reopenedWithLight, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
 
                 developChoice("Lens calibration")
                 compose.runOnIdle { staleEnable() }
-                assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+                assertEquals(reopenedWithLight, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
                 vignetteToggle.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 val withVignette = corrected.copy(precisionLens = corrected.precisionLens.copy(useVignetteWithCalibration = true))
                 val combined = awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == withVignette }

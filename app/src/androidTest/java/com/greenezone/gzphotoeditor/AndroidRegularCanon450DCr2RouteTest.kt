@@ -1,6 +1,9 @@
 package com.greenezone.gzphotoeditor
 
+import android.util.Log
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,6 +12,7 @@ import com.greenezone.gzphotoeditor.editor.CanonCr2Sensor
 import com.greenezone.gzphotoeditor.editor.CanonCr2Unsupported
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.OpenCvLensProfile
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
@@ -151,9 +155,10 @@ class AndroidRegularCanon450DCr2RouteTest {
 
         val fx = 2136.0
         val fy = 1424.0
-        val cx = 707.0
+        val cx = 867.0
         val cy = 981.0
-        // At output (1407,981), dx is exactly 700. The radial addition dx*k1*(dx/fx)^2 is +1.
+        // Keep the center inside the supported normalized range. At (1407,981), the
+        // radial addition dx*k1*(dx/fx)^2 is +1 for the exact 540px offset.
         val dx = unwarped.x - cx
         val k1 = fx * fx / (dx * dx * dx)
         assertEquals(inputAnchor.x.toDouble(), unwarped.x + dx * k1 * (dx / fx) * (dx / fx), 1e-9)
@@ -175,6 +180,11 @@ class AndroidRegularCanon450DCr2RouteTest {
 
         val profileBytes = calibration(WIDTH, HEIGHT)
         val sensorGridBytes = calibration(4312, 2876)
+        val expectedProfile = profileBytes.inputStream().use { OpenCvLensProfile.read(it, WIDTH, HEIGHT) }
+        val wrongGrid = assertThrows(IllegalArgumentException::class.java) {
+            sensorGridBytes.inputStream().use { OpenCvLensProfile.read(it, WIDTH, HEIGHT) }
+        }
+        assertEquals("The calibration dimensions must match the original photo.", wrongGrid.message)
         val sentinel = byteArrayOf(71, 9, 51, 3)
         val project = "Canon 450D lens grid"
         RegularDngWorkspace(context).use { fixture ->
@@ -187,8 +197,27 @@ class AndroidRegularCanon450DCr2RouteTest {
 
             fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
                 editor.openCanonCr2(source, eos450d = true)
-                val opened = editor.awaitRegular { it.uri == source && it.precision == identity &&
-                    it.precisionFormat == RegularPrecisionFormat.CANON_450D_CR2 }
+                var observed: NativeRegularState? = null
+                val opened = try {
+                    editor.awaitRegular {
+                        observed = it
+                        it.uri == source && it.precision == identity &&
+                            it.precisionFormat == RegularPrecisionFormat.CANON_450D_CR2
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val lastState = observed?.let {
+                        "sourceMatches=${it.uri == source}, precisionMatches=${it.precision == identity}, " +
+                            "format=${it.precisionFormat}"
+                    } ?: "no acknowledged Regular photo"
+                    val notices = runCatching {
+                        compose.onAllNodesWithText("Canon EOS 450D CR2", substring = true)
+                            .fetchSemanticsNodes().flatMap { it.config.getOrNull(
+                                SemanticsProperties.Text
+                            ).orEmpty() }.joinToString { it.text }
+                    }.getOrDefault("")
+                    Log.i("GzCanonLensFixture", "After picker: $lastState. Mounted status: $notices")
+                    throw timeout
+                }
                 editor.exposureValue("+0.00")
                 editor.setExposure(.5f, "+0.50")
                 val exposed = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == .5f }
@@ -215,7 +244,7 @@ class AndroidRegularCanon450DCr2RouteTest {
                 val calibrated = editor.awaitRegular { it.ownerId == opened.ownerId &&
                     it.document.precisionLens.calibrationProfile != null }
                 val lensProfile = requireNotNull(calibrated.document.precisionLens.calibrationProfile)
-                assertEquals(MessageDigest.getInstance("SHA-256").digest(profileBytes).toHexString(), lensProfile.sha256)
+                assertEquals(expectedProfile, lensProfile)
                 assertEquals(WIDTH, lensProfile.width)
                 assertEquals(HEIGHT, lensProfile.height)
                 assertEquals(identity, calibrated.precision)
