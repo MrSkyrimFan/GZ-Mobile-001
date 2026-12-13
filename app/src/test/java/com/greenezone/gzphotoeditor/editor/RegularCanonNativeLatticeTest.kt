@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.util.concurrent.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +97,79 @@ class RegularCanonNativeLatticeTest {
             val expected = IntArray(sparse.size) { full[columns[it / 3] * 3 + it % 3].toRawBits() }
             assertArrayEquals(expected, IntArray(sparse.size) { sparse[it].toRawBits() })
         }
+    }
+
+    @Test fun canon450dOpticalPreviewRetainsFullNativeLinearRowsAndCancellation() {
+        val layout = CanonCr2Layout.EOS_450D
+        val camera = RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
+        val blackLevels = intArrayOf(509, 517, 521, 513)
+        val redGain = 1.8
+        val blueGain = 1.3
+        val pieceWidth = 1068
+        val pieceSamples = pieceWidth * 3
+        val starts = listOf(0, 1068, 2136, 3204)
+        assertEquals(camera.width, pieceWidth * starts.size)
+        val transform = DngColorTransform.fromSingleCalibration(
+            camera.xyzToCameraReference(), listOf(1.0 / redGain, 1.0, 1.0 / blueGain),
+            DngColorTransform.Space.LINEAR_SRGB
+        )
+
+        fun site(x: Int, y: Int) = (y and 1) * 2 + (x and 1)
+        fun code(x: Int, y: Int): Int {
+            val slice = minOf(x / layout.sliceWidth, layout.fullSlices)
+            return (x * 29 + y * 47 + slice * 1031) and 0x3fff
+        }
+        fun directSample(x: Int, y: Int): Double {
+            val black = blackLevels[site(x, y)]
+            return (code(x, y) - black).toDouble() / (camera.whiteLevel - black)
+        }
+        val lookup = Array(4) { phase ->
+            val black = blackLevels[phase]
+            DoubleArray(1 shl layout.bitsPerSample) { (it - black).toDouble() / (camera.whiteLevel - black) }
+        }
+
+        var cancelSecondPiece = false
+        val requested = mutableListOf<Int>()
+        val preview = rawCameraLinearRows(camera.width, transform, checkActive = {
+            if (cancelSecondPiece && requested.size == 2) throw CancellationException()
+        }, nativeWriter = { _, _, _, _, _ ->
+            error("The optical preview used the native delivery accessor")
+        }, previewWriter = { y, columns, output, checkActive ->
+            val start = columns.first()
+            requested += start
+            assertArrayEquals(IntArray(pieceWidth) { start + it }, columns)
+            camera.writeDemosaicedCameraRow(y, 0, columns.size, output, redGain, blueGain,
+                { x, row -> lookup[site(x, row)][code(x, row)] }, { it }, checkActive, columns)
+        })
+        assertFalse(preview.hasAlpha)
+
+        val cameraRow = FloatArray(camera.width * 3)
+        val pieceOutput = FloatArray(pieceSamples)
+        val expected = FloatArray(cameraRow.size)
+        val actual = FloatArray(cameraRow.size)
+        for (y in listOf(0, 1, 980, 981, camera.height - 2, camera.height - 1)) {
+            // Reference the contiguous native demosaic before applying the bounded RGB matrix.
+            camera.writeDemosaicedCameraRow(y, 0, camera.width, cameraRow, redGain, blueGain,
+                ::directSample, { it }, {})
+            for (start in starts) {
+                val offset = start * 3
+                transform.writeLinearRgbRow(cameraRow.copyOfRange(offset, offset + pieceSamples), pieceOutput)
+                pieceOutput.copyInto(expected, offset)
+            }
+            requested.clear()
+            preview.read(y, actual)
+            assertEquals(starts, requested)
+            assertArrayEquals("Native linear RGB bits at row $y",
+                IntArray(expected.size) { expected[it].toRawBits() }, IntArray(actual.size) { actual[it].toRawBits() })
+        }
+
+        requested.clear()
+        actual.fill(Float.NaN)
+        cancelSecondPiece = true
+        assertThrows(CancellationException::class.java) { preview.read(981, actual) }
+        assertEquals(starts.take(2), requested)
+        assertTrue((0 until pieceSamples).all { actual[it].isFinite() })
+        assertTrue((pieceSamples until actual.size).all { actual[it].isNaN() })
     }
 
     @Test fun registeredCanonSizeIsRestrictedToItsNativeFormatAndBoundedOriginal() {

@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.*
@@ -25,7 +26,9 @@ import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -208,10 +211,22 @@ class AndroidRegularCanon450DCr2RouteTest {
 
         val beforeNamedAcknowledgment = AtomicBoolean(false)
         val pauseNamedPublication = AtomicReference<CompletableDeferred<Unit>?>(null)
+        val recreationStartedAt = AtomicLong(-1L)
+        val restoreStages = ConcurrentLinkedQueue<String>()
+        fun recordRestoreStage(stage: String) {
+            val startedAt = recreationStartedAt.get()
+            if (startedAt < 0L) return
+            val elapsed = SystemClock.elapsedRealtime() - startedAt
+            val entry = "$stage at ${elapsed}ms"
+            restoreStages.add(entry)
+            Log.i("GzCanon450DRestore", entry)
+        }
+
         RegularDngWorkspace(context, beforeNativeOpenPublication = {
             beforeNamedAcknowledgment.set(true)
             pauseNamedPublication.get()?.await()
         }).use { fixture ->
+            fixture.onNativeRestoreStage = ::recordRestoreStage
             val source = fixture.cr2("canon-450d-optics-original", original)
             val profile = fixture.lensCalibration("canon-450d-developed-grid", profileBytes)
             val sensorGrid = fixture.lensCalibration("canon-450d-sensor-grid", sensorGridBytes)
@@ -293,10 +308,20 @@ class AndroidRegularCanon450DCr2RouteTest {
                     clean = settled.document), archivedPhoto)
                 saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project &&
                     it.document == calibrated.document && it.clean == calibrated.document && it.viewport == null }
+                recreationStartedAt.set(SystemClock.elapsedRealtime())
+                recordRestoreStage("Activity recreation requested")
             }, afterRecreate = { editor ->
-                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
-                editor.awaitRecreatedPrecisionPhoto()
-                awaitMountedExposure(editor)
+                try {
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                    editor.awaitRecreatedPrecisionPhoto()
+                    awaitMountedExposure(editor)
+                    recordRestoreStage("Saved editor controls mounted")
+                } catch (timeout: ComposeTimeoutException) {
+                    timeout.addSuppressed(AssertionError("Canon restore stages: ${restoreStages.joinToString()}"))
+                    throw timeout
+                }
+                assertTrue("The recorded host installed the saved work: ${restoreStages.joinToString()}",
+                    restoreStages.any { it.startsWith("Work installed at ") })
 
                 val dialog = hasAnyAncestor(isDialog())
                 val rowMatch = hasText(project, substring = false) and dialog

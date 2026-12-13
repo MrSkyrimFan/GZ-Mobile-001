@@ -123,7 +123,7 @@ internal fun RegularDevelopSource.developedProxy(
         val longer = maxOf(nativeWidth, nativeHeight)
         val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
         val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
-        val source = linearRows(display, checkActive)
+        val source = canon450dOpticalPreviewRows(checkActive)
         val optics = RegularOptics.forCanon450dProjectedPreview(width, lens.calibration(nativeWidth, nativeHeight),
             source.read)
         // Keep interpolation on the native grid and omit only destination sites the display cannot sample.

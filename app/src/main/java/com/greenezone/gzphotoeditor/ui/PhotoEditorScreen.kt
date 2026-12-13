@@ -630,6 +630,7 @@ fun PhotoEditorScreen(
     registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null,
     canKeepCollageChildDraft: (CollageChildRevision) -> Boolean = { false },
     onKeepCollageChildDraft: ((CollageChildRevision) -> Boolean)? = null,
+    onNativeRestoreStage: ((String) -> Unit)? = null,
     collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -2999,7 +3000,10 @@ fun PhotoEditorScreen(
         )
     }
 
-    suspend fun prepareNativePhoto(state: NativeWorkState, recoveredOwner: Boolean = false): PreparedRegularPhoto? {
+    suspend fun prepareNativePhoto(
+        state: NativeWorkState, recoveredOwner: Boolean = false,
+        onPreparationStage: ((String) -> Unit)? = null
+    ): PreparedRegularPhoto? {
         val regular = state.regular ?: return null
         if (recoveredOwner && regular.uri.authority == context.packageName + ".nativework") {
             withContext(Dispatchers.IO) { RegularPortablePhotoFile.restoreAcceptedArtwork(context, regular.uri) }
@@ -3019,7 +3023,9 @@ fun PhotoEditorScreen(
                 }
                 return prepareDecodedPrecisionPhoto(context, currentCamera, regular.document)
             }
-            return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat)
+            return preparePrecisionPhoto(
+                context, regular.uri, regular.document, expected, regular.precisionFormat, onPreparationStage
+            )
         }
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
             val id = UUID.fromString(regular.sourceId.removePrefix(CATALOG_SOURCE_PREFIX))
@@ -4042,8 +4048,11 @@ fun PhotoEditorScreen(
         var prepared: PreparedRegularPhoto? = null
         var preserveIndependentPro = false
         try {
+            onNativeRestoreStage?.invoke("Store recovery started")
             val catalog = when (val restored = nativeStore.recover()) {
-                is NativeWorkResult.Ok -> restored.value
+                is NativeWorkResult.Ok -> restored.value.also {
+                    onNativeRestoreStage?.invoke("Store recovered")
+                }
                 is NativeWorkResult.Failed -> {
                     proDocument = ProDocument()
                     proSession = ProWorkspaceSession()
@@ -4073,6 +4082,7 @@ fun PhotoEditorScreen(
                 }
                 return@LaunchedEffect
             }
+            onNativeRestoreStage?.invoke("Active record load started")
             when (val loaded = nativeStore.load(active.ref)) {
                 is NativeWorkResult.Failed -> {
                     proDocument = ProDocument()
@@ -4082,10 +4092,14 @@ fun PhotoEditorScreen(
                 }
                 is NativeWorkResult.Ok -> {
                     val state = loaded.value.state
+                    onNativeRestoreStage?.invoke("Active record loaded")
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
-                    prepared = prepareNativePhoto(state, recoveredOwner = true)
+                    onNativeRestoreStage?.invoke("Photo preparation started")
+                    prepared = prepareNativePhoto(state, recoveredOwner = true, onPreparationStage = onNativeRestoreStage)
+                    onNativeRestoreStage?.invoke("Photo prepared")
                     applyNativeWork(state, prepared, preserveIndependentPro)
+                    onNativeRestoreStage?.invoke("Work installed")
                     prepared = null
                     nativeActive = loaded.value
                     val nativeRoute = (route ?: state.mode).workspace()
@@ -4111,6 +4125,7 @@ fun PhotoEditorScreen(
         } finally {
             prepared?.discard()
             nativeReady = true
+            onNativeRestoreStage?.invoke("Editor marked ready")
         }
     }
 
