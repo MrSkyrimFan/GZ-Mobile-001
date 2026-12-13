@@ -424,6 +424,7 @@ internal fun CollageWorkspaceScreenContent(
     var acknowledgedRootVersion by remember { mutableStateOf<String?>(null) }
     var acknowledgedRoot by remember { mutableStateOf<CollageRootRecoveryStore.Snapshot?>(null) }
     var publishingTileEdit by remember { mutableStateOf(false) }
+    var keepingTileDraft by remember { mutableStateOf(false) }
     var deleteWorkRequest by remember { mutableStateOf<CollageDeleteRequest?>(null) }
     var deleteWorkError by remember { mutableStateOf<String?>(null) }
     var editingTile by remember { mutableStateOf<CollageTileEntry?>(null) }
@@ -468,7 +469,8 @@ internal fun CollageWorkspaceScreenContent(
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
     fun busy() = committingDeparture || exporting || loadingProject || preparingSources || validatingRelink != null ||
-        writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null ||
+        writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || keepingTileDraft ||
+            linkedTransfer != null ||
             rootRelink != null || childRelink != null
 
     fun endTileSelection() {
@@ -1743,6 +1745,61 @@ internal fun CollageWorkspaceScreenContent(
         acknowledgedChild = null
     }
 
+    fun checkpointToKeep(
+        entry: CollageTileEntry, revision: CollageChildRevision
+    ): CollageChildRecoveryStore.Snapshot? {
+        if (editingTile !== entry || busy() || pendingDeparture != null || observedChild != revision ||
+            resolveTile(entry, null) == null) return null
+        val checkpoint = acknowledgedChild ?: return null
+        val draft = checkpoint.draft ?: return null
+        val anchor = draft.anchor
+        val parent = acknowledgedRoot ?: return null
+        if (checkpoint.version == null || draft.child != childWork ||
+            draft.child.editorOwner != revision.editorOwner || draft.child.revision != revision.revision ||
+            anchor.parentId != entry.parentId || anchor.tileId != entry.tile.id ||
+            anchor.tileRevision != entry.sourceRevision || anchor.parentVersion != parent.version ||
+            draft.parent != parent.draft ||
+            draft.parent != CollageRootRecoveryStore.Draft(latestDocument, recoverySession(latestDocument))) return null
+        return checkpoint
+    }
+
+    fun keepChildDraft(entry: CollageTileEntry, revision: CollageChildRevision): Boolean {
+        val checkpoint = checkpointToKeep(entry, revision) ?: return false
+        val parent = acknowledgedRoot ?: return false
+        val parentDraft = parent.draft ?: return false
+        val mounted = mountedChild?.checkpoint ?: return false
+        val slot = recoverySlot
+        keepingTileDraft = true
+        scope.launch {
+            var kept = false
+            try {
+                rootRecoveryMutation.withLock {
+                    withContext(Dispatchers.IO) {
+                        check(CollageRootRecoveryStore.read(context, slot) == parent)
+                        CollageChildRecoveryStore.pauseMountedDraft(context, mounted, checkpoint)
+                    }
+                    check(editingTile === entry && resolveTile(entry, null) != null && observedChild == revision &&
+                        acknowledgedChild == checkpoint && acknowledgedRoot == parent && recoverySlot == slot &&
+                        parentDraft.document == latestDocument && parentDraft.session == recoverySession(latestDocument) &&
+                        pendingDeparture == null)
+                    finishChild()
+                    kept = true
+                    notice = "Tile draft kept. Choose Resume tile editing to continue."
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                conflictNotice = "Could not keep the current tile draft. Your edits are still open."
+            } finally {
+                try {
+                    if (!kept) withContext(NonCancellable + Dispatchers.IO) {
+                        CollageChildRecoveryStore.resumeMountedDraft(mounted, checkpoint)
+                    }
+                } finally { keepingTileDraft = false }
+            }
+        }
+        return true
+    }
+
     fun closeChild(entry: CollageTileEntry) {
         if (editingTile !== entry || busy() || pendingDeparture != null) return
         val mounted = mountedChild ?: return
@@ -1863,8 +1920,10 @@ internal fun CollageWorkspaceScreenContent(
             onCancelCollagePhoto = { closeChild(entry) },
             restoredCollageChild = restoredChild?.draft?.child,
             registerCollageChildCloseState = mountedChild?.registerCloseState,
+            canKeepCollageChildDraft = { checkpointToKeep(entry, it) != null },
+            onKeepCollageChildDraft = { keepChildDraft(entry, it) },
             collageTilePublishing = {
-                editingTile === entry && (publishingTileEdit || pendingDeparture?.child === entry)
+                editingTile === entry && (publishingTileEdit || keepingTileDraft || pendingDeparture?.child === entry)
             },
             onCollageChildCheckpoint = {
                 if (editingTile === entry) {
@@ -2051,7 +2110,7 @@ internal fun CollageWorkspaceScreenContent(
         }
     }
     val checkpoint = if (layoutGestureStart == null && pendingDeparture == null &&
-        !deletingWork && !writingProject && !recoveringTileEdit && !publishingTileEdit &&
+        !deletingWork && !writingProject && !recoveringTileEdit && !publishingTileEdit && !keepingTileDraft &&
         (contentRevision > 0L || document != entryDocument || editingTile != null && childWork != null)) {
         CollageRootRecoveryStore.Draft(document, recoverySession(document))
     } else null
@@ -2113,7 +2172,7 @@ internal fun CollageWorkspaceScreenContent(
             }
         KeepCollageChildCheckpoint(
             recoveredParent, child.parentId, child.tile.id, child.sourceRevision,
-            childWork.takeIf { !publishingTileEdit && !recoveringTileEdit && pendingDeparture == null },
+            childWork.takeIf { !publishingTileEdit && !recoveringTileEdit && !keepingTileDraft && pendingDeparture == null },
             restoredChild, mountedCheckpoint
         ) { acknowledgedChild = it }
     }
