@@ -28,7 +28,7 @@
   "discoveryStart": "2026-12-13 22:32:50 UTC",
   "lastStatusRequestAt": "2026-12-13 22:44:55 UTC",
   "evidenceOwner": "root only",
-  "stage": "READY; submitted in Sol acknowledged slot; Standard/merge owned by Sol",
+  "stage": "COMPLETE — actual #419 merge independently verified",
   "retained": {
     "compileFailure": 49166508959,
     "firstSigned": 49167632756,
@@ -39,19 +39,21 @@
     "counting": "25 prior successes +4 affected-five successes +1 current affected-method success; earlier aggregate failures retained"
   },
   "currentMain": {
-    "commit": "891761e18422cc9bad9c9b09fb2cf7a35ca7b8b3",
-    "tree": "270e10100ee38c3cdf563c79bf42b8405d3458ed",
-    "pr": 418
+    "commit": "015e1fe683c142be16ac9788f2be04218680800f",
+    "tree": "a9d9f07c13ce03a7a2429f473d024e88573acf67",
+    "pr": 419,
+    "solReceipt": 7682227723,
+    "proReceipt": 7682254533
   },
   "releasedHosts": "ProWorkspaceScreen remains Pro3; GifMakerScreen remains Pro2",
   "p09": "parked; original failed log unread",
   "handset": "HELD",
   "standardAndIntegration": "Sol only",
-  "slot": "none",
+  "slot": "completed acknowledged#419",
   "cutoff": "2026-12-14 00:15 UTC",
   "helpers": {
-    "p04_import": "current-base read-only review; prior fixture review completed",
-    "p04_scope": "separate physical opacity read-only trace; no edits/CI"
+    "p04_import": "completed/stopped",
+    "p04_scope": "completed/stopped"
   },
   "prepared417": {
     "commit": "99138f26aac24decf8b36c8be08fb298bbbb8b8d",
@@ -106,8 +108,11 @@
     "tree": "a9d9f07c13ce03a7a2429f473d024e88573acf67",
     "parent": "891761e18422cc9bad9c9b09fb2cf7a35ca7b8b3",
     "slot": "await Sol acknowledgment",
-    "pr": null,
-    "receipt": 7682025565
+    "pr": 419,
+    "receipt": 7682025565,
+    "slotAcknowledgment": 7682044004,
+    "merge": "015e1fe683c142be16ac9788f2be04218680800f",
+    "mergeTree": "a9d9f07c13ce03a7a2429f473d024e88573acf67"
   },
   "runtime": {
     "29": {
@@ -221,9 +226,11 @@
   },
   "physicalOpacity": {
     "run": 49174306101,
-    "status": "separate active check; no runtime credit or dependency on parent READY",
-    "originalTap": "still failed/unexplained at old scope",
-    "accessible": "passed SetProgress on49170225349"
+    "status": "failed; preserved separately in pro1-touch; changed-input retry01805d6 dispatched separately",
+    "failureReceipt": 7682057469,
+    "diagnosisReceipt": 7682205798,
+    "accessible": "passed SetProgress on49170225349; retained",
+    "originalTap": "failed49167632756; unqualified"
   },
   "previousSubmission": {
     "branch": "gpt/pro-sweep-ready",
