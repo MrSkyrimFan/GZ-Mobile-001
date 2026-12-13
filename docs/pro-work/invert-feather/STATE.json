@@ -10,7 +10,7 @@
     "acknowledged": "2026-12-13T03:07:36Z",
     "clockCorrectedFromApproximation": true
   },
-  "stage": "Source and wrapper preflight CLEAR; not yet published",
+  "stage": "Signed check published; accepted run lookup pending",
   "base": {
     "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
     "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
@@ -45,9 +45,20 @@
   },
   "evidence": {
     "owner": "root",
-    "run": null,
+    "run": 49061567148,
     "failures": [],
-    "status": "not dispatched"
+    "status": "in_progress",
+    "dispatchReceipt": 7665137695,
+    "dispatchAt": "2026-12-13 03:27:00 UTC",
+    "attempt": 1,
+    "lastStatusCheckAt": "2026-12-13 03:27:14 UTC",
+    "watch": {
+      "owner": "root",
+      "lastStatusCheckAt": "2026-12-13 03:27:14 UTC",
+      "nextDefaultNotBefore": "2026-12-13 03:30:14 UTC",
+      "acceptedLookupOnly": true,
+      "jobsReads": 0
+    }
   },
   "receiptCorrection": {
     "actual392": 7664786490,
@@ -260,7 +271,7 @@
         "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
       }
     ],
-    "published": false,
+    "published": true,
     "heaps": {
       "api29": "256m",
       "api35": "192m"
@@ -283,7 +294,9 @@
     "recordBeforeRequest": true,
     "minDefaultMinutes": 3,
     "maxDefaultMinutes": 5,
-    "lastStatusChecks": {},
+    "lastStatusChecks": {
+      "49061567148": "2026-12-13 03:27:14 UTC"
+    },
     "sourceAndBoardDoNotTriggerJobs": true
   },
   "actual394": {
@@ -331,7 +344,7 @@
     "tree": "5a9585c2739f59beead8480b2939fbeae23596de",
     "parent": "40390a061e083b73d038cd989bbc027ce6041601",
     "branch": "gpt/check-invert-feather",
-    "published": false,
+    "published": true,
     "sevenGithubLeavesOnly": true,
     "workflowChangedLines": [
       1,
