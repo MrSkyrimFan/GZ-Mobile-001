@@ -84,6 +84,7 @@ class GifLegacyTimingTest {
             }
             val sentinel = byteArrayOf(17, 37, 57)
             val output = publish("clock-output.gif", "image/gif", sentinel)
+            val verifiedOutput = publish("clock-verified.gif", "image/gif", sentinel)
             val initial = GifDocument(frames = originals.map { it.first.toString() },
                 delayMs = storedDelay, size = GifSize.SMALL, forever = false)
             val seedName = "Legacy $storedDelay timing"
@@ -177,7 +178,7 @@ class GifLegacyTimingTest {
             assertEquals(seed, GifStore.loadNamed(storage, seedName))
 
             option("Export GIF…")
-            rule.waitUntil(45_000) { picker.exportCode != null }
+            rule.waitUntil(45_000) { picker.exportCount == 1 }
             assertArrayEquals(sentinel, bytes(output))
             rule.runOnIdle { picker.deliver(output) }
             val journal = PendingExportJournal(storage.filesDir)
@@ -205,6 +206,77 @@ class GifLegacyTimingTest {
             } finally { decoded.recycle() }
             rule.runOnIdle { assertEquals(edited, current) }
             assertLegacy(current, storedDelay)
+            assertEquals(saved, GifStore.loadNamed(storage, savedName))
+            assertEquals(seed, GifStore.loadNamed(storage, seedName))
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+
+            // Verifying one source must not silently retime a legacy sequence during promotion.
+            val legacyOwner = requireNotNull(retained.identity).ownerId
+            selectTool("Photos")
+            rule.onNodeWithText("Photo 1", substring = false).performScrollTo().assertIsEnabled().performClick()
+            awaitPreview(Color.RED)
+            val verify = hasText("Verify original photo", substring = false) and hasClickAction() and isEnabled()
+            rule.onNode(verify).performScrollTo().performClick()
+            rule.waitUntil(20_000) { current.photoTrack?.frames?.first()?.sourceIdentity != null }
+            val promoted = rule.runOnIdle { current }
+            val track = requireNotNull(promoted.photoTrack)
+            assertEquals(edited.copy(photoTrack = track), promoted)
+            assertEquals(storedDelay, promoted.delayMs)
+            assertNull(promoted.timedCaptions)
+            assertEquals(initial.frames, track.frames.map { it.uri })
+            assertEquals(listOf(110, 110, 110), track.frames.map { it.holdMs })
+            assertEquals(3, track.frames.map { it.id }.toSet().size)
+            assertNotNull(track.frames.first().sourceIdentity)
+            assertEquals(originals.first().second.size.toLong(), track.frames.first().sourceIdentity?.bytes)
+            assertTrue(track.frames.drop(1).all { it.sourceIdentity == null })
+            assertEquals(legacyOwner, retained.identity?.ownerId)
+            assertEquals(saved.project, retained.identity?.project)
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(edited, current) }
+            assertLegacy(current, storedDelay)
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(promoted, current) }
+            assertEquals(track, current.photoTrack)
+            assertEquals(saved, GifStore.loadNamed(storage, savedName))
+            assertEquals(seed, GifStore.loadNamed(storage, seedName))
+
+            val verifiedName = "Verified $storedDelay timing"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction()).performTextReplacement(verifiedName)
+            rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(20_000) {
+                GifStore.loadNamed(storage, verifiedName)?.content == promoted &&
+                    retained.identity?.project?.name == verifiedName
+            }
+            val verified = requireNotNull(GifStore.loadNamed(storage, verifiedName))
+            assertEquals(track, verified.content.photoTrack)
+            assertEquals(storedDelay, verified.content.delayMs)
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                current = GifDocument()
+                retained = GifWorkspaceSession()
+                generation.intValue++
+                mounted.value = true
+            }
+            openNamed(verifiedName, promoted)
+            rule.waitUntil(15_000) {
+                retained.identity?.project == verified.project && retained.identity?.ownerId != legacyOwner
+            }
+            assertEquals(track, current.photoTrack)
+            awaitPreview(Color.RED)
+            option("Export GIF…")
+            rule.waitUntil(45_000) { picker.exportCount == 2 }
+            assertArrayEquals(sentinel, bytes(verifiedOutput))
+            rule.runOnIdle { picker.deliver(verifiedOutput) }
+            rule.waitUntil(45_000) {
+                bytes(verifiedOutput).startsWithGif() && journal.read(ExportWorkspace.GIF) == null
+            }
+            val verifiedBytes = bytes(verifiedOutput)
+            assertArrayEquals("Source verification preserves every encoded frame, hold and loop", encoded, verifiedBytes)
+            assertEquals(GifStructure(listOf(11, 11, 11), 19), readGif(verifiedBytes))
+            rule.runOnIdle { assertEquals(promoted, current) }
+            assertEquals(verified, GifStore.loadNamed(storage, verifiedName))
             assertEquals(saved, GifStore.loadNamed(storage, savedName))
             assertEquals(seed, GifStore.loadNamed(storage, seedName))
             originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
@@ -304,7 +376,8 @@ class GifLegacyTimingTest {
         requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
     private class ExportPicker : ActivityResultRegistryOwner {
-        @Volatile var exportCode: Int? = null
+        @Volatile private var exportCode: Int? = null
+        @Volatile var exportCount: Int = 0
             private set
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
@@ -313,6 +386,7 @@ class GifLegacyTimingTest {
                 val intent = input as Intent
                 check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/gif")
                 exportCode = requestCode
+                exportCount++
             }
         }
         fun deliver(uri: Uri) {
