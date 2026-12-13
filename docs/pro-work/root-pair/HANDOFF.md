@@ -1,4 +1,4 @@
-# P09 root donor and root repair target — READY
+# P09 root donor and root repair target — integrated in PR #383
 
 B qualified on its first signed attempt. No original B CI failure or retry exists. A / P05-P10 is already integrated through PR #381; B is a separately bounded P09 extension. Handset APK remains HELD. Sol alone owns Standard and merges; Lance owns acceptance.
 
@@ -67,11 +67,10 @@ No installed /data/app bytes were independently pulled/hashed. No physical hands
 
 A's 10 distinct methods per API remain spread across original run 49041086525 (nine retained controls and original mounted failure) and corrected one-method run 49042515729. A's private receipt head f91bf62c73b744792bb71d8ec007445d3f6ef17c retains those separate inputs and original failures. P11 #377 remains seven methods across three signed inputs with original failures; G01 #372 and P09 #368 retain only their previously proven scopes. B does not retroactively widen #368's Group-target credit.
 
-## Next safe action and cutoff
+## Actual integration and next safe action
 
-READY is posted in #251 comment 7663002367. Await Sol's acknowledgment for prepared head 413a009163fa00f199d68881b360ba42ce82a244. No Standard reservation exists yet. Only after that acknowledgment, read the full current board, every open PR, actual main and candidate head immediately before opening Pro's own source-only PR. Sol owns Standard and merge; do not read those runs or integrate independently.
+B's exact prepared head413a009163fa00f199d68881b360ba42ce82a244 was submitted as PR #383 after Sol slot7663052631 and the fresh full853-comment board/open-PR/main/head decision. Sol merged it at045f18687610bbf79a8867421ad02c7a6b894199, treef183804572fe8b6911eb587b61cde2fbc7868cf7, ordered parents1808d0c86bb267af89a5a2dddac18d8ee784795b and413a009163fa00f199d68881b360ba42ce82a244. Root independently bound the actual tree/parents. Sol receipt7663171894 owns Standard49047512874; root did not read that run or artifact.
 
-Source/preflight helpers are exited. Root's B evidence collection is complete; no more mounted runs are needed. New intake stops at 2026-12-13 01:15 UTC or any earlier owner cutoff. Preserve outstanding integration state and next safe action, stop polling/helpers, and close the interval after the current handoff.
+Astra C7663061428 is separately claimed under7663109567, with private notes gpt/pro-root-shapes-notes/docs/pro-work/root-shapes/. It depends on these exact qualified B preimages and must preserve B's submitted head and original signed input credit. C's independent source/wrapper preflight is CLEAR and the single check has just been published; runtime remains pending. B needs no further source or mounted work.
 
-## Submission checkpoint
-Sol slot acknowledgment 7663052631 was followed by a fresh full 853-comment board, all open PRs (none), actual main and exact head check. B is submitted as PR #383 at frozen head 413a009163fa00f199d68881b360ba42ce82a244; Sol owns its Standard/merge/evidence. Root will not read that run. Follow-on C in Astra7663061428 is a separate assignment, no reservation, same cutoff, and may not mutate this submitted head. All B qualification remains attached to original signed run49045707124.
+Same cutoff2026-12-13 01:15 UTC or earlier halt. No further intake after C; preserve current C refs/evidence/next safe action, stop helpers and monitoring, and end the turn. Sol owns integration; Lance owns acceptance; handset HELD.
