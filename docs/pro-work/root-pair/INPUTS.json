@@ -1,5 +1,5 @@
 {
-  "status": "FINAL_PREFLIGHT_PENDING",
+  "status": "CHECK_RUNNING",
   "claim": 7662639135,
   "assignment_base": "4dad460a62e1dbad6f82c7d68390febb6b6a67fd",
   "assignment_base_tree": "92455062780180ffde8ff7ca9b828cf876871ebd",
@@ -11,7 +11,7 @@
   "check": "1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a",
   "check_tree": "b2dd986a10f9608dc9c5befdc54b382bbeddcb63",
   "check_ref": "gpt/check-root-pair",
-  "check_submitted": false,
+  "check_submitted": true,
   "source_paths": [
     {
       "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
@@ -82,5 +82,9 @@
   "mounted_timeout_minutes": 25,
   "evidence_owner": "GPT-6 PRO root",
   "standard_owner": "Sol",
-  "standard_reservation": false
+  "standard_reservation": false,
+  "run_id": 49045707124,
+  "preflight_comment": 7662810401,
+  "accepted_comment": 7662819221,
+  "preflight": "CLEAR, independent exact combined source and wrapper review"
 }
