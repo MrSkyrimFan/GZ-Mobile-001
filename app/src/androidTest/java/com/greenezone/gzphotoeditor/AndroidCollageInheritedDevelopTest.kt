@@ -56,6 +56,7 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import com.greenezone.gzphotoeditor.ui.EditTab
 import java.io.File
@@ -1066,6 +1067,160 @@ class AndroidCollageInheritedDevelopTest {
                 assertEquals(developedColor, decoded.getPixel(decoded.width * 5 / 8, decoded.height / 2))
                 assertEquals(Color.GREEN, decoded.getPixel(decoded.width * 7 / 8, decoded.height / 2))
             } finally { decoded.recycle() }
+            assertArrayEquals(original, sourceFile.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test fun keptTileDraftResumesAfterAcknowledgedParentReorderAndAppliesOnlyAtItsNewSlot() {
+        val activity = rule.activity
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "collage-kept-reorder-").toFile()
+        val mounted = mutableStateOf(true)
+        try {
+            val files = File(folder, "work").apply { check(mkdir()) }
+            val cache = File(folder, "cache").apply { check(mkdir()) }
+            val storage = object : ContextWrapper(activity) {
+                override fun getDataDir(): File = folder
+                override fun getFilesDir(): File = files
+                override fun getCacheDir(): File = cache
+            }
+            val sourceFile = File(folder, "shared.png")
+            fun writeSource(color: Int) {
+                val image = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(color)
+                    sourceFile.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally { image.recycle() }
+            }
+            writeSource(Color.rgb(45, 73, 112))
+            val original = sourceFile.readBytes()
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", sourceFile)
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(original), original.size.toLong(),
+                ProPixelSize(64, 48))
+            val tile = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            val sibling = CollagePhoto(uri.toString(), EditDocument(grade = Grade(exposure = -.25f)),
+                sourceIdentity = identity)
+            val parent = CollageDocument(photos = listOf(tile, sibling),
+                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                    cornerRadius = 0f, quality = CollageQuality.STANDARD))
+            val moved = parent.copy(photos = listOf(sibling, tile))
+            val edited = tile.edits.copy(grade = Looks.all.single { it.name == "Golden" }.grade)
+            val applied = moved.copy(photos = listOf(sibling, tile.copy(edits = edited)))
+            val parentName = "Parent before reorder"
+            val photoName = "Separate tile photo"
+            assertTrue(CollageStore.save(storage, parentName, parent))
+            val namedParent = requireNotNull(CollageStore.loadNamed(storage, parentName))
+            val document = mutableStateOf(CollageDocument())
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(LocalContext provides storage) {
+                    CollageWorkspaceScreen(document.value, { document.value = it }, {})
+                }
+            }
+            fun awaitRoot(expected: CollageDocument): CollageRootRecoveryStore.Snapshot {
+                var result: CollageRootRecoveryStore.Snapshot? = null
+                rule.waitUntil(20_000) {
+                    val read = CollageRootRecoveryStore.read(storage)
+                    if (read.draft?.document == expected) result = read
+                    result != null
+                }
+                return requireNotNull(result)
+            }
+
+            waitText("Use Options to add photos or open a saved project.")
+            option("Open project…")
+            waitText(parentName)
+            tap(parentName)
+            dialogAction("Open")
+            waitText("Saved collage opened")
+            choose("collage-sections", "Photos")
+            choose("collage-photos", "Photo 1")
+            editSelectedTile()
+            waitText("Golden")
+            tap("Golden")
+            val dirty = requireNotNull(childCheckpoint(storage, edited).draft)
+            assertEquals(tile.id, dirty.anchor.tileId)
+            assertEquals(listOf(tile.edits), dirty.child.history.undo)
+            saveProject("Save photo project", photoName)
+            waitText("Project saved on your phone")
+            val namedChild = requireNotNull(ProjectStore.loadNamed(storage, photoName))
+            assertEquals(uri, namedChild.content.image)
+            assertEquals(edited, namedChild.content.document)
+            rule.waitUntil(20_000) {
+                CollageChildRecoveryStore.read(storage).draft?.child?.saved == namedChild.project
+            }
+            rule.onNodeWithText("Done", substring = false).assertIsDisplayed().assertIsEnabled()
+            rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+            val keep = hasText("Keep tile draft", substring = false) and hasAnyAncestor(isDialog())
+            rule.waitUntil(24_000) { rule.onAllNodes(keep and isEnabled()).fetchSemanticsNodes().size == 1 }
+            val kept = CollageChildRecoveryStore.read(storage)
+            val before = requireNotNull(kept.draft)
+            val initialRoot = awaitRoot(parent)
+            val initialHistory = requireNotNull(initialRoot.draft).session.history
+            val completedBefore = CollageTileRecoveryStore.read(storage)
+            assertEquals(before.parent, initialRoot.draft)
+            assertEquals(before.anchor.parentVersion, initialRoot.version)
+            assertEquals(namedChild.project, before.child.saved)
+            assertEquals(edited, before.child.clean)
+            rule.onNode(keep).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Tile draft kept. Choose Resume tile editing to continue.")
+            awaitParent("Keep the draft before reordering")
+            assertEquals(kept, CollageChildRecoveryStore.read(storage))
+
+            choose("collage-tile-actions", "Move right")
+            rule.onNodeWithText("Photo 2", substring = false).assertIsDisplayed().assertIsSelected()
+            val reordered = awaitRoot(moved)
+            val reorderedParent = requireNotNull(reordered.draft)
+            assertEquals(before.anchor.parentId, reorderedParent.session.documentId)
+            assertEquals(before.parent.session.contentRevision + 1, reorderedParent.session.contentRevision)
+            assertEquals(before.parent.session.tileRevisions, reorderedParent.session.tileRevisions)
+            assertEquals(initialHistory.undo + parent, reorderedParent.session.history.undo)
+            assertTrue(reorderedParent.session.history.redo.isEmpty())
+            assertEquals(kept, CollageChildRecoveryStore.read(storage))
+
+            writeSource(Color.rgb(170, 76, 33))
+            try {
+                option("Resume tile editing…")
+                waitText("The tile draft or its source no longer matches the saved parent. Your current collage is unchanged.")
+                assertEquals(kept, CollageChildRecoveryStore.read(storage))
+                assertEquals(reordered, CollageRootRecoveryStore.read(storage))
+                assertEquals(completedBefore, CollageTileRecoveryStore.read(storage))
+                rule.runOnIdle { assertEquals(moved, document.value) }
+                dialogAction("Keep editing")
+            } finally { sourceFile.writeBytes(original) }
+
+            option("Resume tile editing…")
+            waitText("Tile draft resumed")
+            val resumed = CollageChildRecoveryStore.read(storage)
+            val rebased = requireNotNull(resumed.draft)
+            assertNotEquals(kept.version, resumed.version)
+            assertEquals(before.child, rebased.child)
+            assertEquals(before.anchor.copy(parentVersion = checkNotNull(reordered.version)), rebased.anchor)
+            assertEquals(reorderedParent, rebased.parent)
+            assertEquals(reordered, CollageRootRecoveryStore.read(storage))
+            assertEquals(completedBefore, CollageTileRecoveryStore.read(storage))
+            rule.runOnIdle { assertEquals(moved, document.value) }
+
+            tap("Done")
+            val appliedRoot = requireNotNull(awaitRoot(applied).draft)
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isEmpty() }
+            assertEquals(reorderedParent.session.history.undo + moved, appliedRoot.session.history.undo)
+            assertTrue(appliedRoot.session.history.redo.isEmpty())
+            assertEquals(before.anchor.parentId, appliedRoot.session.documentId)
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(applied, completed.document)
+            assertEquals(tile.id, completed.selectedTileId)
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            awaitRoot(moved)
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            awaitRoot(applied)
+            assertEquals(namedParent, CollageStore.loadNamed(storage, parentName))
+            assertEquals(namedChild, ProjectStore.loadNamed(storage, photoName))
             assertArrayEquals(original, sourceFile.readBytes())
         } finally {
             rule.runOnIdle { mounted.value = false }

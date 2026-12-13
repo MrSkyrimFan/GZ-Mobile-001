@@ -1,30 +1,47 @@
 package com.greenezone.gzphotoeditor
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ContentValues
 import android.app.Activity
 import android.content.Intent
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect as WindowRect
 import android.net.Uri
 import android.os.Process
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.KeyEvent
+import android.view.View
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,6 +54,7 @@ import com.greenezone.gzphotoeditor.editor.ColorBand
 import com.greenezone.gzphotoeditor.editor.CurveChannel
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditHistory
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
@@ -49,6 +67,7 @@ import com.greenezone.gzphotoeditor.ui.CreativeToolState
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.DevelopDockTarget
 import com.greenezone.gzphotoeditor.ui.EditTab
+import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.MixerTarget
@@ -557,6 +576,301 @@ class AndroidCollageChildCheckpointTest {
             rule.waitForIdle()
             source?.let { resolver.delete(it, null, null) }
             folder.deleteRecursively()
+        }
+    }
+
+    @Test fun compactSecondTileBackUnwindsOptionsKeyboardAndNamingBeforeTileDecision() {
+        val activity = rule.activity
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = checkNotNull(instrumentation.uiAutomation)
+        val serviceInfo = checkNotNull(automation.serviceInfo)
+        val originalFlags = serviceInfo.flags
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "compact-tile-back-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val resolver = activity.contentResolver
+        val mounted = mutableStateOf(true)
+        val work = mutableStateOf(CollageDocument())
+        val parentSession = mutableStateOf(CollageWorkspaceSession())
+        val bytes = pixels(Color.rgb(39, 84, 133))
+        val parentName = "Compact tile collage"
+        val namedPhoto = "Independent saved photo"
+        val uncommittedName = "Uncommitted tile name"
+        val saveLabel = "Save photo project"
+        val decisionTitle = "Apply tile changes?"
+        val compactTag = "compact-collage-child-host"
+        val density = activity.resources.displayMetrics.density
+        val fontScale = 2f
+        val minTouch = 48f * density
+        var source: Uri? = null
+
+        fun compactViewport(step: String): Rect {
+            val bounds = rule.onNodeWithTag(compactTag).fetchSemanticsNode().boundsInRoot
+            assertEquals("$step width in pixels", 320f * density, bounds.width, 1f)
+            assertEquals("$step height in pixels", 360f * density, bounds.height, 1f)
+            Log.i("GzCompactTileBack", "$step content ${bounds.width / density}×${bounds.height / density}dp, fontScale=$fontScale")
+            return bounds
+        }
+
+        fun compactTarget(node: SemanticsNodeInteraction, viewport: Rect): SemanticsNodeInteraction {
+            val bounds = node.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().boundsInRoot
+            assertTrue("Expected a 48dp target inside $viewport, found $bounds",
+                bounds.width + 1f >= minTouch && bounds.height + 1f >= minTouch &&
+                    bounds.left >= viewport.left - 1f && bounds.right <= viewport.right + 1f &&
+                    bounds.top >= viewport.top - 1f && bounds.bottom <= viewport.bottom + 1f)
+            return node
+        }
+
+        fun nodeView(node: SemanticsNodeInteraction): View =
+            (checkNotNull(node.fetchSemanticsNode().root) as ViewRootForTest).view
+
+        fun awaitWindowFocus(label: String, view: View) {
+            rule.waitUntil(label, 15_000) {
+                rule.runOnUiThread { view.isAttachedToWindow && view.hasWindowFocus() && view.isLaidOut }
+            }
+        }
+
+        fun windowTarget(label: String, node: SemanticsNodeInteraction, keyboard: WindowRect? = null) {
+            val semantics = node.assertIsDisplayed().fetchSemanticsNode()
+            val view = (checkNotNull(semantics.root) as ViewRootForTest).view
+            val (root, visible) = rule.runOnUiThread {
+                val origin = IntArray(2).also(view::getLocationOnScreen)
+                WindowRect(origin[0], origin[1], origin[0] + view.width, origin[1] + view.height) to
+                    WindowRect().also(view::getWindowVisibleDisplayFrame)
+            }
+            val bounds = semantics.boundsInRoot.translate(root.left.toFloat(), root.top.toFloat())
+            val center = bounds.center
+            assertTrue("$label needs a 48dp target, found $bounds",
+                bounds.width + 1f >= minTouch && bounds.height + 1f >= minTouch)
+            assertTrue("$label target $bounds falls outside its window $root",
+                bounds.left >= root.left - 1f && bounds.right <= root.right + 1f &&
+                    bounds.top >= root.top - 1f && bounds.bottom <= root.bottom + 1f)
+            assertTrue("$label target center is covered: target=$bounds frame=$visible keyboard=$keyboard",
+                visible.contains(center.x.toInt(), center.y.toInt()) &&
+                    keyboard?.contains(center.x.toInt(), center.y.toInt()) != true)
+            Log.i("GzCompactTileBack",
+                "$label platform window ${root.width() / density}×${root.height() / density}dp, target=$bounds, keyboard=$keyboard")
+        }
+
+        fun dialogText(label: String) = hasText(label, substring = false) and hasAnyAncestor(isDialog())
+        fun dialogAction(label: String) = rule.onNode(dialogText(label)).assertIsDisplayed().assertIsEnabled()
+        fun systemBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        fun imeBounds(): WindowRect? = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            ?.let { WindowRect().also(it::getBoundsInScreen) }?.takeUnless { it.isEmpty }
+
+        try {
+            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "gz-compact-tile-" + UUID.randomUUID() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                })).also { source = it }
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(bytes), bytes.size.toLong(), ProPixelSize(48, 48))
+            val sibling = CollagePhoto(uri.toString(), edits = EditDocument(grade = Grade(exposure = .25f)),
+                sourceIdentity = identity)
+            val tile = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            assertNotEquals(sibling.id, tile.id)
+            val parent = CollageDocument(listOf(sibling, tile))
+            assertTrue(CollageStore.save(storage, parentName, parent))
+            val savedParent = requireNotNull(CollageStore.loadNamed(storage, parentName))
+            assertTrue(ProjectStore.save(storage, namedPhoto, uri, sibling.edits))
+            val savedPhoto = requireNotNull(ProjectStore.loadNamed(storage, namedPhoto))
+
+            rule.setContent {
+                if (mounted.value) {
+                    val platformDensity = LocalDensity.current
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalDensity provides Density(platformDensity.density, fontScale)) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            Box(Modifier.requiredSize(320.dp, 360.dp).testTag(compactTag)) {
+                                CollageWorkspaceScreenContent(work.value, { work.value = it }, {}, {},
+                                    parentSession.value, { parentSession.value = it })
+                            }
+                        }
+                    }
+                }
+            }
+            option("Open project…")
+            waitText(parentName)
+            tap(parentName)
+            dialog("Open")
+            waitText("Saved collage opened")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val parentViewport = compactViewport("Parent")
+            val sections = rule.onNodeWithTag("collage-sections").performScrollTo()
+            sections.performScrollToIndex(CollageSection.TILES.ordinal)
+            val photos = rule.onNode(hasText("Photos", substring = false) and
+                hasAnyAncestor(hasTestTag("collage-sections")))
+            compactTarget(photos, parentViewport).performTouchInput { click(center) }.assertIsSelected()
+            rule.onNodeWithTag("collage-photos").performScrollTo()
+            val second = rule.onNodeWithText("Photo 2", substring = false)
+            compactTarget(second, parentViewport).performTouchInput { click(center) }.assertIsSelected()
+            rule.onNodeWithTag("collage-tile-actions").performScrollTo()
+            val edit = rule.onNodeWithText("Edit selected", substring = false)
+            compactTarget(edit, parentViewport).performTouchInput { click(center) }
+
+            val lookStrip = hasTestTag("regular-look-tiles")
+            val goldenText = hasText("Golden", substring = false)
+            val goldenAction = goldenText and hasAnyAncestor(lookStrip) and isEnabled()
+            rule.waitUntil("selected tile Looks dock", 15_000) {
+                rule.onAllNodes(lookStrip).fetchSemanticsNodes().size == 1
+            }
+            rule.onNode(lookStrip).performScrollToNode(goldenText)
+            rule.waitUntil("enabled Golden look", 15_000) {
+                rule.onAllNodes(goldenAction).fetchSemanticsNodes().size == 1
+            }
+            val childViewport = compactViewport("Selected tile")
+            rule.onNode(goldenAction).assertIsDisplayed().performTouchInput { click(center) }
+            val edited = tile.edits.copy(grade = Looks.all.single { it.name == "Golden" }.grade)
+            rule.waitUntil("dirty Photo 2 checkpoint", 30_000) {
+                CollageChildRecoveryStore.read(storage).draft?.let {
+                    it.anchor.tileId == tile.id && it.child.edits == edited &&
+                        it.child.clean == tile.edits && it.child.saved == null &&
+                        it.child.history.undo.singleOrNull() == tile.edits && it.child.history.redo.isEmpty()
+                } == true
+            }
+            val pending = CollageChildRecoveryStore.read(storage)
+            val child = requireNotNull(pending.draft)
+            val parentSlot = rule.runOnIdle { parentSession.value.recoverySlot }
+            val parentBefore = CollageRootRecoveryStore.read(storage, parentSlot)
+            val completedBefore = CollageTileRecoveryStore.read(storage)
+            assertNotNull(pending.version)
+            assertEquals(uri.toString(), child.child.uri)
+            assertEquals(identity, child.child.source)
+            assertEquals(parent, child.parent.document)
+            assertEquals(child.anchor.parentVersion, parentBefore.version)
+            assertEquals(child.parent, parentBefore.draft)
+            assertNull(completedBefore.draft)
+
+            fun assertCustody() {
+                assertEquals(pending, CollageChildRecoveryStore.read(storage))
+                assertEquals(parentBefore, CollageRootRecoveryStore.read(storage, parentSlot))
+                assertEquals(completedBefore, CollageTileRecoveryStore.read(storage))
+                rule.runOnIdle { assertEquals(parent, work.value) }
+                assertEquals(savedParent, CollageStore.loadNamed(storage, parentName))
+                assertEquals(savedPhoto, ProjectStore.loadNamed(storage, namedPhoto))
+                assertNull(ProjectStore.loadNamed(storage, uncommittedName))
+                assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+
+            val save = rule.onNodeWithTag("workspace-command-save")
+            val saveAs = rule.onNodeWithTag("workspace-command-save_as")
+            val export = rule.onNodeWithTag("workspace-command-export")
+            fun openChildOptions() {
+                compactTarget(rule.onNodeWithTag("workspace-options"), childViewport)
+                    .performTouchInput { click(center) }
+                rule.waitUntil("selected tile Options", 15_000) {
+                    rule.onAllNodesWithTag("workspace-command-save").fetchSemanticsNodes().size == 1
+                }
+                awaitWindowFocus("the Options popup", nodeView(save))
+            }
+
+            openChildOptions()
+            save.performScrollTo().assert(hasText(saveLabel, substring = false)).assertIsEnabled()
+            windowTarget("Options Save", save)
+            saveAs.performScrollTo().assert(hasText("Save photo project as…", substring = false)).assertIsEnabled()
+            windowTarget("Options Save as", saveAs)
+            export.performScrollTo().assert(hasText("Export image…", substring = false)).assertIsNotEnabled()
+            rule.onNodeWithText("Choose Done and export from the collage.", substring = false, useUnmergedTree = true)
+                .assertIsDisplayed()
+            windowTarget("Options disabled Export", export)
+            export.performTouchInput { click(center) }
+            export.assertIsDisplayed().assertIsNotEnabled()
+
+            systemBack()
+            rule.waitUntil("Options dismissed and editor focus restored", 15_000) {
+                rule.onAllNodesWithTag("workspace-command-save").fetchSemanticsNodes().isEmpty() &&
+                    rule.runOnUiThread { activity.window.decorView.hasWindowFocus() }
+            }
+            rule.onNode(dialogText(decisionTitle)).assertDoesNotExist()
+            rule.onNodeWithText("Done", substring = false).assertIsDisplayed().assertIsEnabled()
+            assertCustody()
+
+            openChildOptions()
+            save.performScrollTo().assertIsEnabled()
+            windowTarget("Reopened Options Save", save)
+            save.performTouchInput { click(center) }
+            val namingTitle = rule.onNode(dialogText(saveLabel))
+            val nameField = hasSetTextAction() and hasAnyAncestor(isDialog())
+            rule.waitUntil("the tile naming field", 15_000) {
+                namingTitle.isDisplayed() && rule.onAllNodes(nameField).fetchSemanticsNodes().size == 1
+            }
+            val field = rule.onNode(nameField).assertIsDisplayed()
+            val nameView = nodeView(field)
+            awaitWindowFocus("the tile naming dialog", nameView)
+            serviceInfo.flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            automation.serviceInfo = serviceInfo
+            field.performTouchInput { click(center) }
+            field.assertIsFocused().performTextReplacement(uncommittedName)
+            field.assert(hasText(uncommittedName, substring = false))
+            var settledKeyboard: WindowRect? = null
+            var settledSince = 0L
+            rule.waitUntil("the visible Android keyboard", 15_000) {
+                val keyboard = imeBounds()
+                val now = SystemClock.uptimeMillis()
+                if (keyboard != settledKeyboard) {
+                    settledKeyboard = keyboard
+                    settledSince = now
+                }
+                keyboard != null && now - settledSince >= 300L
+            }
+            val keyboard = checkNotNull(settledKeyboard)
+            windowTarget("Naming field with IME", field, keyboard)
+            windowTarget("Naming Save with IME", dialogAction("Save"), keyboard)
+            windowTarget("Naming Cancel with IME", dialogAction("Cancel"), keyboard)
+
+            systemBack()
+            rule.waitUntil("keyboard dismissed alone", 15_000) {
+                imeBounds() == null && namingTitle.isDisplayed()
+            }
+            namingTitle.assertIsDisplayed()
+            field.assert(hasText(uncommittedName, substring = false))
+            windowTarget("Naming Save after IME Back", dialogAction("Save"))
+            rule.onNode(dialogText(decisionTitle)).assertDoesNotExist()
+
+            systemBack()
+            rule.waitUntil("naming dismissed and editor focus restored", 15_000) {
+                rule.onAllNodes(dialogText(saveLabel)).fetchSemanticsNodes().isEmpty() &&
+                    rule.runOnUiThread { activity.window.decorView.hasWindowFocus() }
+            }
+            rule.onNode(dialogText(decisionTitle)).assertDoesNotExist()
+            rule.onNodeWithText("Done", substring = false).assertIsDisplayed().assertIsEnabled()
+
+            systemBack()
+            val keep = dialogText("Keep tile draft")
+            rule.waitUntil("one tile decision with acknowledged checkpoint", 24_000) {
+                rule.onAllNodes(dialogText(decisionTitle)).fetchSemanticsNodes().size == 1 &&
+                    rule.onAllNodes(keep and isEnabled()).fetchSemanticsNodes().size == 1
+            }
+            assertEquals(1, rule.onAllNodes(isDialog()).fetchSemanticsNodes().size)
+            val cancel = dialogAction("Cancel")
+            awaitWindowFocus("the tile decision dialog", nodeView(cancel))
+            windowTarget("Tile decision Apply", dialogAction("Apply to tile"))
+            windowTarget("Tile decision Discard", dialogAction("Discard tile changes"))
+            windowTarget("Tile decision Keep", dialogAction("Keep tile draft"))
+            windowTarget("Tile decision Cancel", cancel)
+            assertCustody()
+            cancel.performTouchInput { click(center) }
+            rule.waitUntil("tile decision canceled", 15_000) {
+                rule.onAllNodes(dialogText(decisionTitle)).fetchSemanticsNodes().isEmpty()
+            }
+            rule.onNodeWithText("Done", substring = false).assertIsDisplayed().assertIsEnabled()
+            rule.onNodeWithContentDescription("Undo").assertIsDisplayed().assertIsEnabled()
+            rule.onNodeWithContentDescription("Redo").assertIsDisplayed().assertIsNotEnabled()
+            assertCustody()
+        } finally {
+            serviceInfo.flags = originalFlags
+            automation.serviceInfo = serviceInfo
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            source?.let { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
         }
     }
 

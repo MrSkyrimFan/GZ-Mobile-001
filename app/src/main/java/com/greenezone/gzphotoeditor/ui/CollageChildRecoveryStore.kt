@@ -93,6 +93,7 @@ internal object CollageChildRecoveryStore {
         val slot: CollageRootRecoveryStore.Slot, val writeFrom: String?)
     data class Snapshot(val draft: Draft?, val version: String?)
     data class Retirement(val previous: Snapshot, val version: String)
+    data class ReorderedResume(val parent: VerifiedParent, val child: Snapshot)
 
     class UnavailableChildOriginal(cause: Exception) : IOException("The tile editor’s original photo is unavailable.", cause)
 
@@ -168,6 +169,64 @@ internal object CollageChildRecoveryStore {
         val retirement = runCatching { retire(context, saved.anchor, current.version) }.getOrNull()
             ?: return current
         return Snapshot(null, retirement.version)
+    }
+
+    fun canResumeOnReorderedParent(draft: Draft, current: CollageRootRecoveryStore.Draft): Boolean {
+        if (draft.parentRelink != null || current.document == draft.parent.document) return false
+        val before = draft.parent.session
+        val after = current.session
+        val delta = after.contentRevision - before.contentRevision
+        if (delta !in 1L..after.history.undo.size.toLong() ||
+            before != after.copy(selectedPhoto = before.selectedPhoto, history = before.history,
+                section = before.section, control = before.control, toolsVisible = before.toolsVisible,
+                toolsExpanded = before.toolsExpanded, contentRevision = before.contentRevision)) return false
+
+        // A complete retained history suffix proves that only photo order changed.
+        val steps = after.history.undo.takeLast(delta.toInt()) + current.document
+        if (steps.first() != draft.parent.document) return false
+        val photosById = draft.parent.document.photos.associateBy { it.id }
+        var history = before.history
+        for ((previous, next) in steps.zipWithNext()) {
+            if (previous == next || next.layout != draft.parent.document.layout ||
+                next.photos.size != photosById.size || next.photos.associateBy { it.id } != photosById) return false
+            history = history.checkpoint(previous, next)
+        }
+        return history == after.history
+    }
+
+    fun rebaseReorderedParent(
+        context: Context,
+        snapshot: Snapshot,
+        expectedRoot: Pair<CollageRootRecoveryStore.Slot, CollageRootRecoveryStore.Snapshot>? = null,
+        checkActive: () -> Unit
+    ): ReorderedResume? {
+        val saved = checkNotNull(snapshot.draft)
+        val current = expectedRoot ?: CollageRootRecoveryStore.Slot.entries.firstNotNullOfOrNull { slot ->
+            val root = CollageRootRecoveryStore.read(context, slot)
+            (slot to root).takeIf { root.draft?.session?.documentId == saved.anchor.parentId }
+        } ?: return null
+        val (slot, parent) = current
+        val root = parent.draft ?: return null
+        if (!canResumeOnReorderedParent(saved, root)) return null
+        check(read(context) == snapshot && CollageRootRecoveryStore.read(context, slot) == parent &&
+            CollageTileRecoveryStore.read(context).version == saved.anchor.completedTileVersion)
+        val rebased = saved.copy(anchor = saved.anchor.copy(parentVersion = checkNotNull(parent.version)),
+            parent = root)
+        val verified = verify(context, rebased, checkActive)
+        check(verified.slot == slot && verified.restored == parent && verified.writeFrom == parent.version)
+
+        // Use the existing child → root locking order and freeze both parent and
+        // completed-tile receipts until the child version commits. No root write is needed.
+        return synchronized(this) {
+            synchronized(CollageRootRecoveryStore) {
+                synchronized(CollageTileRecoveryStore) {
+                    check(CollageRootRecoveryStore.read(context, slot) == parent &&
+                        CollageTileRecoveryStore.read(context).version == saved.anchor.completedTileVersion)
+                    checkActive()
+                    ReorderedResume(verified, publish(context, snapshot.version, rebased, checkActive))
+                }
+            }
+        }
     }
 
     fun verify(context: Context, draft: Draft, checkActive: () -> Unit): VerifiedParent {
