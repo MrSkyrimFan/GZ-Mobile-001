@@ -1478,7 +1478,7 @@ class AndroidRegularFocusPreviewRouteTest {
                 }
 
                 sender.withEditor(compose) { editor ->
-                    editor.openProject(originalName, scrollToCommand = true)
+                    editor.openProject(originalName, restoredPhoto = true)
                     val prior = editor.awaitRegular { it.savedRef == original.savedRef && it.uri == original.uri }
                     assertArrayEquals(originalBytes, sender.read(prior.uri))
                     editor.openProject(revisedName, scrollToCommand = true)
