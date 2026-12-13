@@ -61,6 +61,8 @@ internal object RegularBatchExportCodec {
     private const val ORDINARY_PNG_CATALOG_METADATA_VERSION = 25
     private const val OUTPUT_BASENAME_VERSION = 26
     private const val SKIPPED_PREPARATION_VERSION = 27
+    private const val SKIPPED_UNCONFIRMED_DESTINATION_VERSION = 28
+    private const val DESTINATION_SETUP_UNCONFIRMED = "DESTINATION_SETUP_UNCONFIRMED"
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -154,9 +156,9 @@ internal object RegularBatchExportCodec {
             else -> schema
         }
         val outputLayout = if (hasBasenameOverrides) OUTPUT_BASENAME_VERSION else declaredSchema
-        val skipped = hasSkippedOutputs(snapshot.items)
-        out.writeShort(if (skipped) SKIPPED_PREPARATION_VERSION else outputLayout)
-        if (skipped) out.writeByte(outputLayout)
+        val skippedSchema = skipLayout(snapshot.items)
+        out.writeShort(skippedSchema ?: outputLayout)
+        if (skippedSchema != null) out.writeByte(outputLayout)
         if (hasBasenameOverrides) out.writeByte(declaredSchema)
         if (hasOrdinaryMetadata) out.writeByte(schema)
         if (hasTitleCaption) out.writeByte(rightsLayout)
@@ -242,7 +244,8 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val storedSchema = input.readUnsignedShort()
-        val skipped = storedSchema == SKIPPED_PREPARATION_VERSION
+        val skipped = storedSchema == SKIPPED_PREPARATION_VERSION ||
+            storedSchema == SKIPPED_UNCONFIRMED_DESTINATION_VERSION
         val outerSchema = if (skipped) input.readUnsignedByte() else storedSchema
         val hasBasenameOverrides = outerSchema == OUTPUT_BASENAME_VERSION
         val declaredSchema = if (hasBasenameOverrides) input.readUnsignedByte() else outerSchema
@@ -388,7 +391,9 @@ internal object RegularBatchExportCodec {
         require(!hasNativeRights || items.any { item -> item.outputs.any { it.plan.nativeRights != null } }) {
             "The batch journal has no frozen 16-bit output rights."
         }
-        require(skipped == hasSkippedOutputs(items)) { "Skipped outputs do not match the batch journal layout." }
+        require((if (skipped) storedSchema else null) == skipLayout(items)) {
+            "Skipped outputs do not match the batch journal layout."
+        }
         require(!hasBasenameOverrides || items.any { item -> item.outputs.any { it.plan.basenameOverride != null } }) {
             "The batch journal has no output basename override."
         }
@@ -530,7 +535,14 @@ internal object RegularBatchExportCodec {
             uuid(publication.attemptId)
             bytes(publication.independentlyRead)
         }
-        if (output.phase == Phase.FAILED || output.phase == Phase.SKIPPED) text(requireNotNull(output.failure).name)
+        if (output.phase == Phase.FAILED || output.phase == Phase.SKIPPED) {
+            val reservation = output.skippedDestinationSetup
+            if (reservation == null) text(requireNotNull(output.failure).name)
+            else {
+                text(DESTINATION_SETUP_UNCONFIRMED)
+                uuid(reservation)
+            }
+        }
     }
 
     private fun DataInputStream.readFlag(field: String): Boolean = when (readUnsignedByte()) {
@@ -596,16 +608,26 @@ internal object RegularBatchExportCodec {
             val target = attempts.lastOrNull() ?: throw Malformed("The batch receipt has no attempt.")
             Publication(uuid(), target.destination, bytes())
         } else null
-        val failure = if (phase == Phase.FAILED || phase == Phase.SKIPPED) enumeration<Failure>() else null
+        val reason = if (phase == Phase.FAILED || phase == Phase.SKIPPED) text(64) else null
+        val skippedReservation = if (reason == DESTINATION_SETUP_UNCONFIRMED) {
+            require(phase == Phase.SKIPPED) { "Only a skipped output may retain an unconfirmed destination." }
+            uuid()
+        } else null
+        val failure = if (reason != null && skippedReservation == null) enumValueOf<Failure>(reason) else null
         val native = png16 || tiffProfile != null
         return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile, copyright,
             nativeRights, jpegTitleCaption = titleCaption.takeUnless { native },
             nativeTitleCaption = titleCaption.takeIf { native },
-            ordinaryCatalogMetadata = ordinaryMetadata, basenameOverride = basename), phase, stage, attempts, receipt, failure)
+            ordinaryCatalogMetadata = ordinaryMetadata, basenameOverride = basename), phase, stage, attempts, receipt,
+            failure, skippedDestinationSetup = skippedReservation)
     }
 
-    private fun hasSkippedOutputs(items: List<FrozenItem>): Boolean =
-        items.any { item -> item.outputs.any { it.phase == Phase.SKIPPED } }
+    private fun skipLayout(items: List<FrozenItem>): Int? = when {
+        items.any { item -> item.outputs.any { it.skippedDestinationSetup != null } } ->
+            SKIPPED_UNCONFIRMED_DESTINATION_VERSION
+        items.any { item -> item.outputs.any { it.phase == Phase.SKIPPED } } -> SKIPPED_PREPARATION_VERSION
+        else -> null
+    }
 
     private fun hasCustomSizes(items: List<FrozenItem>): Boolean =
         items.any { item -> item.outputs.any { it.plan.settings.customSize != null } }
