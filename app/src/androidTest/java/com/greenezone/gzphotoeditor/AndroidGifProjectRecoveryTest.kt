@@ -386,6 +386,19 @@ class AndroidGifProjectRecoveryTest {
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
         val displayedSession = mutableStateOf(GifWorkspaceSession())
+        var recoveryPick: Uri? = null
+        var recoveryPickCount = 0
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                    input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.OpenDocument)
+                    val selected = checkNotNull(recoveryPick)
+                    recoveryPickCount++
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(selected))
+                }
+            }
+        }
         val marker = File(folder, "test-owner-pid")
         val checkpointFile = File(folder, "gz_gif_last_root")
         val inspectedTick = 17L
@@ -454,7 +467,8 @@ class AndroidGifProjectRecoveryTest {
                 if (mounted.value) key(epoch.intValue) {
                     val work = remember { mutableStateOf(GifDocument()) }
                     val session = remember { mutableStateOf(GifWorkspaceSession()) }
-                    CompositionLocalProvider(LocalContext provides storage) {
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides picker) {
                         GifMakerScreenContent(work.value, {
                             work.value = it
                             displayed.value = it
@@ -651,9 +665,14 @@ class AndroidGifProjectRecoveryTest {
             assertEquals(named.content.photoTrack?.frames?.map { it.id }, capture.document.photoTrack?.frames?.map { it.id })
 
             requireNotNull(resolver.openOutputStream(red, "wt")).use { it.write(png(Color.GREEN)) }
+            // Cold recovery requests the missing original; offer the changed bytes and prove rejection.
+            rule.runOnIdle { recoveryPick = red }
             option("Recover GIF project…")
-            waitText("Could not verify the recovery copy, a named project or an original source. Your GIF is still open.")
-            rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
+            waitText("Could not verify the original file. The recovery copy is unchanged.")
+            rule.runOnIdle {
+                assertEquals(1, recoveryPickCount)
+                assertEquals(GifDocument(), displayed.value)
+            }
             assertEquals(expected, recovery.read(storage))
 
             requireNotNull(resolver.openOutputStream(red, "wt")).use { it.write(redPixels) }
@@ -917,6 +936,8 @@ class AndroidGifProjectRecoveryTest {
         val replacement = File(media, "replacement.png")
         fun uri(file: File) = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
         val replacementUri = uri(replacement)
+        var pickedUri = replacementUri
+        var pickerLaunches = 0
         val mounted = mutableStateOf(false)
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
@@ -925,7 +946,8 @@ class AndroidGifProjectRecoveryTest {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
                     input: I, options: ActivityOptionsCompat?) {
                     check(contract is ActivityResultContracts.OpenDocument)
-                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(replacementUri))
+                    pickerLaunches++
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(pickedUri))
                 }
             }
         }
@@ -1009,10 +1031,17 @@ class AndroidGifProjectRecoveryTest {
             assertArrayEquals(red, replacement.readBytes())
 
             remount()
+            val unchangedRecovery = recovery.read(storage)
             sibling.writeBytes(png(Color.BLUE))
+            // Offer this changed sibling, never the distinct good replacement used by the earlier relink.
+            rule.runOnIdle { pickedUri = uri(sibling) }
             option("Recover GIF project…")
-            waitText("Could not verify the recovery copy, a named project or an original source. Your GIF is still open.")
-            rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
+            waitText("Could not verify the original file. The recovery copy is unchanged.")
+            rule.runOnIdle {
+                assertEquals(2, pickerLaunches)
+                assertEquals(GifDocument(), displayed.value)
+            }
+            assertEquals(unchangedRecovery, recovery.read(storage))
             assertEquals(named, GifStore.loadNamed(storage, name))
         }
     }

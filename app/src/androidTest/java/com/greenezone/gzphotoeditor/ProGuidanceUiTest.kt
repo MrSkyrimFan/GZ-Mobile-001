@@ -232,7 +232,7 @@ class ProGuidanceUiTest {
                 .performTouchInput { click(center) }
             val before = rule.runOnIdle { document to session }
             rule.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
-                .performTouchInput { click(Offset(width - 1f, center.y)) }
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
             rule.waitUntil(15_000) {
                 document.layers.first().opacity == 1f &&
                     session.history.undo.size == before.second.history.undo.size + 1

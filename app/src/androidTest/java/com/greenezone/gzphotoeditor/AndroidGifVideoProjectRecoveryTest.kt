@@ -875,10 +875,14 @@ class AndroidGifVideoProjectRecoveryTest {
             assertArrayEquals(bytes, finalReplacement.readBytes())
 
             remount()
+            val unchangedRecovery = recovery.read(storage)
             finalReplacement.writeBytes(bytes.copyOf().also { it[it.lastIndex] = 0 })
+            // Cold recovery requests an original; explicitly offer the changed final locator.
+            rule.runOnIdle { pickedUri = finalUri }
             option("Recover GIF project…")
-            waitText("Could not verify the recovery copy, a named project or an original source. Your GIF is still open.")
+            waitText("Could not verify the original file. The recovery copy is unchanged.")
             rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
+            assertEquals(unchangedRecovery, recovery.read(storage))
             assertEquals(stored, GifStore.loadNamed(storage, name))
             if (seed != null) {
                 Log.i("GzGifRelinkProcess", "phase=resume pid=${Process.myPid()} seedPid=${seed[0]} " +

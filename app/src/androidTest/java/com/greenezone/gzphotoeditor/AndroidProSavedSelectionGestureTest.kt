@@ -1992,7 +1992,7 @@ class AndroidProSavedSelectionGestureTest {
     private fun exportPng(work: Work, chooseFormat: Boolean = true): IntArray {
         option("Export image…")
         if (chooseFormat) {
-            tap("JPEG · JPG  ▾")
+            tap("JPEG · JPG  ▾", scroll = true)
             tap("PNG · Lossless")
         }
         tap("Save PNG")
