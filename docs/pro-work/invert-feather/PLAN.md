@@ -28,7 +28,7 @@ Complete source preflight before a single exact check publication. No CI retry w
 
 ## Incoming integration
 
-Sol#393 was occupied at intake and is now bound to actual939c3cb6eb67646cac876abf61aa37f4f7b70967/treedac8d6e0486ded1a41bbe5a4cbf297070d505577 via7664912044. Its complete source diff is reviewed in STATE.json: Collage Keep/Resume and optional shared UI callbacks, with unchanged Pro route and default behavior. Incoming#394 has a complete seven-leaf applicability review and awaits actual binding. Root will reconcile incoming main and exact preimages before assembly/qualification and again before READY/current preparation. Shared work requests, if needed, go to Sol.
+Sol#393 was occupied at intake and is now bound to actual939c3cb6eb67646cac876abf61aa37f4f7b70967/treedac8d6e0486ded1a41bbe5a4cbf297070d505577 via7664912044. Its complete source diff is reviewed in STATE.json: Collage Keep/Resume and optional shared UI callbacks, with unchanged Pro route and default behavior. Actual#394 is bound to92cc1970c4dea45918b5739ff0c49535edccc355/tree2c7590f4922f65cd12678c27feed3fc2f45354e7 via7665048681 after complete seven-leaf source review. The assembled three-leaf app40390a061e083b73d038cd989bbc027ce6041601 uses it as sole parent; source preflight is clear. Private wrapperd7c27fb040278ce891370d1140170605df2616bc has exactly the seven qualified .github leaves and its sole parent is that app. Root will reconcile incoming main and exact preimages before assembly/qualification and again before READY/current preparation. Shared work requests, if needed, go to Sol.
 
 ## Next actions
 

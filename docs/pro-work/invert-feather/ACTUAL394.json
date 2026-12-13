@@ -1,0 +1,13 @@
+{
+  "sha": "92cc1970c4dea45918b5739ff0c49535edccc355",
+  "tree": "2c7590f4922f65cd12678c27feed3fc2f45354e7",
+  "parents": [
+    "939c3cb6eb67646cac876abf61aa37f4f7b70967",
+    "b4e029183dbba9e0a469ef49af1a1b44de9616b7"
+  ],
+  "receipt": 7665048681,
+  "allThreePreimagesExact": true,
+  "fullTreeCount": 1119,
+  "rootReadSolCi": false,
+  "sourceReview": "Complete seven-leaf incoming delta read; actual main metadata, ordered parents and full tree bound to Sol actual receipt"
+}

@@ -10,7 +10,7 @@
     "acknowledged": "2026-12-13T03:07:36Z",
     "clockCorrectedFromApproximation": true
   },
-  "stage": "ACTIVE source implementation",
+  "stage": "Source and wrapper preflight CLEAR; not yet published",
   "base": {
     "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
     "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
@@ -153,7 +153,15 @@
       "review": "Root and independent model helper complete preflight clear; positivedefaultfalse behavior retained; independent128gridPNG oracle plus guardbothgridnative proof"
     },
     "guards": {
-      "status": "implementation in progress; four-method scoped batch not yet ready"
+      "head": "93d252c9655cd4dd6bd1b4d2b98525d86a3ee165",
+      "tree": "868262b3052108fea83d89506cf4630f44408d0d",
+      "blob": "44ae86e9fd66befcb49cdbba4a59173f51162d35",
+      "review": "Root, native reviewer p11_mounted, validity reviewer p11_model CLEAR; final nested allocation scopes and loader initialization cleanup read back",
+      "sourcePreflightPredecessors": [
+        "0cacc4eb3bed109c77dd8385f3d4ba241e7d653a",
+        "d4f0854a1c4377e26cf34c46894db0cc8984c3d8"
+      ],
+      "runtimeFailures": 0
     }
   },
   "actual393": {
@@ -201,7 +209,7 @@
         "sha": "5c44c98871bc51ae0974a8764b81d9505fe58f57"
       }
     ],
-    "status": "Complete seven-leaf source review; actual binding pending",
+    "status": "Complete seven-leaf source review and actual binding to 7665048681",
     "sharedChange": "PrecisionPng16.readCatalog delegates existing readManaged to admit explicit sRGB grayscale. Ordinary read, SDR guard/output, encoder and native Pro raster are unchanged. Current ordinary8bit PNG fixture/ProImageSize precision exclusion does not enter Catalog/native16 path.",
     "ciRead": false
   },
@@ -265,6 +273,72 @@
       "signedApk": "0b2b1d1eef0f181db077cc2142b09c384c7bf9e1cc67132d5105d5bf6e74e4af",
       "receipt": "1209d53e1a3fe41275d41658048ba6ea36a66c08d2be2131d548949c6c899a66",
       "scope": "Existing evidence-only tools, checked unchanged; positional args; each new input signer must match own archived receipts"
-    }
+    },
+    "applicationTreeVerified": true
+  },
+  "ciCadence": {
+    "instruction": 7665019802,
+    "owner": "root only",
+    "perRunClock": true,
+    "recordBeforeRequest": true,
+    "minDefaultMinutes": 3,
+    "maxDefaultMinutes": 5,
+    "lastStatusChecks": {},
+    "sourceAndBoardDoNotTriggerJobs": true
+  },
+  "actual394": {
+    "sha": "92cc1970c4dea45918b5739ff0c49535edccc355",
+    "tree": "2c7590f4922f65cd12678c27feed3fc2f45354e7",
+    "parents": [
+      "939c3cb6eb67646cac876abf61aa37f4f7b70967",
+      "b4e029183dbba9e0a469ef49af1a1b44de9616b7"
+    ],
+    "receipt": 7665048681,
+    "allThreePreimagesExact": true,
+    "fullTreeCount": 1119,
+    "rootReadSolCi": false,
+    "sourceReview": "Complete seven-leaf incoming delta read; actual main metadata, ordered parents and full tree bound to Sol actual receipt"
+  },
+  "assemblyBase": "92cc1970c4dea45918b5739ff0c49535edccc355",
+  "application": {
+    "sha": "40390a061e083b73d038cd989bbc027ce6041601",
+    "tree": "c51af849ec7f7acd3c1b568773a8f7a794e9c1bf",
+    "parent": "92cc1970c4dea45918b5739ff0c49535edccc355",
+    "branch": "gpt/pro-invert-feather",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b956557b43307134caff875a9ef3afbe2ec1513e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5484f3f33bd248a4f5a5a4dc0ac3b4a2f8ac920f"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "44ae86e9fd66befcb49cdbba4a59173f51162d35"
+      }
+    ]
+  },
+  "check": {
+    "head": "d7c27fb040278ce891370d1140170605df2616bc",
+    "tree": "5a9585c2739f59beead8480b2939fbeae23596de",
+    "parent": "40390a061e083b73d038cd989bbc027ce6041601",
+    "branch": "gpt/check-invert-feather",
+    "published": false,
+    "sevenGithubLeavesOnly": true,
+    "workflowChangedLines": [
+      1,
+      5,
+      12,
+      13,
+      100
+    ]
   }
 }

@@ -1,6 +1,6 @@
 {
-  "status": "in progress; guard component pending",
-  "base": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+  "status": "Source preflight CLEAR; signed runtime evidence pending",
+  "base": "92cc1970c4dea45918b5739ff0c49535edccc355",
   "production": {
     "head": "3823b6767b77fd9e94a4cfc18f73009d31752758",
     "blob": "b956557b43307134caff875a9ef3afbe2ec1513e",
@@ -31,8 +31,24 @@
     "positiveCarry": "original2publicselectors unchanged;defaultinvertedfalse followsoriginalmask,math,assertions,UI,cleanup;onlystrongerstorednameasserts, sooriginalsignedpositiveproof retained"
   },
   "guard": {
-    "status": "pending",
-    "sourcePreflightRefinement": "Initial speculative full-canvas/tinyblur fringe visibility assumption withdrawn before any commit/dispatch; separate independent literal contour crossesphoto's fractionalfringe. Mustmeasureproperties in native test, notclaimpass now."
+    "head": "93d252c9655cd4dd6bd1b4d2b98525d86a3ee165",
+    "blob": "44ae86e9fd66befcb49cdbba4a59173f51162d35",
+    "delta": "+312/-1 including preflight cleanup",
+    "reviewers": {
+      "root": "complete diff and two cleanup refinements read; clear",
+      "p11_mounted": "native full-array ARGB/A8, opacity, fullpixel/fringe/wide/empty scope clear",
+      "p11_model": "complete input validity/refusal/Kotlin/scope clear"
+    },
+    "replacedOldRow": "Only positive-Feather inverted refusal changed to explicitHardinverted(feather0); allpriorotherbodyexact",
+    "opaqueReference": "Literal nativewhite+DST_OUT fullsmallmask;actualARGBphoto+mask+opacity;A8comparisonatfullpixels both256/128",
+    "opacity": "Bounded1pxnativecalibration; fullreferencesatdecisive1,boundary-1,boundary;rawopacitybyteretained",
+    "emptyExterior": "Scale.5/fullmask/Feather.005; everyactualpixelalphazero despite166->96decode",
+    "noncontribution": "Feather.2 fullopacitypartial1..127;nonzeroopacitybyte1 yieldszero atbothgrids",
+    "noFullPixel": "Validwide256x4->128x2,166->96sourcebounddrop,previousframe127..129x1..3 andtarget63.5..64.5x.5..1.5",
+    "fringe": "Photo255/256,mask253/256,Feather.0001; independentboundedopacitysearchmustprovepriorfullpixelpositive andtargetfringevisiblewhileallfullcornercandidateszero;refusalonlyaftertrue256->166drop",
+    "ownershipResource": "Validroot/Group/extraroot/clipping/source/attachment/precision/rotation/ratio/budget/hardinverse examples",
+    "runtimeClaim": false,
+    "sourcePreflightCleanup": "Allocation-failure ownership gap corrected before dispatch; nested try/finally and loader catch/recycle. All operations/assertions/inputs unchanged; original component refs preserved. Not a runtime failure."
   },
   "selectors": [
     "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen",
@@ -88,12 +104,77 @@
       }
     ],
     "budgetsUnchanged": true,
-    "dispatched": false
+    "dispatched": false,
+    "check": {
+      "head": "d7c27fb040278ce891370d1140170605df2616bc",
+      "tree": "5a9585c2739f59beead8480b2939fbeae23596de",
+      "parent": "40390a061e083b73d038cd989bbc027ce6041601",
+      "branch": "gpt/check-invert-feather",
+      "published": false,
+      "sevenGithubLeavesOnly": true,
+      "workflowChangedLines": [
+        1,
+        5,
+        12,
+        13,
+        100
+      ]
+    },
+    "exactReadback": true
   },
   "receiptCorrection": {
     "actual392": 7664786490,
     "historicalOpening392": 7664701170
   },
   "nativeRemaining": "A8 inverseband versus actualARGBphoto-mask and both-gridpostopacityboundary mustpass perAPI beforeREADY",
-  "ciReader": "root only"
+  "ciReader": "root only",
+  "ciCadence": {
+    "instruction": 7665019802,
+    "owner": "root only",
+    "perRunClock": true,
+    "recordBeforeRequest": true,
+    "minDefaultMinutes": 3,
+    "maxDefaultMinutes": 5,
+    "lastStatusChecks": {},
+    "sourceAndBoardDoNotTriggerJobs": true
+  },
+  "application": {
+    "sha": "40390a061e083b73d038cd989bbc027ce6041601",
+    "tree": "c51af849ec7f7acd3c1b568773a8f7a794e9c1bf",
+    "parent": "92cc1970c4dea45918b5739ff0c49535edccc355",
+    "branch": "gpt/pro-invert-feather",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b956557b43307134caff875a9ef3afbe2ec1513e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5484f3f33bd248a4f5a5a4dc0ac3b4a2f8ac920f"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "44ae86e9fd66befcb49cdbba4a59173f51162d35"
+      }
+    ]
+  },
+  "currentBase": {
+    "sha": "92cc1970c4dea45918b5739ff0c49535edccc355",
+    "tree": "2c7590f4922f65cd12678c27feed3fc2f45354e7",
+    "parents": [
+      "939c3cb6eb67646cac876abf61aa37f4f7b70967",
+      "b4e029183dbba9e0a469ef49af1a1b44de9616b7"
+    ],
+    "receipt": 7665048681,
+    "allThreePreimagesExact": true,
+    "fullTreeCount": 1119,
+    "rootReadSolCi": false,
+    "sourceReview": "Complete seven-leaf incoming delta read; actual main metadata, ordered parents and full tree bound to Sol actual receipt"
+  }
 }
