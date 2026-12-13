@@ -1,0 +1,116 @@
+{
+  "role": "GPT-6 PRO 3",
+  "status": "STOPPED after existing interval handoff",
+  "checkpoint_utc": "2026-12-13 23:48:24 UTC",
+  "intake_closed": "2026-12-13T23:31:52Z",
+  "intake_authority": 7682638580,
+  "scheduled_intake_cutoff": "2026-12-13T23:45:00Z",
+  "final_board_read": "2026-12-13T23:46:23Z",
+  "main": {
+    "commit": "cb5c4c84407251349a07f36a32e5996ed453908e",
+    "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
+    "parents": [
+      "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+      "0e41f8940b2152186979a857394576c5aa0b7f28"
+    ]
+  },
+  "open_prs": [
+    {
+      "number": 422,
+      "head": "1991a5baa51eed290f6d4c83bbff4fe2ce6bf0fd",
+      "base": "cb5c4c84407251349a07f36a32e5996ed453908e"
+    }
+  ],
+  "integrated_guidance": {
+    "pr": 418,
+    "merge": "891761e18422cc9bad9c9b09fb2cf7a35ca7b8b3",
+    "tree": "270e10100ee38c3cdf563c79bf42b8405d3458ed",
+    "run": 49171464573,
+    "result": "3/3 each API29/API35; required build and independent signed/raw/JUnit/exit evidence"
+  },
+  "integrated_cancel": {
+    "pr": 421,
+    "merge": "cb5c4c84407251349a07f36a32e5996ed453908e",
+    "tree": "58208df8c86c4b230505f19cedba9dc6ba8ece34",
+    "parents": [
+      "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+      "0e41f8940b2152186979a857394576c5aa0b7f28"
+    ],
+    "head": "0e41f8940b2152186979a857394576c5aa0b7f28",
+    "merged_at": "2026-12-13T23:32:50Z",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "53240fc1238b0d021373993a247faeb196657aa1"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "de6f3982fa625e97b91caaf5ba60c1dad48f87ff"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProActionCancelTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "463032ed6afe3e39b307571f73de0a5b93235fae"
+      }
+    ],
+    "root_verified": true,
+    "sol_receipt": 7682653919,
+    "standard": "Sol-owned, reported passed; root did not read its CI",
+    "scoped_run": 49172025491,
+    "scoped_result": "1/1 each API29/API35 independently verified on qualified input"
+  },
+  "apply_ready": {
+    "comment": 7682844228,
+    "branch": "gpt/gz3-apply-ready",
+    "head": "a10adf82c2a0b514040f73a5200286c2a080ad65",
+    "tree": "47d9651e47724b14326239381e51f56d1d49cd47",
+    "base": "cb5c4c84407251349a07f36a32e5996ed453908e",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProEffectActionDialog.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0ab81ecb9e31ae39a3fe1ef5a96db95d412d7566"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEffectActionRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5cdae3cab0bf00c44541914f8e162d9c76ced8f6"
+      }
+    ],
+    "qualification_run": 49179048101,
+    "qualified_app": "6c17853af3cfd1523b2e33653b907ba2c6b44692",
+    "qualified_tree": "0a4e4ba4108d7ab97946c99b13977bba6baac9f5",
+    "check": "82f8cfec58252486085f1b6a09d8957fd915e37a",
+    "result": "1/1 each API29/API35; full unchanged selector reached"
+  },
+  "transfers": {
+    "comment": 7682833536,
+    "at": "2026-12-13T23:45:03Z",
+    "original_run_reader": "Astra",
+    "original_run": 49177638255,
+    "original_attempt": 1,
+    "last_pro3_request": "2026-12-13 23:43:00 UTC",
+    "apply_submitter": "Sol",
+    "scope": "Only original run49177638255 evidence and this one corrected Apply PR; no broader transfer",
+    "pro3": "stopped; do not read transferred original or submit Apply PR"
+  },
+  "prepared_pr_title": "Bind Saved action Apply to the reviewed plan",
+  "prepared_pr_body": "## Problem\n\nAn Apply callback retained from an earlier Saved action review could be rebound to the newer plan when the same dialog changed action or mode. The controlled mounted test reproduced this on Android 10: invoking the old A callback after selecting B changed the selected photo from full opacity to B's50%.\n\n## Change\n\nKey the Apply button by the exact reviewed plan. A new review gets its own button instance, so a retained old callback continues to carry its old plan and the existing host identity guard refuses it. The event, enabled condition, label, Save/Remove/Cancel controls and planner remain unchanged.\n\n## Verification\n\nRun[49179048101](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49179048101), attempt1, passed required JVM/build and the unchanged affected method on API29 andAPI35:1/1 each, zero failures/errors/skips. Tested app6c17853af3cfd1523b2e33653b907ba2c6b44692, check82f8cfec58252486085f1b6a09d8957fd915e37a. Signed input16704175722 and tier artifacts16703189494/16704185749 were independently reconciled through archive hashes/CRC, APK-v2 signatures/protected content/package, installs/heaps, raw starts/completions, JUnit and all required exits.\n\nThe populated two-photo journey rejects retained callbacks after A→B and Replace→Append while preserving work and the new review. Fresh B and Append each add exactly one history entry, preserving sibling mask/ownership, prior named work, action bytes and originals. Actual Undo/Redo, Save as, named reopen with a new workID and real PNG export/independent decode pass.\n\nOriginalrun49177638255's Android10 failure is preserved separately. Its Android15 job was still in checkout at the last23:43:00UTC read and has no Android result yet. The corrected pass does not rewrite that unfinished original outcome.\n\n## Scope and carry\n\nOnly ProEffectActionDialog.kt and AndroidProEffectActionRouteTest.kt change. Exact composed candidatea10adf82c2a0b514040f73a5200286c2a080ad65, tree47d9651e47724b14326239381e51f56d1d49cd47, soleparentactual#421cb5c4c84407251349a07f36a32e5996ed453908e. Root and independent source review accounted for the full tested→main delta. Shared default SaveNameDialog validation is reached, but \"Rebind prior copy\" and \"Rebind result\" have identical valid ASCII behavior. Pro named reopen uses its native shelf; other changed production branches are unmounted. Preserve newer main files and review any later delta before submission.\n\nThis is deliberately retained actual semantics, not a reproduced physical-user gesture race or process-death test. Private runners/evidence stay off the PR. Sol alone owns Standard/integration; existing queue and handset/P09/Video/publication holds remain.\n\nAstra explicitly transferred submission of this one PR to Sol in [7682833536](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7682833536). Astra owns eventual disposition of original run49177638255; Pro3's last request was23:43:00UTC. Refresh the base and relevant intervening changes before opening; retain the earlier queue priorities.\n",
+  "pending": "Sol refreshes the two exact Apply leaves on the then-current main and owns its one PR after existing#422/Pro2 priorities; Astra owns eventual originalAPI35 disposition. Pro3 has no pending active watch or submission action.",
+  "helpers": "All child agents completed/stopped, confirmed by collaboration inventory.",
+  "monitoring": "All Pro3 CI and board polling closed at final post; last own CI request23:43:00UTC. No timers/background jobs.",
+  "holds": [
+    "P09 parked",
+    "No handset/device delivery",
+    "No Video",
+    "No publication"
+  ],
+  "source_access": "GitHub connector only; no local app clone/checkout/mirror"
+}

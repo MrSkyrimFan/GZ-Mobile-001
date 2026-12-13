@@ -1,5 +1,5 @@
 {
-  "status": "required build passed6m52s; signed input independently verified; both mounted jobs running at23:40:00UTC",
+  "status": "SUCCESS; independently qualified1/1 on each API; monitor closed",
   "run": 49179048101,
   "attempt": 1,
   "application": "6c17853af3cfd1523b2e33653b907ba2c6b44692",
@@ -14,7 +14,7 @@
   "check_tree": "65c5cffbb054492c4d951db405c5f07d41518acb",
   "workflow_blob": "5339ee049b30c9e7f33c49e92e494291dc4ecd93",
   "branch": "gpt/gz3-check-apply-fix",
-  "last_request": "2026-12-13 23:40:00 UTC",
+  "last_request": "2026-12-13 23:43:00 UTC",
   "preflight_comment": 7682606794,
   "first_failure_comment": 7682583773,
   "first_failure_notes": "7b55381442d197d2dc538a7a5cde4d3fa1a54d87",
@@ -80,5 +80,135 @@
     ]
   },
   "api29_job": 151289947801,
-  "api35_job": 151289947823
+  "api35_job": 151289947823,
+  "api29": {
+    "artifact_id": 16703189494,
+    "archive_bytes": 412737,
+    "archive_sha256": "2855a61471e8164ebe11775e572fb9a50a8444f99b30c174261502cc00baa96a",
+    "crc_verified": true,
+    "api": 29,
+    "heap": "256m",
+    "check": "82f8cfec58252486085f1b6a09d8957fd915e37a",
+    "application_tree": "0a4e4ba4108d7ab97946c99b13977bba6baac9f5",
+    "input_artifact_id": 16704175722,
+    "apks": {
+      "app.apk": "c827035814dc3708110e1fa1ce524bcf1cff50bfaa0e20d6ead8c6f29c490ba2",
+      "test.apk": "fc685fa4fefe7707dd4150e33e7899fa59b48b17fc32d0d82e9065fdabc04b5d"
+    },
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan"
+    ],
+    "raw_starts": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan"
+    ],
+    "raw_passes": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan"
+    ],
+    "raw_failures": [],
+    "raw_terminal_codes": [
+      -1
+    ],
+    "junit": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "junit_cases": [
+      {
+        "method": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      }
+    ],
+    "exits": {
+      "ordinary.exit-code.txt": "0",
+      "ordinary.capture-exit-code.txt": "0",
+      "ordinary.guest-exit-proof.txt": "0"
+    },
+    "checks": {
+      "app-install.txt": true,
+      "test-install.txt": true,
+      "required_exits": true,
+      "raw_starts": true,
+      "raw_completions": true,
+      "raw_no_failure_skip": true,
+      "raw_terminal": true,
+      "guest_markers": true,
+      "junit_counts": true,
+      "junit_methods": true,
+      "junit_no_failure_skip": true,
+      "runner_status": true
+    },
+    "passed": true
+  },
+  "api35": {
+    "artifact_id": 16704185749,
+    "archive_bytes": 1092905,
+    "archive_sha256": "6483215c94a4c5ddf7d9bd64ef12ce96006754378dd8b0c50d6840b5a8bcf4ec",
+    "crc_verified": true,
+    "api": 35,
+    "heap": "192m",
+    "check": "82f8cfec58252486085f1b6a09d8957fd915e37a",
+    "application_tree": "0a4e4ba4108d7ab97946c99b13977bba6baac9f5",
+    "input_artifact_id": 16704175722,
+    "apks": {
+      "app.apk": "c827035814dc3708110e1fa1ce524bcf1cff50bfaa0e20d6ead8c6f29c490ba2",
+      "test.apk": "fc685fa4fefe7707dd4150e33e7899fa59b48b17fc32d0d82e9065fdabc04b5d"
+    },
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan"
+    ],
+    "raw_starts": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan"
+    ],
+    "raw_passes": [
+      "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan"
+    ],
+    "raw_failures": [],
+    "raw_terminal_codes": [
+      -1
+    ],
+    "junit": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "junit_cases": [
+      {
+        "method": "com.greenezone.gzphotoeditor.AndroidProEffectActionRouteTest#sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan",
+        "failure": [],
+        "error": [],
+        "skipped": 0
+      }
+    ],
+    "exits": {
+      "ordinary.exit-code.txt": "0",
+      "ordinary.capture-exit-code.txt": "0",
+      "ordinary.guest-exit-proof.txt": "0",
+      "guest-terminal.txt": "0",
+      "guest-dispatch.exit-code.txt": "0"
+    },
+    "checks": {
+      "app-install.txt": true,
+      "test-install.txt": true,
+      "required_exits": true,
+      "durable_capture": true,
+      "raw_starts": true,
+      "raw_completions": true,
+      "raw_no_failure_skip": true,
+      "raw_terminal": true,
+      "guest_markers": true,
+      "junit_counts": true,
+      "junit_methods": true,
+      "junit_no_failure_skip": true,
+      "runner_status": true
+    },
+    "passed": true
+  },
+  "monitor": "closed"
 }

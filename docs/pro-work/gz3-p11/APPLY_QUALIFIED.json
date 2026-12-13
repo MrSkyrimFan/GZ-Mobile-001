@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 3",
-  "status": "qualified; current-base two-file candidate; no PR yet",
+  "status": "READY; submission transferred to Sol; Pro3 stopped",
   "branch": "gpt/gz3-apply-ready",
   "head": "a10adf82c2a0b514040f73a5200286c2a080ad65",
   "tree": "47d9651e47724b14326239381e51f56d1d49cd47",
@@ -218,10 +218,23 @@
     "run": 49177638255,
     "check": "bbc6359d02b9e6b3addf66d6e5876ebdc6e448d0",
     "api29": "failed at stale A: opacity1.0→0.5; original complete signed/raw evidence preserved before correction",
-    "api35": "still checkout at23:43:00; no method/tier artifact; root watch to close with final checkpoint for explicit transfer",
+    "api35": "At last Pro3 request23:43:00 checkout only, no Android result. Sole evidence reader transferred to Astra in7682833536; Pro3 watch closed.",
     "job35": 151285172660
   },
   "qualification_comment": 7682821613,
   "carry": "APPLY_CARRY.md and APPLY_CARRY_DELTA.json; full23-leaf comparison and exact reached SaveNameDialog input equivalence",
-  "scope": "Both retained callbacks refused; fresh B/Append each one native checkpoint; protected document/history/selection/revisions/target/prior named/action/original/sibling mask state; real Undo/Redo twice, Save as/new-work-ID named reopen and independently decoded PNG. No physical-gesture race, process-death or whole-app claim."
+  "scope": "Both retained callbacks refused; fresh B/Append each one native checkpoint; protected document/history/selection/revisions/target/prior named/action/original/sibling mask state; real Undo/Redo twice, Save as/new-work-ID named reopen and independently decoded PNG. No physical-gesture race, process-death or whole-app claim.",
+  "ready_comment": 7682844228,
+  "submission_owner": "Sol",
+  "transfer": {
+    "comment": 7682833536,
+    "at": "2026-12-13T23:45:03Z",
+    "original_run_reader": "Astra",
+    "original_run": 49177638255,
+    "original_attempt": 1,
+    "last_pro3_request": "2026-12-13 23:43:00 UTC",
+    "apply_submitter": "Sol",
+    "scope": "Only original run49177638255 evidence and this one corrected Apply PR; no broader transfer",
+    "pro3": "stopped; do not read transferred original or submit Apply PR"
+  }
 }

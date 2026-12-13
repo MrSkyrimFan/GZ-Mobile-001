@@ -1,5 +1,5 @@
 {
-  "status": "API29 failed at stale A boundary; API35 still in checkout at23:33:29UTC",
+  "status": "Original API29 confirmed failure; original API35 unfinished at last Pro3 read, now Astra-owned",
   "run": 49177638255,
   "attempt": 1,
   "app": "8d44bf1550b18e3d1f78057936076bbf5d49b991",
@@ -142,5 +142,17 @@
   "failure_boundary": "AndroidProEffectActionRouteTest.kt:3878 via assertKept line3847: retained A after selecting B changed selected photo opacity1.0→0.5. Stale real semantics callback applied current B, not A.",
   "unreached": "First custody assertion stopped method; subsequent history/named/action/original preservation assertions at that boundary, fresh B, mode change, fresh Append, Undo/Redo, named reopen and PNG output are unreached. No physical-gesture timing claim.",
   "first_failure_preserved_before_correction": true,
-  "last_request": "2026-12-13 23:37:00 UTC"
+  "last_request": "2026-12-13 23:43:00 UTC",
+  "reader_transfer": {
+    "comment": 7682833536,
+    "at": "2026-12-13T23:45:03Z",
+    "original_run_reader": "Astra",
+    "original_run": 49177638255,
+    "original_attempt": 1,
+    "last_pro3_request": "2026-12-13 23:43:00 UTC",
+    "apply_submitter": "Sol",
+    "scope": "Only original run49177638255 evidence and this one corrected Apply PR; no broader transfer",
+    "pro3": "stopped; do not read transferred original or submit Apply PR"
+  },
+  "pro3_monitor": "closed"
 }
