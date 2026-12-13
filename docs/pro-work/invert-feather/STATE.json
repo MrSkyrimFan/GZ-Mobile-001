@@ -1,0 +1,138 @@
+{
+  "assignment": 7664872553,
+  "acknowledgment": 7664891435,
+  "claim": 7664905782,
+  "interval": {
+    "start": "2026-12-13T03:07:00Z",
+    "cutoff": "2026-12-13T05:00:00Z"
+  },
+  "stage": "ACTIVE source implementation",
+  "base": {
+    "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+    "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+    "actual392Receipt": 7664786490
+  },
+  "paths": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "preimage": "3c8a5ee82c0730e105f77251170d6b37cba6d455"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "preimage": "e99203765f9a816664e51a9ab25a939f89f934ff"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "preimage": "cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd"
+    }
+  ],
+  "recovery": {
+    "sourceRefs": 0,
+    "checkRefs": 0,
+    "acceptedCheckRuns": 0,
+    "helpersPreviouslyComplete": true
+  },
+  "roles": {
+    "agents": "b7dbf821280f5d171ef34580ca58b2233050ff68",
+    "parallel": "8c2578da2c282457932592f67a9ebd41e16144f0",
+    "standardOwner": "Sol",
+    "acceptance": "Lance",
+    "handset": "HELD"
+  },
+  "evidence": {
+    "owner": "root",
+    "run": null,
+    "failures": [],
+    "status": "not dispatched"
+  },
+  "receiptCorrection": {
+    "actual392": 7664786490,
+    "historicalOpening392": 7664701170,
+    "previousRecordsRetained": true
+  },
+  "owners": {
+    "production": "p11_model",
+    "mounted": "p11_mounted",
+    "guards": "p11_ui",
+    "assemblyNotesPreflightEvidence": "root",
+    "runReaders": "root only"
+  },
+  "plannedSelectors": [
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedRectangleFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.AndroidProAdvancedTransformTest#imageSizeDownsamplesRootInvertedEllipseFeatherWithEditablePixelsAndReopen",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRequiresNativeCoverageAndARealDecodeReduction",
+    "com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#invertedFeatheredRootReductionRequiresNativeExteriorAndARealDecodeReduction"
+  ],
+  "branchPlan": {
+    "source": "gpt/pro-invert-feather",
+    "check": "gpt/check-invert-feather",
+    "notes": "gpt/pro-invert-feather-notes",
+    "components": [
+      "gpt/pro-invert-feather-model",
+      "gpt/pro-invert-feather-mount",
+      "gpt/pro-invert-feather-guards"
+    ]
+  },
+  "priorEvidence": {
+    "P11": {
+      "pr": 389,
+      "run": 49052124381,
+      "actual": "bdf95b72341caa70235f6f6871d8e0c5e093cb19",
+      "notes": "52a48cf7e847b7ca5e203e00eea3450fb70b8206/docs/pro-work/blend-pair"
+    },
+    "positiveP04": {
+      "pr": 392,
+      "run": 49055663323,
+      "application": "5fc12351f72ba7074e33506d868807dd199f75b0",
+      "check": "abc22dd6230a149872d0ab9e893e26eb54f57ba1",
+      "actual": "8cdcfdf5f23244230c5f678d928ea83505b08523",
+      "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
+      "actualMergeReceipt": 7664786490,
+      "historicalOpeningReceipt": 7664701170,
+      "notes": "00132e6abacec0a3f6d0ea0bb480bb8134397a79/docs/pro-work/feather-size",
+      "failuresPreserved": "Local caller wrongly expected prior P11 signer; unchanged bytes verified against own input receipts after recorded diagnosis. API35 stock-launcher pre-instrumentation readiness recovery. No app failure/CI retry."
+    },
+    "older": "Prior377/381originalfailures plus383/385/317 scoped passes, G01#372/P09#368 boundedcredit retained in previous INTERVAL_HANDOFF."
+  },
+  "incoming393": {
+    "head": "1fd8afc4ed0ebd18f83362ff57c9263b3fa35105",
+    "tree": "dac8d6e0486ded1a41bbe5a4cbf297070d505577",
+    "files": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt",
+        "sha": "f34f28fc5ccff5771b6902dcd844948e4d18493f"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageChildRecoveryStore.kt",
+        "sha": "3f9ced1105d1b5200212c83f506be476d1c520bf"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt",
+        "sha": "a69f0ed51dff279e4cc0e0e59d0a37e87decc7fc"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "9d6fc2d23c23ea6809e2f11f8e3058463252d881"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/WorkspaceDeparture.kt",
+        "sha": "9c81d9252ed27fe8680e2e25cabc6c0eddb35c1e"
+      },
+      {
+        "path": "docs/PARALLEL_HANDOFF.md",
+        "sha": "f8a8725b53e51e5cec6cee425e27e72e1ef3299f"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "5cca43d7a84ac563d86d5af2fe4081de1b4096ec"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "6d4c4cc6c6f858fd6466f679323f377d68935767"
+      }
+    ],
+    "status": "Root source applicability review complete; actual integration not yet bound",
+    "ciRead": false,
+    "sharedReview": "PhotoEditorScreen adds optional Collage-only callbacks default false/null and tileExit Keep action. Pro branch/callbacks unchanged and return before Collage exit controls. WorkspaceDepartureDialog adds nullable optional Keep action, absent for existing Pro calls. Collage checkpoint/screen/test changes separate. No Pro/native decode/render/store/budget/build input changes. Canonical evidence additions scoped; revised Sol helper handoff paragraph read."
+  }
+}
