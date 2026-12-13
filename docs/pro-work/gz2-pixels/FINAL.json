@@ -22,10 +22,11 @@
     "com.greenezone.gzphotoeditor.GifPhotoSourceExportTest#pingPongSourceRetriesSafely"
   ],
   "dispatch_utc": "2026-12-13 23:16:55 UTC",
-  "last_lookup_utc": "2026-12-13 23:17:13 UTC",
+  "last_lookup_utc": "2026-12-13 23:21:00 UTC",
   "helpers": "completed/stopped",
   "failed_run": 49176517155,
   "failure_comment": 7682367630,
   "monitoring": "ACTIVE_ROOT_ONLY",
-  "failed_notes": "9d843c5054c1fbe7da41002e71154bd63a5ddd30"
+  "failed_notes": "9d843c5054c1fbe7da41002e71154bd63a5ddd30",
+  "timing_dependency_merged": "c00c627e5858f4aa050293aadeea2c8366cf4b12"
 }

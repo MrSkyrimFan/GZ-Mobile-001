@@ -131,7 +131,7 @@
     "private_claim": 7682110861,
     "state": "COMPONENT_PREFLIGHT_NO_RUN"
   },
-  "state": "PR_OPEN_SOL_STANDARD",
+  "state": "MERGED",
   "parent_merged": true,
   "ready_branch": "gpt/gz2-legacy-ready",
   "ready_head": "7ff397b8437d6e34a649176a5939360c948fb781",
@@ -140,5 +140,36 @@
   "carry_verified_utc": "2026-12-13 23:07:26 UTC",
   "first_run_monitoring": "CLOSED",
   "slot_comment": 7682275196,
-  "pr_comment": 7682320213
+  "pr_comment": 7682320213,
+  "merge": {
+    "pr": 420,
+    "commit": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "tree": "52ee03baa4ff1699fb09a88ce09f143449c1184a",
+    "parents": [
+      "015e1fe683c142be16ac9788f2be04218680800f",
+      "7ff397b8437d6e34a649176a5939360c948fb781"
+    ],
+    "qualified_leaves": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifLegacyTimingTest.kt",
+        "sha": "771beccddc7c11e7b579db99bccc2582444418b9"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrack.kt",
+        "sha": "35c731f24acd251ea239f3d12871a8b210949899"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+        "sha": "4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrackTest.kt",
+        "sha": "051f671abb989cb2015d9da84fc110390ad8eb93"
+      }
+    ],
+    "sol_receipt": 7682448627,
+    "independent_verification": "Actual main/tree/ordered parents/all four blobs verified via connector. Sol alone read Standard; Android proof remains signed2/2 per tier49171595571.",
+    "verified_utc": "2026-12-13 23:20:51 UTC"
+  },
+  "merged_comment": 7682472793
 }
