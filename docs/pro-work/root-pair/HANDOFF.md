@@ -10,7 +10,7 @@ Base actual #380: 4dad460a62e1dbad6f82c7d68390febb6b6a67fd, tree 92455062780180f
 
 Saved core component ec4c7d137f65b0b7a58c3c9b11c82af13181a6a9, tree dc62e6d52e304c79546c8f18784108cc62384acc, branch gpt/pro-root-pair-core, sole parent the exact base. Only the existing both-root positive-feather refusal changes to exclude non-Rectangle shapes; new blob 1f6a6e721105f847195ba1f1fd093de253c7fcf7. The adjacent comment describes the scope. No renderer, native format, shared host, ownership, precision or limit change.
 
-Fixture component is pending. No B check or PR exists. Private source, verification and these notes remain separate.
+Fixture component28afd743000c23ca988e8a32cf7d5cb4101c2aba is saved (tree2375cadf085d8e792242a4a5f8e7651be79dce8e, test blobd990307f65713d1a7793e5024cd24e401e6aa4d1). A/PR381 merged exactly atdf1fc24d0fc5e905ad4142edaa209e25dd1a1fb5/treeea38e27903dcbbb0791fab8b32b0a6af50e3c82d, Sol receipt7662722146. Both B preimages are unchanged by A's13 paths. Combined B app9b43d2289c7c661dd8444b72560b82c4f2ed6a0c/treeeb1520fdefa02e0f024bc58995139b3a4f254997 is prepared with actual#381 as sole parent. Exactly two component blobs match. Staged check1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a/treeb2dd986a10f9608dc9c5befdc54b382bbeddcb63 has only seven.github leaves and the app as sole parent. Its branch has not been published; no run or B PR exists. Private source, verification and these notes remain separate.
 
 ## Scope and decisive evidence
 

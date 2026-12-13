@@ -11,3 +11,9 @@ The mounted helper reuses verifyRootFeather rather than duplicating its full lif
 Sampling and donor-mode controls use wrapping FlowRow; resample controls use direct vertical content. Existing displayed/enabled/touch checks and deadlines remain. Named reopen retains exact saved project identity, PNG waits for complete trailer/cleared journal before decode, and cleanup unmounts before deleting only owned work/files.
 
 Exact combined source and wrapper preflight remains pending. No reviewer read CI or dispatched a check.
+
+## Saved fixture and combined candidate
+
+Fixture28afd743000c23ca988e8a32cf7d5cb4101c2aba changes exactly one test file,102 additions/21 deletions: four wrappers and scoped verifyRootFeather parameter/controls. Old deadlines, imports, gestures, oracle/tolerances, frozen/history/reopen/rearm/output/original checks and cleanup remain. New valid Ellipse/Lasso negatives cover both polarities/scopes. Group-only-above Below refusal versus Visible acceptance is preserved; a completely flat graph is not incorrectly classified as a new refusal. Independent nested Group refusal branches separately from the old target-ancestor positive. Translucent refusal retains Group(lower opacity0.5) to reach the actual nonopaque capture boundary. Root metadata controls retain3MP/12MP limits. Those setup corrections were made before any dispatch.
+
+Root verified combined app9b43d2289c7c661dd8444b72560b82c4f2ed6a0c has only the exact two claimed blobs on actual#381. Staged check1615bd0d5fdeb2057c055f70c0f9f14f9cadaa4a has only seven.github paths, unchanged six script blobs/modes and five349-character selectors. Independent final review is still pending. No B run exists yet.
