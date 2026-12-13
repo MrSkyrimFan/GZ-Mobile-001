@@ -17,7 +17,8 @@ enum class TextFont(val label: String, val family: String, internal val bundledV
     LIGHT("Light", "sans-serif-light"),
     HEAVY("Heavy", "sans-serif-black"),
     NOTO_NASKH_ARABIC_2_021("Noto Naskh Arabic", "noto-naskh-arabic-2.021", "2.021"),
-    NOTO_SANS_DEVANAGARI_2_007("Noto Sans Devanagari", "noto-sans-devanagari-2.007", "2.007");
+    NOTO_SANS_DEVANAGARI_2_007("Noto Sans Devanagari", "noto-sans-devanagari-2.007", "2.007"),
+    NOTO_SANS_THAI_2_002("Noto Sans Thai", "noto-sans-thai-2.002", "2.002");
 
     val bundled: Boolean get() = bundledVersion != null
 }

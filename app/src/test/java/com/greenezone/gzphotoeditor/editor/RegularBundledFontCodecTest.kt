@@ -75,5 +75,33 @@ class RegularBundledFontCodecTest {
         assertNull(EditDocumentCodec.decode(invalidOwner))
     }
 
+    @Test fun thaiKeepsBothExactWeightsAndCannotEnterALegacyOrUnownedRecipe() {
+        val thai = TextFont.NOTO_SANS_THAI_2_002
+        val normal = TextOverlay("กิ๊บ กุ้ง น้ำ", font = thai)
+        val bold = normal.copy(bold = true)
+        val old = EditDocument(creative = CreativeDocument(text = listOf(
+            TextOverlay("Classic", font = TextFont.SERIF),
+            TextOverlay("سلام", font = bundled),
+            TextOverlay("ईँ क्षि", font = TextFont.NOTO_SANS_DEVANAGARI_2_007)
+        )))
+        val previous = EditDocumentCodec.encode(old)
+        assertEquals(old, EditDocumentCodec.decode(previous))
+        assertEquals(previous, EditDocumentCodec.encode(requireNotNull(EditDocumentCodec.decode(previous))))
+        val document = old.copy(creative = old.creative.copy(text = old.creative.text + listOf(normal, bold)))
+        val wire = EditDocumentCodec.encode(document)
+        val thaiWire = "NOTO_SANS_THAI_2_002"
+        assertTrue("version=14" in wire.lineSequence())
+        assertTrue("creative.text.3.font=$thaiWire" in wire.lineSequence())
+        assertTrue("creative.text.4.font=$thaiWire" in wire.lineSequence())
+        assertEquals(document, EditDocumentCodec.decode(wire))
+        assertEquals(wire, EditDocumentCodec.encode(requireNotNull(EditDocumentCodec.decode(wire))))
+        assertNull(EditDocumentCodec.decode(wire.replace("version=14", "version=1")))
+        assertNull(EditDocumentCodec.decode(wire.replace("creative.text.4.font=$thaiWire", "creative.text.4.font=UNKNOWN")))
+        val unowned = wire.lineSequence().joinToString("\n") { line ->
+            if (line.startsWith("creative.text.3.content=")) "creative.text.3.content=" else line
+        }
+        assertNull(EditDocumentCodec.decode(unowned))
+    }
+
     private val bundled = TextFont.NOTO_NASKH_ARABIC_2_021
 }

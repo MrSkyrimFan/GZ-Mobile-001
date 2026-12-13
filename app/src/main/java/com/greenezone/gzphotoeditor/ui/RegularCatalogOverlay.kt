@@ -236,6 +236,18 @@ internal fun RegularCatalogOverlay(
                         catalog.rateItems(photos.associate { it.itemId to it.itemVersion }, rating)
                     }
                 },
+                onFlagPhotos = { photos, flag ->
+                    mutateRegularCatalog("Flags updated.") { catalog ->
+                        for (target in photos) {
+                            val item = catalog.item(target.itemId)
+                                ?: return@mutateRegularCatalog RegularCatalog.Update.Rejected(RegularCatalog.Rejection.MISSING)
+                            if (!target.matches(item)) {
+                                return@mutateRegularCatalog RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                            }
+                        }
+                        catalog.flagItems(photos.associate { it.itemId to it.itemVersion }, flag)
+                    }
+                },
                 onCreateCollection = { target, name ->
                     val id = UUID.randomUUID()
                     mutateRegularCatalog("Collection created.", selectCollectionAfter = id, selectedTarget = target) { current ->
