@@ -1130,6 +1130,24 @@ class DngSensorTest {
         }
     }
 
+    @Test fun linearRawDevelopsWithSingleD50Calibration() {
+        val image = linearRawFixture(ByteOrder.LITTLE_ENDIAN, tiled = false, preview = false)
+        val illuminant = image.payload(50_778)
+        val frame = DngSensor.decode(image.edit { putShort(illuminant, 23) })
+        assertEquals(23, frame.metadata.calibrationIlluminant1)
+        assertArrayEquals(floatArrayOf(.5f, .25f, .125f),
+            FloatArray(3) { frame.linearSample(1, 1, it) }, 0f)
+
+        val working = DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_SRGB)
+        val row = FloatArray(3 * working.width)
+        working.writeLinearRgbRow(0, row)
+        // With the identity ColorMatrix, the first pixel is exactly one quarter of captured white.
+        assertArrayEquals(floatArrayOf(.25f, .25f, .25f), row.copyOf(3), 1e-6f)
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(image.edit { putShort(illuminant, 0) })
+        }
+    }
+
     @Test fun packedLinearRawUsesInterleavedSampleStrideAndByteAlignedRows() {
         for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
             for (tiled in listOf(false, true)) for (depth in listOf(12, 13)) {
