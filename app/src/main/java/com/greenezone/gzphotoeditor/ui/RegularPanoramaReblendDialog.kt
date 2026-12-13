@@ -220,6 +220,9 @@ internal fun RegularPanoramaReblendDialog(
                 }, label = { Text("Set seam position") },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-seam"))
                 if (displayedPair != null && position != null) {
+                    if (retained.size > 2) {
+                        Text("Where another shot covers this overlap, blending stays automatic.")
+                    }
                     Text("Position in overlap · $position%")
                     Slider(value = position.toFloat(), onValueChange = {
                         val next = it.roundToInt()

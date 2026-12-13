@@ -76,12 +76,12 @@ internal object RegularPanoramaMerge {
         val horizontal: Boolean, val laterSha256: String, val percent: Int, val earlierSha256: String? = null
     )
 
-    private data class MeasuredSeam(
-        val pair: PairSeam, val overlap: Footprint, val laterIndex: Int,
+    private class MeasuredSeam(
+        val pair: PairSeam, val exclusiveOverlap: Array<Footprint>, val laterIndex: Int,
         val center: Double, val halfFeather: Double
     ) {
         fun laterWeight(x: Double, y: Double): Double? {
-            if (x < overlap.left || x >= overlap.right || y < overlap.top || y >= overlap.bottom) return null
+            if (exclusiveOverlap.none { x >= it.left && x < it.right && y >= it.top && y < it.bottom }) return null
             val coordinate = if (pair.horizontal) x else y
             if (halfFeather == 0.0) return if (coordinate < center) 0.0 else 1.0
             return ((coordinate - center + halfFeather) / (2 * halfFeather)).coerceIn(0.0, 1.0)
@@ -239,15 +239,35 @@ internal object RegularPanoramaMerge {
                 val overlap = Footprint(maxOf(first.left, second.left), maxOf(first.top, second.top),
                     minOf(first.right, second.right), minOf(first.bottom, second.bottom))
                 require(overlap.right > overlap.left && overlap.bottom > overlap.top) { "The two shots do not overlap." }
-                require(placements.indices.none { i ->
-                    val other = placements[i].footprint
-                    i != earlier && i != later && other.left < overlap.right && other.right > overlap.left &&
-                        other.top < overlap.bottom && other.bottom > overlap.top
-                }) { "Choose a seam overlap covered only by those two shots." }
+                // Preserve automatic weights wherever another shot can cover the selected overlap.
+                var exclusive = listOf(overlap)
+                for (index in placements.indices) {
+                    if (index != earlier && index != later) {
+                        exclusive = exclusive.flatMap { it.excluding(placements[index].footprint) }
+                    }
+                }
+                require(exclusive.singleOrNull() == overlap || exclusive.any {
+                    ceil(it.left - .5) < ceil(it.right - .5) && ceil(it.top - .5) < ceil(it.bottom - .5)
+                }) { "These two shots have no overlap pixels without another shot." }
                 val low = if (pair.horizontal) overlap.left else overlap.top
                 val high = if (pair.horizontal) overlap.right else overlap.bottom
                 val center = low + (high - low) * pair.percent / 100.0
-                return MeasuredSeam(pair, overlap, later, center, minOf(feather / 2, center - low, high - center))
+                return MeasuredSeam(pair, exclusive.toTypedArray(), later, center,
+                    minOf(feather / 2, center - low, high - center))
+            }
+
+            private fun Footprint.excluding(covered: Footprint): List<Footprint> {
+                val sharedLeft = maxOf(left, covered.left)
+                val sharedTop = maxOf(top, covered.top)
+                val sharedRight = minOf(right, covered.right)
+                val sharedBottom = minOf(bottom, covered.bottom)
+                if (sharedLeft >= sharedRight || sharedTop >= sharedBottom) return listOf(this)
+                return buildList {
+                    if (top < sharedTop) add(Footprint(left, top, right, sharedTop))
+                    if (sharedBottom < bottom) add(Footprint(left, sharedBottom, right, bottom))
+                    if (left < sharedLeft) add(Footprint(left, sharedTop, sharedLeft, sharedBottom))
+                    if (sharedRight < right) add(Footprint(sharedRight, sharedTop, right, sharedBottom))
+                }
             }
         }
     }
