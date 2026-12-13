@@ -106,7 +106,7 @@ class ProInteropRefusalTest {
             tag("pro-group-effect-toggle")
             rule.waitUntil(18_000) {
                 val current = work.document.value.layerTree!!.node(group.id) as ProLayerNode.Group
-                !current.effectStack!!.effects.single().enabled &&
+                current.effectStack!!.effects.single().enabled == false &&
                     work.session.value.history.undo.size == opened.history.undo.size + 1
             }
             val disabled = rule.runOnIdle { work.document.value }
