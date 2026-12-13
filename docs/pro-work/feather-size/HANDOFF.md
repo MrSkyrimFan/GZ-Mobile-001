@@ -2,9 +2,9 @@
 
 ## Disposition and authority
 
-Qualified in one signed input and one attempt on Android 10/API29 and Android 15/API35. **3/3 methods per tier; raw and JUnit3/0/0/0.** Root's evidence watch closed at **2026-12-13 02:37:07 UTC**. There was no application/instrumentation failure or CI retry. A local input-verifier caller assertion and API35 stock-launcher readiness recovery are preserved separately below.
+Qualified in one signed input and one attempt on Android 10/API29 and Android 15/API35. **3/3 methods per tier; raw and JUnit 3/0/0/0.** Root's evidence watch closed at **2026-12-13 02:37:07 UTC**. There was no application/instrumentation failure or CI retry. A local input-verifier caller assertion and API35 stock-launcher readiness recovery are preserved separately below.
 
-Astra assignment [7663863925](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663863925), pre-edit claim7664066531, exact pre-dispatch7664273851, unique accepted-run record7664287349. P11 was submitted first as #389 and is merged at bdf95b72341caa70235f6f6871d8e0c5e093cb19. Same authorized interval; new intake closes **03:15 UTC December13**, or earlier owner cutoff. Sol owns Standard/integration/shared paths, Lance acceptance, handset APK **HELD**.
+Astra assignment [7663863925](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663863925), pre-edit claim 7664066531, exact pre-dispatch 7664273851, unique accepted-run record 7664287349. P11 was submitted first as #389 and is merged at bdf95b72341caa70235f6f6871d8e0c5e093cb19. Same authorized interval; new intake closes **03:15 UTC December 13**, or earlier owner cutoff. Sol owns Standard/integration/shared paths, Lance acceptance, handset APK **HELD**.
 
 ## Exact source and check
 
@@ -14,9 +14,9 @@ Astra assignment [7663863925](https://github.com/MrSkyrimFan/GZ-Mobile-001/issue
 | Isolated verification | gpt/check-feather-size | abc22dd6230a149872d0ab9e893e26eb54f57ba1 | c73ede7f259fc2564e1d8fad0c7b64e25b86f514 |
 | Current preparation | gpt/pro-feather-size-current | cbe3719e2abc1c13ee066bb7539ad84746baf94a | c73d5b6f33f841656ea73760a74614a2f79f9756 |
 
-The original application has sole parent actual #389 **bdf95b72341caa70235f6f6871d8e0c5e093cb19**, tree1a4f867354a4578b90cfff75335f650db1761558. The check's sole parent is the original application and its only delta is seven .github leaves. Six runner blobs are unchanged from the qualified P11 wrapper; only workflow name/branch/application SHA/tree/three-selector CSV changed. Required JVM/app/test build, v2 verification, API29 256m/API35 durable192m, input35min/tier25min bounds and receipt requirements remain exact.
+The original application has sole parent actual #389 **bdf95b72341caa70235f6f6871d8e0c5e093cb19**, tree 1a4f867354a4578b90cfff75335f650db1761558. The check's sole parent is the original application and its only delta is seven .github leaves. Six runner blobs are unchanged from the qualified P11 wrapper; only workflow name/branch/application SHA/tree/three-selector CSV changed. Required JVM/app/test build, v2 verification, API29 256m/API35 durable192m, input 35-minute/tier 25-minute bounds and receipt requirements remain exact.
 
-Current preparation has sole parent actual #391 **6135064543801368244e850dba268bcdd4e3bd84**, tree327b91f8190f1d3f94e34b5cc223a8e69ae81805. Root bound actual #390 and #391 trees/ordered parents to Sol7664343086/7664535227 and the independent complete source reviews. The original #390 preparation f722725ef106b68b92999dc34ba22abbf381df25 is preserved on gpt/pro-feather-size-base390.
+Current preparation has sole parent actual #391 **6135064543801368244e850dba268bcdd4e3bd84**, tree 327b91f8190f1d3f94e34b5cc223a8e69ae81805. Root bound actual #390 and #391 trees/ordered parents to Sol 7664343086/7664535227 and the independent complete source reviews. The original #390 preparation f722725ef106b68b92999dc34ba22abbf381df25 is preserved on gpt/pro-feather-size-base390.
 
 All three Pro preimages remain exact. #390's D50 input is disjoint. #391's shared PrecisionPng16 and PhotoEditorScreen files are semantically reviewed, not labeled unchanged: ordinary SDR guards/output writers/encoder and Pro callbacks remain exact; new grayscale reading is opt-in to other16bit routes; the Draw callback follows the returning Pro branch. The P04 ordinary8bit PNG decode/output, native preview, history/store/control/build contracts remain applicable. Updated AGENTS guidance was read. This current preparation is not relabeled as the original signed build. No Standard reservation is assumed.
 
@@ -28,25 +28,25 @@ All three Pro preimages remain exact. #390's D50 input is disjoint. #391's share
 | app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt | 85fd552e2341033175b795d332ce732b4d6bed03 | e99203765f9a816664e51a9ab25a939f89f934ff |
 | app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt | 9ab4a7847148bfbc31d5492538bd0bb6be970ba5 | cf23f02cdb6c26443731c1c6a82565e4ed0a3dfd |
 
-Production +78/−1; mounted +253/−0; model/native test +196/−0. Old test bodies remain byte-identical. Component refs: model30b2cd409b4288099ff31efdd89c94dc2393db6d (preflight predecessor8d84e2115fdbcc5c655722d8819664988c282dcc), mountedfedd5b60bc2a2f0cd0c4a32634a98d805390547d, guards9380292574aed7ffed3bba8ff3a509de1884a25f.
+Production +78/−1; mounted +253/−0; model/native test +196/−0. Old test bodies remain byte-identical. Component refs: model 30b2cd409b4288099ff31efdd89c94dc2393db6d (preflight predecessor8d84e2115fdbcc5c655722d8819664988c282dcc), mountedfedd5b60bc2a2f0cd0c4a32634a98d805390547d, guards 9380292574aed7ffed3bba8ff3a509de1884a25f.
 
 ## Resulting behavior and boundaries
 
 One ordinary Normal photo, flat or represented by one unclipped root leaf, can proportionally reduce Image size while retaining its attached, non-inverted, axis-aligned feathered Rectangle or Ellipse. All editable layer/mask/anchor/source coordinates and original identity stay unchanged; only canvas dimensions change.
 
-The existing true source-sampling decrease runs first. A positive witness from the existing native feather coverage and rounded layer opacity must survive on both current and proposed output. The photo's half-open pixel-center domain bounds at most three rows/nine centers per grid. The hard contour does not discard valid Feather spill. Arithmetic-positive candidates also pass a reusable1×1 native Normal opacity save-layer confirmation, resolving the source-preflight zero-to-one rounding uncertainty before dispatch.
+The existing true source-sampling decrease runs first. A positive witness from the existing native feather coverage and rounded layer opacity must survive on both current and proposed output. The photo's half-open pixel-center domain bounds at most three rows/nine centers per grid. The hard contour does not discard valid Feather spill. Arithmetic-positive candidates also pass a reusable 1×1 native Normal opacity save-layer confirmation, resolving the source-preflight zero-to-one rounding uncertainty before dispatch.
 
 A missing finite witness causes conservative refusal; this is not an exhaustive whole-image coverage proof. Eligibility does not decode source pixels or inspect source-alpha content. Existing hard-mask/enlargement, Group/clip/perspective/precision, source/geometry/cancellation and export limits are preserved. No shared renderer, UI or codec edits.
 
-Explicit payload is the existing ALPHA_8 band width×min(height,128), one width-sized IntArray, and a1×1 ARGB sample. At4096px edge:524,288 band bytes +16,384 row bytes +4 sample bytes. This excludes objects, filter and save-layer scratch; it is not a total native-memory or performance claim. Current/proposed checks are sequential and all buffers close/recycle on early return.
+Explicit payload is the existing ALPHA_8 band width×min(height,128), one width-sized IntArray, and a 1×1 ARGB sample. At 4096 px edge: 524,288 band bytes + 16,384 row bytes + 4 sample  bytes. This excludes objects, filter and save-layer scratch; it is not a total native-memory or performance claim. Current/proposed checks are sequential and all buffers close/recycle on early return.
 
 ## Signed input proof
 
 [Run 49055663323](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49055663323), attempt1, accepted2026-12-13T02:18:41Z, terminal completed/success updated02:30:11Z.
 
-Input job **150894998059** ran the required full JVM task and app/test assembly, **BUILD SUCCESSFUL in6m50s**, then required v2 signing checks. Per-method JVM XML was not collected; no JVM method count is asserted.
+Input job **150894998059** ran the required full JVM task and app/test assembly, **BUILD SUCCESSFUL in 6m50s**, then required v2 signing checks. Per-method JVM XML was not collected; no JVM method count is asserted.
 
-- Artifact: **16652021267**, 211806506bytes.
+- Artifact: **16652021267**, 211806506 bytes.
 - Archive SHA-256: **f8dddac81556855958e744fbbb225be5e7ec488ad0ed97e217dd75ff7f75d9db**
 - App APK: 70190796bytes, **c00b9dab8d5a1fdee656a4058ed273bdc699378ec42a4bac28dcf1dcccf23ee3**
 - Test APK: 190886639bytes, **d69bc175d30e3d823b8917e47067de99ccd4367041c52675b85d67b9f512b2b5**
@@ -60,8 +60,8 @@ The archive digest, CRC and unique entries, actual APK hashes and binary package
 
 | Tier | Job | Artifact | Archive SHA-256 | Raw result | JUnit |
 | --- | --- | --- | --- | --- | --- |
-| API29 /256m | 150897245673 | 16651992095 | 4398c670d8720faf0a9103a4fb80b5ede82aa028df34e72996af22ff822ac564 | 3/3, 37.902s | 3/0/0/0 |
-| API35 /192m | 150897245695 | 16651479053 | c86a0ac63452a51599730b37d70507c9b1a1e12d7ff87455cb1f627a5ff1c0d9 | 3/3, 68.432s | 3/0/0/0 |
+| API29 /256m | 150897245673 | 16651992095 | 4398c670d8720faf0a9103a4fb80b5ede82aa028df34e72996af22ff822ac564 | 3/3, 37.902 s | 3/0/0/0 |
+| API35 /192m | 150897245695 | 16651479053 | c86a0ac63452a51599730b37d70507c9b1a1e12d7ff87455cb1f627a5ff1c0d9 | 3/3, 68.432 s | 3/0/0/0 |
 
 Each tier has exactly one raw start and successful completion per selected method, matched JUnit cases, exact signed source/tree/APK/selector data, preinstall absence for both packages, successful fresh installation, and exact installed package/runner identities. Ordinary/capture/guest-proof exits are0. API29 dex verification succeeds for both packages. API35 selector transfer matches the input SHA, stock Home and launch readiness complete, guest dispatch/capture exits are0, and the durable terminal is0. Archive CRC/digests and unique entries passed. Each tier archive was downloaded once.
 
@@ -79,24 +79,24 @@ com.greenezone.gzphotoeditor.editor.ProCanvasExtentTest#featheredRootReductionRe
 
 The two mounted workflows use actual Canvas/Image size controls on an independently mounted ordinary source. Each observes the decoder's actual source bitmap decreasing **250×250 →125×125** during256×256→128×128 resizing, and rechecks125×125 after named reopen and Feather Undo.
 
-They prove Cancel preserves document/history/revisions/save target; Apply makes one content/history edit with exact untouched layer/tree/setup and source/mask identities; Undo restores full previous pixels and decode size; Redo restores the exact reduced result. Actual named Save, unmount, blank remount and Open retain the editable mask. Adjust Feather to0 then Undo changes and restores the expected image while both named baselines and original bytes remain exact.
+They prove Cancel preserves document/history/revisions/save target; Apply makes one content/history edit with exact untouched layer/tree/setup and source/mask identities; Undo restores full previous pixels and decode size; Redo restores the exact reduced result. Actual named Save, unmount, blank remount and Open retain the editable mask. Adjust Feather to 0 then Undo changes and restores the expected image while both named baselines and original bytes remain exact.
 
-Independent literal Rect/Oval coordinates32..96 and radius6.4 on the128px output provide edge/interior/exterior/spill references. Checks distinguish the two shapes and the incorrect unchanged12.8px radius. Native render, preview and decoded picker PNG agree at the independent loci (alpha tolerance1byte; witness RGB exact); complete native/export arrays agree. Post-reopen hard Feather output and restored soft output are checked again.
+Independent literal Rect/Oval coordinates32..96 and radius 6.4 on the 128 px output provide edge/interior/exterior/spill references. Checks distinguish the two shapes and the incorrect unchanged 12.8 px radius. Native render, preview and decoded picker PNG agree at the independent loci (alpha tolerance1byte; witness RGB exact); complete native/export arrays agree. Post-reopen hard Feather output and restored soft output are checked again.
 
-The focused model/native method covers both shape kinds, flat and sole-root ownership, independent native coverage/opacity zero-to-one boundaries, valid quantized-empty/outside/hidden/zero/rounds-zero cases, the96px sampling floor, ratio/pixel budgets, absent source metadata/attachment, inverted/Lasso/rotated masks, affine/perspective/native precision, non-Normal blend, Groups, extra root photos and clipping. Unsupported graph fixtures assert ProMath.valid first. The zero-boundary reference uses an independent opaque-photo/DST_IN/opacity sequence and is corroborated by full ProRaster output.
+The focused model/native method covers both shape kinds, flat and sole-root ownership, independent native coverage/opacity zero-to-one boundaries, valid quantized-empty/outside/hidden/zero/rounds-zero cases, the 96 px sampling floor, ratio/pixel budgets, absent source metadata/attachment, inverted/Lasso/rotated masks, affine/perspective/native precision, non-Normal blend, Groups, extra root photos and clipping. Unsupported graph fixtures assert ProMath.valid first. The zero-boundary reference uses an independent opaque-photo/DST_IN/opacity sequence and is corroborated by full ProRaster output.
 
 ## Preserved failures and preflight findings
 
-1. **Local verifier caller failure,7664457886:** the first input inspection stopped at its line34 assertion comparing the current certificate against P11's earlier signer e1f533e0…. Both independent APK signatures/content digests had already validated. The current archive records a1b8ab4d…. The caller was corrected to bind each APK to its own archived receipt and require current-pair equality, reusing unchanged bytes and inspectors. No CI rerun, application/test/wrapper change or artifact redownload. Original traceback, wrong expectation and causal disposition remain in LOCAL_VERIFIER_FAILURE.json and INPUT_PROOF.json.
-2. **API35 pre-instrumentation stock-launcher ANR:** the unchanged readiness runner recovered the stock launcher and verified Home focus before any selected test. Original home-readiness.txt and its hash are retained in API35_PROOF.json and artifact16651479053. No application failure or extra dispatch.
+1. **Local verifier caller failure,7664457886:** the first input inspection stopped at its line 34 assertion comparing the current certificate against P11's earlier signer e1f533e0…. Both independent APK signatures/content digests had already validated. The current archive records a1b8ab4d…. The caller was corrected to bind each APK to its own archived receipt and require current-pair equality, reusing unchanged bytes and inspectors. No CI rerun, application/test/wrapper change or artifact redownload. Original traceback, wrong expectation and causal disposition remain in LOCAL_VERIFIER_FAILURE.json and INPUT_PROOF.json.
+2. **API35 pre-instrumentation stock-launcher ANR:** the unchanged readiness runner recovered the stock launcher and verified Home focus before any selected test. Original home-readiness.txt and its hash are retained in API35_PROOF.json and artifact 16651479053. No application failure or extra dispatch.
 3. Native opacity rounding was a source-preflight uncertainty resolved before the only dispatch. The predecessor model commit remains private history; it was not a tested failure.
 4. Earlier local --help probes found the existing inspectors use positional arguments; they failed before opening artifacts. Their disposition remains in PREFLIGHT.json/STATE.json.
 5. An unrelated historical CanvasExtent aggregate's source-text “visible groups” expectation was left untouched and unselected. No new runtime outcome is claimed for that aggregate.
 
 ## Prior evidence and next safe action
 
-P11 #389 retains original signed49052124381 **3/3 per API**, original appf8444c2b34f9acc4285079d67d45e4cdc80222f9 and check980a642c93ea39abb1911bdcc05650a967b2a1a4. Its complete current disposition is at52a48cf7e847b7ca5e203e00eea3450fb70b8206/docs/pro-work/blend-pair. Prior #377 keeps seven distinct methods per API across three signed inputs and its original failure. Earlier A/B/C, G01#372 and older P09#368 retain their bounded records in the prior interval handoff3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md.
+P11 #389 retains original signed49052124381 **3/3 per API**, original appf8444c2b34f9acc4285079d67d45e4cdc80222f9 and check 980a642c93ea39abb1911bdcc05650a967b2a1a4. Its complete current disposition is at52a48cf7e847b7ca5e203e00eea3450fb70b8206/docs/pro-work/blend-pair. Prior #377 keeps seven distinct methods per API across three signed inputs and its original failure. Earlier A/B/C, G01#372 and older P09#368 retain their bounded records in the prior interval handoff3e417fc6b26bcbcce296e5899e04a8d2c104b5b7/docs/pro-work/root-shapes/INTERVAL_HANDOFF.md.
 
-Retain the separately recorded earlier P04 #317 grouped perspective/Freehand enlargement scope (run48313947089,22/22 per API) and original controls; the present run adds only the three selected new methods. No handset, performance, entire-workspace or owner acceptance claim.
+Retain the separately recorded earlier P04 #317 grouped perspective/Freehand enlargement scope (run 48313947089, 22/22 per API) and original controls; the present run adds only the three selected new methods. No handset, performance, entire-workspace or owner acceptance claim.
 
-Post READY with this exact proof/current preparation and ask Sol for the next available eligible slot. Bind any actual new main and source-applicability review, prepare the identical three blobs, then require Sol acknowledgment and immediate full #251/retained-holds/open-PR/main/head check before one source-only PR. Sol alone owns Standard and integration. Root's scoped watch is closed; no further CI reads or dispatch are needed. At03:15UTC stop new intake, preserve remaining source/verification/notes and next safe action, stop helpers/watches, give Lance the final response and end.
+Post READY with this exact proof/current preparation and ask Sol for the next available eligible slot. Bind any actual new main and source-applicability review, prepare the identical three blobs, then require Sol acknowledgment and immediate full #251/retained-holds/open-PR/main/head check before one source-only PR. Sol alone owns Standard and integration. Root's scoped watch is closed; no further CI reads or dispatch are needed. At 03:15 UTC stop new intake, preserve remaining source/verification/notes and next safe action, stop helpers/watches, give Lance the final response and end.
