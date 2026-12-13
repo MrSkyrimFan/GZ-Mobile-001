@@ -192,8 +192,14 @@ internal class ProLocalToneWorkflow {
     ) {
         val localPoints = recipe.sumOf { it.cover.points.size }
         val otherPoints = ProLocalToneRecord.pointCount(owner.document) - (owner.layer.localTone?.pointCount ?: 0)
-        if (localPoints > ProLocalToneRecord.MAX_POINTS || otherPoints + localPoints > ProLocalToneRecord.MAX_DOCUMENT_POINTS) {
-            message = "This project has reached its Dodge & burn point limit."
+        if (localPoints > ProLocalToneRecord.MAX_POINTS) {
+            message = "This photo has reached its Dodge & burn point limit (${ProLocalToneRecord.MAX_POINTS}). " +
+                "Remove a stroke from this photo to add another."
+            return
+        }
+        if (otherPoints + localPoints > ProLocalToneRecord.MAX_DOCUMENT_POINTS) {
+            message = "This project has reached its Dodge & burn point limit (${ProLocalToneRecord.MAX_DOCUMENT_POINTS}). " +
+                "Remove a stroke from a photo in this project to add another."
             return
         }
         val next = recipe.takeIf { it.isNotEmpty() }?.let {

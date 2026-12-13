@@ -18,6 +18,7 @@ internal fun GifOutputColorDeck(
 ) {
     Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Palette", color = EditorWhite)
+        Text("Changing palette resets the color table to Per frame and turns dither off.", color = EditorMuted)
         GifOptions {
             GifPaletteStyle.entries.forEach { style ->
                 DockChip(style.label, colors.style == style, enabled) {
@@ -26,6 +27,9 @@ internal fun GifOutputColorDeck(
             }
         }
         Text("Color table", color = EditorWhite)
+        if (colors.sharedAdaptive && colors.diffusionDither) {
+            Text("Choosing Per frame turns Diffusion off.", color = EditorMuted)
+        }
         GifOptions {
             val perFrame = if (colors.style == GifPaletteStyle.ADAPTIVE) "Per frame · 256 entries" else "Per frame"
             DockChip(perFrame, !colors.sharedTable, enabled) {

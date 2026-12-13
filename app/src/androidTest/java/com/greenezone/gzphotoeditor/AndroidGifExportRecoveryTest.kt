@@ -541,9 +541,13 @@ class AndroidGifExportRecoveryTest {
         rule.setContent { Workspace(picker) }
         waitForText("Resume export")
         rule.onNodeWithText("incomplete or already finished", substring = true).assertIsDisplayed()
+        rule.onNode(hasText("Retry export uses the saved settings. To reduce the size, discard this request, choose a smaller canvas and start a new export.",
+            substring = true) and hasAnyAncestor(isDialog())).assertIsDisplayed()
         rule.onNodeWithText("Retry export").performClick()
         val replacement = awaitPicker(picker)
         assertNotEquals(pending.id, replacement.id)
+        assertEquals(pending.recipe, replacement.recipe)
+        assertEquals(recipe, PendingGifRecipe.decode(replacement.recipe)?.document)
         assertNull(replacement.destination)
         assertEquals(listOf(oldDestination.toString()), replacement.uncertainDestinations)
         val oldAlias = oldDestination.buildUpon().appendQueryParameter("retry-alias", "true").build()
@@ -559,7 +563,7 @@ class AndroidGifExportRecoveryTest {
         rule.onNodeWithText("Retry export").assertIsEnabled().performClick()
         rule.waitUntil(25_000) { picker.exportCodes.size == 2 }
         rule.runOnIdle { picker.deliver(picker.exportCodes.last(), sourceAlias) }
-        waitForText("Choose a new filename to keep the original.", substring = true)
+        waitForText("Choose a separate destination to keep the original. A new filename alone may not be enough.", substring = true)
         assertEquals(PendingExportPhase.RETRY, journal.read(ExportWorkspace.GIF)?.phase)
         assertArrayEquals(originalBytes, bytes(original))
 

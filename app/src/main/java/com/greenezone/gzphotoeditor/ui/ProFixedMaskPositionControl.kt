@@ -82,8 +82,7 @@ internal fun ProFixedMaskPositionDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            val fields = if (allowRotation) Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())
-                else Modifier
+            val fields = Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())
             Column(fields, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(positionUnavailable ?: "Set the mask center relative to the artboard. The left and top edges are 0%.")
                 OutlinedTextField(
@@ -135,6 +134,10 @@ internal fun ProFixedMaskPositionDialog(
                     )
                 }
                 if (onLinkKeepingPosition != null) {
+                    Text(if (next == pose)
+                        "Link and keep position follows the photo without moving the mask."
+                    else "Link and keep position uses the saved coordinates. Apply or cancel these position changes first.",
+                        modifier = Modifier.testTag("$tagPrefix-link-help"))
                     TextButton(enabled = canKeepPosition, onClick = {
                         if (canKeepPosition && displayedInputRevision == inputRevision) onLinkKeepingPosition()
                     }, modifier = Modifier.testTag("$tagPrefix-keep-position")) {
@@ -142,6 +145,8 @@ internal fun ProFixedMaskPositionDialog(
                     }
                 }
                 if (onReset != null) {
+                    Text("Apply position keeps the mask fixed on the artboard. Reset and link to photo returns it to the photo.",
+                        modifier = Modifier.testTag("$tagPrefix-actions-help"))
                     TextButton(enabled = enabled, onClick = onReset, modifier = Modifier.testTag("$tagPrefix-link")) {
                         Text("Reset and link to photo")
                     }

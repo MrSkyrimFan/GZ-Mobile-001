@@ -85,6 +85,152 @@ class AndroidProSavedSelectionGestureTest {
 
     private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession)
 
+
+    @Test fun savedSelectionGuidanceMatchesClearAndReplacementHistory() = withWork { work ->
+        val originalBytes = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForCanvas()
+        rule.openProTool("Select")
+        tap("Combine shapes", scroll = true)
+        drawRectangle(.2f, .2f, .8f, .8f)
+        tap("Saved selections", scroll = true)
+        rule.onNodeWithTag("pro-saved-selection-save-help").performScrollTo().assertIsDisplayed()
+            .assertTextEquals("Saving clears the active selection. Recall the saved selection to select it again.")
+        val beforeSave = snapshot(work)
+        tap("Save current selection", scroll = true)
+        rule.onNodeWithText("Save this selection in the editable project and clear the active selection. Use Recall to select it again.")
+            .assertIsDisplayed()
+        enterNameAndSave("Clear guidance")
+        waitText("Selection saved. Active selection cleared.")
+        val savedSelection = snapshot(work)
+        assertCheckpoint(beforeSave, savedSelection)
+        assertEquals(beforeSave.document.layers, savedSelection.document.layers)
+        val channel = savedSelection.document.savedSelections.channels.single()
+        assertEquals("Clear guidance", channel.name)
+        assertGestureBounds(channel.selection.operations.single().shape as ProSelectionShape.Rectangle, .2, .8)
+        rule.onNodeWithText("Save current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        tapChannel(channel.name)
+        rule.onNodeWithText("Replace from current selection", substring = false).performScrollTo().assertIsNotEnabled()
+
+        tap("Recall", scroll = true)
+        waitText("Saved selection recalled.")
+        tap("Saved selections", scroll = true)
+        tapChannel(channel.name)
+        rule.onNodeWithTag("pro-saved-selection-replace-help").performScrollTo().assertIsDisplayed()
+            .assertTextEquals("Replacing clears the active selection, even when the saved shape is unchanged.")
+        val beforeIdentical = snapshot(work)
+        tap("Replace from current selection", scroll = true)
+        waitText("Saved selection replaced. Active selection cleared.")
+        assertEquals("An identical replacement clears only the active selection", beforeIdentical, snapshot(work))
+        rule.onNodeWithText("Save current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Replace from current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("pro-saved-selection-replace-help").assertDoesNotExist()
+
+        tap("Back to selection", scroll = true)
+        drawRectangle(.3f, .3f, .7f, .7f)
+        tap("Saved selections", scroll = true)
+        tapChannel(channel.name)
+        val beforeReplace = snapshot(work)
+        tap("Replace from current selection", scroll = true)
+        waitText("Saved selection replaced. Active selection cleared.")
+        val replaced = snapshot(work)
+        assertCheckpoint(beforeReplace, replaced)
+        assertEquals(beforeReplace.document.layers, replaced.document.layers)
+        val updated = replaced.document.savedSelections.channels.single()
+        assertEquals(channel.id, updated.id)
+        assertEquals(channel.name, updated.name)
+        assertNotEquals(channel.selection, updated.selection)
+        assertGestureBounds(updated.selection.operations.single().shape as ProSelectionShape.Rectangle, .3, .7)
+        rule.onNodeWithText("Save current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == beforeReplace.document }
+        assertEquals(beforeReplace.session.history.undo, snapshot(work).session.history.undo)
+        assertEquals(replaced.document, snapshot(work).session.history.redo.single().document)
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == replaced.document }
+        assertEquals(replaced.session.history, snapshot(work).session.history)
+
+        option("Save project")
+        enterNameAndSave(work.project)
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+        assertEquals(work.project, named.project.name)
+        assertEquals(replaced.document, named.content.document)
+        rule.runOnIdle { work.mounted.value = false }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+            work.mounted.value = true
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tap(named.project.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == named.content.document &&
+                work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForCanvas()
+        rule.openProTool("Select")
+        tap("Saved selections", scroll = true)
+        tapChannel(channel.name)
+        tap("Recall", scroll = true)
+        waitText("Saved selection recalled.")
+        tap("Saved selections", scroll = true)
+        tapChannel(channel.name)
+        rule.onNodeWithText("Replace from current selection", substring = false).performScrollTo().assertIsEnabled()
+        assertEquals(updated, snapshot(work).document.savedSelections.channels.single())
+        val recalled = snapshot(work)
+        val untouchedOutput = bytes(work.output)
+        option("Export image…")
+        waitText("Apply or clear the current selection before leaving Photo Pro.")
+        rule.onNode(isDialog()).assertDoesNotExist()
+        rule.onNodeWithText("JPEG · JPG  ▾", substring = false).assertDoesNotExist()
+        assertEquals("Refused export keeps the complete settled work", recalled, snapshot(work))
+        assertEquals(named, ProStore.loadNamed(work.context, work.project))
+        assertArrayEquals(originalBytes, bytes(work.photo))
+        assertArrayEquals(untouchedOutput, bytes(work.output))
+        assertNull(PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO))
+        rule.runOnIdle {
+            assertEquals(1, work.selectedPhotos)
+            assertEquals(0, work.destinations)
+        }
+
+        tap("Back to selection", scroll = true)
+        tap("Discard shapes", scroll = true)
+        rule.onNodeWithText("Apply linked mask", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Discard shapes", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Single shape", substring = false).performScrollTo().assertIsEnabled()
+        tap("Saved selections", scroll = true)
+        tapChannel(channel.name)
+        rule.onNodeWithText("Save current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Replace from current selection", substring = false).performScrollTo().assertIsNotEnabled()
+        assertEquals("Discard clears only the transient selection", recalled, snapshot(work))
+        assertEquals(updated, snapshot(work).document.savedSelections.channels.single())
+        assertEquals(named, ProStore.loadNamed(work.context, work.project))
+        assertArrayEquals(originalBytes, bytes(work.photo))
+        assertArrayEquals(untouchedOutput, bytes(work.output))
+        assertNull(PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO))
+        rule.runOnIdle {
+            assertEquals(1, work.selectedPhotos)
+            assertEquals(0, work.destinations)
+        }
+
+        assertTrue("Saved selections do not alter the unmasked photo's decoded output",
+            exportPng(work).all { it == Color.BLUE })
+        assertEquals(recalled, snapshot(work))
+        assertEquals(named, ProStore.loadNamed(work.context, work.project))
+        assertArrayEquals(originalBytes, bytes(work.photo))
+        rule.runOnIdle {
+            assertEquals(1, work.selectedPhotos)
+            assertEquals(1, work.destinations)
+        }
+    }
+
     @Test fun invertsFeatheredCoverageAfterRefinementAndKeepsItsAuthoredEdgeAfterNamedReopen() =
         withWork(useOwnedPngs = true) { work ->
             val source = bytes(work.photo)
@@ -1887,7 +2033,7 @@ class AndroidProSavedSelectionGestureTest {
     private fun exportPng(work: Work, chooseFormat: Boolean = true): IntArray {
         option("Export image…")
         if (chooseFormat) {
-            tap("JPEG · JPG  ▾")
+            tap("JPEG · JPG  ▾", scroll = true)
             tap("PNG · Lossless")
         }
         tap("Save PNG")
