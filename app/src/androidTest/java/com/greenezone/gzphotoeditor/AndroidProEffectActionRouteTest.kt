@@ -3341,6 +3341,415 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+
+    @Test
+    fun savedBlendAndOpacityKeepsEachPhotosEffectsAcrossIndependentNamedReopenAndPng() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-blend-pair-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val size = ProPixelSize(64, 64)
+            val donor = image(1800, "Pair reference", source(owned, Color.rgb(160, 160, 160)), .5f, 1f)
+                .copy(blend = ProBlend.MULTIPLY, opacity = .5f)
+            val donorDocument = ProDocument(listOf(donor), canvasSize = size)
+            assertNull(donor.effectStack)
+            val backdrop = image(1801, "Untouched backdrop", source(owned, Color.rgb(128, 128, 128)), .5f, 1f)
+            val leftBase = image(1802, "Masked photo", source(owned, Color.rgb(64, 64, 64)), .25f, .375f)
+            val leftBytes = bytes(Uri.parse(leftBase.uri))
+            val digest = MessageDigest.getInstance("SHA-256").digest(leftBytes).joinToString("") { "%02x".format(it) }
+            val invert = ProEffectInstance(id(1820), ProPixelEffect.INVERT)
+            val effectMask = ProPaintedEffectMask(id(1830), invert.id, requireNotNull(leftBase.layerId),
+                requireNotNull(leftBase.nativePlacementId),
+                ProMaskSourceRef(digest, leftBytes.size.toLong(), size),
+                ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0))))
+            val left = leftBase.copy(effectStack = ProEffectStack(requireNotNull(leftBase.effectOwner()),
+                listOf(invert.copy(maskId = effectMask.id, paintedMask = effectMask))))
+            val rightBase = image(1803, "Threshold photo", source(owned, Color.rgb(64, 64, 64)), .75f, .375f)
+                .copy(blend = ProBlend.SCREEN, opacity = .25f,
+                    mask = ProSelection(ProSelectionKind.RECTANGLE, centerX = .75f, centerY = .6f,
+                        width = .5f, height = .3f))
+            val threshold = ProEffectInstance(id(1821), ProPixelEffect.THRESHOLD, .75f)
+            val disabled = ProEffectInstance(id(1822), ProPixelEffect.INVERT, enabled = false,
+                brightnessRange = ProEffectBrightnessRange(16, 235))
+            val right = rightBase.copy(effectStack = ProEffectStack(requireNotNull(rightBase.effectOwner()),
+                listOf(threshold, disabled)))
+            val readout = image(1804, "Blue readout", source(owned, Color.BLUE), .5f, .125f)
+                .copy(y = 10f / 64f)
+            val hidden = image(1805, "Hidden original", Uri.parse(donor.uri), .5f, .25f)
+                .copy(y = .8f, visible = false)
+            val layers = listOf(backdrop, left, right, readout, hidden)
+            val target = ProDocument(layers, canvasSize = size,
+                layerTree = ProLayerTree(layers.map { ProLayerNode.Layer(requireNotNull(it.layerId),
+                    locked = it === hidden) }))
+            assertTrue(ProMath.valid(donorDocument))
+            assertTrue(ProMath.valid(target))
+            val originals = owned.associateWith(::bytes)
+            val sourceName = "Blend pair source"
+            val targetName = "Blend pair target"
+            assertTrue(ProStore.save(storage, sourceName, donorDocument))
+            assertTrue(ProStore.save(storage, targetName, target))
+            val originalSource = requireNotNull(ProStore.loadNamed(storage, sourceName))
+            val originalTarget = requireNotNull(ProStore.loadNamed(storage, targetName))
+            val actionDirectory = File(folder, "pro-actions-v1").apply { check(mkdir()) }
+            val point = """{"kind":"INVERT","amountBits":1056964608,"strength":255,"enabled":true}"""
+            val oldWires = mapOf(
+                id(1880) to """{"version":5,"id":"${id(1880)}","name":"Legacy opacity","steps":[{"type":"setPhotoOpacity","opacityBits":1056964608}]}""",
+                id(1881) to """{"version":9,"id":"${id(1881)}","name":"Legacy blend","steps":[{"type":"setPhotoBlendMode","blend":"MULTIPLY"}]}""",
+                id(1882) to """{"version":10,"id":"${id(1882)}","name":"Legacy appearance","steps":[{"type":"setPhotoBlendMode","blend":"MULTIPLY"},{"type":"setPhotoOpacity","opacityBits":1056964608},{"type":"replaceOrderedEffects","scope":"LAYER_CONTENT","effects":[$point]}]}""",
+                id(1883) to """{"version":16,"id":"${id(1883)}","name":"Legacy group look","steps":[{"type":"setIsolatedGroupOpacity","opacityBits":1056964608},{"type":"replaceOrderedEffects","scope":"GROUP_OUTPUT","effects":[$point]}]}""",
+                id(1884) to """{"version":18,"id":"${id(1884)}","name":"Future pair action","steps":[{"type":"futureStep"}]}"""
+            )
+            oldWires.forEach { (identity, wire) -> File(actionDirectory, "$identity.json").writeText(wire, Charsets.UTF_8) }
+            val oldRecords = oldWires.keys.associateWith { File(actionDirectory, "$it.json").readBytes() }
+            assertLegacyActionWires()
+            val priorLibrary = ProActionLibrary(folder).read()
+            assertEquals(4, priorLibrary.filterIsInstance<ProActionLibraryEntry.Available>().size)
+            assertEquals(1, priorLibrary.filterIsInstance<ProActionLibraryEntry.Unavailable>().size)
+            priorLibrary.filterIsInstance<ProActionLibraryEntry.Available>().forEach {
+                assertEquals(oldWires.getValue(it.id), ProActionCodec.encode(it.action).toString())
+            }
+
+            val work = Work(donorDocument)
+            route = work
+            mount(work, storage)
+            option("Open project…")
+            touch(sourceName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == donorDocument && work.session.value.saveTarget.savedRef == originalSource.project
+            }
+            val donorHistory = rule.runOnIdle { work.session.value.history }
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effect-actions-open")
+            waitText("Saved actions")
+            rule.onNodeWithTag("pro-photo-appearance-action-save-open").assertDoesNotExist()
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-photo-blend-opacity-action-save-open") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            tag("pro-photo-blend-opacity-action-save-open")
+            waitText("Save blend and opacity action")
+            waitText("Photo blend + opacity · Multiply · 50%")
+            val actionName = "Half multiply pair"
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement(actionName)
+            touch("Save action")
+            waitText("The selected photos already use this blend mode and opacity.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            val action = ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>()
+                .single { it.name == actionName }.action
+            assertEquals(ProPhotoBlendOpacityActionPattern(ProBlend.MULTIPLY, .5f), action.pattern)
+            val actionFile = File(actionDirectory, action.id + ".json")
+            val actionBytes = actionFile.readBytes()
+            val packet = actionBytes.toString(Charsets.UTF_8)
+            val expectedWire = """{"version":17,"id":"${action.id}","name":"$actionName","steps":[{"type":"setPhotoBlendMode","blend":"MULTIPLY"},{"type":"setPhotoOpacity","opacityBits":1056964608}]}"""
+            assertEquals(expectedWire, packet)
+            assertEquals(action, ProActionCodec.decode(JSONObject(packet), action.id))
+            listOf(donor.uri, requireNotNull(donor.layerId), requireNotNull(donor.nativePlacementId))
+                .forEach { assertFalse("Action must not capture source ownership: $it", packet.contains(it)) }
+            fun malformed(edit: (JSONObject) -> Unit) {
+                val candidate = JSONObject(packet).also(edit)
+                assertTrue(candidate.toString(), runCatching { ProActionCodec.decode(candidate, action.id) }.isFailure)
+            }
+            malformed {
+                val steps = it.getJSONArray("steps")
+                it.put("steps", JSONArray().put(steps.getJSONObject(1)).put(steps.getJSONObject(0)))
+            }
+            malformed { it.put("version", 16) }
+            malformed { it.getJSONArray("steps").getJSONObject(0).put("blend", "FUTURE_BLEND") }
+            malformed { it.getJSONArray("steps").getJSONObject(0).put("sourceId", donor.layerId) }
+            for (bits in listOf(Float.NaN.toRawBits(), Float.POSITIVE_INFINITY.toRawBits(),
+                (-0f).toRawBits(), 1.01f.toRawBits(), (-.01f).toRawBits())) {
+                malformed { it.getJSONArray("steps").getJSONObject(1).put("opacityBits", bits) }
+            }
+            malformed { it.getJSONArray("steps").getJSONObject(1).put("type", "setIsolatedGroupOpacity") }
+            malformed { it.getJSONArray("steps").put(JSONObject().put("type", "replaceOrderedEffects")) }
+            malformed { it.put("steps", JSONArray().put(it.getJSONArray("steps").getJSONObject(0))) }
+            assertEquals(donorDocument to donorHistory, rule.runOnIdle { work.document.value to work.session.value.history })
+            touch("Close")
+
+            option("Open project…")
+            touch(targetName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == target && work.session.value.saveTarget.savedRef == originalTarget.project
+            }
+            val before = rule.runOnIdle { work.session.value }
+            val beforeDocument = rule.runOnIdle { work.document.value }
+            val beforePixels = listOf(Color.rgb(64, 64, 64), Color.rgb(128, 128, 128), Color.BLUE)
+            val afterPixels = listOf(Color.rgb(80, 80, 80), Color.rgb(64, 64, 64), Color.BLUE)
+            assertEquals(beforePixels, samples(storage, beforeDocument))
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            // Select opposite order; the review and change must keep document order.
+            tag("pro-layer-2")
+            tag("pro-layer-1")
+            tag("pro-effect-actions-multi")
+            waitText("Saved actions")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-effect-action-${action.id}") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            tag("pro-effect-action-${action.id}")
+            waitText("Set blend and opacity on 2 of 2 selected photos.")
+            waitText("Each photo keeps its own effects.")
+            for (line in listOf("Masked photo blend · Normal → Multiply", "Masked photo opacity · 100% → 50%",
+                "Threshold photo blend · Screen → Multiply", "Threshold photo opacity · 25% → 50%")) {
+                rule.onNodeWithText(line).performScrollTo().assertIsDisplayed()
+            }
+            rule.onNodeWithTag("pro-effect-action-mode-append").assertDoesNotExist()
+            rule.onNodeWithText("Untouched backdrop blend · Normal → Multiply").assertDoesNotExist()
+            val targetIds = setOf(requireNotNull(right.layerId), requireNotNull(left.layerId))
+            val plan = (ProEffectActions.preflight(beforeDocument, targetIds, action) as ProActionPreflight.Ready).plan
+            val targets = plan.targets.filterIsInstance<ProPhotoBlendOpacityTarget>()
+            assertEquals(listOf(left.layerId, right.layerId), targets.map { it.id })
+            assertEquals(listOf(ProBlend.NORMAL, ProBlend.SCREEN), targets.map { it.blend.existingBlend })
+            assertEquals(listOf(ProBlend.MULTIPLY, ProBlend.MULTIPLY), targets.map { it.blend.resultingBlend })
+            assertEquals(listOf(1f, .25f), targets.map { it.opacity.existingOpacity })
+            assertEquals(listOf(.5f, .5f), targets.map { it.opacity.resultingOpacity })
+            assertTrue(ProEffectActions.apply(plan, beforeDocument.copy()) is ProActionApplication.Declined)
+            assertTrue(ProEffectActions.preflight(beforeDocument, targetIds, action, ProEffectActionMode.APPEND)
+                is ProActionPreflight.Declined)
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            val expected = target.copy(layers = listOf(backdrop,
+                left.copy(blend = ProBlend.MULTIPLY, opacity = .5f),
+                right.copy(blend = ProBlend.MULTIPLY, opacity = .5f), readout, hidden))
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(before.contentRevision + 1L, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(beforeDocument, after.history.undo.last().document)
+            assertTrue(after.history.redo.isEmpty())
+            assertSame(beforeDocument.layerTree, applied.layerTree)
+            for (index in listOf(0, 3, 4)) assertSame(beforeDocument.layers[index], applied.layers[index])
+            for (index in listOf(1, 2)) {
+                assertSame(beforeDocument.layers[index].effectStack, applied.layers[index].effectStack)
+                assertEquals(beforeDocument.layers[index], applied.layers[index].copy(
+                    blend = beforeDocument.layers[index].blend, opacity = beforeDocument.layers[index].opacity))
+            }
+            assertEquals(effectMask, applied.layers[1].effectStack!!.effects.single().paintedMask)
+            assertEquals(listOf(threshold, disabled), applied.layers[2].effectStack!!.effects)
+            assertEquals(right.mask, applied.layers[2].mask)
+            assertFalse(applied.layers[4].visible)
+            // At the painted hole: 64 * 128 / 255 rounds to 32, then half over 128 is 80.
+            // The distinct Threshold destination stays black, then half over 128 is 64.
+            assertEquals(afterPixels, samples(storage, applied))
+            val nativePreview = ProRaster.renderBoundSources(storage, applied, 64, 64, preview = true)
+            try {
+                assertEquals(afterPixels, listOf(nativePreview.getPixel(16, 32),
+                    nativePreview.getPixel(48, 32), nativePreview.getPixel(32, 10)))
+                assertEquals(Color.rgb(112, 112, 112), nativePreview.getPixel(10, 32))
+                assertEquals(Color.rgb(128, 128, 128), nativePreview.getPixel(48, 24))
+            } finally { nativePreview.recycle() }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == beforeDocument }
+            assertEquals(beforePixels, samples(storage, work.document.value))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+            assertEquals(afterPixels, samples(storage, work.document.value))
+
+            val resultName = "Blend pair result"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(resultName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, resultName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(resultName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+            assertEquals(afterPixels, samples(storage, work.document.value))
+            val reopenedHistory = rule.runOnIdle { work.session.value.history }
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-layer-1")
+            tag("pro-layer-2")
+            tag("pro-effect-actions-multi")
+            waitText("Saved actions")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-effect-action-${action.id}") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            tag("pro-effect-action-${action.id}")
+            waitText("The selected photos already use this blend mode and opacity.")
+            for (line in listOf("Masked photo blend · Multiply → Multiply", "Masked photo opacity · 50% → 50%",
+                "Threshold photo blend · Multiply → Multiply", "Threshold photo opacity · 50% → 50%")) {
+                rule.onNodeWithText(line).performScrollTo().assertIsDisplayed()
+            }
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            touch("Close")
+            assertEquals(applied to reopenedHistory, rule.runOnIdle { work.document.value to work.session.value.history })
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally { instrumentation.removeMonitor(monitor) }
+            val png = bytes(output)
+            assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                assertEquals(afterPixels, listOf(decoded.getPixel(16, 32), decoded.getPixel(48, 32), decoded.getPixel(32, 10)))
+                // Outside the effect-mask hole, Invert still produces 191: Multiply is 96, half over 128 is 112.
+                assertEquals(Color.rgb(112, 112, 112), decoded.getPixel(10, 32))
+                assertEquals("The photo mask survives the pair action", Color.rgb(128, 128, 128), decoded.getPixel(48, 24))
+                assertEquals("The hidden locked sibling stays hidden", Color.rgb(128, 128, 128), decoded.getPixel(32, 51))
+            } finally { decoded.recycle() }
+            assertEquals(originalSource, ProStore.loadNamed(storage, sourceName))
+            assertEquals(originalTarget, ProStore.loadNamed(storage, targetName))
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            assertEquals(action, ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>()
+                .single { it.id == action.id }.action)
+            oldRecords.forEach { (identity, content) ->
+                assertArrayEquals(content, File(actionDirectory, "$identity.json").readBytes())
+            }
+            originals.forEach { (uri, content) -> assertArrayEquals(content, bytes(uri)) }
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+
+    @Test
+    fun blendAndOpacityReviewRefusesStaleLockedAndIncompatibleTargetsAtomically() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-pair-guards-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val alternate = image(1900, "Alternate photo", source(owned, Color.BLUE), .5f, 1f)
+            val firstBase = image(1901, "First photo", source(owned, Color.RED), .25f, .375f)
+            val first = firstBase.copy(effectStack = ProEffectStack(requireNotNull(firstBase.effectOwner()),
+                listOf(ProEffectInstance(id(1920), ProPixelEffect.INVERT))))
+            val second = image(1902, "Second photo", source(owned, Color.GREEN), .75f, .375f)
+                .copy(blend = ProBlend.SCREEN, opacity = .25f)
+            val marker = ProLayer("", kind = ProLayerKind.SHAPE, name = "Shape marker", layerId = id(1903),
+                x = .5f, y = .15f, scale = .25f, edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(width = .25f, height = .25f, color = Color.YELLOW, filled = true)))))
+            val locked = image(1904, "Locked photo", Uri.parse(alternate.uri), .5f, .125f).copy(visible = false)
+            val layers = listOf(alternate, first, second, marker, locked)
+            val document = ProDocument(layers, canvasSize = ProPixelSize(64, 64),
+                layerTree = ProLayerTree(layers.map { ProLayerNode.Layer(requireNotNull(it.layerId), locked = it === locked) }))
+            assertTrue(ProMath.valid(document))
+            val originals = owned.associateWith(::bytes)
+            val action = ProActionLibrary(folder).save("Half multiply pair", ProPhotoBlendOpacityActionPattern(ProBlend.MULTIPLY, .5f))
+            val actionFile = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val actionBytes = actionFile.readBytes()
+            val work = Work(document)
+            route = work
+            mount(work, storage)
+            val before = rule.runOnIdle { work.session.value }
+            fun assertUnchanged() {
+                val current = rule.runOnIdle { work.document.value to work.session.value }
+                assertEquals(document, current.first)
+                assertEquals(before.history, current.second.history)
+                assertEquals(before.contentRevision, current.second.contentRevision)
+                assertEquals(before.sourceRevision, current.second.sourceRevision)
+                assertEquals(before.saveTarget, current.second.saveTarget)
+            }
+            assertEquals(ProActionPreflight.Declined("Locked photo is locked."),
+                ProEffectActions.preflight(document, setOf(requireNotNull(first.layerId), requireNotNull(locked.layerId)), action))
+            assertUnchanged()
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-layer-1")
+            tag("pro-layer-2")
+            // A locked row is unavailable to the actual multi-target control.
+            rule.onNodeWithTag("pro-layer-4").performScrollTo().assertIsNotEnabled()
+            fun review() {
+                tag("pro-effect-actions-multi")
+                waitText("Saved actions")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("pro-effect-action-${action.id}") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                tag("pro-effect-action-${action.id}")
+            }
+            review()
+            waitText("Set blend and opacity on 2 of 2 selected photos.")
+            rule.onNodeWithText("First photo blend · Normal → Multiply").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Second photo opacity · 25% → 50%").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Locked photo blend · Normal → Multiply").assertDoesNotExist()
+            val oldApply = requireNotNull(rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            touch("Close")
+            tag("pro-layer-3")
+            review()
+            val incompatible = "This blend and opacity action needs only native photo layers."
+            waitText(incompatible)
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            rule.runOnIdle { oldApply() }
+            assertUnchanged()
+            rule.onNodeWithText(incompatible).performScrollTo().assertIsDisplayed()
+            touch("Close")
+            tag("pro-layer-3")
+            tag("pro-layer-1")
+            tag("pro-layer-0")
+            review()
+            waitText("Set blend and opacity on 2 of 2 selected photos.")
+            for (line in listOf("Alternate photo blend · Normal → Multiply", "Alternate photo opacity · 100% → 50%",
+                "Second photo blend · Screen → Multiply", "Second photo opacity · 25% → 50%")) {
+                rule.onNodeWithText(line).performScrollTo().assertIsDisplayed()
+            }
+            rule.onNodeWithText("First photo blend · Normal → Multiply").assertDoesNotExist()
+            rule.runOnIdle { oldApply() }
+            assertUnchanged()
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            val expected = document.copy(layers = listOf(alternate.copy(blend = ProBlend.MULTIPLY, opacity = .5f),
+                first, second.copy(blend = ProBlend.MULTIPLY, opacity = .5f), marker, locked))
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val after = rule.runOnIdle { work.session.value }
+            assertEquals(before.contentRevision + 1L, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(document, after.history.undo.last().document)
+            assertTrue(after.history.redo.isEmpty())
+            assertSame(document.layerTree, work.document.value.layerTree)
+            for (index in listOf(1, 3, 4)) assertSame(document.layers[index], work.document.value.layers[index])
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun source(
         owned: MutableList<Uri>, color: Int, rightColor: Int? = null, lowerRightColor: Int? = null
     ): Uri {
