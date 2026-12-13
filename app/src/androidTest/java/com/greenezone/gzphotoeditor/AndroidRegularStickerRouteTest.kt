@@ -68,6 +68,7 @@ import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageSourceSnapshots
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
+import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -86,6 +87,7 @@ import com.greenezone.gzphotoeditor.editor.RegularStickerRef
 import com.greenezone.gzphotoeditor.editor.RegularStickerUsage
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -932,6 +934,195 @@ class AndroidRegularStickerRouteTest {
                 assertArrayEquals(photo, fixture.read(source))
                 assertArrayEquals(photo, fixture.read(receiver))
             }
+        }
+    }
+
+    @Test fun exactCustomArtworkRepairInOneCollageChildKeepsItsExistingStickerUntilDone() {
+        Fixture(target).use { fixture ->
+            val providerRoot = File(target.filesDir, "collage-package-sources-v1")
+            check(providerRoot.mkdirs() || providerRoot.isDirectory)
+            val providerFolder = Files.createTempDirectory(providerRoot.toPath(), "gz-collage-repair-").toFile()
+            try {
+                fun ownedFile(name: String, bytes: ByteArray): Uri {
+                    val file = File(providerFolder, name).apply { writeBytes(bytes) }
+                    return FileProvider.getUriForFile(target, "${target.packageName}.nativework", file)
+                }
+                val original = originalPng()
+                val artwork = transparentCustomPng()
+                val outputMarker = byteArrayOf(29, 43, 71)
+                val source = ownedFile("shared-photo.png", original)
+                val submitted = ownedFile("exact-custom-art.png", artwork)
+                val destination = ownedFile("repair-output.png", outputMarker)
+                assertEquals(3, setOf(source, submitted, destination).size)
+                val digest = NamedProjectIdentity.version(artwork)
+                val ref = RegularStickerRef(RegularCustomStickerStore.PACK_ID, digest)
+                val identity = ProMaskSourceRef(NamedProjectIdentity.version(original), original.size.toLong(),
+                    ProPixelSize(320, 320))
+                val parent = CollageDocument(List(2) { CollagePhoto(source.toString(), sourceIdentity = identity) },
+                    CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                        cornerRadius = 0f, background = CollageBackground.TRANSPARENT, quality = CollageQuality.STANDARD))
+                val sibling = parent.photos[0]
+                val tile = parent.photos[1]
+                assertNotEquals(sibling.id, tile.id)
+                val parentName = "Collage before repair"
+                val photoName = "Independent tile baseline"
+                assertTrue(CollageStore.save(fixture.storage, parentName, parent))
+                val namedParent = requireNotNull(CollageStore.loadNamed(fixture.storage, parentName))
+                val shown = mutableStateOf(CollageDocument())
+                val pickers = Pickers(source, deferSticker = true)
+                val custom = RegularCustomStickerStore(fixture.storage)
+                val usage = RegularStickerUsage(fixture.storage)
+
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    scenario.onActivity { activity ->
+                        val storage = fixture.isolated(activity)
+                        activity.setContent {
+                            val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                            CompositionLocalProvider(LocalContext provides storage,
+                                LocalActivityResultRegistryOwner provides pickers) {
+                                MaterialTheme(colorScheme = darkColorScheme()) {
+                                    CollageWorkspaceScreenContent(shown.value, { shown.value = it }, {},
+                                        {}, session.value, { session.value = it })
+                                }
+                            }
+                        }
+                    }
+
+                    option("Open project…")
+                    val savedRow = compose.onNodeWithText(parentName, substring = false)
+                    waitText(parentName)
+                    savedRow.performScrollTo().assertIsDisplayed().performClick()
+                    compose.onNode(hasText("Open", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                    waitText("Saved collage opened")
+                    compose.runOnIdle { assertEquals(parent, shown.value) }
+
+                    val sections = hasTestTag("collage-sections")
+                    val photos = hasText("Photos", substring = false)
+                    compose.onNode(sections).performScrollToNode(photos)
+                    compose.onNode(photos and hasAnyAncestor(sections)).assertIsDisplayed().assertIsEnabled().performClick()
+                    tap("Photo 2")
+                    compose.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+                    compose.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected"))
+                    tap("Edit selected")
+                    compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
+                    option("Save photo project")
+                    waitText("Save photo project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(photoName)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                    waitText("Project saved on your phone")
+                    val namedPhoto = requireNotNull(ProjectStore.loadNamed(fixture.storage, photoName))
+                    assertEquals(tile.edits, namedPhoto.content.document)
+                    assertEquals(source, namedPhoto.content.image)
+
+                    selectStickers()
+                    tap("+ Add sticker")
+                    tap("Import PNG or WebP…")
+                    compose.waitUntil(15_000) { pickers.sticker != null }
+                    compose.runOnIdle { pickers.deliverSticker(submitted) }
+                    waitText("Sticker 1")
+                    var acknowledged: CollageChildRecoveryStore.Snapshot? = null
+                    compose.waitUntil(20_000) {
+                        val current = CollageChildRecoveryStore.read(fixture.storage)
+                        val draft = current.draft
+                        val layer = draft?.child?.edits?.creative?.stickers?.singleOrNull()
+                        if (draft != null && draft.anchor.tileId == tile.id && draft.child.saved == namedPhoto.project &&
+                            layer != null && layer.artwork == ref && draft.child.creative.stickerId == layer.id &&
+                            CollageRootRecoveryStore.read(fixture.storage).version == draft.anchor.parentVersion) {
+                            acknowledged = current
+                        }
+                        acknowledged != null
+                    }
+                    val before = requireNotNull(acknowledged)
+                    val draft = requireNotNull(before.draft)
+                    val layer = draft.child.edits.creative.stickers.single()
+                    val parentBefore = CollageRootRecoveryStore.read(fixture.storage)
+                    val completedBefore = CollageTileRecoveryStore.read(fixture.storage)
+                    assertEquals(parentBefore.draft, draft.parent)
+                    assertEquals(parentBefore.version, draft.anchor.parentVersion)
+                    assertEquals(parent, draft.parent.document)
+                    assertEquals(namedPhoto.content.document, draft.child.clean)
+                    assertEquals(listOf(tile.edits), draft.child.history.undo)
+                    assertEquals(layer.id, draft.child.creative.stickerId)
+                    val libraryBefore = custom.listing()
+                    val usageBefore = usage.load()
+                    val retained = File(fixture.storage.filesDir, "regular-custom-stickers-v1/$digest.art")
+                    assertArrayEquals(artwork, retained.readBytes())
+                    assertTrue(retained.delete())
+                    assertThrows(IOException::class.java) { custom.portable(digest) {} }
+
+                    tap("+ Add sticker")
+                    chooseCategory("Custom")
+                    val repairTag = "regular-sticker-repair-" + digest
+                    val repair = hasTestTag(repairTag) and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(repair).fetchSemanticsNodes().size == 1 }
+                    val thumbnail = compose.onNodeWithTag("regular-sticker-" + digest)
+                    thumbnail.assertIsDisplayed().assertIsNotEnabled()
+                    compose.onNode(repair and hasText("Repair original", substring = false))
+                        .assertIsDisplayed().performTouchInput { click(center) }
+                    compose.waitUntil(15_000) { pickers.sticker != null }
+                    compose.runOnIdle { pickers.deliverSticker(submitted) }
+                    waitText("Custom sticker original repaired.")
+                    assertChoice(digest)
+                    thumbnail.assertIsDisplayed().assertIsEnabled()
+                    compose.onNodeWithTag(repairTag).assertDoesNotExist()
+                    assertArrayEquals(artwork, retained.readBytes())
+                    tap("Close")
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithTag("regular-sticker-browser").fetchSemanticsNodes().isEmpty()
+                    }
+                    compose.onNodeWithText("Sticker 1", substring = false).assertIsDisplayed().assertIsSelected()
+                    compose.onNodeWithText("Sticker 2", substring = false).assertDoesNotExist()
+                    assertEquals(before, CollageChildRecoveryStore.read(fixture.storage))
+                    assertEquals(parentBefore, CollageRootRecoveryStore.read(fixture.storage))
+                    assertEquals(completedBefore, CollageTileRecoveryStore.read(fixture.storage))
+                    assertEquals(namedParent, CollageStore.loadNamed(fixture.storage, parentName))
+                    assertEquals(namedPhoto, ProjectStore.loadNamed(fixture.storage, photoName))
+                    assertEquals(libraryBefore, custom.listing())
+                    assertEquals(usageBefore, usage.load())
+                    compose.runOnIdle { assertEquals(parent, shown.value) }
+
+                    val applied = parent.copy(photos = listOf(sibling, tile.copy(edits = draft.child.edits)))
+                    tap("Done")
+                    compose.waitUntil(25_000) {
+                        shown.value == applied && CollageChildRecoveryStore.read(fixture.storage).draft == null
+                    }
+                    assertEquals(layer, shown.value.photos[1].edits.creative.stickers.single())
+                    assertEquals(sibling, shown.value.photos.first())
+                    val completed = requireNotNull(CollageTileRecoveryStore.read(fixture.storage).draft)
+                    assertEquals(applied, completed.document)
+                    assertEquals(tile.id, completed.selectedTileId)
+                    compose.waitUntil(20_000) { CollageRootRecoveryStore.read(fixture.storage).draft?.document == applied }
+                    val appliedRoot = requireNotNull(CollageRootRecoveryStore.read(fixture.storage).draft)
+                    assertEquals(draft.parent.session.history.undo + parent, appliedRoot.session.history.undo)
+                    assertTrue(appliedRoot.session.history.redo.isEmpty())
+
+                    option("Export image…")
+                    tap("JPEG · JPG  ▾")
+                    tap("PNG · Lossless")
+                    tap("Save PNG")
+                    compose.waitUntil(15_000) { pickers.output != null }
+                    assertArrayEquals(outputMarker, fixture.read(destination))
+                    compose.runOnIdle { pickers.destination(destination) }
+                    compose.waitUntil(45_000) {
+                        compose.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                            fixture.read(destination).size > outputMarker.size
+                    }
+                    val png = fixture.read(destination)
+                    assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+                    val image = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+                    try {
+                        assertEquals(CollageQuality.STANDARD.maxEdge, image.width)
+                        assertEquals(image.width, image.height)
+                        assertEquals(BASE, image.getPixel(image.width / 4, image.height / 2))
+                        assertEquals(Color.RED, image.getPixel(image.width * 3 / 4, image.height / 2))
+                        assertEquals(BASE, image.getPixel(image.width * 3 / 4, image.height / 4))
+                    } finally { image.recycle() }
+                    assertEquals(namedParent, CollageStore.loadNamed(fixture.storage, parentName))
+                    assertEquals(namedPhoto, ProjectStore.loadNamed(fixture.storage, photoName))
+                    assertArrayEquals(original, fixture.read(source))
+                    assertArrayEquals(artwork, fixture.read(submitted))
+                }
+            } finally { providerFolder.deleteRecursively() }
         }
     }
 
