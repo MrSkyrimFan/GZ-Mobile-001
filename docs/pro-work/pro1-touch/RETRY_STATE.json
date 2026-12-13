@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 1",
-  "stage": "QUALIFIED — exact method passed once per API29/35; awaiting current-base READY and slot",
+  "stage": "READY — signed physical route qualified; one-file current#420 preparation; no slot assumed",
   "claim": 7682205798,
   "preflight": 7682254533,
   "application": "ac3d9bbf8966453c7305261527293291e929cbff",
@@ -315,5 +315,46 @@
     "releasedOpacity": 1,
     "releasedUndo": 1,
     "sourceRevision": 0
+  },
+  "submission": {
+    "branch": "gpt/pro-touch-ready",
+    "head": "25709f98da43feef4eb1f84bec5d2c18fad68614",
+    "tree": "6014ec4a6afc12d34c69c0d7c6c55db37c432d3c",
+    "parent": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOpacityTouchTest.kt",
+    "blob": "5e67a5a794c27bbca293929350b1403acf2f215d",
+    "privateRunnerLeaves": 0,
+    "productionChanges": 0
+  },
+  "currentMain": {
+    "commit": "c00c627e5858f4aa050293aadeea2c8366cf4b12",
+    "tree": "52ee03baa4ff1699fb09a88ce09f143449c1184a",
+    "pr": 420
+  },
+  "base420Applicability": {
+    "actualMergeVerified": true,
+    "parents": [
+      "015e1fe683c142be16ac9788f2be04218680800f",
+      "7ff397b8437d6e34a649176a5939360c948fb781"
+    ],
+    "leaves": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifLegacyTimingTest.kt",
+        "sha": "771beccddc7c11e7b579db99bccc2582444418b9"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrack.kt",
+        "sha": "35c731f24acd251ea239f3d12871a8b210949899"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+        "sha": "4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/GifPhotoTrackTest.kt",
+        "sha": "051f671abb989cb2015d9da84fc110390ad8eb93"
+      }
+    ],
+    "reason": "GIF timing-only delta; no GIF workspace, timeline adoption, engine or timing fixture entered by direct Pro two-shape mount. All11 reached physical inputs identical."
   }
 }
