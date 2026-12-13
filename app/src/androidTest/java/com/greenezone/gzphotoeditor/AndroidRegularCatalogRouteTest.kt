@@ -3946,13 +3946,17 @@ class AndroidRegularCatalogRouteTest {
         verifyTypedCatalogPrecision(bayerDng = false, embeddedSrgb = true)
     }
 
+    @Test fun typedCatalogGrayAlphaPng16KeepsNamedSourceAndNativeSamplesThroughRelink() {
+        verifyTypedCatalogPrecision(bayerDng = false, grayAlpha = true)
+    }
+
     @Test fun taggedCatalogTiff16KeepsOriginalProfileThroughNamedReopenExportAndRelink() {
         verifyTypedCatalogPrecision(bayerDng = false, taggedTiff = true)
     }
 
     private fun verifyTypedCatalogPrecision(
         bayerDng: Boolean, displayP3: Boolean = false, embeddedSrgb: Boolean = false, taggedTiff: Boolean = false,
-        linearDng: Boolean = false
+        linearDng: Boolean = false, grayAlpha: Boolean = false
     ) {
         val dng = bayerDng || linearDng
         val format = when {
@@ -3990,6 +3994,7 @@ class AndroidRegularCatalogRouteTest {
             linearDng -> "Named Catalog LinearRaw"
             displayP3 -> "Catalog Display P3 PNG16"
             embeddedSrgb -> "Catalog embedded sRGB16"
+            grayAlpha -> "Catalog Gray Alpha PNG16"
             taggedTiff -> "Named Catalog TIFF16"
             else -> "Named Catalog PNG16"
         }
@@ -4010,6 +4015,7 @@ class AndroidRegularCatalogRouteTest {
                         linearDng -> RegularDngTestBytes.linearRaw()
                         taggedTiff -> catalogSrgbTiff16(.5f)
                         p3Profile != null -> independentlyPackedDisplayP3Png16(p3Profile)
+                        grayAlpha -> independentlyPackedSrgbGrayAlphaPng16()
                         else -> catalogSrgbPng16(32_768, srgbProfile)
                     }
                     if (srgbProfile != null) {
@@ -4029,7 +4035,15 @@ class AndroidRegularCatalogRouteTest {
                         check(label >= 0)
                         this[label] = 'J'.code.toByte()
                     } else if (linearDng) RegularDngTestBytes.invalidLinearRawPlane()
-                    else if (taggedTiff) catalogSrgbTiff16(.625f) else catalogSrgbPng16(33_000)
+                    else if (taggedTiff) catalogSrgbTiff16(.625f)
+                    else if (grayAlpha) originalBytes.copyOf().also { changed ->
+                        // Only the legal sRGB intent byte changes. Dimensions, samples and length still match.
+                        val png = ByteBuffer.wrap(changed)
+                        assertEquals(1, png.getInt(33))
+                        assertEquals(0x73524742, png.getInt(37))
+                        changed[41] = 2
+                        png.putInt(42, CRC32().apply { update(changed, 37, 5) }.value.toInt())
+                    } else catalogSrgbPng16(33_000)
                     val different = document("different precision.$extension", differentBytes)
                     val native = RegularPrecisionSource.Identity(sha256(originalBytes), originalBytes.size.toLong(),
                         3, if (linearDng) 4 else 2)
@@ -4083,10 +4097,12 @@ class AndroidRegularCatalogRouteTest {
                             if (!p3Png.isDisplayed()) p3Png.performScrollTo()
                             p3Png.assertIsDisplayed().assertIsEnabled().performClick()
                             compose.onNodeWithText("Choose output folder…").assertIsEnabled()
-                        } else if (displayP3 || taggedTiff) {
-                            val nativeFormat = compose.onNodeWithText("16-bit Display P3 PNG")
+                        } else if (displayP3 || taggedTiff || grayAlpha) {
+                            val nativeFormat = compose.onNodeWithText(
+                                if (grayAlpha) "16-bit sRGB PNG" else "16-bit Display P3 PNG", substring = false)
                             if (!nativeFormat.isDisplayed()) nativeFormat.performScrollTo()
                             nativeFormat.assertIsDisplayed().assertIsEnabled().performClick()
+                            if (grayAlpha) nativeFormat.assertIsSelected()
                             compose.onNodeWithText("Choose output folder…").assertIsEnabled()
                         }
                         tap("Back to catalog")
@@ -4183,6 +4199,8 @@ class AndroidRegularCatalogRouteTest {
                             protectedPng("export_display_p3_png", p3Output, p3Delivery = true)
                             val p3 = independentlyReadProfilePng16(original.read(p3Output), p3Profile)
                             assertCatalogProfileSample(intArrayOf(33557, 16326, 8086), p3)
+                        } else if (grayAlpha) {
+                            assertCatalogGrayAlphaPng16MinusOneEv(original.read(output))
                         } else {
                             // The embedded sRGB source declares media-relative colorimetric intent.
                             val samples = independentCatalogPng16Rows(
@@ -4317,7 +4335,7 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(format, reopened.precisionFormat)
                         assertEquals(edited, reopened.document)
                         assertEquals("regular-catalog:${asset.id}", reopened.sourceId)
-                        if (displayP3 || embeddedSrgb || taggedTiff) {
+                        if (displayP3 || embeddedSrgb || taggedTiff || grayAlpha) {
                             compose.waitUntil(15_000) {
                                 compose.onAllNodesWithTag("regular-develop-tools").fetchSemanticsNodes().isNotEmpty()
                             }
@@ -7522,4 +7540,19 @@ class AndroidRegularCatalogRouteTest {
         writer.write(data)
         writer.writeInt(CRC32().apply { update(bytes); update(data) }.value.toInt())
     }
+}
+
+internal fun assertCatalogGrayAlphaPng16MinusOneEv(bytes: ByteArray) {
+    // Independent IEC sRGB transfer after halving linear light. Alpha remains in source units.
+    val expected = intArrayOf(
+        23_644, 23_644, 23_644, 12_345, 23_646, 23_646, 23_646, 12_346, 38_053, 38_053, 38_053, 54_321,
+        160, 160, 160, 32_769, 161, 161, 161, 65_535, 29_062, 29_062, 29_062, 1
+    )
+    val actual = independentlyReadProfilePng16(bytes)
+    assertEquals(expected.size, actual.size)
+    for (index in expected.indices) {
+        if (index % 4 == 3) assertEquals("straight alpha sample $index", expected[index], actual[index])
+        else assertEquals("gray RGB sample $index", expected[index].toDouble(), actual[index].toDouble(), 1.0)
+    }
+    assertTrue("Gray levels within one 8-bit code must stay distinct", actual[0] != actual[4])
 }

@@ -289,30 +289,39 @@ class PrecisionPng16Test {
             val picked = RegularPrecisionSource.openForPicker(tagged.inputStream())
                 as RegularPrecisionSource.OpenResult.Opened
             val reopened = RegularPrecisionSource.openManaged(tagged.inputStream(), picked.source.identity) {}
+            val catalogImport = RegularPrecisionSource.openCatalog(tagged.inputStream())
+            val catalogReopened = RegularPrecisionSource.openCatalog(tagged.inputStream(), catalogImport.identity)
             val hasAlpha = layout.colorType == 4
             val expectedInfo = PrecisionPng16.Info(3, 2, hasAlpha, 2)
             assertEquals(expectedInfo, (picked.source as RegularPrecisionSource).frame.info)
-            assertEquals(expectedInfo, reopened.frame.info)
-            assertEquals(picked.source.identity, reopened.identity)
-            val destination = ByteArrayOutputStream()
-            reopened.frame.writePng(destination, exposureEv = 0f)
-            val decoded = readOutput(destination.toByteArray())
-            assertEquals(16, decoded.depth)
-            assertEquals(if (hasAlpha) 6 else 2, decoded.colorType)
-            assertEquals(2, decoded.intent)
-            assertArrayEquals(layout.expected, decoded.samples)
+            for (source in listOf(reopened, catalogImport, catalogReopened)) {
+                assertEquals(picked.source.identity, source.identity)
+                assertEquals(expectedInfo, source.frame.info)
+                val destination = ByteArrayOutputStream()
+                source.frame.writePng(destination, exposureEv = 0f)
+                val decoded = readOutput(destination.toByteArray())
+                assertEquals(16, decoded.depth)
+                assertEquals(if (hasAlpha) 6 else 2, decoded.colorType)
+                assertEquals(2, decoded.intent)
+                assertArrayEquals(layout.expected, decoded.samples)
+            }
 
             assertThrows(IOException::class.java) { PrecisionPng16.read(tagged.inputStream()) }
-            assertThrows(IOException::class.java) { RegularPrecisionSource.openCatalog(tagged.inputStream()) }
             assertThrows(IOException::class.java) {
                 PrecisionPng16.Frame.readAssigned(tagged.inputStream(), PrecisionTiff16.ColorSpace.SRGB) {}
             }
             assertThrows(IOException::class.java) { PrecisionPng16.Rec2020PqFrame.read(tagged.inputStream()) {} }
-            assertThrows(IOException::class.java) { RegularPrecisionSource.openForPicker(input().inputStream()) }
             val p3 = icc(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3))
-            assertThrows(IOException::class.java) { RegularPrecisionSource.openForPicker(input(p3).inputStream()) }
-            assertThrows(IOException::class.java) {
-                RegularPrecisionSource.openForPicker(input(srgb(2), Chunk("tRNS", byteArrayOf(0, 0))).inputStream())
+            val unsupported = listOf(
+                input(),
+                input(p3),
+                input(srgb(2), Chunk("tRNS", byteArrayOf(0, 0))),
+                assemble(listOf(header(width = 3, height = 2, colorType = layout.colorType, interlace = 1),
+                    srgb(2)) + data)
+            )
+            for (bytes in unsupported) {
+                assertThrows(IOException::class.java) { RegularPrecisionSource.openForPicker(bytes.inputStream()) }
+                assertThrows(IOException::class.java) { RegularPrecisionSource.openCatalog(bytes.inputStream()) }
             }
         }
     }

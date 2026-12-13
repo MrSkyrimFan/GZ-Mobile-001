@@ -385,6 +385,88 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
+    @Test fun catalogGrayAlphaPng16BatchKeepsFrozenNativeSamplesAndPublishesOnce() = runBlocking {
+        Fixture().use { fixture ->
+            val input = independentlyPackedSrgbGrayAlphaPng16()
+            val uri = fixture.media("gray-alpha-device-" + UUID.randomUUID() + ".png", input, "image/png")
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), digest(input),
+                input.size.toLong(), png16Srgb = RegularCatalog.Png16Srgb(3, 2))
+            val itemId = UUID.randomUUID()
+            val revisionId = UUID.randomUUID()
+            val recipe = EditDocument(grade = Grade(exposure = -1f))
+            val catalog = (RegularCatalog.empty().importOriginal(asset, itemId, revisionId,
+                "Gray alpha original", recipe) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val item = requireNotNull(catalog.item(itemId))
+            val docs = MediaDocuments(fixture)
+            var nativeWrites = 0
+            var nativeReadbacks = 0
+            val protected = object : RegularBatchDocuments by docs {
+                override fun writeNativePng16(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): OutputStream {
+                    val destination = Uri.parse(target.uri)
+                    check(destination in docs.created.values && originals.size == 1)
+                    return openEmptyNativePng16BatchDestination(fixture.resolver, destination, originals)
+                        .also { nativeWrites++ }
+                }
+
+                override fun readNativeDelivery(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): InputStream {
+                    val destination = Uri.parse(target.uri)
+                    check(destination in docs.created.values && originals.size == 1)
+                    return openDistinctNativeBatchReadback(fixture.resolver, destination, originals)
+                        .also { nativeReadbacks++ }
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, protected)
+            val started = runner.startWithSettings(fixture.catalogStore,
+                listOf(RegularCatalogItemTarget(item.id, item.version, asset.id, item.head.id)),
+                tree, listOf(ExportSettings(format = ImageExportFormat.PNG, preset = SocialPreset.ORIGINAL)),
+                nativePng16 = true)
+            val frozen = started.job.items.single()
+            assertEquals(itemId, frozen.id)
+            assertEquals(item.version, frozen.version)
+            assertEquals(revisionId, frozen.revisionId)
+            assertEquals(asset, frozen.source)
+            assertEquals(recipe, frozen.document())
+            val plan = frozen.outputs.single().plan
+            assertTrue(plan.nativePng16)
+            assertFalse(plan.displayP3Png)
+            assertNull(plan.nativeTiff16Profile)
+            assertEquals(ImageExportFormat.PNG, plan.settings.format)
+            assertEquals(SocialPreset.ORIGINAL, plan.settings.preset)
+
+            val restarted = RegularBatchRunner(fixture.storage, protected)
+            assertEquals(started.job.snapshot, requireNotNull(restarted.active()).job.snapshot)
+            val complete = restarted.run(started.job.jobId) {}
+            val output = complete.job.items.single().outputs.single()
+            assertTrue("phase=${output.phase}, failure=${output.failure}: ${complete.warning.orEmpty()}",
+                RegularBatchRunner.complete(complete.job))
+            assertEquals(Phase.VERIFIED, output.phase)
+            assertEquals(1, output.attempts.size)
+            val stage = requireNotNull(output.stage)
+            val publication = requireNotNull(output.publication)
+            assertEquals(RegularBatchExport.StagePixelSize(3, 2), stage.pixelSize)
+            assertEquals(stage.bytes, publication.independentlyRead)
+            val destination = Uri.parse(publication.destination.uri)
+            assertNotEquals(uri, destination)
+            val delivered = fixture.read(destination)
+            assertEquals(digest(delivered), publication.independentlyRead.sha256)
+            assertEquals(delivered.size.toLong(), publication.independentlyRead.length)
+            assertCatalogGrayAlphaPng16MinusOneEv(delivered)
+            assertArrayEquals(input, fixture.read(uri))
+
+            assertEquals(complete.job.snapshot, restarted.run(started.job.jobId) {}.job.snapshot)
+            assertEquals(1, docs.createCalls)
+            assertEquals(1, nativeWrites)
+            assertEquals(0, docs.writeCalls)
+            assertTrue(nativeReadbacks > 0)
+            assertArrayEquals(delivered, fixture.read(destination))
+        }
+    }
+
     @Test fun pairedNativeBatchFreezesFitAndFillWithLinearAlphaAndExactReadback() = runBlocking {
         Fixture().use { fixture ->
             val profile = PrecisionTiff16.ColorSpace.SRGB
