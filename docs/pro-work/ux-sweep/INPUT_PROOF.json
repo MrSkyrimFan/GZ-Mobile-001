@@ -1,0 +1,143 @@
+{
+  "passed": true,
+  "artifact": {
+    "id": 16699025992,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212522333,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16699025992",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16699025992/zip",
+    "expired": false,
+    "created_at": "2026-12-13T21:47:35Z",
+    "expires_at": "2027-03-13T21:41:32Z",
+    "updated_at": "2026-12-13T21:47:35Z",
+    "digest": "sha256:a7b99cd8958d9aa69cc9ea39fe07c5a9700afd4039102e25e04d7f072fd3c27f",
+    "workflow_run": {
+      "id": 49167632756,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-pro-ux-access",
+      "head_sha": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3"
+    }
+  },
+  "run": 49167632756,
+  "attempt": 1,
+  "application": "c8727974a0b6b55dfe142c13deba93e58e2415a3",
+  "application_tree": "a28cb691f3c27f87b7b06ad42b0c6b9bfe044d78",
+  "check": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3",
+  "archive_sha256": "a7b99cd8958d9aa69cc9ea39fe07c5a9700afd4039102e25e04d7f072fd3c27f",
+  "archive_size": 212522333,
+  "archive_crc": "PASS",
+  "unique_entries": 8,
+  "metadata": {
+    "apks.sha256": "39aef96a4d27977d26c4ae9f5d3fe9433c05e7baf7ad53e76b44972341184ceb  app.apk\n621cce28baf45ee73f4da5035222d4b6ed684eefe450f3798acdd30ee89cd9c5  test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41\nSigner #1 certificate SHA-1 digest: 3c6091fada219b6d4b9645f47c20204bffcae30a\nSigner #1 certificate MD5 digest: d1563b0d8c74e02a4a40df9d34b824a0\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: a5c92b6575606adfbed076381e95faa57d7e31cccf07155d868853653f77a70b\nSigner #1 public key SHA-1 digest: f4e52c95dcb701438a6b9bfc66d1bb5804910f58\nSigner #1 public key MD5 digest: b5a6af57427e657e466030b2a8c538f3\n",
+    "application-tree.txt": "a28cb691f3c27f87b7b06ad42b0c6b9bfe044d78\n",
+    "pilot-checkout.txt": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3\n",
+    "precheck-methods.csv": "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange,com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder,com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules,com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility,com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame,com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault,com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds,com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination,com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork,com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork,com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource,com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling,com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource,com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText,com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText,com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit,com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable,com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory,com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork,com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto,com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos,com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate,com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed,com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject,com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries,com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes,com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups,com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval,com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement,com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41\nSigner #1 certificate SHA-1 digest: 3c6091fada219b6d4b9645f47c20204bffcae30a\nSigner #1 certificate MD5 digest: d1563b0d8c74e02a4a40df9d34b824a0\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: a5c92b6575606adfbed076381e95faa57d7e31cccf07155d868853653f77a70b\nSigner #1 public key SHA-1 digest: f4e52c95dcb701438a6b9bfc66d1bb5804910f58\nSigner #1 public key MD5 digest: b5a6af57427e657e466030b2a8c538f3\n"
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
+    "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder",
+    "com.greenezone.gzphotoeditor.GifGuidanceUiTest#paletteGuidanceMatchesTheExistingResetRules",
+    "com.greenezone.gzphotoeditor.GifGuidanceUiTest#keyGuidanceMatchesDimensionsAndFrameEligibility",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#keyedBarSizePreviewsAndExportsHeldDimensionsAndAnExplicitDefault",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds",
+    "com.greenezone.gzphotoeditor.AndroidGifExportRecoveryTest#ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedPhotoCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#failedAnimatedCheckpointReviewsOlderCopyBeforeReplacingLiveWork",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectRecoveryTest#relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling",
+    "com.greenezone.gzphotoeditor.AndroidGifVideoProjectRecoveryTest#verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#effectLimitGuidanceDistinguishesLayerProjectAndGroupAtLargeText",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#fixedMaskGuidanceKeepsApplyResetLinkAndCancelDistinctAtLargeText",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#zeroOpacityTransformGuidanceRestoresOnlyItsLayerWithOneUndoableEdit",
+    "com.greenezone.gzphotoeditor.ProGuidanceUiTest#precisionLayerMenusExplainLayeredRefusalsAndKeepEditableWorkAvailable",
+    "com.greenezone.gzphotoeditor.AndroidProSavedSelectionGestureTest#savedSelectionGuidanceMatchesClearAndReplacementHistory",
+    "com.greenezone.gzphotoeditor.AndroidProLocalToneTest#tonalPointLimitGuidanceDistinguishesPhotoAndProjectWithoutChangingWork",
+    "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtElevenLayersReportsOneAcceptedPhoto",
+    "com.greenezone.gzphotoeditor.ProImportedGeometryTest#partialImportAtTenLayersReportsTwoAcceptedPhotos",
+    "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#staleNamedSaveRequiresExplicitCopyAndKeepsRetryableStorageSeparate",
+    "com.greenezone.gzphotoeditor.AndroidProDepartureContractTest#fullNamedProjectListReturnsToEditsWithoutRetryAndSavesAfterARealSlotIsFreed",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#stalePhotoUpdateAndReplaceRequireAnExplicitNewProject",
+    "com.greenezone.gzphotoeditor.AndroidGifProjectIdentityTest#fullPhotoLibraryReturnsToWorkAndStorageFailureStillRetries",
+    "com.greenezone.gzphotoeditor.AndroidGifLegacyFramingRouteTest#actualV4DisplayCopyPreviewsBothFramingsAndKeepsTheOriginalNamedBytes",
+    "com.greenezone.gzphotoeditor.AndroidProHierarchyGestureTest#sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups",
+    "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#duplicateKindsKeepDistinctStableRowsThroughMovesToggleAndRemoval",
+    "com.greenezone.gzphotoeditor.AndroidProOrderedEffectsPanelTest#busyOldOwnerAndMissingSelectionNeverExposeAnEditableReplacement",
+    "com.greenezone.gzphotoeditor.AndroidGifWorkspacePlaybackTest#editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder"
+  ],
+  "app": {
+    "file": "/workspace/scratch/96228d269f56/verification/pro-ux-sweep/retry-inputs/app.apk",
+    "size": 70764236,
+    "sha256": "39aef96a4d27977d26c4ae9f5d3fe9433c05e7baf7ad53e76b44972341184ceb",
+    "signing_block_start": 70746363,
+    "central_directory_start": 70750459,
+    "eocd_start": 70764214,
+    "v2_signers": [
+      {
+        "certificate_sha256": "5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41",
+        "certificate_chain_sha256": [
+          "5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41"
+        ],
+        "public_key_sha256": "a5c92b6575606adfbed076381e95faa57d7e31cccf07155d868853653f77a70b",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "d6fa573f1a2b5a2c731fb4293d7889b685442b2eaf70665b38e96f5d98f729da"
+          }
+        ],
+        "attribute_ids": [],
+        "signed_data_tail_hex": "00000000",
+        "signed_data_tail_form": "apksig-empty-fourth-field",
+        "ignored_unknown_algorithms": []
+      }
+    ],
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "own_receipt_binding": "PASS: each extracted certificate and public key equals its own archived receipt",
+    "scope": "APK v2 cryptographic signatures, protected-content digests and binary package; no certificate trust, v1/v3/v4 or installability claim"
+  },
+  "test": {
+    "file": "/workspace/scratch/96228d269f56/verification/pro-ux-sweep/retry-inputs/test.apk",
+    "size": 192492995,
+    "sha256": "621cce28baf45ee73f4da5035222d4b6ed684eefe450f3798acdd30ee89cd9c5",
+    "signing_block_start": 192478559,
+    "central_directory_start": 192482655,
+    "eocd_start": 192492973,
+    "v2_signers": [
+      {
+        "certificate_sha256": "5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41",
+        "certificate_chain_sha256": [
+          "5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41"
+        ],
+        "public_key_sha256": "a5c92b6575606adfbed076381e95faa57d7e31cccf07155d868853653f77a70b",
+        "algorithms": [
+          {
+            "algorithm": "0x103",
+            "signature_verified": true,
+            "chunked_digest_verified": true,
+            "content_digest": "3323ae15e38c0a5e2a12c502a4523e74a05e5f8cc4f21ae5e4560e7da46bec24"
+          }
+        ],
+        "attribute_ids": [],
+        "signed_data_tail_hex": "00000000",
+        "signed_data_tail_form": "apksig-empty-fourth-field",
+        "ignored_unknown_algorithms": []
+      }
+    ],
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "own_receipt_binding": "PASS: each extracted certificate and public key equals its own archived receipt",
+    "scope": "APK v2 cryptographic signatures, protected-content digests and binary package; no certificate trust, v1/v3/v4 or installability claim"
+  },
+  "signer": "5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41",
+  "public_key": "a5c92b6575606adfbed076381e95faa57d7e31cccf07155d868853653f77a70b",
+  "signer_binding": "Each APK binds to its OWN archived certificate/public key; current app and test match.",
+  "verifier_sha256": {
+    "verify_apks.py": "60eb0b9fb7356bf9f36850ab9a86f1c4e1e487c483ad59c43b9d9860ce69aac6",
+    "verify_inputs.py": "0b654100753259ed13c16b3105fac1d603380c1b703a8631ac93f486c885381a",
+    "verify_receipts.py": "29e27f9ce8c87ed083a55964ec8c945ef37cbc6c4f03f3e7699de25833e5ec1f"
+  }
+}

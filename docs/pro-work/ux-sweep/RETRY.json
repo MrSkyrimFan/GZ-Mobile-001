@@ -43,7 +43,7 @@
       "owner": "pro"
     }
   ],
-  "stage": "run-accepted",
+  "stage": "signed-input-built-android-running",
   "selectors": [
     "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#reversedTrimKeepsItsStartAndCommitsTheShownRange",
     "com.greenezone.gzphotoeditor.AndroidGifDepartureContractTest#partialPhotoImportReportsActualCountsAndKeepsOrder",
@@ -469,7 +469,7 @@
   "lastBoardComment": 7680874153,
   "preDispatchComment": 7680905923,
   "dispatchRequestAt": "2026-12-13 21:41:28 UTC",
-  "lastStatusRequestAt": "2026-12-13 21:44:38 UTC",
+  "lastStatusRequestAt": "2026-12-13 21:47:48 UTC",
   "discovery": {
     "head": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3",
     "event": "push",
@@ -566,5 +566,37 @@
     "noOwnedPathOverlap": true,
     "sharedChanges": "SaveNameDialog optional enabled/validateName preserve null/default Pro/GIF behavior; Header optional deleteScope defaultsnull. Export size validation retains same allowed math. VerifiedNewDocument tracks attempted writes and improves failed-copy warnings, preserving copy/identity/readback checks and cancellation. Actual carry waits for actualmain; default-naming revision remains outside415."
   },
-  "acceptedComment": 7680989380
+  "acceptedComment": 7680989380,
+  "inputArtifact": {
+    "id": 16699025992,
+    "name": "pilot-signed-inputs-and-shard-plan",
+    "size_in_bytes": 212522333,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16699025992",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16699025992/zip",
+    "expired": false,
+    "created_at": "2026-12-13T21:47:35Z",
+    "expires_at": "2027-03-13T21:41:32Z",
+    "updated_at": "2026-12-13T21:47:35Z",
+    "digest": "sha256:a7b99cd8958d9aa69cc9ea39fe07c5a9700afd4039102e25e04d7f072fd3c27f",
+    "workflow_run": {
+      "id": 49167632756,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/check-pro-ux-access",
+      "head_sha": "8f2fc94ed055dbbd761ea8b8b8f9a3565ea934d3"
+    }
+  },
+  "inputVerified": {
+    "passed": true,
+    "artifact": 16699025992,
+    "archiveSha256": "a7b99cd8958d9aa69cc9ea39fe07c5a9700afd4039102e25e04d7f072fd3c27f",
+    "archiveSize": 212522333,
+    "appSha256": "39aef96a4d27977d26c4ae9f5d3fe9433c05e7baf7ad53e76b44972341184ceb",
+    "testSha256": "621cce28baf45ee73f4da5035222d4b6ed684eefe450f3798acdd30ee89cd9c5",
+    "certificate": "5eb4203916f86706b4513d870fb9a5da5f2349ef07a5b89c7fc848983f47cf41",
+    "publicKey": "a5c92b6575606adfbed076381e95faa57d7e31cccf07155d868853653f77a70b",
+    "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "ownReceiptBinding": true
+  },
+  "inputComment": 7681036922
 }
