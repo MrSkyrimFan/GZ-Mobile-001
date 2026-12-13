@@ -1,5 +1,10 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.graphics.Bitmap
+import android.graphics.BlendMode
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.RectF
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -336,17 +341,34 @@ internal object ProImageSize {
         // A finite positive witness reads at most three rows from the renderer's
         // bounded alpha band without decoding the source. No witness means conservative
         // refusal, not an exhaustive search over every native raster sample.
-        ProRaster.FeatherCoverage(layer, output.width, output.height).use { feather ->
-            for (y in rows) {
-                feather.readRow(y, coverage)
-                for (x in columns) {
-                    val point = photo.pointAt(x + .5f, y + .5f) ?: continue
-                    if (point.x >= 1f || point.y >= 1f) continue
-                    val alpha = scaleAlpha(coverage[x], opacity)
-                    if (alpha > 0) return alpha
+        val nativePixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        try {
+            val nativeCanvas = Canvas(nativePixel)
+            val nativePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = opacity.coerceIn(0, 255)
+                blendMode = BlendMode.SRC_OVER
+            }
+            ProRaster.FeatherCoverage(layer, output.width, output.height).use { feather ->
+                for (y in rows) {
+                    feather.readRow(y, coverage)
+                    for (x in columns) {
+                        val point = photo.pointAt(x + .5f, y + .5f) ?: continue
+                        if (point.x >= 1f || point.y >= 1f) continue
+                        if (scaleAlpha(coverage[x], opacity) == 0) continue
+                        // An opaque photo masked by this coverage reaches the Normal
+                        // opacity save-layer with this alpha. Confirm native rounding
+                        // with one reusable pixel before calling it a visible witness.
+                        nativePixel.eraseColor(Color.TRANSPARENT)
+                        val saved = nativeCanvas.saveLayer(0f, 0f, 1f, 1f, nativePaint)
+                        try {
+                            nativeCanvas.drawColor(Color.argb(coverage[x], 255, 255, 255))
+                        } finally { nativeCanvas.restoreToCount(saved) }
+                        val alpha = nativePixel.getPixel(0, 0) ushr 24
+                        if (alpha > 0) return alpha
+                    }
                 }
             }
-        }
+        } finally { nativePixel.recycle() }
         return 0
     }
 
