@@ -10,10 +10,14 @@ import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +32,8 @@ import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
 import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.editor.TextFont
@@ -208,6 +214,103 @@ class AndroidRegularPhotoPackageRouteTest {
             }
         } finally {
             retained.forEach(::removeFixtureSource)
+        }
+    }
+
+    @Test fun ordinaryNamedProjectRefusesChangedOriginalAndReopensExactAlias() {
+        val name = "Verified named photo"
+        val needsOriginal = "Saved project needs its original photo"
+        val originalBytes = raster(Color.RED)
+        val changedBytes = raster(Color.GREEN)
+        val currentBytes = raster(Color.BLUE)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val original = fixture.png("named-original", originalBytes)
+            val alias = fixture.png("named-original-alias", originalBytes)
+            val currentUri = fixture.png("named-current-photo", currentBytes)
+            assertNotEquals(original, alias)
+
+            fixture.withEditor(compose) { editor ->
+                editor.openOrdinary(original)
+                val opened = editor.awaitRegular { it.uri == original }
+                assertNull(opened.precision)
+                val tools = compose.onNodeWithTag("photo-tools")
+                compose.waitUntil(15_000) { tools.isDisplayed() }
+                tools.performScrollToNode(hasText("Light", substring = false))
+                compose.onNodeWithText("Light", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+                editor.setExposure(-1f, "-1.00")
+                val edited = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.grade.exposure == -1f
+                }
+                editor.saveProject(name, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                val proof = ProMaskSourceRef(NativeWorkFiles.digest(originalBytes), originalBytes.size.toLong(),
+                    ProPixelSize(7, 5))
+                assertEquals(proof, named.content.ordinaryOriginalProof)
+                assertEquals(original, named.content.image)
+                assertEquals(edited.document, named.content.document)
+                val generation = requireNotNull(regularProjectPayloadFile(fixture.storage, name))
+                val record = generation.readBytes()
+                assertEquals(NativeWorkFiles.digest(record), named.project.version)
+                assertNotEquals(proof.sha256, named.project.version)
+                editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == edited.document
+                }
+
+                fun assertNamedUnchanged() {
+                    assertEquals(named, ProjectStore.loadNamed(fixture.storage, name))
+                    assertEquals(generation, regularProjectPayloadFile(fixture.storage, name))
+                    assertArrayEquals(record, generation.readBytes())
+                }
+
+                editor.openProject(name, restoredPhoto = true)
+                editor.waitText("Project restored")
+                val normallyReopened = editor.awaitRegular {
+                    it.ownerId != opened.ownerId && it.uri == original && it.savedRef == named.project &&
+                        it.document == edited.document && it.clean == edited.document
+                }
+
+                editor.openOrdinary(currentUri, scrollToCommand = true)
+                val current = editor.awaitRegular { it.ownerId != normallyReopened.ownerId && it.uri == currentUri }
+                assertArrayEquals(originalBytes, fixture.read(original))
+                replace(original, changedBytes)
+                assertArrayEquals(changedBytes, fixture.read(original))
+
+                fun assertCurrentPreserved() {
+                    assertEquals(current, editor.awaitRegular { it.uri == currentUri })
+                    assertArrayEquals(currentBytes, fixture.read(currentUri))
+                    assertArrayEquals(changedBytes, fixture.read(original))
+                    assertArrayEquals(originalBytes, fixture.read(alias))
+                    assertNamedUnchanged()
+                }
+
+                editor.openProject(name, restoredPhoto = true)
+                editor.waitText(needsOriginal)
+                compose.onNodeWithText("Cancel", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithText(needsOriginal, substring = false).fetchSemanticsNodes().isEmpty()
+                }
+                assertCurrentPreserved()
+
+                editor.openProject(name, restoredPhoto = true)
+                editor.waitText(needsOriginal)
+                editor.chooseNamedProjectOriginal(original)
+                editor.waitText("The file could not be verified as the exact original.", substring = true)
+                assertCurrentPreserved()
+
+                editor.chooseNamedProjectOriginal(alias)
+                editor.waitText("Original relinked. Saved project opened.")
+                val reopened = editor.awaitRegular {
+                    it.ownerId != current.ownerId && it.uri == alias && it.savedRef == named.project
+                }
+                assertNull(reopened.precision)
+                assertEquals(edited.document, reopened.document)
+                assertEquals(edited.document, reopened.clean)
+                assertNamedUnchanged()
+                assertArrayEquals(originalBytes, fixture.read(reopened.uri))
+                assertArrayEquals(changedBytes, fixture.read(original))
+                assertArrayEquals(currentBytes, fixture.read(currentUri))
+            }
         }
     }
 

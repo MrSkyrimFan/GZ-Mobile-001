@@ -232,8 +232,16 @@ private data class PhotoReplacement(
     val panorama: PreparedPanorama? = null,
     val reblendPrior: NativeWorkState? = null,
     val packagedPhoto: RegularPortablePhotoFile.Imported? = null,
-    val assignedPrecisionSource: RegularPrecisionSource.Identity? = null
+    val assignedPrecisionSource: RegularPrecisionSource.Identity? = null,
+    val ordinaryOriginalProof: ProMaskSourceRef? = null
 )
+
+private class RegularNamedOriginalRequest(
+    val replacement: PhotoReplacement,
+    val departure: PhotoDeparture
+) {
+    val project = requireNotNull(replacement.projectRef)
+}
 
 private data class PrecisionSourceProfileChoice(
     val token: WorkspaceOperationToken,
@@ -601,7 +609,7 @@ fun PhotoEditorScreen(
     onDoneCollagePhoto: ((CollagePhoto) -> Unit)? = null,
     onCancelCollagePhoto: (() -> Unit)? = null,
     onRequestCollageWorkspace: ((WorkspaceMode, CollagePhoto?) -> Unit)? = null,
-    savePhotoProject: (Context, ProjectSaveIntent, Uri, EditDocument) -> ProjectSaveResult = ProjectStore::saveNamed,
+    savePhotoProject: ((Context, ProjectSaveIntent, Uri, EditDocument) -> ProjectSaveResult)? = null,
     onDeleteCollageWork: (() -> Unit)? = null,
     beforeInlineWorkspaceSave: suspend (ProjectSaveIntent) -> Unit = {},
     recoverStandaloneRegular: Boolean = false,
@@ -653,6 +661,8 @@ fun PhotoEditorScreen(
     var nativeOpenError by remember(context) { mutableStateOf<String?>(null) }
     var draftOriginalRequest by remember(context) { mutableStateOf<RegularDraftOriginalRequest?>(null) }
     var draftOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
+    var namedOriginalRequest by remember(context) { mutableStateOf<RegularNamedOriginalRequest?>(null) }
+    var namedOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
     val latestNamedPreparation by rememberUpdatedState(stagedNamedPro)
     DisposableEffect(context) {
         onDispose { latestNamedPreparation?.photo?.discard() }
@@ -980,6 +990,11 @@ fun PhotoEditorScreen(
             workspaceNavigation.current == WorkspaceMode.PHOTO
     }
 
+    fun ownsNamedOriginal(request: RegularNamedOriginalRequest): Boolean =
+        namedOriginalRequest === request && pendingDeparture == request.departure &&
+            departureOwned(request.departure) && selectedProject == request.project &&
+            workspaceNavigation.current == WorkspaceMode.PHOTO
+
     fun loadPhoto(
         uri: Uri,
         restored: EditDocument? = null,
@@ -997,7 +1012,9 @@ fun PhotoEditorScreen(
         expectedCatalogAsset: RegularCatalog.SourceAsset? = null,
         packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
-        beforePreparing: () -> Boolean = { true },
+        onVerifiedSourceFailure: (() -> Unit)? = null,
+        provisionalOriginalGrant: Boolean = false,
+        beforePreparing: suspend () -> Boolean = { true },
         onPrecisionProfileRequired: ((RegularPrecisionSource.OpenResult.AssignmentRequired) -> Unit)? = null,
         onLoadFinished: () -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
@@ -1008,12 +1025,17 @@ fun PhotoEditorScreen(
             operationBusy = true
             if (!restoringExport) notice = "Opening photo…"
             var unownedPhoto: PreparedRegularPhoto? = null
+            var originalGrant: ProLinkGrantLeases.Lease? = null
             try {
                 if (!beforePreparing()) return@launch
-                try {
-                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } catch (_: SecurityException) {
-                    // Some pickers grant access only for this session.
+                if (provisionalOriginalGrant) {
+                    withContext(Dispatchers.IO) { originalGrant = holdRegularOriginalGrant(resolver, uri) }
+                } else {
+                    try {
+                        resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: SecurityException) {
+                        // Some pickers grant access only for this session.
+                    }
                 }
                 val prepared = when {
                     onPrecisionProfileRequired != null -> {
@@ -1062,6 +1084,7 @@ fun PhotoEditorScreen(
                 unownedPhoto = prepared
                 if (request != loadingToken || !beforePublish()) return@launch
                 publish(prepared, { request == loadingToken }) {
+                    originalGrant?.adopted()
                     installPreparedPhoto(prepared, uri, restored, establishBaseline, restoringExport,
                         projectRef, restoredOwnerId)
                     unownedPhoto = null
@@ -1077,6 +1100,8 @@ fun PhotoEditorScreen(
             } catch (error: Exception) {
                 if (request == loadingToken && expectedCatalog != null && !restoringExport) {
                     onCatalogFailure(error.message ?: "The catalog photo could not be opened.")
+                } else if (request == loadingToken && unownedPhoto == null && onVerifiedSourceFailure != null) {
+                    if (beforePublish()) onVerifiedSourceFailure()
                 } else if (request == loadingToken && (!restoringExport || !exporting)) {
                     val sourceName = if (expectedPrecision == null && unownedPhoto == null) when (precisionFormat) {
                         RegularPrecisionFormat.DNG -> "DNG"
@@ -1099,10 +1124,14 @@ fun PhotoEditorScreen(
                 }
             } finally {
                 unownedPhoto?.discard()
+                originalGrant?.let { lease ->
+                    withContext(NonCancellable) { withContext(Dispatchers.IO) { lease.close() } }
+                }
                 onLoadFinished()
                 if (request == loadingToken) {
                     operationBusy = false
-                    if (precisionSourceProfileChoice?.let(::ownsPrecisionSourceProfileChoice) != true &&
+                    if (namedOriginalRequest?.let(::ownsNamedOriginal) != true &&
+                        precisionSourceProfileChoice?.let(::ownsPrecisionSourceProfileChoice) != true &&
                         pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_HDR_PQ,
                             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
@@ -1911,7 +1940,15 @@ fun PhotoEditorScreen(
         nativeOpenError = null
     }
 
+    fun clearNamedOriginal() {
+        if (namedOriginalRequest == null) return
+        namedOriginalRequest = null
+        namedOriginalPicker = null
+        nativeOpenError = null
+    }
+
     fun cancelDeparture() {
+        clearNamedOriginal()
         draftOriginalRequest?.let(::dismissDraftOriginal)
         pendingDeparture?.replacement?.packagedPhoto?.close()
         photoPackageTransfer = null
@@ -2043,7 +2080,7 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun openPreparedPhoto(candidate: PhotoReplacement) {
+    fun openPreparedPhoto(candidate: PhotoReplacement, reconnect: RegularNamedOriginalRequest? = null) {
         val hdrMerge = candidate.hdrMerge
         val focusStack = candidate.focusStack
         val panorama = candidate.panorama
@@ -2060,18 +2097,26 @@ fun PhotoEditorScreen(
             cancelDeparture()
             return
         }
-        fun ownsDeparture() = pendingDeparture == pending && departureOwned(pending)
+        val verifiedNamed = candidate.projectRef.takeIf { candidate.ordinaryOriginalProof != null }
+        fun ownsDeparture() = pendingDeparture == pending && departureOwned(pending) &&
+            (verifiedNamed == null || selectedProject == verifiedNamed) &&
+            (reconnect == null || ownsNamedOriginal(reconnect))
+        suspend fun namedVersionUnchanged(): Boolean = verifiedNamed == null || withContext(Dispatchers.IO) {
+            ProjectStore.loadNamed(context, verifiedNamed) != null
+        }
         val catalogOpen = candidate.catalogOpen
         val reblendPrior = candidate.reblendPrior
         val hdrMotionRevision = hdrMerge?.revisedRecipe != null
         val focusRevision = focusStack?.revisedRecipe != null
         val compositeRevision = hdrMotionRevision || focusRevision || panorama?.reblendInputs != null
         fun finishOpen() {
+            clearNamedOriginal()
             pendingDeparture = null
             precisionSourceProfileChoice = null
             showRegularExit = false
             showProjects = false
             if (catalogOpen != null) showCatalog = false
+            if (reconnect != null) notice = "Original relinked. Saved project opened."
             if (reblendPrior != null) notice = when {
                 hdrMotionRevision -> "Revised HDR copy opened. Previous HDR merge kept in working drafts."
                 focusRevision -> "Revised focus copy opened. Previous focus stack kept in working drafts."
@@ -2103,6 +2148,11 @@ fun PhotoEditorScreen(
         val standaloneOpen = recoverStandaloneRegular && tileEntryBaseline == null && onDoneCollagePhoto == null &&
             (outgoing != null || knownVacant && !legacyExportOwner)
         if (!standaloneOpen) {
+            if (reconnect != null) {
+                cancelDeparture()
+                reportOpenFailure("The current photo changed. Open the saved project again.")
+                return
+            }
             if (packaged != null) {
                 cancelDeparture()
                 notice = "Open a photo package from the standalone Regular workspace."
@@ -2121,6 +2171,7 @@ fun PhotoEditorScreen(
             }
             loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
                 projectRef = candidate.projectRef,
+                expectedCollageSource = candidate.ordinaryOriginalProof,
                 captureCollageSource = initialCollagePhoto != null,
                 beforePublish = {
                     ownsDeparture() && (!pending.discard || photoExport.resolveNativeDraft(photoOwnerId))
@@ -2143,16 +2194,31 @@ fun PhotoEditorScreen(
             precisionFormat = candidate.precisionFormat,
             expectedPrecision = candidate.assignedPrecisionSource ?: packaged?.precision ?: hdrMerge?.identity
                 ?: focusStack?.identity ?: panorama?.identity ?: catalogOpen?.source?.precisionIdentity(),
-            expectedCollageSource = packaged?.takeIf { it.precision == null }?.let {
+            expectedCollageSource = candidate.ordinaryOriginalProof ?: packaged?.takeIf { it.precision == null }?.let {
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
             expectedCatalogAsset = catalogOpen?.source,
             packagedStickers = packaged?.previewStickers(context),
             onCatalogFailure = { catalogStatus = it },
+            onVerifiedSourceFailure = if (verifiedNamed == null) null else { ->
+                if (reconnect == null) namedOriginalRequest = RegularNamedOriginalRequest(candidate, pending)
+                nativeOpenError = if (reconnect == null) null
+                    else "The file could not be verified as the exact original. Your photo is unchanged."
+                notice = ""
+            },
+            provisionalOriginalGrant = reconnect != null,
             beforePreparing = {
-                packageInstallation = packaged?.beginInstallation() == true
-                packaged == null || packageInstallation
+                if (reconnect != null && (!ownsDeparture() || !namedVersionUnchanged() || !ownsDeparture())) {
+                    if (ownsDeparture()) {
+                        cancelDeparture()
+                        reportOpenFailure("This saved project changed. Open it again. Your photo is unchanged.")
+                    }
+                    false
+                } else {
+                    packageInstallation = packaged?.beginInstallation() == true
+                    packaged == null || packageInstallation
+                }
             },
             onPrecisionProfileRequired = if (inspectSourceProfile) { untagged ->
                 if (workspaceNavigation.current == WorkspaceMode.PHOTO) {
@@ -2187,7 +2253,8 @@ fun PhotoEditorScreen(
                     precision = photo.precision?.identity,
                     precisionFormat = photo.precision?.format ?: RegularPrecisionFormat.PNG16,
                     ordinaryOriginalProof = photo.sourceIdentity.takeIf {
-                        pending.kind == PhotoDepartureKind.PICK_PHOTO && photo.precision == null
+                        photo.precision == null &&
+                            (pending.kind == PhotoDepartureKind.PICK_PHOTO || verifiedNamed != null)
                     }
                 )
                 val next = NativeWorkState(owner, NativeWorkMode.REGULAR, regular, pro = null, link = null)
@@ -2243,10 +2310,14 @@ fun PhotoEditorScreen(
                         }
                     }
                     var catalogRejected = false
+                    var namedRejected = false
                     var reblendExportHeld = false
                     val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
                         write = { catalog ->
-                            if (catalogOpen == null) {
+                            if (verifiedNamed != null && (!namedVersionUnchanged() || !stillOwned())) {
+                                namedRejected = true
+                                NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                            } else if (catalogOpen == null) {
                                 when {
                                     parked != null && catalog.active?.ref != outgoing?.ref ->
                                         NativeWorkResult.Failed(NativeWorkFailure.STALE)
@@ -2314,7 +2385,9 @@ fun PhotoEditorScreen(
                             }
                         })
                     if (failed != null && stillOwned()) {
+                        if (namedRejected) cancelDeparture()
                         reportOpenFailure(when {
+                            namedRejected -> "This saved project changed. Open it again. Your photo is unchanged."
                             reblendExportHeld -> when {
                                 hdrMotionRevision -> "Finish or dismiss the previous export before revising this HDR merge. Your HDR merge is unchanged."
                                 focusRevision -> "Finish or dismiss the previous export before revising this focus stack. Your focus stack is unchanged."
@@ -2991,6 +3064,11 @@ fun PhotoEditorScreen(
             }
             return
         }
+        val ordinarySave = request.source.regular?.takeIf {
+            isStandaloneRegular(request.source) && it.precision == null && it.uri == sourceUri &&
+                catalogIdentity == null && it.uri.authority != context.packageName + ".nativework"
+        }
+        val ordinarySaveProof = collageSourceIdentity.takeIf { ordinarySave != null }
         switchBusy = true
         switchError = null
         scope.launch {
@@ -3039,7 +3117,10 @@ fun PhotoEditorScreen(
                         is NativeWorkResult.Ok -> {
                             stagedManifests += result.value
                             beforeInlineWorkspaceSave(save)
-                            nativeStore.saveNamed(save, result.value)
+                            if (ordinarySave != null && ordinarySaveProof != null) withContext(Dispatchers.IO) {
+                                ProjectStore.saveNamed(context, save, ordinarySave.uri, ordinarySave.document,
+                                    ordinaryOriginalProof = ordinarySaveProof)
+                            } else nativeStore.saveNamed(save, result.value)
                         }
                         is NativeWorkResult.Failed -> ProjectSaveResult.Rejected(ProjectSaveFailure.STORAGE_FAILURE)
                     }
@@ -3582,7 +3663,7 @@ fun PhotoEditorScreen(
                     }
                 }
             }
-            PhotoDepartureKind.REPLACE_PHOTO -> pending.replacement?.let(::openPreparedPhoto)
+            PhotoDepartureKind.REPLACE_PHOTO -> pending.replacement?.let { openPreparedPhoto(it) }
         }
     }
 
@@ -3625,6 +3706,10 @@ fun PhotoEditorScreen(
             it.regular?.ownerId == photoOwnerId && standaloneRegularRoot() == null
         }?.let { captureNativeWork(NativeWorkMode.REGULAR) }
         val capturedDocument = document
+        val capturedProof = collageSourceIdentity.takeIf {
+            linked == null && standaloneRegularRoot()?.state?.regular?.uri == uri &&
+                catalogIdentity == null && uri.authority != context.packageName + ".nativework"
+        }
         val capturedOwner = photoOwnerId
         val capturedRevision = contentRevision
         val capturedDeparture = pendingDeparture
@@ -3633,7 +3718,9 @@ fun PhotoEditorScreen(
         operationBusy = true
         scope.launch {
             val result = if (linked == null) withContext(Dispatchers.IO) {
-                savePhotoProject(context, intent, uri, capturedDocument)
+                savePhotoProject?.invoke(context, intent, uri, capturedDocument)
+                    ?: ProjectStore.saveNamed(context, intent, uri, capturedDocument,
+                        ordinaryOriginalProof = capturedProof)
             } else when (val prepared = nativeStore.prepare(linked)) {
                 is NativeWorkResult.Ok -> try { nativeStore.saveNamed(intent, prepared.value) }
                     finally { nativeStore.release(prepared.value) }
@@ -4235,9 +4322,47 @@ fun PhotoEditorScreen(
     }
 
     val draftOriginal = draftOriginalRequest
-    if (draftOriginal != null) {
-        RegularDraftOriginalDialog(
+    val namedOriginal = namedOriginalRequest
+    if (namedOriginal != null) {
+        RegularExactOriginalDialog(
+            request = namedOriginal, pickerAttempt = namedOriginalPicker, busy = busy,
+            title = "Saved project needs its original photo", mimeTypes = arrayOf("image/*", "application/octet-stream"),
+            message = nativeOpenError ?: "Choose the original file used by this saved project.",
+            ownsRequest = { ownsNamedOriginal(namedOriginal) },
+            onChoose = {
+                if (ownsNamedOriginal(namedOriginal) && !busy && namedOriginalPicker == null) {
+                    namedOriginalPicker = Any()
+                }
+            },
+            onResult = { attempt, uri ->
+                if (namedOriginalPicker === attempt && ownsNamedOriginal(namedOriginal)) {
+                    namedOriginalPicker = null
+                    if (uri != null && !busy) {
+                        val alternate = uri.normalizeScheme()
+                        if (alternate.scheme == "content" && !alternate.authority.isNullOrBlank()) {
+                            nativeOpenError = null
+                            openPreparedPhoto(namedOriginal.replacement.copy(uri = alternate), namedOriginal)
+                        } else nativeOpenError = "The file could not be verified as the exact original. Your photo is unchanged."
+                    }
+                }
+            },
+            onDismiss = {
+                if (!busy && namedOriginalRequest === namedOriginal) {
+                    if (pendingDeparture == namedOriginal.departure && departureOwned(namedOriginal.departure)) {
+                        cancelDeparture()
+                    } else clearNamedOriginal()
+                }
+            }
+        )
+    } else if (draftOriginal != null) {
+        RegularExactOriginalDialog(
             request = draftOriginal, pickerAttempt = draftOriginalPicker, busy = busy,
+            title = "Working draft needs its original",
+            mimeTypes = when (draftOriginal.format) {
+                null -> arrayOf("image/*", "application/octet-stream")
+                RegularPrecisionFormat.TIFF16 -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                else -> arrayOf("image/png", "application/octet-stream")
+            },
             message = nativeOpenError ?: "Choose the original file used by this working draft.",
             ownsRequest = { ownsDraftOriginal(draftOriginal) },
             onChoose = {
@@ -6079,7 +6204,8 @@ fun PhotoEditorScreen(
                             scope.launch {
                                 val loaded = withContext(Dispatchers.IO) { ProjectStore.loadNamed(context, expected) }
                                 operationBusy = false
-                                if (pendingDeparture != captured || !departureOwned(captured)) return@launch
+                                if (pendingDeparture != captured || !departureOwned(captured) ||
+                                    selectedProject != expected) return@launch
                                 if (loaded == null) {
                                     cancelDeparture()
                                     notice = "Could not open that project. Your photo is unchanged."
@@ -6088,7 +6214,8 @@ fun PhotoEditorScreen(
                                     if (manifest == null) {
                                         showProjects = false
                                         openPreparedPhoto(PhotoReplacement(loaded.content.image, loaded.content.document,
-                                            loaded.project.name, loaded.project))
+                                            loaded.project.name, loaded.project,
+                                            ordinaryOriginalProof = loaded.content.ordinaryOriginalProof))
                                     } else {
                                         var staged: PreparedNamedWorkspace? = null
                                         var adopted = false
@@ -6216,10 +6343,12 @@ fun PhotoEditorScreen(
 }
 
 @Composable
-private fun RegularDraftOriginalDialog(
-    request: RegularDraftOriginalRequest,
+private fun RegularExactOriginalDialog(
+    request: Any,
     pickerAttempt: Any?,
     busy: Boolean,
+    title: String,
+    mimeTypes: Array<String>,
     message: String,
     ownsRequest: () -> Boolean,
     onChoose: () -> Unit,
@@ -6233,7 +6362,7 @@ private fun RegularDraftOriginalDialog(
     key(request) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Working draft needs its original") },
+            title = { Text(title) },
             text = { Text(if (busy) "Verifying the original…" else message) },
             confirmButton = {
                 TextButton(onClick = onChoose, enabled = !busy && pickerAttempt == null) {
@@ -6246,13 +6375,7 @@ private fun RegularDraftOriginalDialog(
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 onResult(pickerAttempt, uri)
             }
-            LaunchedEffect(pickerAttempt) {
-                picker.launch(when (request.format) {
-                    null -> arrayOf("image/*", "application/octet-stream")
-                    RegularPrecisionFormat.TIFF16 -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
-                    else -> arrayOf("image/png", "application/octet-stream")
-                })
-            }
+            LaunchedEffect(pickerAttempt) { picker.launch(mimeTypes) }
         }
     }
 }
