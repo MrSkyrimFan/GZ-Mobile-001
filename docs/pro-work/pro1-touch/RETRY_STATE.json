@@ -1,6 +1,6 @@
 {
   "role": "GPT-6 PRO 1",
-  "stage": "signed input independently verified; per-tier runtime still pending",
+  "stage": "QUALIFIED — exact method passed once per API29/35; awaiting current-base READY and slot",
   "claim": 7682205798,
   "preflight": 7682254533,
   "application": "ac3d9bbf8966453c7305261527293291e929cbff",
@@ -35,7 +35,7 @@
   },
   "run": 49176623075,
   "attempt": 1,
-  "lastStatusRequestAt": "2026-12-13 23:16:04 UTC",
+  "lastStatusRequestAt": "2026-12-13 23:19:12 UTC",
   "discoveryTransportNote": "Connector discovery normalized identity fields absent; canonical run GET matched exact check/branch/attempt",
   "acceptedReceipt": 7682312010,
   "baseApplicability": {
@@ -161,5 +161,159 @@
     "signer": "e48c29cf9fb06a93909aa2245c019e2232064331d882465de64f131fcfb62e7f",
     "publicKey": "f6448fbc9893161633d618439233312d6ce36b47701c933939baf84b267329ba",
     "proof": "RETRY_INPUT_PROOF.json"
+  },
+  "watchClosedAt": "2026-12-13 23:19:49 UTC",
+  "runtime": {
+    "29": {
+      "passed": true,
+      "artifact": {
+        "id": 16702318465,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 377946,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702318465",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702318465/zip",
+        "expired": false,
+        "created_at": "2026-12-13T23:16:28Z",
+        "expires_at": "2027-03-13T23:06:29Z",
+        "updated_at": "2026-12-13T23:16:28Z",
+        "digest": "sha256:9c7f37ae056c9967b6e14576f46c39cb612f2261e7cf81c07263aea899d4c912",
+        "workflow_run": {
+          "id": 49176623075,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-pro-touch-r2",
+          "head_sha": "01805d601eb7a9f9317f1b3e559a3a8541d28233"
+        }
+      },
+      "rawStarts": {
+        "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce": 1
+      },
+      "rawSuccess": {
+        "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce": 1
+      },
+      "junit": {
+        "tests": 1,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ],
+        "cases": [
+          "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+        ],
+        "failure_records": []
+      },
+      "heap": "256m",
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0"
+      },
+      "seconds": [
+        "6.9"
+      ],
+      "geometry": {
+        "file": "ordinary.logcat.txt",
+        "sha256": "2c3297c410dc4eeeebfeae071630e694e10efa0aaed6aa2621687489705d33e3",
+        "phase_lines": [
+          "12-13 23:16:18.491  7592  7692 I TestRunner: started: measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)",
+          "12-13 23:16:23.056  7592  7692 I ProOpacityTouch: phase=measure full=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) clipped=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) inner=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) innerClipped=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=0.0 opacityBits=0 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=0 sourceRevision=0 undo=0 redo=0",
+          "12-13 23:16:23.223  7592  7692 I ProOpacityTouch: phase=held intermediate full=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) clipped=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) inner=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) innerClipped=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) progress=ProgressBarRangeInfo(current=0.4779338, range=0.0..1.0, steps=0) state=48% root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=0.0 opacityBits=0 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=0 sourceRevision=0 undo=0 redo=0",
+          "12-13 23:16:23.490  7592  7692 I ProOpacityTouch: phase=released endpoint full=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) clipped=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) inner=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) innerClipped=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) progress=ProgressBarRangeInfo(current=1.0, range=0.0..1.0, steps=0) state=100% root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=1.0 opacityBits=1065353216 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=1 sourceRevision=0 undo=1 redo=0",
+          "12-13 23:16:24.522  7592  7692 I ProOpacityTouch: phase=complete slider absent root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=1.0 opacityBits=1065353216 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=3 sourceRevision=0 undo=1 redo=0",
+          "12-13 23:16:25.389  7592  7692 I TestRunner: finished: measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)"
+        ]
+      },
+      "proof": "RETRY_API29.json"
+    },
+    "35": {
+      "passed": true,
+      "artifact": {
+        "id": 16702826807,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 995249,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702826807",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16702826807/zip",
+        "expired": false,
+        "created_at": "2026-12-13T23:16:17Z",
+        "expires_at": "2027-03-13T23:06:29Z",
+        "updated_at": "2026-12-13T23:16:17Z",
+        "digest": "sha256:da72c69b3f9205ce0f8ad8e201029cc8ef54f8e8fc68221361dfb708dd68b0ae",
+        "workflow_run": {
+          "id": 49176623075,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/check-pro-touch-r2",
+          "head_sha": "01805d601eb7a9f9317f1b3e559a3a8541d28233"
+        }
+      },
+      "rawStarts": {
+        "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce": 1
+      },
+      "rawSuccess": {
+        "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce": 1
+      },
+      "junit": {
+        "tests": 1,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "files": [
+          "ordinary/TEST-android-shard.xml"
+        ],
+        "cases": [
+          "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+        ],
+        "failure_records": []
+      },
+      "heap": "192m",
+      "exits": {
+        "ordinary.exit-code.txt": "0",
+        "ordinary.capture-exit-code.txt": "0",
+        "ordinary.guest-exit-proof.txt": "0",
+        "guest-terminal.txt": "0\n",
+        "guest-dispatch.exit-code.txt": "0"
+      },
+      "seconds": [
+        "8.406"
+      ],
+      "geometry": {
+        "file": "ordinary.logcat.txt",
+        "sha256": "6ae53084f812c2cc2c446579a276822a45f90205610ea450cd75eee5e1d05605",
+        "phase_lines": [
+          "12-13 23:16:03.218  3648  3691 I TestRunner: started: measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)",
+          "12-13 23:16:08.606  3648  3691 I ProOpacityTouch: phase=measure full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) inner=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) innerClipped=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(288.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) inputVisible=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2220.0) density=2.75 densityDpi=440 modelOpacity=0.0 opacityBits=0 selected=0 layerId=0c38e6d6-a163-46cc-9813-b5b46eb442fd workId=0 ownerId=b7117b97-bc63-47f0-b3d4-cad4fa34a4d8 contentRevision=0 sourceRevision=0 undo=0 redo=0",
+          "12-13 23:16:08.790  3648  3691 I ProOpacityTouch: phase=held intermediate full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) inner=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) innerClipped=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) progress=ProgressBarRangeInfo(current=0.4779338, range=0.0..1.0, steps=0) state=48% root=[Offset(288.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) inputVisible=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2220.0) density=2.75 densityDpi=440 modelOpacity=0.0 opacityBits=0 selected=0 layerId=0c38e6d6-a163-46cc-9813-b5b46eb442fd workId=0 ownerId=b7117b97-bc63-47f0-b3d4-cad4fa34a4d8 contentRevision=0 sourceRevision=0 undo=0 redo=0",
+          "12-13 23:16:09.148  3648  3691 I ProOpacityTouch: phase=released endpoint full=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) clipped=Rect.fromLTRB(8.0, 1747.0, 1072.0, 1868.0) inner=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) innerClipped=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) progress=ProgressBarRangeInfo(current=1.0, range=0.0..1.0, steps=0) state=100% root=[Offset(288.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) inputVisible=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2220.0) density=2.75 densityDpi=440 modelOpacity=1.0 opacityBits=1065353216 selected=0 layerId=0c38e6d6-a163-46cc-9813-b5b46eb442fd workId=0 ownerId=b7117b97-bc63-47f0-b3d4-cad4fa34a4d8 contentRevision=1 sourceRevision=0 undo=1 redo=0",
+          "12-13 23:16:10.507  3648  3691 I ProOpacityTouch: phase=complete slider absent root=[Offset(288.0, 1807.5),Offset(540.0, 1807.5),Offset(1071.0, 1807.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) inputVisible=Rect.fromLTRB(36.0, 1747.0, 1044.0, 1868.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2220.0) density=2.75 densityDpi=440 modelOpacity=1.0 opacityBits=1065353216 selected=0 layerId=0c38e6d6-a163-46cc-9813-b5b46eb442fd workId=0 ownerId=b7117b97-bc63-47f0-b3d4-cad4fa34a4d8 contentRevision=3 sourceRevision=0 undo=1 redo=0",
+          "12-13 23:16:11.622  3648  3691 I TestRunner: finished: measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)"
+        ]
+      },
+      "proof": "RETRY_API35.json"
+    }
+  },
+  "scope": "Measured interior DOWN, held draft, bounded in-window right-edge drag, exact1 opacity/+1history, untouched sibling/owner, Transform Undo/Redo. No standalone endpoint-tap or handset claim.",
+  "measuredDiagnosis": {
+    "innerX": [
+      36,
+      1044
+    ],
+    "semanticsX": [
+      8,
+      1072
+    ],
+    "density": 2.75,
+    "dpi": 440,
+    "failedDownX": 9,
+    "correctedDownX": 288,
+    "heldX": 540,
+    "endX": 1071,
+    "heldProgress": 0.4779338,
+    "heldCanonicalOpacity": 0,
+    "heldUndo": 0,
+    "releasedOpacity": 1,
+    "releasedUndo": 1,
+    "sourceRevision": 0
   }
 }

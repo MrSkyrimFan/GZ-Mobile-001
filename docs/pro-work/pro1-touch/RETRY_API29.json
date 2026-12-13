@@ -1,0 +1,112 @@
+{
+  "passed": true,
+  "issues": [],
+  "api": "29",
+  "archive_sha256": "9c7f37ae056c9967b6e14576f46c39cb612f2261e7cf81c07263aea899d4c912",
+  "archive_size": 377946,
+  "archive_crc": "PASS",
+  "input_archive_sha256": "6b9573d4ad31977af993e0388d8d3a52e169cc883de87da6ccd99f653d2cac0d",
+  "checkout": "01805d601eb7a9f9317f1b3e559a3a8541d28233",
+  "application_tree": "221b4b88a772f245a32f353b89fb43811c80141a",
+  "methods": [
+    "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+  ],
+  "heap": "256m",
+  "apk_sha256": {
+    "app.apk": "bde53f06c3567f2d84adc8047821202ebde892e8aa82ea345879c1f392a08542",
+    "test.apk": "abb7c9f9428fdc75e3eac82337e620818aa211afbef95e39aa79596c531b3767"
+  },
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce": 1
+  },
+  "raw_non_success_events": [],
+  "raw_other_findings": [],
+  "instrumentation_result_fields": {
+    "stream": "\n\nTime: 6.9\n\nOK (1 test)\n\n"
+  },
+  "final_instrumentation_codes": [
+    -1
+  ],
+  "raw_time_seconds": [
+    "6.9"
+  ],
+  "junit": {
+    "tests": 1,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ],
+    "cases": [
+      "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce"
+    ],
+    "failure_records": []
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0"
+  },
+  "critical_witnesses": {
+    "checkout.txt": "01805d601eb7a9f9317f1b3e559a3a8541d28233\n",
+    "application-tree.txt": "221b4b88a772f245a32f353b89fb43811c80141a\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProOpacityTouchTest#measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\n",
+    "api-level.txt": "29\n",
+    "heap.txt": "256m\n",
+    "apks.sha256": "bde53f06c3567f2d84adc8047821202ebde892e8aa82ea345879c1f392a08542  pilot-input/app.apk\nabb7c9f9428fdc75e3eac82337e620818aa211afbef95e39aa79596c531b3767  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e48c29cf9fb06a93909aa2245c019e2232064331d882465de64f131fcfb62e7f\nSigner #1 certificate SHA-1 digest: e27eb674f0da755c2b2bb3d1ba197844a33f3053\nSigner #1 certificate MD5 digest: 2cb382bbdb4a10358fcbd5855a78956c\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: f6448fbc9893161633d618439233312d6ce36b47701c933939baf84b267329ba\nSigner #1 public key SHA-1 digest: 6bd39fc01d3ffbc87fffa665eccba37678759906\nSigner #1 public key MD5 digest: f930b0cb72fa5dbe4f2c6213147df545\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: e48c29cf9fb06a93909aa2245c019e2232064331d882465de64f131fcfb62e7f\nSigner #1 certificate SHA-1 digest: e27eb674f0da755c2b2bb3d1ba197844a33f3053\nSigner #1 certificate MD5 digest: 2cb382bbdb4a10358fcbd5855a78956c\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: f6448fbc9893161633d618439233312d6ce36b47701c933939baf84b267329ba\nSigner #1 public key SHA-1 digest: 6bd39fc01d3ffbc87fffa665eccba37678759906\nSigner #1 public key MD5 digest: f930b0cb72fa5dbe4f2c6213147df545\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProOpacityTouchTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProOpacityTouchTest:\nINSTRUMENTATION_STATUS: test=measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProOpacityTouchTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 6.9\n\nOK (1 test)\n\n\nINSTRUMENTATION_CODE: -1\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProOpacityTouchTest\" name=\"measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce\" />\n</testsuite>"
+  },
+  "file_sha256": {
+    "api-level.txt": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+    "apks.sha256": "50850034fb8b1254ea4072fa512b95d61414b3078afe929c8f5c568520213e5d",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "57d88ad0e63aa1fa8de38cf0d687ec6221905d135cea196042cd4954da4b6c6a",
+    "application-tree.txt": "3880b1a32c98db3b31ac9b52e109f926396b262522e762d56b142dd5916c1ff8",
+    "checkout.txt": "cc270b7c7a20da02a53babaaed73bfc114e2bf0367379aa6360be144b3e0d9ed",
+    "guest-setup.txt": "109995be2eb7c3280ac91c1c5e9c9eb2edf2f7216e367e9db583db873be59108",
+    "heap.txt": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d",
+    "methods.csv": "6ecf9741e398023dd24477919b2bd4628ff3346d306287bd619a7732bb9fdfce",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "bd7a0cb88ec62fa30303fbaca6820d44971279c309d74ce01d8cf807dfb37260",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "2c3297c410dc4eeeebfeae071630e694e10efa0aaed6aa2621687489705d33e3",
+    "ordinary/TEST-android-shard.xml": "805235aafb1ab9492637fd6449424bbe71a489dc7445f72645ce7112d0e1432b",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "pre-instrumentation-dex-verification.txt": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "57d88ad0e63aa1fa8de38cf0d687ec6221905d135cea196042cd4954da4b6c6a"
+  },
+  "scope": "Exact own-input binding, raw/JUnit identities and exits; APK cryptography is verified separately",
+  "geometry_witness": {
+    "file": "ordinary.logcat.txt",
+    "sha256": "2c3297c410dc4eeeebfeae071630e694e10efa0aaed6aa2621687489705d33e3",
+    "phase_lines": [
+      "12-13 23:16:18.491  7592  7692 I TestRunner: started: measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)",
+      "12-13 23:16:23.056  7592  7692 I ProOpacityTouch: phase=measure full=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) clipped=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) inner=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) innerClipped=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) progress=ProgressBarRangeInfo(current=0.0, range=0.0..1.0, steps=0) state=0% root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=0.0 opacityBits=0 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=0 sourceRevision=0 undo=0 redo=0",
+      "12-13 23:16:23.223  7592  7692 I ProOpacityTouch: phase=held intermediate full=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) clipped=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) inner=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) innerClipped=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) progress=ProgressBarRangeInfo(current=0.4779338, range=0.0..1.0, steps=0) state=48% root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=0.0 opacityBits=0 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=0 sourceRevision=0 undo=0 redo=0",
+      "12-13 23:16:23.490  7592  7692 I ProOpacityTouch: phase=released endpoint full=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) clipped=Rect.fromLTRB(8.0, 1615.0, 1072.0, 1736.0) inner=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) innerClipped=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) progress=ProgressBarRangeInfo(current=1.0, range=0.0..1.0, steps=0) state=100% root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=1.0 opacityBits=1065353216 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=1 sourceRevision=0 undo=1 redo=0",
+      "12-13 23:16:24.522  7592  7692 I ProOpacityTouch: phase=complete slider absent root=[Offset(288.0, 1675.5),Offset(540.0, 1675.5),Offset(1071.0, 1675.5)] local=[Offset(280.0, 60.5),Offset(532.0, 60.5),Offset(1063.0, 60.5)] measuredInput=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) inputVisible=Rect.fromLTRB(36.0, 1615.0, 1044.0, 1736.0) rootBounds=Rect.fromLTRB(0.0, 0.0, 1080.0, 2022.0) density=2.75 densityDpi=440 modelOpacity=1.0 opacityBits=1065353216 selected=0 layerId=f777a7b5-4453-4ea2-b03b-ef3c2875c578 workId=0 ownerId=d06d384c-6f01-4c81-a5ef-8cbaf354f531 contentRevision=3 sourceRevision=0 undo=1 redo=0",
+      "12-13 23:16:25.389  7592  7692 I TestRunner: finished: measuredPhysicalOpacityDragCommitsOnlyItsSelectedLayerOnce(com.greenezone.gzphotoeditor.ProOpacityTouchTest)"
+    ]
+  }
+}
