@@ -142,5 +142,5 @@
   "failure_boundary": "AndroidProEffectActionRouteTest.kt:3878 via assertKept line3847: retained A after selecting B changed selected photo opacity1.0→0.5. Stale real semantics callback applied current B, not A.",
   "unreached": "First custody assertion stopped method; subsequent history/named/action/original preservation assertions at that boundary, fresh B, mode change, fresh Append, Undo/Redo, named reopen and PNG output are unreached. No physical-gesture timing claim.",
   "first_failure_preserved_before_correction": true,
-  "last_request": "2026-12-13 23:33:29 UTC"
+  "last_request": "2026-12-13 23:37:00 UTC"
 }
