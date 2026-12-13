@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE_READY_FINAL_PREFLIGHT_PENDING",
+  "status": "CHECK_PUBLISHED_ACCEPTED_RUN_PENDING",
   "assignment": "C / P09 Ellipse and Freehand root donors",
   "assignment_comment": 7663061428,
   "claim": 7663109567,
@@ -8,9 +8,11 @@
   "actual_main_at_claim": "1808d0c86bb267af89a5a2dddac18d8ee784795b",
   "dependency": {
     "pr": 383,
-    "head": "413a009163fa00f199d68881b360ba42ce82a244",
+    "qualified_head": "413a009163fa00f199d68881b360ba42ce82a244",
+    "actual_merge": "045f18687610bbf79a8867421ad02c7a6b894199",
     "tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
-    "status": "B submitted; exact merge must be rebound when available"
+    "receipt": 7663171894,
+    "status": "MERGED_EXACT_ROOT_BOUND"
   },
   "intake_cutoff_utc": "2026-12-13T01:15:00Z",
   "further_intake": false,
@@ -26,12 +28,15 @@
   "standard_owner": "Sol",
   "standard_reservation": false,
   "apk": "HELD",
-  "next_safe_action": "Obtain finite independent combined source/wrapper preflight CLEAR, read latest board for holds, then publish gpt/check-root-shapes once at exact staged check and record accepted run. Root sole evidence owner. No C slot. B PR383 remains frozen.",
+  "next_safe_action": "Identify the single accepted run for gpt/check-root-shapes at exact1090634d33c7fc0b129f3cc44005f8f757df4276. Do not redispatch. Root owns all evidence. No C slot; Sol #384 occupied. No further intake, cutoff01:15 UTC.",
   "fixture_head": "e2ad7dab58554d69218ffa21e95659bc19a34dea",
   "fixture_tree": "e1cdc9a077f19953f023020b34897836e9748be5",
   "fixture_blob": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
   "application_head": "2907edd66617afb126c1f77a617650e42554bf88",
   "application_tree": "ba5994efd7673ee8387217c91d4f5523e0f99c63",
   "check_head": "1090634d33c7fc0b129f3cc44005f8f757df4276",
-  "check_tree": "fabe6bf6889232e13cd0a659c0b79f62571678a2"
+  "check_tree": "fabe6bf6889232e13cd0a659c0b79f62571678a2",
+  "preflight_comment": 7663202618,
+  "preflight": "CLEAR independent final source/wrapper review",
+  "check_published": true
 }

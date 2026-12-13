@@ -1,5 +1,5 @@
 {
-  "status": "FINAL_PREFLIGHT_PENDING",
+  "status": "PREFLIGHT_CLEAR_CHECK_PUBLISHED",
   "base": "413a009163fa00f199d68881b360ba42ce82a244",
   "base_tree": "f183804572fe8b6911eb587b61cde2fbc7868cf7",
   "claim": 7663109567,
@@ -84,9 +84,11 @@
   "application_tree": "ba5994efd7673ee8387217c91d4f5523e0f99c63",
   "check_tree": "fabe6bf6889232e13cd0a659c0b79f62571678a2",
   "workflow_blob": "8ba7107725b7dea4d1b211c674a005974f565a78",
-  "check_submitted": false,
+  "check_submitted": true,
   "components": {
     "core": "90a4f4983c39bf933a001147521d3f0a17443dc4",
     "fixture": "e2ad7dab58554d69218ffa21e95659bc19a34dea"
-  }
+  },
+  "preflight_comment": 7663202618,
+  "actual_B_merge": "045f18687610bbf79a8867421ad02c7a6b894199"
 }
