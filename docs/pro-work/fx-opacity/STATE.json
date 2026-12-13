@@ -1,5 +1,5 @@
 {
-  "status": "CORRECTED_MOUNTED_CHECK_RUNNING",
+  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_TIERS_PENDING",
   "delivery_start_utc": "2026-12-12T23:23:44Z",
   "intake_cutoff_utc": "2026-12-13T01:15:00Z",
   "application_ref": "gpt/pro-fx-opacity",
@@ -14,7 +14,7 @@
   "standard_reservation": false,
   "apk": "HELD",
   "queued": "P09 root donor/root target only after A durable handoff or independent blocker and before cutoff",
-  "next_safe_action": "Next meaningful input/signing milestone for corrected run49042515729, no earlier than23:55:20UTC. Root alone owns both runs; original nine controls per tier retained. Record any new failure before further correction.",
+  "next_safe_action": "Read the API29/35 terminal milestone for corrected run49042515729 at about00:04:55UTC. Preserve any failure first. If passing, verify exact raw/JUnit/exits and publish READY against a fresh current-base/board check.",
   "run_created_utc": "2026-12-12T23:36:39Z",
   "preflight_comment": 7662108520,
   "preflight": "CLEAR: finite independent combined application and isolated wrapper review",

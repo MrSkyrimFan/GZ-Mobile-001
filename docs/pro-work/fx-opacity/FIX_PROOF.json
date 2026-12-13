@@ -1,5 +1,5 @@
 {
-  "status": "RUNNING",
+  "status": "SIGNED_INPUTS_VERIFIED_MOUNTED_TIERS_PENDING",
   "run_id": 49042515729,
   "run_attempt": 1,
   "created_at": "2026-12-12T23:52:16Z",
@@ -17,5 +17,65 @@
   "tiers": {
     "api29": "pending",
     "api35": "pending"
+  },
+  "input": {
+    "job_id": 150852043320,
+    "artifact_id": 16646455168,
+    "archive_sha256": "d15fb6cb0ba2b63ac0faa6f1830d1ace375c56ef00c553a287d4d756eb1e89f3",
+    "archive_size": 211547482,
+    "source_and_selection_verified": true,
+    "metadata": {
+      "apks.sha256": "c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b  app.apk\nbd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539  test.apk\n",
+      "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988\nSigner #1 certificate SHA-1 digest: a2048a941a259ca74d56abeaad67fa66abc619c2\nSigner #1 certificate MD5 digest: fbc1ccbd060c65eac6896644141db21f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6\nSigner #1 public key SHA-1 digest: a2d78e59aa571a481b41cbf9993a52eb6fb5d005\nSigner #1 public key MD5 digest: cdcd61dbea2dd692c1d0ee6e868c706a\n",
+      "application-tree.txt": "015b0a8d935b48958df4c2fa9abdecc11538c8c1\n",
+      "pilot-checkout.txt": "66a33cafc0a53d986b218e7b6808b63b3c6ac59d\n",
+      "precheck-methods.csv": "com.greenezone.gzphotoeditor.ProGroupFilterUiTest#selectedGroupMasksPaintIndependentlyAndReopenExactOutput\n",
+      "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988\nSigner #1 certificate SHA-1 digest: a2048a941a259ca74d56abeaad67fa66abc619c2\nSigner #1 certificate MD5 digest: fbc1ccbd060c65eac6896644141db21f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6\nSigner #1 public key SHA-1 digest: a2d78e59aa571a481b41cbf9993a52eb6fb5d005\nSigner #1 public key MD5 digest: cdcd61dbea2dd692c1d0ee6e868c706a\n"
+    },
+    "apk_proof": [
+      {
+        "size": 69951936,
+        "sha256": "c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "v2_signers": [
+          {
+            "certificate_sha256": "dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988",
+            "public_key_sha256": "8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6",
+            "signed_data_tail_hex": "00000000",
+            "algorithms": [
+              {
+                "algorithm": "0x103",
+                "signature_verified": true,
+                "chunked_digest_verified": true,
+                "content_digest": "7f4f431cddf72728250f697eab49d69d60ec67ecd88b19c2ee303d4e6702eec8"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "size": 190473667,
+        "sha256": "bd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539",
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "v2_signers": [
+          {
+            "certificate_sha256": "dbdd944db413495f0b4dbe222125629b1acf140af6d13d431d43d3c5d2768988",
+            "public_key_sha256": "8da7f95cb253bfa2756e2620626c8e8ebce7a2052c05d807de5f1f4e89d6ddd6",
+            "signed_data_tail_hex": "00000000",
+            "algorithms": [
+              {
+                "algorithm": "0x103",
+                "signature_verified": true,
+                "chunked_digest_verified": true,
+                "content_digest": "2d687a4480ed204bc176dae0cc5ad0273abd874a9c2239ad21b3eedc09cbbb78"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "build_gate": "JVM testDebugUnitTest, app/test builds and CI apksigner passed; BUILD SUCCESSFUL in 6m 29s",
+    "same_app_v2_content_digest_as_original": true,
+    "evidence_limits": "Downloaded APKs and complete v2 signed-data/chunked content digests independently verified. Fresh installed /data/app bytes were not independently pulled or hashed."
   }
 }

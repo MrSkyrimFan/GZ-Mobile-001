@@ -61,3 +61,7 @@ After issue7662286020 recorded complete original failures and a bounded plan, in
 ## Current-base preparation (not READY)
 
 Actual #380 was root-bound to4dad460a62e1dbad6f82c7d68390febb6b6a67fd/tree92455062780180ffde8ff7ca9b828cf876871ebd and ordered parents from Sol's receipt7662403811. Exact Pro overlay prepared as2d28ccde1bc6278d2146378b76e5d933bbd41485/treeea38e27903dcbbb0791fab8b32b0a6af50e3c82d on gpt/pro-fx-opacity-current, sole parent actual#380. Compare verifies exactly13 source/test leaves and all corrected candidate blobs. CURRENT_CANDIDATE.json records applicability and limits. Runtime qualification still awaits corrected mounted run49042515729; no Standard slot is reserved.
+
+## Corrected signed inputs verified
+
+Corrected run49042515729 input job150852043320 passed, artifact16646455168 SHA-256d15fb6cb0ba2b63ac0faa6f1830d1ace375c56ef00c553a287d4d756eb1e89f3. Exact app/test/source/selector pins and independent signatures/content digests verified. App c30d8634881a926453eb6dadde907248594f8cdfcc5c623fd89f8306c1b37c2b; test bd8c0f3c82c5081c7ed99e1edf4871f5bec6dfcdc178c3496162882dc63e3539. App v2 content digest7f4f431cddf72728250f697eab49d69d60ec67ecd88b19c2ee303d4e6702eec8 exactly matches the original app; signing certificates/APK hashes are separately recorded. No production change occurred. Corrected mounted results remain pending.
