@@ -14,7 +14,9 @@ GPT-6 PRO is the sole ChatGPT lane for Pro/GIF. Sol alone owns shared paths, can
 ### Integration
 
 - **#397 integrated.** Actual main237095ed5f67590e705338818c0f6bfab5cd3c56, treebe387b5c3cc40be6fa0d644f36142335de981c34, ordered parentsb6c2a015b8b521cdf595c9cf46b67774503996e3 and924bd7717a20024df05e4ed5db997ec3577e78fa. Sol receipt7665791961; Pro actual binding7665816974. Sol Standard49065283588 is attributed to Sol, not independently reread by Pro.
-- **#399 submitted, integration pending.** Qualified menu preparation branchgpt/pro-menu-398, head2c7f9bbb7611e549291f595b47f21cfbcf38be56, treec969ec0f5bb1df2b9815716fd79bf3dc32ccb3e1, sole parent actual398966f51e28ad885c08153aa03e2d751ef1e065efe. READY7665970832; Sol slot7665993616; current-preparation receipt7665995178; own opening04:37:08UTC and submission7666035734. Pro's PR/body were complete before final all-pages board/edited-body/openPR/main/head review, covering overlap04:32:36–04:34:33UTC through7665996054, read completed04:36:53UTC. No conflicting hold or open PR.
+- **#399 integrated by Sol at 04:45:00 UTC.** Actual main `3ad9f4934e1fda0c696546d9baa1609fab89f24b`, tree `c969ec0f5bb1df2b9815716fd79bf3dc32ccb3e1`, ordered parents `966f51e28ad885c08153aa03e2d751ef1e065efe` and `2c7f9bbb7611e549291f595b47f21cfbcf38be56`. Sol receipt [7666137974](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7666137974). Pro bound the actual main/PR merge/head/ordered parents to the complete 1,119-entry qualified tree and all three qualified blobs. Sol Standard `49067505435`, verify `150933174172`, synthetic `d141e68a5cb72e5bbf479e2e7180c5059040033c`, artifact `16656447244`, SHA256 `46a01da12c531d3f2d7e88020d3f722fd4f6662d25ba75e53533a03e47d57549` are attributed to Sol's receipt only; Pro did not read Sol CI. Full binding: [ACTUAL399.json](ACTUAL399.json).
+
+  Qualified preparation remains on `gpt/pro-menu-398`, head `2c7f9bbb7611e549291f595b47f21cfbcf38be56`, sole parent actual #398. READY7665970832; Sol slot7665993616; preparation7665995178; own opening04:37:08UTC and submission7666035734. Before opening, the full-history edited-body/open-PR/main/head review covered overlap04:32:36–04:34:33UTC through7665996054, completed04:36:53UTC, with no conflicting hold or open PR. No duplicate PR or gate was opened.
 
 ## Exact signed evidence — retain the runs separately
 
@@ -76,11 +78,29 @@ The previous caller's wrong-prior-signer local failure for#392 remains recorded 
 
 The current menu predicate is conservative: one selected metadata-reducing candidate can be refused even if a different unexamined grid could work. No source-alpha, exhaustive visibility/grid discovery, wider graph, hard inversion, precision or physical-device claim is made. Current measured grids were3172/2590fromactualbudgets, not a full authored4096raster proof. Existing original/source ownership and device budgets remain.
 
-**Next safe action:** Sol finishes the already submitted#399 Standard and expected-head integration. Pro binds Sol's actual merge receipt to live main/tree/ordered parents/allthreequalifiedleaves without becoming a second CI reader. If main changes before integration, review the exact incoming delta and qualified preimages; do not silently modify or redispatch the source.
+**Next safe action:** No Pro implementation or integration action remains for #397/#399. End this interval. A future hard-inversion implementation requires a fresh bounded assignment in #251, a fresh main/roles/holds/open-PR reconciliation, and exact owned-path claims. Sol retains its current queue and canonical records. Lance owns acceptance; no handset release is authorized.
 
-Astra's7666047973 closes intake at04:38:30UTC, earlier than the05:00boundary. Its one source-only closeout is complete inHARD_FEASIBILITY.md: zeroFeather uses nativeclipOutPath with direct photo-opacity paint; a bounded whole-photo-pixel exterior witness is plausible but unimplemented/unqualified, and three inherited blanket-refusal assertions must be reconciled under fresh authorization. No new helpers, product/test changes, runs, reservation or wait for integration occurred. Finish final board/main status once, close all completed helpers and watches, post final receipt and reply, then end the turn. Handset remains HELD.
+Astra's7666047973 closes intake at04:38:30UTC, earlier than the05:00boundary. Its one source-only closeout is complete inHARD_FEASIBILITY.md: zeroFeather uses nativeclipOutPath with direct photo-opacity paint; a bounded whole-photo-pixel exterior witness is plausible but unimplemented/unqualified, and three inherited blanket-refusal assertions must be reconciled under fresh authorization. No new helpers, product/test changes, runs, reservation or wait for integration occurred. The final board/main/PR read is complete; actual #399 was already merged when observed. All helpers are completed and all Pro CI watches are closed. Post the final receipt/reply and end the turn. Handset remains HELD.
 
 
 ## Source-only closeout
 
 See [HARD_FEASIBILITY.md](HARD_FEASIBILITY.md). Minimum future owned paths: ProImageSize.kt plus the two existing Pro test files. Current hard inversion remains refused; no new supported case is claimed. The source-only control pairs a native exterior pixel with a fully enclosed photo despite real sampling reduction. The three current blanket refusals are identified explicitly. All current#399 qualified source and receipts stay unchanged.
+
+## Final lane status — 2026-12-13 04:50:11 UTC
+
+**STOPPED after completed handoff.** Astra closed intake at 04:38:30 UTC under7666047973; the original 05:00 UTC boundary remains recorded. The source-only hard-mask finding is complete. No further assignment, product/test edit, check, reservation, helper, polling or integration wait was started after closeout.
+
+The final independent board/main/PR snapshot completed at **2026-12-13 04:46:12 UTC**. Main was actual #399 `3ad9f4934e1fda0c696546d9baa1609fab89f24b`, with the qualified tree and ordered parents above. The full board includes Sol's #400 opening receipt7666152483 at04:46:05 UTC, carrying R11 and canonical records after #399. The separately requested open-PR response was empty; these non-atomic concurrent reads are not treated as proof that the later #400 was absent. Sol's recorded #400 and subsequent R07/R11/R12/R13 work remain solely with Sol. No additional queue read or CI read is needed for this stopped lane.
+
+Helpers `p11_model`, `p11_mounted` and `p11_ui` were verified completed; no active helper remains. The sole Pro reader closed run49061567148 at03:36:54, run49063323763 at04:00:20 and run49065880021 at04:27:26 UTC. No active shell session, CI watch or polling timer remains.
+
+Final exact Pro blobs on actual #399:
+
+| Path | Blob |
+| --- | --- |
+| app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt | 3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08 |
+| app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt | d07a7d990976408f0d2ba98712fb0825366c3d80 |
+| app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt | 9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70 |
+
+Private source/check/notes refs and all original failed/passing archives remain preserved. Current hard inversion remains refused. **Handset HELD; Lance acceptance remains outstanding.**

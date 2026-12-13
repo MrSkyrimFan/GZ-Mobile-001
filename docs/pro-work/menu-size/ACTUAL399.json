@@ -1,0 +1,44 @@
+{
+  "sha": "3ad9f4934e1fda0c696546d9baa1609fab89f24b",
+  "tree": "c969ec0f5bb1df2b9815716fd79bf3dc32ccb3e1",
+  "parents": [
+    "966f51e28ad885c08153aa03e2d751ef1e065efe",
+    "2c7f9bbb7611e549291f595b47f21cfbcf38be56"
+  ],
+  "receipt": 7666137974,
+  "mergedAt": "2026-12-13T04:45:00Z",
+  "observedAt": "2026-12-13 04:46:12 UTC",
+  "sourceHead": "2c7f9bbb7611e549291f595b47f21cfbcf38be56",
+  "allThreeBlobs": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageSize.kt",
+      "sha": "3fdfcdf111a1f0b31573ef03ef2c086ee75d6f08",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAdvancedTransformTest.kt",
+      "sha": "d07a7d990976408f0d2ba98712fb0825366c3d80",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/editor/ProCanvasExtentTest.kt",
+      "sha": "9e5fac1f66f2fe46d2e39f3b9f84d8b0bbe63f70",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "fullTreeCount": 1119,
+  "completeQualifiedTreeIdentical": true,
+  "readSolCi": false,
+  "standard": {
+    "owner": "Sol only",
+    "run": 49067505435,
+    "job": 150933174172,
+    "synthetic": "d141e68a5cb72e5bbf479e2e7180c5059040033c",
+    "artifact": 16656447244,
+    "sha256": "46a01da12c531d3f2d7e88020d3f722fd4f6662d25ba75e53533a03e47d57549",
+    "attribution": "Sol issue251 comment7666137974 only"
+  }
+}

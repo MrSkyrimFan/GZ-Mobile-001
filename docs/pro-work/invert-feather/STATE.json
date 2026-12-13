@@ -10,7 +10,7 @@
     "acknowledged": "2026-12-13T03:07:36Z",
     "clockCorrectedFromApproximation": true
   },
-  "stage": "Integrated as actual PR397; separate menu follow-up pending",
+  "stage": "INTEGRATED as397; interval complete; Pro stopped",
   "base": {
     "sha": "8cdcfdf5f23244230c5f678d928ea83505b08523",
     "tree": "c73d5b6f33f841656ea73760a74614a2f79f9756",
@@ -919,12 +919,12 @@
     "distinctMethodsPerTier": 4,
     "signedInputs": 2,
     "allocation": "Original49061567148 supplies3passes, corrected49063323763 supplies1pass. Never a single4/4run. Originalfailure/secondaryconvertererror retained.",
-    "menuLimitation": "4096 source reachability follow-up assigned7665434777; not yet implemented/measured"
+    "menuLimitation": "Resolved only by separately assigned and qualified menu run49065880021/#399; retain original scope separately"
   },
   "ready": {
     "comment": 7665575638,
     "notesHead": "4c98a182f2c99e7f5aeaee207e7545ec500793cd",
-    "status": "READY posted; Sol slot pending",
+    "status": "Integrated as397; original READY retained",
     "knownLimit": "4096 menu discovery follow-up separately assigned"
   },
   "actual396": {
@@ -959,7 +959,7 @@
   "nextAssignment": {
     "id": 7665434777,
     "claim": 7665686267,
-    "stage": "implementation",
+    "stage": "completed, separately qualified and integrated as399",
     "separateFrom397": true
   },
   "actual397": {
@@ -1002,5 +1002,18 @@
       "attribution": "Sol7665791961 only"
     }
   },
-  "actual397Acknowledgment": 7665816974
+  "actual397Acknowledgment": 7665816974,
+  "intervalCloseout": {
+    "at": "2026-12-13 04:50:11 UTC",
+    "intakeClosed": {
+      "at": "2026-12-13T04:38:30Z",
+      "instruction": 7666047973,
+      "ack": 7666080588,
+      "originalBoundary": "2026-12-13T05:00:00Z"
+    },
+    "allWatchesClosed": true,
+    "helpersCompleted": true,
+    "actual399": "3ad9f4934e1fda0c696546d9baa1609fab89f24b",
+    "handset": "HELD"
+  }
 }
