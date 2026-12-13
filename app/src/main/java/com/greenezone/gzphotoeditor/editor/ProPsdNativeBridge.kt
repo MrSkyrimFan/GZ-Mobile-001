@@ -89,7 +89,7 @@ internal object ProPsdNativeBridge {
                 is ProLayerNode.Layer -> node.clippingBase?.let { clippingBases[node.id] = it }
                 is ProLayerNode.Group -> {
                     requirePsd(node.effectStack == null,
-                        "PSD cannot keep the editable Invert effect on group ${node.name}. Save native work or export PNG.")
+                        "PSD cannot keep the editable effects on group ${node.name}. Save native work or export PNG.")
                     requirePsd(!node.locked, "PSD group ${node.name} requires no group lock.")
                     requirePsd(node.compositing != ProGroupCompositing.PASS_THROUGH || node.mask == null,
                         "PSD group ${node.name} needs no mask for Pass Through compositing.")

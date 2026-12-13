@@ -111,7 +111,7 @@ internal object ProOraInterop {
                     }
                     is ProLayerNode.Group -> {
                         if (node.effectStack != null) {
-                            throw ProOraRejected("Save this group's editable Invert effect in a native project or use PNG for the composed image.", node.id)
+                            throw ProOraRejected("OpenRaster cannot keep the editable effects on group ${node.name}. Save native work or export PNG.", node.id)
                         }
                         if (format == ProLayeredFormat.OPEN_RASTER &&
                             node.compositing == ProGroupCompositing.PASS_THROUGH && node.opacity != 1f) {
