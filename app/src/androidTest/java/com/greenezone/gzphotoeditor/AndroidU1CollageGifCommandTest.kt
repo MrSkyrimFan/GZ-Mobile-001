@@ -66,6 +66,7 @@ import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -92,55 +93,46 @@ class AndroidU1CollageGifCommandTest {
     @Test fun canvasAccessibilityAnnouncesAndTogglesControlsWithoutEditing() =
         withCollageTestImage(rule.activity) { source ->
             isolated { storage, mounted ->
-                val context = storageContext(rule.activity, storage)
                 val original = bytes(source)
                 val (document, _) = collage(source)
                 val current = mutableStateOf(document)
                 val session = mutableStateOf(CollageWorkspaceSession(section = CollageSection.TILES))
-                val showRegular = mutableStateOf(false)
-                val name = "Canvas controls"
-                assertTrue(ProjectStore.save(context, name, source, EditDocument(quarterTurns = 1)))
-                val saved = requireNotNull(ProjectStore.loadNamed(context, name))
-                val nativeStore = NativeWorkStore(context)
                 rule.setContent {
                     if (mounted.value) Workspace(storage) {
-                        if (showRegular.value) {
-                            PhotoEditorScreen(recoverStandaloneRegular = true)
-                        } else {
-                            CollageWorkspaceScreenContent(current.value, { current.value = it }, {}, {},
-                                session.value, { session.value = it })
-                        }
+                        CollageWorkspaceScreenContent(current.value, { current.value = it }, {}, {},
+                            session.value, { session.value = it })
                     }
                 }
 
-                fun assertCanvasChrome(canvas: SemanticsNodeInteraction, shown: Boolean) {
-                    val description = if (shown) "Editing controls shown" else "Editing controls hidden"
-                    val action = if (shown) "Hide editing controls" else "Show editing controls"
-                    canvas.assertIsDisplayed()
-                        .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description))
-                        .assert(SemanticsMatcher("canvas action label is " + action) {
-                            it.config.getOrNull(SemanticsActions.OnClick)?.label == action
-                        })
-                }
+                awaitCollagePreview()
+                val photoTwo = rule.onNode(hasText("Photo 2") and hasAnyAncestor(hasTestTag("collage-photos")))
+                photoTwo.assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                photoTwo.assertIsSelected()
+                checkCanvasChrome(rule.onNodeWithContentDescription("Collage canvas. Tap to hide or show tools."))
+                photoTwo.assertIsSelected()
+                assertEquals(document, current.value)
+                assertArrayEquals(original, bytes(source))
+            }
+        }
 
-                fun checkCanvasChrome(canvas: SemanticsNodeInteraction) {
-                    val options = rule.onNodeWithTag("workspace-options")
-                    val tools = rule.onNodeWithTag("workspace-tools-bar")
-                    assertCanvasChrome(canvas, shown = true)
-                    options.assertIsDisplayed()
-                    tools.assertIsDisplayed()
-
-                    canvas.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
-                    assertCanvasChrome(canvas, shown = false)
-                    options.assertDoesNotExist()
-                    tools.assertDoesNotExist()
-
-                    canvas.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
-                    assertCanvasChrome(canvas, shown = true)
-                    options.assertIsDisplayed()
-                    tools.assertIsDisplayed()
-                    rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
-                    rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
+    @Test fun regularCanvasAccessibilityAnnouncesAndTogglesControlsWithoutEditing() {
+        RegularDngWorkspace(rule.activity).use { media ->
+            val original = RegularDngTestBytes.regularPng()
+            val source = media.png("regular-canvas-controls", original)
+            assertArrayEquals(original, media.read(source))
+            isolated { storage, mounted ->
+                val context = storageContext(rule.activity, storage)
+                val name = "Canvas controls"
+                assertTrue(ProjectStore.save(context, name, source, EditDocument(quarterTurns = 1)))
+                val saved = requireNotNull(ProjectStore.loadNamed(context, name))
+                assertEquals(name, saved.project.name)
+                assertEquals(source, saved.content.image)
+                val nativeStore = NativeWorkStore(context)
+                rule.setContent {
+                    if (mounted.value) Workspace(storage) {
+                        PhotoEditorScreen(recoverStandaloneRegular = true)
+                    }
                 }
 
                 fun activeRegular(): NativeRegularState {
@@ -152,7 +144,7 @@ class AndroidU1CollageGifCommandTest {
                             when (val loaded = nativeStore.load(active.ref)) {
                                 is NativeWorkResult.Ok -> requireNotNull(loaded.value.state.regular)
                                 is NativeWorkResult.Failed -> {
-                                    // A canvas viewport checkpoint may replace the active ref between reads.
+                                    // A canvas viewport checkpoint can replace the active ref between reads.
                                     assertEquals(NativeWorkFailure.STALE, loaded.reason)
                                     null
                                 }
@@ -163,29 +155,32 @@ class AndroidU1CollageGifCommandTest {
                     return requireNotNull(regular)
                 }
 
-                awaitCollagePreview()
-                val photoTwo = rule.onNode(hasText("Photo 2") and hasAnyAncestor(hasTestTag("collage-photos")))
-                photoTwo.assertIsDisplayed().assertIsEnabled()
-                    .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
-                photoTwo.assertIsSelected()
-                checkCanvasChrome(rule.onNodeWithContentDescription("Collage canvas. Tap to hide or show tools."))
-                photoTwo.assertIsSelected()
-                assertEquals(document, current.value)
-
-                rule.runOnIdle { showRegular.value = true }
                 option("open_project")
-                waitText(name)
-                tapDialog(name)
+                waitText(saved.project.name)
+                tapDialog(saved.project.name)
                 tapDialog("Open project")
-                val description = "Photo editing canvas. Tap to hide or show tools."
+                val canvasViewport = SemanticsMatcher.keyIsDefined(RegularCanvasViewportKey)
+                val canvases = rule.onAllNodes(canvasViewport, useUnmergedTree = true)
                 rule.waitUntil(15_000) {
-                    rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+                    if (rule.onAllNodesWithText("Could not open the work", substring = false)
+                            .fetchSemanticsNodes().isNotEmpty()) {
+                        val dialogText = rule.onAllNodes(hasAnyAncestor(isDialog()), useUnmergedTree = true)
+                            .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                            .joinToString(" ") { it.text }
+                        throw AssertionError("Opening the Regular canvas fixture failed. " + dialogText)
+                    }
+                    canvases.fetchSemanticsNodes().isNotEmpty()
                 }
+                canvases.assertCountEquals(1)
+                waitText("Project restored")
                 val before = activeRegular()
                 assertEquals(source, before.uri)
                 assertEquals(saved.project, before.savedRef)
                 assertEquals(saved.content.document, before.document)
-                checkCanvasChrome(rule.onNodeWithContentDescription(description))
+                val canvas = rule.onNode(canvasViewport, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .assertContentDescriptionEquals("Photo editing canvas. Tap to hide or show tools.")
+                checkCanvasChrome(canvas)
 
                 val after = activeRegular()
                 assertEquals(before.ownerId, after.ownerId)
@@ -195,9 +190,40 @@ class AndroidU1CollageGifCommandTest {
                 assertEquals(before.document, after.document)
                 assertEquals(before.history, after.history)
                 assertEquals(saved, ProjectStore.loadNamed(context, name))
-                assertArrayEquals(original, bytes(source))
+                assertArrayEquals(original, media.read(source))
             }
         }
+    }
+
+    private fun assertCanvasChrome(canvas: SemanticsNodeInteraction, shown: Boolean) {
+        val description = if (shown) "Editing controls shown" else "Editing controls hidden"
+        val action = if (shown) "Hide editing controls" else "Show editing controls"
+        canvas.assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description))
+            .assert(SemanticsMatcher("canvas action label is " + action) {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == action
+            })
+    }
+
+    private fun checkCanvasChrome(canvas: SemanticsNodeInteraction) {
+        val options = rule.onNodeWithTag("workspace-options")
+        val tools = rule.onNodeWithTag("workspace-tools-bar")
+        assertCanvasChrome(canvas, shown = true)
+        options.assertIsDisplayed()
+        tools.assertIsDisplayed()
+
+        canvas.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        assertCanvasChrome(canvas, shown = false)
+        options.assertDoesNotExist()
+        tools.assertDoesNotExist()
+
+        canvas.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        assertCanvasChrome(canvas, shown = true)
+        options.assertIsDisplayed()
+        tools.assertIsDisplayed()
+        rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
+    }
 
     @Test fun collageResetRetainsTwoSameSourceTilesAndOneUndo() = withCollageTestImage(rule.activity) { source ->
         isolated { storage, mounted ->

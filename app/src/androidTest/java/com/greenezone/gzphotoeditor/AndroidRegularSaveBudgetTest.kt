@@ -352,11 +352,26 @@ class AndroidRegularSaveBudgetTest {
             }
             collision.assertIsDisplayed()
             rule.onNode(dialogText("Cancel") and hasClickAction()).performClick()
-            namingTitle.assertIsDisplayed()
-            assertEntry(exactFit)
-            assertArrayEquals(priorBytes, payload.readBytes())
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+            }
+            collision.assertDoesNotExist()
+            namingTitle.assertDoesNotExist()
+            field.assertDoesNotExist()
+            waitForPhoto()
+            assertEquals(listOf(exactFit), ProjectStore.listMetadata(storage)?.map { it.project.name })
             assertEquals(existing, ProjectStore.loadNamed(storage, exactFit))
+            assertArrayEquals(priorBytes, payload.readBytes())
+            assertArrayEquals(currentBytes, bytes(source))
+            assertArrayEquals(protectedBytes, bytes(protectedSource))
 
+            command("Save project as…")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(dialogText("Save editable project")).fetchSemanticsNodes().isNotEmpty()
+            }
+            namingTitle.assertIsDisplayed()
+            assertEntry("")
+            save.assertIsDisplayed().assertIsNotEnabled()
             field.performTextReplacement(corrected)
             assertEntry(corrected)
             save.assertIsEnabled().performClick()
