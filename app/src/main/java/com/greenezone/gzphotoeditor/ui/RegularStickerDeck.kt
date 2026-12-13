@@ -41,18 +41,24 @@ internal fun RegularStickerDeck(
     onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit
 ) {
     val stickers = document.creative.stickers
+    val atLimit = stickers.size >= StickerOverlay.LIMIT
     val active = tool.selectedSticker(document)
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(46.dp).testTag("regular-sticker-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        item { DockChip("+ Add sticker", false, enabled && stickers.size < StickerOverlay.LIMIT, onAdd) }
+        item { DockChip("+ Add sticker", false, enabled && !atLimit, onAdd) }
         itemsIndexed(stickers, key = { _, layer -> layer.id.toString() }) { index, layer ->
             DockChip("Sticker " + (index + 1), active?.id == layer.id, enabled) {
                 onTool(tool.copy(stickerId = layer.id))
             }
         }
+    }
+    if (atLimit) {
+        Text("Limit of ${StickerOverlay.LIMIT} stickers reached. Delete one to add another.",
+            color = EditorWhite, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 14.dp))
     }
     if (active == null) {
         Text("Add a sticker from the offline library.", style = MaterialTheme.typography.bodySmall,
@@ -97,7 +103,7 @@ internal fun RegularStickerDeck(
         item { DockChip("Flip vertically", active.flipVertical, enabled) {
             apply(active.copy(flipVertical = !active.flipVertical))
         } }
-        item { DockChip("Duplicate sticker", false, enabled && stickers.size < StickerOverlay.LIMIT) {
+        item { DockChip("Duplicate sticker", false, enabled && !atLimit) {
             val copy = active.copy(id = UUID.randomUUID(), x = (active.x + .045f).coerceAtMost(1f),
                 y = (active.y + .045f).coerceAtMost(1f))
             onCommitAndSelect(changed(stickers + copy), tool.copy(stickerId = copy.id))
