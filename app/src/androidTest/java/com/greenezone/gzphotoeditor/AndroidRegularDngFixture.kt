@@ -978,6 +978,11 @@ internal class RegularDngEditor(
 
     fun expectTiffDestination() = compose.runOnIdle { pickers.expectTiffDestination = true }
 
+    fun expectOrdinaryTiffDestination() = compose.runOnIdle {
+        pickers.expectTiffDestination = true
+        pickers.expectOrdinaryDestination = true
+    }
+
     fun deliverPngExport(destination: Uri, beforeDelivery: () -> Unit) {
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()

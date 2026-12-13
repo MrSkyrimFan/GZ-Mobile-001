@@ -103,7 +103,8 @@ fun ExportDialog(
     jpegMetadataControl: (@Composable () -> Unit)? = null,
     actionOwner: Any? = null,
     ownsControls: () -> Boolean = { true },
-    pngOutputControl: (@Composable () -> Unit)? = null
+    pngOutputControl: (@Composable () -> Unit)? = null,
+    tiffOutputControl: (@Composable () -> Unit)? = null
 ) {
     var custom by remember(customPixelLimit) {
         mutableStateOf(customPixelLimit != null && settings.customSize != null)
@@ -193,6 +194,7 @@ fun ExportDialog(
                     }
                     if (settings.format == ImageExportFormat.JPEG) jpegMetadataControl?.invoke()
                     if (settings.format == ImageExportFormat.PNG) pngOutputControl?.invoke()
+                    if (settings.format == ImageExportFormat.TIFF) tiffOutputControl?.invoke()
                     Text(
                         "New file only. No watermark. JPEG, BMP, TIFF and PDF flatten " +
                             "transparency over white. Some photo apps cannot display TIFF or BMP.",
