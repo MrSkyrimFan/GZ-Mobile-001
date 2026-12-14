@@ -376,6 +376,42 @@
     }
   ],
   "currentBaseCarry": {
+    "commit": "463abf9048c81179f53cf3e2a729bc644ab4135c",
+    "tree": "06690317822e9829b612c09da5d1f54c3738fa3c",
+    "parent": "27f4629871859e793bba945c1d94b83989221b45",
+    "branch": "gpt/gz6-strength-submit",
+    "changed": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairStrengthUiTest.kt",
+        "sha": "47e669db94270e2f6c0f60b94c4ba973aca51854",
+        "old": null
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairStrength.kt",
+        "sha": "496f2640fb3cb5abeee72ff40ecefa43e00ff968",
+        "old": null
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+        "sha": "f0529e29066c34939f822eb76f8d4339361f9c11",
+        "old": "aca3186804991e04c26ca70addf235c9e9c6d0da"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "9ec27751fc0218c891610f44a7d5254e7a3714de",
+        "old": "6952d1f00c961d387d635d1952f3899af7e733f2"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairStrengthTest.kt",
+        "sha": "9873a9b995f80aedfef7e20a2a79c173a3cfb335",
+        "old": null
+      }
+    ],
+    "sameSignedBlobs": 4,
+    "hostReview": "14 signed hunks apply once to exact6952d1f0 and reverse whole file exactly; final host9ec27751 preserves P10 guard10195. Independent six-method applicability clear.",
+    "actionsCarry": "All five Strength blobs remain exact; #430 changes only Actions diagnostic decoder and four fixtures, absent from selected Repair routes."
+  },
+  "previousCarry": {
     "commit": "ff82431c7a7fa22b5f39c8f95e27b35916df5831",
     "tree": "dc48bef8a3578baa39473f5632ec9d557816d4a9",
     "parent": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f",

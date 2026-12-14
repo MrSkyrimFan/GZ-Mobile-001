@@ -2,7 +2,7 @@
 
 ## Current-base application
 
-Application **ff82431c7a7fa22b5f39c8f95e27b35916df5831**, tree **dc48bef8a3578baa39473f5632ec9d557816d4a9**, sole parent actual #429 **fd645b103b8c8246f8a49b3be68bb7ab0a89d29f**, branch **gpt/gz6-strength-ready**. Exactly five owned leaves:
+Application **463abf9048c81179f53cf3e2a729bc644ab4135c**, tree **06690317822e9829b612c09da5d1f54c3738fa3c**, sole parent actual #430 **27f4629871859e793bba945c1d94b83989221b45**, branch **gpt/gz6-strength-submit**. Exactly five owned leaves:
 
 - `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairStrengthUiTest.kt` — `47e669db94270e2f6c0f60b94c4ba973aca51854`
 - `app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairStrength.kt` — `496f2640fb3cb5abeee72ff40ecefa43e00ff968`
@@ -11,6 +11,8 @@ Application **ff82431c7a7fa22b5f39c8f95e27b35916df5831**, tree **dc48bef8a3578ba
 - `app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairStrengthTest.kt` — `9873a9b995f80aedfef7e20a2a79c173a3cfb335`
 
 All other current-main leaves and modes remain exact. Four changed blobs are the exact signed bytes. The host carries fourteen signed Strength hunks onto current6952d1f0 and preserves the previously qualified P10 incoming-range guard. Every hunk matches once; reverse reproduces the complete current host. Final readback equals composed content. Independent review checked all six fixture methods and nested composed-Clone helpers against #429's three production deltas. Their inputs do not enter the new photo-bevel142 predicates or malformed Reset conditions; the Effects range callback is separate. Source carry preserves the valid signed result; this is not a fresh runtime execution of the carried head.
+
+The subsequent #430 carry leaves all five Strength blobs identical to ff82431. Actual #430 changes only four Actions fixtures and the saved-composite diagnostic decoder; these six Repair methods do not use that decoder. Its exact production diff was reviewed and every current-base blob/mode is preserved. Current full-tree/parent verification completed02:43:50UTC. Prior #429 carry remains immutable.
 
 ## User behavior and bounded outcome
 
@@ -57,4 +59,4 @@ Original CQ28 at docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md:509–51
 
 ## Coordination
 
-PRO1 successor (formerlyPRO6) authority7684816181, start01:25:05.127UTC; new-intake cutoff03:15UTC. Original Strength ACTIVE7685033202, runner7685168902, preflight7685450915, accepted/input7685529755/7685639467, terminal/current-base carry7685739239. #430 Pro5 remains Sol's occupied Standard slot as last observed02:37:04UTC. This handoff requests normal eligibility only after fresh actual-base/queue review. Sol alone owns Standard and merge. Native143/144 and the ORA carrier are separate owner components and absent from this application.
+PRO1 successor (formerlyPRO6) authority7684816181, start01:25:05.127UTC; new-intake cutoff03:15UTC. Original Strength ACTIVE7685033202, runner7685168902, preflight7685450915, accepted/input7685529755/7685639467, terminal/current-base carry7685739239. #431 is Sol's occupied Standard slot as observed02:42:15UTC; #430's exact actual merge and five Actions leaves are verified. This handoff requests normal eligibility only after fresh actual-base/queue review. Sol alone owns Standard and merge. Native143/144 and the ORA carrier are separate owner components and absent from this application.

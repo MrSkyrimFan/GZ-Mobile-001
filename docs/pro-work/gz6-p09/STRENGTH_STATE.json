@@ -47,10 +47,10 @@
   "lastStatusStart": "2026-12-14T02:31:33Z",
   "nextDefaultStatus": "2026-12-14T02:34:33Z",
   "ready": {
-    "commit": "ff82431c7a7fa22b5f39c8f95e27b35916df5831",
-    "tree": "dc48bef8a3578baa39473f5632ec9d557816d4a9",
-    "parent": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f",
-    "branch": "gpt/gz6-strength-ready",
+    "commit": "463abf9048c81179f53cf3e2a729bc644ab4135c",
+    "tree": "06690317822e9829b612c09da5d1f54c3738fa3c",
+    "parent": "27f4629871859e793bba945c1d94b83989221b45",
+    "branch": "gpt/gz6-strength-submit",
     "changed": [
       {
         "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairStrengthUiTest.kt",
@@ -79,7 +79,8 @@
       }
     ],
     "sameSignedBlobs": 4,
-    "hostReview": "14 signed hunks apply once to exact6952d1f0 and reverse whole file exactly; final host9ec27751 preserves P10 guard10195. Independent six-method applicability clear."
+    "hostReview": "14 signed hunks apply once to exact6952d1f0 and reverse whole file exactly; final host9ec27751 preserves P10 guard10195. Independent six-method applicability clear.",
+    "actionsCarry": "All five Strength blobs remain exact; #430 changes only Actions diagnostic decoder and four fixtures, absent from selected Repair routes."
   },
   "watchClosed": true,
   "lastEvidenceRequestStart": "2026-12-14T02:34:59Z",
