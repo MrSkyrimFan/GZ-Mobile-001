@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE DRAFT — reviewed encode/decode/named loader and model contracts; no production edits or runtime claims",
+  "status": "SOURCE DRAFT — implementation saved; static review/readback in progress; no compile or runtime claims",
   "base": "2c8b41b819946c1190f484cabd77dd0ebcc43215",
   "branch": "gpt/gz5-r07-src",
   "contract": [
@@ -20,11 +20,34 @@
     "Change only Store layered-finish explanation, preserving exact S03 publication observer."
   ],
   "protected": "No model/controller/ProStore/renderer/source/budget/geometry/publisher changes. No CI, artifacts, logs, PR or merge; root owns those and parent UI.",
-  "next": "Complete separate PSD guard component, then implement agreed R07 wrapper/detection/load gates and Store explanation.",
+  "next": "Verify whole-file readbacks and mechanical source delta, trace malformed/context matrix for Pro2, and deliver exact component. Source requires Pro2 supportsLayeredFinish admission edit before runtime qualification.",
   "review": {
     "legacyBytes": "Plan an isolated NativeWorkCodec inspector for assignment detection after existing collection, so new pro(ref)/keepFinish reads cannot reorder or add old manifest records/derivatives.",
     "context": "retainedProDocuments already covers current/reset/entry, both history documents/resetDocuments and all baseline documents. Explicitly add derivative.parent and link.proOrigin; filter consuming doc with ProPrecisionBridge.isLayeredPrecision before recipes/dedup.",
     "admission": "Resolve outer40 to strict Int base27..38 in structural open and full decode; keep exact old switches/validation. End full decode with equality of actual retained assignment capability and outer40. Named old-label fast paths need a focused retained-context gate without unrelated one-photo admission expansion.",
     "independentComponent": "Root assigned separate PSD empty-document guard on gpt/gz5-psd-guard, same2c8b base; write/readback that two-line component then resume R07. Do not inject PSD property dependency into R07."
+  },
+  "source": {
+    "codec": {
+      "commit": "3eb73c0f6f8caf21c2b8b81af35160d48accdcde",
+      "blob": "d094005866febd91bb807b5ac629970c9179fa29"
+    },
+    "store": {
+      "commit": "e8d2439d41204a140f79b679ac43472a12f879d1",
+      "blob": "bed12df244ca427d8bd81e1340d21c0c285e40ac"
+    }
+  },
+  "implementation": [
+    "Existing encoder version selection and validation remain unchanged. A separate codec instance detects contextual layered assignment after existing link collection; only a positive result wraps version40 with old tier and retains link.proOrigin finish dependencies.",
+    "admissionVersion resolves40 to strict Int27..38, forbids layeredBaseVersion everywhere else, and supplies existing open/decode switches unchanged.",
+    "Full decode requires actual retained layered-assignment capability iff outer40.",
+    "Named legacy fast paths keep their original requested-workspace reads and add a bounded Pro-reference scanner for current/reset/entry/history document+reset/baseline entry+saved/derivative parent/proOrigin.",
+    "Store has only the agreed explanatory message change; publication-observer logic untouched."
+  ],
+  "separatePsd": {
+    "branch": "gpt/gz5-psd-guard",
+    "head": "4d8c69b003cee298dec8df0a319f77cfe477fb4f",
+    "blob": "0adadc03bd656fab15026316fac212ae672c58b9",
+    "scope": "Two empty-Pro guards only; readback complete; not included in R07 source."
   }
 }
