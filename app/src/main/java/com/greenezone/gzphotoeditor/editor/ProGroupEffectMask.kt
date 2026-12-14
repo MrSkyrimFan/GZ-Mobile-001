@@ -69,3 +69,51 @@ internal class ProGroupEffectMaskTiles(
         return true
     }
 }
+
+/** One style's destination coverage. Never shift this tile into its donor coordinates. */
+internal class ProGroupStyleMask(
+    private val reader: ProEffectMaskReader,
+    private val owner: ProEffectOwner,
+    private val effectId: String,
+    private val maskId: String,
+    private val checkActive: () -> Unit
+) {
+    private val coverage = IntArray(CHUNK_PIXELS)
+
+    fun read(left: Int, top: Int, count: Int): IntArray {
+        require(count in 1..CHUNK_PIXELS)
+        checkActive()
+        coverage.fill(-1, toIndex = count)
+        check(reader.read(owner, effectId, maskId, ProEffectTile(left, top, count, 1), coverage)) {
+            "The selected Group effect mask could not be read."
+        }
+        checkActive()
+        check((0 until count).all { coverage[it] in 0..255 }) {
+            "The selected Group effect mask returned invalid coverage."
+        }
+        return coverage
+    }
+
+    companion object {
+        const val CHUNK_PIXELS = 512
+        // Reader bytes, sampler bytes/base and the adapter's coverage. Each admitted
+        // style retains its sampler; reserve this working set for every live mask.
+        const val SCRATCH_BYTES = CHUNK_PIXELS * 10L + 256L
+    }
+}
+
+/** Mask only the added behind-alpha; incoming pixels and earlier effects remain intact. */
+internal fun compositeProGroupStyleBehind(
+    pixel: Int, styleAlpha: Int, rgb: Int, coverage: Int = 255
+): Int {
+    if (coverage == 0) return pixel
+    val alpha = pixel ushr 24
+    val outside = (styleAlpha * (255 - alpha) + 127) / 255
+    val added = if (coverage == 255) outside else (outside * coverage + 127) / 255
+    if (added == 0) return pixel
+    val combined = alpha + added
+    fun channel(shift: Int): Int =
+        (((pixel ushr shift and 255) * alpha + (rgb ushr shift and 255) * added +
+            combined / 2) / combined) shl shift
+    return (combined shl 24) or channel(16) or channel(8) or channel(0)
+}

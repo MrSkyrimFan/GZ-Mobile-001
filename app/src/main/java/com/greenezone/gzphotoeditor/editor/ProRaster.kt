@@ -371,13 +371,17 @@ object ProRaster {
         effects.forEachIndexed { index, effect ->
             if (effect.expandsGroupAlpha) {
                 renderSegment(index)
+                val styleMask = effect.maskId?.let { maskId ->
+                    ProGroupStyleMask(requireNotNull(masks), stack.owner, effect.id, maskId, checkActive)
+                }
                 val stroke = effect.groupOuterStroke
                 if (stroke != null) {
                     ProGroupStroke.render(bitmap, nativeSize, ProGroupStroke.width(effect.amount),
-                        effect.strength, stroke, effect.brightnessRange, checkActive)
+                        effect.strength, stroke, effect.brightnessRange, styleMask, checkActive)
                 } else {
                     renderGroupShadow(bitmap, ProGroupShadow.distance(effect.amount), effect.groupShadowSoftness,
-                        effect.strength, effect.groupShadowColor.rgb, nativeSize, effect.brightnessRange, checkActive)
+                        effect.strength, effect.groupShadowColor.rgb, nativeSize, effect.brightnessRange,
+                        styleMask, checkActive)
                 }
                 segmentStart = index + 1
             }
@@ -387,7 +391,8 @@ object ProRaster {
 
     private fun renderGroupShadow(
         bitmap: Bitmap, distance: Int, softness: Int, strength: Int, color: Int,
-        nativeSize: ProPixelSize, range: ProEffectBrightnessRange?, checkActive: () -> Unit
+        nativeSize: ProPixelSize, range: ProEffectBrightnessRange?,
+        styleMask: ProGroupStyleMask?, checkActive: () -> Unit
     ) {
         checkActive()
         val dx = ProGroupShadow.scalePixels(distance, bitmap.width, nativeSize.width)
@@ -395,7 +400,7 @@ object ProRaster {
         val radiusX = ProGroupShadow.scalePixels(softness, bitmap.width, nativeSize.width)
         val radiusY = ProGroupShadow.scalePixels(softness, bitmap.height, nativeSize.height)
         if (radiusX > 0 || radiusY > 0) {
-            renderSoftGroupShadow(bitmap, dx, dy, radiusX, radiusY, strength, color, range, checkActive)
+            renderSoftGroupShadow(bitmap, dx, dy, radiusX, radiusY, strength, color, range, styleMask, checkActive)
             return
         }
         if (dx >= bitmap.width || dy >= bitmap.height) return
@@ -412,9 +417,10 @@ object ProRaster {
                 val count = right - left
                 bitmap.getPixels(donor, 0, count, left - dx, y - dy, count, 1)
                 bitmap.getPixels(row, 0, count, left, y, count, 1)
+                val coverage = styleMask?.read(left, y, count)
                 for (i in 0 until count) {
                     val shadowAlpha = (groupShadowDonorAlpha(donor[i], range) * strength + 127) / 255
-                    row[i] = shadowBehind(row[i], shadowAlpha, color)
+                    row[i] = compositeProGroupStyleBehind(row[i], shadowAlpha, color, coverage?.get(i) ?: 255)
                 }
                 bitmap.setPixels(row, 0, count, left, y, count, 1)
                 right = left
@@ -425,7 +431,8 @@ object ProRaster {
 
     private fun renderSoftGroupShadow(
         bitmap: Bitmap, dx: Int, dy: Int, radiusX: Int, radiusY: Int, strength: Int,
-        color: Int, range: ProEffectBrightnessRange?, checkActive: () -> Unit
+        color: Int, range: ProEffectBrightnessRange?,
+        styleMask: ProGroupStyleMask?, checkActive: () -> Unit
     ) {
         val width = bitmap.width
         val height = bitmap.height
@@ -464,9 +471,16 @@ object ProRaster {
         for (y in height - 1 downTo 0) {
             checkActive()
             bitmap.getPixels(row, 0, width, 0, y, width, 1)
-            for (x in 0 until width) {
-                val shadowAlpha = ((verticalSums[x].toLong() * strength + opaqueWeight / 2) / opaqueWeight).toInt()
-                row[x] = shadowBehind(row[x], shadowAlpha, color)
+            var left = 0
+            while (left < width) {
+                val count = minOf(ProGroupStyleMask.CHUNK_PIXELS, width - left)
+                val coverage = styleMask?.read(left, y, count)
+                for (index in 0 until count) {
+                    val x = left + index
+                    val shadowAlpha = ((verticalSums[x].toLong() * strength + opaqueWeight / 2) / opaqueWeight).toInt()
+                    row[x] = compositeProGroupStyleBehind(row[x], shadowAlpha, color, coverage?.get(index) ?: 255)
+                }
+                left += count
             }
             bitmap.setPixels(row, 0, width, 0, y, width, 1)
 
@@ -485,19 +499,6 @@ object ProRaster {
         val alpha = pixel ushr 24
         if (range == null || alpha == 0) return alpha
         return (alpha * range.coverage(pixel) + 127) / 255
-    }
-
-    private fun shadowBehind(pixel: Int, shadowAlpha: Int, color: Int): Int {
-        val alpha = pixel ushr 24
-        val outside = (shadowAlpha * (255 - alpha) + 127) / 255
-        if (outside == 0) return pixel
-        val combined = alpha + outside
-        fun channel(shift: Int): Int {
-            val foreground = (pixel ushr shift and 255) * alpha
-            val shadow = (color ushr shift and 255) * outside
-            return ((foreground + shadow + combined / 2) / combined) shl shift
-        }
-        return (combined shl 24) or channel(16) or channel(8) or channel(0)
     }
 
     /**
@@ -1059,7 +1060,8 @@ object ProRaster {
         }
         if (stacks.none { stack ->
                 stack.effects.any {
-                    (it.groupOuterStroke != null || it.groupShadowSoftness > 0) && it.enabled && it.strength > 0
+                    (it.groupOuterStroke != null || it.groupShadowSoftness > 0 ||
+                        it.expandsGroupAlpha && it.groupMask != null) && it.enabled && it.strength > 0
                 }
             }) return true
         return supportsGroupComposition(document, nativeSize)
@@ -1082,6 +1084,20 @@ object ProRaster {
             ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(document) ||
             ProLayerPrecision.hasExtendedGroupPaintedPhotoPerspective(document)) ||
             supportsGroupComposition(document, size)
+
+    private fun groupShadowScratch(
+        width: Int, height: Int, nativeSize: ProPixelSize, effect: ProEffectInstance
+    ): Long {
+        val soft = ProGroupShadow.softScratchBytes(width, height, nativeSize, effect.groupShadowSoftness)
+        if (soft > 0L || effect.groupMask == null) return soft
+        val distance = ProGroupShadow.distance(effect.amount)
+        val dx = ProGroupShadow.scalePixels(distance, width, nativeSize.width)
+        val dy = ProGroupShadow.scalePixels(distance, height, nativeSize.height)
+        if (dx >= width || dy >= height) return 0L
+        // A masked hard shadow now enters aggregate admission, including both
+        // existing pixel rows beside its additional bounded mask coverage.
+        return 8L * minOf(ProGroupStyleMask.CHUNK_PIXELS, width - dx) + 256L
+    }
 
     private fun groupScratchBytes(
         document: ProDocument,
@@ -1155,15 +1171,17 @@ object ProRaster {
                 node is ProLayerNode.Group -> {
                     val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
                         !ProPassThroughGroupRaster.needsBackdropCopy(node)
-                    val effectScratch = node.effectStack?.effects?.maxOfOrNull { effect ->
+                    val styleMaskScratch = node.effectStack?.effects?.count {
+                        it.expandsGroupAlpha && it.groupMask != null && it.enabled && it.strength > 0
+                    }?.times(ProGroupStyleMask.SCRATCH_BYTES) ?: 0L
+                    val effectScratch = (node.effectStack?.effects?.maxOfOrNull { effect ->
                         when {
                             !effect.enabled || effect.strength == 0 -> 0L
                             effect.groupOuterStroke != null -> ProGroupStroke.scratchBytes(width, height)
-                            effect.groupShadowSoftness > 0 ->
-                                ProGroupShadow.softScratchBytes(width, height, nativeSize, effect.groupShadowSoftness)
+                            effect.groupShadow -> groupShadowScratch(width, height, nativeSize, effect)
                             else -> 0L
                         }
-                    } ?: 0L
+                    } ?: 0L) + styleMaskScratch
                     val childScratch = groupScratchBytes(document, node.children, width, height, inspect,
                         nativeSize = nativeSize, groupDepth = groupDepth + 1,
                         behindGroupMask = behindGroupMask || node.mask != null)
