@@ -1,3 +1,54 @@
+## R5 imported-GIF journey QUALIFIED — 2026-12-14 03:35:39 UTC
+
+**[Run49204568840](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49204568840), attempt1, terminal success.** Root alone read the actual signed input, both complete receipt archives and original logs. Application **e65d32cc3185bd9c64c6eb2e99d0d2815992445f**, tree **09bea9b03d85ca553b699d2ed9152238825e17a1**; check **5c303f3d986235c0b44830d2e4a063e6dc576f24**, tree **68f49e7f3f9cf7c265d827a32f28af4c2fb72d00**. Unfiltered JVM/APK build **5m25s** and all original RAW, source pin and signing gates passed.
+
+| Tier | Actual archive | Complete result |
+| --- | --- | --- |
+| API29 /256m | **16714591610**,405170bytes,SHA256`885a23865de4199a4655a9c417b035e6901186399d5f66700dc9dcfa8b6430e1` | 1 exact start/1 matching completion; JUnit1/0errors/0failures/0skips; instrumentation12.949s |
+| API35 /192m | **16714402020**,1010941bytes,SHA256`469b6a6178e8d8e0cd5705bf66d590a5d6b202d8320734822d48c1835f936945` | 1 exact start/1 matching completion; JUnit1/0/0/0; instrumentation18.566s |
+
+Only `GifPendingClipTest#pendingClipKeepsNewerNativeWorkAcrossColdMounts` ran. Actual archive bytes/size/SHA256/CRC, exact checkout/application tree/method set, own APK hashes and signer reports, fresh installs, API/heap and ordinary/capture/guest exits0 were verified. API35 additionally has the explicit instrumentation dispatch, exit0 and terminal0. No raw extra finding or converter error. The durations are test measurements, not performance qualification.
+
+Full actual input proof, tier proofs, raw instrumentation, JUnit and complete original three job logs are retained in R5_INPUT.json, R5_API29.json, R5_API35.json, R5_RAW29.txt, R5_RAW35.txt, R5_JUNIT29.xml, R5_JUNIT35.xml, R5_LOG_INPUT.txt, R5_LOG29.txt and R5_LOG35.txt. Input16713864814 and full APK/signing hashes are in the next section and R5_INPUT.json.
+
+### Complete observed workflow
+
+The successful method termination occurs only after every assertion below, on both tiers:
+
+- Complete newer native document/session/history restored beside the independent older frozen export. The recovered Ping-pong model is inactive, its exact control enabled and Selected key absent.
+- An actual fresh Ping-pong click without reselection advances exactly one native revision and Undo entry, clears Redo, then actual Undo/Redo and full root/session comparisons pass.
+- Second cold mount retains the post-edit native state and the positive selected Ping-pong assertion.
+- Retained Retry chooses a new request ID while preserving native owner, recipe, stage key and frozen bytes. Actual saved output equals its retained stage and independently decodes to **Blue/Green/Red,31/47/23cs** (1010ms).
+- A distinct actual current-native export independently decodes to **Red/Green/Blue/Green,23/47/31/47cs** (1480ms), equals its own stage, differs from frozen bytes and keeps the older output intact.
+- Both GIFs are **320×320,loop2**. Independent container parsing checks count/timing/loop/trailer; Android Movie checks every decoded pixel against literal expected colors. Final original source bytes, named baseline and complete native root/history remain exact; the retained stage is removed.
+
+These are actual fixture outputs; cleanup deletes the generated GIFs, so the archives retain complete execution/receipt proof rather than the output files themselves. This witness proves **two cold-composition mounts, not process death**. R3 separately proves real interrupted native publication and externally stopped pending-photo recovery.
+
+### Preserved distinct coverage
+
+There are **four distinct passing ordinary methods per API across three separately signed inputs**, not one four-method run:
+
+1. R1 **49193080480** /app17e55b16: exact same-locator original restoration recovers photo preview without an authored edit, with Cancel/wrong-source refusal, history/name/original custody and actual output.
+2. R3 **49198342905** /appa111173e: live process stopped while verified revision5 remains unacknowledged; a fresh PID recovers prior acknowledged revision4 and completes fresh edit/UndoRedo/actual output.
+3. Same R3 input: pending-photo work survives two real live stops/three PIDs, missing/changed-source refusal and exact recovery, one fresh revision/history step, then distinct frozen/current outputs.
+4. R5 **49204568840** /appe65d32cc: the complete imported animated-GIF workflow above.
+
+R1's native host-exit failure, R2 RAW infrastructure-only failure, R3 initial clip preview-context failure and R4 inactive Selected-property assertion failure remain preserved below. R4 did not reach its downstream outputs. No previous passing selector or external phase was replayed. G04/G05 and #420/#423 retain their existing bounded credit.
+
+### Source, monitoring and cache recovery
+
+The only fresh application edit is the claimed clip fixture **be1dd0b6cb646990d68d7ffa8859b263799878ad**. All production inputs and shared Dock are unchanged from R4. Root/independent review verified the full inactive-control contract, imports, remaining complete journey and one existing cleanup wait bound to stage absence before dispatch.
+
+Status request starts: discovery03:19:52, discovery03:22:52, exact initial identity/job binding03:23:10, then03:26:10 and terminal03:29:28. Completed-input transition03:26:27 and terminal artifacts/logs03:29:49 were material evidence reads. The default CI monitor is closed; no retry.
+
+The in-session cache became unavailable after the tool-context update. Report assembly failed before any repository write. Root independently verified the same saved notes refb3695962, appe65d32cc and check5c303f3d plus the local actual input/tier archives and full proofs. Coordination [7686685527](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686685527) records recovery. This report reloads the unchanged historical checkpoint and proofs. Only the same three original job logs were reread at **2026-12-14 03:35:39 UTC** for durable archiving. No additional status polling, input change, artifact download or Android rerun followed. The cause of the lost cache is not established beyond the observed tool-context boundary.
+
+The first JSON notes readback comparison used a REST normalizer that parsed the file content; a literal fetch_file comparison then confirmed exact unchanged bytes. The earlier local JSON-to-Python invocation correction is retained below. Neither changed source, artifact or CI input.
+
+Actual#4340bce75df/tree1d99da0a matches the independently reviewed Pro style component and ordered parents; #433/#434 applicability is clear. Pro3 native144 has queue priority and is active. Its shared codec input is being reviewed before any later GIF carry. No feature PR/slot claimed yet. Carry only the eight existing GIF candidate leaves, preserving every other base leaf/mode. Sol alone integrates. All-owner S01/S02/S03, schema/migration, provider/handset/owner acceptance and release gates retain their separate scope.
+
+---
+
 ## R5 signed-input verification — 2026-12-14 03:28 UTC
 
 Run **49204568840 attempt1** is bound to exact push/check5c303f3d on gpt/gz2-check-inactive. At03:26:10 the unfiltered JVM/APK assembly/signing step and input upload were successful; job post-processing was still active. The completed upload justified the immediate03:26:27 input-artifact transition. No tier result is credited here.
