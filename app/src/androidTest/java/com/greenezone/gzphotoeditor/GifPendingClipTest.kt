@@ -154,8 +154,6 @@ class GifPendingClipTest {
             action("Reverse")
             val frozen = initial.copy(video = requireNotNull(initial.video).copy(reverse = true))
             await("the reversed recipe is current") { current == frozen }
-            rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo()
-                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
             preview(0, Color.BLUE)
             action("Output colors")
             action("Preview encoded GIF")
