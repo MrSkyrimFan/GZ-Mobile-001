@@ -2220,11 +2220,18 @@ class AndroidRegularTiffSharpeningRouteTest {
                 return changed
             }
             fun assertRejected(label: String, ref: NativeManifestRef) {
+                val mode = NativeWorkMode.valueOf(JSONObject(String(
+                    files.manifest(ref.sha).readBytes(), Charsets.UTF_8)).getString("mode"))
                 val decoded = runCatching { NativeWorkCodec(files).decode(ref) }
                 val failure = requireNotNull(decoded.exceptionOrNull()) { label + " decoded unexpectedly" }
                 assertTrue(label + " must fail native validation, not an unrelated runtime error",
                     failure is IllegalArgumentException || failure is org.json.JSONException)
-                val named = runCatching { NativeWorkCodec(files).linkedPro(ref) }
+                val named = runCatching {
+                    when (mode) {
+                        NativeWorkMode.REGULAR -> NativeWorkCodec(files).linkedRegular("Native profile control", ref)
+                        NativeWorkMode.PRO -> NativeWorkCodec(files).linkedPro(ref)
+                    }
+                }
                 assertNull(label + " must also refuse named loading", named.getOrNull())
                 named.exceptionOrNull()?.let {
                     assertTrue(label + " must fail named validation",
@@ -2238,6 +2245,21 @@ class AndroidRegularTiffSharpeningRouteTest {
                 if (base == null) assertFalse(root.has("layeredBaseVersion"))
                 else assertEquals(base, root.getInt("layeredBaseVersion"))
                 assertEquals(prepared.state, NativeWorkCodec(files).decode(prepared.manifest))
+                when (prepared.state.mode) {
+                    NativeWorkMode.REGULAR -> {
+                        val expected = requireNotNull(prepared.state.regular)
+                        val named = requireNotNull(NativeWorkCodec(files).linkedRegular(
+                            "Native profile control", prepared.manifest))
+                        assertEquals(SavedProject("Native profile control", expected.uri, expected.document,
+                            prepared.manifest), named)
+                    }
+                    NativeWorkMode.PRO -> {
+                        val expected = requireNotNull(prepared.state.pro)
+                        val named = requireNotNull(NativeWorkCodec(files).linkedPro(prepared.manifest))
+                        assertEquals(ProStore.SavedProject(expected.document, expected.reset ?: expected.document,
+                            prepared.manifest), named)
+                    }
+                }
                 return prepared.manifest
             }
             fun retainedControls(neutral: NativeWorkState, assigned: NamedLayered) {
@@ -2444,6 +2466,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val base = DeliveryPng(initialBytes, profile)
                     base.assertSameSamples(DeliveryPng(assignedDerivativeBytes))
                     assertBase(DeliveryPng(assignedDerivativeBytes))
+                    val regularManifest = roundTrip(assignedReturn, 40, 28)
+                    for (version in 1..39) assertRejected("Regular old label " + version, variant(regularManifest) {
+                        it.put("version", version)
+                        it.remove("layeredBaseVersion")
+                    })
 
                     // Isolate assignment in the authenticated parent, not in live/history documents.
                     val neutralPro = requireNotNull(assignedReturn.pro).copy(
