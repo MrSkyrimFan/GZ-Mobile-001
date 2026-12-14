@@ -866,6 +866,8 @@ class ProContextRecoveryTest {
                         writePublicationBytes(File(publicationProof, "previous.json"), rawPrevious)
                         writePublicationBytes(File(publicationProof, "pending.json"), rawPending)
                         val proofBytes = proof.toString().toByteArray(Charsets.UTF_8)
+                        assertTrue("The exact fsynced proof stays within the bounded log envelope",
+                            proofBytes.size in 1..256 * 1024)
                         writePublicationBytes(publicationReceipt, proofBytes)
                         NativeWorkFiles.syncDirectory(publicationProof)
                         val chunks = encode64(proofBytes).chunked(1600)
