@@ -235,6 +235,7 @@ internal object GifRootRecoveryStore {
         NamedProjectIdentity.publish(file, bytes, MAX_BYTES) { path, expected, max ->
             checkActive()
             NamedProjectIdentity.verify(path, expected, max)
+            GifRootPublishProbe.onVerifiedCandidate?.invoke(path)
             checkActive()
         }
 
