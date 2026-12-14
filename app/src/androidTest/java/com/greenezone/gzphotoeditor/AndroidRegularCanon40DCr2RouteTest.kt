@@ -10,11 +10,23 @@ import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CanonCr2Layout
@@ -33,6 +45,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
@@ -157,6 +170,161 @@ class AndroidRegularCanon40DCr2RouteTest {
         }
     }
 
+    @Test fun eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val resolver = context.contentResolver
+        val assets = instrumentation.context.assets
+        val original = assets.open("raw_samples/canon_40d_raw_pixls_2101.cr2").use { it.readBytes() }
+        val originalSha = MessageDigest.getInstance("SHA-256").digest(original).toHexString()
+        assertEquals("775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be", originalSha)
+        assertEquals(10_931_826, original.size)
+        val identity = RegularPrecisionSource.Identity(originalSha, original.size.toLong(), WIDTH, HEIGHT)
+        val anchors = readCanonCr2Anchors(assets, "raw_samples/canon_40d_color_anchors.json")
+        val unwarped = anchors.single { it.x == 1911 && it.y == 1077 }
+        val input = anchors.single { it.x == 1912 && it.y == 1077 }
+        assertFalse(unwarped.srgb.contentEquals(input.srgb))
+
+        val fx = 1944.0
+        val fy = 1296.0
+        val cx = 800.0
+        val cy = unwarped.y.toDouble()
+        val dx = unwarped.x - cx
+        val k1 = fx * fx / (dx * dx * dx)
+        assertEquals(input.x.toDouble(), unwarped.x + k1 * dx * (dx / fx) * (dx / fx), 1e-9)
+        val cornerDx = WIDTH - 1 - cx
+        val cornerDy = HEIGHT - 1 - cy
+        val radiusSquared = (cornerDx / fx) * (cornerDx / fx) + (cornerDy / fy) * (cornerDy / fy)
+        val cornerScale = 1.0 + k1 * radiusSquared
+        assertTrue(cx + cornerDx * cornerScale >= WIDTH && cy + cornerDy * cornerScale >= HEIGHT)
+
+        fun calibration(width: Int, height: Int): ByteArray = """
+            {
+              "image_width": $width,
+              "image_height": $height,
+              "camera_model": "pinhole",
+              "camera_matrix": {"rows": 3, "cols": 3, "dt": "d", "data": [$fx, 0, $cx, 0, $fy, $cy, 0, 0, 1]},
+              "distortion_coefficients": {"rows": 1, "cols": 5, "dt": "d", "data": [$k1, 0, 0, 0, 0]}
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val profileBytes = calibration(WIDTH, HEIGHT)
+        val profileSha = MessageDigest.getInstance("SHA-256").digest(profileBytes).toHexString()
+        val sensorGridBytes = calibration(3944, 2622)
+        val sentinel = byteArrayOf(71, 9, 51, 3)
+        val project = "Canon 40D lens grid"
+        val developTools = hasTestTag("regular-develop-tools")
+        val exposureChip = hasText("Exposure", substring = false) and hasAnyAncestor(developTools) and isEnabled()
+
+        fun awaitMountedExposure(editor: RegularDngEditor) {
+            val selectedChip = compose.onNode(exposureChip and isSelected())
+            val slider = compose.onNode(hasContentDescription("Adjust Exposure", substring = false) and isEnabled())
+            compose.waitUntil(15_000) { selectedChip.isDisplayed() && slider.isDisplayed() }
+            editor.exposureValue("+0.50")
+        }
+
+        val trace = OpenTrace(compose, resolver)
+        withCanon40DWorkspace(context, { trace.beforePublication() }) { fixture, owned ->
+            fixture.onNativeRestoreStage = trace::recordPreparationStage
+            val source = fixture.cr2("canon-40d-optics-original", original)
+            val profile = fixture.lensCalibration("canon-40d-developed-grid", profileBytes)
+            val sensorGrid = fixture.lensCalibration("canon-40d-sensor-grid", sensorGridBytes)
+            val output = owned.create("calibrated-sRGB", "png", "image/png", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+
+            fixture.withEditor(compose) { editor ->
+                val opened = trace.open("initial optics", editor, source, action = { editor.openCanon40dCr2(source) }) {
+                    it.uri == source && it.precision == identity && it.precisionFormat == RegularPrecisionFormat.CANON_40D_CR2
+                }
+                editor.setExposure(.5f, "+0.50")
+                val exposed = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.grade.exposure == .5f
+                }
+                val tools = compose.onNode(developTools)
+                val lens = hasText("Lens calibration", substring = false) and hasAnyAncestor(developTools)
+                compose.waitUntil(15_000) { tools.isDisplayed() }
+                tools.performScrollToNode(lens)
+                val lensChip = compose.onNode(lens and isEnabled())
+                compose.waitUntil(15_000) { lensChip.isDisplayed() }
+                lensChip.performTouchInput { click(center) }
+                editor.waitText("Pinhole OpenCV JSON must match the developed $WIDTH × $HEIGHT pixel grid.")
+
+                val apply = compose.onNodeWithText("Apply calibration", substring = false)
+                editor.chooseLensCalibration(sensorGrid)
+                editor.waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                apply.assertDoesNotExist()
+                assertEquals(exposed, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                editor.chooseLensCalibration(profile)
+                editor.waitText("Apply lens calibration?")
+                apply.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("Calibration active · $WIDTH × $HEIGHT")
+                val calibrated = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.precisionLens.calibrationProfile != null
+                }
+                val lensProfile = requireNotNull(calibrated.document.precisionLens.calibrationProfile)
+                assertEquals(profileSha, lensProfile.sha256)
+                assertEquals(WIDTH, lensProfile.width)
+                assertEquals(HEIGHT, lensProfile.height)
+                assertEquals(identity, calibrated.precision)
+                // Use the ordinary cache for this profile, with room for the bilinear neighbor.
+                assertTrue(lensProfile.calibration(WIDTH, HEIGHT).sourceRowWindow(HEIGHT) <= 13)
+                assertEquals(exposed.document.copy(precisionLens = exposed.document.precisionLens.copy(
+                    calibrationProfile = lensProfile
+                )), calibrated.document)
+                assertEquals(exposed.history.undo + exposed.document, calibrated.history.undo)
+                assertTrue(calibrated.history.redo.isEmpty())
+
+                tools.performScrollToNode(exposureChip)
+                compose.onNode(exposureChip).assertIsDisplayed().performTouchInput { click(center) }
+                awaitMountedExposure(editor)
+                val settled = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == calibrated.document &&
+                        it.history == calibrated.history && it.viewport == null
+                }
+                editor.saveProject(project, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(project, named.project.name)
+                assertEquals(source, named.content.image)
+                assertEquals(settled.document, named.content.document)
+                requireNotNull(named.content.linkedWork)
+                val saved = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == settled.document
+                }
+                assertEquals(settled.copy(savedRef = named.project, clean = settled.document), saved)
+
+                val reopened = trace.open("named optics", editor, source, saved,
+                    action = { editor.openProject(project, restoredPhoto = true) }) {
+                    it.ownerId != saved.ownerId && it.savedRef == named.project &&
+                        it.document == saved.document && it.uri == source && it.precision == identity
+                }
+                awaitMountedExposure(editor)
+                assertEquals(saved.copy(ownerId = reopened.ownerId), reopened)
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId && it.viewport == null })
+
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(output) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(RegularPrecisionFormat.CANON_40D_CR2, request.precisionFormat)
+                    assertEquals(identity, request.precision)
+                    assertEquals(reopened.document, request.edits)
+                    assertArrayEquals(sentinel, fixture.read(output))
+                }
+                waitForOutput("Saved $WIDTH × $HEIGHT · 16-bit PNG", journal)
+                val outside = CanonCr2Rgb16Point(WIDTH - 1, HEIGHT - 1, IntArray(3), IntArray(3))
+                CanonCr2Rgb16Witness(WIDTH, HEIGHT).assertPng(resolver, output, fixture.storage.cacheDir,
+                    listOf(input.copy(x = unwarped.x), outside))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(profileBytes, fixture.read(profile))
+                assertArrayEquals(sensorGridBytes, fixture.read(sensorGrid))
+            }
+        }
+    }
+
     private fun withCanon40DWorkspace(
         context: Context,
         beforePublication: suspend () -> Unit,
@@ -203,9 +371,20 @@ class AndroidRegularCanon40DCr2RouteTest {
     ) {
         private val active = AtomicReference<Attempt?>(null)
 
-        private class Attempt(val phase: String, val startedAt: Long) {
+        private class Attempt(val phase: String, val startedAt: Long, val traceNamedPreparation: Boolean) {
             fun elapsedMs(): Long = SystemClock.elapsedRealtime() - startedAt
             val reachedPreparation = AtomicBoolean(false)
+            val stages = ConcurrentLinkedQueue<String>()
+
+            fun stageReceipt(): String =
+                if (stages.isEmpty()) "" else " stages=[${stages.joinToString(limit = 12)}]."
+        }
+
+        fun recordPreparationStage(stage: String) {
+            val attempt = active.get()?.takeIf { it.traceNamedPreparation } ?: return
+            val entry = "$stage at ${attempt.elapsedMs()}ms"
+            attempt.stages.add(entry)
+            Log.i(TAG, "${attempt.phase} $entry")
         }
 
         fun beforePublication() {
@@ -223,7 +402,11 @@ class AndroidRegularCanon40DCr2RouteTest {
             matches: (NativeRegularState) -> Boolean
         ): NativeRegularState {
             val sourceBefore = sourceReceipt(source)
-            val attempted = Attempt(phase, SystemClock.elapsedRealtime())
+            val traceNamedPreparation = saved?.let {
+                it.precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 &&
+                    it.document.precisionLens.calibrationProfile != null
+            } == true
+            val attempted = Attempt(phase, SystemClock.elapsedRealtime(), traceNamedPreparation)
             check(active.compareAndSet(null, attempted))
             var invoked = false
             var observed: NativeRegularState? = null
@@ -235,8 +418,28 @@ class AndroidRegularCanon40DCr2RouteTest {
                     observed = it
                     matches(it)
                 }
+                if (traceNamedPreparation) {
+                    assertEquals("Named 40D Open must complete full preparation before publishing",
+                        listOf(
+                            "40D named manifest load started",
+                            "40D named manifest loaded",
+                            "40D named work staged",
+                            "40D named full preparation started",
+                            "Original open started",
+                            "Source decode and identity check started",
+                            "Source decoded and verified",
+                            "Neutral preview started",
+                            "Neutral preview ready",
+                            "Edited preview started",
+                            "Edited preview ready",
+                            "40D named photo prepared"
+                        ), attempted.stages.map { it.substringBeforeLast(" at ") })
+                    assertTrue("Prepared 40D must reach the native owner publication boundary",
+                        attempted.reachedPreparation.get())
+                }
                 Log.i(TAG, "$phase committed owner=${opened.ownerId}, ref=${opened.savedRef}, " +
-                    "prepared=${attempted.reachedPreparation.get()}, elapsed=${attempted.elapsedMs()}ms")
+                    "prepared=${attempted.reachedPreparation.get()}, elapsed=${attempted.elapsedMs()}ms" +
+                    attempted.stageReceipt())
                 return opened
             } catch (timeout: ComposeTimeoutException) {
                 val owner = observed
@@ -245,7 +448,7 @@ class AndroidRegularCanon40DCr2RouteTest {
                     "saved=${saved?.ownerId}/${saved?.savedRef}, observed=${owner?.ownerId}/${owner?.savedRef}, " +
                     "observedUriMatches=${owner?.uri == source}, " +
                     "observedDocumentMatches=${saved != null && owner?.document == saved.document}. " +
-                    "${sourceReceipt(source)}. ${mountedReceipt()}"
+                    "${sourceReceipt(source)}. ${mountedReceipt()}${attempted.stageReceipt()}"
                 Log.i(TAG, message)
                 timeout.addSuppressed(AssertionError(message))
                 throw timeout

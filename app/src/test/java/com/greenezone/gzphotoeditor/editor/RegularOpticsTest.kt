@@ -166,6 +166,36 @@ class RegularOpticsTest {
         }
     }
 
+    @Test fun canon40dProjectionMatchesTheFullNativeWarpAtDisplaySites() {
+        val camera = CanonCr2Layout.EOS_40D
+        val width = camera.outputWidth
+        val height = camera.outputHeight
+        val previewWidth = 1400
+        val previewHeight = precisionPreviewSide(height, width, previewWidth)
+        val calibration = RegularLensCalibration(
+            centerX = 800.5 / width, centerY = 1077.5 / height, radial1 = .0027558168,
+            tangent1 = .0007, redRadial = .001, blueRadial = -.001, shading1 = .02
+        )
+        val source: (Int, FloatArray) -> Unit = { y, row ->
+            for (i in row.indices) row[i] = ((i + 13 * y) % 211) / 104f - .12f
+        }
+        val full = RegularOptics(width, height, false, calibration, source)
+        val projected = RegularOptics.forProjectedRgbPreview(width, height, previewWidth, calibration, source)
+        val fullRow = FloatArray(width * 3)
+        val previewRow = FloatArray(previewWidth * 3)
+        for (y in listOf(0, 1, previewHeight / 2, previewHeight - 2, previewHeight - 1)) {
+            val nativeY = (2 * y + 1) * height / (2 * previewHeight)
+            full.writeRow(nativeY, fullRow)
+            projected.writeRow(nativeY, previewRow)
+            val expected = IntArray(previewRow.size) { channel ->
+                val nativeX = (2 * (channel / 3) + 1) * width / (2 * previewWidth)
+                fullRow[nativeX * 3 + channel % 3].toRawBits()
+            }
+            assertArrayEquals("Display row $y changed the native optical samples", expected,
+                IntArray(previewRow.size) { previewRow[it].toRawBits() })
+        }
+    }
+
     @Test fun canon450dProjectedCacheKeepsCancelledAndIncompleteRowsUnpublished() {
         val width = 11
         val output = FloatArray(width * 3)

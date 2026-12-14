@@ -3527,6 +3527,12 @@ fun PhotoEditorScreen(
         regularDeparture: PhotoDeparture? = null,
         onSourceUnavailable: suspend (NativeWorkState) -> Unit = {}
     ): PreparedNamedWorkspace? {
+        val mounted40dObserver = onNativeRestoreStage?.takeIf {
+            regularDeparture?.kind == PhotoDepartureKind.OPEN_PROJECT && onDoneCollagePhoto == null &&
+                precisionSource?.format == RegularPrecisionFormat.CANON_40D_CR2 &&
+                document.precisionLens.calibrationProfile != null
+        }
+        mounted40dObserver?.invoke("40D named manifest load started")
         val recovered = when (val loaded = nativeStore.loadNamed(manifest, named)) {
             is NativeWorkResult.Ok -> loaded.value
             is NativeWorkResult.Failed -> {
@@ -3534,6 +3540,13 @@ fun PhotoEditorScreen(
                 return null
             }
         }
+        val named40dObserver = mounted40dObserver?.takeIf {
+            isStandaloneRegular(recovered) && recovered.regular?.let { regular ->
+                regular.savedRef == named && regular.precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 &&
+                    regular.document.precisionLens.calibrationProfile != null
+            } == true
+        }
+        named40dObserver?.invoke("40D named manifest loaded")
         val prepared = when (val result = nativeStore.prepare(recovered)) {
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> {
@@ -3544,8 +3557,14 @@ fun PhotoEditorScreen(
         var photo: PreparedRegularPhoto? = null
         var transferred = false
         try {
-            photo = regularDeparture?.let { prepareMountedCanonNamedPhoto(prepared.state, named, it) }
-                ?: prepareNativePhoto(prepared.state, recoveredOwner = true)
+            named40dObserver?.invoke("40D named work staged")
+            photo = regularDeparture?.let {
+                prepareMountedCanonNamedPhoto(prepared.state, named, it)
+            } ?: run {
+                named40dObserver?.invoke("40D named full preparation started")
+                prepareNativePhoto(prepared.state, recoveredOwner = true, onPreparationStage = named40dObserver)
+            }
+            named40dObserver?.invoke("40D named photo prepared")
             val result = PreparedNamedWorkspace(named, prepared, photo)
             transferred = true
             return result

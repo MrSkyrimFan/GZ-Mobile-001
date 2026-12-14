@@ -102,13 +102,27 @@ internal class CanonCr2Sensor private constructor(
     private val previewSamples by lazy { PreviewSamples(layout, blackLevels, whiteLevel, samples) }
 
     fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
-        require(layout == CanonCr2Layout.EOS_450D || layout == CanonCr2Layout.EOS_500D)
-        val camera = if (layout == CanonCr2Layout.EOS_450D) RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
-            else RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
-        camera.writeDemosaicedCameraRow(
-            y, 0, columns.size, target, 1.0 / asShotNeutral[0], 1.0 / asShotNeutral[2],
-            previewSamples::at, { it }, checkActive, columns
-        )
+        val camera = when (layout) {
+            CanonCr2Layout.EOS_40D -> RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14
+            CanonCr2Layout.EOS_450D -> RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
+            CanonCr2Layout.EOS_500D -> RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+            else -> throw IllegalArgumentException("This Canon camera has no sparse preview renderer.")
+        }
+        val redGain = 1.0 / asShotNeutral[0]
+        val blueGain = 1.0 / asShotNeutral[2]
+        if (layout == CanonCr2Layout.EOS_40D) {
+            // The 40D full row interpolates raw codes before applying the camera's black and white levels.
+            val black = camera.blackLevel
+            val range = (camera.whiteLevel - black).toDouble()
+            camera.writeDemosaicedCameraRow(
+                y, 0, columns.size, target, redGain, blueGain,
+                { x, row -> rawSample(x, row).toDouble() }, { (it - black) / range }, checkActive, columns = columns
+            )
+        } else {
+            camera.writeDemosaicedCameraRow(
+                y, 0, columns.size, target, redGain, blueGain, previewSamples::at, { it }, checkActive, columns = columns
+            )
+        }
     }
 
     private class PreviewSamples(

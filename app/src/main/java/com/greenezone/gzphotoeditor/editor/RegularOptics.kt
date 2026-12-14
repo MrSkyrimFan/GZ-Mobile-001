@@ -322,6 +322,16 @@ internal class RegularOptics private constructor(
         // Both Canon optical paths budget the source window and their own output row together.
         private const val CANON_450D_SAMPLE_FLOATS = 8 * 1024 * 1024 / 4
 
+        fun forProjectedRgbPreview(
+            width: Int, height: Int, previewWidth: Int, calibration: RegularLensCalibration,
+            readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics {
+            require(previewWidth in 1..minOf(width, PrecisionPng16.MAX_EDGE))
+            val columns = IntArray(previewWidth) { (2 * it + 1) * width / (2 * previewWidth) }
+            return RegularOptics(width, height, false, calibration, columns,
+                useCanon450dWindow = false, readSourceRow = readSourceRow)
+        }
+
         fun forCanon450dProjectedPreview(
             previewWidth: Int, calibration: RegularLensCalibration, readSourceRow: (Int, FloatArray) -> Unit
         ): RegularOptics {
