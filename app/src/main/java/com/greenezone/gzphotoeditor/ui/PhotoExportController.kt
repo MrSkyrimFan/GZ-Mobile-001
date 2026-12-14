@@ -689,9 +689,17 @@ internal class PhotoExportController(
     private val scope: CoroutineScope,
     private val journal: PendingExportJournal,
     restorePending: Boolean,
-    private val onExportStage: ((String) -> Unit)? = null,
+    private val onExportStage: ((String) -> Unit)?,
     private val report: (String) -> Unit
 ) {
+    constructor(
+        context: Context,
+        scope: CoroutineScope,
+        journal: PendingExportJournal,
+        restorePending: Boolean,
+        report: (String) -> Unit
+    ) : this(context, scope, journal, restorePending, onExportStage = null, report = report)
+
     private val resolver = context.contentResolver
     private val exportMaxPixels = GeometryMath.safeExportPixels(
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
@@ -1459,7 +1467,16 @@ internal class PhotoExportController(
 internal fun rememberPhotoExportController(
     journal: PendingExportJournal,
     restorePending: Boolean,
-    onExportStage: ((String) -> Unit)? = null,
+    report: (String) -> Unit
+): PhotoExportController = rememberPhotoExportController(
+    journal, restorePending, onExportStage = null, report = report
+)
+
+@Composable
+internal fun rememberPhotoExportController(
+    journal: PendingExportJournal,
+    restorePending: Boolean,
+    onExportStage: ((String) -> Unit)?,
     report: (String) -> Unit
 ): PhotoExportController {
     val context = LocalContext.current

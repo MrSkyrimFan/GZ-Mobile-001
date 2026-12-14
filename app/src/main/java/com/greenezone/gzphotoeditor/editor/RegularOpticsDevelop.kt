@@ -33,7 +33,8 @@ internal fun RegularDevelopSource.writeDevelopedPng(
         return writePng(destination, exposure, checkActive)
     }
     val colorSpace = PrecisionTiff16.ColorSpace.SRGB
-    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory,
+        originalPngDelivery = true) { source, w, h ->
         val delivery = source.withDeliverySharpening(w, h, colorSpace, sharpenOutput, checkActive)
         PrecisionPng16.writeLinearSrgb(
             w, h, destination, hasAlpha = delivery.hasAlpha,
@@ -145,6 +146,7 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     checkActive: () -> Unit,
     scratchDirectory: File?,
     previewEdge: Int? = null,
+    originalPngDelivery: Boolean = false,
     output: (RegularLinearRows, Int, Int) -> T
 ): T {
     require(document.verticalUpright == 0f && document.horizontalUpright == 0f && document.supportsPrecisionRecipe())
@@ -160,7 +162,8 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     val source = unbalanced.withPrecisionWhiteBalance(identity.width, identity.height, document, working, checkActive)
     val optical = if (lensEdits.isNeutral) source else {
         val calibration = lensEdits.calibration(identity.width, identity.height)
-        val lens = if (previewEdge == null && calibrationProfile != null && this is RegularRawCameraSource &&
+        val lens = if (originalPngDelivery && previewEdge == null && calibrationProfile != null &&
+            this is RegularRawCameraSource &&
             format == RegularPrecisionFormat.CANON_450D_CR2 && !source.hasAlpha
         ) {
             RegularOptics.forCanon450dNativeDelivery(calibration, source.read)
