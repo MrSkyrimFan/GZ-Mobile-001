@@ -21,7 +21,8 @@ internal class ProOraImportPlan internal constructor(
     val selectedLayerId: String?,
     private val layers: List<Pair<String, ProLayer>>,
     private val background: ProBackground,
-    private val tree: ProLayerTree?
+    private val tree: ProLayerTree?,
+    private val externalText: ProOraExternalText? = null
 ) {
     /** Call after verified asset staging and before atomically publishing an imported project. */
     fun materialize(
@@ -44,7 +45,7 @@ internal class ProOraImportPlan internal constructor(
         }
         val result = ProDocument(layers.map { (source, layer) ->
             layer.copy(uri = published.getValue(source).toString())
-        }, background = background, canvasSize = original.size, layerTree = tree)
+        }, background = background, canvasSize = original.size, layerTree = tree, oraExternalText = externalText)
         rejectUnless(ProMath.valid(result), "The verified OpenRaster layers cannot form a valid Pro document.")
         return result.copy(sourceCanvasSetup = ProCanvasSetup.from(result))
     }
@@ -94,6 +95,16 @@ internal object ProOraInterop {
         rejectUnless(project.layers.none { it.hasPhotoPerspective },
             "Save a native Pro project to keep photo perspective editable, or export the composed image as PNG.")
         val notes = mutableListOf<ProOraRecordNote>()
+        val externalText = project.oraExternalText?.takeIf { format == ProLayeredFormat.OPEN_RASTER }
+        if (externalText != null) {
+            rejectUnless(externalText.byteCount <= ProOraLimits.MAX_OPAQUE_BYTES,
+                "The retained metadata/external.txt resource exceeds the OpenRaster preservation budget.")
+            notes += ProOraRecordNote(null, ProOraExternalText.PATH,
+                "The retained metadata/external.txt resource is included without interpreting its contents.")
+        } else if (project.oraExternalText != null && format == ProLayeredFormat.PSD) {
+            notes += ProOraRecordNote(null, ProOraExternalText.PATH,
+                "The metadata/external.txt resource remains in the native project and is not included in PSD.")
+        }
         val images = linkedMapOf<String, ProOraPng>()
         val layers = project.layers
         val occupiedIds = mutableSetOf<String>()
@@ -277,11 +288,22 @@ internal object ProOraInterop {
         } finally { composite.recycle() }
         rejectUnless(encodedBytes + merged.byteCount + thumbnail.byteCount <= ProOraLimits.MAX_ARCHIVE_BYTES - 24_576L,
             "The combined OpenRaster rasters exceed their byte budget.")
-        val metadata = if (notes.isEmpty()) emptyMap() else {
+        val metadata = linkedMapOf<String, ProOraOpaqueFile>()
+        if (externalText != null) {
+            rejectUnless(ProOraExternalText.PATH != LOSS_REPORT && ProOraExternalText.PATH !in images,
+                "The retained metadata/external.txt resource conflicts with an OpenRaster output resource.")
+            metadata[ProOraExternalText.PATH] = ProOraOpaqueFile(externalText.copyBytes())
+        }
+        if (notes.isNotEmpty()) {
             val report = notes.joinToString("\n", postfix = "\n") {
                 listOfNotNull(it.recordId, it.recordName, it.detail).joinToString("\t")
             }.toByteArray(Charsets.UTF_8)
-            mapOf(LOSS_REPORT to ProOraOpaqueFile(report))
+            metadata[LOSS_REPORT] = ProOraOpaqueFile(report)
+        }
+        if (externalText != null) {
+            rejectUnless(encodedBytes + merged.byteCount + thumbnail.byteCount +
+                metadata.values.sumOf { it.byteCount.toLong() } <= ProOraLimits.MAX_ARCHIVE_BYTES - 24_576L,
+                "The combined OpenRaster rasters and retained metadata exceed their byte budget.")
         }
         return ProOraPackage(name, size, background + exported, images, merged, thumbnail,
             opaqueFiles = metadata, notes = notes)
@@ -296,11 +318,23 @@ internal object ProOraInterop {
     ): ProOraImportPlan {
         checkActive()
         val openRaster = format == ProLayeredFormat.OPEN_RASTER
+        val externalText = if (openRaster) project.opaqueFiles[ProOraExternalText.PATH]?.let { file ->
+            rejectUnless(file.byteCount <= ProOraExternalText.MAX_BYTES,
+                "The metadata/external.txt resource exceeds the native preservation budget.")
+            rejectUnless(ProOraExternalText.PATH !in project.images,
+                "The metadata/external.txt resource conflicts with an OpenRaster layer source.")
+            ProOraExternalText.fromBytes(file.copyBytes())
+        } else null
         val notes = project.notes.toMutableList()
+        if (externalText != null) notes += ProOraRecordNote(null, ProOraExternalText.PATH,
+            "The metadata/external.txt resource is retained with the native project.")
         if (project.xResolution != null) notes += ProOraRecordNote(null, project.name,
             "Print resolutions are kept in the OpenRaster archive.")
-        if (project.opaqueFiles.isNotEmpty() || project.metadata.isNotEmpty()) {
-            notes += ProOraRecordNote(null, project.name, "Opaque OpenRaster records remain with the original archive.")
+        if (project.opaqueFiles.keys.any { it != ProOraExternalText.PATH || externalText == null } ||
+            project.metadata.isNotEmpty()) {
+            notes += ProOraRecordNote(null, project.name, if (externalText == null) {
+                "Opaque OpenRaster records remain with the original archive."
+            } else "Other opaque OpenRaster records remain with the original archive.")
         }
         val first = project.roots.firstOrNull() as? ProOraNode.Layer
         val background = first?.canvasBackground ?: ProBackground.TRANSPARENT
@@ -404,7 +438,8 @@ internal object ProOraInterop {
         val selected = leaves.asReversed().filter { it.selected }
         if (selected.size > 1) notes += ProOraRecordNote(null, project.name, "Pro opens the uppermost selected layer.")
         return ProOraImportPlan(project, assets.values.toList(), notes.toList(), selected.firstOrNull()?.id,
-            records.toList(), background, if (needsTree) ProLayerTree(treeRoots) else null)
+            records.toList(), background, if (needsTree) ProLayerTree(treeRoots) else null,
+            externalText = externalText)
     }
 
     private fun solid(png: ProOraPng, expected: Int, checkActive: () -> Unit): Boolean {
