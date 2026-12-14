@@ -299,6 +299,7 @@ class ProBevelRangeTest {
 
     private fun openNamed(work: Work, expected: ProDocument) {
         option("Open project…")
+        waitText(work.name)
         tapText(work.name, scroll = true)
         await(work, "Open named project " + work.name) {
             work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
