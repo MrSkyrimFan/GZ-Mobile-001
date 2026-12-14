@@ -1,0 +1,165 @@
+{
+  "role": "Pro1",
+  "assignment": 7684226170,
+  "ack": 7684277241,
+  "claim": 7684295425,
+  "startedAt": "2026-12-14 01:08:45 UTC",
+  "intakeCutoff": "2026-12-14 03:00:00 UTC",
+  "stage": "PREFLIGHT",
+  "base": {
+    "commit": "e01cc0ae460d38067212be517e22278573232c97",
+    "tree": "8d899ddc77bd88de035aeb6a964253474dd285f8",
+    "parents": [
+      "d410cdf95eb9518b78b3b2e7ab9f42dd1c341f22",
+      "bebeefae38962a4085b777a967f0e535d4e2f330"
+    ],
+    "rules": {
+      "AGENTS": "9dd69aa91ed3af159725f110d347d0cde5beaed0",
+      "PARALLEL": "3dd0d285c57940abeb6ba323ddab259a7479a769"
+    }
+  },
+  "original": {
+    "application": "06322c5b47d133b8a4fae1a0ec9de4202d9b221c",
+    "tree": "7a8d90813991b7c4a30eaeba0f30062b5785cb5e",
+    "check": "589877adbdfadf077a7d516d03886e7d9777f083",
+    "checkTree": "e1757d9e631a34c2881f86ba0ca4015991eb07ac",
+    "sourceRef": "gpt/pro-heal-revise",
+    "checkRef": "gpt/check-heal-revise",
+    "run": 49161502175,
+    "attempt": 1,
+    "inputJob": 151231242254,
+    "firstReadAt": "2026-12-14 01:10:15 UTC",
+    "conclusion": "failure",
+    "firstDiagnostic": "ProHealDonorTest.kt:31:51 Unresolved reference 'copy'",
+    "otherDiagnostics": [
+      "109:51 copy",
+      "37:27 width",
+      "112:27 width",
+      "226:78 width",
+      "227:79 width"
+    ],
+    "failedTask": ":app:compileDebugUnitTestKotlin",
+    "buildDuration": "3m55s",
+    "exit": 1,
+    "applicationKotlinCompiled": true,
+    "jvmTestsExecuted": false,
+    "androidCompilationCompleted": false,
+    "signedPairPublished": false,
+    "androidMethodsExecuted": 0,
+    "downstreamJob": "skipped",
+    "receipt": 7684295425,
+    "log": "FIRST_FAILURE.txt"
+  },
+  "corrections": {
+    "jvm": {
+      "commit": "9d27d7178218dbcce7857c0de926d7a6ba079cbc",
+      "tree": "567fb683dd5b08e7088b67eb69bb5567fafba860",
+      "blob": "6821aa2488fadb213381940678786084e3671058",
+      "assertionsRetained": 72
+    },
+    "host": {
+      "commit": "d820ade2d0db215c99c9687facb4c174df5c9cd0",
+      "tree": "07258f5404b9875a7e5672564abe11ec96beae25",
+      "parent": "e01cc0ae460d38067212be517e22278573232c97",
+      "blob": "81b3155945252473acddc9dbe87bd7027c113a88",
+      "witness": {
+        "oldReproduced": true,
+        "currentPreservedByExactReverse": true,
+        "hunks": [
+          {
+            "header": "@@ -718,7 +718,7 @@ private data class ProFillReview(",
+            "index": 32358,
+            "oldLines": 7,
+            "newLines": 7
+          },
+          {
+            "header": "@@ -730,6 +730,7 @@ private sealed interface ProCloneDonorReviewWork {",
+            "index": 32886,
+            "oldLines": 6,
+            "newLines": 7
+          },
+          {
+            "header": "@@ -2278,36 +2279,49 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 110904,
+            "oldLines": 36,
+            "newLines": 49
+          },
+          {
+            "header": "@@ -2321,6 +2335,21 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 114277,
+            "oldLines": 6,
+            "newLines": 21
+          },
+          {
+            "header": "@@ -2333,6 +2362,12 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 115853,
+            "oldLines": 6,
+            "newLines": 12
+          },
+          {
+            "header": "@@ -2353,8 +2388,9 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 117102,
+            "oldLines": 8,
+            "newLines": 9
+          },
+          {
+            "header": "@@ -2411,12 +2447,52 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 120611,
+            "oldLines": 12,
+            "newLines": 52
+          },
+          {
+            "header": "@@ -2428,7 +2504,8 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 124375,
+            "oldLines": 7,
+            "newLines": 8
+          },
+          {
+            "header": "@@ -9682,7 +9759,7 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 566301,
+            "oldLines": 7,
+            "newLines": 7
+          },
+          {
+            "header": "@@ -9693,7 +9770,11 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 567472,
+            "oldLines": 7,
+            "newLines": 11
+          },
+          {
+            "header": "@@ -9750,8 +9831,8 @@ internal fun ProWorkspaceScreenContent(",
+            "index": 572604,
+            "oldLines": 8,
+            "newLines": 8
+          }
+        ],
+        "currentBlob": "53240fc1238b0d021373993a247faeb196657aa1",
+        "oldBlob": "12f556e88c31293cd0cc9ef081d78da62b815fa9",
+        "currentBase": "e01cc0ae460d38067212be517e22278573232c97"
+      }
+    },
+    "android": {
+      "commit": "359c3adec920f9566cace5979634c6795041f170",
+      "tree": "9905973aabce6e24dedc93efaf17a11b44396cec",
+      "blob": "6cf482d66ce815478e16d628a3cfb187a21a532c",
+      "reason": "Exact pre-Apply revision plus cold owner assertion replaces invalid cross-session ordering; all12 waits retain15s/predicates and gain diagnostics"
+    }
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+  ],
+  "reader": "Pro1 root only",
+  "scopeLimits": "Existing3MP source/canvas,12MP participants,4096edge,65536patch,196608document donor pixels,Heal262144window/radius2..12/opaque neighborhood. No graph/source/codec expansion.",
+  "notesBranch": "gpt/pro-p03-notes",
+  "slot": null,
+  "holds": [
+    "handset",
+    "Video",
+    "release",
+    "owner acceptance"
+  ],
+  "noAutonomousRestart": true
+}

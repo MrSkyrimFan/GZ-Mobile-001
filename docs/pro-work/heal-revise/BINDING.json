@@ -1,0 +1,388 @@
+{
+  "base": {
+    "commit": "e01cc0ae460d38067212be517e22278573232c97",
+    "tree": "8d899ddc77bd88de035aeb6a964253474dd285f8",
+    "parents": [
+      "d410cdf95eb9518b78b3b2e7ab9f42dd1c341f22",
+      "bebeefae38962a4085b777a967f0e535d4e2f330"
+    ],
+    "rules": {
+      "AGENTS": "9dd69aa91ed3af159725f110d347d0cde5beaed0",
+      "PARALLEL": "3dd0d285c57940abeb6ba323ddab259a7479a769"
+    }
+  },
+  "bindings": [
+    {
+      "path": "app/build.gradle.kts",
+      "signed385": "c64530fb080bb243c18581888c97615aa874f3af",
+      "current409": "c64530fb080bb243c18581888c97615aa874f3af",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "c64530fb080bb243c18581888c97615aa874f3af",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProContinuousCloneGestureTest.kt",
+      "signed385": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+      "current409": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSampledHealGestureTest.kt",
+      "signed385": "60ea66d203c2527a51633ea16ebbbc0b44330721",
+      "current409": "60ea66d203c2527a51633ea16ebbbc0b44330721",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "60ea66d203c2527a51633ea16ebbbc0b44330721",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+      "signed385": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
+      "current409": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImageExportWriter.kt",
+      "signed385": "40433139cab307aae9667cd207123ea235c0ee6e",
+      "current409": "f019889d70d96873b155d25af52d6d3254ceb05f",
+      "unchanged": false,
+      "mode": "100644",
+      "current426": "f019889d70d96873b155d25af52d6d3254ceb05f",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImagePipeline.kt",
+      "signed385": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91",
+      "current409": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+      "signed385": "224410ba48fc098f9fbddf610336100f9b9bcc60",
+      "current409": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+      "unchanged": false,
+      "mode": "100644",
+      "current426": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PendingExportJournal.kt",
+      "signed385": "6c6c33387db709a6e4b693bc8c0add30576b4176",
+      "current409": "6c6c33387db709a6e4b693bc8c0add30576b4176",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "6c6c33387db709a6e4b693bc8c0add30576b4176",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PendingProExportRecipe.kt",
+      "signed385": "85f48d7d613c03754121b1079e44b820247be943",
+      "current409": "85f48d7d613c03754121b1079e44b820247be943",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "85f48d7d613c03754121b1079e44b820247be943",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PhotoGeometryPlan.kt",
+      "signed385": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+      "current409": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredClone.kt",
+      "signed385": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+      "current409": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredCloneCodec.kt",
+      "signed385": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+      "current409": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+      "signed385": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+      "current409": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneRetouch.kt",
+      "signed385": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+      "current409": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+      "signed385": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+      "current409": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMask.kt",
+      "signed385": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+      "current409": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskCodec.kt",
+      "signed385": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+      "current409": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt",
+      "signed385": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+      "current409": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerPrecision.kt",
+      "signed385": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+      "current409": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerTree.kt",
+      "signed385": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9",
+      "current409": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProMaskSource.kt",
+      "signed385": "c031888bb7dbcfb04d62dbaa270db2763e40be10",
+      "current409": "c031888bb7dbcfb04d62dbaa270db2763e40be10",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "c031888bb7dbcfb04d62dbaa270db2763e40be10",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt",
+      "signed385": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+      "current409": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt",
+      "signed385": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+      "current409": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProSampledHealing.kt",
+      "signed385": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+      "current409": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+      "signed385": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+      "current409": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProTools.kt",
+      "signed385": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+      "current409": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+      "signed385": "aca3186804991e04c26ca70addf235c9e9c6d0da",
+      "current409": "aca3186804991e04c26ca70addf235c9e9c6d0da",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "aca3186804991e04c26ca70addf235c9e9c6d0da",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+      "signed385": "8dab90abda2c7a40156779fe30c73c49135cd4fb",
+      "current409": "8dab90abda2c7a40156779fe30c73c49135cd4fb",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "8dab90abda2c7a40156779fe30c73c49135cd4fb",
+      "sameAs409": true
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "signed385": "eb6f30c038590193a931adcb09c485039e470dea",
+      "current409": "3ef56c42dd1c6005881cfdcc71d0ee151ca41661",
+      "unchanged": false,
+      "mode": "100644",
+      "current426": "53240fc1238b0d021373993a247faeb196657aa1",
+      "sameAs409": false
+    },
+    {
+      "path": "build.gradle.kts",
+      "signed385": "516d052a76f6945cbef487619a0e002ce57e7583",
+      "current409": "516d052a76f6945cbef487619a0e002ce57e7583",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "516d052a76f6945cbef487619a0e002ce57e7583",
+      "sameAs409": true
+    },
+    {
+      "path": "gradle.properties",
+      "signed385": "fad00d3097c02b0abf449a54d694bc5770203635",
+      "current409": "fad00d3097c02b0abf449a54d694bc5770203635",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "fad00d3097c02b0abf449a54d694bc5770203635",
+      "sameAs409": true
+    },
+    {
+      "path": "gradle/wrapper/gradle-wrapper.properties",
+      "signed385": "89e243465ee515c38d0174b2c6f62e5a51530198",
+      "current409": "89e243465ee515c38d0174b2c6f62e5a51530198",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "89e243465ee515c38d0174b2c6f62e5a51530198",
+      "sameAs409": true
+    },
+    {
+      "path": "settings.gradle.kts",
+      "signed385": "4df6bee575ea824d04fe176cca88f11dc0f87045",
+      "current409": "4df6bee575ea824d04fe176cca88f11dc0f87045",
+      "unchanged": true,
+      "mode": "100644",
+      "current426": "4df6bee575ea824d04fe176cca88f11dc0f87045",
+      "sameAs409": true
+    }
+  ],
+  "hostCarry": {
+    "oldReproduced": true,
+    "currentPreservedByExactReverse": true,
+    "hunks": [
+      {
+        "header": "@@ -718,7 +718,7 @@ private data class ProFillReview(",
+        "index": 32358,
+        "oldLines": 7,
+        "newLines": 7
+      },
+      {
+        "header": "@@ -730,6 +730,7 @@ private sealed interface ProCloneDonorReviewWork {",
+        "index": 32886,
+        "oldLines": 6,
+        "newLines": 7
+      },
+      {
+        "header": "@@ -2278,36 +2279,49 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 110904,
+        "oldLines": 36,
+        "newLines": 49
+      },
+      {
+        "header": "@@ -2321,6 +2335,21 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 114277,
+        "oldLines": 6,
+        "newLines": 21
+      },
+      {
+        "header": "@@ -2333,6 +2362,12 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 115853,
+        "oldLines": 6,
+        "newLines": 12
+      },
+      {
+        "header": "@@ -2353,8 +2388,9 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 117102,
+        "oldLines": 8,
+        "newLines": 9
+      },
+      {
+        "header": "@@ -2411,12 +2447,52 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 120611,
+        "oldLines": 12,
+        "newLines": 52
+      },
+      {
+        "header": "@@ -2428,7 +2504,8 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 124375,
+        "oldLines": 7,
+        "newLines": 8
+      },
+      {
+        "header": "@@ -9682,7 +9759,7 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 566301,
+        "oldLines": 7,
+        "newLines": 7
+      },
+      {
+        "header": "@@ -9693,7 +9770,11 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 567472,
+        "oldLines": 7,
+        "newLines": 11
+      },
+      {
+        "header": "@@ -9750,8 +9831,8 @@ internal fun ProWorkspaceScreenContent(",
+        "index": 572604,
+        "oldLines": 8,
+        "newLines": 8
+      }
+    ],
+    "currentBlob": "53240fc1238b0d021373993a247faeb196657aa1",
+    "oldBlob": "12f556e88c31293cd0cc9ef081d78da62b815fa9",
+    "currentBase": "e01cc0ae460d38067212be517e22278573232c97"
+  }
+}
