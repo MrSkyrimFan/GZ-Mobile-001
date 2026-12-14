@@ -425,6 +425,9 @@ class ProRepairStrengthUiTest {
         assertEquals(work.name, saved.project.name)
         assertEquals(expected, saved.content.document)
         option("Open project…")
+        waitFor("named project row loaded: " + work.name) {
+            rule.onAllNodesWithText(work.name, substring = false).fetchSemanticsNodes().isNotEmpty()
+        }
         touch(work.name, scroll = true)
         waitFor("named Open adopted " + work.name) {
             work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
