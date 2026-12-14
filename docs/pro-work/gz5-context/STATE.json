@@ -1,0 +1,131 @@
+{
+  "format": "gz5-s03-bounded-checkpoint-v1",
+  "status": "SOURCE_PREPARED_OWNER_CONTRACT_HOLD",
+  "at_utc": "2026-12-14 03:39:19 UTC",
+  "assignment": 7686515535,
+  "ack": 7686570805,
+  "delivery_utc": "2026-12-14T03:25:07.074Z",
+  "intake_cutoff_utc": "2026-12-14T05:15:00Z",
+  "base": {
+    "commit": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+    "tree": "1d99da0a05840d3dd8097f9dd7e4c5d7ac1caafd",
+    "status": "actual verified #434; #435 native144 has integration priority"
+  },
+  "old_checkpoint": {
+    "comment": 7686446624,
+    "notes": "198a6d40bdd384c2e5216e351606fc393bd6db6a"
+  },
+  "application": null,
+  "check": null,
+  "run": null,
+  "pr": null,
+  "owned_files": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+      "blob": "9551b4179f305288c01f65e1e6fe45ea6cb267d5",
+      "mode": "100644"
+    },
+    {
+      "path": ".github/scripts/gz5-pro-context.sh",
+      "blob": "f746c2b2139cf758529c033a9975f08a9ab56057",
+      "mode": "100755"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "blob": "6599e7eade9ef967c2070c2450fdb913350e38be",
+      "mode": "100644"
+    }
+  ],
+  "overlay": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/scripts/gz5-pro-context.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "f746c2b2139cf758529c033a9975f08a9ab56057"
+    }
+  ],
+  "shared_components": [
+    {
+      "owner": "Pro1",
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "blob": "9881e293c2457566560f386c5a8364f357d0d2a6",
+      "head": "67eeb476aa8588b49af30e3af0f5ce3b642a9eaa",
+      "status": "source release frozen; exact S03+Strength/P10/P11 composition"
+    },
+    {
+      "owner": "Sol",
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "blob": "66ee65d448be5db6590a2a909a6ee13cef1de6ad",
+      "status": "held for superseding canonical/diagnostic contract"
+    },
+    {
+      "owner": "Sol",
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "blob": "bc4aed3b65ed5f6b9e0e4115c75df4c8b4cdf04e",
+      "status": "held explicitly7686723033; preserves native144 guard; superseding owner release required"
+    },
+    {
+      "owner": "Sol",
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "blob": "9c10c868c636e14e8acec1cd7b52c18136d62a04",
+      "status": "actual retained-document pairing and remount reviewed; superseding diagnostic carrier integration required"
+    }
+  ],
+  "source_review": {
+    "at": "2026-12-14 03:38:36 UTC",
+    "fixture": "9551b4179f305288c01f65e1e6fe45ea6cb267d5",
+    "driver": "f746c2b2139cf758529c033a9975f08a9ab56057",
+    "host": "9881e293c2457566560f386c5a8364f357d0d2a6",
+    "review": "Root and independent reviewer clear at source scope. Canonical flag contract held per Sol7686723033. No compile/runtime verdict."
+  },
+  "remaining": [
+    "Sol superseding exact three shared leaves: canonical Prepared.state, runtime-only first-install diagnostic. No shared edit by Pro5.",
+    "Extend existing ordinary fixture for prepared==decoded, stale-target actual install cue then quiet canonical reopen. Preserve equal-document actual parent positive witness, validNone/legacy, external Save/history/output/PID chain.",
+    "Root and reviewer preflight exact final composition, actual native144 compatible base, signatures/imports/phase/harness; preserve Pro3 priority.",
+    "Publish exactly one compatible signed input and two ordinary plus separate seed/reopen per API. Root sole evidence reader. No Actions replay.",
+    "Exact affected results/current-base applicability/READY through #251; own PR only after Sol slot acknowledgement. Sol Standard/merge.",
+    "Close intake05:15, finish current handoff, stop helpers/monitoring, final here."
+  ],
+  "limits": [
+    "Source evidence only. No S03 compile, JVM, Android, process or pixel result yet.",
+    "Historical Actions integrated/Qualified; all old monitors remain closed.",
+    "No shared writes, handset, Video or release.",
+    "Do not use the held bc4aed3b/66ee/9c10 composition for a signed input."
+  ]
+}
