@@ -387,5 +387,48 @@
     },
     "all_other_main_leaves": "verified unchanged",
     "runtime_on_carried_head": false
+  },
+  "nativeCustody": {
+    "app": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
+    "tree": "2bbeed96c7e1b7d56f0fbfd738168d606dda1e52",
+    "base": "27f4629871859e793bba945c1d94b83989221b45",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraExternalText.kt": "f97fb9eea744419592538bfb4e4d36a3499de35f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt": "84e08c5ab19369a50f133b2977f082e8327648db",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt": "aa52c1389cf24e5cb9a22b1da45f1509b8e68fe6",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt": "c419f64b337b598939891da8f40935f1c27b9795",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt": "3b286dc493eae2411eab925e5abf3659e1718b8f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt": "00832f6e70c520da99630083edde8203414a66a3",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt": "204301abc288168e3e6a11330024acdc8e65bd03",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOraCustodyTest.kt": "0fd55b3888825511f3aa219385135feedff0ae34"
+    },
+    "check": "6b238032ae7566544217c20eff36737d79b915d9",
+    "checkTree": "1c6a8495327179e349715698c4925ac54cfee2ea",
+    "privatePaths": [
+      ".github/scripts/android-attach-logcat-timings.py",
+      ".github/scripts/android-instrumentation-receipt.py",
+      ".github/scripts/android-process-recovery.sh",
+      ".github/scripts/android-shard-inventory.py",
+      ".github/scripts/android-shard-runner.sh",
+      ".github/scripts/android-test-with-receipts.sh",
+      ".github/workflows/android-sharded-pilot.yml"
+    ],
+    "workflowReversed": true,
+    "preimages": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraExternalText.kt": null,
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt": "5c13c1b3e5bcb57cf66fd06186217b57adcc8358",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt": "6952d1f00c961d387d635d1952f3899af7e733f2",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt": "c02a83a35690a7b6fdd5467eeafd0966b591a1d4",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt": "7a39d0dc64fb7f34b76f9004b96ca3da88be0a59",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOraCustodyTest.kt": null
+    },
+    "adapterComponent": "6c26d548bab5193e0c9ce3e698eeac3a6aa19853",
+    "fixtureComponent": "1b19925cd8aa8a8eb2cf0263b5ce424b96671d78",
+    "modelComponent": "dc350ea827f4e9cc7482b30b3e36ff3f29cf5232",
+    "storeComponent": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
+    "hostComponent": "b80ce621ac6b9273dfc35d69ae29f2b706b61948",
+    "sharedGuard": "00832f6e70c520da99630083edde8203414a66a3"
   }
 }

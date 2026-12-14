@@ -71,3 +71,27 @@ Check3f03087d12f918acf7cd84c17d10b71ed33eed8c/tree5c6e4f0993eedfee616cf888f742ca
 ## Qualified corrected Group and actual#430 carry
 
 Run49198876944 finished success on both APIs; actual input and tier proofs are in loss/. Complete seven-leaf ready tree 1712ad86b1edb69448ff1c16ca5ce94768995372/fb57ce5e70d67c4cb39266cabb9af2e951206b3a has sole actual#430 parent27f4629871859e793bba945c1d94b83989221b45 and all other main leaves unchanged. Actual#429/#430 parents and source applicability checked; source carry is not a new execution. Retain separate original3 + correctedoutbound1 + correctedGroup1 passes per tier and both first failures. Current native144 components are separate and not in this PSD candidate.
+
+
+# Native ORA custody joined preflight
+
+Claim#2517685613703, owner release7685738968, composition7685860631. Root sole CI reader. App8724a592dadd261f9bb3edba6ac2511139bb48f2, tree2bbeed96c7e1b7d56f0fbfd738168d606dda1e52, sole actual#430 parent27f4629871859e793bba945c1d94b83989221b45; branchgpt/gz3-ora-app. Complete root tree/parents verified8approvedleaves and allotherbaseleaves unchanged.
+
+app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraExternalText.kt f97fb9eea744419592538bfb4e4d36a3499de35f
+app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt 84e08c5ab19369a50f133b2977f082e8327648db
+app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt aa52c1389cf24e5cb9a22b1da45f1509b8e68fe6
+app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt c419f64b337b598939891da8f40935f1c27b9795
+app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt 3b286dc493eae2411eab925e5abf3659e1718b8f
+app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt 00832f6e70c520da99630083edde8203414a66a3
+app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt 204301abc288168e3e6a11330024acdc8e65bd03
+app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOraCustodyTest.kt 0fd55b3888825511f3aa219385135feedff0ae34
+
+Owner modeldc350ea8, Store1445eddd2e0, compatiblehostb80ce621 and Solcodec00832f6e are released source-clear, copied byte-identically with current preimages. Native143 branches preserved, no pendingStrength or Pro4 renderer edits. Adapter6c26d548 onefile sourceclear root/author/independent. Finalfixture1b19925c sourceclear including finite49lineextension fromreviewed9865d206; finalcomposedindependent pinreview pending. Originaltypedreceivers/limits/namespace/alpha/controls/waits/sourceownership and refusal/recovery traced.
+
+Only2selectors:
+com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership
+com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport
+
+Native test covers defensivebytes, absent/empty/max, canonicalpath/Base64, version/duplicate/trailing/empty/downgrade/budgetrefusals, exactoldempty and current-onlyReset, actualnamed invalidResetrefusal preservingreference/content/original thenhealthysave. Mountedtest coverspopulateddirtycancel/essential/budgetrefusal, trueimport/save/deletearchive/freshkeyedOpen, selectedlayeredit/history/Reset, independent ZIP/XML/PNG, lastlayerclear/Undo, newworkclear. Namedpersistenceisnotsessionhistorypersistence; freshkeyedcompositionisnotprocessdeath. Actualpicker/results sourcebound; allcriticalwaits15secdiagnostic. Preflightcorrectedasyncnamedrowwait, exactarchiveexportnotice andrequiredXMLnonnull beforeCI; allassertionsretained.
+
+Exactcheck6b238032ae7566544217c20eff36737d79b915d9, tree1c6a8495327179e349715698c4925ac54cfee2ea, immediateappchild,7privateleaves only; sixscripts equalqualified3f03087d; fiveworkflow substitutions reverseexactly. Same35/25minute and256m/192m limits, RAW/unfilteredJVM/build/signing gates. Checknotpublished; no runtimequalificationyet. PSDREADY7685835313 separate.

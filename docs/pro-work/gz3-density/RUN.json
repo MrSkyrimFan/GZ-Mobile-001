@@ -72,5 +72,20 @@
     "input_job": 151351395802,
     "api29_job": 151353700495,
     "api35_job": 151353700505
+  },
+  "nativeCustody": {
+    "app": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
+    "tree": "2bbeed96c7e1b7d56f0fbfd738168d606dda1e52",
+    "base": "27f4629871859e793bba945c1d94b83989221b45",
+    "check": "6b238032ae7566544217c20eff36737d79b915d9",
+    "check_tree": "1c6a8495327179e349715698c4925ac54cfee2ea",
+    "branch": "gpt/gz3-check-ora",
+    "status": "prepared, not published; final independent pin review pending",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership",
+      "com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport"
+    ],
+    "evidence_owner": "Pro3 root",
+    "intake_cutoff": "2026-12-14T03:00:00Z"
   }
 }
