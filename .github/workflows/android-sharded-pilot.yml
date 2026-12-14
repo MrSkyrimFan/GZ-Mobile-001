@@ -1,0 +1,277 @@
+name: Verify the Android 10 Regular held Contrast recovery
+
+on:
+  push:
+    branches: ["codex/s03-held-gesture-api29"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: "54c5c9927e2e4b7490c5c3843fde32fdb0725246"
+  EXPECTED_APPLICATION_TREE: "ef89734a1b06eefcfebd10f3c64329aab16bf8b7"
+  S03_HELD_SELECTOR: "com.greenezone.gzphotoeditor.AndroidU1ProcessRecoveryTest#verifyNativeRecovery"
+  SIGNED_ORIGIN_RUN: "49203620509"
+  SIGNED_ORIGIN_WRAPPER: "b29a4dd4cc7dc5b6faf10a2cd898ee3bfc300de8"
+  SIGNED_ORIGIN_INPUTS_JOB: "151366647119"
+  SIGNED_ARTIFACT: "16714006319"
+  SIGNED_ARCHIVE_SHA256: "f7026fe49435176bd6fe622cc70b8b57726c9b7f9aff88ccc6e89a4ef648a5a8"
+  SIGNED_APP_SHA256: "a014561dcbe7cb3b194462e11660ece0bc7a2954d739956a70e01cd5b5ae7e88"
+  SIGNED_TEST_SHA256: "272f42f44ea3e912eed458ec016f9b56b3a697b903b29d79e5d02cbbfa926d22"
+  SIGNED_APK_SIGNER: "7a6967329e4210cc2c48e13ce64d047cc01518f7d787bce66e6359dbedfb7b7f"
+
+jobs:
+  regular-held-gesture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GZ_SHARD_API: "29"
+      GZ_CI_HEAP_MIB: "256"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+      - name: Verify the original signed artifact and successful inputs job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-receipts
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_ORIGIN_RUN" > pilot-receipts/origin-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$SIGNED_ORIGIN_INPUTS_JOB" > pilot-receipts/origin-inputs-job.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SIGNED_ARTIFACT" > pilot-receipts/origin-artifact.json
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          def read(file):
+              return json.loads((Path("pilot-receipts") / file).read_text())
+
+          def require(condition, reason):
+              if not condition:
+                  raise SystemExit(reason)
+
+          run = read("origin-run.json")
+          job = read("origin-inputs-job.json")
+          artifact = read("origin-artifact.json")
+          origin = int(os.environ["SIGNED_ORIGIN_RUN"])
+          wrapper = os.environ["SIGNED_ORIGIN_WRAPPER"]
+          branch = "codex/s03-held-gesture"
+          require(run["id"] == origin and run["run_attempt"] == 1 and
+                  run["head_sha"] == wrapper and run["head_branch"] == branch and run["event"] == "push" and
+                  run["path"] == ".github/workflows/android-sharded-pilot.yml" and
+                  run["repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"] and
+                  run["status"] == "completed" and run["conclusion"] == "failure",
+                  "The saved signed inputs do not belong to the recorded original push")
+          built = [step for step in job["steps"]
+                   if step["name"] == "Verify JVM and assemble one exact app and instrumentation pair"]
+          require(job["id"] == int(os.environ["SIGNED_ORIGIN_INPUTS_JOB"]) and job["run_id"] == origin and
+                  job["name"] == "inputs" and job["status"] == "completed" and job["conclusion"] == "success" and
+                  len(built) == 1 and built[0]["status"] == "completed" and built[0]["conclusion"] == "success",
+                  "The original JVM and signed build receipt is missing")
+          source = artifact["workflow_run"]
+          require(artifact["id"] == int(os.environ["SIGNED_ARTIFACT"]) and
+                  artifact["name"] == "pilot-signed-inputs-and-shard-plan" and not artifact["expired"] and
+                  artifact["digest"] == "sha256:" + os.environ["SIGNED_ARCHIVE_SHA256"] and
+                  artifact["size_in_bytes"] == 213122766 and
+                  source["id"] == origin and source["head_sha"] == wrapper and source["head_branch"] == branch,
+                  "Artifact identity or digest differs from the verified original signed archive")
+          PY
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ env.SIGNED_ARTIFACT }}
+          run-id: ${{ env.SIGNED_ORIGIN_RUN }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: pilot-input
+      - name: Verify the current wrapper and original signed APK pair
+        run: |
+          git rev-parse HEAD > pilot-receipts/checkout.txt
+          test "$(cat pilot-receipts/checkout.txt)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $PILOT_APP_COMMIT"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+          git rev-parse "$PILOT_APP_COMMIT^{commit}" > pilot-receipts/application-commit.txt
+          git rev-parse "$PILOT_APP_COMMIT^{tree}" > pilot-receipts/application-tree.txt
+          test "$(cat pilot-receipts/application-tree.txt)" = "$EXPECTED_APPLICATION_TREE"
+          printf '%s\n' "$SIGNED_ORIGIN_WRAPPER" | cmp - pilot-input/pilot-checkout.txt
+          cp pilot-input/pilot-checkout.txt pilot-receipts/origin-checkout.txt
+          cmp pilot-input/application-commit.txt pilot-receipts/application-commit.txt
+          cmp pilot-input/application-tree.txt pilot-receipts/application-tree.txt
+          printf '%s\n' "$S03_HELD_SELECTOR" | cmp - pilot-input/precheck-methods-29.csv
+          printf '%s  app.apk\n%s  test.apk\n' "$SIGNED_APP_SHA256" "$SIGNED_TEST_SHA256" | cmp - pilot-input/apks.sha256
+          (cd pilot-input && sha256sum --check --strict apks.sha256)
+          for name in app test; do
+            grep -Fx "Signer #1 certificate SHA-256 digest: $SIGNED_APK_SIGNER" "pilot-input/$name-signature.txt"
+          done
+          bash -n .github/scripts/android-shard-runner.sh
+          bash -n .github/scripts/android-regular-held.sh
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the signed pair and run the held-gesture process phases
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=256\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash -euo pipefail -c '
+            GZ_PILOT_INSTALL_ONLY=regular-held bash .github/scripts/android-shard-runner.sh
+            --methods "pilot-input/precheck-methods-$GZ_SHARD_API.csv"
+            --receipts pilot-receipts --with-recovery false --durable-guest false
+            --apk pilot-input/app.apk --test-apk pilot-input/test.apk;
+            cmp pilot-input/packages.txt pilot-receipts/packages.txt;
+            grep -Fx "Signer #1 certificate SHA-256 digest: $SIGNED_APK_SIGNER" pilot-receipts/app-signature.txt;
+            grep -Fx "Signer #1 certificate SHA-256 digest: $SIGNED_APK_SIGNER" pilot-receipts/test-signature.txt;
+            cmp <(printf "%s\n" 0) pilot-receipts/regular-held-install.txt;
+            test ! -e pilot-receipts/ordinary.instrumentation.txt;
+            mapfile -t packages < pilot-receipts/packages.txt;
+            test "${#packages[@]}" = 3;
+            bash .github/scripts/android-regular-held.sh "${packages[0]}" "${packages[1]}" pilot-receipts
+            '
+      - name: Convert only the completed reopen to JUnit
+        if: ${{ success() && hashFiles('pilot-receipts/regular-held/reopen.instrumentation.txt') != '' }}
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/regular-held/reopen.instrumentation.txt \
+            --output pilot-receipts/regular-held/junit/TEST-regular-held-reopen.xml
+      - name: Verify the exact install, live stop and new-process reopen
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import runpy
+          from pathlib import Path
+
+          def require(condition, reason):
+              if not condition:
+                  raise SystemExit(reason)
+
+          def apk_digests(path):
+              pairs = {}
+              for line in path.read_text().splitlines():
+                  match = re.fullmatch(r"([a-f0-9]{64}) [ *](.+)", line)
+                  require(bool(match), f"Invalid APK digest record in {path}")
+                  value, filename = match.groups()
+                  name = Path(filename).name
+                  require(name not in pairs, f"Duplicate APK identity {name} in {path}")
+                  pairs[name] = value
+              require(set(pairs) == {"app.apk", "test.apk"}, f"Incomplete APK digest pair in {path}")
+              return pairs
+
+          def signer_digest(path):
+              matches = re.findall(r"^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$",
+                                   path.read_text(), re.MULTILINE)
+              require(len(matches) == 1, f"Expected a single APK signer receipt in {path}")
+              return matches[0].lower()
+
+          inputs = Path("pilot-input")
+          receipts = Path("pilot-receipts")
+          held = receipts / "regular-held"
+          api = os.environ["GZ_SHARD_API"]
+          app = "com.greenezone.gzphotoeditor.phonetest.v29"
+          test = app + ".test"
+          runner = test + "/androidx.test.runner.AndroidJUnitRunner"
+          selector = os.environ["S03_HELD_SELECTOR"]
+
+          require((receipts / "packages.txt").read_text().splitlines() == [app, test, runner],
+                  "Unexpected installed app or instrumentation package")
+          require((inputs / "packages.txt").read_bytes() == (receipts / "packages.txt").read_bytes(),
+                  "Installed package identities differ from the signed build")
+          require((inputs / f"precheck-methods-{api}.csv").read_text().splitlines() == [selector] and
+                  (receipts / "methods.csv").read_text().splitlines() == [selector],
+                  "Install whitelist does not name the one exact selector")
+          require(apk_digests(inputs / "apks.sha256") == apk_digests(receipts / "apks.sha256"),
+                  "The installer did not consume the exact signed APK pair")
+          for file in ("app-signature.txt", "test-signature.txt"):
+              require(signer_digest(inputs / file) == signer_digest(receipts / file) ==
+                      os.environ["SIGNED_APK_SIGNER"],
+                      f"Installed APK signer differs from the build in {file}")
+          for path in (inputs / "app-signature.txt", receipts / "app-signature.txt"):
+              require("Verified using v2 scheme (APK Signature Scheme v2): true" in path.read_text(),
+                      f"The app v2 signature was not verified in {path}")
+          require((receipts / "checkout.txt").read_text() == os.environ["GITHUB_SHA"] + "\n",
+                  "Current wrapper receipt differs from the checkout")
+          require((receipts / "origin-checkout.txt").read_text() == os.environ["SIGNED_ORIGIN_WRAPPER"] + "\n" and
+                  (receipts / "origin-checkout.txt").read_bytes() == (inputs / "pilot-checkout.txt").read_bytes(),
+                  "Originating wrapper receipt differs from the signed artifact")
+          for file, expected in (
+              ("application-commit.txt", os.environ["PILOT_APP_COMMIT"]),
+              ("application-tree.txt", os.environ["EXPECTED_APPLICATION_TREE"]),
+          ):
+              require((receipts / file).read_text() == expected + "\n" and
+                      (receipts / file).read_bytes() == (inputs / file).read_bytes(),
+                      f"Exact source receipt differs for {file}")
+          require((held / "checkout.txt").read_bytes() == (receipts / "checkout.txt").read_bytes(),
+                  "Held-gesture runner used a different wrapper")
+          require(api == "29" and (receipts / "api-level.txt").read_text().strip() == api and
+                  (receipts / "heap.txt").read_text().strip() == "256m",
+                  "Guest API or heap differs from the assigned tier")
+          require((receipts / "regular-held-install.txt").read_bytes() == b"0\n" and
+                  not (receipts / "ordinary.instrumentation.txt").exists(),
+                  "The setup-only install did not complete cleanly")
+          absence = (receipts / "preinstall-package-absence.txt").read_text().splitlines()
+          require(absence == ["preinstall package query: pm list packages -u --user 0",
+                              f"{app}: absent", f"{test}: absent"], "The app/test packages were not both absent")
+          for file in ("app-install.txt", "test-install.txt"):
+              require((receipts / file).read_text().splitlines().count("Success") == 1,
+                      f"The expected install did not succeed in {file}")
+          require((receipts / "guest-setup.txt").stat().st_size > 0 and
+                  (receipts / "pre-instrumentation-dex-verification.txt").read_text().splitlines() ==
+                  [f"Package verifier {test}: Success", f"Package verifier {app}: Success"],
+                  "Android 10 setup or verifier receipt is missing")
+          require((held / "target.txt").read_text() ==
+                  f"serial=emulator-5554 api={api} user=0 app={app} test={test} beforeSeed=absent\n",
+                  "The live-stop runner did not start on the expected fresh target")
+          for file in ("force-stop-exit.txt", "reopen-launcher-exit.txt", "process-proof.txt"):
+              require((held / file).read_bytes() == b"0\n", f"Required process exit failed in {file}")
+          require((held / "seed-launcher-exit.txt").read_bytes() in (b"0\n", b"1\n") and
+                  (held / "seed-disposition.txt").read_text() == "instrumentation=canceled status=0 completedMethods=0\n",
+                  "The seed was not accounted for as an interrupted phase")
+          stop = re.fullmatch(rf"package={re.escape(app)} before=([1-9][0-9]*) after=absent generation=([1-9][0-9]*)\n",
+                              (held / "stop.txt").read_text())
+          require(bool(stop), "Missing exact live-PID stop and absent-after receipt")
+          seed_pid, generation = stop.groups()
+          # The signed fixture owns the synced receipt and validates it again after remount.
+          marker = re.fullmatch(r"I/GzR12Process\(\s*([1-9][0-9]*)\): regular-gesture-held "
+                                r"pid=([1-9][0-9]*) generation=([1-9][0-9]*) contrast=([0-9]+\.[0-9]+) "
+                                r"committedContrast=0\.0 pointerUp=false\n", (held / "held.txt").read_text())
+          require(bool(marker) and marker.group(1) == seed_pid and marker.group(2) == seed_pid and
+                  marker.group(3) == generation and 0.35 <= float(marker.group(4)) <= 1.0,
+                  "The held log marker does not bind the stopped PID and active generation")
+          reopened = re.fullmatch(r"I/GzR12Process\(\s*([1-9][0-9]*)\): regular-gesture-reopen "
+                                  r"seedPid=([1-9][0-9]*) pid=([1-9][0-9]*) heldContrast=([0-9]+\.[0-9]+) "
+                                  r"committedContrastRestored=true pixelsRetained=true "
+                                  r"freshContrast=(-[0-9]+\.[0-9]+) oneUndo=true\n",
+                                  (held / "reopened.txt").read_text())
+          require(bool(reopened) and reopened.group(1) == reopened.group(3) and
+                  reopened.group(2) == seed_pid and reopened.group(3) != seed_pid and
+                  reopened.group(4) == marker.group(4) and float(reopened.group(5)) <= -0.35,
+                  "The reopen proof does not bind a different PID and fresh edit to the same stopped seed")
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          observed = inventory["read_reports"](held / "junit", require_passed=True)
+          require(set(observed) == {selector}, "Expected one completed reopen method with zero failures, errors or skips")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-regular-held-api-29
+          path: pilot-receipts/
+          if-no-files-found: error
