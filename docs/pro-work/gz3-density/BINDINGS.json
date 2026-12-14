@@ -12,7 +12,7 @@
       "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdDensityTest.kt": "cc61273398131756c70cd5ddf3761f8d1148a274"
     }
   },
-  "correction": {
+  "outbound": {
     "base": "69877295fd08352a6b3408e9827cdceb676f0b1f",
     "app": "f8447b1793a9a1ca1026d375ffb7eb6e3f082f14",
     "tree": "6db9564c0b6fa2976bf531651b2dc3f9257007c3",
@@ -74,56 +74,97 @@
     "onlyRevisedBlock": "            val partialChild = child.copy(opacity = .6f)\n            val partialGroup = edited.withLayerTree(ProLayerTree(listOf(parent.copy(\n                children = listOf(partialChild)\n            ))))\n            val partialExport = ProPsdNativeBridge.prepareExport(context, partialGroup, \"Partial pass-through\").document\n            val partialBytes = ByteArrayOutputStream().also { ProPsdCodec.write(partialExport, it) }.toByteArray()\n            val partialReopened = ProPsdCodec.read(ByteArrayInputStream(partialBytes))\n            val partialIsolated = partialReopened.roots.filterIsInstance<ProPsdFolder>().single()\n            val partialPass = partialIsolated.children.single() as ProPsdFolder\n            val partialLayer = partialPass.children.single() as ProPsdLayer\n            assertEquals(parent.id, partialIsolated.nativeId)\n            assertEquals(ProGroupCompositing.ISOLATED, partialIsolated.compositing)\n            assertEquals(153, partialIsolated.opacity)\n            assertEquals(child.id, partialPass.nativeId)\n            assertEquals(ProGroupCompositing.PASS_THROUGH, partialPass.compositing)\n            assertEquals(153, partialPass.opacity)\n            assertEquals(layerId, partialLayer.nativeId)\n            assertEquals(170, partialLayer.opacity)\n            assertEquals(original.pixels, partialLayer.pixels)\n            assertEquals(nestedMask, partialLayer.userMask)\n\n            val lockedGroup = edited.withLayerTree(ProLayerTree(listOf(parent.copy(\n                children = listOf(partialChild.copy(locked = true))\n            ))))\n            val rejectedGroup = assertThrows(ProPsdRejected::class.java) {\n                ProPsdNativeBridge.prepareExport(context, lockedGroup, \"Locked pass-through\")\n            }\n            assertEquals(\"PSD group Pass-through requires no group lock.\", rejectedGroup.message)",
     "fullTreeVerified": true
   },
-  "paths": {
-    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCodec.kt": "31c141dcf0218421e7eccedfdf216ade15406212",
-    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdModel.kt": "fdc65df2949abd20281340d600368545fe6eed30",
-    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "c61bd83ad058b00f6d3af667b3e3d2f5fdab9db8",
-    "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdEditableMaskExport.kt": "c96a680e1c158eb4faeadbeba827852e404384dd",
-    "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdPixelMaskTest.kt": "d6a6f442108b434e1cdfb57fc9fdc263f2261fa8",
-    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdDensityTest.kt": "cc61273398131756c70cd5ddf3761f8d1148a274"
-  },
-  "checkEntries": [
-    {
-      "path": ".github/scripts/android-attach-logcat-timings.py",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+  "loss": {
+    "base": "43cec2bc092a2e93a279650badb16009474214eb",
+    "app": "5d1bbbe97d5bd2ca964b5eb33332fd392f9e1cdd",
+    "tree": "925bc7b4ff4adcfa812cdc11aea0ae905d743a35",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCodec.kt": "31c141dcf0218421e7eccedfdf216ade15406212",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdModel.kt": "fdc65df2949abd20281340d600368545fe6eed30",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "b504d383b7fddfd2527c7861e79e1e141add364f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdEditableMaskExport.kt": "c96a680e1c158eb4faeadbeba827852e404384dd",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdPixelMaskTest.kt": "d6a6f442108b434e1cdfb57fc9fdc263f2261fa8",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdDensityTest.kt": "cc61273398131756c70cd5ddf3761f8d1148a274",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdRouteTest.kt": "a40ffc1d4b670c8757f847686c429b9ef35ae5e8"
     },
-    {
-      "path": ".github/scripts/android-instrumentation-receipt.py",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    "check": "5fb532810c5000cb7fe0383eebfd85ed9470a474",
+    "check_tree": "f123dd3fabc2014b97fb217f682e5691f8e232a5",
+    "check_entries": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "30d7c487b90a6677e2033751191abacd1bab271e"
+      }
+    ],
+    "independent": {
+      "reviewer": "actions_review",
+      "app": "5d1bbbe97d5bd2ca964b5eb33332fd392f9e1cdd",
+      "tree": "925bc7b4ff4adcfa812cdc11aea0ae905d743a35",
+      "base": "43cec2bc092a2e93a279650badb16009474214eb",
+      "result": "source-clear",
+      "originalGuardConstructorsAndReplayUnchanged": true,
+      "fixtureOnlySelectedMethod": true,
+      "hostP09Applicability": "donor-review RETOUCH only; relevant PSD/Mask/history/save/import/export unchanged",
+      "status": "stopped"
     },
-    {
-      "path": ".github/scripts/android-process-recovery.sh",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
-    },
-    {
-      "path": ".github/scripts/android-shard-inventory.py",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
-    },
-    {
-      "path": ".github/scripts/android-shard-runner.sh",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
-    },
-    {
-      "path": ".github/scripts/android-test-with-receipts.sh",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
-    },
-    {
-      "path": ".github/workflows/android-sharded-pilot.yml",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "7d24546ea19e8de0cac93875f746fc909b716237"
-    }
-  ]
+    "baseP09Changes": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHealReviseTest.kt",
+        "sha": "6cf482d66ce815478e16d628a3cfb187a21a532c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProHealDonorRevise.kt",
+        "sha": "5eb599b93913ab27da58397d5a2b94e35091209a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "sha": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "81b3155945252473acddc9dbe87bd7027c113a88"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProHealDonorTest.kt",
+        "sha": "6821aa2488fadb213381940678786084e3671058"
+      }
+    ]
+  }
 }

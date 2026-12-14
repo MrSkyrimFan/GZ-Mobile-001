@@ -1,0 +1,57 @@
+{
+  "artifact_id": 16710243274,
+  "archive_bytes": 212987775,
+  "archive_sha256": "22921f0bc73b257be3e4515c7b530b53c5e685ab5c8080289bd9c3b3991bf484",
+  "archive_digest_matched": true,
+  "crc_verified": true,
+  "entries": [
+    "apks.sha256",
+    "app-signature.txt",
+    "app.apk",
+    "application-tree.txt",
+    "pilot-checkout.txt",
+    "precheck-methods.csv",
+    "test-signature.txt",
+    "test.apk"
+  ],
+  "check": "6f7195a4f219b05dacf7bff32ed64c979e4d0e67",
+  "application_commit": "f8447b1793a9a1ca1026d375ffb7eb6e3f082f14",
+  "application_tree": "6db9564c0b6fa2976bf531651b2dc3f9257007c3",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry"
+  ],
+  "apks": [
+    {
+      "file": "app.apk",
+      "size": 70977228,
+      "sha256": "f7cbddb758b371e84638c8aaf15f1a85594550f1fd506c33e107fdb1993581b2",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "v2_signers": [
+        {
+          "algorithm": "0x103",
+          "signature_verified": true,
+          "content_digest_verified": true,
+          "certificate_sha256": "e127813933357d0dce729bf2f06fe0e3e59ba71fbb4df8d3fb7cdb5bb9dc31ef",
+          "public_key_sha256": "7dcf8409251ce78e324c9ea814f61811743b67b2113272a62332954f9652e987"
+        }
+      ],
+      "archived_apksigner_receipt": "app-signature.txt"
+    },
+    {
+      "file": "test.apk",
+      "size": 193626829,
+      "sha256": "7218241d97ad03f629d6b1d46c1abdd465288ecc5689ff7890ef4bb0f2cc689b",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+      "v2_signers": [
+        {
+          "algorithm": "0x103",
+          "signature_verified": true,
+          "content_digest_verified": true,
+          "certificate_sha256": "e127813933357d0dce729bf2f06fe0e3e59ba71fbb4df8d3fb7cdb5bb9dc31ef",
+          "public_key_sha256": "7dcf8409251ce78e324c9ea814f61811743b67b2113272a62332954f9652e987"
+        }
+      ],
+      "archived_apksigner_receipt": "test-signature.txt"
+    }
+  ]
+}

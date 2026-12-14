@@ -1,0 +1,66 @@
+{
+  "artifact_id": 16710935335,
+  "archive_bytes": 984223,
+  "archive_sha256": "8c0fb075190b2bed21b84826e44f61622132e9992fbc53519128518af6a2d435",
+  "crc_verified": true,
+  "api": 35,
+  "heap": "192m",
+  "check": "6f7195a4f219b05dacf7bff32ed64c979e4d0e67",
+  "application_tree": "6db9564c0b6fa2976bf531651b2dc3f9257007c3",
+  "input_artifact_id": 16710243274,
+  "apks": {
+    "app.apk": "f7cbddb758b371e84638c8aaf15f1a85594550f1fd506c33e107fdb1993581b2",
+    "test.apk": "7218241d97ad03f629d6b1d46c1abdd465288ecc5689ff7890ef4bb0f2cc689b"
+  },
+  "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry"
+  ],
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry"
+  ],
+  "raw_passes": [
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry"
+  ],
+  "raw_failures": [],
+  "raw_terminal_codes": [
+    -1
+  ],
+  "junit": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "junit_cases": [
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    }
+  ],
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0",
+    "guest-dispatch.exit-code.txt": "0"
+  },
+  "checks": {
+    "app-install.txt": true,
+    "test-install.txt": true,
+    "required_exits": true,
+    "durable_capture": true,
+    "raw_starts": true,
+    "raw_completions": true,
+    "raw_no_failure_skip": true,
+    "raw_terminal": true,
+    "guest_markers": true,
+    "junit_counts": true,
+    "junit_methods": true,
+    "junit_no_failure_skip": true,
+    "runner_status": true
+  },
+  "passed": true
+}
