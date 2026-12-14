@@ -1,241 +1,142 @@
 {
   "role": "PRO 1 successor (formerly PRO 6)",
-  "authority": 7684816181,
-  "startedAt": "2026-12-14T01:25:05.127Z",
-  "intakeCutoff": "2026-12-14T03:15:00Z",
-  "phase": "MERGED",
-  "application": {
-    "commit": "fef8796c7c4762771b5fd437e48822ad59291e93",
-    "tree": "700beaba888bdbc52367d3a912d96dfa977da1ce",
-    "parent": "69877295fd08352a6b3408e9827cdceb676f0b1f",
-    "branch": "gpt/gz6-heal-ready"
+  "authority": 7686515535,
+  "deliveryAt": "2026-12-14T03:24:53.670Z",
+  "firstObservedClock": "2026-12-14T03:25:20Z",
+  "intakeCutoff": "2026-12-14T05:15:00Z",
+  "intervalPhase": "ACTIVE",
+  "phase": "CLONE_REFRESH_SOURCE_PREFLIGHT",
+  "previousCheckpoint": {
+    "comment": 7686435244,
+    "notesCommit": "711ab1385bee8d573f472a3326733dc1edda886e",
+    "state": "docs/pro-work/gz6-p09/STATE.json"
   },
-  "qualification": {
-    "run": 49191327067,
-    "attempt": 1,
-    "signedApplication": "182fa08cab16aa1c01eb307f7f589455cc68d1f6",
-    "check": "1d79678df35bfae504f8c181423f263a3c6f2185",
-    "api29": "4/4",
-    "api35": "4/4",
-    "watchClosed": true
+  "lastVerifiedMain": {
+    "sha": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+    "tree": "1d99da0a05840d3dd8097f9dd7e4c5d7ac1caafd",
+    "parents": [
+      "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
+      "266f60a6d561b1889066347b2b83e1fd2bdf5513"
+    ],
+    "pr": 434,
+    "solReceipt": 7686535061
   },
-  "priorFailure": 49161502175,
+  "ack": 7686557592,
   "notesBranch": "gpt/gz6-notes",
   "retiredRefsImmutable": true,
-  "originalRow": "P09 Wider owned donor stacks and editable repair combinations",
-  "rowClosed": false,
-  "remaining": "No root runtime check or PR remains outstanding: P09 donor revision#428, native142#429 and selectedStrength#433 are merged. Native143/144 joined source contributions are qualified but their original submitters own later integration. S03 source is clear but combined source/current-base review and Pro5 runtime witness remain parked. Wider original rows and physical/owner/handset gates remain.",
-  "pro4Component": {
-    "commit": "042ce9daff66332365ea1daf10e9062e8cc30560",
-    "storeBlob": "5c13c1b3e5bcb57cf66fd06186217b57adcc8358",
-    "runtime": "Pro4 verified 6/6 each API; READY7685269706, no duplicate evidence reads",
-    "reader": "Pro4 only",
-    "sourceCustodyReview": 7685133401,
-    "run": 49194750910,
-    "merge": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f"
-  },
-  "helpers": {
-    "bounds_review": "COMPLETED/STOPPED; verified by live agent inventory",
-    "compat_review": "COMPLETED/STOPPED; verified by live agent inventory",
-    "strength_review": "COMPLETED/STOPPED; verified by live agent inventory"
-  },
-  "handoffComment": null,
-  "pr": {
-    "number": 428,
-    "head": "fef8796c7c4762771b5fd437e48822ad59291e93",
-    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/428",
-    "slotAck": 7684999597,
-    "submission": 7685005732,
-    "merge": "43cec2bc092a2e93a279650badb16009474214eb",
-    "mergedAt": "2026-12-14T02:05:35Z",
-    "solReceipt": 7685198111
-  },
-  "followOn": {
-    "claim": 7685033202,
-    "scope": "Selected committed Strength across Heal and shared Clone/MatchPatch DONOR; preserve Fill",
-    "hostComponent": "7472efad64ab37ec5d55f6383c260a6d2172de9b",
-    "modelComponent": "27e1f1fe56d7990969c3f901d087e9fa2294b0f8",
-    "stage": "MERGED",
-    "runtime": "6/6 each API29/35 verified; watch closed",
-    "application": "8be35e5ba1d6c220146a3ceba96265cea396358b",
-    "check": "1b37d462e0151c03e031a318c28beb9cd3c0713c",
-    "run": 49197809374,
-    "ready": {
-      "commit": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
-      "tree": "ee801415080803fccba7b4d392d335c759d3797e",
-      "parent": "9dd9057b4e0a5429144993f596f241900d268089",
-      "branch": "gpt/gz6-strength-final",
-      "changed": [
-        {
-          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairStrengthUiTest.kt",
-          "sha": "47e669db94270e2f6c0f60b94c4ba973aca51854",
-          "old": null
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairStrength.kt",
-          "sha": "496f2640fb3cb5abeee72ff40ecefa43e00ff968",
-          "old": null
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
-          "sha": "f0529e29066c34939f822eb76f8d4339361f9c11",
-          "old": "aca3186804991e04c26ca70addf235c9e9c6d0da"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
-          "sha": "9ec27751fc0218c891610f44a7d5254e7a3714de",
-          "old": "6952d1f00c961d387d635d1952f3899af7e733f2"
-        },
-        {
-          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairStrengthTest.kt",
-          "sha": "9873a9b995f80aedfef7e20a2a79c173a3cfb335",
-          "old": null
-        }
-      ],
-      "sourceApplicability": "#429 guarded host carried exactly; #430 Actions, #431 Arc/Looks, #432 PSD differences are absent from all six qualified Repair routes."
+  "integratedHistory": {
+    "donorRevision": {
+      "pr": 428,
+      "merge": "43cec2bc092a2e93a279650badb16009474214eb",
+      "run": 49191327067,
+      "eachApi": "4/4",
+      "watchClosed": true,
+      "priorCompileFailure": 49161502175
     },
-    "phase": "MERGED",
-    "pr": {
-      "number": 433,
-      "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
-      "base": "9dd9057b4e0a5429144993f596f241900d268089",
-      "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/433",
-      "slotAck": 7686167816,
-      "submission": 7686216076,
-      "queueGate": "2026-12-14T03:06:29Z",
-      "lastBoard": 7686192899,
-      "state": "MERGED",
-      "merge": {
-        "sha": "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
-        "tree": "ee801415080803fccba7b4d392d335c759d3797e",
-        "parents": [
-          "9dd9057b4e0a5429144993f596f241900d268089",
-          "e46a2cc4d499cfed7d5571140a40c5654422cf3e"
-        ],
-        "pr": 433,
-        "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
-        "solReceipt": 7686347900,
-        "standard": 49202999251,
-        "standardReader": "Sol only",
-        "rootActualMergeVerification": "2026-12-14T03:16:08Z",
-        "allFiveLeavesExact": true
-      }
+    "native142": {
+      "pr": 429,
+      "merge": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f",
+      "run": 49194750910,
+      "eachApi": "6/6",
+      "reader": "Pro4 only"
     },
-    "merge": {
-      "sha": "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
-      "tree": "ee801415080803fccba7b4d392d335c759d3797e",
-      "parents": [
-        "9dd9057b4e0a5429144993f596f241900d268089",
-        "e46a2cc4d499cfed7d5571140a40c5654422cf3e"
-      ],
+    "strength": {
       "pr": 433,
-      "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
-      "solReceipt": 7686347900,
-      "standard": 49202999251,
-      "standardReader": "Sol only",
-      "rootActualMergeVerification": "2026-12-14T03:16:08Z",
-      "allFiveLeavesExact": true
+      "merge": "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
+      "run": 49197809374,
+      "eachApi": "6/6",
+      "watchClosed": true
+    },
+    "native143": {
+      "pr": 434,
+      "merge": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+      "run": 49199910266,
+      "eachApi": "7/7",
+      "reader": "Pro4 only"
     }
   },
-  "pendingDependency": {
-    "authority": 7685081470,
-    "solContract": 7685203759,
-    "claim": 7685392288,
-    "scope": "One immutable admitted ORA metadata/external.txt carrier; explicit empty/Undo/Reset/replacement rules",
-    "status": "QUALIFIED_PARKED; Pro3 stopped; later normal slot afterPro4",
-    "phase": "QUALIFIED_PARKED",
-    "model": "dc350ea827f4e9cc7482b30b3e36ff3f29cf5232",
-    "store": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
-    "host": "b80ce621ac6b9273dfc35d69ae29f2b706b61948",
-    "nativeCodec": "00832f6e70c520da99630083edde8203414a66a3",
-    "handoff": 7685738968,
-    "runtime": "2 starts/2passes,JUnit2/0/0/0 eachAPI29/35;49201051711",
-    "application": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
-    "check": "6b238032ae7566544217c20eff36737d79b915d9",
-    "run": 49201051711,
-    "reader": "PRO3 only",
-    "receipt": 7686165090,
-    "ready": "d59b6091b68ac55533f6ce8594226bbaef27514b",
-    "readyBase": "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
-    "combinedStrengthHost": "1959b2dd4ca3489ead8ede5751b24cd8fccbf937",
-    "combinedHostBlob": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
-    "nextAction": "Original Pro3 submitter resumes only under fresh authorization/slot; use owner-provided Strength/P10/P11 host, preserve143/144/store/shared empty guards and inspect actual later base."
-  },
-  "intervalPhase": "STOPPED",
-  "lastVerifiedMain": {
-    "sha": "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
-    "tree": "ee801415080803fccba7b4d392d335c759d3797e",
-    "parents": [
-      "9dd9057b4e0a5429144993f596f241900d268089",
-      "e46a2cc4d499cfed7d5571140a40c5654422cf3e"
-    ],
-    "pr": 433,
-    "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
-    "solReceipt": 7686347900,
-    "standard": 49202999251,
-    "standardReader": "Sol only",
-    "rootActualMergeVerification": "2026-12-14T03:16:08Z",
-    "allFiveLeavesExact": true
-  },
-  "native143": {
-    "component": "d52f31488277b6372d0c56b2a6f7135fed053fa0",
-    "storeBlob": "06806edd4f964e5f9bc4aac273248d04b7e1b121",
-    "application": "fdc4ff65f9bcfb028ff01544ddc9eac9a65cc11d",
-    "check": "389f72944be6559781696a14361c3e3d51bcd41c",
-    "run": 49199910266,
-    "reader": "PRO 4 only",
-    "receipt": 7685996606,
-    "result": "7 starts/7 passes; JUnit7/0/0/0 each API29/35; source-carried current-base READY being prepared by Pro4; no integration claim",
-    "ready": "e3128a08549d7a316d610db8241f90619d55c3dc",
-    "readyReceipt": 7686057075,
-    "slotAck": 7686357635
+  "native144": {
+    "pr": 435,
+    "head": "7db5ec6f4264e53629a6b594455ae5076b4e543f",
+    "tree": "2ebcb8661f2b88562751eab08c18ab1065fb4ae8",
+    "priority": "Pro3 occupies Sol slot; frozen",
+    "qualifiedRun": 49201051711,
+    "eachApi": "2/2",
+    "reader": "Pro3 only"
   },
   "s03": {
-    "authority": 7685783569,
-    "claim": 7686039299,
-    "source": "30b976994629aeae69ccc9161be9e2653bc68644",
-    "tree": "79236ec615c989aa92e0d72d6b25606891a5e5ad",
-    "blob": "bccdcededd0a22d37e824c89127ba4984b86b945",
-    "branch": "gpt/gz6-context-host",
-    "base": "463abf9048c81179f53cf3e2a729bc644ab4135c",
-    "baseHost": "9ec27751fc0218c891610f44a7d5254e7a3714de",
-    "model": "66ee65d448be5db6590a2a909a6ee13cef1de6ad",
-    "codec": "520c2229abd86c2ef115405086ac4aae988bbe01",
-    "sharedBridge": "b966d6f9e0c3f17e5d64915dbdc5fc73d99bd982",
-    "runtime": "NONE; Pro5 witness not dispatched",
-    "review": "Author/root/independent SOURCE CLEAR at final exact host30b97699 and model66ee65d4",
-    "sourceCorrections": [
-      "wrong Leaf member in Sol first model, fixed before gate",
-      "same-owner exact Save must not clear Group",
-      "rejection flag distinguishes legitimate None from invalid context",
-      "runtime exact document/context pair",
-      "capture lostGroup before same-owner metadata cleanup"
-    ],
-    "cue": "Saved selection is unavailable. Showing Layers.",
-    "limits": [
-      "Completed viewport gesture only; no held-pan end API",
-      "No context in ProHistoryEntry; existing Undo tool cleanup unchanged",
-      "Parent owns checkpoint CAS/durability; no S03 qualification yet"
-    ],
-    "hostWriter": "root; author stopped; no concurrent edits",
-    "releaseComment": 7686366115,
-    "status": "PARKED_NOT_QUALIFIED; no application/check ref or runtime",
-    "sharedBridgeSource": "Sol7686351804; released late, joint composed source/current-base review remains",
-    "fixture": "3b1c85e18367f0c735d61249839a5838e12a8c00",
-    "privateDriver": "b2ae52089a27e04283ed623b174dac0d76e468d0",
-    "privateWorkflowTemplate": "6599e7eade9ef967c2070c2450fdb913350e38be",
-    "witnessDisposition": "Pro5 parked at7686363488; no application/check/build/Android/PR",
-    "nextAction": "On fresh authorization, reconcile live main/owners, compose exact released host/model/codec/PhotoEditorScreen while preserving later P11/40D/style changes, review complete fixture and source pairing/Save/fallback, then Pro5 sole-reader combined signed ordinary+external-phase witness. No automatic resume."
+    "release": 7686672968,
+    "commit": "67eeb476aa8588b49af30e3af0f5ce3b642a9eaa",
+    "tree": "19464cf9e985b915af58df6158f5731de34f1280",
+    "hostBlob": "9881e293c2457566560f386c5a8364f357d0d2a6",
+    "branch": "gpt/gz6-s03-p11-host",
+    "status": "HOST_SOURCE_RELEASED; shared canonical/transient diagnostic contract awaits Sol7686723033",
+    "qualified": false,
+    "soleQualificationOwner": "Pro5",
+    "preflightFinding": "Prepared.state runtime selectionUnavailable flag differs from canonical decode; no runtime loss asserted",
+    "sharedHeld": {
+      "model": "66ee65d448be5db6590a2a909a6ee13cef1de6ad",
+      "codec": "bc4aed3b65ed5f6b9e0e4115c75df4c8b4cdf04e",
+      "coordinator": "9c10c868c636e14e8acec1cd7b52c18136d62a04"
+    }
   },
-  "intakeClosureRecordedAt": "2026-12-14 03:15:46 UTC",
-  "stop": {
-    "newIntake": false,
-    "allRootMonitorsClosed": true,
-    "lastRootCiEvidence": "2026-12-14T02:34:59Z",
-    "backgroundCommands": false,
-    "helpers": "all completed",
-    "continuingWatch": false,
-    "checkpointBoardThrough": 7686370753,
-    "checkpointBoardRead": "2026-12-14T03:16:08Z"
-  }
+  "native145": {
+    "claim": 7686672968,
+    "request": 7686641247,
+    "release": 7686819741,
+    "commit": "678e6fffdb7e5b768e851787e95dd7a888e6e731",
+    "tree": "deef407172c594c78395b26c7a3414df06d06400",
+    "parent": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
+    "storeBlob": "e0650fbfad3958a2f741dfa2105dfcacd9129e4b",
+    "branch": "gpt/gz6-displace-store",
+    "status": "SOURCE_RELEASED; Pro4 sole joined qualifier",
+    "qualified": false,
+    "contract": "same displacement incoming range or refined copied mask; preserve143/144 and inner5; strict current/Reset with healthy-byte refusal/recovery"
+  },
+  "cloneRefresh": {
+    "claim": 7686707016,
+    "privateClaim": 7686803138,
+    "originalRequirement": "CQ28 lines513–515; P09 explicit frozen-donor rebase",
+    "rowClosed": false,
+    "core": {
+      "head": "b4a3c0963506ae671a96bdd63910afde07758628",
+      "tree": "aae71b641c804fcad3ac587bd8f3e44178f4aac5",
+      "parent": "7db5ec6f4264e53629a6b594455ae5076b4e543f",
+      "branch": "gpt/gz6-clone-refresh-core",
+      "resample": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+      "panel": "08d00581b6493397df4e2183562977ba1a769475",
+      "host": "c2053c94a57e26fc9a1cd8bbe22cd4d809f276e7",
+      "sourceReview": "root and independent clear; complete immutable readback and full trees exact"
+    },
+    "fixtures": {
+      "head": "498143baeed509155aa2ea438b9b9399162ba7f8",
+      "tree": "df829fb4ef53ddb73c861eb769cfe12dcaf1cce8",
+      "unit": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+      "mounted": "6f94e8123c1287b7ff55fc1427634f6b7ff9617f",
+      "status": "author readback/root/independent review in progress"
+    },
+    "qualified": false,
+    "run": null,
+    "application": null,
+    "check": null,
+    "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim"
+  },
+  "helpers": {
+    "bounds_review": "read-only mounted fixture review",
+    "compat_review": "sole two-fixture author finishing immutable verification",
+    "strength_review": "read-only JVM fixture review; core/native145 reviews completed"
+  },
+  "monitors": {
+    "oldRootCiClosed": true,
+    "newRun": null,
+    "newCiLastRequest": null,
+    "foreignCiReads": false
+  },
+  "nextAction": "Complete final composed source and fixture preflight, publish one exact scoped Clone signed input, own its results, preserve failures/recovery and carry qualified leaves to eligible current base; Pro5 and Pro4 independently own their joined gates.",
+  "holds": [
+    "No handset, Video or release",
+    "Sol only Standard/merge",
+    "Pro3 priority",
+    "Intake closes05:15UTC; finish handoff then stop monitoring and helpers"
+  ]
 }

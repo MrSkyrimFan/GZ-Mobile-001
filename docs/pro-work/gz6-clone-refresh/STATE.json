@@ -1,0 +1,28 @@
+{
+  "claim": 7686707016,
+  "privateClaim": 7686803138,
+  "originalRequirement": "CQ28 lines513–515; P09 explicit frozen-donor rebase",
+  "rowClosed": false,
+  "core": {
+    "head": "b4a3c0963506ae671a96bdd63910afde07758628",
+    "tree": "aae71b641c804fcad3ac587bd8f3e44178f4aac5",
+    "parent": "7db5ec6f4264e53629a6b594455ae5076b4e543f",
+    "branch": "gpt/gz6-clone-refresh-core",
+    "resample": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+    "panel": "08d00581b6493397df4e2183562977ba1a769475",
+    "host": "c2053c94a57e26fc9a1cd8bbe22cd4d809f276e7",
+    "sourceReview": "root and independent clear; complete immutable readback and full trees exact"
+  },
+  "fixtures": {
+    "head": "498143baeed509155aa2ea438b9b9399162ba7f8",
+    "tree": "df829fb4ef53ddb73c861eb769cfe12dcaf1cce8",
+    "unit": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+    "mounted": "6f94e8123c1287b7ff55fc1427634f6b7ff9617f",
+    "status": "author readback/root/independent review in progress"
+  },
+  "qualified": false,
+  "run": null,
+  "application": null,
+  "check": null,
+  "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim"
+}
