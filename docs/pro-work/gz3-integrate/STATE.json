@@ -1,5 +1,5 @@
 {
-  "recorded_at": "2026-12-14 19:09:20 UTC",
+  "recorded_at": "2026-12-14 19:16:10 UTC",
   "role": "Pro3",
   "mode": "Reserve",
   "assignment": 7708464027,
@@ -542,7 +542,7 @@
     "source": "d23b9cf508fe3d663a109db461b890a21865b5cc",
     "tree": "28e19b72ed2cc486096e52f2d5f1bf4efab97ae5",
     "fixture_blob": "37efc4195d2192b9fe95910057e93029c7c4a83b",
-    "state": "TRIGGER PUBLISHED, source clear; root sole discovery",
+    "state": "SIGNED_INPUT_VERIFIED_RUNTIME_PENDING",
     "original_row": "OPEN; essential refusal and matrix alone do not close missing nativecustody",
     "app": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
     "app_tree": "39cb7f0300b71bf1753033a0631bd81c7c7b3f14",
@@ -555,13 +555,26 @@
       "state": "await Pro1/Pro5 model/wire agreement before edit; no version allocated"
     },
     "watch": {
-      "state": "awaiting_discovery",
+      "state": "in_progress",
       "reader": "Pro3 root",
       "check": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
       "publication": "2026-12-14 19:06:14 UTC",
-      "lastRequest": "2026-12-14 19:09:20 UTC",
-      "lastReason": "bounded push discovery",
-      "firstDiscovery": "2026-12-14 19:06:15 UTC"
+      "lastRequest": "2026-12-14 19:13:48 UTC",
+      "lastReason": "completed input authenticated artifact download",
+      "firstDiscovery": "2026-12-14 19:06:15 UTC",
+      "run": 49368360539,
+      "attempt": 1,
+      "nextNoEarlier": "2026-12-14T19:17:00Z"
+    },
+    "run": 49368360539,
+    "inputs_job": 151934114141,
+    "api29_job": 151937929349,
+    "api35_job": 151937929327,
+    "input_proof": {
+      "app_sha256": "3a677190636f4332f828cccaf8ddaea19db86b6099be751915e23a0f6f6443ae",
+      "test_sha256": "baf2f882aadc15bb44823723416d17df985609b9c3cdde622294863173ebd07d",
+      "certificate": "be6afef0e35cf8f128cef0fb6392dff368192056d5cb7c1fc7e86b9ee43eb7f4",
+      "raw_originals": 11
     }
   },
   "s07": {
@@ -572,7 +585,9 @@
       "Pro3 contractlead",
       "Pro1 Prohost/Store",
       "Pro5 sharedNative/Regular"
-    ]
+    ],
+    "contract": 7710669153,
+    "precision_agreement": 7710752462
   },
   "standard_history": {
     "437": {

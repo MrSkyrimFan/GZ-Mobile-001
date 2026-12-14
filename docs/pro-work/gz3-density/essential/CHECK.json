@@ -1,7 +1,7 @@
 {
-  "recorded_at": "2026-12-14 19:05:13 UTC",
+  "recorded_at": "2026-12-14 19:16:10 UTC",
   "assignment": 7709845824,
-  "state": "SOURCE_CLEAR_NOT_TRIGGERED",
+  "state": "SIGNED_INPUT_VERIFIED_RUNTIME_PENDING",
   "reader": "Pro3 root",
   "application": {
     "commit": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
@@ -61,5 +61,24 @@
     "valid activevmsk independently literal/path/pixel verified",
     "fresh keyed composition is not process death",
     "no vector import/generalmetadata custody/fullP11 closure"
-  ]
+  ],
+  "watch": {
+    "state": "in_progress",
+    "reader": "Pro3 root",
+    "check": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
+    "publication": "2026-12-14 19:06:14 UTC",
+    "lastRequest": "2026-12-14 19:13:48 UTC",
+    "lastReason": "completed input authenticated artifact download",
+    "firstDiscovery": "2026-12-14 19:06:15 UTC",
+    "run": 49368360539,
+    "attempt": 1,
+    "nextNoEarlier": "2026-12-14T19:17:00Z"
+  },
+  "run": 49368360539,
+  "attempt": 1,
+  "inputs_job": 151934114141,
+  "api29_job": 151937929349,
+  "api35_job": 151937929327,
+  "input_proof": "INPUTS.json",
+  "input_build": "Unfiltered JVM and bothAPKs4m18s/72tasks"
 }
