@@ -1,5 +1,5 @@
 {
-  "status": "RUNNING",
+  "status": "FAILED_PRESERVED",
   "recorded_at": "2026-12-14 19:42:19 UTC",
   "source_authority_comment": 7711502310,
   "application": {
@@ -285,12 +285,14 @@
   },
   "watch": {
     "owner": "PRO 4 root",
-    "active": true,
+    "active": false,
     "head": "2d60025b60e5adb7594ffe0689eda56b2709fa9e",
     "event": "push",
     "run_id": 49376202453,
     "attempt": 1,
-    "last_status_request": "2026-12-14 19:47:53 UTC"
+    "last_status_request": "2026-12-14 19:57:36 UTC",
+    "last_evidence_request": "2026-12-14 19:57:44 UTC",
+    "closed_at": "2026-12-14 19:57:36 UTC"
   },
   "interruptions": [
     {
@@ -326,5 +328,30 @@
       "source_change": false,
       "retry": false
     }
-  ]
+  ],
+  "completed_evidence_at": "2026-12-14 20:04 UTC",
+  "outcomes": {
+    "jvm": "PASS, unfiltered; both APKs,5m18s/72tasks",
+    "api29": {
+      "starts": 10,
+      "passes": 9,
+      "failures": 1,
+      "artifact_id": 16802044220,
+      "zip_sha256": "efeeca4024e2276c01a3174d79f9da74d8fbf34ec054b73a9659d74dd9e8ca3c"
+    },
+    "api35": {
+      "starts": 10,
+      "passes": 9,
+      "failures": 1,
+      "artifact_id": 16802741572,
+      "zip_sha256": "ed03ca12524a17edc9e5ffd5c059eb6f7ba4f6db55e6130042d27cee666508eb"
+    },
+    "failed_selector": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+    "boundary": "RegularInkOrderUiTest.kt:131 expected selectedObjectIndex0, actualnull. Typed order, full document/one history and SHAPES assertion already passed. Downstream no-op, Undo/Redo, physical Eraser, named reopen and decoded output unreached.",
+    "secondary_junit": "Each suite10/failure1/error1/skipped0; error is missing successful runner summary following same app assertion.",
+    "receipt_gates": "Both original archive upload/metadata/CRC, same signed pair/source/tree/selector order, fresh installs and heaps verified; launcher/capture exits0; API35 durable guest verified. Runner ordinary=1 and raw/JUnit fail preserved.",
+    "cause": "Existing wait accepts committed ordered document before selected viewport settles. Host deliberately writes selectedObjectIndex=null until settled.ordinalRevision equals contentRevision; keyed checkpoint waits its existing200ms. Persistent selection loss is not established.",
+    "correction": "Only extend the existing ordered-state predicate with SHAPES+index0, same15s/all assertions. No production change. One affected method both tiers only after independent review.",
+    "disposition_comment": 7712161106
+  }
 }

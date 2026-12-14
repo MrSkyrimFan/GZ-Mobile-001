@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="10" errors="1" failures="1" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest" name="legacyClearRefusesMixedOrderAndRecoversAfterRemoval" />
+  <testcase classname="com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest" name="mixedOrderAndEraserKeepIndependentPixelsAndSlots" />
+  <testcase classname="com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest" name="inlineAndLateFramesKeepTextStickerAndCollageBounds" />
+  <testcase classname="com.greenezone.gzphotoeditor.RegularInkOrderUiTest" name="shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels">
+    <failure message="Android test status -2">java.lang.AssertionError: expected:&lt;0&gt; but was:&lt;null&gt;
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:131)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)
+</failure>
+  </testcase>
+  <testcase classname="com.greenezone.gzphotoeditor.RegularInkOrderUiTest" name="selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest" name="regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest" name="selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng" />
+  <testcase classname="com.greenezone.gzphotoeditor.RegularDrawCapTest" name="finalBrushStrokeSurvivesTheCapAndNamedReopen" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest" name="canceledRegularDrawingAndErasingRestoreDocumentAndHistory" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest" name="selectedTileDrawRetainsTheSameCompleteGesture" />
+  <system-err>Successful runner summary does not match completed tests: []</system-err>
+</testsuite>

@@ -1,0 +1,484 @@
+{
+  "api": 35,
+  "heap": "192m",
+  "qualified": false,
+  "gates": {
+    "api": true,
+    "heap": true,
+    "checkout": true,
+    "application_tree": true,
+    "selector_order": true,
+    "actual_apk_hashes": true,
+    "exact_tier_apk_paths": true,
+    "app_signature": true,
+    "app_install": true,
+    "test_signature": true,
+    "test_install": true,
+    "fresh_install": true,
+    "packages": true,
+    "exact_raw_starts": true,
+    "exact_raw_passes": false,
+    "raw_only_start_and_pass": false,
+    "raw_summary": false,
+    "exact_junit": false,
+    "junit_counts": false,
+    "ordinary.exit-code.txt": true,
+    "ordinary.capture-exit-code.txt": true,
+    "ordinary.guest-exit-proof.txt": true,
+    "runner_status": false,
+    "guest_terminal": true,
+    "guest_dispatch": true,
+    "guest_capture": true,
+    "guest_stderr": true
+  },
+  "archive": {
+    "artifact_id": 16802741572,
+    "zip_bytes": 615549,
+    "zip_sha256": "ed03ca12524a17edc9e5ffd5c059eb6f7ba4f6db55e6130042d27cee666508eb",
+    "crc": "verified",
+    "members": [
+      {
+        "name": "api-level.txt",
+        "bytes": 3
+      },
+      {
+        "name": "apks.sha256",
+        "bytes": 173
+      },
+      {
+        "name": "app-install.txt",
+        "bytes": 36
+      },
+      {
+        "name": "app-signature.txt",
+        "bytes": 955
+      },
+      {
+        "name": "application-tree.txt",
+        "bytes": 41
+      },
+      {
+        "name": "checkout.txt",
+        "bytes": 41
+      },
+      {
+        "name": "guest-capture-status.txt",
+        "bytes": 55
+      },
+      {
+        "name": "guest-dispatch.exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "guest-dispatch.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-instrumentation.sh",
+        "bytes": 593
+      },
+      {
+        "name": "guest-launch-readiness.txt",
+        "bytes": 34
+      },
+      {
+        "name": "guest-launcher.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-script-push.txt",
+        "bytes": 98
+      },
+      {
+        "name": "guest-stderr-retrieval.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-stdout-retrieval.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-terminal-retrieval.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-terminal.txt",
+        "bytes": 2
+      },
+      {
+        "name": "heap.txt",
+        "bytes": 5
+      },
+      {
+        "name": "home-readiness.txt",
+        "bytes": 411
+      },
+      {
+        "name": "launch-readiness.txt",
+        "bytes": 407
+      },
+      {
+        "name": "methods.csv",
+        "bytes": 1110
+      },
+      {
+        "name": "ordinary/TEST-android-shard.xml",
+        "bytes": 2707
+      },
+      {
+        "name": "ordinary-legacy-shell-readiness.txt",
+        "bytes": 39
+      },
+      {
+        "name": "ordinary-shell-readiness.txt",
+        "bytes": 153
+      },
+      {
+        "name": "ordinary.capture-exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.guest-exit-proof.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.instrumentation.txt",
+        "bytes": 10566
+      },
+      {
+        "name": "ordinary.launch.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat-tail.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat-tail.txt",
+        "bytes": 437683
+      },
+      {
+        "name": "ordinary.logcat.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat.txt",
+        "bytes": 4058009
+      },
+      {
+        "name": "ordinary.selector-transfer.txt",
+        "bytes": 83
+      },
+      {
+        "name": "packages.txt",
+        "bytes": 179
+      },
+      {
+        "name": "preinstall-package-absence.txt",
+        "bytes": 162
+      },
+      {
+        "name": "runner-status.txt",
+        "bytes": 34
+      },
+      {
+        "name": "test-install.txt",
+        "bytes": 36
+      },
+      {
+        "name": "test-signature.txt",
+        "bytes": 955
+      }
+    ]
+  },
+  "application": "d58a01007a5cda91492f15a883a27b456be34c9a",
+  "checkout": "2d60025b60e5adb7594ffe0689eda56b2709fa9e",
+  "application_tree": "1cecfd76a056db88344d291f4401327e555774b6",
+  "app_sha256": "4be643ae95e2fe5489f135a5e197eab79e4709ceeaef01b69a9cbf87cc241b62",
+  "test_sha256": "16e562fb290ff2da33d1f2c9892648b6316e81ab851b78607be0bcf0f95f30d3",
+  "certificate_sha256": "6296a2966433cb70d4f19d47c4c3b0df1dee6729a895df933d75d57dc56d43ce",
+  "public_key_sha256": "85f10c7d5038e5f4fba4cea638d538b00557a87cb7872098b469b72b3d58e027",
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#legacyClearRefusesMixedOrderAndRecoversAfterRemoval",
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots",
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#inlineAndLateFramesKeepTextStickerAndCollageBounds",
+    "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+    "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels",
+    "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng",
+    "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng",
+    "com.greenezone.gzphotoeditor.RegularDrawCapTest#finalBrushStrokeSurvivesTheCapAndNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#canceledRegularDrawingAndErasingRestoreDocumentAndHistory",
+    "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#selectedTileDrawRetainsTheSameCompleteGesture"
+  ],
+  "raw_passes": [
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#legacyClearRefusesMixedOrderAndRecoversAfterRemoval",
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots",
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#inlineAndLateFramesKeepTextStickerAndCollageBounds",
+    "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels",
+    "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng",
+    "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng",
+    "com.greenezone.gzphotoeditor.RegularDrawCapTest#finalBrushStrokeSurvivesTheCapAndNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#canceledRegularDrawingAndErasingRestoreDocumentAndHistory",
+    "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#selectedTileDrawRetainsTheSameCompleteGesture"
+  ],
+  "raw_events": [
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest",
+      "current": "1",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "legacyClearRefusesMixedOrderAndRecoversAfterRemoval",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest",
+      "current": "1",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "legacyClearRefusesMixedOrderAndRecoversAfterRemoval",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest",
+      "current": "2",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "mixedOrderAndEraserKeepIndependentPixelsAndSlots",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest",
+      "current": "2",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "mixedOrderAndEraserKeepIndependentPixelsAndSlots",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest",
+      "current": "3",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "inlineAndLateFramesKeepTextStickerAndCollageBounds",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest",
+      "current": "3",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "inlineAndLateFramesKeepTextStickerAndCollageBounds",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest",
+      "current": "4",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest",
+      "current": "4",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stack": "java.lang.AssertionError: expected:<0> but was:<null>",
+      "stream": "",
+      "test": "shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+      "code": -2
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest",
+      "current": "5",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest",
+      "current": "5",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest",
+      "current": "6",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest",
+      "current": "6",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest",
+      "current": "7",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest",
+      "current": "7",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularDrawCapTest",
+      "current": "8",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "finalBrushStrokeSurvivesTheCapAndNamedReopen",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularDrawCapTest",
+      "current": "8",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "finalBrushStrokeSurvivesTheCapAndNamedReopen",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest",
+      "current": "9",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "canceledRegularDrawingAndErasingRestoreDocumentAndHistory",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest",
+      "current": "9",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "canceledRegularDrawingAndErasingRestoreDocumentAndHistory",
+      "code": 0
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest",
+      "current": "10",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": "",
+      "test": "selectedTileDrawRetainsTheSameCompleteGesture",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest",
+      "current": "10",
+      "id": "AndroidJUnitRunner",
+      "numtests": "10",
+      "stream": ".",
+      "test": "selectedTileDrawRetainsTheSameCompleteGesture",
+      "code": 0
+    }
+  ],
+  "junit": {
+    "attributes": {
+      "name": "Android ordinary shard",
+      "tests": "10",
+      "errors": "1",
+      "failures": "1",
+      "skipped": "0"
+    },
+    "methods": [
+      "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#legacyClearRefusesMixedOrderAndRecoversAfterRemoval",
+      "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots",
+      "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#inlineAndLateFramesKeepTextStickerAndCollageBounds",
+      "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+      "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels",
+      "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng",
+      "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng",
+      "com.greenezone.gzphotoeditor.RegularDrawCapTest#finalBrushStrokeSurvivesTheCapAndNamedReopen",
+      "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#canceledRegularDrawingAndErasingRestoreDocumentAndHistory",
+      "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#selectedTileDrawRetainsTheSameCompleteGesture"
+    ],
+    "problems": [
+      "<failure message=\"Android test status -2\">java.lang.AssertionError: expected:&lt;0&gt; but was:&lt;null&gt;\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:131)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)\n</failure>\n  "
+    ]
+  },
+  "receipt_files": {
+    "api-level.txt": "35\n",
+    "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+    "guest-terminal-retrieval.stderr.txt": "",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "ordinary.exit-code.txt": "0\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 6296a2966433cb70d4f19d47c4c3b0df1dee6729a895df933d75d57dc56d43ce\nSigner #1 certificate SHA-1 digest: 5d25727e97c7bd968e494b52b485f7ef1cdaffd7\nSigner #1 certificate MD5 digest: b78f3ac727ec205ac3db2ce3dfaed50d\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 85f10c7d5038e5f4fba4cea638d538b00557a87cb7872098b469b72b3d58e027\nSigner #1 public key SHA-1 digest: d937408435b7602f027ba66d27f72f23d6e149b6\nSigner #1 public key MD5 digest: d26f80cbe83c2b8e619f9ef2d557b6e7\n",
+    "application-tree.txt": "1cecfd76a056db88344d291f4401327e555774b6\n",
+    "home-readiness.txt": "Resolved Home: com.google.android.apps.nexuslauncher/.NexusLauncherActivity\nHome focus sample 1: Window{1af72dd u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nHome focus sample 2: Window{1af72dd u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nStock Home input focus verified. Launcher restarted: false\n",
+    "guest-launch-readiness.txt": "/system/bin/setsid\n/system/bin/am\n",
+    "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.RegularInkOrderPixelsTest:\nINSTRUMENTATION_STATUS: test=legacyClearRefusesMixedOrderAndRecoversAfterRemoval\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=legacyClearRefusesMixedOrderAndRecoversAfterRemoval\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=mixedOrderAndEraserKeepIndependentPixelsAndSlots\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=mixedOrderAndEraserKeepIndependentPixelsAndSlots\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=inlineAndLateFramesKeepTextStickerAndCollageBounds\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=inlineAndLateFramesKeepTextStickerAndCollageBounds\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.RegularInkOrderUiTest:\nINSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected:<0> but was:<null>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:131)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)\n\nINSTRUMENTATION_STATUS: stream=\nError in shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest):\njava.lang.AssertionError: expected:<0> but was:<null>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:131)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)\n\nINSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest\nINSTRUMENTATION_STATUS: current=6\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest:\nINSTRUMENTATION_STATUS: test=regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest\nINSTRUMENTATION_STATUS: current=6\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest\nINSTRUMENTATION_STATUS: current=7\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest\nINSTRUMENTATION_STATUS: current=7\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularDrawCapTest\nINSTRUMENTATION_STATUS: current=8\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.RegularDrawCapTest:\nINSTRUMENTATION_STATUS: test=finalBrushStrokeSurvivesTheCapAndNamedReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularDrawCapTest\nINSTRUMENTATION_STATUS: current=8\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=finalBrushStrokeSurvivesTheCapAndNamedReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest\nINSTRUMENTATION_STATUS: current=9\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest:\nINSTRUMENTATION_STATUS: test=canceledRegularDrawingAndErasingRestoreDocumentAndHistory\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest\nINSTRUMENTATION_STATUS: current=9\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=canceledRegularDrawingAndErasingRestoreDocumentAndHistory\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest\nINSTRUMENTATION_STATUS: current=10\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=selectedTileDrawRetainsTheSameCompleteGesture\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest\nINSTRUMENTATION_STATUS: current=10\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=10\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=selectedTileDrawRetainsTheSameCompleteGesture\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 153.081\nThere was 1 failure:\n1) shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest)\njava.lang.AssertionError: expected:<0> but was:<null>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:131)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)\n\nFAILURES!!!\nTests run: 10,  Failures: 1\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+    "ordinary-shell-readiness.txt": "Non-PTY shell and ActivityManager sample 1: user 0\nNon-PTY shell and ActivityManager sample 2: user 0\nNon-PTY shell and ActivityManager sample 3: user 0\n",
+    "guest-instrumentation.sh": "#!/system/bin/sh\nset -u\nfolder=${0%/*}\nmkdir \"$folder/claimed\" || exit 1\nresult=1\n{\n  printf 'GZ_SHARD_INSTRUMENTATION_START\\n'\n  if selectors=$(cat \"$1\") && [ -n \"$selectors\" ]; then\n    /system/bin/am instrument -w -r -e class \"$selectors\" \"$2\"\n    result=$?\n  else\n    echo 'Could not read the assigned instrumentation selectors.' >&2\n  fi\n  printf '\\nGZ_SHARD_INSTRUMENTATION_EXIT=%s\\n' \"$result\"\n} > \"$folder/ordinary.instrumentation.txt\" 2> \"$folder/ordinary.launch.stderr.txt\"\nprintf '%s\\n' \"$result\" > \"$folder/terminal.partial\" && mv \"$folder/terminal.partial\" \"$folder/terminal.txt\"\n",
+    "ordinary.launch.stderr.txt": "",
+    "heap.txt": "192m\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 6296a2966433cb70d4f19d47c4c3b0df1dee6729a895df933d75d57dc56d43ce\nSigner #1 certificate SHA-1 digest: 5d25727e97c7bd968e494b52b485f7ef1cdaffd7\nSigner #1 certificate MD5 digest: b78f3ac727ec205ac3db2ce3dfaed50d\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 85f10c7d5038e5f4fba4cea638d538b00557a87cb7872098b469b72b3d58e027\nSigner #1 public key SHA-1 digest: d937408435b7602f027ba66d27f72f23d6e149b6\nSigner #1 public key MD5 digest: d26f80cbe83c2b8e619f9ef2d557b6e7\n",
+    "checkout.txt": "2d60025b60e5adb7594ffe0689eda56b2709fa9e\n",
+    "ordinary.selector-transfer.txt": "selector SHA-256: e9c3fd3bb3d92c3c96f4bb539825565f1862399ba9c64ff5ae3feeefbd719855\n",
+    "apks.sha256": "4be643ae95e2fe5489f135a5e197eab79e4709ceeaef01b69a9cbf87cc241b62  pilot-input/app.apk\n16e562fb290ff2da33d1f2c9892648b6316e81ab851b78607be0bcf0f95f30d3  pilot-input/test.apk\n",
+    "guest-dispatch.txt": "",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "launch-readiness.txt": "package:/data/app/~~pjbh0T5quy6wTFP8HG6Uvg==/com.greenezone.gzphotoeditor.phonetest.v29-FxiDkjyg46gNTGP7xpMvtg==/base.apk\npackage:/data/app/~~Zu8VV7DSkelqaYpYQHv_uQ==/com.greenezone.gzphotoeditor.phonetest.v29.test-6TDRRYgiiM43aFCuOYCuyQ==/base.apk\n0\ninstrumentation:com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner (target=com.greenezone.gzphotoeditor.phonetest.v29)\n",
+    "guest-script-push.txt": "pilot-receipts/guest-instrumentation.sh: 1 file pushed, 0 skipped. 7.5 MB/s (593 bytes in 0.000s)\n",
+    "guest-stdout-retrieval.stderr.txt": "",
+    "ordinary.logcat-tail.stderr.txt": "",
+    "ordinary.logcat.stderr.txt": "",
+    "guest-terminal.txt": "0\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots,com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#legacyClearRefusesMixedOrderAndRecoversAfterRemoval,com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#inlineAndLateFramesKeepTextStickerAndCollageBounds,com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels,com.greenezone.gzphotoeditor.RegularInkOrderUiTest#selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels,com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng,com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng,com.greenezone.gzphotoeditor.RegularDrawCapTest#finalBrushStrokeSurvivesTheCapAndNamedReopen,com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#canceledRegularDrawingAndErasingRestoreDocumentAndHistory,com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#selectedTileDrawRetainsTheSameCompleteGesture\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "guest-dispatch.exit-code.txt": "0\n",
+    "ordinary-legacy-shell-readiness.txt": "GZ_SHARD_PROBE\n0\nGZ_SHARD_PROBE_EXIT=0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "guest-launcher.txt": "",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\n",
+    "guest-stderr-retrieval.stderr.txt": "",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"10\" errors=\"1\" failures=\"1\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\" name=\"legacyClearRefusesMixedOrderAndRecoversAfterRemoval\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\" name=\"mixedOrderAndEraserKeepIndependentPixelsAndSlots\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest\" name=\"inlineAndLateFramesKeepTextStickerAndCollageBounds\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.RegularInkOrderUiTest\" name=\"shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\">\n    <failure message=\"Android test status -2\">java.lang.AssertionError: expected:&lt;0&gt; but was:&lt;null&gt;\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:131)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)\n</failure>\n  </testcase>\n  <testcase classname=\"com.greenezone.gzphotoeditor.RegularInkOrderUiTest\" name=\"selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest\" name=\"regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest\" name=\"selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.RegularDrawCapTest\" name=\"finalBrushStrokeSurvivesTheCapAndNamedReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest\" name=\"canceledRegularDrawingAndErasingRestoreDocumentAndHistory\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest\" name=\"selectedTileDrawRetainsTheSameCompleteGesture\" />\n  <system-err>Successful runner summary does not match completed tests: []</system-err>\n</testsuite>"
+  },
+  "logcat_files": {
+    "ordinary.logcat-tail.txt": {
+      "bytes": 437683,
+      "sha256": "9305d5df1dc47e914cfa64a38d5d30d9d9437c517c51874d26060b7d506c789a"
+    },
+    "ordinary.logcat.txt": {
+      "bytes": 4058009,
+      "sha256": "9682d3ab95773499ee093736582943646279ac746a2c3130d294a81abcd353c9"
+    }
+  }
+}
