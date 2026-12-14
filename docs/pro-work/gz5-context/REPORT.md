@@ -1,19 +1,25 @@
-# PRO 5 S03 source-clear assembled checkpoint
+# PRO 5 S03 qualification in progress
 
-Status: SOURCE_CLEAR_ASSEMBLED_NOT_DISPATCHED. No S03 compilation, signed input, Android run, PR or READY is claimed.
+Sampled checkpoint: **2026-12-14 18:26:06 UTC**. Runtime remains unqualified.
 
-Application **dc76c92f11e4f7004f40ba1b88d5b98cb2d93baa**, tree **bced62786cd1c222509d4552137c23e64d08755f**, ref **gpt/gz5-s03-app**, sole actual#436 parent3e9d6020bd193586139dd2a1eba6b0db2d22e09e. Exactly five application leaves: released b99 Model, da866 Codec,75b parent, ca3 host and final77f fixture. Full untruncated tree comparison preserves all1,082 other base leaves/modes. No private workflow/evidence enters this application.
+## Immutable source and run
 
-Detached check **532148ceccc98e44d707652e1f26c3ada2384042**, tree **f2a7ea9bfc28d59981dd3bbe4c892bd590226bf2**, sole application parent. Exactly eight .github-only overlays. Bound workflow09b99952bc6787b85c1477d611f4e14e7c6cfe38 differs from6599 template only by exact app/tree pins; YAML parsed, original two jobs, API29/35,35/25min budgets. Check ref **gpt/gz5-context-check3** is still absent/unpublished.
+Application **dc76c92f11e4f7004f40ba1b88d5b98cb2d93baa**, tree **bced62786cd1c222509d4552137c23e64d08755f**, branchgpt/gz5-s03-app, sole#4363e9d6020bd193586139dd2a1eba6b0db2d22e09e. Exactly five reviewed leaves: b99 Model, da866 Codec,75b parent, ca3 released host,77f fixture. All1,082 other base leaves/modes preserved. Root/author/non-author semantic and full-tree review clear. Notes/history33012fc,9a21,ff5a remain immutable.
 
-Source authority: Astra7708464027/7708488650/7708655967/7709217341; own ACTIVE7708578008; Pro1 final host release7709155671 and acceptance7709225480. Corrected host retained valid Group backing1, actual None, bounded persisted ordinals, canonical retained state and first cue. Old9881 stays held history. Root/author/non-author joined review found no source/API/readiness/oracle blocker.
+Check **532148ceccc98e44d707652e1f26c3ada2384042**, tree **f2a7ea9bfc28d59981dd3bbe4c892bd590226bf2**, sole application parent; exactly eight .github-only overlays, no app delta. Driverf746 and six scripts unchanged. Workflow09b99952 differs from6599 only in app/tree pins and parses with both tiers and original35/25min budgets.
 
-Final fixture77f replacesa78 in three focused hunks(+93/-2): real None Mask/Effects/UndoRedo with exact sessions/history/clocks/callbacks; entire independently expected NativeProState across same-owner Save, allowing only named target/history/clean-baseline updates; bounded actual enabled Invert readiness within15s. Actual parent equal-document helper and external reopen method remain exact. Two ordinary tests plus separate seed/reopen calls per API; no new phase or schema. Full recovered state, first edit without reselection, history/Undo, named/source custody and six literal decodedPNG probes remain.
+**Run49359384984 attempt1 push**, exact check/branchgpt/gz5-context-check3. Publication request18:22:34UTC, GitHub created18:22:37, initial discovery18:22:51, dependent identity binding/last status request18:23:13. Observed in_progress. Next status no sooner than18:26:13;3–5min cadence. RootPRO5 is sole reader; helpers do not readCI. Acceptance7709463271 follows preflight7709428776. No PR/merge.
 
-Driverf746/template6599/six scripts remain unchanged. Preserve unfiltered JVM+bothbuilds, APK signatures/identities/hashes, RAW11 original custody, source/tree stamps,256m/192m, exact raw+JUnit+zero-exit/terminal gates, actual resumed host externalforce-stop and three distinctPIDs. Sole evidence ownerPRO5. No previous Actions replay or other-lane CI read.
+## Required proof
 
-Canon order is confirmed7708899609/7708900048/7708915363/7708933437: Pro2 may carry591a over132d first; complete S03 then uses reviewed combined6c82 if needed. No Canon hunk loss or shared authorship transfer. Pro1 may reuse exact shared components privately for Clone under7709225480, without S03 proof/credit.
+Two ordinary methods per tier plus separate seed/reopen calls, preserving actual equal-document parent installation; quiet None/legacy; one first warning then quiet canonical reopen; no-target Mask/Effects/history; complete independent NativeProState across same-owner namedSave; first fresh edit without reselection; exact history/Undo/named/source custody and six literal decodedPNG probes. Driver requires a real resumed MainActivity, externalforce-stop/absence and three distinctPIDs. No broader process/gesture claim.
 
-Previous stopped/source snapshotsff5a and9a21 and all old proofs/failures remain immutable. Pro3 owns canonical/queue/Standard; Astra alone slots/merges; Sol parked until ownerdirection. Original delivery17:51:01UTC; intake21:35/final21:49 or earlier stop. No handset, Video or release.
+Keep unfiltered JVM+both APK builds, RAW11 original custody, signatures/packages/source/hash stamps,256m/192m, all raw/JUnit/zero-exit and API35 durable-terminal gates. Every failure must be archived and reported before an affected retry. Exact released artifact verifiere6b is copied privately and remains bounded; no ownAPK claim yet.
 
-Next: final source/queue/ref verification and private check publication. A passing status alone will not be READY; inspect complete exact signed and per-tier receipts, preserve failures before any justified retry, then reconcile current-base carry with Pro3/Astra.
+## Record corrections and continuity
+
+The previous33012fc SOURCE fixture entry accidentally retaineda78 under its source field while adding correct77f under content. This record keeps one source field containing exact77f and removes the duplicate. The actual application/check and all five-blob/tree reviews already used77f; no CI input changed or retry occurred. The18:19:00 source-note label is superseded by this sampled checkpoint; all actual publication/discovery/request times above are independently retained.
+
+Pro1 source release7709155671 accepted7709225480; old9881 remains held history. Pro1 may reuse exact shared source privately for Clone without S03 credit. Canon-first owner release/order7708900048/7708915363/7708933437 preserved; use reviewed6c82 union if Canon enters main before S03. Pro3 owns queue/canonical/Standard, Astra alone slots/merges, Sol parked until ownerdirection. No foreignCI read or Actions replay.
+
+Delivery17:51:01UTC; stop intake21:35 and finalhandoff21:49 or earlier stop. No handset, Video or release. Next ownerPRO5: finish this exact proof, preserve outcomes, reconcile current-base input changes, return READY or precise blocker through#251.

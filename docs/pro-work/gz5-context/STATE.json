@@ -1,8 +1,8 @@
 {
   "format": "gz5-s03-resume-v3",
-  "status": "SOURCE_CLEAR_ASSEMBLED_NOT_DISPATCHED",
-  "checkpoint_utc": "2026-12-14 18:19:00 UTC",
-  "application": {
+  "status": "RUNNING_JOINT_S03_QUALIFICATION",
+  "checkpoint_utc": "2026-12-14 18:26:06 UTC",
+  "app": {
     "ref": "gpt/gz5-s03-app",
     "commit": "dc76c92f11e4f7004f40ba1b88d5b98cb2d93baa",
     "tree": "bced62786cd1c222509d4552137c23e64d08755f",
@@ -12,79 +12,68 @@
     "ref": "gpt/gz5-context-check3",
     "commit": "532148ceccc98e44d707652e1f26c3ada2384042",
     "tree": "f2a7ea9bfc28d59981dd3bbe4c892bd590226bf2",
-    "published": false,
-    "workflow": "09b99952bc6787b85c1477d611f4e14e7c6cfe38"
+    "published": true
+  },
+  "run": {
+    "id": 49359384984,
+    "attempt": 1,
+    "event": "push",
+    "created_at": "2026-12-14T18:22:37Z",
+    "accepted_comment": 7709463271
+  },
+  "ci": {
+    "owner": "PRO5",
+    "state": "in_progress",
+    "run": 49359384984,
+    "attempt": 1,
+    "publish_request_utc": "2026-12-14 18:22:34 UTC",
+    "initial_discovery_utc": "2026-12-14 18:22:51 UTC",
+    "last_status_request_utc": "2026-12-14 18:23:13 UTC",
+    "next_status_not_before": "2026-12-14T18:26:13.000Z"
   },
   "review": {
-    "status": "Author/root/non-author joined source CLEAR on exact five application blobs; final assembled tree independent check completing.",
+    "status": "Author/root/non-author joined source and exact assembly CLEAR; run49359384984/1 in progress, no runtime credit yet.",
     "fixture": "77f8911ce5610dd45e874464704a30a4f14451dd",
     "host": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
     "driver": "f746c2b2139cf758529c033a9975f08a9ab56057",
     "template": "6599e7eade9ef967c2070c2450fdb913350e38be",
     "test_method_count": 2,
     "external_phase_invocations_per_tier": 2,
-    "runtime": false
+    "runtime": false,
+    "final_assembly_independent": true
   },
-  "source_findings": [
+  "record_corrections": [
     {
-      "id": "s03-none",
-      "component": "host9881",
-      "status": "Resolved in final source; runtime verification pending.",
-      "detail": "Typed None/lostGroup must stay unselected; retained state must exclude install-only cue."
+      "record": "33012fc009df6a6f15a56e7e2693794dbcf9413c",
+      "issue": "SOURCE fixture entry retained a78 under source while77f was separately under content. Current record replaces source with exact77f and removes the duplicate field.",
+      "effect": "Application/check contained exact77f throughout; no application or CI input changed."
     },
     {
-      "id": "s03-group-backing",
-      "component": "host9881/fixturea78",
-      "status": "Resolved in final source; runtime verification pending.",
-      "detail": "Preserve separate backing layer for valid Group across full native-state cold restore/history; fixture starts1, held restore maps0."
-    },
-    {
-      "id": "s03-save-readiness",
-      "component": "fixturea78 maskControl",
-      "status": "Resolved in final source; runtime verification pending.",
-      "detail": "Durable Save receipt can precede busy=false; await exact enabled Invert/expected state within existing15s."
-    },
-    {
-      "id": "s03-save-history",
-      "component": "Fixturea78",
-      "status": "Resolved in final source; runtime verification pending.",
-      "detail": "Existing Save count assertions do not alone prove retained history payloads; compare full expected pre-Save entries with only exact same-work named target rebinding."
-    },
-    {
-      "id": "s03-none-history",
-      "component": "Correctedhostca3/fixture",
-      "status": "Resolved in final source; runtime verification pending.",
-      "detail": "Real Mask/Pixel selection must retain no target and canonical None; exact same-work Undo/Redo stack/content/clock/callback and source checks."
+      "record": "33012fc009df6a6f15a56e7e2693794dbcf9413c",
+      "issue": "18:19:00 source-note checkpoint label was not a sampled request clock; superseded by this sampled checkpoint. Actual publication/discovery/status request clocks are separately preserved.",
+      "effect": "No CI request cadence or delivery/cutoff change."
     }
   ],
-  "ci": {
-    "owner": "PRO5",
-    "run": null,
-    "state": "Source-clear app/check assembled; check ref absent and no S03 run yet.",
-    "last_status_request_utc": null,
-    "next_action": "Record request timestamp under exact expectedhead+push before first discovery after publication."
-  },
   "helpers": [
     {
       "name": "actions_fixture",
-      "status": "Completed final77f author handoff; stopped."
+      "status": "Completed finite task; no CI reader or watch."
     },
     {
       "name": "actions_review",
-      "status": "Joined source clear; completing finite assembled-tree identity check."
+      "status": "Completed finite task; no CI reader or watch."
     },
     {
       "name": "actions_contract",
-      "status": "Finite artifact-only utility author; no CI/artifact reads."
+      "status": "Completed finite task; no CI reader or watch."
     }
   ],
   "remaining_blockers": [
-    "Final publication-time main/board/ref check and independent assembly integrity.",
-    "Full signed JVM/build/API29/API35 ordinary/interrupted-process qualification.",
-    "Current-base READY/Astra namedslot before any PR; no merge authority."
+    "Run49359384984/1 full build/signing/RAW/Android ordinary and live-interruption evidence pending.",
+    "Exact original logs/archives/APKs/source stamps/zero exits/JUnit/independent output proof must be verified at completion.",
+    "Current-base applicability and Astra namedslot required before any PR."
   ],
-  "next": "Complete immutable app/check and live ownership readback, then publish only the private check ref; PRO5 alone owns discovery/status and evidence at3–5min cadence.",
-  "prior_notes": "9a21bbfa8148f29e619f85f400c186b8ea0ab92a",
+  "next": "At or after18:26:13UTC read own run/jobs once; inspect terminal milestones/failures or continue3–5min cadence. Root alone reads actual artifacts.",
   "delivery_utc": "2026-12-14T17:51:01Z",
   "intake_cutoff_utc": "2026-12-14T21:35:00Z",
   "handoff_deadline_utc": "2026-12-14T21:49:00Z"
