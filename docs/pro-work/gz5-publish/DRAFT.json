@@ -9,7 +9,7 @@
     "test": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
     "driver": "f746c2b2139cf758529c033a9975f08a9ab56057"
   },
-  "updatedUtc": "2026-12-14T19:19:00Z",
+  "updatedUtc": "2026-12-14T19:26:00Z",
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "handoff": "2026-12-14T21:49:00Z",
@@ -31,9 +31,16 @@
   ],
   "knownRisk": "Strict first B can expose source scheduling risk of null/old settled context; no skipping, weakening, or production edit.",
   "remaining": [
-    "Implement fixture additions",
-    "Implement private driver publication mode",
-    "Source-only review and claimed-only/full-tree readbacks"
+    "Independent source review of fixture",
+    "Implement publication-only driver and its raw/kill/chronology gates",
+    "Review exact claimed diff and full tree"
   ],
-  "limits": "No compilation, runtime, CI status, logs, artifacts, PR, merge, local checkout or source mirror. Root solely owns CI and composition."
+  "limits": "No compilation, runtime, CI status, logs, artifacts, PR, merge, local checkout or source mirror. Root solely owns CI and composition.",
+  "sourceCheckpoint": {
+    "commit": "fc2c37ef2cddd60077571de9ab93db17e5d5204a",
+    "testBlob": "f2d7361ef04c39cffd11b9e7a9132b14f9744914"
+  },
+  "completed": [
+    "Fixture source candidate with independent A/B and strict first callback, raw checks before recover, isolated real parent, fresh edit/Undo/literal PNG/custody. Original method bodies preserved; 2 @Test unchanged. Source-only, not compiled."
+  ]
 }
