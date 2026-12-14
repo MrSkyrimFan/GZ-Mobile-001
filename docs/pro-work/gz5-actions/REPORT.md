@@ -1,7 +1,8 @@
 # Pro 5 — saved Action refusal reports
 
+## Final stopped checkpoint — 2026-12-14 03:17:31 UTC
 
-## Current checkpoint — 2026-12-14 02:59:30 UTC
+**New intake closed at03:15 UTC December14.** The existing handoff is now being preserved; no new implementation or qualification was admitted after cutoff. All three source helpers are completed/stopped. Both Actions CI monitors were already closed. The final routine #251/main read was03:15:08 UTC; board monitoring is closed. No background executor, timer, continuing watch, handset, Video or release work remains.
 
 **Actions are integrated in [PR #430](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/430)**, actual merge **`27f4629871859e793bba945c1d94b83989221b45`**, tree **`2eeab3970d04c1b8580cf4837b8cbd089b51f56c`**, ordered parents actual#429 **`fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`** then feature **`1a3115e85ca0b647ab1b578a3f52bbb53e048007`**. Root directly verified the merged PR, live main, actual Git commit and its binding to the completely verified five-leaf tree. Every other base leaf is preserved. Branch `gpt/gz5-action-submit` stays frozen.
 
@@ -9,9 +10,14 @@ Signed qualification remains **6/6 per API29/API35** in run49192840805, then **2
 
 The original P11 Actions requirement is now marked Qualified in actual#431 `ae939a0eacf51007e3ae8c296ee92c11dcaa1b83`, child-evidence line93. Root directly verified the actual canonical commit/tree/parents and row readback after Sol's integration7685916672. The finite declared operation mapping and retained evidence remain below. Separate P11 interchange is still Implementation remaining at line89; physical/handset, Q01 and owner acceptance retain their own scope.
 
-Astra's subsequent bounded S03 Pro-owner audit found a concrete tool/view/Group-selection persistence omission and the missing fresh edit without reselection. [Dependency7685742375](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685742375) is routed to Sol's shared recovery boundary and Pro1's host. The complete source/receipt distinction follows below. No S03 implementation, schema, new test, or CI result is claimed. Root verified all six relevant S03 source blobs are unchanged in actual#430.
 
-Actions is complete and its scoped monitors are closed. Astra subsequently assigned Pro5 the dedicated S03 test/evidence role while Sol and Pro1 agree and supply the shared/host context API. The precise typed API is now available; root read corrected detached model `f97fce8d1b30d97fa6d6041b028e84d2e805e305`. The earlier `9318ed60` draft used an undeclared Leaf identity member and was corrected by Sol after Astra/Pro1 source review, before any ref or CI. The corrected stable `indexOfLayerId` lookup and explicit None/default-view fallback are part of the finite test scope. Under ACTIVE [7686059393](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686059393), one author drafts the new dedicated `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt`, one author drafts private `.github/scripts/gz5-pro-context.sh` and `.github/workflows/android-sharded-pilot.yml`, and a third helper independently reviews. All application/check refs remain unpublished. Sol's codec/capture and Pro1's released host component are still prerequisites; a draft alone is not working recovery. The original ordinary runner and full build/signing/RAW/heap/receipt gates remain unchanged. The existing grouped receipt and pre-acknowledgment interruption remain distinct. New intake cutoff03:15 UTC persists; if the prerequisite misses the interval, park the exact specification. Earlier checkpoint sections retain their historical status and exact evidence; this section is authoritative for the current outcome.
+**The later S03 follow-up is PARKED / NOT QUALIFIED.** Its source audit established the omitted Pro Group/tool/view persistence and the absence of a first recovered edit without reselection in the older grouped receipt. Astra assigned the bounded witness in7685783569, with Sol owning the native model/codec/parent capture and Pro1 owning the Pro host. Pro5 wrote only detached dedicated test/private driver drafts and private evidence. No S03 application/check ref, build, Android execution, feature PR, READY or successful recovery/output result exists.
+
+The complete prepared source is preserved as inert data in [S03_DRAFTS.json](S03_DRAFTS.json), including every byte of the fixture, private driver and workflow template, exact blob IDs, owner dependencies, superseded drafts and review limits. Fixture **3b1c85e18367f0c735d61249839a5838e12a8c00**, driver **b2ae52089a27e04283ed623b174dac0d76e468d0**, workflow template **6599e7eade9ef967c2070c2450fdb913350e38be** are independently source-reviewed but uncompiled/unrun. The template's application/tree pins remain intentionally unresolved.
+
+At cutoff, GitHub main was actual#433 **d538c8d2fc8efe5b204a2a6ceb49352851fdb320**, tree **ee801415080803fccba7b4d392d335c759d3797e**, ordered parents actual#432 **9dd9057b4e0a5429144993f596f241900d268089** then Strength head **e46a2cc4d499cfed7d5571140a40c5654422cf3e**. This is the last observed coordination base, not a qualified S03 application or an execution of a carried Actions head. Sol's late bridge **b966d6f9e0c3f17e5d64915dbdc5fc73d99bd982** arrived03:14:59; the final exact Pro1 paired-document/single-cue host was still unreleased and complete joint-source/current-base applicability remained outstanding. [Intake closure7686363488](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686363488) records the park. Older Pro1 component0a8ac1e is superseded and must not be substituted.
+
+The first fresh authorized action is to reconcile live roles/main/#251, obtain the owners' exact compatible components, complete combined source review, then prepare the single bounded signed input. Preserve later Strength/P10/P11/40D changes through their owners; Pro5 does not edit those shared paths. Do not repeat completed Actions qualification. Earlier sections below retain their historical status and receipts; this final checkpoint is authoritative.
 
 ## Assignment and scope
 
@@ -264,3 +270,48 @@ This is an acknowledged context witness, not a prepublication crash or pending-c
 [Sol7685916672](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685916672) integrated the canonical carry. Root directly verified actual commit `ae939a0eacf51007e3ae8c296ee92c11dcaa1b83`, tree `b1e59eeeab43d3be565a5272e4001d70077bb40d`, ordered parents actual#43027f46298 then528a8ebc. The eleven-leaf diff contains no Actions or S03 production/test change. Root read child blob `2cd60d249326d058b121b6fb3b72912246e0a425`: line93 **Remaining reusable action coverage — Qualified**, with the exact original six and corrected two scopes, refusal/recovery and independent PNG. Separate interchange line89 remains Implementation remaining. This is the original Actions engineering disposition, not all of P11 or a physical/release claim.
 
 The updated AGENTS and PARALLEL_HANDOFF diffs were reviewed. They reconcile five active Pro chats, reserve Pro1 successor's gpt/gz6-* scope, preserve Pro5's gpt/gz5-* scope and one writer per path, and require original-child/evidence/remaining-owner detail in existing handoffs. Current S03 API/source handoff remains awaited under the recorded assignment and specification.
+
+
+## S03 final prepared source and precise remaining dependency
+
+### Owned source, no application publication
+
+| Intended path | Exact prepared blob | State |
+| --- | --- | --- |
+| app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt | 3b1c85e18367f0c735d61249839a5838e12a8c00 | 805 content lines; two ordinary test methods; source-reviewed only |
+| .github/scripts/gz5-pro-context.sh | b2ae52089a27e04283ed623b174dac0d76e468d0 | Private external phase driver, mode100755 |
+| .github/workflows/android-sharded-pilot.yml | 6599e7eade9ef967c2070c2450fdb913350e38be | Private template; two application pins unresolved |
+| docs/pro-work/gz5-actions/S03_DRAFTS.json | fa8d04a81f1f1885f852c657a7469d5783c32f9a | Inert complete source bundle on the existing notes branch |
+
+Claims: dedicated source/private harness7686059393; bounded selector/oracle/cue refinement7686162218; joint-source gate7686265922; inert evidence path7686285086. Root alone writes REPORT and S03_DRAFTS. All three helpers are completed/stopped, verified through the agent inventory after their final reports. Final committed file readback is recorded in the stopped #251 checkpoint.
+
+### Exact future scope
+
+The ordinary selectors are `ProContextRecoveryTest#verifyProContext` and `#invalidTargetsFallBackWithoutChangingNamedWork`. The first method's default/ordinary branch performs a real canonical native codec/context/full-history roundtrip; it never silently returns or skips. The same method runs separately with `proContextPhase=seed` and `proContextPhase=reopen`. This is **two distinct ordinary methods plus two external phase invocations**, not four distinct methods or completed passes.
+
+The ordinary fallback method makes three fresh typed host mounts within that one existing method: an unavailable Group requires selection0/Layers/default viewport and the exact visible cue **Saved selection is unavailable. Showing Layers.**; valid explicit None remains quiet; legacy absence stays quiet and retains its old selection1/Mask/nondefault view. It asserts the complete other session, exact document pairing, zero document-edit callbacks, all history metadata and named/source bytes. Direct normalization covers a real matching stable Leaf, missing Leaf/Group, invalid None with a viewport, and the unavailable reason surviving repeated normalization. These are prepared assertions, not observed runtime results.
+
+The external seed uses real MainActivity and physical controls. Invert→Disable mask→Undo leaves a Normal enabled mask, Undo1 and a distinct disabled-mask Redo1. It selects Group/Mask before actual named Save and requires that Save to preserve the acknowledged context. It does not reselect after Save. A physical pinch/pan then creates nondefault view state without changing edit/source clocks, full history or named/source custody. The final acknowledged native generation is independently stored through the canonical codec in the proof directory.
+
+The external driver waits for seed instrumentation exit, launches actual MainActivity, observes a fresh stable PID and resumed Activity, stops it externally and verifies absence, then starts reopen instrumentation. Success would require three distinct PIDs and separately verified raw/JUnit/status/timestamps. **The middle host observation is resumed MainActivity, not proof of visibly restored Group/Mask/canvas.** The seed/reopen fixture must establish the actual view context.
+
+Reopen is prepared to compare the complete acknowledged native state, then perform the first Group-mask Invert without Layers/target/tool/Fit/named-Open reselection. It expects one exact history entry, old Redo cleared, all siblings and originals preserved, then one Undo with the distinct newly created Redo. The existing Undo tool cleanup is respected; no new Group-preserving Undo behavior is demanded. Actual PNG export has six independent64x64 probes for alpha/color/mask/clipping/peer behavior and repeats original/named-byte checks.
+
+The Save witness preserves Group/Mask with its then-default viewport. Nondefault zoom/pan is created after Save, so this prepared method does not claim nondefault viewport persistence through Save. Six pixel probes do not independently establish every pixel. There is no S03 compilation or runtime proof, no pre-acknowledgment interruption, held viewport gesture, child restoration, handset or whole-row qualification.
+
+### Source corrections retained before any dispatch
+
+The first owner model draft used a nonexistent Leaf field; Astra/Pro1 found it and Sol corrected the stable lookup before any gate. The final API additionally carries a runtime-only rejection reason and exact document pairing. The prior generic cue was superseded by the single agreed accessible message; valid None and legacy are explicitly quiet.
+
+Pro5's fixture preflight corrected the ambiguous two-Invert Redo oracle, an incorrect expectation that fallback preserve the old ordinal, asynchronous context/history wait boundaries and diagnostics, and the missing explicit ui.ProSection import. Sol's same-owner Save source finding caused the witness to move Group selection before Save and remove a post-Save reselection that would have concealed the loss. Root and independent reviewer read the complete initial source and every revision. All of these are source-preflight corrections; no failed S03 run exists and no runtime defect is inferred merely from a draft assertion.
+
+### Owner components and review condition
+
+- Sol model **66ee65d448be5db6590a2a909a6ee13cef1de6ad** on54786037: bounded API reviewed. Supersedes9318ed60 andf97fce8d.
+- Sol codec **520c2229abd86c2ef115405086ac4aae988bbe01** onc02a83a3: source diff reviewed; absent legacy retains its old wire. Preserve owner P11 empty-record guard00832f6e if applicable on the future base.
+- Sol shared PhotoEditor bridge **b966d6f9e0c3f17e5d64915dbdc5fc73d99bd982**: returned03:14:59 over detached40D591a09c2. Recorded, **not** jointly reviewed by Pro5. It requires exact compatible owner composition and preservation of newer shared changes.
+- Pro1 final paired Pro host: **unreleased at the03:15 cutoff**. Obtain the final exact blob carrying `settledContextDocument`, the same-owner exact Save metadata correction, transient/held capture guards and sole agreed rejection cue. Older0a8ac1e cannot stand in for it.
+
+One conditional source item remains for combined review: codec520c normalizes an invalid/rejected context into prepared.state with `selectionUnavailable=true`, but intentionally omits that runtime flag from the wire; decoding its now-valid neutral wire returns false. NativeWorkStore row523–530 verifies identity/mode/owners/reachability and summary533–537 has no full-state equality check. This **does not establish a prepare/acknowledge failure**. Any consequence for exact capture/await comparisons depends on the final host/bridge. The fixture's valid-context roundtrip uses false and is unaffected by this difference. Do not require this runtime flag to persist or add a new gate based solely on this observation.
+
+After fresh authorization, review the complete final owner combination and changed callers, preserve intervening base edits, then fill the private workflow pins and verify source/tree/parents/selector and signing boundaries before the one compatible qualification. Root remains sole reader of its own future input. Sol alone owns Standard/merge; prior queue and stopped owners retain their status. **This interval is stopped; no monitoring or automatic continuation is scheduled.**
