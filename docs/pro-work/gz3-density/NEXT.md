@@ -4,7 +4,7 @@ Start01:08:42UTC Dec14; new intake stops03:00UTC Dec14. Own dedicated Pro interc
 
 ## Current application and next action
 
-Current combined source-cleared application5d1bbbe97d5bd2ca964b5eb33332fd392f9e1cdd, tree925bc7b4ff4adcfa812cdc11aea0ae905d743a35, branchgpt/gz3-loss-app, soleparent#428. Seven exact application leaves are inBINDINGS.json; originalfourproductiondensity/six-pathcandidate remains preserved. Lossprivatecheck5fb532810c5000cb7fe0383eebfd85ed9470a474/treef123dd3fabc2014b97fb217f682e5691f8e232a5 is prepared and notyetpublished at this checkpoint. Fullpreflight inPREFLIGHT.md. First action: publish onlygpt/gz3-check-loss, bind discoverytime before lookup, and qualify the one existingGroup-loss method perAPI. Rootsoleevidenceowner; no otherlaneCI.
+Current combined source-cleared application5d1bbbe97d5bd2ca964b5eb33332fd392f9e1cdd, tree925bc7b4ff4adcfa812cdc11aea0ae905d743a35, branchgpt/gz3-loss-app, soleparent#428. Seven exact application leaves are inBINDINGS.json; originalfourproductiondensity/six-pathcandidate remains preserved. Lossprivatecheck5fb532810c5000cb7fe0383eebfd85ed9470a474/treef123dd3fabc2014b97fb217f682e5691f8e232a5 was published at02:17:50UTC; first expected-head discovery02:17:51UTC returned no listed run. Next defaultdiscovery≥02:20:51UTC. Fullpreflight inPREFLIGHT.md. First action: discover the already published check no earlierthan02:20:51UTC, recordingthe requeststart beforelookup, then qualify the one existingGroup-loss method perAPI. Rootsoleevidenceowner; no otherlaneCI.
 
 ## Preserved outcomes
 
@@ -12,7 +12,7 @@ Current combined source-cleared application5d1bbbe97d5bd2ca964b5eb33332fd392f9e1
 | --- | --- | --- |
 |49192633162 attempt1|Originalappd7592ab7/checka80d84a8; requiredJVM/build/signedinputpassed; perAPI4starts,3passes,1stale inherited fractionalGroup assertion failure; JUnit4/1/1aggregateerror/0skip.|Immutablefullfirstfailure13a403a3ffadfe23c7e6991a391e68af4b54fec0; original API29/35 raw/XML/logs retained. Monitoringclosed, lastrequest01:48:56UTC.|
 |49195306467 attempt1|Correctedappf8447b17/check6f7195a4; JVM/build4m58s; perAPI1start/1pass, JUnit1/0/0/0, allrequiredexits0 includingAPI35dispatch/durablecapture/terminal. Onlyoutboundmethodrepeated.|Currentfix/inputs,raw/XML/logs/proofs. Input16710243274,API2916709674560,API3516710935335; cryptographicAPKv2/contentdigest/cert and archiveSHA/size/CRC verified. Monitoringclosed,lastrequest02:12:42UTC.|
-|Group-loss check prepared|App5d1bbbe9/check5fb53281; source-clearonly. OneGroupmethodplanned; no duplicate above selectors.|PREFLIGHT.md and BINDINGS.json. No runtime/READY claim.|
+|Group-loss check published|App5d1bbbe9/check5fb53281; source-clearonly. OneGroupmethodplanned; no duplicate above selectors.|PREFLIGHT.md and BINDINGS.json. No runtime/READY claim.|
 
 Across firsttwo exactsignedinputs, fourdistinctmethods perAPIhave applicablepasses. Originalfailedrun staysfailed. Newdensity2methods prove independently authored/parsed records, populated invalidimport recovery, native density control viaaccessibility, onehistory/UndoRedo, namedfreshOpen, actualPNG/PSD and rawRGBA/mask/densityreadback. RetainedrawguardprovesRaw/PackBits/unknownmask refusal. Correctedoutboundmethod proves legalfractionalGroups+genuinelock/opacity/placementrefusals, originaldestinationrefusal, verifiedfreshdestinationretry, separatedpaintedmask/density andcomposite/originalsourcecustody. No physicalslider/processdeath/familyclosure claim.
 
@@ -20,7 +20,7 @@ Localreceiptverification bookkeeping: initial inputbootstrap omitted the verify_
 
 ## Source and helper ownership
 
-Root authored existingPixelMask fixture correction andGroup routefixture; interchange_review authoreddensityproduction andtheone-file losscomponent andis stopped; actions_review independentlyclearedbothcomposedcandidates andis stopped. recovery_review is currentlysource-only preparing theagreednativecustodyjourney; nofiles/CI/helpers. No activeverificationexecsession. Group/check/notes are private and excludedfromfeaturePR. Original app/check/producer/fixture refs remainimmutable.
+Root authored existingPixelMask fixture correction andGroup routefixture; interchange_review authoreddensityproduction andtheone-file losscomponent andis stopped; actions_review independentlyclearedbothcomposedcandidates andis stopped. recovery_review finishedsource-only nativecustodypreparation andis stopped; nofiles/CI/helpers. Public import/new-work/last-layer Undo semantics remain to be matched to the final ownercontract before asserting them. No activeverificationexecsession. Group/check/notes are private and excludedfromfeaturePR. Original app/check/producer/fixture refs remainimmutable.
 
 ## Original P11 support and loss disposition
 

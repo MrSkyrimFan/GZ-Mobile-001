@@ -33,8 +33,10 @@
     "check": "5fb532810c5000cb7fe0383eebfd85ed9470a474",
     "check_tree": "f123dd3fabc2014b97fb217f682e5691f8e232a5",
     "branch": "gpt/gz3-check-loss",
-    "status": "source-clear; not yet published",
+    "status": "published; awaiting scheduled discovery",
     "selector": "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint",
-    "evidence_owner": "Pro3 root"
+    "evidence_owner": "Pro3 root",
+    "publication_started": "2026-12-14 02:17:50 UTC",
+    "last_request_started": "2026-12-14 02:17:51 UTC"
   }
 }
