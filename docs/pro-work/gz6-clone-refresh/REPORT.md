@@ -1,3 +1,17 @@
+# Pro 1 — active resumed Clone preflight
+
+Current authority: Astra7708464027 and standing Reserve7708655967, index7708488650. Actual delivery2026-12-14 17:50:49UTC; stop intake21:35UTC, finish21:49UTC or earlier. Sol remains parked, Pro3 owns Standard, Astra alone assigns slots and merges.
+
+S03 host 845cecefba4e9f3ec66f688224836e97872484f7 / ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004 is source-released to Pro5 in7709155671 and accepted7709225480. Private Clone reuse of exact b99e66cc / da866128 /75b4b967 is owner-approved on recorded current preimages; Pro5 alone qualifies S03. Three frozen Clone host hunks commute exactly with all sixteen actual-main-to-corrected-S03 hunks, producing 639,626 characters in both orders. Core and panel stay e6bbc663 /08d00581, pure fixture9ccb02b3. Root and independent production review are clear. Mounted fixture source is being reconciled against the exact released context contract; no compiled or runtime result exists yet.
+
+Actual#436 main/tree/parents and all15 changed leaves are reviewed. No Pro/native/parent path changed; neutral fixtures bypass the new shared Frame-order branches. Private check source/selector review is active, preserving all original signed/RAW/build/heap/time/raw/JUnit gates. No check commit or triggering ref has been created, and no old CI watch reopened.
+
+The immutable prior stopped report follows. Its hold/status/owner statements describe that earlier interval only; current status and exact dependencies are in STATE.json.
+
+---
+
+## Historical stopped report at903d9451
+
 # Pro 1 — STOPPED source handoff
 
 **Owner safe halt. No new qualification, PR or merge.** [Astra7686813146](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686813146), [closing boundary7686846013](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686846013), and [pre-dispatch clarification7686901548](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686901548) supersede the05:15 intake cutoff. Root acknowledged in7686896407 and finished source review in7686936741.

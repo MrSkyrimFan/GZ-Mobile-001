@@ -25,7 +25,83 @@
   },
   "qualified": false,
   "run": null,
-  "application": {
+  "application": null,
+  "check": null,
+  "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim",
+  "integrationConstraint": "Any submission carrying S03 requires Pro5's joint qualification and current-base review; shared preimage change requires owner reconciliation. Clone fixture source is being reconciled explicitly, never by ignoring context fields.",
+  "status": "ACTIVE_SOURCE_PREFLIGHT",
+  "pendingSelectors": [
+    "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens"
+  ],
+  "pendingCheck": {
+    "branch": "gpt/gz6-check-clone-refresh",
+    "branchExists": false,
+    "commit": null,
+    "run": null,
+    "signedPair": null,
+    "templateCheck": "1b37d462e0151c03e031a318c28beb9cd3c0713c",
+    "workflowTemplate": "ff77b8cb9bd0bce12372798715d49e954a493c49",
+    "scripts": {
+      "android-shard-runner.sh": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+      "android-test-with-receipts.sh": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+      "android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+      "android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+      "android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
+      "android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    "gates": "unfiltered JVM/build/signing/RAW; exact signed app/test pair; API29/35 256m/192m; 35/25min; actual raw starts/completions, JUnit, fresh-install, exits, input/tier ZIP provenance",
+    "status": "NOT CREATED; explicit resume authorizes source preparation; exact joined source/fixture/runner preflight remains before trigger"
+  },
+  "previousStop": {
+    "comment": 7686997078,
+    "notesCommit": "903d9451a29c06b6f12a19b6a9e8acc5ddb82ead",
+    "status": "PARKED_SOURCE_CLEAR_UNQUALIFIED",
+    "application": {
+      "head": "b7dfc364481f7956925f99848b9289c917788ac4",
+      "tree": "1ecd62478607507dcf4c879d238139bc9801533a",
+      "parent": "cd282f90f6d9bb6171d706e012a8384871edeb91",
+      "branch": "gpt/gz6-clone-refresh-app",
+      "leaves": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+          "sha": "3e1ca8b81b401b34488a99398a3658b172c82dd8",
+          "old": null,
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+          "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+          "old": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+          "sha": "08d00581b6493397df4e2183562977ba1a769475",
+          "old": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "c2053c94a57e26fc9a1cd8bbe22cd4d809f276e7",
+          "old": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+          "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+          "old": null,
+          "mode": "100644"
+        }
+      ],
+      "fullTreeVerified": true,
+      "preservedBaseLeaves": 1083,
+      "sourceOnly": true
+    }
+  },
+  "savedApplication": {
     "head": "b7dfc364481f7956925f99848b9289c917788ac4",
     "tree": "1ecd62478607507dcf4c879d238139bc9801533a",
     "parent": "cd282f90f6d9bb6171d706e012a8384871edeb91",
@@ -66,33 +142,38 @@
     "preservedBaseLeaves": 1083,
     "sourceOnly": true
   },
-  "check": null,
-  "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim",
-  "integrationConstraint": "Fixture330–331/407–413 full-session expectations are not cleared unchanged on S03. S03 can retain Layers context entering Repair then clear it after document/revision changes; reconcile expected context fields and evidence before later combined qualification.",
-  "status": "PARKED_SOURCE_CLEAR_UNQUALIFIED",
-  "pendingSelectors": [
-    "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
-    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt",
-    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
-    "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens"
-  ],
-  "pendingCheck": {
-    "branch": "gpt/gz6-check-clone-refresh",
-    "branchExists": false,
-    "commit": null,
-    "run": null,
-    "signedPair": null,
-    "templateCheck": "1b37d462e0151c03e031a318c28beb9cd3c0713c",
-    "workflowTemplate": "ff77b8cb9bd0bce12372798715d49e954a493c49",
-    "scripts": {
-      "android-shard-runner.sh": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
-      "android-test-with-receipts.sh": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
-      "android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
-      "android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
-      "android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
-      "android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+  "resumeClaim": 7709155671,
+  "privateResumeClaim": 7709288114,
+  "currentResume": {
+    "authority": 7708464027,
+    "modeDecision": 7708655967,
+    "modeIndex": 7708488650,
+    "deliveryAt": "2026-12-14T17:50:49Z",
+    "intakeCutoff": "2026-12-14T21:35:00Z",
+    "finishBy": "2026-12-14T21:49:00Z",
+    "s03Host": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+    "s03Release": 7709155671,
+    "sharedReuseApproval": 7709225480,
+    "shared": {
+      "model": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+      "codec": "da866128fd0037204ad2390380316289da292176",
+      "parent": "75b4b96748e823ee60c68a691a59ea1cb433f7f7",
+      "preimageParent": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
+      "owner": "Pro5",
+      "scope": "Private Clone qualification only; current preimage and full source review required"
     },
-    "gates": "unfiltered JVM/build/signing/RAW; exact signed app/test pair; API29/35 256m/192m; 35/25min; actual raw starts/completions, JUnit, fresh-install, exits, input/tier ZIP provenance",
-    "status": "NOT CREATED; do not dispatch until explicit resume and current-base preflight"
+    "sourceComposition": {
+      "cloneHostHunks": 3,
+      "s03HostHunksFromActualMain": 16,
+      "bothOrdersExact": true,
+      "combinedCharacters": 639626
+    },
+    "fixture": {
+      "owner": "compat_review sole author",
+      "branch": "gpt/gz6-clone-s03-tests",
+      "status": "active",
+      "contract": "Independently expected settled Layers/Leaf context before RETOUCH; null context/document after changed document/revision; complete history entries and full sessions."
+    },
+    "productionReview": "root and independent SOURCE CLEAR; no runtime"
   }
 }

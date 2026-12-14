@@ -1,0 +1,56 @@
+{
+  "before": "9881e293c2457566560f386c5a8364f357d0d2a6",
+  "after": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+  "patches": [
+    {
+      "label": "None has no live leaf; Group and legacy preserve backing ordinal",
+      "before": "            is NativeProViewTarget.Leaf -> document.indexOfLayerId(target.id).coerceAtLeast(0)\n            null -> session.selectedLayer.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0))\n            else -> 0",
+      "after": "            is NativeProViewTarget.Leaf -> document.indexOfLayerId(target.id).coerceAtLeast(0)\n            NativeProViewTarget.None -> -1\n            else -> session.selectedLayer.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0))"
+    },
+    {
+      "label": "canonical retained context",
+      "before": "    var retainedSettledContext by remember { mutableStateOf(restoredContext) }",
+      "after": "    var retainedSettledContext by remember {\n        mutableStateOf(restoredContext?.let {\n            if (it.selectionUnavailable) it.copy(selectionUnavailable = false) else it\n        })\n    }"
+    },
+    {
+      "label": "canonical history before ordinal",
+      "before": "    fun historyEntry(current: ProDocument = document) =\n        ProHistoryEntry(current, resetDocument, selected, saveTarget)",
+      "after": "    // An unselected view stays local; native history retains its legacy bounded ordinal.\n    fun historyEntry(current: ProDocument = document) =\n        ProHistoryEntry(current, resetDocument,\n            selected.coerceIn(0, current.layers.lastIndex.coerceAtLeast(0)), saveTarget)"
+    },
+    {
+      "label": "canonical history after ordinal",
+      "before": "        history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, nextSelection, nextTarget))",
+      "after": "        history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset,\n            nextSelection.coerceIn(0, next.layers.lastIndex.coerceAtLeast(0)), nextTarget))"
+    },
+    {
+      "label": "Group movement with no backing leaf",
+      "before": "        val leaf = owner.original.layers.getOrNull(selected)?.layerId ?: return\n        val nextSelection = next.indexOfLayerId(leaf)\n        if (nextSelection >= 0 && ownsGroupEdit(owner) && commit(next, nextSelection = nextSelection)) {",
+      "after": "        val leaf = owner.original.layers.getOrNull(selected)?.layerId\n        val nextSelection = leaf?.let { next.indexOfLayerId(it) } ?: -1\n        if ((leaf == null || nextSelection >= 0) && ownsGroupEdit(owner) && commit(next, nextSelection = nextSelection)) {"
+    },
+    {
+      "label": "canonical None capture",
+      "before": "            document.layers.isEmpty() -> {\n                if (tool != NativeProContextTool.LAYERS) return null\n                NativeProViewTarget.None\n            }",
+      "after": "            selected < 0 -> return NativeProViewContext.neutral(saveTarget.workId, contentRevision, sourceRevision)\n            document.layers.isEmpty() -> {\n                if (tool != NativeProContextTool.LAYERS) return null\n                NativeProViewTarget.None\n            }"
+    },
+    {
+      "label": "canonical retained snapshot boundary",
+      "before": "        return retainedSettledContext?.takeIf {\n            it.normalizedFor(document, saveTarget.workId, contentRevision, sourceRevision) === it\n        }",
+      "after": "        return retainedSettledContext?.takeIf {\n            it.normalizedFor(document, saveTarget.workId, contentRevision, sourceRevision) === it\n        }?.let {\n            if (it.selectionUnavailable) it.copy(selectionUnavailable = false) else it\n        }"
+    },
+    {
+      "label": "paired None metadata install",
+      "before": "        nextWorkId = next.nextWorkId\n        selected = next.selectedLayer",
+      "after": "        nextWorkId = next.nextWorkId\n        val view = next.settledContext?.takeIf { next.settledContextDocument === document }\n            ?.normalizedFor(document, next.saveTarget.workId, next.contentRevision, next.sourceRevision)\n        selected = if (view?.target == NativeProViewTarget.None) -1 else next.selectedLayer\n        if (view?.target == NativeProViewTarget.None) {\n            retainedSettledContext = if (view.selectionUnavailable) view.copy(selectionUnavailable = false) else view\n            retainedContextDocument = document\n        }"
+    },
+    {
+      "label": "lost Group or rejected same-owner incoming context stays unselected",
+      "before": "        val lostGroup = activeGroupId?.let { document.layerTree?.node(it) !is ProLayerNode.Group } == true\n        // A same-owner replacement can arrive while pointer input still owns its old draft.\n        if (session.ownerId == ownerId && session.contentRevision > contentRevision) {\n            clearToolDrafts()\n            installMetadata(session)\n            documentEstablished = session.documentEstablished\n            contentRevision = session.contentRevision\n            sourceRevision = session.sourceRevision\n        }\n        if (lostGroup) {\n            clearToolDrafts()\n            selected = 0\n            section = ProSection.LAYERS\n            viewport = ProViewport()\n            notice = PRO_VIEW_FALLBACK_NOTICE\n        }",
+      "after": "        val lostGroup = activeGroupId?.let { document.layerTree?.node(it) !is ProLayerNode.Group } == true\n        var unavailableIncomingContext = false\n        // A same-owner replacement can arrive while pointer input still owns its old draft.\n        if (session.ownerId == ownerId && session.contentRevision > contentRevision) {\n            unavailableIncomingContext = session.settledContext?.let {\n                session.settledContextDocument !== document ||\n                    it.normalizedFor(document, session.saveTarget.workId,\n                        session.contentRevision, session.sourceRevision).selectionUnavailable\n            } == true\n            clearToolDrafts()\n            installMetadata(session)\n            documentEstablished = session.documentEstablished\n            contentRevision = session.contentRevision\n            sourceRevision = session.sourceRevision\n        }\n        if (lostGroup || unavailableIncomingContext) {\n            clearToolDrafts()\n            selected = -1\n            section = ProSection.LAYERS\n            viewport = ProViewport()\n            retainedSettledContext = NativeProViewContext.neutral(saveTarget.workId, contentRevision, sourceRevision)\n            retainedContextDocument = document\n            notice = PRO_VIEW_FALLBACK_NOTICE\n        }"
+    },
+    {
+      "label": "same-work Undo and Redo preserve actual None",
+      "before": "        clearToolDrafts()\n        history = nextHistory\n        resetDocument = restored.resetDocument\n        saveTarget = restored.saveTarget\n        selected = restored.selectionAfter(current)",
+      "after": "        val keepUnselected = selected < 0 && activeGroupId == null &&\n            restored.saveTarget.workId == current.saveTarget.workId &&\n            restored.saveTarget.nativeOwnerId == current.saveTarget.nativeOwnerId\n        clearToolDrafts()\n        history = nextHistory\n        resetDocument = restored.resetDocument\n        saveTarget = restored.saveTarget\n        selected = if (keepUnselected) -1 else restored.selectionAfter(current)"
+    }
+  ]
+}
