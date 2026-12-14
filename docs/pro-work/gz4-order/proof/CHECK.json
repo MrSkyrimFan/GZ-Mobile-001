@@ -1,0 +1,300 @@
+{
+  "status": "PREPARED_FINAL_INDEPENDENT_REVIEW_PENDING",
+  "recorded_at": "2026-12-14 19:42:19 UTC",
+  "source_authority_comment": 7711502310,
+  "application": {
+    "head": "d58a01007a5cda91492f15a883a27b456be34c9a",
+    "tree": "1cecfd76a056db88344d291f4401327e555774b6",
+    "parent": "96c10a533f645865f56c5dd0ce1c72ccd84cc575",
+    "branch": "gpt/gz4-order-app",
+    "source_entries": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeModel.kt",
+        "sha": "0c04214a484ad7c9ac24b897a3fc4e395dcd3866",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/InkMath.kt",
+        "sha": "d30511056f6b6a31796f618434abb73c74d283cd",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeRaster.kt",
+        "sha": "36b3e7bdea19ce4c298df60969ef5ed1e177c418",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CollageRaster.kt",
+        "sha": "43ee15e52166f326c6e5fdfdaf4e898147437baa",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt",
+        "sha": "18637a0d7bb3bf2340bd36d38e636e577d2b09c4",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeDecks.kt",
+        "sha": "821cd251171368446b6fe5f6ffd7b13427d1c0c1",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularShapeActionsMenu.kt",
+        "sha": "1d5885dd64800f39056ffd9b36e2566bbe607278",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFrameDeck.kt",
+        "sha": "db20d34602e543fd38fd68f0934fe6f3db8ec2cb",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "47efaaa7fead3812f32fb03eb0193a46082d9dd9",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularInkOrderPixelsTest.kt",
+        "sha": "36023319dc34715fe5dcb7b642821668d5f837d3",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularInkOrderUiTest.kt",
+        "sha": "3c76c7a7985548cdd7b692f694b85eb2448b72e2",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularInkOrderCodecTest.kt",
+        "sha": "99013bbf01ff1892ab224ab7a4dc416437e7387e",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "dependency": {
+      "release": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+      "tree": "8ecea19ffe5b0d019eee33b204d67dc1de45bc6c",
+      "entries": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+          "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+          "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "sha": "da866128fd0037204ad2390380316289da292176",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+          "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+          "sha": "08d00581b6493397df4e2183562977ba1a769475",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+          "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+          "mode": "100644",
+          "type": "blob"
+        }
+      ],
+      "host_override": "47efaaa7fead3812f32fb03eb0193a46082d9dd9"
+    },
+    "overlay_count": 20,
+    "unchanged_existing_leaves": 1081
+  },
+  "check": {
+    "head": "2d60025b60e5adb7594ffe0689eda56b2709fa9e",
+    "tree": "3a27181f714b4a7d9bd621e178c686acb6d49809",
+    "parent": "d58a01007a5cda91492f15a883a27b456be34c9a",
+    "branch": "gpt/gz4-check-order",
+    "published": false,
+    "entries": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "04dcfa258d160b382fe8029d5c1c45a1c6b6f836"
+      }
+    ],
+    "template": "5f7c70753e1c676b4db63b08929f90b0eb5c2e0b",
+    "changed_workflow_lines": 5
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots",
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#legacyClearRefusesMixedOrderAndRecoversAfterRemoval",
+    "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#inlineAndLateFramesKeepTextStickerAndCollageBounds",
+    "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+    "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels",
+    "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng",
+    "com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng",
+    "com.greenezone.gzphotoeditor.RegularDrawCapTest#finalBrushStrokeSurvivesTheCapAndNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#canceledRegularDrawingAndErasingRestoreDocumentAndHistory",
+    "com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#selectedTileDrawRetainsTheSameCompleteGesture"
+  ],
+  "raw_seed": {
+    "run": 49194750910,
+    "test_sha256": "5eb90b49c2c0a74e2cab208d6bafd7ebe7b53f410379f90adeae9f57ca9cef37",
+    "files": [
+      {
+        "name": "canon_1000d_raw_pixls_1616.cr2",
+        "sha256": "08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c"
+      },
+      {
+        "name": "canon_20d_raw_pixls_1018.cr2",
+        "sha256": "db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033"
+      },
+      {
+        "name": "canon_30d_raw_pixls_1791.cr2",
+        "sha256": "fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f"
+      },
+      {
+        "name": "canon_350d_raw_pixls_758.cr2",
+        "sha256": "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38"
+      },
+      {
+        "name": "canon_400d_raw_pixls_1764.cr2",
+        "sha256": "0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595"
+      },
+      {
+        "name": "canon_40d_raw_pixls_2101.cr2",
+        "sha256": "775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be"
+      },
+      {
+        "name": "canon_450d_raw_pixls_1353.cr2",
+        "sha256": "e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a"
+      },
+      {
+        "name": "canon_500d_raw_pixls_911.cr2",
+        "sha256": "0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e"
+      },
+      {
+        "name": "canon_kiss_pixls_1258.cr2",
+        "sha256": "bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e"
+      },
+      {
+        "name": "canon_t1i_pixls_1222.cr2",
+        "sha256": "19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3"
+      },
+      {
+        "name": "sony_a7s_iii_raw_pixls_5417.arw",
+        "sha256": "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1"
+      }
+    ]
+  },
+  "gates": {
+    "jvm": "unfiltered",
+    "assemblies": [
+      "debug",
+      "debugAndroidTest"
+    ],
+    "input_timeout_minutes": 35,
+    "tier_timeout_minutes": 25,
+    "apis": [
+      29,
+      35
+    ],
+    "heaps": {
+      "29": "256m",
+      "35": "192m"
+    },
+    "fresh_installs": true,
+    "same_signed_pair": true,
+    "exact_raw_junit_no_skips": true,
+    "exit_codes_zero": true,
+    "api35_durable": true
+  },
+  "verifier": {
+    "path": "docs/pro-work/gz3-integrate/VERIFY_APK.py",
+    "release": "2201a06fb346e539f80ef65152adfb2fa7f73477",
+    "blob": "e6b5931dd881c9c60dbef93215eff533b4bfd689",
+    "sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
+  },
+  "watch": {
+    "owner": "PRO 4 root",
+    "active": false,
+    "run_id": null,
+    "attempt": null,
+    "last_status_request": null
+  },
+  "interruptions": [
+    {
+      "at": "2026-12-14 19:39 UTC",
+      "message": "The exec runtime was replaced. Stored values and running cells were lost. Prior external tool operations may have completed; inspect their results before retrying.",
+      "pending_operations": "GitHub read-only check preflight and artifact filename inventory; no mutations/CI",
+      "reconciled": "19:39:29 main/P10/app/notes refs; full pinned check commit/tree/workflow; source notes retained"
+    }
+  ]
+}

@@ -84,3 +84,14 @@ Freeze one joined application and one separate seven-overlay check commit. Full 
 Retain raw seed49194750910 and all11 original hashes, unfiltered JVM, one actual signed APK pair, actual v2 protected-content verification, manifests, exact source pins, fresh installs,256m/192m heaps,35m input/25m tier limits, exact raw starts/passes, no skips, JUnit and all ordinary/capture/guest exits0, plus durable API35 dispatch/terminal/capture evidence. Root is sole evidence owner. Record discovery request time before querying the expected head/push, bind exact run/attempt, and use3–5minute cadence. Independent reviewers do not read the run.
 
 After affected qualification, reconcile then-current main and named released dependencies. Return exact current-base READY or precise blocker via#251. Pro3 owns canonical disposition and Standard, Astra alone permits opening and merges. No hardware/owner acceptance, process death, full R14 row or release claim follows solely from these checks.
+
+
+## Joined application prepared (2026-12-14 19:42:19 UTC)
+
+Application **d58a01007a5cda91492f15a883a27b456be34c9a**, tree **1cecfd76a056db88344d291f4401327e555774b6**, sole P10 submission96c10a533f645865f56c5dd0ce1c72ccd84cc575 parent, is on gpt/gz4-order-app. Exactly20overlays implement12R14 paths plus8ofPro1's released nine-leaf Clone/S03 component; owner-released R14 PhotoEditorScreen replaces its Canon+S03 parent. All1,081otherexisting leaves and modes remain unchanged. All20complete source bodies were fetched at this application and matched their declared blobs before the transient cache reset.
+
+Detached check **2d60025b60e5adb7594ffe0689eda56b2709fa9e**, tree **3a27181f714b4a7d9bd621e178c686acb6d49809**, sole appd58a0100 parent, changes only seven private .github leaves. Workflow04dcfa258d160b382fe8029d5c1c45a1c6b6f836 differs from qualified5f7c by exactly five lines (name, trigger branch, app, tree, ten-selector CSV); six runner script blobs remain identical. Root full parent/tree/workflow readback is clear, and final independent composition/runner review is active. The check branch is not yet published; no run exists by assertion here.
+
+At~19:39UTC a second exec-runtime replacement lost volatile caches during a purely read-only batch. No write or CI call was pending. Root reverified main/P10/app/notes refs at19:39:29 and refetched the pinned check commit/tree/workflow and this durable note. Helper resumed its exact source-only composition review. No duplicate mutation/run occurred. This interruption and exact manifest are in proof/CHECK.json.
+
+P10#440 was opened at19:41:27UTC under Astra7711572314 after immediate live439/head/emptyqueue/fullboard review; opening receipt7711604788. Pro3 alone owns its Standard discovery/evidence and Astra alone merges. R14 has no PR permission. Do not transfer or duplicate that watch.
