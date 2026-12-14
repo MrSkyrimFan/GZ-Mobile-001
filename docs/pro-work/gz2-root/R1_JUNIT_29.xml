@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="2" errors="1" failures="1" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.GifRootPublishTest" name="interruptedNativePublicationRecoversTheAcknowledgedTimeline">
+    <failure message="Android test status -2">java.lang.IllegalStateException: Check failed.
+	at com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)
+</failure>
+  </testcase>
+  <testcase classname="com.greenezone.gzphotoeditor.GifPhotoRelinkTest" name="sameLocatorOriginalRestoresPreviewWithoutAnEdit" />
+  <system-err>Successful runner summary does not match completed tests: []</system-err>
+</testsuite>

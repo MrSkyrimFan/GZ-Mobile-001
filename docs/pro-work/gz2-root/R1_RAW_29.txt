@@ -1,0 +1,50 @@
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifRootPublishTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.GifRootPublishTest:
+INSTRUMENTATION_STATUS: test=interruptedNativePublicationRecoversTheAcknowledgedTimeline
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifRootPublishTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException: Check failed.
+	at com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)
+
+INSTRUMENTATION_STATUS: stream=
+Error in interruptedNativePublicationRecoversTheAcknowledgedTimeline(com.greenezone.gzphotoeditor.GifRootPublishTest):
+java.lang.IllegalStateException: Check failed.
+	at com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)
+
+INSTRUMENTATION_STATUS: test=interruptedNativePublicationRecoversTheAcknowledgedTimeline
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoRelinkTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.GifPhotoRelinkTest:
+INSTRUMENTATION_STATUS: test=sameLocatorOriginalRestoresPreviewWithoutAnEdit
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoRelinkTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=sameLocatorOriginalRestoresPreviewWithoutAnEdit
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 19.543
+There was 1 failure:
+1) interruptedNativePublicationRecoversTheAcknowledgedTimeline(com.greenezone.gzphotoeditor.GifRootPublishTest)
+java.lang.IllegalStateException: Check failed.
+	at com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)
+
+FAILURES!!!
+Tests run: 2,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

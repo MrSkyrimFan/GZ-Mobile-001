@@ -1,0 +1,7 @@
+{
+  "selector": "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+  "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+  "phase": "seed",
+  "ok": false,
+  "failure": "AssertionError: Fresh seed already has a readiness receipt"
+}

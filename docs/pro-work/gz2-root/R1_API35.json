@@ -1,0 +1,151 @@
+{
+  "passed": false,
+  "issues": [
+    "Runner ordinary status not successful",
+    "Raw successful completions do not match exactly one per requested selector",
+    "Raw error/failure/skipped/unknown method completion present",
+    "Raw final OK method count missing or different",
+    "JUnit totals are not exact expected success totals",
+    "JUnit testcase failure/error/skip present"
+  ],
+  "api": "35",
+  "archive_sha256": "16df34285aceb6d3e21980b47e663ce276eab2a182a43c83f24757295b2b9bfa",
+  "archive_size": 1197407,
+  "archive_crc": "PASS",
+  "input_archive_sha256": "5fa9e8e0246d89df88e481970cc807a8839cbeb77fd6755b19db5b6ca69969a6",
+  "checkout": "1b21754de650c3a8658c00ee0e055a0b8c492130",
+  "application_tree": "c5413bad892fd9816ff1b314e6a30156534f167b",
+  "methods": [
+    "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+    "com.greenezone.gzphotoeditor.GifPhotoRelinkTest#sameLocatorOriginalRestoresPreviewWithoutAnEdit"
+  ],
+  "heap": "192m",
+  "apk_sha256": {
+    "app.apk": "959da169df8b72b5e9a9585b64eb9cc4812545fbfb969477e3144709ef6822c3",
+    "test.apk": "c66cb5d47c8c64c0dd9aa13cb796e2ae8d3878227ce0cb958942061bf9e15558"
+  },
+  "raw_starts": {
+    "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline": 1,
+    "com.greenezone.gzphotoeditor.GifPhotoRelinkTest#sameLocatorOriginalRestoresPreviewWithoutAnEdit": 1
+  },
+  "raw_success_completions": {
+    "com.greenezone.gzphotoeditor.GifPhotoRelinkTest#sameLocatorOriginalRestoresPreviewWithoutAnEdit": 1
+  },
+  "raw_non_success_events": [
+    {
+      "selector": "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+      "class": "com.greenezone.gzphotoeditor.GifRootPublishTest",
+      "current": "1",
+      "id": "AndroidJUnitRunner",
+      "numtests": "2",
+      "stack": "java.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n",
+      "stream": "\nError in interruptedNativePublicationRecoversTheAcknowledgedTimeline(com.greenezone.gzphotoeditor.GifRootPublishTest):\njava.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n",
+      "test": "interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+      "status_code": -2
+    }
+  ],
+  "raw_other_findings": [],
+  "instrumentation_result_fields": {
+    "stream": "\n\nTime: 26.835\nThere was 1 failure:\n1) interruptedNativePublicationRecoversTheAcknowledgedTimeline(com.greenezone.gzphotoeditor.GifRootPublishTest)\njava.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n\nFAILURES!!!\nTests run: 2,  Failures: 1\n\n"
+  },
+  "final_instrumentation_codes": [
+    -1
+  ],
+  "raw_time_seconds": [
+    "26.835"
+  ],
+  "junit": {
+    "tests": 2,
+    "errors": 1,
+    "failures": 1,
+    "skipped": 0,
+    "files": [
+      "ordinary/TEST-android-shard.xml"
+    ],
+    "cases": [
+      "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+      "com.greenezone.gzphotoeditor.GifPhotoRelinkTest#sameLocatorOriginalRestoresPreviewWithoutAnEdit"
+    ],
+    "failure_records": [
+      {
+        "selector": "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+        "records": [
+          "<failure message=\"Android test status -2\">java.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n</failure>\n  "
+        ]
+      }
+    ]
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0\n"
+  },
+  "critical_witnesses": {
+    "checkout.txt": "1b21754de650c3a8658c00ee0e055a0b8c492130\n",
+    "application-tree.txt": "c5413bad892fd9816ff1b314e6a30156534f167b\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline,com.greenezone.gzphotoeditor.GifPhotoRelinkTest#sameLocatorOriginalRestoresPreviewWithoutAnEdit\n",
+    "api-level.txt": "35\n",
+    "heap.txt": "192m\n",
+    "apks.sha256": "959da169df8b72b5e9a9585b64eb9cc4812545fbfb969477e3144709ef6822c3  pilot-input/app.apk\nc66cb5d47c8c64c0dd9aa13cb796e2ae8d3878227ce0cb958942061bf9e15558  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: deb517c78d63d9e138e5ef73882a3a8acf61e0aea980bae0fa95f70c557669e9\nSigner #1 certificate SHA-1 digest: 9a62da5219f25e641d02d4fa6f48daf05eb5560b\nSigner #1 certificate MD5 digest: 8a7b9f88ef618a3692fb2b9c3213e825\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 719806943737e5592232fab517aef05408614406fc7b8d9586a5a3bb3bdca04a\nSigner #1 public key SHA-1 digest: 6b3ac76359f14ef11cf637ddca9c52139bab7791\nSigner #1 public key MD5 digest: 7750ac5648dd155d59306371659a1ec9\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: deb517c78d63d9e138e5ef73882a3a8acf61e0aea980bae0fa95f70c557669e9\nSigner #1 certificate SHA-1 digest: 9a62da5219f25e641d02d4fa6f48daf05eb5560b\nSigner #1 certificate MD5 digest: 8a7b9f88ef618a3692fb2b9c3213e825\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 719806943737e5592232fab517aef05408614406fc7b8d9586a5a3bb3bdca04a\nSigner #1 public key SHA-1 digest: 6b3ac76359f14ef11cf637ddca9c52139bab7791\nSigner #1 public key MD5 digest: 7750ac5648dd155d59306371659a1ec9\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "guest-terminal.txt": "0\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\nroot_interruption=1\nroot_resume=1\n",
+    "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifRootPublishTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.GifRootPublishTest:\nINSTRUMENTATION_STATUS: test=interruptedNativePublicationRecoversTheAcknowledgedTimeline\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifRootPublishTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n\nINSTRUMENTATION_STATUS: stream=\nError in interruptedNativePublicationRecoversTheAcknowledgedTimeline(com.greenezone.gzphotoeditor.GifRootPublishTest):\njava.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n\nINSTRUMENTATION_STATUS: test=interruptedNativePublicationRecoversTheAcknowledgedTimeline\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoRelinkTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.GifPhotoRelinkTest:\nINSTRUMENTATION_STATUS: test=sameLocatorOriginalRestoresPreviewWithoutAnEdit\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.GifPhotoRelinkTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=sameLocatorOriginalRestoresPreviewWithoutAnEdit\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 26.835\nThere was 1 failure:\n1) interruptedNativePublicationRecoversTheAcknowledgedTimeline(com.greenezone.gzphotoeditor.GifRootPublishTest)\njava.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n\nFAILURES!!!\nTests run: 2,  Failures: 1\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"2\" errors=\"1\" failures=\"1\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.GifRootPublishTest\" name=\"interruptedNativePublicationRecoversTheAcknowledgedTimeline\">\n    <failure message=\"Android test status -2\">java.lang.IllegalStateException: Check failed.\n\tat com.greenezone.gzphotoeditor.GifRootPublishTest.interruptedNativePublicationRecoversTheAcknowledgedTimeline(GifRootPublishTest.kt:102)\n</failure>\n  </testcase>\n  <testcase classname=\"com.greenezone.gzphotoeditor.GifPhotoRelinkTest\" name=\"sameLocatorOriginalRestoresPreviewWithoutAnEdit\" />\n  <system-err>Successful runner summary does not match completed tests: []</system-err>\n</testsuite>"
+  },
+  "file_sha256": {
+    "api-level.txt": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+    "apks.sha256": "c1f491bc67faafb8e99130fb95db16c306f4400001dfc906b45e063b43d802a6",
+    "app-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "app-signature.txt": "1a881c80c294422c8562a24db7ec1737958131bb915a144f7ab692298c76f3bf",
+    "application-tree.txt": "03749d70baffaadf98a91ba858041968901c881537a292c5ea8800846711a5b1",
+    "checkout.txt": "1e1b1f17a48e48637f199dac30853d3de21409db526397ca8e1cd6f58f6bdfd6",
+    "gif-root-resume.exit-code.txt": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "gif-root-seed.exit-code.txt": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "gif-root/resume-proof.json": "5a384cb315a528d57bd960d6d99e308fe7db614f0063b5a84f6c2312fd2ed2fe",
+    "gif-root/seed-proof.json": "bbc9d82e654286a4545bb749bc00fa5eb67737ec247587f6ff9c0746f2622ebc",
+    "guest-capture-status.txt": "ab6a86545c4577411d25db316a0ed7b9821624faa6fd88ca092521261f0f9ce8",
+    "guest-dispatch.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "guest-dispatch.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-instrumentation.sh": "36e6105e696424f77b2ef92a7cd62e0dd0522084f98e98d4eef27dab0171074c",
+    "guest-launch-readiness.txt": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f",
+    "guest-launcher.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-script-push.txt": "ef3e7a8050c349ac37a52926f126fda4ac8e149d32a2d89a38bb97cd2b67e3e6",
+    "guest-stderr-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-stdout-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal-retrieval.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "guest-terminal.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "heap.txt": "2238a6f7142b72b929ff11ffcc9cf5d767de89c691de8cd94936653a9386751a",
+    "home-readiness.txt": "241da9854941162cc7fd4441ad04e6bffeedbb0df7761a984520613879a54698",
+    "launch-readiness.txt": "be058a2715179dc905154de7f66dfcdf258ccb5ef006837f58211cee45fccdd3",
+    "methods.csv": "c27976ce2fc91fa20d5c5339d73622b1fd59cf392633db9bb254beaeca48e53e",
+    "ordinary-legacy-shell-readiness.txt": "0a5d17a8c88866323de304ec5aaddf23c2eeb9c14227f77f3f39717da3ac4d08",
+    "ordinary-shell-readiness.txt": "401db0ef1ff87d2e468d8e9d2e8120e8b9fbc290433e10acef0f4a6f0c8d4211",
+    "ordinary.capture-exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.exit-code.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.guest-exit-proof.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "ordinary.instrumentation.txt": "1e58ddb0c28591a44ccf70a5e4c0b9c7323bc1fbef3c7dbafb85e503b42779be",
+    "ordinary.launch.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat-tail.txt": "ac47abff4852de1fad92af5ce2e5aa27cebaf9e40f7522101b2b52c224482e54",
+    "ordinary.logcat.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ordinary.logcat.txt": "fae224d4690d7b530cb94ab308d851779e735e5df9dfa38ebb910ce62ea01e7a",
+    "ordinary.selector-transfer.txt": "d9bf9931af59ec77301cb12fa2258c9d0240443d30c6005e56609cdaa0a7c8e5",
+    "ordinary/TEST-android-shard.xml": "67d6e3a9aa0dc761381ab5aab5a85143c2c6a62811ec9931cd16a7ba7c772d71",
+    "packages.txt": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae",
+    "preinstall-package-absence.txt": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00",
+    "runner-status.txt": "4b1a219ff986bdfeec4255b179e036bc22233b227830cc6a329aea025d4888be",
+    "test-install.txt": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7",
+    "test-signature.txt": "1a881c80c294422c8562a24db7ec1737958131bb915a144f7ab692298c76f3bf"
+  },
+  "scope": "Exact own-input binding, raw/JUnit identities and exits; APK cryptography is verified separately"
+}
