@@ -1,3 +1,28 @@
+# Active closing check — 2026-12-14 02:54:11 UTC
+
+Fresh interval started2026-12-14 01:08:24UTC, new intake closes03:00UTC. Only the already assigned imported-GIF recovery method remains in qualification. No additional work intake is planned.
+
+Run49200795602 attempt1 on pushgpt/gz2-check-clip is bound to checka0bb2f5282d83593eb382c08b4a1d88762473a3e/app1ae4736cf34517a47558db4bc80097b36b8a8e65. Initial discovery02:47:13empty; scheduled02:50:19/fullbinding02:50:20, nextstatus02:53:21. Input151357640495 was still in original unfiltered JVM/build at02:53:21; source pins, selector modes and all11RAW/canonical checks passed. No new APK or Android result yet. Next defaultstatus≥02:56:21UTC. Prior R1/R2/R3 monitors closed. All source helpers finished; root alone reads this check.
+
+## Actual-base applicability
+
+Actual#43027f4629871859e793bba945c1d94b83989221b45/tree2eeab3970d04c1b8580cf4837b8cbd089b51f56c, orderedparentsfd645b1 then1a3115e8. Root/independent actual5leafdelta: one ProActionLibrary diagnostic decoder change and fourProfixtures. GIF journeys never enter that decoder; sharedNamedProjectIdentity unchanged. All eight GIF preimages exact.
+
+Actual#431ae939a0eacf51007e3ae8c296ee92c11dcaa1b83/treeb1e59eeeab43d3be565a5272e4001d70077bb40d, orderedparents27f46298 then528a8ebc. Root/independent actual11leafdelta:3production,4Regular/Collagefixtures,4instructions/evidence. The arc renderer IS reachable through GifEncoder→ImagePipeline→CreativeRaster; all four actual fixtures have neutral EditDocument/no creative text/timed overlays and bypass that pixel branch. CreativeRaster calls the changed renderer only for nonnull TextArc. Other GIF arc-text inputs are outside this applicability finding. RegularLookFile's unchanged canonical normalization plus new overlimit query and RegularDevelopLooksDialog are outside these GIF named-save routes. No RAWdecoder production change. GIFsource/provider/snapshot/native/pending/encoder paths exact. CurrentAGENTS35fc2991 andPARALLELaf6c45c8 read; five-chat/retiredPro1/gz6 and explicit remaining-owner requirements apply.
+
+The frozen R4 build stays on#429. A later copy to actualmain is source carry, not a new runtime of that candidate. Pro3 PSD then Pro1 Strength precede this not-yet-READY candidate; no slot request.
+
+## Original-row disposition for final handoff
+
+GIF-only disposition against the original S01/S02/S03 rows:
+- S01: first actual gap was a restored exact original at an unchanged photo locator leaving failed preview unmounted. R1's passing mounted method proves retry without authored edit/remount; Cancel/wrong bytes, ownership/history, named reopen and actual byte-identical GIF are retained. #423 source pin/actual output protections remain unchanged; no physical provider-grant claim.
+- S02: existing store publication already keeps candidate and prior healthy root distinct. The new default-null GIF-only probe exposes its real precommit boundary. R3 confirms a live process was stopped while candidate revision5 remained unacknowledged; a fresh PID reads exact prior revision4, then real Undo/Redo and new edit publish an actual GIF. This credits interrupted native root publication, not every legacy/new/invalid recipe schema.
+- S03/G04: pending frozen export previously repopulated native owner at revision0 and could lose newer acknowledged editing context/history and prevent next revision publication. Restore the fully verified matching native capture under the existing publication order. Unverifiable/foreign/retired root holds for explicit recovery; original frozen export is independently retryable. R3 photo path proves two real live stops, three PIDs, missing/changed-source refusal/recovery, exactly one new edit/revision, and different frozen/current actual outputs. R4 imported animated-GIF path is only cold-composition proof unless its new run completes; no extra process-stop credit.
+- G04/G05 prior acknowledged process, source/history relink, legacy-v4 adoption and provider/output receipts retain their exact declared scope and are not rerun or upgraded into interrupted publication. No new schema/migration support or physical grant/handset acceptance is claimed.
+- Remaining all-owner S01/S02/S03 and canonical status/tally belong to Sol and the respective owners. Pro5/Pro1/Sol Pro-context prerequisite, Regular/Collage/shared work are separate. No whole-row closure by this GIF handoff.
+
+---
+
 # R4 affected-only preflight — 2026-12-14 02:46:20 UTC
 
 Application **1ae4736cf34517a47558db4bc80097b36b8a8e65**, tree **74bd9203a9ba96ad9347f1381bcba5946d169dcb**, sole parent actual#429fd645b103b8c8246f8a49b3be68bb7ab0a89d29f; branchgpt/gz2-clip-app. Exactly eight previously claimed GIF leaves. Seven are byte-identical to R3 application; only imported-GIF fixture becomes ea9f1e43c91b6097becf8af3c05b5104c74370f7 from source-clear865b0df4. Root/author/independent exact full-file comparison confirms applicationContext correction plus redundant paused-Reverse scrub deletion; all observed preview/history/root/named/original and independent GIF container/pixel assertions remain. Root full tree comparison verifies every unclaimed#429 leaf/mode unchanged.
