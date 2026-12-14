@@ -190,7 +190,9 @@ internal object ProActionCodec {
                 }
         }))
 
-    fun decode(record: JSONObject, expectedId: String): ProEffectAction {
+    fun decode(record: JSONObject, expectedId: String): ProEffectAction = decode(record, expectedId, 1)
+
+    private fun decode(record: JSONObject, expectedId: String, stepNumber: Int): ProEffectAction {
         val version = record.exactInt("version")
         if (version !in 1..PHOTO_BLEND_OPACITY_VERSION) {
             throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
@@ -204,7 +206,7 @@ internal object ProActionCodec {
             if (steps.length() != 2) throw UnsupportedProAction("This blend and opacity action needs two ordered steps.")
             fun component(index: Int, wireVersion: Int): ProActionPattern = decode(
                 JSONObject().put("version", wireVersion).put("id", id).put("name", name)
-                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id).pattern
+                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id, index + 1).pattern
             val blend = component(0, 9) as ProPhotoBlendActionPattern
             val opacity = component(1, 5) as ProPhotoOpacityActionPattern
             return ProEffectAction(id, name, ProPhotoBlendOpacityActionPattern(blend.blend, opacity.opacity))
@@ -213,9 +215,9 @@ internal object ProActionCodec {
             if (steps.length() != 2) throw UnsupportedProAction("This group appearance action needs two ordered steps.")
             fun component(index: Int, wireVersion: Int): ProActionPattern = decode(
                 JSONObject().put("version", wireVersion).put("id", id).put("name", name)
-                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id).pattern
+                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id, index + 1).pattern
             val opacity = component(0, 4) as ProGroupOpacityActionPattern
-            val effectList = steps.getJSONObject(1).getJSONArray("effects")
+            val effectList = steps.getJSONObject(1).componentEffects(2)
             if (effectList.length() !in 1..ProEffectStack.MAX_EFFECTS) throw IOException("Invalid action effect count.")
             val rows = List(effectList.length()) { effectList.getJSONObject(it) }
             val effectsVersion = when {
@@ -233,10 +235,10 @@ internal object ProActionCodec {
             if (steps.length() != 3) throw UnsupportedProAction("This appearance action needs three ordered steps.")
             fun component(index: Int, wireVersion: Int): ProActionPattern = decode(
                 JSONObject().put("version", wireVersion).put("id", id).put("name", name)
-                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id).pattern
+                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id, index + 1).pattern
             val blend = component(0, 9) as ProPhotoBlendActionPattern
             val opacity = component(1, 5) as ProPhotoOpacityActionPattern
-            val effectList = steps.getJSONObject(2).getJSONArray("effects")
+            val effectList = steps.getJSONObject(2).componentEffects(3)
             val hasRanges = (0 until effectList.length()).any { effectList.getJSONObject(it).has("range") }
             val effects = component(2, if (hasRanges) 2 else 1) as ProEffectActionPattern
             return ProEffectAction(id, name, ProPhotoAppearanceActionPattern(blend.blend, opacity.opacity, effects))
@@ -245,7 +247,7 @@ internal object ProActionCodec {
         val step = steps.getJSONObject(0)
         if (version == GROUP_VISIBILITY_VERSION) {
             if (step.opt("type") != "setGroupVisibility") {
-                throw UnsupportedProAction("This saved action contains an unsupported step.")
+                throw unsupportedStep(stepNumber, "Group visibility", "This saved action contains an unsupported step.")
             }
             step.exactFields("type", "visible")
             val visible = step.get("visible") as? Boolean ?: throw IOException("Invalid action visibility.")
@@ -253,7 +255,7 @@ internal object ProActionCodec {
         }
         if (version == PHOTO_VISIBILITY_VERSION) {
             if (step.opt("type") != "setPhotoVisibility") {
-                throw UnsupportedProAction("This saved action contains an unsupported step.")
+                throw unsupportedStep(stepNumber, "Photo visibility", "This saved action contains an unsupported step.")
             }
             step.exactFields("type", "visible")
             val visible = step.get("visible") as? Boolean ?: throw IOException("Invalid action visibility.")
@@ -261,11 +263,11 @@ internal object ProActionCodec {
         }
         if (version == 9) {
             if (step.opt("type") != "setPhotoBlendMode") {
-                throw UnsupportedProAction("This saved action contains an unsupported step.")
+                throw unsupportedStep(stepNumber, "Photo blend", "This saved action contains an unsupported step.")
             }
             step.exactFields("type", "blend")
             val blend = ProBlend.entries.firstOrNull { it.name == step.opt("blend") }
-                ?: throw UnsupportedProAction("This saved action uses an unsupported blend mode.")
+                ?: throw unsupportedStep(stepNumber, "Photo blend", "This saved action uses an unsupported blend mode.")
             return ProEffectAction(id, name, ProPhotoBlendActionPattern(blend))
         }
         if (version == 4 || version == 5 || version == PASS_THROUGH_OPACITY_VERSION) {
@@ -275,7 +277,12 @@ internal object ProActionCodec {
                 else -> "setPassThroughGroupOpacity"
             }
             if (step.opt("type") != expectedType) {
-                throw UnsupportedProAction("This saved action contains an unsupported step.")
+                val operation = when (version) {
+                    4 -> "Isolated group opacity"
+                    5 -> "Photo opacity"
+                    else -> "Pass through group opacity"
+                }
+                throw unsupportedStep(stepNumber, operation, "This saved action contains an unsupported step.")
             }
             step.exactFields("type", "opacityBits")
             val opacity = Float.fromBits(step.exactInt("opacityBits"))
@@ -287,18 +294,18 @@ internal object ProActionCodec {
             return ProEffectAction(id, name, pattern)
         }
         if (step.opt("type") != "replaceOrderedEffects") {
-            throw UnsupportedProAction("This saved action contains an unsupported step.")
+            throw unsupportedStep(stepNumber, "Ordered effects", "This saved action contains an unsupported step.")
         }
         step.exactFields("type", "scope", "effects")
         val scope = if (version == 3 || version >= 6) {
             if (step.opt("scope") != ProEffectScope.GROUP_OUTPUT.name) {
-                throw UnsupportedProAction("This saved action needs an isolated group effect scope.")
+                throw unsupportedStep(stepNumber, "Ordered effects", "This saved action needs an isolated group effect scope.")
             }
             ProEffectScope.GROUP_OUTPUT
         } else {
             ProEffectScope.entries.firstOrNull {
                 it.name == step.opt("scope") && (it == ProEffectScope.LAYER_CONTENT || it == ProEffectScope.ADJUSTMENT_LAYER)
-            } ?: throw UnsupportedProAction("This saved action uses an unsupported layer type.")
+            } ?: throw unsupportedStep(stepNumber, "Ordered effects", "This saved action uses an unsupported layer type.")
         }
         val effects = step.getJSONArray("effects")
         if (effects.length() !in 1..ProEffectStack.MAX_EFFECTS) throw IOException("Invalid action effect count.")
@@ -311,9 +318,12 @@ internal object ProActionCodec {
                 ProGroupStrokeColor.entries.firstOrNull { it.name == value && it != ProGroupStrokeColor.BLACK }
                     ?: throw IOException("Invalid saved shadow color.")
             } else ProGroupStrokeColor.BLACK
-            val range = if (version >= 2 && row.has("range")) row.getJSONObject("range").readRange() else null
+            val range = if (version >= 2 && row.has("range")) {
+                row.getJSONObject("range").readRange(stepNumber, index + 1)
+            } else null
             if (shadow != null && range != null && version < RANGED_SHADOW_VERSION) {
-                throw UnsupportedProAction("This saved action version does not support Offset shadow ranges.")
+                throw unsupportedStep(stepNumber, "Ordered effects",
+                    "This saved action version does not support Offset shadow ranges.", index + 1)
             }
             val bevel = if (version >= 8 && row.has("bevelLight")) {
                 ProGroupBevelLight.entries.firstOrNull { it.name == row.opt("bevelLight") }
@@ -330,10 +340,12 @@ internal object ProActionCodec {
             val kind = ProPixelEffect.entries.firstOrNull {
                 it.name == row.opt("kind") &&
                     ((it == ProPixelEffect.NONE) == (shadow != null || bevel != null || stroke != null))
-            } ?: throw UnsupportedProAction("This saved action references an unsupported effect.")
+            } ?: throw unsupportedStep(stepNumber, "Ordered effects",
+                "This saved action references an unsupported effect.", index + 1)
             if (scope == ProEffectScope.GROUP_OUTPUT && shadow == null && bevel == null && stroke == null &&
                 !kind.supportsIsolatedGroupOutput()) {
-                throw UnsupportedProAction("This saved group action references an unsupported point effect.")
+                throw unsupportedStep(stepNumber, "Ordered effects",
+                    "This saved group action references an unsupported point effect.", index + 1)
             }
             val bits = row.exactInt("amountBits")
             val amount = Float.fromBits(bits)
@@ -353,11 +365,28 @@ internal object ProActionCodec {
         return ProEffectAction(id, name, pattern)
     }
 
-    private fun JSONObject.readRange(): ProEffectBrightnessRange {
+    private fun JSONObject.readRange(stepNumber: Int, effectNumber: Int): ProEffectBrightnessRange {
         exactFields("channel", "minimum", "maximum", "softness")
         val channel = ProEffectRangeChannel.entries.firstOrNull { it.name == opt("channel") }
-            ?: throw UnsupportedProAction("This saved action uses an unsupported effect range channel.")
+            ?: throw unsupportedStep(stepNumber, "Ordered effects",
+                "This saved action uses an unsupported effect range channel.", effectNumber)
         return ProEffectBrightnessRange(exactInt("minimum"), exactInt("maximum"), exactInt("softness"), channel)
+    }
+
+    /** A known composite checks its operation before inspecting the effect version fields. */
+    private fun JSONObject.componentEffects(stepNumber: Int): JSONArray {
+        val type = opt("type")
+        if (type is String && type != "replaceOrderedEffects") {
+            throw unsupportedStep(stepNumber, "Ordered effects", "This saved action contains an unsupported step.")
+        }
+        return getJSONArray("effects")
+    }
+
+    private fun unsupportedStep(
+        stepNumber: Int, operation: String, message: String, effectNumber: Int? = null
+    ): UnsupportedProAction {
+        val effect = effectNumber?.let { " · Effect $it" }.orEmpty()
+        return UnsupportedProAction("Step $stepNumber · $operation$effect: $message")
     }
 
     private fun JSONObject.exactFields(vararg expected: String) {
