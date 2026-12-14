@@ -270,7 +270,8 @@ class GifPendingClipTest {
             assertArrayEquals(sentinel, frozenOutput.readBytes())
             rule.runOnIdle { picker.deliver(uri(frozenOutput)) }
             await("the actual frozen output completes", 45_000L) {
-                journal.read(ExportWorkspace.GIF) == null && frozenOutput.readBytes().startsWithGif()
+                journal.read(ExportWorkspace.GIF) == null && frozenOutput.readBytes().startsWithGif() &&
+                    !stage(pending).exists()
             }
             assertArrayEquals(encoded, frozenOutput.readBytes())
             assertAnimation(frozenOutput.readBytes(), listOf(Color.BLUE, Color.GREEN, Color.RED), listOf(31, 47, 23))
