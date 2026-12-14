@@ -89,6 +89,36 @@ The original unfiltered JVM/build/signing/RAW gates remain, with35-minute inputs
 
 GitHub narrow code search returned incomplete results; negative search is not repository-wide absence proof. Concrete predicate/host/store gaps were read directly. Read-only tool calls twice returned exactly `aborted before dispatch` with no cause supplied; supported GitHub reads and posts recovered. No source/ref/run mutation was in flight. Reports are [7684705466](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684705466) and [7684896494](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684896494).
 
+
+## Completed signed qualification and current-base carry
+
+[Run49194750910 attempt1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49194750910) completed successfully on exact check77526e5c5bfc87dadeec98dd40d8ef77c29d70a6 and application07f30fac09795613a800023583ae16c79c02e4ae/tree dccddf179f04451f01e74d1253c9b6974fc56dd6. The unfiltered JVM and both APK builds succeeded in4m20s. All six exact selectors above passed once on each tier.
+
+| Artifact | Size | Independently recomputed archive SHA-256 |
+|---|---:|---|
+| [Signed input16710197188](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49194750910/artifacts/16710197188) | 212980425 | 0d5d67b556829d8d5ff8e23b0c7104675acc767442f98ecd269867e94cd384a7 |
+| [API29 16710132353](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49194750910/artifacts/16710132353) | 431824 | e49998e3295ff98dc28b4e7792479db3b697a5f8c29037bdbe16f2aca1ba3520 |
+| [API35 16709868242](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49194750910/artifacts/16709868242) | 1382479 | 27ef833d1c5e6d27f6a041f74a6c1fcf56ea01ca41ac62d4272b9a2b0fa452a6 |
+
+All three archives also passed ZIP CRC. The input APK bytes independently hash to:
+- app: bb6ba748af1fcc0cf2843b71c4a573096e2305cec6748229cccf5f4a7f0aa964
+- test: 5eb90b49c2c0a74e2cab208d6bafd7ebe7b53f410379f90adeae9f57ca9cef37
+- Both retained apksigner reports verify APK Signature v2 with signer SHA-256 dd4ab9ea99483cdfeff9bb941b5a81422d3b78eca6e1fa6a1a281552959d8825.
+
+The same hashes and exact checkout/application-tree stamps appear in both tier receipts. Each tier records fresh absence of both packages, successful app/test installs, six raw starts and six successful raw completions, JUnit6 tests/0 failures/0 errors/0 skips, expected API and heap (29/256m,35/192m), and ordinary/capture/guest-proof exits0. API35 additionally has dispatch0 and durable terminal0. AndroidJUnitRunner terminal code is the normal -1 alongside OK(6 tests); it is not an application failure. Root inspected the raw identities, JUnit cases and witness contents, not just artifact existence. The input and each tier's method CSV match the six-method scope.
+
+No retry was needed. Runtime refusal/recovery is affirmative test evidence: retained Apply and Cancel keep healthy state, fresh Apply succeeds; seven malformed named Reset inputs retain their own and healthy bytes/reference, followed by a normal edited named Update/reopen; exact order, masks, alpha, history, source bytes and independent rendered/decoded output are checked. The codec's declared-loader render and the mounted actual-media PNG proof retain their separate scopes.
+
+Terminal evidence request began **2026-12-14 02:04:25 UTC**. The exact run was completed/success and its monitoring is closed. No other owner's CI was read.
+
+### Eligible current-base application
+
+Actual #428 is **43cec2bc092a2e93a279650badb16009474214eb**, tree **700beaba888bdbc52367d3a912d96dfa977da1ce**. Its only changes since the tested base are the five P09 leaves. [ACTIVE carry](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685222493) precedes the new branch.
+
+READY candidate **2a26b00c6b4efb58636554025fe97008ccd5814e**, tree **9eee9cdc5bea0b04dfb6ce2f926ee8640a3f67dd**, branch `gpt/gz4-bevel-ready`, has this actual main as its sole parent. Root and independent reviewer verified the complete tree: exactly the five approved P10 paths and no deletions. Four blobs are identical to the signed input. The host is Pro1's approved P09-preserving blob6952d1f00c961d387d635d1952f3899af7e733f2; its only difference from actual #428 host81b31559 is the same range-admission line at10158. Reversing that line reproduces current main byte-for-byte. Every P09 edit and other repository leaf is retained. Pro1 successor's additional storage-custody review is [7685133401](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685133401).
+
+The original application/check and all retired owner refs remain frozen. Standard, queue and merge stay with Sol. Before PR submission, refresh the full board, open PRs and current main under the existing slot rule.
+
 ## Status
 
-Final source preflight CLEAR. Run [49194750910](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49194750910) attempt1 was accepted, exact check/head/event/workflow matched at discovery start 2026-12-14 01:54:08 UTC; status queued. Next default request is not before01:57:08UTC. No compilation, signed Android pass, READY, PR or merge claim yet. All three source helpers finished and stopped. The earlier preflight-only application9d540c remains preserved and was never dispatched.
+The current photo-bevel input-range condition is qualified and the exact current-base carry is source-clear for READY. P10 row85 remains open at the finite exclusions above. Astra's next priority is the independent Group shadow/stroke mask action, preserving composition mask, placement, overlapping alpha and peers; source preparation has no writes or version reservation. Existing handshake/cutoff remains03:15UTC. No handset, process-death, arbitrary style cross-product, whole-family or release claim is made.
