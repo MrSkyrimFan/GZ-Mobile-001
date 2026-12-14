@@ -1,3 +1,17 @@
+# R4 affected-only preflight — 2026-12-14 02:46:20 UTC
+
+Application **1ae4736cf34517a47558db4bc80097b36b8a8e65**, tree **74bd9203a9ba96ad9347f1381bcba5946d169dcb**, sole parent actual#429fd645b103b8c8246f8a49b3be68bb7ab0a89d29f; branchgpt/gz2-clip-app. Exactly eight previously claimed GIF leaves. Seven are byte-identical to R3 application; only imported-GIF fixture becomes ea9f1e43c91b6097becf8af3c05b5104c74370f7 from source-clear865b0df4. Root/author/independent exact full-file comparison confirms applicationContext correction plus redundant paused-Reverse scrub deletion; all observed preview/history/root/named/original and independent GIF container/pixel assertions remain. Root full tree comparison verifies every unclaimed#429 leaf/mode unchanged.
+
+Detached check **a0bb2f5282d83593eb382c08b4a1d88762473a3e**, tree **b62187e9669e6bc3ee8933c0487a4e9f41ba921c**, immediate application child. Exactly seven private workflow/script overlay leaves, no application difference. Original ordinary driverd15967071a593016100c3bf5ad075a13ecbf3f0c and five unchanged qualified scripts; no phase helpers. Exact sole selector:
+
+com.greenezone.gzphotoeditor.GifPendingClipTest#pendingClipKeepsNewerNativeWorkAcrossColdMounts
+
+Workflow preserves canonical11-RAW bootstrap from verified own R1 artifact16709750868/testAPKc66cb5d47c8c64c0dd9aa13cb796e2ae8d3878227ce0cb958942061bf9e15558, unchanged canonical fixture verifier, original unfiltered JVM/build/signing,35/25minute limits,256m/192m, fresh packages, exact raw/JUnit/exit/source/input gates. Restores exact original ordinary successful identity gate; no completed native/photo selectors or interruption arguments run. YAML parses. Independent final wrapper review is pending publication clearance; no dispatch/runtime claim at this checkpoint.
+
+Actualmain advanced to#43027f4629871859e793bba945c1d94b83989221b45 during preparation. Frozen input remains on#429; exact five Actions leaves are being reviewed for later source carry. Other slots/owners unchanged, no READY. Cutoff03:00UTC; no new intake after that point, finish current evidence handoff.
+
+---
+
 # R3 terminal recovery evidence — 2026-12-14 02:44 UTC
 
 Run49198342905 is terminal failure, not READY. Actual signed application a111173e3a67a1422654798ebd902d9a583b8025/tree1bd5dda251701450becc6d072f42686bdd02083c, check69412247975a7b2f9d6104949e0d08adc5082eb6/tree2520a44a231ee0a3e0db9c48bbadef0fad87b55d. Inputs/unfiltered build passed4m19s. Both tiers: three starts, two successful completions, one failed imported-GIF initial preview; JUnit3 tests/1failure/1convertererror/0skips. Exact failures, raw/JUnit, full logs and independent phase proofs retained beside this file. R1 and R2 remain unchanged.
