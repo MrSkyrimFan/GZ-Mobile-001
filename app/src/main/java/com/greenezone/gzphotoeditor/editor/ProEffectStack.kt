@@ -72,8 +72,8 @@ data class ProEffectInstance(
     internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || expandsGroupAlpha
     internal val acceptsGroupMask: Boolean
         get() = groupInsetBevel || expandsGroupAlpha || (!isSpatial && kind.supportsIsolatedGroupOutput())
-    internal val acceptsBrightnessRange: Boolean get() = !isSpatial || insetBevel != null || groupInsetBevel || expandsGroupAlpha
-    internal val acceptsRefinedMaskRange: Boolean get() = !isSpatial || insetBevel != null
+    internal val acceptsBrightnessRange: Boolean get() = !isSpatial || insetBevel != null || displacement != null || groupInsetBevel || expandsGroupAlpha
+    internal val acceptsRefinedMaskRange: Boolean get() = !isSpatial || insetBevel != null || displacement != null
 
     val label: String get() = when {
         displacement != null -> displacement.axis.label
