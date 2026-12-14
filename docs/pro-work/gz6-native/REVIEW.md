@@ -1,3 +1,15 @@
+# Closing native/component disposition — 2026-12-14
+
+- Native142 component042ce9da is qualified and merged#429fd645b10. Strict malformed140/141/142 Reset refusals, exact healthy earlier-format bytes/ref, legitimate saved edit and independent rendered/exported output retain their stated fixture scope.
+- Native143 store d52f3148/blob06806edd is qualified within Pro4's joined49199910266:7/7 eachAPI29/35, READY7686057075; Pro4 owns its next serial slot7686357635 and integration.
+- Native144 modeldc350ea8/store5eddd2e0/blobc419f64b/host/Sol empty guard are qualified within Pro3's joined49201051711:2/2 eachAPI29/35, stoppedREADY7686165090. Fresh named composition after real archive deletion plus a legitimate opacity edit and independentZIP/XML/PNG readback is proven; processdeath is not.
+- Current Strength/P10/P11 host component1959b2dd4ca3489ead8ede5751b24cd8fccbf937, tree89b783a8a70bde08175ab13450281148badc4f38, blobab4f2526fd393a2c4d8818f72ad88341f317ab7f, branchgpt/gz6-ora-strength. One approved deletion hunk reverses to fullqualified9ec27751; independentlyclear. NoS03 inthisvariant. Release7686267727.
+- S03 host30b976994629aeae69ccc9161be9e2653bc68644/tree79236ec615c989aa92e0d72d6b25606891a5e5ad/blobbccdcededd0a22d37e824c89127ba4984b86b945, branchgpt/gz6-context-host, is sourceclear under7686366115. NoP11 deletionhunk inthisvariant. Model66ee65d448be5db6590a2a909a6ee13cef1de6ad and codec520c2229abd86c2ef115405086ac4aae988bbe01 are Sol releases. Sharedbridgeb966d6f9e0c3f17e5d64915dbdc5fc73d99bd982 arrived late over40D591a09c2; whole composed source/current-base review and Pro5 witness remain unqualified and parked.
+
+S03 preserves exact context/document pairing, live owner/work/edit/source clocks, guarded same-owner Save, quiet validNone/legacy, and the sole rejected-selection cue “Saved selection is unavailable. Showing Layers.” MissingGroup is captured before cleanup. Earlierit.id, genericcue, unpairedcontext and lostGroup ordering drafts are superseded before anygate. ExistingUndo toolcleanup remains, no newhistory/edit-clock semantics. Completedviewportgesture only; noheld-pan guarantee. Pro5's parkedfixture3b1c85e18367f0c735d61249839a5838e12a8c00, driverb2ae52089a27e04283ed623b174dac0d76e468d0, workflow6599e7eade9ef967c2070c2450fdb913350e38be are inert drafts; no application/check/runtime. Preserve newerP11/40D/styles on future authorizedcomposition, and do not overwrite host/store/sharedcodec with oldercomponents.
+
+All sourcehelpers completed; no continuation/monitor after finalcheckpoint. The material below preserves chronological source findings and superseded intermediate statuses; this section and ../gz6-p09/STATE.json are current.
+
 # PRO 6 native compatibility component
 
 ## Scope and ownership

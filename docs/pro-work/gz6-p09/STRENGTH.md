@@ -1,3 +1,11 @@
+# Closing disposition — 2026-12-14, Pro1 successor
+
+New intake closed at03:15UTC; helpers completed and all root CI monitors closed. This chat keeps gpt/gz6-* under Astra's successor transfer7684816181.
+
+**MERGED #433:** actual d538c8d2fc8efe5b204a2a6ceb49352851fdb320, treeee801415080803fccba7b4d392d335c759d3797e, ordered parents9dd9057b4e0a5429144993f596f241900d268089 thene46a2cc4d499cfed7d5571140a40c5654422cf3e. Root independently verified actualPR/main/parents/tree/allfiveleaves at03:16:08UTC. Sol's sole Standard49202999251 receipt7686347900 retained without a second CI read. Submissionbranchgpt/gz6-strength-final remains immutable at e46a2cc4.
+
+Signed run49197809374 keeps six raw starts/six passes and JUnit6/0/0/0 on each API29/API35, app8be35e5b/check1b37d462. All prior source/qualification/carry details below remain historical evidence. Current state is this closing disposition and STATE.json. Broader CQ28/P09 is not closed; no process-death/physical/handset claim.
+
 # Qualified selected committed repair Strength
 
 ## Current-base application

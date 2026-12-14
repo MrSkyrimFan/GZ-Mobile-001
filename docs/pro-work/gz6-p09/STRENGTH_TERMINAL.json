@@ -445,5 +445,46 @@
     ],
     "sameSignedBlobs": 4,
     "hostReview": "14 signed hunks apply once to exact6952d1f0 and reverse whole file exactly; final host9ec27751 preserves P10 guard10195. Independent six-method applicability clear."
+  },
+  "finalMerge": {
+    "sha": "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
+    "tree": "ee801415080803fccba7b4d392d335c759d3797e",
+    "parents": [
+      "9dd9057b4e0a5429144993f596f241900d268089",
+      "e46a2cc4d499cfed7d5571140a40c5654422cf3e"
+    ],
+    "pr": 433,
+    "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
+    "solReceipt": 7686347900,
+    "standard": 49202999251,
+    "standardReader": "Sol only",
+    "rootActualMergeVerification": "2026-12-14T03:16:08Z",
+    "allFiveLeavesExact": true
+  },
+  "currentSubmission": {
+    "number": 433,
+    "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
+    "base": "9dd9057b4e0a5429144993f596f241900d268089",
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/433",
+    "slotAck": 7686167816,
+    "submission": 7686216076,
+    "queueGate": "2026-12-14T03:06:29Z",
+    "lastBoard": 7686192899,
+    "state": "MERGED",
+    "merge": {
+      "sha": "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
+      "tree": "ee801415080803fccba7b4d392d335c759d3797e",
+      "parents": [
+        "9dd9057b4e0a5429144993f596f241900d268089",
+        "e46a2cc4d499cfed7d5571140a40c5654422cf3e"
+      ],
+      "pr": 433,
+      "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
+      "solReceipt": 7686347900,
+      "standard": 49202999251,
+      "standardReader": "Sol only",
+      "rootActualMergeVerification": "2026-12-14T03:16:08Z",
+      "allFiveLeavesExact": true
+    }
   }
 }

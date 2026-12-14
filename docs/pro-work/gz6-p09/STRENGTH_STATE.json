@@ -1,6 +1,6 @@
 {
   "role": "PRO 1 successor (formerly PRO 6)",
-  "phase": "QUALIFIED_CURRENT_BASE_READY",
+  "phase": "MERGED",
   "start": "2026-12-14T01:25:05.127Z",
   "cutoff": "2026-12-14T03:15:00Z",
   "claim": 7685033202,
@@ -19,19 +19,23 @@
     "solContract": 7685203759,
     "claim": 7685392288,
     "scope": "One immutable admitted ORA metadata/external.txt carrier; explicit empty/Undo/Reset/replacement rules",
-    "status": "SOURCE_CLEAR_RELEASED_TO_PRO3; joined native144 gate accepted, runtime pending",
-    "phase": "JOINED_GATE_RUNNING",
+    "status": "QUALIFIED_CURRENT_BASE_READY; Pro3 stopped",
+    "phase": "QUALIFIED_PARKED",
     "model": "dc350ea827f4e9cc7482b30b3e36ff3f29cf5232",
     "store": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
     "host": "b80ce621ac6b9273dfc35d69ae29f2b706b61948",
     "nativeCodec": "00832f6e70c520da99630083edde8203414a66a3",
     "handoff": 7685738968,
-    "runtime": "pending Pro3 joined gate, sole reader Pro3",
+    "runtime": "2 starts/2passes,JUnit2/0/0/0 eachAPI29/35;49201051711",
     "application": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
     "check": "6b238032ae7566544217c20eff36737d79b915d9",
     "run": 49201051711,
-    "reader": "PRO 3 only",
-    "receipt": 7685988621
+    "reader": "PRO3 only",
+    "receipt": 7686165090,
+    "ready": "d59b6091b68ac55533f6ce8594226bbaef27514b",
+    "readyBase": "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
+    "combinedStrengthHost": "1959b2dd4ca3489ead8ede5751b24cd8fccbf937",
+    "combinedHostBlob": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f"
   },
   "applicationTree": "ac3894892dc6b281b085fce69b5ce6d4621dcec2",
   "base": "43cec2bc092a2e93a279650badb16009474214eb",
@@ -59,10 +63,10 @@
   "lastStatusStart": "2026-12-14T02:34:46Z",
   "nextDefaultStatus": null,
   "ready": {
-    "commit": "463abf9048c81179f53cf3e2a729bc644ab4135c",
-    "tree": "06690317822e9829b612c09da5d1f54c3738fa3c",
-    "parent": "27f4629871859e793bba945c1d94b83989221b45",
-    "branch": "gpt/gz6-strength-submit",
+    "commit": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
+    "tree": "ee801415080803fccba7b4d392d335c759d3797e",
+    "parent": "9dd9057b4e0a5429144993f596f241900d268089",
+    "branch": "gpt/gz6-strength-final",
     "changed": [
       {
         "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairStrengthUiTest.kt",
@@ -90,9 +94,7 @@
         "old": null
       }
     ],
-    "sameSignedBlobs": 4,
-    "hostReview": "14 signed hunks apply once to exact6952d1f0 and reverse whole file exactly; final host9ec27751 preserves P10 guard10195. Independent six-method applicability clear.",
-    "actionsCarry": "All five Strength blobs remain exact; #430 changes only Actions diagnostic decoder and four fixtures, absent from selected Repair routes."
+    "sourceApplicability": "#429 guarded host carried exactly; #430 Actions, #431 Arc/Looks, #432 PSD differences are absent from all six qualified Repair routes."
   },
   "watchClosed": true,
   "lastEvidenceRequestStart": "2026-12-14T02:34:59Z",
@@ -108,9 +110,33 @@
     "explanation": "All five preimages identical to #430; six Repair routes contain no creative text/Arc and do not open Regular Looks; fixtures/docs disjoint. PSD applicability pending actual merge."
   },
   "queue": {
-    "ahead": "PSD PR432",
-    "ack": 7685925091,
-    "submissionOwner": "PRO1 successor",
-    "status": "Await PSD actual merge and Sol next-slot acknowledgment; signed five blobs remain exact."
+    "following": "Pro4 styles, then stoppedPro3 native144",
+    "rootSubmissionComplete": true
+  },
+  "pr": {
+    "number": 433,
+    "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
+    "base": "9dd9057b4e0a5429144993f596f241900d268089",
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/433",
+    "slotAck": 7686167816,
+    "submission": 7686216076,
+    "queueGate": "2026-12-14T03:06:29Z",
+    "lastBoard": 7686192899,
+    "state": "MERGED",
+    "merge": {
+      "sha": "d538c8d2fc8efe5b204a2a6ceb49352851fdb320",
+      "tree": "ee801415080803fccba7b4d392d335c759d3797e",
+      "parents": [
+        "9dd9057b4e0a5429144993f596f241900d268089",
+        "e46a2cc4d499cfed7d5571140a40c5654422cf3e"
+      ],
+      "pr": 433,
+      "head": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
+      "solReceipt": 7686347900,
+      "standard": 49202999251,
+      "standardReader": "Sol only",
+      "rootActualMergeVerification": "2026-12-14T03:16:08Z",
+      "allFiveLeavesExact": true
+    }
   }
 }
