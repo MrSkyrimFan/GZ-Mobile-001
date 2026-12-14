@@ -46,9 +46,34 @@ The mounted test uses real range controls with accessibility SetProgress, indepe
 
 The codec seeds independently authored v36/v47 structures, retains old canonical bytes, exercises all range channels and masked/disabled/zero-strength records, strict downgrade/foreign-owner/mask refusal, real141 compatibility, separate displacement inner5, and independent current/Reset versions. Seven separately named malformed Reset files and the healthy named payload/reference remain byte-exact through refusal. A normal named Update preserves identity and reopens the supported edit. Its declared gray66 loader has independent old corner values212/189/123 and ranged values189/189/189 at (0,0), (160,120), (319,239). This is an in-memory render boundary; the mounted fixture independently decodes actual PNG output.
 
+
+## Original P10 row: retained proof and finite open boundaries
+
+[Original contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/PRO_WORKSPACE_BLUEPRINT.md#L180) and [effects requirement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md#L120) require stable, editable ordered instances, masks and conditional blending with defined alpha. [Rows80–84](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L80) are already qualified. [Row85](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L85) remains implementation remaining for wider required style/range/mask combinations.
+
+| Existing condition | Applicable retained proof |
+|---|---|
+| Layer/adjustment order, selected effect masks and incoming Brightness/RGB | Qualified rows80–81; identity, stage input, alpha, Cancel and named reopen remain credited. |
+| Isolated Group ordered point effects and ranges | Qualified row82; [ordering receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/coordination/P10_ORDERED_GROUP_FOCUSED_RECEIPT_2026-11-29.md) and [brightness receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/coordination/P10_GROUP_BRIGHTNESS_FOCUSED_RECEIPT_2026-11-29.md), plus later RGB scope in row82. |
+| Photo and Group bevel | Qualified row83; Group incoming-range native126 and Group mask native139 are separately retained. Photo refined copied Color Range native129 is a mask, not the new incoming condition. [Range](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L2838), [Group mask](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L2509), [photo refined mask](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L2872). |
+| Outer stroke and wider shadow | Row85 retains native130 incoming gating before stroke dilation and native133 incoming shadow donor gating. Tint, hard/soft rendering, order/history, partial alpha, named reopen and decoded output have their stated receipts. [Stroke](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L2905), [shadow range](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L2943), [tint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L2994). |
+| Horizontal/vertical photo displacement | Prior-stage input, authenticated original luminance, seams, preserved destination alpha, exercised preview scale, named PNG and source custody are retained. [Native119](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L3003). |
+| Independent Group mask editing | Row84 and native136–139 receipts preserve selected ownership, placement, copied selections/refinement, history/named output and independent brush opacity. [Opacity](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e01cc0ae460d38067212be517e22278573232c97/docs/WORK_LEDGER.md#L2231). |
+
+The named style families in the inspected original contract already exist. It does not establish additional Glow, Emboss, inner/center stroke or arbitrary displacement-map requirements. It also does not require each style on every owner or an unbounded Cartesian product.
+
+The current feature must first pass its exact joined gate. Beyond it, three concrete unsupported combination categories remain visible in [the current predicate/model](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07f30fac09795613a800023583ae16c79c02e4ae/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt#L43):
+1. Independent masks on Group Offset shadow and Outer stroke: expanding effects require no maskId, and acceptsGroupMask excludes them.
+2. Incoming Brightness/RGB on photo displacement: the new admission adds photo bevel only.
+3. Refined copied Color Range masks on displacement: the model and native parser admit that spatial mask form only for bevel.
+
+These are finite original-row support limits to resolve against the required journey; they are not proof that every excluded permutation needs a new feature. Group composition-mask preservation does not establish independent shadow/stroke effect masking. Separate Group bevel mask and range receipts do not prove all their pairings. Photo spatial effects use LAYER_CONTENT; Group styles use GROUP_OUTPUT, and the contract does not explicitly demand every owner/style cross-product. Whole-row closure remains unclaimed. Any next correction must name the required missing user action and its owner/mask, alpha/order, history/reopen/output discriminator rather than add another passing permutation.
+
+The bounded map used source and retained receipts only. Root read the cited original contracts, row text, predicates and ledger entries. No other owner's CI was read.
+
 ## One scoped signed qualification
 
-Private check **77526e5c5bfc87dadeec98dd40d8ef77c29d70a6**, tree **d494d56a151d1fba3452633557e38c8cb130a082**, immediate parent the application above. Branch `gpt/gz4-check-bevel` is prepared but not yet published at this entry. All non-.github leaves equal the application. Six script blobs match **82f8cfec58252486085f1b6a09d8957fd915e37a**; workflow blob **65a2dd756da132a8e3fcede4ab5b3de6d6e1718d** has exactly five changed lines: name, branch, app/tree pins and selectors.
+Private check **77526e5c5bfc87dadeec98dd40d8ef77c29d70a6**, tree **d494d56a151d1fba3452633557e38c8cb130a082**, immediate parent the application above. Branch `gpt/gz4-check-bevel` was published at 2026-12-14 01:54:03 UTC. All non-.github leaves equal the application. Six script blobs match **82f8cfec58252486085f1b6a09d8957fd915e37a**; workflow blob **65a2dd756da132a8e3fcede4ab5b3de6d6e1718d** has exactly five changed lines: name, branch, app/tree pins and selectors.
 
 One signed application/test pair, exact six methods once per API29 and API35:
 - com.greenezone.gzphotoeditor.ProBevelRangeTest#bevelRangeUsesIncomingRgbMaskAndKeepsPartialAlpha
@@ -66,4 +91,4 @@ GitHub narrow code search returned incomplete results; negative search is not re
 
 ## Status
 
-Final source preflight CLEAR. No compilation, signed Android pass, READY, PR or merge claim yet. The earlier preflight-only application9d540c remains preserved and was never dispatched.
+Final source preflight CLEAR. Run [49194750910](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49194750910) attempt1 was accepted, exact check/head/event/workflow matched at discovery start 2026-12-14 01:54:08 UTC; status queued. Next default request is not before01:57:08UTC. No compilation, signed Android pass, READY, PR or merge claim yet. All three source helpers finished and stopped. The earlier preflight-only application9d540c remains preserved and was never dispatched.
