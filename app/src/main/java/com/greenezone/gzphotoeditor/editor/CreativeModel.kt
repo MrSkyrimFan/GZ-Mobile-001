@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.util.UUID
+
 /** Normalized coordinates keep layers editable at preview and export sizes. */
 data class CropFrame(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left
@@ -73,16 +75,83 @@ data class ShapeOverlay(
     val color: Int = -1,
     val opacity: Float = 1f,
     val thickness: Float = .009f,
-    val filled: Boolean = false
+    val filled: Boolean = false,
+    val id: UUID? = null
 )
+
+enum class FrameShapeKind { FRAME, SHAPE }
+
+data class FrameShapeLayer(val kind: FrameShapeKind, val id: UUID)
 
 data class CreativeDocument(
     val text: List<TextOverlay> = emptyList(),
     val strokes: List<InkStroke> = emptyList(),
     val shapes: List<ShapeOverlay> = emptyList(),
     val stickers: List<StickerOverlay> = emptyList(),
-    val frame: RegularFrame? = null
-)
+    val frame: RegularFrame? = null,
+    val frameShapeOrder: List<FrameShapeLayer>? = null
+) {
+    init {
+        if (frameShapeOrder == null) {
+            require(frame?.id == null && shapes.none { it.id != null })
+        } else {
+            require(frameShapeOrder.isNotEmpty() && frameShapeOrder.map { it.id }.distinct().size == frameShapeOrder.size)
+            require(frameShapeOrder.filter { it.kind == FrameShapeKind.FRAME }.map { it.id } ==
+                if (frame == null) emptyList() else listOf(requireNotNull(frame.id)))
+            require(frameShapeOrder.filter { it.kind == FrameShapeKind.SHAPE }.map { it.id } ==
+                shapes.map { requireNotNull(it.id) })
+            require(shapeInFrontOfFrame == null || strokes.none { it.erase })
+        }
+    }
+
+    internal val shapeInFrontOfFrame: UUID?
+        get() {
+            val order = frameShapeOrder ?: return null
+            val frameIndex = order.indexOfFirst { it.kind == FrameShapeKind.FRAME }
+            return if (frameIndex < 0) null else order.getOrNull(frameIndex + 1)?.id
+        }
+
+    internal fun placeFrameBehind(shapeIndex: Int): CreativeDocument {
+        val oldFrame = frame ?: return this
+        if (shapeIndex !in shapes.indices || strokes.any { it.erase }) return this
+        val identifiedFrame = if (oldFrame.id == null) oldFrame.copy(id = UUID.randomUUID()) else oldFrame
+        val identifiedShapes = shapes.map { if (it.id == null) it.copy(id = UUID.randomUUID()) else it }
+        val order = identifiedShapes.map { FrameShapeLayer(FrameShapeKind.SHAPE, requireNotNull(it.id)) }.toMutableList()
+        order.add(shapeIndex, FrameShapeLayer(FrameShapeKind.FRAME, requireNotNull(identifiedFrame.id)))
+        return copy(shapes = identifiedShapes, frame = identifiedFrame, frameShapeOrder = order)
+    }
+
+    internal fun bringFrameToFront(): CreativeDocument {
+        val order = frameShapeOrder ?: return this
+        val frameLayer = order.singleOrNull { it.kind == FrameShapeKind.FRAME } ?: return this
+        return copy(frameShapeOrder = order.filterNot { it == frameLayer } + frameLayer)
+    }
+
+    internal fun withFrame(next: RegularFrame?): CreativeDocument {
+        val order = frameShapeOrder ?: return copy(frame = next)
+        val updated = next?.let { if (it.id == null) it.copy(id = UUID.randomUUID()) else it }
+        if (updated?.id == frame?.id) return copy(frame = updated)
+        val nextOrder = order.filter { it.kind == FrameShapeKind.SHAPE }.toMutableList()
+        updated?.id?.let { nextOrder.add(FrameShapeLayer(FrameShapeKind.FRAME, it)) }
+        return copy(frame = updated, frameShapeOrder = nextOrder.takeIf { it.isNotEmpty() })
+    }
+
+    internal fun withShapes(next: List<ShapeOverlay>): CreativeDocument {
+        val order = frameShapeOrder ?: return copy(shapes = next)
+        val identified = next.map { if (it.id == null) it.copy(id = UUID.randomUUID()) else it }
+        val nextOrder = identified.map { FrameShapeLayer(FrameShapeKind.SHAPE, requireNotNull(it.id)) }.toMutableList()
+        val frameIndex = order.indexOfFirst { it.kind == FrameShapeKind.FRAME }
+        if (frameIndex >= 0) {
+            val ids = nextOrder.mapTo(mutableSetOf()) { it.id }
+            val remainingBelow = order.take(frameIndex).count { it.id in ids }
+            val oldShapeIds = shapes.mapTo(mutableSetOf()) { it.id }
+            val firstAbove = nextOrder.asSequence().filter { it.id in oldShapeIds }.drop(remainingBelow).firstOrNull()
+            val insertAt = firstAbove?.let(nextOrder::indexOf) ?: nextOrder.size
+            nextOrder.add(insertAt, order[frameIndex])
+        }
+        return copy(shapes = identified, frameShapeOrder = nextOrder.takeIf { it.isNotEmpty() })
+    }
+}
 
 enum class SocialPreset(val label: String, val width: Int, val height: Int) {
     ORIGINAL("Original dimensions", 0, 0),

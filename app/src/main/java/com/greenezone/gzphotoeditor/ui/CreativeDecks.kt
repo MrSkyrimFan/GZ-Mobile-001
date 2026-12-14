@@ -491,9 +491,9 @@ fun ShapesDeck(
                 change(current.copy(filled = !current.filled))
             } }
             item { DockChip("Delete", false, enabled) {
-                onCommitAndSelect(document.copy(creative = document.creative.copy(
-                    shapes = layers.filterIndexed { i, _ -> i != index }
-                )), tool.copy(shapeIndex = index.coerceAtMost(layers.lastIndex - 1).coerceAtLeast(0)))
+                val remaining = layers.filterIndexed { i, _ -> i != index }
+                onCommitAndSelect(document.copy(creative = document.creative.withShapes(remaining)),
+                    tool.copy(shapeIndex = index.coerceAtMost(layers.lastIndex - 1).coerceAtLeast(0)))
             } }
         }
     }
@@ -503,9 +503,9 @@ fun ShapesDeck(
     ) {
         itemsIndexed(ShapeKind.entries) { _, kind ->
             DockChip("+ " + kind.label, false, enabled && !atLimit) {
-                onCommitAndSelect(document.copy(creative = document.creative.copy(
-                    shapes = layers + ShapeOverlay(kind = kind, color = tool.inkColor)
-                )), tool.copy(shapeIndex = layers.size))
+                val added = layers + ShapeOverlay(kind = kind, color = tool.inkColor)
+                onCommitAndSelect(document.copy(creative = document.creative.withShapes(added)),
+                    tool.copy(shapeIndex = layers.size))
             }
         }
     }

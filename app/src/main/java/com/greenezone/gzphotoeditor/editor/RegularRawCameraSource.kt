@@ -125,7 +125,8 @@ internal class RegularRawCameraSource private constructor(
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
                 neutral = sensor.asShotNeutral
                 writeRow = sensor::writeCameraRow
-                if (canon == CanonCr2Layout.EOS_450D || canon == CanonCr2Layout.EOS_500D) {
+                if (canon == CanonCr2Layout.EOS_40D || canon == CanonCr2Layout.EOS_450D ||
+                    canon == CanonCr2Layout.EOS_500D) {
                     writePreviewRow = sensor::writePreviewCameraRow
                 }
             } else if (variant == RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14) {

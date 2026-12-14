@@ -129,7 +129,7 @@ internal fun RegularShapeActionsMenu(
                         val next = when (action) {
                             ShapeAction.DUPLICATE -> {
                                 val shape = shapes[start]
-                                shapes.add(start + 1, shape.copy(x = offset(shape.x), y = offset(shape.y)))
+                                shapes.add(start + 1, shape.copy(x = offset(shape.x), y = offset(shape.y), id = null))
                                 start + 1
                             }
                             ShapeAction.FORWARD -> (start + 1).also { Collections.swap(shapes, start, it) }
@@ -152,7 +152,7 @@ internal fun RegularShapeActionsMenu(
                                 shapes[it] = shape.copy(rotation = mirroredAngle(shape, vertically = false))
                             }
                         }
-                        commit(original.copy(creative = original.creative.copy(shapes = shapes)), next)
+                        commit(original.copy(creative = original.creative.withShapes(shapes)), next)
                     }
                 )
             }

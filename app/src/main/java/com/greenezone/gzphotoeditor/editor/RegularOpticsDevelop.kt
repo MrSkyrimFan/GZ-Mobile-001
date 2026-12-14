@@ -115,7 +115,9 @@ internal fun RegularDevelopSource.developedProxy(
     val display = PrecisionTiff16.ColorSpace.SRGB
     val lens = document.precisionLens
     val calibrationProfile = lens.calibrationProfile
-    if (proof == null && this is RegularRawCameraSource && format == RegularPrecisionFormat.CANON_450D_CR2 &&
+    val canon450d = format == RegularPrecisionFormat.CANON_450D_CR2
+    val canon40d = format == RegularPrecisionFormat.CANON_40D_CR2
+    if (proof == null && this is RegularRawCameraSource && (canon450d || canon40d) &&
         calibrationProfile != null && document.copy(precisionLens = RegularLensEdits()).hasExposureOnlyPrecisionDevelop()) {
         require(document.supportsPrecisionRecipe())
         require(calibrationProfile.matchesSource(format, identity)) { "The lens calibration does not match this source." }
@@ -124,9 +126,14 @@ internal fun RegularDevelopSource.developedProxy(
         val longer = maxOf(nativeWidth, nativeHeight)
         val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
         val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
-        val source = canon450dOpticalRows(checkActive)
-        val optics = RegularOptics.forCanon450dProjectedPreview(width, lens.calibration(nativeWidth, nativeHeight),
-            source.read)
+        val calibration = lens.calibration(nativeWidth, nativeHeight)
+        val optics = if (canon450d) {
+            val source = canon450dOpticalRows(checkActive)
+            RegularOptics.forCanon450dProjectedPreview(width, calibration, source.read)
+        } else {
+            val source = linearRows(display, checkActive)
+            RegularOptics.forProjectedRgbPreview(nativeWidth, nativeHeight, width, calibration, source.read)
+        }
         // Keep interpolation on the native grid and omit only destination sites the display cannot sample.
         val projected = RegularLinearRows(hasAlpha = false) { y, row ->
             optics.writeRow((2 * y + 1) * nativeHeight / (2 * height), row, checkActive)
