@@ -1,3 +1,13 @@
+# Pro 1 — current Clone signed qualification
+
+Run [49361912974/1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49361912974) is in progress; no runtime result or READY is claimed. Exact input application fc8f2398671e9faca6b349b33353f0cfe9d52d9e / tree61f5375346dded0216378be43b5cbce52635ee05 has sole parent actual#437 6a51c2c116599ac62a5d9af627d2fea5ccda156b. Check38be2294e0b1582bfd6344d6cf1322651c606276 / tree9a6709a05e1fd61e223e9361ee13a7a48a3b16fd has sole parent application and exactly seven .github overlays, no app delta. Publication18:34:51UTC, accepted7709880272; root sole reader, 3–5 minute cadence.
+
+Complete final source/fixture/runner readback and independent review are CLEAR. Mounted fixture d7ca6c23 is author/root/non-author reviewed, independently constructs complete retained Layers/Leaf contexts and full history, and asserts null context after document changes. Existing fixed/aligned Clone, sampled Clone/reopen, and sampled Heal refresh selectors are preserved alongside the new full Clone failure/recovery/export journey. All unfiltered build, signed-pair, RAW originals, source/tree, fresh-install, heap, raw/JUnit and exit gates remain. S03 qualification remains Pro5's sole work; this ordinary run provides no process-death credit. Previous #436 draft app/check were never triggered and remain recorded in STATE.json.
+
+Actual#437 changed eight GIF leaves; all are retained verbatim in this input. Exact manifests and parser source are in CHECK.json and VERIFY_APK.py. Native145 source stays frozen for Pro4. Canon then PSD retains queue priority; no PR without Astra named slot and no merge by Pro1. Stop intake21:35UTC / finish21:49UTC Dec14 or earlier stop.
+
+## Historical source-preflight checkpoint (superseded status only)
+
 # Pro 1 — active resumed Clone preflight
 
 Current authority: Astra7708464027 and standing Reserve7708655967, index7708488650. Actual delivery2026-12-14 17:50:49UTC; stop intake21:35UTC, finish21:49UTC or earlier. Sol remains parked, Pro3 owns Standard, Astra alone assigns slots and merges.
