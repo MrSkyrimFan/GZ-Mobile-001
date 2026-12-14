@@ -1,7 +1,7 @@
 {
   "format": "gz5-s03-resume-v4",
   "status": "ACKNOWLEDGED_PRO_CONTEXT_QUALIFIED_PUBLICATION_PHASE_IN_PROGRESS",
-  "checkpoint_utc": "2026-12-14 19:04:07 UTC",
+  "checkpoint_utc": "2026-12-14 19:39:16 UTC",
   "assignment_comment": 7708464027,
   "active_comment": 7710082561,
   "delivery_utc": "2026-12-14T17:51:01Z",
@@ -517,17 +517,256 @@
       7710048552
     ],
     "active_comment": 7710082561,
-    "status": "Separate two-file source component published; root mechanical reversal clear; independent review and fixture/driver in progress.",
-    "source_author": "actions_contract: NativeWorkStore1517 and PhotoEditorScreen75b only",
-    "fixture_driver_author": "actions_fixture: dedicated test c2d and private driver f746 only",
-    "reviewer": "actions_review",
-    "root": "workflow binding, actual sole CI, composition and coordination",
-    "scope": "Per-call default-null observer after catalog verify/sync before pending commit; actual parent Invert, first candidate hold, raw A/B/pending custody, live resumed PID force-stop, distinct fresh rollback A and usable fresh edit/output; expected aborted seed separate from passing completed phases.",
-    "excluded": "No shared publisher, schema, ProStore, ProWorkspaceScreen, MainActivity or global hook.",
-    "source_commit": "2c8b41b819946c1190f484cabd77dd0ebcc43215",
-    "tree": "73e21ee2b38f00d3c74e83dd0f0df99f0a9f8402",
-    "store_blob": "ce50dfe88126f8022b1b3b681f987d4f7f0e324b",
-    "parent_blob": "99c2dcacbe9ff406192eb52c5b5388d8d901e5b6"
+    "assembly_comment": 7711299655,
+    "preflight_claim_comment": 7711517802,
+    "status": "FROZEN_SOURCE_CLEAR_NOT_TRIGGERED",
+    "checkpoint_utc": "2026-12-14 19:39:16 UTC",
+    "application": {
+      "branch": "gpt/gz5-publish-app1",
+      "commit": "2f5ed39807bc9b2837f34a20709f529bb2f23b80",
+      "tree": "3276e7147d7d3170db9fdf16b35f6a0b34de3f0b",
+      "sole_parent": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+      "base_tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+      "leaves": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "sha": "da866128fd0037204ad2390380316289da292176",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+          "sha": "ce50dfe88126f8022b1b3b681f987d4f7f0e324b",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "sha": "445ba06b07ee01df6706c7a11dba88c52b3b4a3f",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+          "sha": "4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1",
+          "mode": "100644",
+          "type": "blob"
+        }
+      ]
+    },
+    "check": {
+      "branch": "gpt/gz5-publish-check1",
+      "commit": "74bacc730e0865c51d3e39ca5680902493afdb7f",
+      "tree": "f07b590b33fe0661940d0a3396718ba24f517d55",
+      "sole_parent": "2f5ed39807bc9b2837f34a20709f529bb2f23b80",
+      "overlays": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        },
+        {
+          "path": ".github/scripts/gz5-pro-context.sh",
+          "mode": "100755",
+          "type": "blob",
+          "sha": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a"
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7799f65be2472e683a30618d6918cc4acb06855c"
+        }
+      ],
+      "published": false
+    },
+    "workflow": "7799f65be2472e683a30618d6918cc4acb06855c",
+    "driver": {
+      "blob": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a",
+      "sha256": "9c17e8de08ccfee08a7c2c64a71cdd36e059fd41056b8344d95ba3d79da760b0",
+      "mode": "100755"
+    },
+    "selector": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
+    "phases": [
+      "publish-seed",
+      "publish-reopen"
+    ],
+    "mode": "publication",
+    "ordinary_methods": 0,
+    "external_invocations_per_tier": 2,
+    "source_review": {
+      "author": "publish_fixture2",
+      "root": "PRO5",
+      "independent": "publish_review2",
+      "result": "CLEAR",
+      "scope": "Full fixture, driver, observer seam, composed parent, application/check trees, workflow pins and receipt fields. No runtime claim.",
+      "root_syntax": "Workflow YAML,15shellblocks,11embeddedPython parsed; author bash-n/2guest sh-n."
+    },
+    "tree_proof": {
+      "app": {
+        "same": 1087,
+        "changed": [
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+            "sha": "4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1",
+            "mode": "100644"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+            "old": "00832f6e70c520da99630083edde8203414a66a3",
+            "sha": "da866128fd0037204ad2390380316289da292176",
+            "mode": "100644"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+            "old": "547860374ba103fa767835cc1fd545a5add18b70",
+            "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+            "mode": "100644"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+            "old": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+            "sha": "ce50dfe88126f8022b1b3b681f987d4f7f0e324b",
+            "mode": "100644"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+            "old": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+            "sha": "445ba06b07ee01df6706c7a11dba88c52b3b4a3f",
+            "mode": "100644"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+            "old": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+            "sha": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+            "mode": "100644"
+          }
+        ],
+        "removed": []
+      },
+      "check": {
+        "same": 1092,
+        "changed": [
+          {
+            "path": ".github/scripts/android-attach-logcat-timings.py",
+            "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+            "mode": "100644"
+          },
+          {
+            "path": ".github/scripts/android-instrumentation-receipt.py",
+            "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+            "mode": "100644"
+          },
+          {
+            "path": ".github/scripts/android-process-recovery.sh",
+            "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+            "mode": "100644"
+          },
+          {
+            "path": ".github/scripts/android-shard-inventory.py",
+            "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+            "mode": "100644"
+          },
+          {
+            "path": ".github/scripts/android-shard-runner.sh",
+            "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+            "mode": "100644"
+          },
+          {
+            "path": ".github/scripts/android-test-with-receipts.sh",
+            "old": "22aaa461f530542121ac0f7d9842e514ba09df00",
+            "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+            "mode": "100644"
+          },
+          {
+            "path": ".github/scripts/gz5-pro-context.sh",
+            "sha": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a",
+            "mode": "100755"
+          },
+          {
+            "path": ".github/workflows/android-sharded-pilot.yml",
+            "sha": "7799f65be2472e683a30618d6918cc4acb06855c",
+            "mode": "100644"
+          }
+        ],
+        "removed": []
+      }
+    },
+    "guides": {
+      "AGENTS": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+      "PARALLEL_HANDOFF": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+    },
+    "ci": {
+      "owner": "PRO5",
+      "run": null,
+      "watch": "not_started",
+      "cadence_minutes": "3-5",
+      "last_request_utc": null
+    },
+    "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
+    "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
+    "gates": "Unfiltered JVM and both APKs; all11 canonical RAW originals; identical signed pair; fresh install; API29/35 and256m/192m;35m/25m; fixed exact owner/identity/budgets/assertions; no ordinary/completed replay.",
+    "known_risk": {
+      "source_comment": 7710997917,
+      "finding": "Pro1 does not guarantee settled full context at the first document publication. Strict FIRST-B assertion retained; owner of any Pro host correction is Pro1."
+    },
+    "prior_evidence": {
+      "r1": "49359384984/1 failed; immutable preserved; watch closed",
+      "r2": "49364074412/1 qualified acknowledged-context; immutable preserved; watch closed"
+    },
+    "limits": [
+      "Source clearance is not runtime qualification.",
+      "No held gesture or all-S03 row closure inferred.",
+      "No shared publisher, schema, ProStore, ProWorkspaceScreen, MainActivity or global hook change in publication seam.",
+      "No PR/merge authorization; P10 retains priority; Pro3 owns Standard."
+    ],
+    "cutoffs": {
+      "intake": "2026-12-14 21:35:00 UTC",
+      "handoff": "2026-12-14 21:49:00 UTC"
+    }
   },
   "qualification": {
     "run": 49364074412,
@@ -614,13 +853,35 @@
     }
   },
   "current_base": {
-    "commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
-    "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
-    "verified_at": "2026-12-14 18:49:07 UTC",
-    "parent_blob": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
-    "released_canon_s03": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
-    "release_comment": 7710510181,
-    "limit": "Original runtime stays on#437. Source applicability and exact current-base composition required at submission."
+    "commit": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "pr": 439,
+    "verified_utc": "2026-12-14 19:39:16 UTC"
   },
-  "notes_latest_parent": "1898cd66ab5b3b767bfa29bf60b6e64fa2893127"
+  "notes_latest_parent": "43f771938cd3813c08db2942790649d7e82d3345",
+  "shared_dependencies": {
+    "r07": {
+      "status": "source clear; parent final readback pending",
+      "head": "ba2828c99a565c2e44336fc189336ddf461b3ac5",
+      "tree": "cce2d8a2057dd93dbb214b92aac7db0fdac9c5a2",
+      "codec": "a91e6e630fe0174d558af05bfb12628cd70540e7",
+      "store": "bed12df244ca427d8bd81e1340d21c0c285e40ac",
+      "parent_head": "3b7d716ca4ef1e4b59c3d746d15e9f5dd1de3fb1",
+      "parent_blob": "6fc39be8885b4308c7f68d51b0dc940e3e71fb5a",
+      "qualification_owner": "Pro2"
+    },
+    "r14": {
+      "release": 7711199029,
+      "head": "218bc5d84648151888bd959d574af2ca735bc07c",
+      "parent": "47efaaa7fead3812f32fb03eb0193a46082d9dd9",
+      "qualification_owner": "Pro4"
+    },
+    "psd": {
+      "release": 7711052301,
+      "head": "4d8c69b003cee298dec8df0a319f77cfe477fb4f",
+      "codec": "0adadc03bd656fab15026316fac212ae672c58b9",
+      "qualification_owner": "Pro3",
+      "limit": "Two empty-Pro guards only; needs owner146 model/Store. Compose explicitly if R07 integrates first."
+    }
+  }
 }

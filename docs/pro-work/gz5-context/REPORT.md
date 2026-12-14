@@ -54,3 +54,13 @@ S02 retains genuine v5–v7 old-writer captures and separate common transaction 
 Pro2 leads proposed R07 version40/layered-assignment contract7710190362. Shared source review precedes any agreement/implementation; the accepted S03 inputs stay frozen. Pro3's bounded PSD1034 empty-Pro guard dependency7710355704 awaits exact Pro1 carrier/schema and stays separate. Pro3 leads S07 planning behind those claims.
 
 Sol stays parked. Astra alone slots/merges; Pro3 owns Standard and canonical evidence. PSD then P10 retain priority. No Pro5 PR or merge is authorized. **Stop intake21:35UTC; finish handoff, helpers and watches by21:49UTC Dec14, or earlier owner stop.**
+
+## Frozen publication-only preflight — 2026-12-14 19:39:16 UTC
+
+Application **2f5ed39807bc9b2837f34a20709f529bb2f23b80**, tree **3276e7147d7d3170db9fdf16b35f6a0b34de3f0b**, sole actual#439 **6f8ac3597230901ceead4cf4c16532de85a897cf**. Exactly six app leaves;1,087otherexisting leaves/modes unchanged. Detached check **74bacc730e0865c51d3e39ca5680902493afdb7f**, tree **f07b590b33fe0661940d0a3396718ba24f517d55**, sole app parent, exactly eight .github overlays,1,092otherleaves/modes unchanged. Trigger ref is not yet published. Full source/tree/workflow/receipt binding is independently CLEAR. Source-only results remain distinct from runtime.
+
+Workflow7799f65be2472e683a30618d6918cc4acb06855c, executable driverdc06aad4121eb691b799dcceb5e8dbf945e0d66a, fixture4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1. Selector verifyProContext, publication mode, publish-seed then publish-reopen only. The intentionally stopped seed must have one start, no method completion/pass and actual interruption; only fresh reopen receives passing raw/JUnit/zero/API35 durable-terminal credit. All unchanged signing/RAW/build/API/heap/time gates stay enforced. No previous passing route replay.
+
+The full phase metadata, exact leaves/overlays, scope, known first-context risk, owners and cutoffs are in r3/CHECK.json. Pro1's source observation7710997917 does not guarantee first full-B context; the assertion remains strict. A failure returns exact evidence to Pro1 before any correction or retry.
+
+R07 outer40 Codec a91e6e63/Storebed12df source has author/root/independent CLEAR, with execution/legacy byte parity pending Pro2's joined fixture. A separate parent one-sentence component3b7d716c/6fc39be8 is awaiting final readback/review. R14 parent218bc5d8/47efaaa7 and PSD empty-codec4d8c69b0/0adadc03 are already released source-only to Pro4/Pro3. Each future composition must retain exact intervening source; do not overwrite one variant with another. P10 remains first for integration; Astra alone slots/merges and Pro3 alone reads Standard.
