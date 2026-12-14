@@ -9,7 +9,7 @@
     "test": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
     "driver": "f746c2b2139cf758529c033a9975f08a9ab56057"
   },
-  "updatedUtc": "2026-12-14T19:26:00Z",
+  "updatedUtc": "2026-12-14 19:26:01 UTC",
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "handoff": "2026-12-14T21:49:00Z",
@@ -31,16 +31,19 @@
   ],
   "knownRisk": "Strict first B can expose source scheduling risk of null/old settled context; no skipping, weakening, or production edit.",
   "remaining": [
-    "Independent source review of fixture",
-    "Implement publication-only driver and its raw/kill/chronology gates",
-    "Review exact claimed diff and full tree"
+    "Independent driver/source review and any corrections",
+    "Claimed-only full-tree readbacks",
+    "Root composed-source qualification"
   ],
   "limits": "No compilation, runtime, CI status, logs, artifacts, PR, merge, local checkout or source mirror. Root solely owns CI and composition.",
   "sourceCheckpoint": {
-    "commit": "fc2c37ef2cddd60077571de9ab93db17e5d5204a",
-    "testBlob": "f2d7361ef04c39cffd11b9e7a9132b14f9744914"
+    "commit": "485aa3cc9e452003038de30d6b1990f4e1eb18ec",
+    "testBlob": "f2d7361ef04c39cffd11b9e7a9132b14f9744914",
+    "driverBlob": "354c958141f9442e72e6edc32280a72490725b8f"
   },
   "completed": [
-    "Fixture source candidate with independent A/B and strict first callback, raw checks before recover, isolated real parent, fresh edit/Undo/literal PNG/custody. Original method bodies preserved; 2 @Test unchanged. Source-only, not compiled."
+    "Fixture source candidate with independent A/B and strict first callback, raw checks before recover, isolated real parent, fresh edit/Undo/literal PNG/custody. Original method bodies preserved; 2 @Test unchanged. Source-only, not compiled.",
+    "Publication-only private driver source with copied d159 package/sign/install/API/heap/readiness gates, continuous held proof capture, strict ordered/digested raw receipt parser, exact two-PID stop chronology, actual aborted instrumentation raw proof and ordinary completed fresh reopen gates.",
+    "In-memory analysis-only bash -n and guest sh -n success; all 8 embedded Python blocks parse. No source execution/filesystem write."
   ]
 }
