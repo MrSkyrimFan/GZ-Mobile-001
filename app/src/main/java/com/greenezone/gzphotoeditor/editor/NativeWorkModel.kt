@@ -150,6 +150,52 @@ internal data class NativeRegularState(
     }
 }
 
+internal sealed interface NativeProViewTarget {
+    data class Group(val id: String) : NativeProViewTarget
+    data class Leaf(val id: String) : NativeProViewTarget
+    data object None : NativeProViewTarget
+}
+
+internal enum class NativeProContextTool { LAYERS, MASK, PIXEL }
+
+internal data class NativeProContextViewport(
+    val zoom: Float, val x: Float, val y: Float, val basis: ProCanvasSetup
+)
+
+/** A settled working view belongs only to the exact committed work and source revisions. */
+internal data class NativeProViewContext(
+    val workId: Long,
+    val contentRevision: Long,
+    val sourceRevision: Long,
+    val target: NativeProViewTarget,
+    val tool: NativeProContextTool,
+    val viewport: NativeProContextViewport? = null,
+    val selectionUnavailable: Boolean = false
+) {
+    fun normalizedFor(
+        document: ProDocument, workId: Long, contentRevision: Long, sourceRevision: Long
+    ): NativeProViewContext {
+        val current = this.workId == workId && this.contentRevision == contentRevision &&
+            this.sourceRevision == sourceRevision
+        val validTarget = when (val selected = target) {
+            is NativeProViewTarget.Group -> document.layerTree?.node(selected.id) is ProLayerNode.Group
+            is NativeProViewTarget.Leaf -> document.indexOfLayerId(selected.id) >= 0
+            NativeProViewTarget.None -> tool == NativeProContextTool.LAYERS && viewport == null
+        }
+        val validViewport = viewport == null || (document.layers.isNotEmpty() &&
+            viewport.zoom in 1f..12f && viewport.x in 0f..1f && viewport.y in 0f..1f &&
+            viewport.basis == ProCanvasSetup.from(document))
+        return if (current && validTarget && validViewport) this
+        else neutral(workId, contentRevision, sourceRevision).copy(selectionUnavailable = true)
+    }
+
+    companion object {
+        fun neutral(workId: Long, contentRevision: Long, sourceRevision: Long) =
+            NativeProViewContext(workId, contentRevision, sourceRevision,
+                NativeProViewTarget.None, NativeProContextTool.LAYERS)
+    }
+}
+
 internal data class NativeProState(
     val ownerId: String,
     val document: ProDocument,
@@ -162,7 +208,8 @@ internal data class NativeProState(
     val entry: ProDocument?,
     val reset: ProDocument?,
     val baselines: Map<Long, ProWorkBaseline>,
-    val history: ProHistory
+    val history: ProHistory,
+    val settledContext: NativeProViewContext? = null
 )
 
 internal data class NativeWorkLink(
@@ -187,8 +234,16 @@ internal data class NativeWorkState(
 
 internal data class NativeWorkPrepared(
     val manifest: NativeManifestRef,
-    val state: NativeWorkState
-)
+    val state: NativeWorkState,
+    val proSelectionUnavailable: Boolean = false
+) {
+    fun stateForInstall(): NativeWorkState {
+        if (!proSelectionUnavailable) return state
+        val pro = requireNotNull(state.pro)
+        val view = requireNotNull(pro.settledContext)
+        return state.copy(pro = pro.copy(settledContext = view.copy(selectionUnavailable = true)))
+    }
+}
 
 internal data class NativeWorkSummary(
     val ref: NativeWorkRef,
