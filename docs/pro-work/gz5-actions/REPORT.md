@@ -6,11 +6,11 @@ Astra assignment [7684516544](https://github.com/MrSkyrimFan/GZ-Mobile-001/issue
 
 Actual prompt start: 2026-12-14 01:24:58.482 UTC, verified by Astra7684553353. Stop new intake by 03:15 UTC December 14. This work addresses the remaining P11 unsupported-step report requirement. Other reusable operations, interchange, integrated qualification, physical evidence and owner acceptance stay open.
 
-## Exact prepared inputs
+## Exact qualification inputs
 
 - Base: `e01cc0ae460d38067212be517e22278573232c97`; tree `8d899ddc77bd88de035aeb6a964253474dd285f8`.
 - Application: `1c47eeac08d83d473dad597bd09bdd72f1e5adae`; tree `d421f07bc5a9f547b479bb7c30af53113446de82`; sole parent base; branch `gpt/gz5-action-report`.
-- Private check: `6bbf7b1866da03162355dc869e4d801271a395f2`; tree `cf7cb491ec2523bf5f7759807d1328dd04f20ea8`; immediate application parent. Prepared for `gpt/gz5-check-report`; no dispatch is claimed by this revision of the report.
+- Private check: `6bbf7b1866da03162355dc869e4d801271a395f2`; tree `cf7cb491ec2523bf5f7759807d1328dd04f20ea8`; immediate application parent. Published on `gpt/gz5-check-report` at 01:36:35 UTC; run 49192840805 attempt 1.
 - Production component: `2b59737a493572f9804015d39f93dc40602c9403`.
 - Fixture component: `e753cbf6c496d22c30c95d16ba61e4ce195039fb`, superseding draft `fc7809ea4e2f14e91db634412b52e845f9065f77`.
 
@@ -56,4 +56,16 @@ Named reopen here is in-session with a fresh workId, not an external process-col
 
 ## Evidence state and limits
 
-Prepared source and static review only at this checkpoint. No runtime pass, READY, Standard reservation, merge, handset package, Video or release is claimed. The first run and any failure, diagnosis, retained pass, justified retry, signed identities and current-base handoff will be appended by the sole evidence owner. Remaining P11 operations and all separate physical/owner gates stay open.
+Source review and the full JVM/build/signing input job are verified. Android methods remain pending at this checkpoint; no Android pass, READY, Standard reservation, merge, handset package, Video or release is claimed. The sole evidence owner will append terminal results, any failure and diagnosis, retained passes and current-base handoff. Remaining P11 operations and all separate physical/owner gates stay open.
+
+
+## Qualification input receipt — 2026-12-14 01:47:54 UTC
+
+- [Run 49192840805](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49192840805), attempt 1; exact push/check identity verified. Source preflight: [7684711021](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684711021). Accepted run: [7684771631](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684771631).
+- Job 151331828704 completed the original unfiltered `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` gate in 6m46s. No JVM count is inferred from the Gradle task summary.
+- [Signed inputs artifact 16709094076](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49192840805/artifacts/16709094076), archive digest `db8f53603f7861163cca9da793b905c7fed1b74a7bf8d32758b147885e4ae9c5`. Individual receipt files were read and matched to the application tree, check checkout and exact six selectors.
+- Application SHA-256: `d4c0d566dbeb164983d9aa25dd324c0b036d04432cfe6c0e9a363eb490635ae5`.
+- Instrumentation SHA-256: `d4d570ca1a6f7fb9a5466206ec448719b7d824d407fd0c8d955a79a957fbb795`.
+- Both APK signature receipts verify v2 with signer SHA-256 `4799fdb95a298780466eb59ab51146b592c2636d48044e01d68d1dcaa6373ad2`.
+- Status request start 01:46:41 UTC: API 29 job 151334505079 and API 35 job 151334505099 executing mounted tests. Terminal input evidence reads began 01:46:55 UTC. No tier pass yet.
+- [Input receipt in #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684900846). #427 occupies Standard. Roster7684816181 now has five Pro chats; PRO 5's assignment, `gpt/gz5-*` prefix, evidence ownership and 03:15 cutoff are unchanged.
