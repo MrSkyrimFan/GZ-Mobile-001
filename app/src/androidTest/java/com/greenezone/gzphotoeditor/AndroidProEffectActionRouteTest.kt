@@ -3750,6 +3750,265 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+
+    @Test
+    fun sameDialogReviewRebindingKeepsOldApplyCallbacksFromApplyingTheNewPlan() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-action-rebind-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val firstUri = source(owned, Color.rgb(17, 17, 17))
+            val secondUri = source(owned, Color.rgb(64, 64, 64))
+            val originals = mapOf(firstUri to bytes(firstUri), secondUri to bytes(secondUri))
+            val firstPhoto = image(2001, "Selected photo", firstUri, .25f, .375f)
+            val secondPhoto = image(2002, "Kept masked photo", secondUri, .75f, .375f)
+            val invert = ProEffectInstance(id(2011), ProPixelEffect.INVERT)
+            val siblingEffect = ProEffectInstance(id(2012), ProPixelEffect.INVERT)
+            val secondBytes = requireNotNull(originals[secondUri])
+            val digest = MessageDigest.getInstance("SHA-256").digest(secondBytes)
+                .joinToString("") { "%02x".format(it) }
+            val mask = ProPaintedEffectMask(
+                id(2013), siblingEffect.id, requireNotNull(secondPhoto.layerId),
+                requireNotNull(secondPhoto.nativePlacementId),
+                ProMaskSourceRef(digest, secondBytes.size.toLong(), ProPixelSize(64, 64)),
+                ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0)))
+            )
+            val masked = siblingEffect.copy(maskId = mask.id, paintedMask = mask)
+            val first = firstPhoto.copy(effectStack = ProEffectStack(
+                requireNotNull(firstPhoto.effectOwner()), listOf(invert)
+            ))
+            val second = secondPhoto.copy(effectStack = ProEffectStack(
+                requireNotNull(secondPhoto.effectOwner()), listOf(masked)
+            ))
+            val document = ProDocument(listOf(first, second), background = ProBackground.TRANSPARENT,
+                canvasSize = ProPixelSize(64, 64))
+            assertTrue(ProMath.valid(document))
+            val priorName = "Rebind prior"
+            assertTrue(ProStore.save(storage, priorName, document))
+            val prior = requireNotNull(ProStore.loadNamed(storage, priorName))
+            val target = ProSaveTarget(workId = 7, name = priorName, savedRef = prior.project)
+            val earlier = document.copy(layers = listOf(first.copy(opacity = .75f), second))
+            val later = document.copy(layers = listOf(first.copy(opacity = .875f), second))
+            val seededHistory = ProHistory(
+                undo = listOf(ProHistoryEntry(earlier, resetDocument = earlier, saveTarget = target)),
+                redo = listOf(ProHistoryEntry(later, resetDocument = earlier, saveTarget = target))
+            )
+            val library = ProActionLibrary(folder)
+            val a = library.save("Quarter opacity", ProPhotoOpacityActionPattern(.25f))
+            val b = library.save("Half opacity", ProPhotoOpacityActionPattern(.5f))
+            val threshold = ProEffectActionPattern(ProEffectScope.LAYER_CONTENT,
+                listOf(ProPortableEffect(ProPixelEffect.THRESHOLD, .75f, 255, true)))
+            val c = library.save("Add threshold", threshold)
+            val recordBytes = listOf(a, b, c).associate { action ->
+                val file = File(File(folder, "pro-actions-v1"), action.id + ".json")
+                file to file.readBytes()
+            }
+            val work = Work(document)
+            route = work
+            work.session.value = work.session.value.copy(
+                history = seededHistory, resetDocument = earlier, saveTarget = target,
+                nextWorkId = 8, contentRevision = 4, sourceRevision = 2
+            )
+            mount(work, storage)
+
+            fun awaitPhase(phase: String, condition: () -> Boolean) {
+                try {
+                    rule.waitUntil(15_000, condition)
+                } catch (failure: Exception) {
+                    val actual = rule.runOnIdle {
+                        val session = work.session.value
+                        "layers=" + work.document.value.layers.map { layer ->
+                            "${layer.name}: opacity=${layer.opacity}, effects=" +
+                                layer.effectStack?.effects?.map { it.kind to it.id }
+                        } + "; undo=${session.history.undo.size}, redo=${session.history.redo.size}" +
+                            "; selected=${session.selectedLayer}, contentRevision=${session.contentRevision}" +
+                            "; sourceRevision=${session.sourceRevision}, saveTarget=${session.saveTarget}"
+                    }
+                    throw AssertionError("Timed out during $phase; actual $actual", failure)
+                }
+            }
+            fun awaitText(phase: String, text: String) = awaitPhase("$phase: expected '$text'") {
+                rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+            fun assertCustody(phase: String) {
+                assertEquals("$phase: prior named project", prior, ProStore.loadNamed(storage, priorName))
+                recordBytes.forEach { (file, content) ->
+                    assertArrayEquals("$phase: action ${file.name}", content, file.readBytes())
+                }
+                originals.forEach { (uri, content) ->
+                    assertArrayEquals("$phase: original $uri", content, bytes(uri))
+                }
+            }
+            fun assertKept(phase: String, expected: ProDocument, session: ProWorkspaceSession) {
+                val now = rule.runOnIdle { work.document.value to work.session.value }
+                assertSame("$phase: document identity", expected, now.first)
+                assertEquals("$phase: history", session.history, now.second.history)
+                assertEquals("$phase: selected layer", session.selectedLayer, now.second.selectedLayer)
+                assertEquals("$phase: content revision", session.contentRevision, now.second.contentRevision)
+                assertEquals("$phase: source revision", session.sourceRevision, now.second.sourceRevision)
+                assertEquals("$phase: save target", session.saveTarget, now.second.saveTarget)
+                assertSame("$phase: untouched sibling", second, now.first.layers[1])
+                assertSame("$phase: sibling mask", mask,
+                    now.first.layers[1].effectStack?.effects?.single()?.paintedMask)
+                assertCustody(phase)
+            }
+
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effect-actions-open")
+            awaitPhase("initial library: all three supported records enabled") {
+                listOf(a, b, c).all { action ->
+                    rule.onAllNodes(hasTestTag("pro-effect-action-${action.id}") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            tag("pro-effect-action-${a.id}")
+            awaitText("review A", "Selected photo · 100% → 25%")
+            val oldA = requireNotNull(rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            tag("pro-effect-action-${b.id}")
+            awaitText("review B in the same dialog", "Selected photo · 100% → 50%")
+            rule.onNodeWithTag("pro-effect-action-${b.id}").assertIsSelected()
+            val before = rule.runOnIdle { work.session.value }
+            assertEquals(seededHistory, before.history)
+            rule.runOnIdle { oldA() }
+            assertKept("retained A after selecting B", document, before)
+            rule.onNodeWithTag("pro-effect-action-${b.id}").assertIsSelected()
+            rule.onNodeWithText("Selected photo · 100% → 50%").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+            tag("pro-effect-action-apply", scroll = false)
+            val halfDocument = document.copy(layers = listOf(first.copy(opacity = .5f), second))
+            awaitPhase("fresh B: selected photo becomes half opaque") { work.document.value == halfDocument }
+            val (afterB, sessionB) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(before.contentRevision + 1L, sessionB.contentRevision)
+            assertEquals(before.sourceRevision, sessionB.sourceRevision)
+            assertEquals(before.saveTarget, sessionB.saveTarget)
+            assertEquals(before.history.undo, sessionB.history.undo.dropLast(1))
+            assertEquals(document, sessionB.history.undo.last().document)
+            assertTrue(sessionB.history.redo.isEmpty())
+            assertSame(first.effectStack, afterB.layers[0].effectStack)
+            assertKept("fresh B changes only opacity", afterB, sessionB)
+
+            tag("pro-effect-actions-open")
+            awaitPhase("reopened library: threshold record enabled") {
+                rule.onAllNodes(hasTestTag("pro-effect-action-${c.id}") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            tag("pro-effect-action-${c.id}")
+            awaitText("review C in Replace mode", "Selected photo · 1 → 1 effects")
+            rule.onNodeWithTag("pro-effect-action-mode-replace").assertIsSelected()
+            val oldReplace = requireNotNull(rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            tag("pro-effect-action-mode-append")
+            awaitText("review C in Append mode in the same dialog", "Selected photo · 1 → 2 effects")
+            rule.onNodeWithTag("pro-effect-action-mode-append").assertIsSelected()
+            val beforeAppend = rule.runOnIdle { work.session.value }
+            rule.runOnIdle { oldReplace() }
+            assertKept("retained Replace after selecting Append", afterB, beforeAppend)
+            rule.onNodeWithTag("pro-effect-action-mode-append").assertIsSelected()
+            rule.onNodeWithText("Selected photo · 1 → 2 effects").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsEnabled()
+            tag("pro-effect-action-apply", scroll = false)
+            awaitPhase("fresh Append: one threshold follows the kept invert") {
+                work.document.value.layers[0].effectStack?.effects?.map { it.kind } ==
+                    listOf(ProPixelEffect.INVERT, ProPixelEffect.THRESHOLD)
+            }
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            val effects = requireNotNull(applied.layers[0].effectStack).effects
+            assertSame(invert, effects.first())
+            assertEquals(threshold.effects.single(), ProPortableEffect.from(effects.last()))
+            assertFalse(effects.last().id in setOf(invert.id, siblingEffect.id, mask.id))
+            assertEquals(afterB, applied.copy(layers = listOf(
+                applied.layers[0].copy(effectStack = afterB.layers[0].effectStack), applied.layers[1]
+            )))
+            assertEquals(beforeAppend.contentRevision + 1L, after.contentRevision)
+            assertEquals(beforeAppend.sourceRevision, after.sourceRevision)
+            assertEquals(beforeAppend.saveTarget, after.saveTarget)
+            assertEquals(beforeAppend.history.undo, after.history.undo.dropLast(1))
+            assertEquals(afterB, after.history.undo.last().document)
+            assertTrue(after.history.redo.isEmpty())
+            assertKept("fresh Append changes only the selected effect stack", applied, after)
+            val expectedPixels = listOf(Color.argb(128, 255, 255, 255), Color.rgb(64, 64, 64), Color.TRANSPARENT)
+            assertEquals(expectedPixels, samples(storage, applied))
+
+            history("Undo")
+            awaitPhase("Undo Append: recover the post-B document") { work.document.value == afterB }
+            history("Undo")
+            awaitPhase("Undo B: recover the initial document") { work.document.value == document }
+            assertEquals(before.history.undo, rule.runOnIdle { work.session.value.history.undo })
+            history("Redo")
+            awaitPhase("Redo B: restore half opacity only") { work.document.value == afterB }
+            history("Redo")
+            awaitPhase("Redo Append: restore the two-effect stack") { work.document.value == applied }
+            assertCustody("after Undo and Redo")
+
+            val resultName = "Rebind result"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(resultName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            awaitPhase("Save as: new named project is the current target") {
+                work.session.value.saveTarget.savedRef?.name == resultName
+            }
+            val saved = requireNotNull(ProStore.loadNamed(storage, resultName))
+            assertEquals(applied, saved.content.document)
+            val savedTarget = rule.runOnIdle { work.session.value.saveTarget }
+            option("Open project…")
+            touch(resultName, scroll = true)
+            awaitPhase("named reopen: independent work owns the persisted document") {
+                val current = work.session.value.saveTarget
+                current.savedRef == saved.project && current.workId != savedTarget.workId &&
+                    work.document.value == applied
+            }
+            val reopened = rule.runOnIdle { work.document.value }
+            assertEquals(second, reopened.layers[1])
+            assertEquals(mask, reopened.layers[1].effectStack?.effects?.single()?.paintedMask)
+            assertEquals(expectedPixels, samples(storage, reopened))
+
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                awaitText("export the reopened named project", "Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally { instrumentation.removeMonitor(monitor) }
+            val png = bytes(output)
+            assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                // Invert(17) is 238, then threshold(.75) is white; replacing invert would be black.
+                assertEquals(Color.argb(128, 255, 255, 255), decoded.getPixel(16, 32))
+                assertEquals("The sibling's mask hole keeps the original pixel",
+                    Color.rgb(64, 64, 64), decoded.getPixel(48, 32))
+                assertEquals("The sibling's effect stays enabled outside its mask hole",
+                    Color.rgb(191, 191, 191), decoded.getPixel(42, 32))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(32, 10))
+            } finally { decoded.recycle() }
+            assertCustody("after named reopen and independent PNG decode")
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun source(
         owned: MutableList<Uri>, color: Int, rightColor: Int? = null, lowerRightColor: Int? = null
     ): Uri {
