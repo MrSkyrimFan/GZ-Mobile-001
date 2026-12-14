@@ -1,6 +1,23 @@
 {
-  "status": "in_progress_no_runtime_credit",
-  "observed_run": {
+  "run": 49364074412,
+  "attempt": 1,
+  "event": "push",
+  "application": {
+    "commit": "3b82b996e501c06eaf7458e3689ead12570549f8",
+    "tree": "3a0b76e28ceff82765743e451a07ef18b145a599",
+    "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b"
+  },
+  "check": {
+    "commit": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6",
+    "tree": "c6a7550ecf090b901ac30fbeaa2379685c2e78d4"
+  },
+  "status": "qualified_acknowledged_context_only",
+  "verified_at": "2026-12-14 19:00:28 UTC",
+  "qualified_comment": 7710510181,
+  "watch": "closed",
+  "terminal_status_request": "2026-12-14 18:58:01 UTC",
+  "terminal_evidence_request": "2026-12-14 18:58:15 UTC",
+  "run_metadata": {
     "id": 49364074412,
     "name": "Verify Pro 5 context recovery",
     "node_id": "WFR_kwLOV2KYW88AAAALflP_rA",
@@ -10,8 +27,8 @@
     "display_title": "Qualify corrected Pro context Activity mounts with original signed gates",
     "run_number": 907,
     "event": "push",
-    "status": "in_progress",
-    "conclusion": null,
+    "status": "completed",
+    "conclusion": "success",
     "workflow_id": 435313715,
     "check_suite_id": 133445331660,
     "check_suite_node_id": "CS_kwDOV2KYW88AAAAfEfYqzA",
@@ -19,7 +36,7 @@
     "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49364074412",
     "pull_requests": [],
     "created_at": "2026-12-14T18:45:23Z",
-    "updated_at": "2026-12-14T18:45:28Z",
+    "updated_at": "2026-12-14T18:57:26Z",
     "actor": {
       "login": "MrSkyrimFan",
       "id": 221766395,
@@ -224,49 +241,741 @@
       "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
     }
   },
-  "request_clock": "2026-12-14 18:45:35 UTC",
-  "application": {
-    "ref": "gpt/gz5-s03-app-r2",
-    "commit": "3b82b996e501c06eaf7458e3689ead12570549f8",
-    "tree": "3a0b76e28ceff82765743e451a07ef18b145a599",
-    "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b"
-  },
-  "check": {
-    "ref": "gpt/gz5-context-check4",
-    "commit": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6",
-    "tree": "c6a7550ecf090b901ac30fbeaa2379685c2e78d4",
-    "published": true
-  },
-  "planned_selectors": {
-    "ordinary": [
-      "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
-      "com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork"
-    ],
-    "external_method": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
-    "external_phases": [
-      "seed",
-      "reopen"
-    ],
-    "api_levels": [
-      29,
-      35
-    ],
-    "state": "Planned only; no qualification has occurred."
-  },
-  "source_preflight": 7710061138,
-  "accepted_comment": 7710068835,
-  "first_failure_archive": {
-    "app": "dc76c92f11e4f7004f40ba1b88d5b98cb2d93baa",
-    "check": "532148ceccc98e44d707652e1f26c3ada2384042",
-    "run": 49359384984,
-    "attempt": 1,
-    "status": "input passed; both ordinary methods failed per tier at missing ActivityResultRegistryOwner; external phases unreached",
-    "archive_commit": "ce9108c6e7d4506bc1d0539d846ae5bdfa456b10",
-    "archive": "docs/pro-work/gz5-context/r1/",
-    "watch": "closed",
-    "failure_comments": [
-      7709824635,
-      7709851509
+  "jobs": {
+    "jobs": [
+      {
+        "id": 151918796308,
+        "name": "inputs",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 49364074412,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Verify the application source pin",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Check the two runner selector modes before provisioning an emulator",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Select the exact affected mounted tests",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Run sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8
+          },
+          {
+            "name": "Run gradle/actions/setup-gradle@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9
+          },
+          {
+            "name": "Verify brand and no forbidden permissions",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10
+          },
+          {
+            "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Extract all eleven canonical RAW originals from the verified Pro 5 test APK",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Verify existing and provision missing RAW fixtures",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Verify JVM and assemble one exact app and instrumentation pair",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          },
+          {
+            "name": "Post Run gradle/actions/setup-gradle@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 28
+          },
+          {
+            "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 29
+          },
+          {
+            "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 30
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 31
+          }
+        ]
+      },
+      {
+        "id": 151924617655,
+        "name": "exact-repair-precheck (29)",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 49364074412,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Verify the exact shared app and test APK bytes",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run sdkmanager \"build-tools;36.0.0\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Enable KVM",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8
+          },
+          {
+            "name": "Run the exact ordinary methods and Pro-only external recovery phases",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9
+          },
+          {
+            "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10
+          },
+          {
+            "name": "Verify exact precheck identities",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23
+          },
+          {
+            "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25
+          }
+        ]
+      },
+      {
+        "id": 151924618524,
+        "name": "exact-repair-precheck (35)",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 49364074412,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Verify the exact shared app and test APK bytes",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run sdkmanager \"build-tools;36.0.0\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Enable KVM",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8
+          },
+          {
+            "name": "Run the exact ordinary methods and Pro-only external recovery phases",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9
+          },
+          {
+            "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10
+          },
+          {
+            "name": "Verify exact precheck identities",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23
+          },
+          {
+            "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25
+          }
+        ]
+      }
     ]
-  }
+  },
+  "artifacts": {
+    "artifacts": [
+      {
+        "id": 16797591597,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1612272,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16797591597",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16797591597/zip",
+        "expired": false,
+        "created_at": "2026-12-14T18:57:24Z",
+        "expires_at": "2027-03-14T18:45:23Z",
+        "updated_at": "2026-12-14T18:57:24Z",
+        "digest": "sha256:cad5c74bd81895bec8ad1a8a3689d3927ae42196672177885c8ec0c4770a79e2",
+        "workflow_run": {
+          "id": 49364074412,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/gz5-context-check4",
+          "head_sha": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6"
+        }
+      },
+      {
+        "id": 16797036312,
+        "name": "pilot-signed-inputs-and-shard-plan",
+        "size_in_bytes": 213478514,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16797036312",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16797036312/zip",
+        "expired": false,
+        "created_at": "2026-12-14T18:53:18Z",
+        "expires_at": "2027-03-14T18:45:23Z",
+        "updated_at": "2026-12-14T18:53:18Z",
+        "digest": "sha256:5c646cf0dd98c678b29aaa087a500cc707a180f8486602908d1764d3d6103eeb",
+        "workflow_run": {
+          "id": 49364074412,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/gz5-context-check4",
+          "head_sha": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6"
+        }
+      },
+      {
+        "id": 16796507182,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 549064,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16796507182",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16796507182/zip",
+        "expired": false,
+        "created_at": "2026-12-14T18:57:10Z",
+        "expires_at": "2027-03-14T18:45:23Z",
+        "updated_at": "2026-12-14T18:57:10Z",
+        "digest": "sha256:edcfe197fa168890d4c49de32847c369ca6de9319e1ce6f3a3bd7991b61ddcd4",
+        "workflow_run": {
+          "id": 49364074412,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "gpt/gz5-context-check4",
+          "head_sha": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6"
+        }
+      }
+    ]
+  },
+  "actual_input": {
+    "artifact": {
+      "id": 16797036312,
+      "sha256": "5c646cf0dd98c678b29aaa087a500cc707a180f8486602908d1764d3d6103eeb",
+      "size": 213478514
+    },
+    "receipts": {
+      "apks.sha256": "d354254849b1690378e292559f912cdaa337a6f5ce930e1db2a687eb1e960dc2  app.apk\nf3e69d9fc4a8a6e917861f90f1d7994c811d10d7d4121c8f7d4e20ce21b95e24  test.apk\n",
+      "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9\nSigner #1 certificate SHA-1 digest: cc62ae71c5a1eb4488b92416a389a52c6c0483c5\nSigner #1 certificate MD5 digest: 83ab5c7bdb49a0e038b6402d43037217\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 49a283f711d66261be7dbcbaff998ddbaa7f486f2ed0b48b3523b33bba8888a7\nSigner #1 public key SHA-1 digest: d7590778ebd1358d625c990de627b04796638b73\nSigner #1 public key MD5 digest: db632de58e724ea24042f72b76bec748\n",
+      "application-tree.txt": "3a0b76e28ceff82765743e451a07ef18b145a599\n",
+      "pilot-checkout.txt": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6\n",
+      "precheck-methods.csv": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext,com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork\n",
+      "raw-fixtures.sha256": "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38  canon_350d_raw_pixls_758.cr2\ne975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a  canon_450d_raw_pixls_1353.cr2\n0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595  canon_400d_raw_pixls_1764.cr2\n775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be  canon_40d_raw_pixls_2101.cr2\nfb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f  canon_30d_raw_pixls_1791.cr2\n08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c  canon_1000d_raw_pixls_1616.cr2\ndb78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033  canon_20d_raw_pixls_1018.cr2\n876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1  sony_a7s_iii_raw_pixls_5417.arw\n0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e  canon_500d_raw_pixls_911.cr2\n19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3  canon_t1i_pixls_1222.cr2\nbf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e  canon_kiss_pixls_1258.cr2\n",
+      "raw-source.txt": "run=49195566616 artifact=16710551479 name=pilot-signed-inputs-and-shard-plan\n",
+      "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9\nSigner #1 certificate SHA-1 digest: cc62ae71c5a1eb4488b92416a389a52c6c0483c5\nSigner #1 certificate MD5 digest: 83ab5c7bdb49a0e038b6402d43037217\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 49a283f711d66261be7dbcbaff998ddbaa7f486f2ed0b48b3523b33bba8888a7\nSigner #1 public key SHA-1 digest: d7590778ebd1358d625c990de627b04796638b73\nSigner #1 public key MD5 digest: db632de58e724ea24042f72b76bec748\n"
+    },
+    "apks": [
+      {
+        "schema": "gz-apk-v2-proof-v1",
+        "verified": true,
+        "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+        "file": "/workspace/scratch/0926f6081d0b/s03_artifacts/r2-app.apk",
+        "apk_size": 71354060,
+        "apk_sha256": "d354254849b1690378e292559f912cdaa337a6f5ce930e1db2a687eb1e960dc2",
+        "signer_count": 1,
+        "signers": [
+          {
+            "index": 0,
+            "certificate_sha256": "d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9",
+            "public_key_sha256": "49a283f711d66261be7dbcbaff998ddbaa7f486f2ed0b48b3523b33bba8888a7",
+            "public_key": {
+              "family": "RSA",
+              "bits": 2048
+            },
+            "certificates": [
+              {
+                "sha256": "d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9",
+                "der_bytes": 744,
+                "subject": "C=US,O=Android,CN=Android Debug",
+                "issuer": "C=US,O=Android,CN=Android Debug",
+                "serial_number": "1"
+              }
+            ],
+            "certificate_spki_matches": true,
+            "signed_data_sha256": "8749e19c4655188f7e1017aeb42a857fc862cf99fca66706a6c9415dbb1f3663",
+            "signed_data_empty_fourth_element": true,
+            "algorithms": [
+              {
+                "id": "0x0103",
+                "family": "RSA",
+                "signature_mode": "PKCS1v15",
+                "digest_algorithm": "sha256",
+                "signature_verified": true,
+                "content_digest_verified": true,
+                "content_digest": "db41d73023fb894ef049a33c519b02192543ee696b23dcfd11b9460f4f511eaa",
+                "chunk_count": 71
+              }
+            ],
+            "signed_attributes": []
+          }
+        ],
+        "content_digests": {
+          "sha256": "db41d73023fb894ef049a33c519b02192543ee696b23dcfd11b9460f4f511eaa"
+        },
+        "empty_fourth_element_sources": {
+          "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+          "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+          "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+          "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+        },
+        "manifest": {
+          "version_code": 29,
+          "version_name": "0.12.17",
+          "min_sdk": 29,
+          "target_sdk": 36,
+          "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+          "absent_declarations": [],
+          "string_pool_encoding": "utf-16le",
+          "sha256": "6a9e26d9cbab20c0c5ea73ab1e7493eacf7f220ee283d01009b7d8e7f8309389"
+        },
+        "expected_package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "certificate_sha256": "d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9",
+        "public_key_sha256": "49a283f711d66261be7dbcbaff998ddbaa7f486f2ed0b48b3523b33bba8888a7",
+        "zip": {
+          "entries": 151,
+          "expanded_bytes": 72307409,
+          "all_member_crcs_verified": true,
+          "has_classes_dex": true,
+          "comment_bytes": 0
+        },
+        "layout": {
+          "block_start": 71336187,
+          "block_size": 4096,
+          "cd_offset": 71340283,
+          "cd_size": 13755,
+          "eocd_offset": 71354038
+        },
+        "outer_signing_block_ids": [
+          "0x7109871a",
+          "0x42726577"
+        ],
+        "uninterpreted_outer_block_ids": [
+          "0x42726577"
+        ],
+        "not_verified": [
+          "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+          "certificate CA trust, validity policy, or a pinned debug-key identity",
+          "Android installation, execution, or test outcomes",
+          "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+        ]
+      },
+      {
+        "schema": "gz-apk-v2-proof-v1",
+        "verified": true,
+        "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+        "file": "/workspace/scratch/0926f6081d0b/s03_artifacts/r2-test.apk",
+        "apk_size": 194745605,
+        "apk_sha256": "f3e69d9fc4a8a6e917861f90f1d7994c811d10d7d4121c8f7d4e20ce21b95e24",
+        "signer_count": 1,
+        "signers": [
+          {
+            "index": 0,
+            "certificate_sha256": "d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9",
+            "public_key_sha256": "49a283f711d66261be7dbcbaff998ddbaa7f486f2ed0b48b3523b33bba8888a7",
+            "public_key": {
+              "family": "RSA",
+              "bits": 2048
+            },
+            "certificates": [
+              {
+                "sha256": "d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9",
+                "der_bytes": 744,
+                "subject": "C=US,O=Android,CN=Android Debug",
+                "issuer": "C=US,O=Android,CN=Android Debug",
+                "serial_number": "1"
+              }
+            ],
+            "certificate_spki_matches": true,
+            "signed_data_sha256": "1caf60662d0a4eeda060dffccc76dce1c9bf0e92d06fb83161f7a62afcb01194",
+            "signed_data_empty_fourth_element": true,
+            "algorithms": [
+              {
+                "id": "0x0103",
+                "family": "RSA",
+                "signature_mode": "PKCS1v15",
+                "digest_algorithm": "sha256",
+                "signature_verified": true,
+                "content_digest_verified": true,
+                "content_digest": "5fd5852b36f2b8d48a595f20a48d3e25664e7b40fe63a62b16bc61b0d36fa335",
+                "chunk_count": 188
+              }
+            ],
+            "signed_attributes": []
+          }
+        ],
+        "content_digests": {
+          "sha256": "5fd5852b36f2b8d48a595f20a48d3e25664e7b40fe63a62b16bc61b0d36fa335"
+        },
+        "empty_fourth_element_sources": {
+          "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+          "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+          "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+          "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+        },
+        "manifest": {
+          "version_code": null,
+          "version_name": null,
+          "min_sdk": 29,
+          "target_sdk": 36,
+          "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+          "absent_declarations": [
+            "version_code",
+            "version_name"
+          ],
+          "string_pool_encoding": "utf-16le",
+          "sha256": "a03ea26653405c8ea101365f7993ff54dbc91ccff464601390ab6eedc7a16f32"
+        },
+        "expected_package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "certificate_sha256": "d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9",
+        "public_key_sha256": "49a283f711d66261be7dbcbaff998ddbaa7f486f2ed0b48b3523b33bba8888a7",
+        "zip": {
+          "entries": 121,
+          "expanded_bytes": 205919109,
+          "all_member_crcs_verified": true,
+          "has_classes_dex": true,
+          "comment_bytes": 0
+        },
+        "layout": {
+          "block_start": 194731111,
+          "block_size": 4096,
+          "cd_offset": 194735207,
+          "cd_size": 10376,
+          "eocd_offset": 194745583
+        },
+        "outer_signing_block_ids": [
+          "0x7109871a",
+          "0x42726577"
+        ],
+        "uninterpreted_outer_block_ids": [
+          "0x42726577"
+        ],
+        "not_verified": [
+          "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+          "certificate CA trust, validity policy, or a pinned debug-key identity",
+          "Android installation, execution, or test outcomes",
+          "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+        ]
+      }
+    ],
+    "raw11": [
+      {
+        "sha256": "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38",
+        "name": "canon_350d_raw_pixls_758.cr2",
+        "size": null,
+        "actual_size": 10586467
+      },
+      {
+        "sha256": "e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a",
+        "name": "canon_450d_raw_pixls_1353.cr2",
+        "size": null,
+        "actual_size": 17582091
+      },
+      {
+        "sha256": "0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595",
+        "name": "canon_400d_raw_pixls_1764.cr2",
+        "size": null,
+        "actual_size": 10968989
+      },
+      {
+        "sha256": "775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be",
+        "name": "canon_40d_raw_pixls_2101.cr2",
+        "size": null,
+        "actual_size": 10931826
+      },
+      {
+        "sha256": "fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f",
+        "name": "canon_30d_raw_pixls_1791.cr2",
+        "size": null,
+        "actual_size": 9254110
+      },
+      {
+        "sha256": "08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c",
+        "name": "canon_1000d_raw_pixls_1616.cr2",
+        "size": null,
+        "actual_size": 10994015
+      },
+      {
+        "sha256": "db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033",
+        "name": "canon_20d_raw_pixls_1018.cr2",
+        "size": 7489116,
+        "actual_size": 7489116
+      },
+      {
+        "sha256": "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1",
+        "name": "sony_a7s_iii_raw_pixls_5417.arw",
+        "size": 26533888,
+        "actual_size": 26533888
+      },
+      {
+        "sha256": "0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e",
+        "name": "canon_500d_raw_pixls_911.cr2",
+        "size": 19156997,
+        "actual_size": 19156997
+      },
+      {
+        "sha256": "19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3",
+        "name": "canon_t1i_pixls_1222.cr2",
+        "size": 23440801,
+        "actual_size": 23440801
+      },
+      {
+        "sha256": "bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e",
+        "name": "canon_kiss_pixls_1258.cr2",
+        "size": 22438430,
+        "actual_size": 22438430
+      }
+    ]
+  },
+  "receipt_verification": {
+    "apks": {
+      "app.apk": "d354254849b1690378e292559f912cdaa337a6f5ce930e1db2a687eb1e960dc2",
+      "test.apk": "f3e69d9fc4a8a6e917861f90f1d7994c811d10d7d4121c8f7d4e20ce21b95e24"
+    },
+    "application_tree": "3a0b76e28ceff82765743e451a07ef18b145a599",
+    "check": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6",
+    "containers": {
+      "api29": "edcfe197fa168890d4c49de32847c369ca6de9319e1ce6f3a3bd7991b61ddcd4",
+      "api35": "cad5c74bd81895bec8ad1a8a3689d3927ae42196672177885c8ec0c4770a79e2",
+      "inputs": "5c646cf0dd98c678b29aaa087a500cc707a180f8486602908d1764d3d6103eeb"
+    },
+    "limits": [
+      "No independent CI provenance, Git-parent, JVM/build, or APK-signature verification.",
+      "Native-state, PNG and original-custody claims remain passing fixture assertions."
+    ],
+    "result": "passed",
+    "signature_receipts": {
+      "basis": "apksigner runner receipts; not independent APK cryptography",
+      "certificate_sha256": [
+        "d6f947b3b41bc6c0cc8ea4467d4772d3488323da5c6d251689f47bdf4e6aaad9"
+      ],
+      "v2": true
+    },
+    "tiers": {
+      "29": {
+        "durable_dispatch_exits": {
+          "ordinary": null,
+          "reopen": null,
+          "seed": null
+        },
+        "elapsed_seconds": 126,
+        "external_invocations": {
+          "reopen": 1,
+          "seed": 1
+        },
+        "ordinary_methods": 2,
+        "pids": {
+          "reopen": 8930,
+          "seed": 8652,
+          "stopped_host": 8855
+        }
+      },
+      "35": {
+        "durable_dispatch_exits": {
+          "ordinary": 0,
+          "reopen": 0,
+          "seed": 0
+        },
+        "elapsed_seconds": 105,
+        "external_invocations": {
+          "reopen": 1,
+          "seed": 1
+        },
+        "ordinary_methods": 2,
+        "pids": {
+          "reopen": 4729,
+          "seed": 4426,
+          "stopped_host": 4648
+        }
+      }
+    }
+  },
+  "source_review": "Author/root/non-author exact five application files, complete source, full trees, ordered sole parents and eight private overlays independently matched before publication; no application diff in check.",
+  "build": "Full unfiltered JVM, app and instrumentation assemblies passed in 7m4s;72tasks executed.",
+  "limits": [
+    "Original APK belongs to actual#437 application3b82; current-base Canon composition remains source carry, not a new APK result.",
+    "Acknowledged recovery after live-host stop is separate from interruption inside publication or during a gesture.",
+    "Independent APK-v2 verification, source/CI/build provenance and receipt parsing are distinct completed checks."
+  ]
 }

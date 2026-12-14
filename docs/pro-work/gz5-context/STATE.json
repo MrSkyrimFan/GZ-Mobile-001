@@ -1,93 +1,46 @@
 {
-  "format": "gz5-s03-resume-v4",
-  "status": "CORRECTED_JOINT_S03_RUNNING_NEW_PUBLICATION_PHASE_AUTHORIZED",
-  "checkpoint_utc": "2026-12-14 18:47:48 UTC",
+  "format": "gz5-s03-resume-v5",
+  "status": "ACKNOWLEDGED_PRO_CONTEXT_QUALIFIED_PUBLICATION_PHASE_IN_PROGRESS",
+  "checkpoint_utc": "2026-12-14 19:04:07 UTC",
   "app": {
-    "ref": "gpt/gz5-s03-app-r2",
     "commit": "3b82b996e501c06eaf7458e3689ead12570549f8",
     "tree": "3a0b76e28ceff82765743e451a07ef18b145a599",
     "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b"
   },
   "check": {
-    "ref": "gpt/gz5-context-check4",
     "commit": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6",
-    "tree": "c6a7550ecf090b901ac30fbeaa2379685c2e78d4",
-    "published": true
+    "tree": "c6a7550ecf090b901ac30fbeaa2379685c2e78d4"
   },
-  "run": {
-    "id": 49364074412,
-    "attempt": 1,
-    "event": "push",
-    "created_at": "2026-12-14T18:45:23Z",
-    "accepted_comment": 7710068835
-  },
-  "ci": {
-    "owner": "PRO5",
-    "state": "in_progress",
+  "qualification": {
     "run": 49364074412,
     "attempt": 1,
-    "publish_request_utc": "2026-12-14 18:45:20 UTC",
-    "initial_discovery_utc": "2026-12-14 18:45:27 UTC",
-    "last_status_request_utc": "2026-12-14 18:45:35 UTC",
-    "next_status_not_before": "2026-12-14T18:48:35.000Z"
-  },
-  "review": {
-    "status": "Corrected input author/root/non-author source+assembly CLEAR; runtime pending.",
-    "fixture": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
-    "host": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
-    "driver": "f746c2b2139cf758529c033a9975f08a9ab56057",
-    "template": "6599e7eade9ef967c2070c2450fdb913350e38be",
-    "test_method_count": 2,
-    "external_phase_invocations_per_tier": 2,
-    "runtime": false,
-    "final_assembly_independent": true
-  },
-  "record_corrections": [
-    {
-      "record": "33012fc009df6a6f15a56e7e2693794dbcf9413c",
-      "issue": "SOURCE fixture entry retained a78 under source while77f was separately under content. Current record replaces source with exact77f and removes the duplicate field.",
-      "effect": "Application/check contained exact77f throughout; no application or CI input changed."
+    "event": "push",
+    "application": {
+      "commit": "3b82b996e501c06eaf7458e3689ead12570549f8",
+      "tree": "3a0b76e28ceff82765743e451a07ef18b145a599",
+      "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b"
     },
-    {
-      "record": "33012fc009df6a6f15a56e7e2693794dbcf9413c",
-      "issue": "18:19:00 source-note checkpoint label was not a sampled request clock; superseded by this sampled checkpoint. Actual publication/discovery/status request clocks are separately preserved.",
-      "effect": "No CI request cadence or delivery/cutoff change."
-    }
-  ],
-  "helpers": [
-    {
-      "name": "actions_contract",
-      "task": "Authorized bounded native/parent seam author; no CI"
+    "check": {
+      "commit": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6",
+      "tree": "c6a7550ecf090b901ac30fbeaa2379685c2e78d4"
     },
-    {
-      "name": "actions_fixture",
-      "task": "Authorized dedicated pre-ack fixture/private driver author; no CI"
-    },
-    {
-      "name": "actions_review",
-      "task": "Independent source-only joined review; no CI"
-    }
-  ],
-  "remaining_blockers": [
-    "Run49359384984/1 full build/signing/RAW/Android ordinary and live-interruption evidence pending.",
-    "Exact original logs/archives/APKs/source stamps/zero exits/JUnit/independent output proof must be verified at completion.",
-    "Current-base applicability and Astra namedslot required before any PR."
-  ],
-  "next": {
-    "owner": "PRO5",
-    "action": "Root scheduled own run/jobs at/after18:48:35UTC; source helpers continue separately authorized publication phase.",
-    "intake_close_utc": "2026-12-14T21:35:00Z",
-    "handoff_close_utc": "2026-12-14T21:49:00Z"
+    "status": "qualified_acknowledged_context_only",
+    "verified_at": "2026-12-14 19:00:28 UTC",
+    "qualified_comment": 7710510181,
+    "watch": "closed",
+    "terminal_status_request": "2026-12-14 18:58:01 UTC",
+    "terminal_evidence_request": "2026-12-14 18:58:15 UTC"
   },
-  "delivery_utc": "2026-12-14T17:51:01Z",
-  "intake_cutoff_utc": "2026-12-14T21:35:00Z",
-  "handoff_deadline_utc": "2026-12-14T21:49:00Z",
-  "failure_archive": "r1/",
-  "original_row_limit": {
-    "S03": "Current Pro acknowledged-context proof is failed/unqualified. A separate pre-acknowledgement publication-interruption phase remains outside historical/current seed scope; shared NativeWorkStore ownership requested in7709905574. Collage external child phase source exists; exact archived phase receipt not bound in finite review.",
-    "S02": "No new production defect established. Genuine v5-v7 writers and shared transactional failure/retry receipts retained. Native145 current fixture a99f2d30 exists; qualification is Pro4, ProStore author Pro1. Generated predecessor controls are not historical-writer captures."
+  "current_base": {
+    "commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
+    "verified_at": "2026-12-14 18:49:07 UTC",
+    "parent_blob": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+    "released_canon_s03": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+    "release_comment": 7710510181,
+    "limit": "Original runtime stays on#437. Source applicability and exact current-base composition required at submission."
   },
-  "prior_failed_input": {
+  "prior_failure": {
     "app": "dc76c92f11e4f7004f40ba1b88d5b98cb2d93baa",
     "check": "532148ceccc98e44d707652e1f26c3ada2384042",
     "run": 49359384984,
@@ -107,12 +60,66 @@
       7710048552
     ],
     "active_comment": 7710082561,
-    "status": "source development only; no new run",
+    "status": "Separate two-file source component published; root mechanical reversal clear; independent review and fixture/driver in progress.",
     "source_author": "actions_contract: NativeWorkStore1517 and PhotoEditorScreen75b only",
     "fixture_driver_author": "actions_fixture: dedicated test c2d and private driver f746 only",
     "reviewer": "actions_review",
     "root": "workflow binding, actual sole CI, composition and coordination",
     "scope": "Per-call default-null observer after catalog verify/sync before pending commit; actual parent Invert, first candidate hold, raw A/B/pending custody, live resumed PID force-stop, distinct fresh rollback A and usable fresh edit/output; expected aborted seed separate from passing completed phases.",
-    "excluded": "No shared publisher, schema, ProStore, ProWorkspaceScreen, MainActivity or global hook."
-  }
+    "excluded": "No shared publisher, schema, ProStore, ProWorkspaceScreen, MainActivity or global hook.",
+    "source_commit": "2c8b41b819946c1190f484cabd77dd0ebcc43215",
+    "tree": "73e21ee2b38f00d3c74e83dd0f0df99f0a9f8402",
+    "store_blob": "ce50dfe88126f8022b1b3b681f987d4f7f0e324b",
+    "parent_blob": "99c2dcacbe9ff406192eb52c5b5388d8d901e5b6"
+  },
+  "helpers": [
+    {
+      "name": "actions_contract",
+      "task": "Authorized bounded native/parent seam author; no CI"
+    },
+    {
+      "name": "actions_fixture",
+      "task": "Authorized dedicated pre-ack fixture/private driver author; no CI"
+    },
+    {
+      "name": "actions_review",
+      "task": "Independent source-only joined review; no CI"
+    }
+  ],
+  "remaining": [
+    "Finish separately authorized real pre-acknowledgement publication phase source and joined qualification.",
+    "Publish exact current-base applicable component/READY and await Astra named integration slot.",
+    "R07 shared admission contract and optional later PSD empty-Pro guard are separate coordinated dependencies; no changes allocated yet.",
+    "S03/S02 original rows stay open at their declared scope; no whole-row or device/owner closure."
+  ],
+  "coordination": {
+    "Pro1": "Released Canon+S03 parent6c82 plus qualified Model/Codec/test in7710510181; preserve destination/host applicability.",
+    "Pro2": "R07 proposal7710190362 under finite source review before agreement/edits.",
+    "Pro3": "PSD1034 empty-Pro NativeWorkCodec guard request7710355704 awaiting exact released carrier/schema, separate from S03/R07."
+  },
+  "next_owner": "PRO5",
+  "cutoffs": {
+    "intake": "2026-12-14T21:35:00Z",
+    "handoff": "2026-12-14T21:49:00Z"
+  },
+  "watch": "closed",
+  "limits": [
+    "Astra alone slots/merges; Pro3 queue/canonical/Standard; Sol parked.",
+    "PRO5 sole S03 evidence; no competing check or Actions replay.",
+    "No handset, Video, release or unrelated edit.",
+    "Intake21:35UTC and final21:49UTC or earlier stop/handback.",
+    "Source-only is not qualification."
+  ],
+  "record_corrections": [
+    {
+      "record": "33012fc009df6a6f15a56e7e2693794dbcf9413c",
+      "issue": "SOURCE fixture entry retained a78 under source while77f was separately under content. Current record replaces source with exact77f and removes the duplicate field.",
+      "effect": "Application/check contained exact77f throughout; no application or CI input changed."
+    },
+    {
+      "record": "33012fc009df6a6f15a56e7e2693794dbcf9413c",
+      "issue": "18:19:00 source-note checkpoint label was not a sampled request clock; superseded by this sampled checkpoint. Actual publication/discovery/status request clocks are separately preserved.",
+      "effect": "No CI request cadence or delivery/cutoff change."
+    }
+  ]
 }
