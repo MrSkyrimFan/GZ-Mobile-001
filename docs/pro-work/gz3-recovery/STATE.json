@@ -1,0 +1,24 @@
+{
+  "status": "RECOVERY_QUALIFIED_CANONICAL_DOCS_REVIEWED",
+  "delivery": "2026-12-14T20:09:20.007Z",
+  "intake_stop": "2026-12-14T23:50:00Z",
+  "final_deadline": "2026-12-15T00:05:00Z",
+  "old_refs_frozen": true,
+  "notes_parent": "9669a4650c675da678f3c01107f2d0fc9a080b14",
+  "original_run": 49376195499,
+  "attempt": 1,
+  "last_remote_evidence_request": "2026-12-14 20:12:26 UTC",
+  "watch": "CLOSED",
+  "new_run": false,
+  "excluded_441_ci_reads": 0,
+  "actual_main": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+  "actual_main_tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+  "canonical_candidate": "c0b3b5b50799d501da3d20e099a19b088b4a812b",
+  "canonical_tree": "5f16338283bfaed34e614da5008b11db99a63b93",
+  "subtotals": {
+    "implementation": 17,
+    "qualification": 5,
+    "total": 22
+  },
+  "next": "Release qualified recovery and reviewed two-doc carry on #251; current-base P11 preparation under owner releases and Astra slot control."
+}

@@ -1,0 +1,495 @@
+{
+  "app": {
+    "sha": "9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+    "node_id": "C_kwDOV2KYW9oAKDlhN2RmYzQ0YWZiMzhkNjRkZTViYzIwNjc1N2UyYTY5ZGY3ZDg0Mzg",
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+    "author": {
+      "name": "MrSkyrimFan",
+      "email": "lancekirby16912@gmail.com",
+      "date": "2026-12-14T19:38:43Z"
+    },
+    "committer": {
+      "name": "MrSkyrimFan",
+      "email": "lancekirby16912@gmail.com",
+      "date": "2026-12-14T19:38:43Z"
+    },
+    "tree": {
+      "sha": "b15a3d66aeac9c0d800bbd1a9c9cd18786194945",
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees/b15a3d66aeac9c0d800bbd1a9c9cd18786194945"
+    },
+    "message": "feat(pro): compose bounded PSD copyright custody with released persistence owners",
+    "parents": [
+      {
+        "sha": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/6f8ac3597230901ceead4cf4c16532de85a897cf",
+        "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/6f8ac3597230901ceead4cf4c16532de85a897cf"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    }
+  },
+  "check": {
+    "sha": "fe8e73241ae2fb684c182263455b383ea7a8b4b8",
+    "node_id": "C_kwDOV2KYW9oAKGZlOGU3MzI0MWFlMmZiNjg0YzE4MjI2MzQ1NWIzODNlYTdhOGI0Yjg",
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/fe8e73241ae2fb684c182263455b383ea7a8b4b8",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/fe8e73241ae2fb684c182263455b383ea7a8b4b8",
+    "author": {
+      "name": "MrSkyrimFan",
+      "email": "lancekirby16912@gmail.com",
+      "date": "2026-12-14T19:39:14Z"
+    },
+    "committer": {
+      "name": "MrSkyrimFan",
+      "email": "lancekirby16912@gmail.com",
+      "date": "2026-12-14T19:39:14Z"
+    },
+    "tree": {
+      "sha": "04b2815195b8908d6b775e0ec9faa7bf7266be6c",
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees/04b2815195b8908d6b775e0ec9faa7bf7266be6c"
+    },
+    "message": "ci: pin four PSD copyright methods with unchanged signed tier gates",
+    "parents": [
+      {
+        "sha": "9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+        "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/9a7dfc44afb38d64de5bc206757e2a69df7d8438"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    }
+  },
+  "preflight": {
+    "recorded_at": "2026-12-14 19:43:43 UTC",
+    "state": "PREFLIGHT_CLEAR_UNPUBLISHED",
+    "assignment": 7711516009,
+    "reader": "Pro3 root",
+    "application": {
+      "head": "9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+      "tree": "b15a3d66aeac9c0d800bbd1a9c9cd18786194945",
+      "unchanged": 1081,
+      "paths": 22,
+      "leaves": 1103,
+      "parent": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+      "branch": "gpt/gz3-copyright-app",
+      "manifest": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
+          "owner": "Pro1/Pro5 qualified dependency",
+          "source": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+          "preimage": null
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+          "owner": "Pro1/Pro5 qualified dependency",
+          "source": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+          "preimage": null
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceCodecTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a99f2d305c28b3a118fc2be16e969556c8c6d7e8",
+          "owner": "Pro4",
+          "source": "33ea62f09d3ca9765c914928d56aad85e2326129",
+          "preimage": null
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceRangeTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f45b32228bf76512b254c7b1008061513fb7e7a4",
+          "owner": "Pro4",
+          "source": "33ea62f09d3ca9765c914928d56aad85e2326129",
+          "preimage": null
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceUiTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fed59087c63f9f4edbb32aa9f93fffc7b8837aea",
+          "owner": "Pro4",
+          "source": "33ea62f09d3ca9765c914928d56aad85e2326129",
+          "preimage": null
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdCopyrightCodecTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6b67e0bcf9cf48db14a50a71bd859c7227269dfb",
+          "owner": "Pro3",
+          "source": "551baef8bde66f0bc9ab86d9ad68ed5996a1fc5c",
+          "preimage": null
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdCopyrightUiTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d8ae2dc1227694f618577d80a3738789f9cfa75e",
+          "owner": "Pro3",
+          "source": "c1dc04ca5a8d36d25255ea9e63320ea7b2055710",
+          "preimage": null
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdEssentialTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "37efc4195d2192b9fe95910057e93029c7c4a83b",
+          "owner": "Pro3 previously qualified",
+          "source": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+          "preimage": null
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0adadc03bd656fab15026316fac212ae672c58b9",
+          "owner": "Pro5",
+          "source": "4d8c69b003cee298dec8df0a319f77cfe477fb4f",
+          "preimage": "00832f6e70c520da99630083edde8203414a66a3"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+          "owner": "Pro1/Pro5 qualified dependency",
+          "source": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+          "preimage": "547860374ba103fa767835cc1fd545a5add18b70"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+          "owner": "Pro1/Pro5 qualified dependency",
+          "source": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+          "preimage": "c02cf77a0a788e4683eba37c99d665a12ac5f62c"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c3cf80cd3b384ab2f86bd0871834780f3fdaac5d",
+          "owner": "Pro4",
+          "source": "33ea62f09d3ca9765c914928d56aad85e2326129",
+          "preimage": "3acd518d2b1be870221b3c794ff024f6f461c622"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "22eb484c16b42c56cc19851db810df663705dd6b",
+          "owner": "Pro1",
+          "source": "b69af3a1077acf2f7b1b786520df018b2bf90ee0",
+          "preimage": "84e08c5ab19369a50f133b2977f082e8327648db"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2df4a0e78019a902187ea0bc78cbf447e64010d9",
+          "owner": "Pro3",
+          "source": "e4ae3a084039769109267b17737f61b3234cad8f",
+          "preimage": "204301abc288168e3e6a11330024acdc8e65bd03"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCopyright.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "75a51c0acf4503873bffde882744e56d5ed711e0",
+          "owner": "Pro3",
+          "source": "e4ae3a084039769109267b17737f61b3234cad8f",
+          "preimage": null
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "64731118c87bd987be4d4387f339024fe545ac4f",
+          "owner": "Pro3",
+          "source": "e4ae3a084039769109267b17737f61b3234cad8f",
+          "preimage": "1b33df5edf1280acdb03e4e411d772e58978841c"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d4343dabbb99911df8375f00572cb98c8adefb3c",
+          "owner": "Pro1",
+          "source": "b69af3a1077acf2f7b1b786520df018b2bf90ee0",
+          "preimage": "c419f64b337b598939891da8f40935f1c27b9795"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+          "owner": "Pro1/Pro5 qualified dependency",
+          "source": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+          "preimage": "591a09c29cf8b530ad3809482e88240e19b2c8f3"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "08d00581b6493397df4e2183562977ba1a769475",
+          "owner": "Pro1/Pro5 qualified dependency",
+          "source": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+          "preimage": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e14023ff88ac1b6bc468724d9464bc29728abdf7",
+          "owner": "Pro1",
+          "source": "b83e8f5a4369366021db6fedc7634ad0f3f39971",
+          "preimage": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProPsdCopyrightTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "416ef719bd9f6eb4f829e6e8faee9b904f284462",
+          "owner": "Pro3",
+          "source": "e4ae3a084039769109267b17737f61b3234cad8f",
+          "preimage": null
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+          "owner": "Pro1/Pro5 qualified dependency",
+          "source": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+          "preimage": null
+        }
+      ]
+    },
+    "check": {
+      "head": "fe8e73241ae2fb684c182263455b383ea7a8b4b8",
+      "tree": "04b2815195b8908d6b775e0ec9faa7bf7266be6c",
+      "workflowBlob": "0781ff91121a2c7547b03f3ebf97af236b6b18c5",
+      "requested_overlay_paths": 7,
+      "net_changed_paths": 6,
+      "added": 5,
+      "modified": 1,
+      "identical_requested_script": "prepare-camera-raw-fixtures.sh",
+      "unchanged_existing": 1102,
+      "other_than_requested": 1101,
+      "parent": "9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+      "trigger_branch": "gpt/gz3-check-copyright",
+      "scripts": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        },
+        {
+          "path": ".github/scripts/prepare-camera-raw-fixtures.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f96606bb747b970fca010abf83d2f8332cdfb3a7"
+        }
+      ],
+      "workflow_changes": [
+        {
+          "line": 1,
+          "from": "name: Verify Pro 3 PSD essential record refusal",
+          "to": "name: Verify Pro 3 PSD copyright resource custody"
+        },
+        {
+          "line": 5,
+          "from": "    branches: [\"gpt/gz3-check-essential\"]",
+          "to": "    branches: [\"gpt/gz3-check-copyright\"]"
+        },
+        {
+          "line": 12,
+          "from": "  PILOT_APP_COMMIT: ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+          "to": "  PILOT_APP_COMMIT: 9a7dfc44afb38d64de5bc206757e2a69df7d8438"
+        },
+        {
+          "line": 13,
+          "from": "  EXPECTED_APPLICATION_TREE: 39cb7f0300b71bf1753033a0631bd81c7c7b3f14",
+          "to": "  EXPECTED_APPLICATION_TREE: b15a3d66aeac9c0d800bbd1a9c9cd18786194945"
+        },
+        {
+          "line": 100,
+          "from": "          printf '%s\\n' 'com.greenezone.gzphotoeditor.ProPsdEssentialTest#validVectorMaskRefusalKeepsDirtyWorkAndRecoversThroughNamedLayeredExport' > pilot-input/precheck-methods.csv",
+          "to": "          printf '%s\\n' 'com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146KeepsDistinctCopyrightAndEarlierCanonicalBytes,com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146RejectsMalformedOwnershipAndKeepsHealthyNamedRecovery,com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#psdCopyrightAdaptersPreserveOnlyValidCurrentCarrier,com.greenezone.gzphotoeditor.ProPsdCopyrightUiTest#populatedCopyrightImportKeepsNativeCustodyWithoutArchiveAndClearsWithLastLayer' > pilot-input/precheck-methods.csv"
+        }
+      ]
+    },
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146KeepsDistinctCopyrightAndEarlierCanonicalBytes",
+      "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146RejectsMalformedOwnershipAndKeepsHealthyNamedRecovery",
+      "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#psdCopyrightAdaptersPreserveOnlyValidCurrentCarrier",
+      "com.greenezone.gzphotoeditor.ProPsdCopyrightUiTest#populatedCopyrightImportKeepsNativeCustodyWithoutArchiveAndClearsWithLastLayer"
+    ],
+    "review": {
+      "author": "CLEAR on released components",
+      "root": "full complete22body readback; fullmanifest/tree/parent/relevantchangedproduction/commoncallers/complete3fixtures reviewed",
+      "non_author": {
+        "reviewer": "copyright_review",
+        "status": "CLEAR",
+        "scope": "fullnewcore/UI/final820linecodec; Model/Store146 parser/selector/byte/budget/namedroutes; exact22pathjoinedmanifest and source dependencies; entire273lineworkflow/all6scripts/fourdistinct@Test selectors"
+      }
+    },
+    "prior_qualified": {
+      "P10": {
+        "application": "33ea62f09d3ca9765c914928d56aad85e2326129",
+        "run": 49361168460,
+        "attempt": 1
+      },
+      "Clone": {
+        "run": 49361912974,
+        "attempt": 1,
+        "receipt": 7710329056
+      },
+      "S03": {
+        "run": 49364074412,
+        "attempt": 1,
+        "receipt": 7710510181,
+        "first_failure": 49359384984
+      },
+      "essential": {
+        "application": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+        "run": 49368360539,
+        "attempt": 1,
+        "fixture": "37efc4195d2192b9fe95910057e93029c7c4a83b",
+        "receipt": 7711159515,
+        "not_selected": true
+      }
+    },
+    "gates": [
+      "unfiltered JVM and both APK assemblies",
+      "canonical RAW seed46758268120/de5f2384 and all11originals",
+      "exactapplication/checkparent/tree/selector",
+      "independent APKv2/protectedcontent/certificateSPKI/literalpackages and samepair",
+      "freshinstall API29/35 256m/192m",
+      "exact4rawstarts/4passes andJUnit4/0/0/0 per tier",
+      "ordinary/capture/guestzero",
+      "API35durablecapture/dispatch/terminalzero"
+    ],
+    "limits": [
+      "no runtime result yet",
+      "onlycanonical1034onebyte0or1/name0..255 custody",
+      "additionalresourcesremain sourceonly with identifiednotices; handledICC1039/selection1069 separate",
+      "no arbitrary PSDmetadata/essentialadmission/ICC expansion",
+      "freshkeyedcomposition notprocessdeath or fullsessionhistorypersistence",
+      "no Hardness/R14/R07/observer input; qualifiedS03/Clone dependencies notnewlyqualified",
+      "no full P11 or owner/device release credit"
+    ],
+    "source_findings": [
+      {
+        "source": "d17e48c08f658f5879b7ecc356222a5df1e4b2cc",
+        "finding": "Initial143OuterStrokeamount.5 was not an exact discretewidth",
+        "correction": "LiteralamountBits0=onepixel in1bb24d8d; beforeCI"
+      },
+      {
+        "finding": "Native62effectalreadyenables oldstrictparser, masking overwritten146latch",
+        "correction": "Independentplain8root/directReset/wholeReset controls with explicit legacy-nesting positives;1bb then551ba;beforeCI"
+      }
+    ],
+    "reader_findings": [
+      {
+        "stage": "local detached-check tree bookkeeping before trigger",
+        "original": [
+          "Check non-overlay delta",
+          "unexpectedoverlays"
+        ],
+        "cause": "Initial reader assumed equal app/check leaf counts and seven net changes; second inspection retained the seven-net-change assumption. The declared seven requested overlay paths actually add four scripts plus workflow, modify one script, and retain identical prepare-camera-raw-fixtures.sh.",
+        "correction": "Compute exact changed set from known requested manifest versus complete base tree; confirmed6netpaths5adds1mod,7requestedexactSHAs/types/modes,all1102existingotherleaves unchanged/no deletion.",
+        "retry": "Read-only cached-tree correction; no Git rewrite or CI trigger/retry."
+      }
+    ],
+    "watch": {
+      "state": "UNPUBLISHED",
+      "reader": "Pro3 root",
+      "run": null,
+      "lastRequest": null
+    }
+  },
+  "actual_main": {
+    "sha": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "node_id": "C_kwDOV2KYW9oAKGJiNTA0N2QxNzA2MTVhMDI5NGQyNDQ4ZGZjZDliZmM3NWI4ODEyYmQ",
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "author": {
+      "name": "MrSkyrimFan",
+      "email": "lancekirby16912@gmail.com",
+      "date": "2026-12-14T20:14:55Z"
+    },
+    "committer": {
+      "name": "GitHub",
+      "email": "noreply@github.com",
+      "date": "2026-12-14T20:14:55Z"
+    },
+    "tree": {
+      "sha": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees/f3e2bf2344855a5fad95a20b9e781f4e700bfec5"
+    },
+    "message": "Merge pull request #441 from MrSkyrimFan/gpt/gz6-clone-s03-440\n\nRefresh saved Clone donors and recover settled Pro context",
+    "parents": [
+      {
+        "sha": "7c9c55704fb24d958700532a995b3da0db9997ab",
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/7c9c55704fb24d958700532a995b3da0db9997ab",
+        "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/7c9c55704fb24d958700532a995b3da0db9997ab"
+      },
+      {
+        "sha": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits/f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+        "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+      }
+    ],
+    "verification": {
+      "verified": true,
+      "reason": "valid",
+      "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrIE5ACRC1aQ7uu5UhlAAAMDAQAELytOi/lq+ZS36erQEHQnH/\nrzAZoiGNbp1oqPjnsIlk+3MKxK18t0/9U3QPmnKqqzUmLZX5kCkAEZ9ABP5Zxu0q\n2AwVbwYHGImAfa1jJvU6FBtfYpUwGepPgdBTsqzvwe8RLJbcEAvMIushhTa4WhHQ\nsl2CI88MfDrg+It3Z7h9nyWeISRvKHF3JSWIdaz6AWBGMq0R22RsBy0FKgwqFvKY\nqnjwcKUSX/SHjh7knDvnbp9a693uwGNGqpzLARcDNEWr130x/jMfxC5Hecilv1q4\nc6+HgMLjJCZuPuxKRHgtOIdKAcX/24UyQX4JXbYc61mEO+je4akaQbznhx2z4UM7\nPxYZS9Zwa4YIxvXF5ASQmfTORk/hK43LsajT1kp1aaBpNyWWm1uvk98UNme/64g8\nBrX8MkWr5yLALtqE/PaiAcinFSZSHY0RhFeUvX+QGTW62yFw1UjwoHSOWncvKvlA\nSmahgsK01QtdGbgrWadwxBN1U6SMEyTdCqHIO+5TH26ajNwo7xOubQNKiLLkjNZI\nl3keJtWzQUaFSPHoi+nEv5ja5RgLvWIpU9jP5E7z9InKsNUxMVYOijJAjM0EMQse\nftuGO/mJ4ZwhTt6CPYUhixXzHyKzFljaZveh3dYu25PLOU3y+nyf/UPGDSf9MteD\n1CZ1JuZX8ex0T7QOrk3E\n=3dBg\n-----END PGP SIGNATURE-----\n",
+      "payload": "tree f3e2bf2344855a5fad95a20b9e781f4e700bfec5\nparent 7c9c55704fb24d958700532a995b3da0db9997ab\nparent f4d2cd20b81702fd7b7ba26c455c75aab7ab8806\nauthor MrSkyrimFan <lancekirby16912@gmail.com> 1797279295 -0700\ncommitter GitHub <noreply@github.com> 1797279295 -0700\n\nMerge pull request #441 from MrSkyrimFan/gpt/gz6-clone-s03-440\n\nRefresh saved Clone donors and recover settled Pro context",
+      "verified_at": "2026-12-14T20:14:56Z"
+    }
+  }
+}

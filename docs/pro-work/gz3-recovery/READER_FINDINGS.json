@@ -1,0 +1,9 @@
+{
+  "stage": "successor offline receipt aggregation",
+  "failed_local_check": "Missing RAW provision verification: canon_20d_raw_pixls_1018.cr2",
+  "cause": "The first local reader required final-name OK log lines for all eleven RAW files. The frozen provisioner verifies the five newly downloaded originals at one temporary filename before moving them to their final names. Six preexisting originals use final-name lines.",
+  "evidence": "Original INPUT_LOG.txt at 19:44:44-19:44:52 and frozen prepare-camera-raw-fixtures.sh f96606bb747b970fca010abf83d2f8332cdfb3a7. All eleven actual packaged bytes had already matched their independent canonical SHA256 values before this log-shape assertion failed.",
+  "correction": "Keep all eleven actual packaged digest and specified length checks; require the six existing named OK lines and five original temporary-file OK lines. No altered APK, fixture, source, workflow, test predicate or CI request.",
+  "original_reader": "RECOVER-first.py",
+  "disposition": "Local analysis correction only; no application/test failure and no CI retry. Independent reviewer must inspect this exact difference."
+}

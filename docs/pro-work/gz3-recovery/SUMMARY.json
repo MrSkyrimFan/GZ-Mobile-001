@@ -1,0 +1,48 @@
+{
+  "run": 49376195499,
+  "attempt": 1,
+  "input_verified": true,
+  "tiers": {
+    "29": {
+      "starts": 4,
+      "passes": 4,
+      "failures": 0,
+      "seconds": 24.569,
+      "actual_method_order": [
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146RejectsMalformedOwnershipAndKeepsHealthyNamedRecovery",
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146KeepsDistinctCopyrightAndEarlierCanonicalBytes",
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#psdCopyrightAdaptersPreserveOnlyValidCurrentCarrier",
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightUiTest#populatedCopyrightImportKeepsNativeCustodyWithoutArchiveAndClearsWithLastLayer"
+      ]
+    },
+    "35": {
+      "starts": 4,
+      "passes": 4,
+      "failures": 0,
+      "seconds": 40.848,
+      "actual_method_order": [
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146RejectsMalformedOwnershipAndKeepsHealthyNamedRecovery",
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#native146KeepsDistinctCopyrightAndEarlierCanonicalBytes",
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightCodecTest#psdCopyrightAdaptersPreserveOnlyValidCurrentCarrier",
+        "com.greenezone.gzphotoeditor.ProPsdCopyrightUiTest#populatedCopyrightImportKeepsNativeCustodyWithoutArchiveAndClearsWithLastLayer"
+      ]
+    }
+  },
+  "app_sha256": "c5b15083490e6f6424d92b0f305af250875558591d7d5e1ad4c07f859b977c87",
+  "test_sha256": "fcf89511327fcc3b6b6419797f07d09781357957931fa022a3251d9f9c9f7065",
+  "certificate": "1cc98b2bb5695adeba8787f62bf5b7c1a41827e3140e9bfee4df6765dc22144a",
+  "spki": "e84c02c972feb2f9ed9ddacad73c5d1bac6e2d5c47b3cbcbe2e7f3ffcf0c279e",
+  "source_review": "original preflight retained; exact trees rebound by successor",
+  "independent_recovery_review": "CLEAR",
+  "no_new_run": true,
+  "watch": "CLOSED",
+  "last_remote_evidence_request": "2026-12-14 20:12:26 UTC",
+  "review": {
+    "type": "independent non-author source and derived-evidence review",
+    "read_only_consistency_checks": 91,
+    "reviewed_reader_sha256": "0846754287970fbdc4b750426e4e347bc5c8c36705b380d24145937e41822d21",
+    "reviewed_snapshot_sha256": "a98110a7f7ed1f80eac6f68e42a05de659938261f4e87d7df327e057eab4af96",
+    "pre_review_summary_sha256": "79381a60acf129cfb0d57b341b23fd1498a5fbf23399a6a89b63a423e9532408",
+    "no_original_ci_or_artifact_read_by_reviewer": true
+  }
+}
