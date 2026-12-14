@@ -1,0 +1,94 @@
+{
+  "run": 49359384984,
+  "attempt": 1,
+  "job": 151906034892,
+  "status": "failed",
+  "suite": {
+    "name": "Android ordinary shard",
+    "tests": "2",
+    "errors": "1",
+    "failures": "2",
+    "skipped": "0"
+  },
+  "cases": [
+    {
+      "classname": "com.greenezone.gzphotoeditor.ProContextRecoveryTest",
+      "name": "verifyProContext"
+    },
+    {
+      "classname": "com.greenezone.gzphotoeditor.ProContextRecoveryTest",
+      "name": "invalidTargetsFallBackWithoutChangingNamedWork"
+    }
+  ],
+  "raw_status_codes": [
+    "1",
+    "-2",
+    "1",
+    "-2"
+  ],
+  "external_reached": false,
+  "artifact": {
+    "key": "api29",
+    "path": "/workspace/scratch/0926f6081d0b/s03_artifacts/gz5-s03-api29.zip",
+    "sha256": "300f6ad8bb30901d117c06b0cbec0bda07a15b375bcd7310ffd7138fa024d036",
+    "size": 378874,
+    "artifact_id": 16795027783
+  },
+  "receipt_files": {
+    "apks.sha256": "9ba3c49ad1aed56b291971964edc794a119e061433dfd8b3e000c414404a6db8  pilot-input/app.apk\nb99b51dd5c29ac5bc79ee3dd38d5bea37ca40fc6ef3b684c36facbbdb8873c9b  pilot-input/test.apk\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "api-level.txt": "29\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: f123197c7eeff8b902925ba24a143ca631d427bebafb18b33213e95b328df5ae\nSigner #1 certificate SHA-1 digest: ac1070b46cf34df9dba82d14973fd589e9a28c80\nSigner #1 certificate MD5 digest: 978c7514cc47863fd4a75e1bda49cbd2\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: da98ee049dc85fda882013f79f2e2e13d07dff212f86fd3720e31cb042d2fb6a\nSigner #1 public key SHA-1 digest: 8bbd8184686a8bb0b42e2340523353e1bb09e849\nSigner #1 public key MD5 digest: 753daa9702e96a9fdd26e6f28bc15f8f\n",
+    "application-tree.txt": "bced62786cd1c222509d4552137c23e64d08755f\n",
+    "checkout.txt": "532148ceccc98e44d707652e1f26c3ada2384042\n",
+    "context-wrapper.completed-utc.txt": "2026-12-14T18:30:33Z\n",
+    "context-wrapper.exit-code.txt": "1\n",
+    "context-wrapper.started-utc.txt": "2026-12-14T18:29:52Z\n",
+    "heap.txt": "256m\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext,com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: f123197c7eeff8b902925ba24a143ca631d427bebafb18b33213e95b328df5ae\nSigner #1 certificate SHA-1 digest: ac1070b46cf34df9dba82d14973fd589e9a28c80\nSigner #1 certificate MD5 digest: 978c7514cc47863fd4a75e1bda49cbd2\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: da98ee049dc85fda882013f79f2e2e13d07dff212f86fd3720e31cb042d2fb6a\nSigner #1 public key SHA-1 digest: 8bbd8184686a8bb0b42e2340523353e1bb09e849\nSigner #1 public key MD5 digest: 753daa9702e96a9fdd26e6f28bc15f8f\n"
+  },
+  "archive_entries": [
+    "apks.sha256",
+    "app-install.txt",
+    "api-level.txt",
+    "app-signature.txt",
+    "application-tree.txt",
+    "checkout.txt",
+    "context-wrapper.completed-utc.txt",
+    "context-wrapper.exit-code.txt",
+    "context-wrapper.started-utc.txt",
+    "guest-setup.txt",
+    "heap.txt",
+    "methods.csv",
+    "ordinary/TEST-android-shard.xml",
+    "ordinary.capture-exit-code.txt",
+    "ordinary.exit-code.txt",
+    "ordinary.guest-exit-proof.txt",
+    "ordinary.instrumentation.txt",
+    "ordinary.launch.stderr.txt",
+    "ordinary.logcat.stderr.txt",
+    "ordinary.logcat.txt",
+    "packages.txt",
+    "pre-instrumentation-dex-verification.txt",
+    "preinstall-package-absence.txt",
+    "runner-status.txt",
+    "test-install.txt",
+    "test-signature.txt"
+  ],
+  "failure": "Both exact ordinary methods fail missing ActivityResultRegistryOwner. Raw has two starts/two -2 failures. Suite extra error is summary converter diagnostic; no third method.",
+  "unreached": [
+    "seed",
+    "live-host stop",
+    "reopen",
+    "decoded PNG"
+  ],
+  "fix_component": "a5554071500a99418b508f3a0de13428d87ca189"
+}

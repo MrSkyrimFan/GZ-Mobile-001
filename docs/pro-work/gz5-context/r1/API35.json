@@ -1,0 +1,110 @@
+{
+  "run": 49359384984,
+  "attempt": 1,
+  "job": 151906035303,
+  "status": "failed",
+  "suite": {
+    "name": "Android ordinary shard",
+    "tests": "2",
+    "errors": "1",
+    "failures": "2",
+    "skipped": "0"
+  },
+  "cases": [
+    {
+      "classname": "com.greenezone.gzphotoeditor.ProContextRecoveryTest",
+      "name": "verifyProContext"
+    },
+    {
+      "classname": "com.greenezone.gzphotoeditor.ProContextRecoveryTest",
+      "name": "invalidTargetsFallBackWithoutChangingNamedWork"
+    }
+  ],
+  "raw_status_codes": [
+    "1",
+    "-2",
+    "1",
+    "-2"
+  ],
+  "external_reached": false,
+  "artifact": {
+    "key": "api35",
+    "path": "/workspace/scratch/0926f6081d0b/s03_artifacts/gz5-s03-api35.zip",
+    "sha256": "d71c7a25e78c07df8a54ca5d1c5df9a87fba7cae26bbbb943a192f5cfd447ad6",
+    "size": 1002445,
+    "artifact_id": 16793748342
+  },
+  "receipt_files": {
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "apks.sha256": "9ba3c49ad1aed56b291971964edc794a119e061433dfd8b3e000c414404a6db8  pilot-input/app.apk\nb99b51dd5c29ac5bc79ee3dd38d5bea37ca40fc6ef3b684c36facbbdb8873c9b  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: f123197c7eeff8b902925ba24a143ca631d427bebafb18b33213e95b328df5ae\nSigner #1 certificate SHA-1 digest: ac1070b46cf34df9dba82d14973fd589e9a28c80\nSigner #1 certificate MD5 digest: 978c7514cc47863fd4a75e1bda49cbd2\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: da98ee049dc85fda882013f79f2e2e13d07dff212f86fd3720e31cb042d2fb6a\nSigner #1 public key SHA-1 digest: 8bbd8184686a8bb0b42e2340523353e1bb09e849\nSigner #1 public key MD5 digest: 753daa9702e96a9fdd26e6f28bc15f8f\n",
+    "api-level.txt": "35\n",
+    "application-tree.txt": "bced62786cd1c222509d4552137c23e64d08755f\n",
+    "checkout.txt": "532148ceccc98e44d707652e1f26c3ada2384042\n",
+    "context-wrapper.completed-utc.txt": "2026-12-14T18:30:55Z\n",
+    "context-wrapper.exit-code.txt": "1\n",
+    "context-wrapper.started-utc.txt": "2026-12-14T18:30:08Z\n",
+    "heap.txt": "192m\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext,com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: f123197c7eeff8b902925ba24a143ca631d427bebafb18b33213e95b328df5ae\nSigner #1 certificate SHA-1 digest: ac1070b46cf34df9dba82d14973fd589e9a28c80\nSigner #1 certificate MD5 digest: 978c7514cc47863fd4a75e1bda49cbd2\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: da98ee049dc85fda882013f79f2e2e13d07dff212f86fd3720e31cb042d2fb6a\nSigner #1 public key SHA-1 digest: 8bbd8184686a8bb0b42e2340523353e1bb09e849\nSigner #1 public key MD5 digest: 753daa9702e96a9fdd26e6f28bc15f8f\n"
+  },
+  "archive_entries": [
+    "app-install.txt",
+    "apks.sha256",
+    "app-signature.txt",
+    "api-level.txt",
+    "application-tree.txt",
+    "checkout.txt",
+    "context-wrapper.completed-utc.txt",
+    "context-wrapper.exit-code.txt",
+    "context-wrapper.started-utc.txt",
+    "guest-capture-status.txt",
+    "guest-dispatch.exit-code.txt",
+    "guest-dispatch.txt",
+    "guest-instrumentation.sh",
+    "guest-launch-readiness.txt",
+    "guest-launcher.txt",
+    "guest-script-push.txt",
+    "guest-stderr-retrieval.stderr.txt",
+    "guest-stdout-retrieval.stderr.txt",
+    "guest-terminal-retrieval.stderr.txt",
+    "guest-terminal.txt",
+    "heap.txt",
+    "home-readiness.txt",
+    "launch-readiness.txt",
+    "methods.csv",
+    "ordinary/TEST-android-shard.xml",
+    "ordinary-legacy-shell-readiness.txt",
+    "ordinary-shell-readiness.txt",
+    "ordinary.capture-exit-code.txt",
+    "ordinary.exit-code.txt",
+    "ordinary.guest-exit-proof.txt",
+    "ordinary.instrumentation.txt",
+    "ordinary.launch.stderr.txt",
+    "ordinary.logcat-tail.stderr.txt",
+    "ordinary.logcat-tail.txt",
+    "ordinary.logcat.stderr.txt",
+    "ordinary.logcat.txt",
+    "ordinary.selector-transfer.txt",
+    "packages.txt",
+    "preinstall-package-absence.txt",
+    "runner-status.txt",
+    "test-install.txt",
+    "test-signature.txt"
+  ],
+  "failure": "Both exact ordinary methods fail missing ActivityResultRegistryOwner. Raw has two starts/two -2 failures. Suite extra error is summary converter diagnostic; no third method.",
+  "unreached": [
+    "seed",
+    "live-host stop",
+    "reopen",
+    "decoded PNG"
+  ],
+  "fix_component": "a5554071500a99418b508f3a0de13428d87ca189"
+}

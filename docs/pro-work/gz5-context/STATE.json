@@ -1,7 +1,7 @@
 {
   "format": "gz5-s03-resume-v3",
-  "status": "RUNNING_JOINT_S03_QUALIFICATION",
-  "checkpoint_utc": "2026-12-14 18:26:06 UTC",
+  "status": "FIRST_INPUT_FAILED_FIXTURE_SETUP_CORRECTION_SOURCE_CLEAR",
+  "checkpoint_utc": "2026-12-14 18:42:03 UTC",
   "app": {
     "ref": "gpt/gz5-s03-app",
     "commit": "dc76c92f11e4f7004f40ba1b88d5b98cb2d93baa",
@@ -23,16 +23,18 @@
   },
   "ci": {
     "owner": "PRO5",
-    "state": "in_progress",
+    "state": "completed",
     "run": 49359384984,
     "attempt": 1,
     "publish_request_utc": "2026-12-14 18:22:34 UTC",
     "initial_discovery_utc": "2026-12-14 18:22:51 UTC",
-    "last_status_request_utc": "2026-12-14 18:23:13 UTC",
-    "next_status_not_before": "2026-12-14T18:26:13.000Z"
+    "last_status_request_utc": "2026-12-14 18:36:46 UTC",
+    "next_status_not_before": null,
+    "conclusion": "failure",
+    "watch": "closed"
   },
   "review": {
-    "status": "Author/root/non-author joined source and exact assembly CLEAR; run49359384984/1 in progress, no runtime credit yet.",
+    "status": "First run failed both ordinary methods per tier before external phases; one-import/two-owner fixture correction source CLEAR, not executed.",
     "fixture": "77f8911ce5610dd45e874464704a30a4f14451dd",
     "host": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
     "driver": "f746c2b2139cf758529c033a9975f08a9ab56057",
@@ -40,7 +42,9 @@
     "test_method_count": 2,
     "external_phase_invocations_per_tier": 2,
     "runtime": false,
-    "final_assembly_independent": true
+    "final_assembly_independent": true,
+    "next_fixture": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+    "next_fixture_commit": "a5554071500a99418b508f3a0de13428d87ca189"
   },
   "record_corrections": [
     {
@@ -73,8 +77,18 @@
     "Exact original logs/archives/APKs/source stamps/zero exits/JUnit/independent output proof must be verified at completion.",
     "Current-base applicability and Astra namedslot required before any PR."
   ],
-  "next": "At or after18:26:13UTC read own run/jobs once; inspect terminal milestones/failures or continue3–5min cadence. Root alone reads actual artifacts.",
+  "next": {
+    "owner": "PRO5",
+    "action": "Compose corrected fixture with unchanged released production leaves on actual current main, full-tree/non-author review, then one affected signed input. Native publication phase dependency requires Astra release first.",
+    "intake_close_utc": "2026-12-14T21:35:00Z",
+    "handoff_close_utc": "2026-12-14T21:49:00Z"
+  },
   "delivery_utc": "2026-12-14T17:51:01Z",
   "intake_cutoff_utc": "2026-12-14T21:35:00Z",
-  "handoff_deadline_utc": "2026-12-14T21:49:00Z"
+  "handoff_deadline_utc": "2026-12-14T21:49:00Z",
+  "failure_archive": "r1/",
+  "original_row_limit": {
+    "S03": "Current Pro acknowledged-context proof is failed/unqualified. A separate pre-acknowledgement publication-interruption phase remains outside historical/current seed scope; shared NativeWorkStore ownership requested in7709905574. Collage external child phase source exists; exact archived phase receipt not bound in finite review.",
+    "S02": "No new production defect established. Genuine v5-v7 writers and shared transactional failure/retry receipts retained. Native145 current fixture a99f2d30 exists; qualification is Pro4, ProStore author Pro1. Generated predecessor controls are not historical-writer captures."
+  }
 }
