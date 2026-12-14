@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "status": "FROZEN_SOURCE_CANDIDATE_PENDING_INDEPENDENT_REVIEW",
+  "status": "FROZEN_SOURCE_AUTHOR_READBACK_VERIFIED",
   "author": "publish_fixture2",
   "branch": "gpt/gz5-publish-frame",
   "authorization": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7712164512",
@@ -47,12 +47,37 @@
     "preimageMatchesFrozenBaseTree": true,
     "literalWholeFileReversalExact": true,
     "authoredDiffOnlyThreeInsertedLines": true,
-    "fullTreeExpected": "Frozen base plus fixture replacement and this private DRAFT only; readbacks reported to root after publication.",
     "runtimeValidation": false,
     "sourceOnly": true,
     "noCIReads": true,
     "noRunnerOrProductionEdits": true,
-    "noLocalCheckoutOrSourceMirror": true
+    "noLocalCheckoutOrSourceMirror": true,
+    "fullTreeVerified": {
+      "baseLeaves": 1093,
+      "finalLeaves": 1094,
+      "unchangedExistingLeaves": 1092,
+      "changedExisting": [
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt"
+      ],
+      "added": [
+        "docs/pro-work/gz5-publish-frame/DRAFT.json"
+      ],
+      "removed": [],
+      "allModesRetained": true,
+      "truncated": false
+    },
+    "fetchedFixtureMatchesCandidate": true,
+    "fetchedWholeFileReversalExact": true,
+    "fetchedDraftMatchesCandidate": true,
+    "sourceCommitAndSoleParentAndBranchReadback": true,
+    "githubCompareFixtureDelta": "+3/-0"
   },
-  "createdUtc": "2026-12-14T20:05:00Z"
+  "createdUtc": "2026-12-14T20:03:44Z",
+  "readbackUtc": "2026-12-14 20:04:32 UTC",
+  "sourceCheckpoint": {
+    "commit": "04e72a7a9bd34a77da36a9f76193e979f7fc434f",
+    "tree": "fae58479a5a5aac40c2775ea4e6119e7fe6db9bf",
+    "parent": "2f5ed39807bc9b2837f34a20709f529bb2f23b80"
+  },
+  "independentReview": "Requested from publish_review2 at the exact source checkpoint; root owns acceptance and any runtime validation."
 }
