@@ -1,7 +1,7 @@
 {
   "format": "gz5-s03-resume-v5",
-  "status": "ACKNOWLEDGED_CONTEXT_QUALIFIED_PUBLICATION_CORRECTION_SOURCE_CLEAR",
-  "checkpoint_utc": "2026-12-14 20:15:33 UTC",
+  "status": "BLOCKED_API29_FIRST_CANDIDATE_CONTEXT_NULL_API35_SCOPED_QUALIFIED",
+  "checkpoint_utc": "2026-12-14 20:25:49 UTC",
   "app": {
     "commit": "3b82b996e501c06eaf7458e3689ead12570549f8",
     "tree": "3a0b76e28ceff82765743e451a07ef18b145a599",
@@ -120,8 +120,8 @@
     "active_comment": 7710082561,
     "assembly_comment": 7711299655,
     "preflight_claim_comment": 7711517802,
-    "status": "RUNNING",
-    "checkpoint_utc": "2026-12-14 20:15:33 UTC",
+    "status": "BLOCKED_API29_FIRST_CANDIDATE_CONTEXT_NULL_API35_SCOPED_QUALIFIED",
+    "checkpoint_utc": "2026-12-14 20:25:49 UTC",
     "application": {
       "branch": "gpt/gz5-publish-app2",
       "commit": "30a2be5a3347fd78ade39d8e0f3069c87bb29131",
@@ -381,19 +381,23 @@
       "event": "push",
       "run": 49381497426,
       "attempt": 1,
-      "watch": "active",
+      "watch": "closed",
       "cadence_minutes": "3-5",
       "publish_request_utc": "2026-12-14 20:10:21 UTC",
       "initial_discovery_utc": "2026-12-14 20:10:23 UTC",
-      "last_status_request_utc": "2026-12-14 20:15:33 UTC",
-      "next_status_not_before": "2026-12-14T20:18:33.000Z"
+      "last_status_request_utc": "2026-12-14 20:21:53 UTC",
+      "terminal_status_request_utc": "2026-12-14 20:21:53 UTC",
+      "completion_evidence_request_utc": "2026-12-14 20:22:01 UTC",
+      "artifact_acquisition_request_utc": "2026-12-14 20:22:08 UTC"
     },
     "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
     "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
     "gates": "Unfiltered JVM and both APKs; all11 canonical RAW originals; identical signed pair; fresh install; API29/35 and256m/192m;35m/25m; fixed exact owner/identity/budgets/assertions; no ordinary/completed replay.",
     "known_risk": {
       "source_comment": 7710997917,
-      "finding": "Pro1 does not guarantee settled full context at the first document publication. Strict FIRST-B assertion retained; owner of any Pro host correction is Pro1."
+      "finding": "Pro1 does not guarantee settled full context at the first document publication. Strict FIRST-B assertion retained; owner of any Pro host correction is Pro1.",
+      "runtime_confirmation": 7712731216,
+      "actual_main": "bb5047d170615a0294d2448dfcd9bfc75b8812bd with unchanged affected Prohost paths"
     },
     "prior_evidence": {
       "r1": "49359384984/1 failed; immutable preserved; watch closed",
@@ -517,7 +521,117 @@
         ],
         "removed": []
       },
-      "carry": "Pending R4 qualification and independent Clone applicability; no candidate source edit yet."
+      "carry": "Pending R4 qualification and independent Clone applicability; no candidate source edit yet.",
+      "source_applicability": {
+        "root": {
+          "result": "CLEAR",
+          "reverse_full_body": true,
+          "source": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+          "destination": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
+          "only_changes": "Clone refresh helper, capture no-op, review callback",
+          "limits": "First-publication order risk unchanged; runtime outcome pending."
+        },
+        "independent": {
+          "reviewer": "publish_fixture2",
+          "result": "CLEAR",
+          "scope": "Only Storece50,parent445,fixture31f6 overactual441; no runtime claim",
+          "other_differences": "Clone engine/panel/threeworkspacehunks/twoClone test classes only",
+          "all_nine_source_read": true,
+          "workspace_full_reverse": true,
+          "store_parent_full_reverse": true
+        }
+      }
+    },
+    "signed_inputs": {
+      "app": "e722ed66fb2e66ee84092d5cb1c70385c02beba1503e36abebe9bc6c24fc88cc",
+      "test": "4910e7a92023b44d11b31a040b0a66f68a8c7de7a56ffb62bbbd28880868602b",
+      "certificate": "83ea349c80490634bedd71a578aa223f0a29d87a6b2f4501a48edc01d616198d",
+      "input_artifact": 16804184399,
+      "all11raw": true
+    },
+    "build": {
+      "result": "success",
+      "elapsed": "6m59s",
+      "tasks_executed": 72,
+      "command": "gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest",
+      "original_complete_log_characters": 364967
+    },
+    "failure": {
+      "comment": 7712731216,
+      "api": 29,
+      "job": 151986779537,
+      "assertion": "ProContextRecoveryTest.kt847–848: FIRST publication must already be complete B",
+      "actual": "content12/source2/work7/selected1/undo2/redo0/contextnull",
+      "raw_starts": 1,
+      "raw_failures": 1,
+      "raw_passes": 0,
+      "completion_code": -2,
+      "guest_shell_exit": 0,
+      "unreached": [
+        "held-success",
+        "intentional external stop",
+        "fresh reopen",
+        "rollback"
+      ],
+      "next_owner": "Pro1 sole Pro host correction; Pro5 shared dependencies and sole joint qualification",
+      "no_retry": true
+    },
+    "api35": {
+      "job": 151986779597,
+      "result": "QUALIFIED_SCOPED_ORIGINAL_INPUT",
+      "receipt_analysis": {
+        "result": "passed",
+        "api": 35,
+        "tier": {
+          "api": 35,
+          "ordinary_methods": 0,
+          "external_phase_invocations": 2,
+          "fresh_raw_passes": 1,
+          "fresh_junit_passes": 1,
+          "seed": {
+            "result": "expected-external-abort",
+            "raw_starts": 1,
+            "raw_completions": 0,
+            "actual_guest_shell_exit": 0,
+            "interruption_reasons": [
+              "INSTRUMENTATION_RESULT: shortMsg=Process crashed."
+            ]
+          },
+          "pids": {
+            "held_and_stopped": 3328,
+            "fresh": 4241
+          },
+          "root_id": "pc-root-0791d209-f727-4428-a7fc-e332f7eccfc9",
+          "held_proof_sha256": "9d14e14c836fe6e4f3676a6a7b20764d2b02ded7709e88762572b749f174fc4f",
+          "catalog_revisions": {
+            "a": 1,
+            "b": 2
+          },
+          "restored_revision": 1,
+          "final_revision": 6,
+          "duration_seconds": 57.286622295,
+          "api35_durable_terminal_zero": true
+        },
+        "package": [
+          "com.greenezone.gzphotoeditor.phonetest.v29",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test",
+          "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+        ],
+        "analysis_sha256": "2c8302e4f5fcd5980f876d79f4366ba9597209daa2e1bc924445df6f2b4a01e8",
+        "scope": "Single API35 receipt consistency; API29 failed and is not qualified."
+      },
+      "scope": "First completeB held beforecommit; resumedPID3328 forcedstop/absence; freshPID4241 raw-before-recovery exactA/oldRedo/context, first unreselectedInvert/history/Undo/literalPNG/named/fouroriginalcustody; freshraw/JUnit1/0/0/0/allzero/API35durable0",
+      "limits": "One positive schedule; API29sameinput nullcontext defect unresolved. Not both-tier/overallS03READY."
+    },
+    "s07": {
+      "proposal": 7712698266,
+      "result": "SOURCE_PLANNING_CLEAR_AGREEMENT_PENDING",
+      "owners": [
+        "Pro1",
+        "Pro2",
+        "successor Pro3"
+      ],
+      "limits": "No schema/source/admission/runner/variant change."
     }
   },
   "helpers": [
@@ -535,17 +649,17 @@
     }
   ],
   "remaining": [
-    "R4changedfixture exacthead preflight livegate and single publication-only qualification.",
-    "Released R07/PSD/R14 owner proofs stay separate.",
-    "Planning-only S07 receiving policy agreement under7711939566; no schema/run expansion.",
-    "No Pro5 PR; Pro1#441 has current reservation and Pro4 alone reads #441 Standard under7712303440."
+    "API29 first same-root B lacks settled context; Pro1 correction required before new qualification",
+    "S07 projection/ack agreement pending; no implementation",
+    "Current-base applicability after correction and exact READY/slot",
+    "All prior owner/device/handset gates"
   ],
   "coordination": {
     "last_comment": 7712538154,
     "board_read_through": 7712516653,
     "updated_index": "2026-12-14T20:13:40Z"
   },
-  "next_owner": "PRO5 sole R4 watch; Pro1 only if strict FIRST-B establishes host defect; successor Pro3 package/docs/future assignedStandard; Astra slots/merge",
+  "next_owner": "Pro1 sole Pro host correction; Pro5 shared dependencies and sole joint qualification",
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "handoff": "2026-12-14T21:49:00Z"
@@ -554,9 +668,9 @@
     "run": 49381497426,
     "attempt": 1,
     "owner": "PRO5",
-    "active": true,
-    "last_status_request_utc": "2026-12-14 20:15:33 UTC",
-    "next_status_not_before": "2026-12-14T20:18:33.000Z"
+    "active": false,
+    "last_status_request_utc": "2026-12-14 20:21:53 UTC",
+    "completion_evidence_request_utc": "2026-12-14 20:22:01 UTC"
   },
   "limits": [
     "Astra alone slots/merges; Pro3 queue/canonical/Standard; Sol parked.",

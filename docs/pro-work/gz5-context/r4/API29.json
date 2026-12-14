@@ -1,0 +1,219 @@
+{
+  "format": "gz5-s03-publication-tier-v1",
+  "run": 49381497426,
+  "attempt": 1,
+  "api": 29,
+  "source": {
+    "app": "30a2be5a3347fd78ade39d8e0f3069c87bb29131",
+    "tree": "24d569e2bf95c045dc366cd0fc62cf7d97f85593",
+    "check": "9d6051094513b74511866800a0fbe055f251a3bb",
+    "fixture": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c"
+  },
+  "zip": {
+    "zip_bytes": 20558,
+    "zip_sha256": "7da3a5a5c06adce29dee10dd7aff0d0007c36a5d638a33bfa4fd91e835d60947",
+    "zip_crc": "passed"
+  },
+  "all_zip_members": {
+    "api-level.txt": {
+      "bytes": 3,
+      "sha256": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273"
+    },
+    "app-install.txt": {
+      "bytes": 36,
+      "sha256": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7"
+    },
+    "apks.sha256": {
+      "bytes": 173,
+      "sha256": "0829299d75f381f81f6f1c63fe25126ea900277d7b80ac453d539959a7568068"
+    },
+    "app-signature.txt": {
+      "bytes": 955,
+      "sha256": "571e69b86341dfac289fdc04fae05633ac9635e34fe8d074d0cc96c11cd2b05b"
+    },
+    "application-tree.txt": {
+      "bytes": 41,
+      "sha256": "13bd3d1c241337b00c45cada700ad1f6f032d347385fc653c028bc0dc7b07ac1"
+    },
+    "checkout.txt": {
+      "bytes": 41,
+      "sha256": "1caf63616160ea9b9699ea2c1bd980b1d14eb402cbe10ea5ce9d3d7b4ea37ae0"
+    },
+    "context-wrapper.completed-utc.txt": {
+      "bytes": 21,
+      "sha256": "eb6c0f60e002c2218dc989f1e5d51c754c7b68eae8b773e0d9ebdb44945f76cb"
+    },
+    "context-wrapper.exit-code.txt": {
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "context-wrapper.started-utc.txt": {
+      "bytes": 21,
+      "sha256": "edfb050a8efa4244a8cccfd7dc1ca0717c8928b95c97eb26804b091c4b548914"
+    },
+    "guest-setup.txt": {
+      "bytes": 1623,
+      "sha256": "a85e7d2c11b3e20a306b37e5bee8b114df7aa32b07a8b6400a878e67652a1c8b"
+    },
+    "heap.txt": {
+      "bytes": 5,
+      "sha256": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d"
+    },
+    "methods.csv": {
+      "bytes": 69,
+      "sha256": "cafe8721670f02e738bc9579a7220983c56679c121940b5e7c484738b68cb1d6"
+    },
+    "packages.txt": {
+      "bytes": 179,
+      "sha256": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae"
+    },
+    "pre-instrumentation-dex-verification.txt": {
+      "bytes": 143,
+      "sha256": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006"
+    },
+    "preinstall-package-absence.txt": {
+      "bytes": 162,
+      "sha256": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00"
+    },
+    "pro-publication/phase-arguments.txt": {
+      "bytes": 60,
+      "sha256": "a15c103959cc1e7bdb5b7282ef88842faf5afe2af92843925c53b8d5ce529e5f"
+    },
+    "pro-publication/phase-method.txt": {
+      "bytes": 69,
+      "sha256": "cafe8721670f02e738bc9579a7220983c56679c121940b5e7c484738b68cb1d6"
+    },
+    "pro-publication/publish-seed/guest-dispatch.exit-code.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "pro-publication/publish-seed/guest-directory.txt": {
+      "bytes": 40,
+      "sha256": "90e3e6584cf7cf1df549b69ae2a704dadc4e18b0ac2f3f009843683aa7ac4f20"
+    },
+    "pro-publication/publish-seed/guest-dispatch.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pro-publication/publish-seed/guest-instrumentation.sh": {
+      "bytes": 621,
+      "sha256": "3265173eadaad071f06d7293264a982e4610eac39ff6a0dcf7fe0e56ee6d9aea"
+    },
+    "pro-publication/publish-seed/guest-launch-readiness.txt": {
+      "bytes": 34,
+      "sha256": "faf433c363642a0730e64aa3fa7f95157c93a8646b320e07804a663536ab376f"
+    },
+    "pro-publication/publish-seed/guest-script-push.txt": {
+      "bytes": 127,
+      "sha256": "459ce868872fd44c601446a6129443c7337a6564038ce19f0c470a69feb02334"
+    },
+    "pro-publication/publish-seed/held-log.txt": {
+      "bytes": 4112,
+      "sha256": "01451dd606a387fcf19b1b7e49aea3829a6fc940f629dec8f38a71d84a053172"
+    },
+    "pro-publication/publish-seed/instrumentation.txt": {
+      "bytes": 197517,
+      "sha256": "eb05c315ce0de0edb4d2237e28e4821c34a63cbab332006449d5fe9166628512"
+    },
+    "pro-publication/publish-seed/invocation.txt": {
+      "bytes": 122,
+      "sha256": "1e8979181ce9a445306f3aabca22500936ea74dd42ff75c675395639fc4b9d43"
+    },
+    "pro-publication/publish-seed/logcat-clear.exit-code.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "pro-publication/publish-seed/logcat-clear.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pro-publication/publish-seed/logcat.stderr.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pro-publication/seed-dispatch.ns.txt": {
+      "bytes": 20,
+      "sha256": "8f8fcb176cb453bce9213f2918268b697d0179f1b4ee17e8fe859e445bcc8e2b"
+    },
+    "pro-publication/seed-dispatch.utc.txt": {
+      "bytes": 31,
+      "sha256": "1f316c06a282b28bde49c0b17fbf6437bfee576bc649fc811a89f76cecb1e04c"
+    },
+    "publication-failure-raw.txt": {
+      "bytes": 197517,
+      "sha256": "eb05c315ce0de0edb4d2237e28e4821c34a63cbab332006449d5fe9166628512"
+    },
+    "publication-failure-stop.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "test-install.txt": {
+      "bytes": 36,
+      "sha256": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7"
+    },
+    "test-signature.txt": {
+      "bytes": 955,
+      "sha256": "571e69b86341dfac289fdc04fae05633ac9635e34fe8d074d0cc96c11cd2b05b"
+    }
+  },
+  "files": {
+    "api-level.txt": "29\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "apks.sha256": "e722ed66fb2e66ee84092d5cb1c70385c02beba1503e36abebe9bc6c24fc88cc  pilot-input/app.apk\n4910e7a92023b44d11b31a040b0a66f68a8c7de7a56ffb62bbbd28880868602b  pilot-input/test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 83ea349c80490634bedd71a578aa223f0a29d87a6b2f4501a48edc01d616198d\nSigner #1 certificate SHA-1 digest: 9195ae41f95ad7830c29eb8901e2a441c3832068\nSigner #1 certificate MD5 digest: 536f027db5a8d884688a309ee32eb238\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 937c47df9dc4b92b9285b54c7c97c93739f0926d5e5f15808b733d7244cfe330\nSigner #1 public key SHA-1 digest: b73a5ff267936405ea53ae377f232c0dc15a32b8\nSigner #1 public key MD5 digest: 1584d1b72f1c62a194f71d7cfee10832\n",
+    "application-tree.txt": "24d569e2bf95c045dc366cd0fc62cf7d97f85593\n",
+    "checkout.txt": "9d6051094513b74511866800a0fbe055f251a3bb\n",
+    "context-wrapper.completed-utc.txt": "2026-12-14T20:21:41Z\n",
+    "context-wrapper.exit-code.txt": "1\n",
+    "context-wrapper.started-utc.txt": "2026-12-14T20:19:57Z\n",
+    "guest-setup.txt": "restarting adbd as root\ninitial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1661 secondary=1662 system_server=1916\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3510 secondary=3511 system_server=3554 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3510 secondary=3511 system_server=3554 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=3510 secondary=3511 system_server=3554 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=3554 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+    "heap.txt": "256m\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "pro-publication/phase-arguments.txt": "proContextPhase=publish-seed\nproContextPhase=publish-reopen\n",
+    "pro-publication/phase-method.txt": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext\n",
+    "pro-publication/publish-seed/guest-dispatch.exit-code.txt": "0\n",
+    "pro-publication/publish-seed/guest-directory.txt": "/data/local/tmp/gz-pro-publish.hAnZ3W6I\n",
+    "pro-publication/publish-seed/guest-dispatch.txt": "",
+    "pro-publication/publish-seed/guest-instrumentation.sh": "#!/system/bin/sh\nset -u\nfolder=${0%/*}\nmkdir \"$folder/claimed\" || exit 1\nresult=1\nprintf '%s\\n' \"$$\" > \"$folder/launcher.pid\"\ndate -u +%Y-%m-%dT%H:%M:%SZ > \"$folder/started-utc.txt\"\n{\n  printf 'GZ_PRO_CONTEXT_START=publish-seed\\n'\n  /system/bin/am instrument -w -r -e class \"$1\" -e proContextPhase publish-seed \"$2\"\n  result=$?\n  printf '\\nGZ_PRO_CONTEXT_EXIT=publish-seed:%s\\n' \"$result\"\n} > \"$folder/instrumentation.txt\" 2> \"$folder/launch.stderr.txt\"\ndate -u +%Y-%m-%dT%H:%M:%SZ > \"$folder/completed-utc.txt\"\nprintf '%s\\n' \"$result\" > \"$folder/terminal.partial\" && mv \"$folder/terminal.partial\" \"$folder/terminal.txt\"\n",
+    "pro-publication/publish-seed/guest-launch-readiness.txt": "/system/bin/setsid\n/system/bin/am\n",
+    "pro-publication/publish-seed/guest-script-push.txt": "pilot-receipts/pro-publication/publish-seed/guest-instrumentation.sh: 1 file pushed, 0 skipped. 7.1 MB/s (621 bytes in 0.000s)\n",
+    "pro-publication/publish-seed/held-log.txt": "--------- beginning of main\n--------- beginning of system\npublish-observer-failed: FIRST publication must already be complete B, including Group/Mask context; no intermediate candidate may commit. Actual: root=pc-root-859c6baa-7146-444e-bd26-68fe05d3a733,mode=PRO,owner=pc-owner-e37229f4-f33f-4114-acd8-b4053f17d3ce,work=7,content=12,source=2,selected=1,context=null,target=ProSaveTarget(workId=7, name=Context group, savedRef=NamedProjectRef(kind=PRO, id=7afdf708-9f74-4498-a983-9e0f3bd7854b, name=Context group, version=1a2eb7c6da5cf351c02c2efbfcfdfb2c901eff1a4e1b5c2d415096671d8def51), nativeOwnerId=pc-owner-e37229f4-f33f-4114-acd8-b4053f17d3ce/7),undo=2[selected=1,target=ProSaveTarget(workId=7, name=Context group, savedRef=NamedProjectRef(kind=PRO, id=7afdf708-9f74-4498-a983-9e0f3bd7854b, name=Context group, version=1a2eb7c6da5cf351c02c2efbfcfdfb2c901eff1a4e1b5c2d415096671d8def51), nativeOwnerId=pc-owner-e37229f4-f33f-4114-acd8-b4053f17d3ce/7),document=356e80c86318fdc55f2be4814d2d23c28360c5e1bcc02a1fec4300e75eb367be,reset=0b33d3a3d17e2d0f3ddd87944c77f1af58049d38c2e6b5615a654f4c9f127971, selected=1,target=ProSaveTarget(workId=7, name=Context group, savedRef=NamedProjectRef(kind=PRO, id=7afdf708-9f74-4498-a983-9e0f3bd7854b, name=Context group, version=1a2eb7c6da5cf351c02c2efbfcfdfb2c901eff1a4e1b5c2d415096671d8def51), nativeOwnerId=pc-owner-e37229f4-f33f-4114-acd8-b4053f17d3ce/7),document=1a2eb7c6da5cf351c02c2efbfcfdfb2c901eff1a4e1b5c2d415096671d8def51,reset=0b33d3a3d17e2d0f3ddd87944c77f1af58049d38c2e6b5615a654f4c9f127971],redo=0[] expected:<NativeWorkState(id=pc-root-859c6baa-7146-444e-bd26-68fe05d3a733, mode=PRO, regular=null, pro=NativeProState(ownerId=pc-owner-e37229f4-f33f-4114-acd8-b4053f17d3ce, document=ProDocument(layers=[ProLayer(uri=content://media/external/images/media/14, edits=EditDocument(grade=Grade(exposure=0.0, contrast=0.0, highlights=0.0, shadows=0.0, whites=0.0, blacks=0.0, gamma=0.0, saturation=0.0, vibrance=0.0, temperature=0.0, tint=0.0, hue=0.0, red=0.0, green=0.0, blue=0.0, fade=0.0, clarity=0.0, sharpen=0.0, texture=0.0, denoise=0.0, sharpenThreshold=0.0, vignette=0.0, grain=0.0, shadowRed=0.0, shadowGreen=0.0, shadowBlue=0.0, midRed=0.0, midGreen=0.0, midBlue=0.0, highlightRed=0.0, highlightGreen=0.0, highlightBlue=0.0, colorMix=[ColorMix(hue=0.0, saturation=0.0, luminance=0.0), ColorMix(hue=0.0, saturation=0.0, luminance=0.0), ColorMix(hue=0.0, saturation=0.0, luminance=0.0), ColorMix(hue=0.0, saturation=0.0, luminance=0.0), ColorMix(hue=0.0, saturation=0.0, luminance=0.0), ColorMix(hue=0.0, saturation=0.0, luminance=0.0), ColorMix(hue=0.0, saturation=0.0, luminance=0.0), ColorMix(hue=0.0, saturation=0.0, luminance=0.0)], masterCurve=CurvePoints(values=[0.0, 0.25, 0.5, 0.75, 1.0]), redCurve=CurvePoints(values=[0.0, 0.25, 0.5, 0.75, 1.0]), greenCurve=CurvePoints(values=[0.0, 0.25, 0.5, 0.75, 1.0]), blueCurve=CurvePoints(values=[0.0, 0.25, 0.5, 0.75, 1.0])), quarterTurns=0, mirrored=false, flipVertical=false, crop=ORIGINAL, cropCenterX=0.5, cropCenterY=0.5, straightenDegrees=0.0, masks=[], privacy=[], cropFrame=null, creative=CreativeDocument(text=[], strokes=[], shapes=[], stickers=[], frame=null, frameShapeOrder=null), cropFrameRatioLocked=false, precisionLens=RegularLensEdits(distortion=0.0, redShift=0.0, blueShift=0.0, edgeLight=0.0, calibrationProfile=null, useVignetteWithCalibration=false, useFringeWithCalibration=false, useDistortionWithCalibration=false), precisionDetail=RegularDetailEdits(luminanceNoise=0.0, colorNoise=0.0, sharpen=0.0, texture=0.0), precisionProfile=RegularProfileEdits(assignedSource=null, convertedTo=null), precisionPerspective=RegularPerspectiveEdits(vertical=0.0, horizontal=0.0, straighten=0.0), precisionWhiteBalance=RegularWhiteBalanceEdits(warmth=0.0, tint=0.0), precisionTone=RegularPrecisionToneEdits(highlightsEv=0.0, shadowsEv=0.0, contrast=0.0, colorGrade=RegularPrecisionColorGradeEdits(shadows=RegularPrecisionGradeRgb(red=0.0, green=0.0, blue=0.0), midtones=RegularPrecisionGradeRgb(red=0.0, green=0.0, blue=0.0), highlights=RegularPrecisionGradeRgb(red=0.0, green=0.0, blue=0.0)), w\n",
+    "pro-publication/publish-seed/invocation.txt": "selector=com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext\nargument=proContextPhase\nphase=publish-seed\n",
+    "pro-publication/publish-seed/logcat-clear.exit-code.txt": "0\n",
+    "pro-publication/publish-seed/logcat-clear.txt": "",
+    "pro-publication/publish-seed/logcat.stderr.txt": "",
+    "pro-publication/seed-dispatch.ns.txt": "1797279690488274253\n",
+    "pro-publication/seed-dispatch.utc.txt": "2026-12-14T20:21:30.484394241Z\n",
+    "publication-failure-stop.txt": "",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 83ea349c80490634bedd71a578aa223f0a29d87a6b2f4501a48edc01d616198d\nSigner #1 certificate SHA-1 digest: 9195ae41f95ad7830c29eb8901e2a441c3832068\nSigner #1 certificate MD5 digest: 536f027db5a8d884688a309ee32eb238\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 937c47df9dc4b92b9285b54c7c97c93739f0926d5e5f15808b733d7244cfe330\nSigner #1 public key SHA-1 digest: b73a5ff267936405ea53ae377f232c0dc15a32b8\nSigner #1 public key MD5 digest: 1584d1b72f1c62a194f71d7cfee10832\n"
+  },
+  "separately_preserved_raw": "API29_RAW.txt",
+  "omitted_content_in_original_authenticated_zip": {
+    "pro-publication/publish-seed/instrumentation.txt": {
+      "bytes": 197517,
+      "sha256": "eb05c315ce0de0edb4d2237e28e4821c34a63cbab332006449d5fe9166628512"
+    },
+    "publication-failure-raw.txt": {
+      "bytes": 197517,
+      "sha256": "eb05c315ce0de0edb4d2237e28e4821c34a63cbab332006449d5fe9166628512"
+    }
+  },
+  "status_request_utc": "2026-12-14 20:21:53 UTC",
+  "completion_evidence_request_utc": "2026-12-14 20:22:01 UTC",
+  "acquisition_request_utc": "2026-12-14 20:22:08 UTC",
+  "reader": "PRO5 root only",
+  "result": "FAILED_FIRST_CANDIDATE_CONTEXT_NULL",
+  "observed": "First same-root and both native-owner verified candidate: content12/source2/work7/selected1/undo2/redo0/contextnull; fixture847\u2013848 before held-success and pending-marker removal.",
+  "unreached": [
+    "held-success marker",
+    "intended live external stop",
+    "fresh reopen",
+    "rollback",
+    "fresh edit/history/Undo/output/custody"
+  ],
+  "no_junit": "Fresh phase never invoked; converter missing-file error is secondary. No JUnit fabricated."
+}
