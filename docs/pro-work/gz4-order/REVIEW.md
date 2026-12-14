@@ -100,3 +100,10 @@ P10#440 was opened at19:41:27UTC under Astra7711572314 after immediate live439/h
 ### Final preflight clearance
 
 Independent non-author joined application/runner review CLEAR on d58a0100/tree1cecfd76 and2d60025b/tree3a27181f. Exact20source overlays,1,081unchangedexisting leaves, seven check-only overlays and six unchanged scripts verified. All ten unique selectors resolve exactly once to no-argument @Test methods in final application source. Final UI3c76 and Mathd305 match the closed source findings. Full source pin, RAW, signing, unfiltered JVM, both assemblies, fresh install/DEX, heap, duration, exact raw/JUnit and exit/durable gates were read; no remaining blocker. This clearance is source-only, before publishing the check branch. Root alone owns its ensuing evidence watch.
+
+
+### Accepted run and exact unchanged Store
+
+Check branch publication requested2026-12-14 19:44:20UTC; first discovery19:44:22 returnedzero. Bounded discovery19:47:42 found **49376202453/1**. Exact raw event/head/attempt/jobs bound at **19:47:53UTC** to push2d60025b on gpt/gz4-check-order; inputs job151962135430 was building. Root alone owns this run, next status no earlier19:50:53UTC; binding receipt7711777141. No Android result is credited at this checkpoint.
+
+Pro1's7711740341 clarified the unchanged NativeWorkStore identity. Root independently inspected the retained full d58tree and confirmed **1517cf37731adb285e77e1b9f36f0c7145af5868**. The ce50 label in earlier#251comment7711502310 referred to a separate observer component and was incorrect. The actual R14 source/tree has always retained1517 and excludes the observer. This is a corrected record, no source mutation, input invalidation or replay; future exact Store composition must use the actual1517 preimage or owner-released successor.

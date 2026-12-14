@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE_AND_RUNNER_CLEAR_NOT_PUBLISHED",
+  "status": "RUNNING",
   "recorded_at": "2026-12-14 19:42:19 UTC",
   "source_authority_comment": 7711502310,
   "application": {
@@ -144,7 +144,7 @@
     "tree": "3a27181f714b4a7d9bd621e178c686acb6d49809",
     "parent": "d58a01007a5cda91492f15a883a27b456be34c9a",
     "branch": "gpt/gz4-check-order",
-    "published": false,
+    "published": true,
     "entries": [
       {
         "path": ".github/scripts/android-attach-logcat-timings.py",
@@ -190,7 +190,8 @@
       }
     ],
     "template": "5f7c70753e1c676b4db63b08929f90b0eb5c2e0b",
-    "changed_workflow_lines": 5
+    "changed_workflow_lines": 5,
+    "publication_requested_at": "2026-12-14 19:44:20 UTC"
   },
   "selectors": [
     "com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots",
@@ -284,10 +285,12 @@
   },
   "watch": {
     "owner": "PRO 4 root",
-    "active": false,
-    "run_id": null,
-    "attempt": null,
-    "last_status_request": null
+    "active": true,
+    "head": "2d60025b60e5adb7594ffe0689eda56b2709fa9e",
+    "event": "push",
+    "run_id": 49376202453,
+    "attempt": 1,
+    "last_status_request": "2026-12-14 19:47:53 UTC"
   },
   "interruptions": [
     {
@@ -306,5 +309,22 @@
     "workflow_delta_lines": 5,
     "methods": 10,
     "findings": "none remaining; prior grouped findings retained"
-  }
+  },
+  "unchanged_dependencies": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+      "sha": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+      "basis": "actual439 unchanged in appd58"
+    }
+  ],
+  "record_corrections": [
+    {
+      "comment": 7711740341,
+      "ack": 7711777141,
+      "wrong_label": "ce50 NativeWorkStore in7711502310",
+      "actual": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+      "source_change": false,
+      "retry": false
+    }
+  ]
 }
