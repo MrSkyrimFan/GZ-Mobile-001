@@ -1,3 +1,9 @@
+# Pre-build infrastructure failure and exact bootstrap correction
+
+Run49197565716 attempt1 / input job151347113331 failed before compilation at canonical RAW provisioning: curl connection timed out90001ms, exit28. Source pins/syntax/selector checks and original six bootstrap hashes passed; JVM/build/signing and Android were skipped. Full [log](R2_LOG_INPUT.txt) and [binding](R2_INPUT.json) preserved. No new application result or output APK exists. Monitoring is closed.
+
+Corrected check `69412247975a7b2f9d6104949e0d08adc5082eb6`, tree `2520a44a231ee0a3e0db9c48bbadef0fad87b55d`, immediate parent unchanged application`a111173e3a67a1422654798ebd902d9a583b8025`; planned private branch`gpt/gz2-check-pending-fixt`. Direct complete-tree comparison proves only the workflow differs from3d15af3e. Five reversible text substitutions choose our own prior verified input run49193080480/testAPKc66cb5d4, seed all11 canonical originals, and name the new branch. Canonical provisionerf96606bb actually contains11 originals, correcting the preliminary eight count in7685485636. Actual extracted APK entries all match canonicalSHA and declared sizes. Existing source/selector/build/signing/phase scripts/heaps/budgets remain identical. No production change, checksum substitution or relaxed gate. Root and independent source reviewer cleared exact whole-tree comparison, all five reversible changes, every manifest name/hash and unchanged canonical size enforcement before dispatch.
+
 # Pro 2 GIF shared recovery — current composed preflight
 
 Date: 2026-12-14 02:17:54 UTC. Assignment7684226170; intake stops03:00UTC. Five-chat override applies: original Pro1 retired; successor alone uses gpt/gz6-*. Hourly record duty7685101213 acknowledged. Last full board through7685374610; actual main remains#428 and Pro4 owns the next Standard slot.
