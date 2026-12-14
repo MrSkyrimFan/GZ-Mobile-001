@@ -1,3 +1,15 @@
+# Active R18 qualification — 2026-12-14 19:08:47 UTC
+
+Application `ad65d8c702c2cf5675c2c416b621a8967f958983`, tree `6dd1106da9596107f9c25658310bd91bc62cf463`, sole actual#438. Private check `ebf5ef590db3d6945c61984947abf5dd9c2e41e7`, tree `43785b8888160289bad151fbc01ad5b1e3f4a917`. Final fixture `107dd6330e0a0bd792e4f38952c49b8685ab22fc`. All1,091baseleaves retained; only one new test; seven private overlays only. Author/root/non-author full source and source binding CLEAR. [Exact source/input7710695099](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710695099).
+
+Published and first discovered at19:08:12UTC; initial resultno run. Next bounded query≥19:11:12UTC. Pro2 root sole reader, no foreign CI. Runtime pending. Complete query timing goes inARW_RUN.json.
+
+Preflight finding retained: first11918a/c5df omitted explicit TIFF orientation/interpretation. Narrow7bb37557 follow-up+29/-3 checks262/274/277/284/339 and single PNGsRGB[0]. Entire journey/readiness/90s budget/source/ICC/anchors unchanged. The source review confirms third-mount Exposure is semantic readiness behind the recovery dialog, not an interaction through that dialog. Retry itself is the actual public dialog action. Full native/named/viewport equality remains.
+
+---
+
+## Original reference/source checkpoint
+
 # R18 Sony resized output — 2026-12-14 18:57:14 UTC
 
 **Status: source review; no runtime credit.** Exact source and machine provenance are in ARW.json. The only application path is AndroidArwSizedTest.kt, source11918a07/blobc5dfca15, sole#437. Current targetbase#438dfc19fce/a4a8001d. Source author/root/independent final review precedes application and wrapper publication.

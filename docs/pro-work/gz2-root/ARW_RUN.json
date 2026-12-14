@@ -1,0 +1,45 @@
+{
+  "role": "Pro2 sole reader",
+  "source": {
+    "application": {
+      "branch": "gpt/gz2-arw-app",
+      "head": "ad65d8c702c2cf5675c2c416b621a8967f958983",
+      "tree": "6dd1106da9596107f9c25658310bd91bc62cf463",
+      "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+      "files": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt",
+          "sha": "107dd6330e0a0bd792e4f38952c49b8685ab22fc",
+          "mode": "100644"
+        }
+      ],
+      "base_leaves_retained": 1091,
+      "published": true
+    },
+    "check": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+    "tree": "43785b8888160289bad151fbc01ad5b1e3f4a917"
+  },
+  "discovery_requests": [
+    {
+      "requested_at": "2026-12-14T19:08:12Z",
+      "event": "push",
+      "result": {
+        "workflow_runs": []
+      }
+    }
+  ],
+  "status_requests": [],
+  "completion_requests": [],
+  "watch": {
+    "active": true,
+    "reader": "Pro2 root",
+    "discovery": {
+      "current_time": "2026-12-14 19:08:12 UTC"
+    },
+    "last_request": {
+      "current_time": "2026-12-14 19:08:12 UTC"
+    },
+    "next_not_before": "2026-12-14T19:11:12.000Z",
+    "cadence": "3–5 minutes"
+  }
+}

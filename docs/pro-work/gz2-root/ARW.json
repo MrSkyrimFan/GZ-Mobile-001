@@ -1,6 +1,6 @@
 {
-  "recorded_at": "2026-12-14 18:57:14 UTC",
-  "status": "SOURCE REVIEW; no qualification run dispatched",
+  "recorded_at": "2026-12-14 19:08:47 UTC",
+  "status": "DISPATCHED; sole Pro2 discovery active",
   "role": "PRO 2",
   "claims": [
     7709863799,
@@ -13,14 +13,14 @@
   },
   "source": {
     "branch": "gpt/gz2-arw-src",
-    "commit": "11918a07605443c5e9c0ac1d010ea1c3cfe5d419",
-    "tree": "212404939f1e3cd667734115cdd428421c4d6a08",
-    "sole_parent": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+    "commit": "7bb37557785c452321ed71a146d012778174f203",
+    "tree": "c3448bc10370ca824d7455a9296468299868b417",
     "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt",
-    "blob": "c5dfca15c96df796bad9dd9dee4d3f18774cb80a",
+    "blob": "107dd6330e0a0bd792e4f38952c49b8685ab22fc",
     "selector": "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs",
     "added_leaves": 1,
-    "base_leaves_preserved": 1091
+    "base_leaves_preserved": 1091,
+    "parent": "11918a07605443c5e9c0ac1d010ea1c3cfe5d419"
   },
   "scope": {
     "size": [
@@ -40,10 +40,20 @@
     "export_ms": 90000
   },
   "review": {
-    "author": "r18_exit_review",
-    "root": "Full fixture and independent oracle read; source final review pending",
-    "non_author": "gif_manifest final review in progress",
-    "production_edits": 0
+    "author": "r18_exit_review complete 19:03:00UTC",
+    "root": "Full original fixture + narrow29/-3 metadata correction reviewed; final application/check tree and exact workflow source readback passed",
+    "non_author": "gif_manifest final source/app/check CLEAR before publication19:08:12UTC; no CI delegated",
+    "production_edits": 0,
+    "preflight_findings": [
+      {
+        "source": "c5dfca15c96df796bad9dd9dee4d3f18774cb80a",
+        "kind": "Missing format evidence",
+        "finding": "Neither reused Canon witness nor private TIFF parser asserts top-left Orientation274; photometric/planar/sample-format semantics also need explicit witness",
+        "action": "Author narrow follow-up before first runtime; existing original source retained",
+        "runtime": false,
+        "resolution": "7bb37557/107dd633 checksTIFF262/274/277/284/339 and single PNGsRGB[0], no journey/gate/oracle changes"
+      }
+    ]
   },
   "oracle": {
     "status": "VALIDATED",
@@ -2226,11 +2236,95 @@
     "all_eleven_raw_preserved": true,
     "seed_run": 49206711122,
     "seed_test_sha256": "ea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927",
-    "dispatched": false
+    "dispatched": true,
+    "head": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+    "tree": "43785b8888160289bad151fbc01ad5b1e3f4a917",
+    "parent": "ad65d8c702c2cf5675c2c416b621a8967f958983",
+    "blob": "2c700ca344432c66f85481f22d609731332177dc",
+    "overlay_paths": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644"
+      }
+    ],
+    "syntax": {
+      "yaml": true,
+      "shell_blocks": 13,
+      "python_blocks": 2
+    },
+    "exact_template_substitutions": 7
   },
   "next": "Resolve concrete source findings, compose one fixture on current main, root and non-author application/check review, then one exact signed method on both tiers.",
   "limits": "Not full R18 closure; existing encoder/FitFill/photo/privacy receipts retained. No handset, Video, release, publication, PR or merge.",
   "watch": {
-    "active": false
-  }
+    "active": true,
+    "reader": "Pro2 root",
+    "discovery": {
+      "current_time": "2026-12-14 19:08:12 UTC"
+    },
+    "last_request": {
+      "current_time": "2026-12-14 19:08:12 UTC"
+    },
+    "next_not_before": "2026-12-14T19:11:12.000Z",
+    "cadence": "3–5 minutes"
+  },
+  "source_history": [
+    {
+      "branch": "gpt/gz2-arw-src",
+      "commit": "11918a07605443c5e9c0ac1d010ea1c3cfe5d419",
+      "tree": "212404939f1e3cd667734115cdd428421c4d6a08",
+      "sole_parent": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt",
+      "blob": "c5dfca15c96df796bad9dd9dee4d3f18774cb80a",
+      "selector": "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs",
+      "added_leaves": 1,
+      "base_leaves_preserved": 1091
+    }
+  ],
+  "application": {
+    "branch": "gpt/gz2-arw-app",
+    "head": "ad65d8c702c2cf5675c2c416b621a8967f958983",
+    "tree": "6dd1106da9596107f9c25658310bd91bc62cf463",
+    "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "files": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt",
+        "sha": "107dd6330e0a0bd792e4f38952c49b8685ab22fc",
+        "mode": "100644"
+      }
+    ],
+    "base_leaves_retained": 1091,
+    "published": true
+  },
+  "source_clear_comment": 7710695099
 }
