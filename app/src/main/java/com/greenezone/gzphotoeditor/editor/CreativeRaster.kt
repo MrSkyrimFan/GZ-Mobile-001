@@ -36,10 +36,15 @@ object CreativeRaster {
 
     internal fun drawInto(
         target: Bitmap, creative: CreativeDocument, stickers: RegularStickerBitmaps?, cancel: (() -> Unit)?
+    ) = drawIntoWithFrameBounds(target, creative, stickers, cancel, frameBounds = null)
+
+    internal fun drawIntoWithFrameBounds(
+        target: Bitmap, creative: CreativeDocument, stickers: RegularStickerBitmaps?, cancel: (() -> Unit)?,
+        frameBounds: RectF?
     ) {
         if (isEmpty(creative)) return
         require(target.isMutable) { "Compositing requires a caller-owned mutable bitmap" }
-        drawIntoCanvas(Canvas(target), creative, target.width, target.height, stickers, cancel)
+        drawIntoCanvas(Canvas(target), creative, target.width, target.height, stickers, cancel, frameBounds)
     }
 
     /** Draws genuine vector layers into a caller-owned canvas; no temporary full-frame bitmap. */
@@ -51,13 +56,26 @@ object CreativeRaster {
     internal fun drawIntoCanvas(
         canvas: Canvas, creative: CreativeDocument, width: Int, height: Int, stickers: RegularStickerBitmaps?,
         cancel: (() -> Unit)?
+    ) = drawIntoCanvas(canvas, creative, width, height, stickers, cancel, frameBounds = null)
+
+    private fun drawIntoCanvas(
+        canvas: Canvas, creative: CreativeDocument, width: Int, height: Int, stickers: RegularStickerBitmaps?,
+        cancel: (() -> Unit)?, frameBounds: RectF?
     ) {
         if (isEmpty(creative)) return
         require(creative.stickers.size <= StickerOverlay.LIMIT)
         require(stickers != null || creative.stickers.isEmpty()) { "This render cannot resolve the exact sticker artwork." }
         val shorter = min(width, height).toFloat().coerceAtLeast(1f)
+        fun drawFrame() {
+            creative.frame?.let {
+                cancel?.invoke()
+                RegularFrameRaster.draw(canvas, it, frameBounds ?: RectF(0f, 0f, width.toFloat(), height.toFloat()))
+            }
+        }
+        val nextShape = creative.shapeInFrontOfFrame
         for (item in creative.shapes.take(MAX_SHAPES)) {
             cancel?.invoke()
+            if (nextShape != null && item.id == nextShape) drawFrame()
             drawShape(canvas, item, width, height, shorter)
         }
         for (item in creative.strokes.take(MAX_INK)) {
@@ -75,10 +93,7 @@ object CreativeRaster {
                 if (layer.opacity > 0f) drawSticker(canvas, layer, bitmap, width, height)
             }
         }
-        creative.frame?.let {
-            cancel?.invoke()
-            RegularFrameRaster.draw(canvas, it, RectF(0f, 0f, width.toFloat(), height.toFloat()))
-        }
+        if (nextShape == null) drawFrame()
     }
 
     private fun drawSticker(canvas: Canvas, layer: StickerOverlay, bitmap: Bitmap, width: Int, height: Int) {
