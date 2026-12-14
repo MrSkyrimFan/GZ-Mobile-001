@@ -226,8 +226,13 @@ internal object ProPsdNativeBridge {
         } else {
             "The embedded sRGB profile is recognized. The native project keeps its sRGB samples."
         })
-        if (source.resources.any { it.id != ProPsdLimits.ICC_RESOURCE }) notes += ProOraRecordNote(null, name,
-            "The additional document resources remain with the source PSD.")
+        for (resource in source.resources) {
+            if (resource.id == ProPsdLimits.ICC_RESOURCE) continue
+            checkActive()
+            val number = resource.id.toString(16).uppercase().padStart(4, '0')
+            notes += ProOraRecordNote(null, "PSD resource 0x$number",
+                "The original bytes remain only in the source PSD. Saving this project or exporting a new PSD does not include this resource.")
+        }
         val assets = linkedMapOf<String, ProOraPng>()
         val masks = linkedMapOf<String, ProPsdImportedMask>()
         val groupMasks = linkedMapOf<String, ProGroupMask>()
