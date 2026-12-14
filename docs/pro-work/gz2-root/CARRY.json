@@ -1,0 +1,486 @@
+{
+  "recorded_at": "2026-12-14 18:01:21 UTC",
+  "role": "PRO 2",
+  "mode": "Reserve",
+  "authority": {
+    "assignment": 7708464027,
+    "integration": 7708488650,
+    "standing": 7708655967,
+    "ack": 7708649863,
+    "claim": 7708695757,
+    "intake_cutoff": "2026-12-14T21:35:00Z",
+    "handoff_cutoff": "2026-12-14T21:49:00Z"
+  },
+  "status": "GIF CURRENT-BASE READY; no PR or slot authorized yet; next assigned work Canon/R07 applicability",
+  "base": {
+    "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
+    "ordered_parents": [
+      "cd282f90f6d9bb6171d706e012a8384871edeb91",
+      "1ac1cccf0fc9fa47379aef541920d291e4b80394"
+    ]
+  },
+  "feature": {
+    "branch": "gpt/gz2-root-submit",
+    "commit": "56e6d99c5614ebd65640a912a5cf9adf5ca785a0",
+    "tree": "32afdc25ad069e0be328086f40229d3097d39f90",
+    "sole_parent": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "previous": "338a882bb6a1a2774ee6af02f222d5530c7a3673",
+    "manifest": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingClipTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be1dd0b6cb646990d68d7ffa8859b263799878ad",
+        "preimage": null
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingRootTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "32bd5c2b203eacb3e9e2a44139f35258cf269979",
+        "preimage": null
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoRelinkTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ce2edecbbf0716347f99ccfb8efab5ab15f62ca7",
+        "preimage": null
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifRootPublishTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a9995f144ebbfa199eee0c96c77f571ccb2e049",
+        "preimage": null
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4ddb57ccaa4319d05e0201e8589ef68d59867c46",
+        "preimage": "4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootPublishProbe.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "66f7995854c04d73765c72d68ad4c60b288c3e11",
+        "preimage": null
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryController.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9e90b166d517e8183753508231fcab5852cffc6b",
+        "preimage": "9e63a885cb4e66bd7d102526280369f632043460"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryStore.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "11c0a086d3892e2abb1a91a7e5137d01dba4bf7d",
+        "preimage": "144897a08bb7d0203fef6be65dc5981896f772aa"
+      }
+    ]
+  },
+  "tree_verification": {
+    "truncated": false,
+    "base_leaves": 1086,
+    "feature_leaves": 1091,
+    "entries": 1150,
+    "additions": 5,
+    "modifications": 3,
+    "removals": 0,
+    "unchanged_base_leaves": 1083,
+    "all_15_436_paths_preserved": true,
+    "private_paths_in_feature": false
+  },
+  "guides": {
+    "AGENTS": "35fc299158f7d80e16b2d146ae74a049d07e5211",
+    "PARALLEL_HANDOFF": "af6c45c8a2881af7d8b34bc94111391ccda9ad47"
+  },
+  "signed_inputs": [
+    {
+      "record": "R1_INPUT.json",
+      "record_blob": "077af8a3ba178b5ca69c0b6892d92086e136c7a3",
+      "run": 49193080480,
+      "attempt": 1,
+      "application": "17e55b1644b14b9f06eb56b4450265580a6ca26c",
+      "application_tree": "c5413bad892fd9816ff1b314e6a30156534f167b",
+      "check": "1b21754de650c3a8658c00ee0e055a0b8c492130",
+      "artifact": 16709750868,
+      "archive_size": 213000603,
+      "archive_sha256": "5fa9e8e0246d89df88e481970cc807a8839cbeb77fd6755b19db5b6ca69969a6",
+      "app_sha256": "959da169df8b72b5e9a9585b64eb9cc4812545fbfb969477e3144709ef6822c3",
+      "test_sha256": "c66cb5d47c8c64c0dd9aa13cb796e2ae8d3878227ce0cb958942061bf9e15558",
+      "signer": "deb517c78d63d9e138e5ef73882a3a8acf61e0aea980bae0fa95f70c557669e9",
+      "public_key": "719806943737e5592232fab517aef05408614406fc7b8d9586a5a3bb3bdca04a",
+      "archive_crc": "PASS"
+    },
+    {
+      "record": "R3_INPUT.json",
+      "record_blob": "dc296bb1fe52fe1585bba484cee46fe0b12429ca",
+      "run": 49198342905,
+      "attempt": 1,
+      "application": "a111173e3a67a1422654798ebd902d9a583b8025",
+      "application_tree": "1bd5dda251701450becc6d072f42686bdd02083c",
+      "check": "69412247975a7b2f9d6104949e0d08adc5082eb6",
+      "artifact": 16711911292,
+      "archive_size": 213072122,
+      "archive_sha256": "773aabbf48f32bc2055843b1e762c1737d696d00967047bdf449e47146aa0c92",
+      "app_sha256": "f84a3b9c362e3202429b635bec166d0f0e61b88abfc12b99b75bb6cbe24d3c64",
+      "test_sha256": "372a4e20321ebb8ff7b294183af5aafee54fa70d68e868c1de97f9368ebeeebe",
+      "signer": "8cbfb25cca20178a98f7bf1e98c65cee91866473da1a4d266a62cf6fe17737cd",
+      "public_key": "2374700cc5f1b3ab87e5e3b9da4dd95d1f232e54eca7bb2b20534c66324eb922",
+      "archive_crc": "PASS"
+    },
+    {
+      "record": "R5_INPUT.json",
+      "record_blob": "d9a695bb71aaacffbf2b259d753d31f571db2c8c",
+      "run": 49204568840,
+      "attempt": 1,
+      "application": "e65d32cc3185bd9c64c6eb2e99d0d2815992445f",
+      "application_tree": "09bea9b03d85ca553b699d2ed9152238825e17a1",
+      "check": "5c303f3d986235c0b44830d2e4a063e6dc576f24",
+      "artifact": 16713864814,
+      "archive_size": 213103073,
+      "archive_sha256": "1aff83004c4b0ca98b50da28ada61b5ef331dce7975bbcf49b5221a004f9a5aa",
+      "app_sha256": "2fe2d74c0e7b85cca4b89a84fa8f7567c629527ddc5dce7825341bbe314db5c1",
+      "test_sha256": "c914dbf07d2a51a61e94d50a8c558c0fa2df4ec00c8d0b7bf28c59c09858f52b",
+      "signer": "715775cdc02c833e06ba2e264c504b324a7a75ce735ae98ad741c198af8d6d8d",
+      "public_key": "1eadc9dc45502cb5affd8257eff4b014bde3bf9b5104986e8302c956b6c99ac6",
+      "archive_crc": "PASS"
+    }
+  ],
+  "retained_passes": [
+    {
+      "run": 49193080480,
+      "method": "GifPhotoRelinkTest#sameLocatorOriginalRestoresPreviewWithoutAnEdit",
+      "tiers": [
+        29,
+        35
+      ],
+      "aggregate": "2 starts, one pass, one separate native-host-helper failure per tier; no native pass credit"
+    },
+    {
+      "run": 49198342905,
+      "methods": [
+        "GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+        "GifPendingRootTest#pendingExportRestoresNewerNativeWorkAcrossRestarts"
+      ],
+      "tiers": [
+        29,
+        35
+      ],
+      "aggregate": "3 starts, two passes, one separate imported-clip preview failure per tier; external live-stop proofs also preserved"
+    },
+    {
+      "run": 49204568840,
+      "method": "GifPendingClipTest#pendingClipKeepsNewerNativeWorkAcrossColdMounts",
+      "tiers": [
+        29,
+        35
+      ],
+      "aggregate": "one exact start/pass, JUnit 1/0/0/0 each tier; unfiltered JVM/build 5m25s"
+    }
+  ],
+  "source_applicability": {
+    "finding": "No concrete invalidation for the four actual fixture inputs.",
+    "reasons": [
+      "All four documents and full histories retain neutral EditDocument() and no timed captions.",
+      "GifEncoder uses source directly for neutral edits; changed ImagePipeline/CreativeRaster composition paths are bypassed.",
+      "GifStore omits neutral edits and decodes absent edits to neutral; v27 ordered creative codec is not reached.",
+      "New nullable frame/shape/order defaults preserve neutral equality and do not generate IDs.",
+      "Collage rendering and Regular Frame/Shape authoring are not invoked by these mounted GIF fixtures.",
+      "Canonical build inputs and relevant GIF/source/journal/identity paths retain their reviewed identities."
+    ],
+    "runtime_at_new_head": false,
+    "source_review": "gif_applicability, completed 2026-12-14 17:58:35 UTC",
+    "independent_tree_review": "gif_manifest, final verification 2026-12-14 17:59:07 UTC"
+  },
+  "proof_preservation": {
+    "commit": "b4443d7e0c10a92e11bd684fb3b6223f4ecc34e7",
+    "tree": "7489ad83f6bf74801bf5c2537c5c662fcb412336",
+    "report_blob": "1bb6e1adf61ea6d76fb32aec802f88ddd9853297",
+    "inventory": [
+      {
+        "path": "docs/pro-work/gz2-root/PREFLIGHT.md",
+        "sha": "1bb6e1adf61ea6d76fb32aec802f88ddd9853297",
+        "bytes": 69981
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_API29.json",
+        "sha": "a2d18bf2e3a36237c796f116515cc836e5cf48d9",
+        "bytes": 13635
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_API35.json",
+        "sha": "163762dc03fd895c47250f114e80fe1bbaa9fe9f",
+        "bytes": 15394
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_FAILURE.md",
+        "sha": "b97555adca30e819b829f961d63ff6539c352406",
+        "bytes": 4768
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_INPUT.json",
+        "sha": "077af8a3ba178b5ca69c0b6892d92086e136c7a3",
+        "bytes": 7515
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_JUNIT_29.xml",
+        "sha": "3273f6c5f17dc40b4c5423d6b4e1fa990421790e",
+        "bytes": 754
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_JUNIT_35.xml",
+        "sha": "3273f6c5f17dc40b4c5423d6b4e1fa990421790e",
+        "bytes": 754
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_LOG_29.txt",
+        "sha": "ff5c7ab9a483775d2aa4391db25ab0ff4ff0efd4",
+        "bytes": 219597
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_LOG_35.txt",
+        "sha": "e5af3e29ed2dcb1fbb918283e89ef0ce139b64e7",
+        "bytes": 221369
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_LOG_INPUT.txt",
+        "sha": "faa2d24099434e29fb614e943693de4e5cd9a97c",
+        "bytes": 357512
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_RAW_29.txt",
+        "sha": "3ca61ee0c167452aaa2a9de891edf569be02ced4",
+        "bytes": 2411
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_RAW_35.txt",
+        "sha": "2f70a68537b0d96f5b666e34c6a243bf34b5a95d",
+        "bytes": 2475
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_SEED_29.json",
+        "sha": "7a7ccd5eb2cd6dd6aa12dbdbaea726a474daf84a",
+        "bytes": 296
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R1_SEED_35.json",
+        "sha": "7a7ccd5eb2cd6dd6aa12dbdbaea726a474daf84a",
+        "bytes": 296
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R2_INPUT.json",
+        "sha": "df32a79944494807ecc9c95e5337e61bf6228a94",
+        "bytes": 2309
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R2_LOG_INPUT.txt",
+        "sha": "cb7c2a6c0373ee00a14b518cba5bc66834df0b57",
+        "bytes": 201978
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_API29.json",
+        "sha": "de79d0e973a6a36fade43b93357dae3a996d1b34",
+        "bytes": 271881
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_API35.json",
+        "sha": "2d127f6dd4421f00f1406c7b077defe497194c1c",
+        "bytes": 273677
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_INPUT.json",
+        "sha": "dc296bb1fe52fe1585bba484cee46fe0b12429ca",
+        "bytes": 7728
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_JUNIT_29.xml",
+        "sha": "924dd45a3bcf51d8536cf6249393bf543633f8a9",
+        "bytes": 32331
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_JUNIT_35.xml",
+        "sha": "c10360be982b0838a2aaa8bcacafd7034d19e457",
+        "bytes": 32331
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_LOG_29.txt",
+        "sha": "cb409c373eab3fd23e1bc1c6525acab13a709ef1",
+        "bytes": 314019
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_LOG_35.txt",
+        "sha": "e2f06f1a50f91dd4b298e3d8f52c4c80dd092b48",
+        "bytes": 314977
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_LOG_INPUT.txt",
+        "sha": "d90dab33c58600c7c9e15467899f12a3aac58c0f",
+        "bytes": 359366
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_PHASE_29.json",
+        "sha": "004a28284047018f5ad3a87a8de508c5e8fb5cdf",
+        "bytes": 16741
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_PHASE_35.json",
+        "sha": "915440ad387a47090d5557a0fe5a480d849520b3",
+        "bytes": 16741
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_RAW_29.txt",
+        "sha": "6dbae23522e70dd94bc2434bac71c8483fe47dc4",
+        "bytes": 97455
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R3_RAW_35.txt",
+        "sha": "020369e1ce9c2e6d356feeba5c5d611e3eafa066",
+        "bytes": 97519
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_API29.json",
+        "sha": "ae820d7c54ad0f2ef2471e9f809687ede1926503",
+        "bytes": 535305
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_API35.json",
+        "sha": "a1d97d446673fc45607236643568075f87398411",
+        "bytes": 537100
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_INPUT.json",
+        "sha": "e300ab5eb8fa2cde658b0ff4464b716c44ee435b",
+        "bytes": 7292
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_JUNIT_29.xml",
+        "sha": "a60ace6e0e29116e8a2d0ef6bd53b7d0b6e3e6aa",
+        "bytes": 65971
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_JUNIT_35.xml",
+        "sha": "9efc1b44502314902ce7ae4eeb7752e6444f651b",
+        "bytes": 65971
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_LOG_29.txt",
+        "sha": "cadc49af659c414a9820fa1c0898f4efc8f2670f",
+        "bytes": 411406
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_LOG_35.txt",
+        "sha": "cf1630687ca84881cc59fd2558ab5c8bb8657f1a",
+        "bytes": 413855
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_LOG_INPUT.txt",
+        "sha": "4e38296fbe957e76a342d92dd70788a74ba948b6",
+        "bytes": 359164
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_RAW_29.txt",
+        "sha": "68bd0ea93eb2baf23865cd57ae3ece06433d83b8",
+        "bytes": 197524
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R4_RAW_35.txt",
+        "sha": "8118061c357bad356d427a29e8bf019ba89a71c6",
+        "bytes": 197588
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_API29.json",
+        "sha": "decf1981ea5a0aea8ab7736b5c68e39eb149fac1",
+        "bytes": 9413
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_API35.json",
+        "sha": "08f33dedbf9117918a67b47f86a88f8edf1b29b3",
+        "bytes": 11173
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_INPUT.json",
+        "sha": "d9a695bb71aaacffbf2b259d753d31f571db2c8c",
+        "bytes": 7296
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_JUNIT29.xml",
+        "sha": "4e3bf5d8ea337de0fcd9875c84068073db167ff0",
+        "bytes": 269
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_JUNIT35.xml",
+        "sha": "4e3bf5d8ea337de0fcd9875c84068073db167ff0",
+        "bytes": 269
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_LOG29.txt",
+        "sha": "3ef698e5e7b3b605733e6dcd2461eeb9b533a976",
+        "bytes": 218672
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_LOG35.txt",
+        "sha": "801c37a3888515096d0551d50745ea44b22f5c64",
+        "bytes": 220020
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_LOG_INPUT.txt",
+        "sha": "cefbb8bcce605b8627536c343ee8ede3e0cc31c8",
+        "bytes": 359449
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_RAW29.txt",
+        "sha": "c0bd0a938427d7c3feeee1f33ac8359f5a3117e7",
+        "bytes": 802
+      },
+      {
+        "path": "docs/pro-work/gz2-root/R5_RAW35.txt",
+        "sha": "3504364a90a30d582168c8bcd3b007f4a5b6b168",
+        "bytes": 866
+      }
+    ],
+    "unchanged": true
+  },
+  "failure_records": [
+    {
+      "run": 49193080480,
+      "reason": "Native host helper misclassified a missing private file using adb exec-out transport exit; separate same-locator pass retained."
+    },
+    {
+      "run": 49197565716,
+      "reason": "Canonical RAW download timeout before JVM/APK/Android. Original fixture bytes later bootstrapped from independently verified prior test APK, unchanged verifier."
+    },
+    {
+      "run": 49198342905,
+      "reason": "Imported clip preview cache context was outside FileProvider mapping; two native/photo passes retained."
+    },
+    {
+      "run": 49200795602,
+      "reason": "Inactive Ping-pong lacked Selected key; old assertIsNotSelected failed before downstream output. Corrected exact-control assertion plus cleanup wait qualified in R5."
+    }
+  ],
+  "limits": [
+    "Four distinct ordinary passes per tier across separate signed inputs, not one four-method run.",
+    "R3 live-process interruption and R5 cold composition are distinct.",
+    "No new runtime or performance credit at carried head.",
+    "No extension to authored creative frame/shape order, arbitrary captions, physical/provider/OEM, HDR, responsiveness or all-owner S01/S02/S03 closure.",
+    "Standard exact checkout/tree/ordered parents, required build and artifact gates remain with Pro 3; slot and merge with Astra."
+  ],
+  "next": {
+    "owner": "Pro 2",
+    "action": "Post READY, then assigned Canon/R07 source applicability; obtain PhotoEditorScreen composition only from Pro 5."
+  },
+  "watches": {
+    "new_scoped_runs": [],
+    "old_monitors": "closed",
+    "standard_owner": "Pro 3",
+    "helpers": "both bounded source/tree reviewers completed"
+  }
+}

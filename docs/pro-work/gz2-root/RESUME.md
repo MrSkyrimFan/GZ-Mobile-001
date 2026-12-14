@@ -1,0 +1,77 @@
+# Pro 2 resumed GIF handoff — 2026-12-14 18:01:21 UTC
+
+**CURRENT-BASE READY for the existing qualified GIF submission.** Prepared `gpt/gz2-root-submit` at **56e6d99c5614ebd65640a912a5cf9adf5ca785a0**, tree **32afdc25ad069e0be328086f40229d3097d39f90**, sole parent actual #436 **3e9d6020bd193586139dd2a1eba6b0db2d22e09e**. No PR opened or slot assumed. Astra assigns a specific slot and merges; Pro 3 owns Standard and canonical records. Pro 2 next takes the separately assigned Canon/R07 applicability. PhotoEditorScreen remains Pro 5's sole writing responsibility.
+
+## Authority, timing and preserved checkpoint
+
+Read assignment [7708464027](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708464027), integration/index [7708488650](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650), Sol transfer [7708430619](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708430619), and [standing Reserve decision7708655967](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708655967). Root ACK7708649863 and exact carry claim7708695757 precede writes. First clock17:54:37 UTC; intake closes21:35 UTC and final handoff21:49 UTC on December14, earlier on stop/handback. The index's17:56:13 edit was read directly as well as the full overlapping board.
+
+Both live guides were read in full at #436: AGENTS **35fc299158f7d80e16b2d146ae74a049d07e5211**, PARALLEL **af6c45c8a2881af7d8b34bc94111391ccda9ad47**. Root AGENTS is the only AGENTS file in the untruncated tree. Latest specific Reserve directions govern the temporary roles; no shared rules or gates are waived. Sol and its helpers remain parked.
+
+The [previous complete stopped report](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b4443d7e0c10a92e11bd684fb3b6223f4ecc34e7/docs/pro-work/gz2-root/PREFLIGHT.md) and every R1–R5 proof/log/raw/JUnit/failure file remain unchanged. Their complete blob/size manifest is in sibling CARRY.json. This report supersedes that report's active halt/next-action directions only under the explicit resume, preserving its historical facts.
+
+## Exact carry and complete-tree checks
+
+Base tree **99d53b29cfe062ba1085fc5ad420171251ab397d**, ordered parents **cd282f90f6d9bb6171d706e012a8384871edeb91** then **1ac1cccf0fc9fa47379aef541920d291e4b80394**. Old prepared feature338a882b was carried by exact blobs without a source-body edit. Own unsubmitted ref update used expected338a882b and was read back.
+
+Root and independent reviewer verified the complete untruncated feature: **1,150 entries / 1,091 leaves**, against1,086 base leaves. Exactly **five additions / three modifications / zero removals**; **1,083 existing base leaves preserved** by path/type/mode/blob. Every other path is exact #436, including all15 changed #436 leaves and both canonical records. No private workflow, evidence or notes enters this eight-file product carry.
+
+| Exact path | Base blob | Qualified carried blob |
+| --- | --- | --- |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingClipTest.kt` | Added | `be1dd0b6cb646990d68d7ffa8859b263799878ad` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingRootTest.kt` | Added | `32bd5c2b203eacb3e9e2a44139f35258cf269979` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoRelinkTest.kt` | Added | `ce2edecbbf0716347f99ccfb8efab5ab15f62ca7` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifRootPublishTest.kt` | Added | `5a9995f144ebbfa199eee0c96c77f571ccb2e049` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt` | 4057ef3cba40430ed3ba66ecbe9aa6771e1f6e9a | `4ddb57ccaa4319d05e0201e8589ef68d59867c46` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootPublishProbe.kt` | Added | `66f7995854c04d73765c72d68ad4c60b288c3e11` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryController.kt` | 9e63a885cb4e66bd7d102526280369f632043460 | `9e90b166d517e8183753508231fcab5852cffc6b` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryStore.kt` | 144897a08bb7d0203fef6be65dc5981896f772aa | `11c0a086d3892e2abb1a91a7e5137d01dba4bf7d` |
+
+Every leaf is mode100644 and matches qualified R5 applicatione65d32cc exactly. Four production leaves and the three non-clip tests also retain R3's exact source identities. The prior R1-to-R3 source review and applicability through #435 remain in the immutable prior report.
+
+## Why the original runtime passes remain applicable
+
+The #436 delta is fifteen leaves, including reachable ImagePipeline, CreativeRaster, CreativeModel and EditDocumentCodec. Root reviewed those exact diffs and actual fixture documents; independent source reviewer **gif_applicability** completed at17:58:35 UTC. Independent complete-tree reviewer **gif_manifest** verified finalref/tree at17:59:07 UTC. Both are read-only, with no CI requests or writes.
+
+All four fixture histories use **neutral `EditDocument()` and `timedCaptions=null`**. The three photo journeys only change order, direction, repeats and source availability. Imported GIF only changes size/loop/fingerprint, reverse and ping-pong.
+
+- `GifEncoder.kt`139–159 uses the source directly for neutral edits. These preview/output inputs bypass changed ImagePipeline composition; absent timed captions also bypass CreativeRaster overlay rendering.
+- `GifStore.kt`102 omits neutral edits and405–406 decodes their absence as neutral. The live/named/Undo/Redo/frozen/native recipes therefore never enter the new v27 ordered creative codec. `GifRootRecoveryStore.kt`491–493 uses this same recovery codec.
+- New Shape/Frame IDs and frameShapeOrder default to null. The new CreativeDocument initializer accepts empty creative without generating IDs; neutral equality is preserved.
+- ImagePipeline retains existing entry-point contracts with a default-null bounds parameter. Empty creative still returns without the new ordered composite. Collage frame bounds and Regular Shape/Frame authoring controls are not reached by these GIF fixtures.
+- Nine enumerated canonical build/manifest/CI leaves and all36 main/androidTest resource/asset leaves remain exact across R5, base and final carry. GIF encoder/model/store/source/clock/preview/package, pending journal and relevant source/identity inputs retain their reviewed identities. Shared Dock remains unchanged.
+
+**No concrete invalidated input was found for these four methods; no unchanged Android replay was dispatched.** This is destination source applicability. Runtime remains credited to the exact original signed inputs below, never to56e6d99c.
+
+## Retained signed qualification and actual outcomes
+
+| Original run | Application | Private check | App SHA256 | Test SHA256 |
+| --- | --- | --- | --- | --- |
+| [49193080480](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49193080480) | `17e55b1644b14b9f06eb56b4450265580a6ca26c` | `1b21754de650c3a8658c00ee0e055a0b8c492130` | `959da169df8b72b5e9a9585b64eb9cc4812545fbfb969477e3144709ef6822c3` | `c66cb5d47c8c64c0dd9aa13cb796e2ae8d3878227ce0cb958942061bf9e15558` |
+| [49198342905](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49198342905) | `a111173e3a67a1422654798ebd902d9a583b8025` | `69412247975a7b2f9d6104949e0d08adc5082eb6` | `f84a3b9c362e3202429b635bec166d0f0e61b88abfc12b99b75bb6cbe24d3c64` | `372a4e20321ebb8ff7b294183af5aafee54fa70d68e868c1de97f9368ebeeebe` |
+| [49204568840](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49204568840) | `e65d32cc3185bd9c64c6eb2e99d0d2815992445f` | `5c303f3d986235c0b44830d2e4a063e6dc576f24` | `2fe2d74c0e7b85cca4b89a84fa8f7567c629527ddc5dce7825341bbe314db5c1` | `c914dbf07d2a51a61e94d50a8c558c0fa2df4ec00c8d0b7bf28c59c09858f52b` |
+
+Exact original archive sizes/digests, signer/public-key identities and proof blobs are recorded in CARRY.json and the immutable R1/R3/R5 input JSONs. They bind each APK to its own archived certificate; different runs are not required to share a debug signer.
+
+- **R1 49193080480:** same-locator original restoration passed on both tiers through canceled/wrong recovery, exact original restoration, resumed preview without an authored edit, history/name/source custody and actual output. The separate native host-helper failure remains failed. Aggregate2 starts/1 pass/1 failure per tier is preserved.
+- **R3 49198342905:** actual interrupted publication and two-live-stop pending-photo recovery passed on both tiers. The precommit candidate was not acknowledged; a fresh process recovered the prior acknowledged revision and accepted a real new edit, history and decoded output. Pending recovery preserves the newer independent native capture while its older frozen export remains separate. Original imported-clip preview failure remains failed; aggregate3 starts/2 passes/1 failure per tier.
+- **R5 49204568840:** complete imported-GIF cold-composition journey passed on both tiers, one exact raw start/completion and JUnit1/0errors/0failures/0skips each, all required exits0, fresh installs and heaps256m/192m. Unfiltered JVM/APK build5m25s. First restored inactive Ping-pong semantics, actual fresh edit/revision+1, full history, Undo/Redo and second cold mount with positive Selected all reached both actual exports.
+
+| Imported-GIF output | Literal decoded frames | Holds | Geometry / repeat |
+| --- | --- | --- | --- |
+| Frozen Retry | Blue, Green, Red |31/47/23cs;1010ms |320×320 /2 |
+| Newer native Ping-pong | Red, Green, Blue, Green |23/47/31/47cs;1480ms |320×320 /2 |
+
+Actual container structure, every decoded pixel, stage/output bytes, retained-stage cleanup and unchanged source/named/native custody were verified in R5 on each tier. Outputs are fixture-cleaned; execution/raw/JUnit archives preserve proof, not retained generated GIF files. **Four distinct passing ordinary methods per tier across R1/R3/R5**, not one four-method run. R3 is real process interruption; R5 is cold composition.
+
+## Failures and limits retained
+
+R1's missing-private-file host-helper transport error, R2's RAW download infrastructure failure before JVM/APK/Android, R3's imported-preview context error, and R4's absent Selected semantics failure remain preserved with exact original boundaries. R4 did not reach the later imported outputs. R5 qualifies the corrected fixture and complete downstream journey. Prior G04/G05 and #420/#423 evidence retains its exact scope; no broader restart.
+
+This carry does not claim authored Frame/Shape-order GIFs, arbitrary creative/caption coverage, physical/provider/OEM behavior, HDR conversion, GIF responsiveness, complete all-owner S01/S02/S03 closure, handset readiness or release. Performance limits remain unchanged.
+
+## Queue and finite next action
+
+Pro 2 posts this exact current-base READY before any PR. Pro 3 may release compatible canonical receipt blobs under its path ownership; compose only explicitly released bytes and recheck final identities. Astra must acknowledge the specific slot; root then checks the complete overlapping board including edits, main/head/open PRs and unresolved holds immediately before its own submission. Pro 3 alone reads Standard and verifies exact synthetic checkout/tree/ordered parents/build/artifact. Astra alone makes any merge decision.
+
+The next authorized work is the already qualified nine-file Canon40D/R07 fe31cafa applicability from #434, including actual S06 TIFF ancestry. Pro 5 alone composes PhotoEditorScreen. No new scope, test replay or qualification exists in this resumed GIF refresh. Both GIF helpers completed; all old CI monitors remain closed.
