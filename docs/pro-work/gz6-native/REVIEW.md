@@ -15,16 +15,16 @@ Claim: [7684631090](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issu
 ## Exact reviewed component
 
 Branch: gpt/gz6-bevel-wire.
-Commit: e87b85fde0f0bde79066e2a26220964523edfc56.
-Tree: 9b5901ffa1d4a287592cb8a38d08cdc834dc8cfe.
+Commit: 042ce9daff66332365ea1daf10e9062e8cc30560.
+Tree: f11d16653063e67d59e266eca32840f927ea1e28.
 Path: app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt.
 Preimage: 01a0df4485ff1fa6fa6fab507b182cbe7293d5e9.
-Reviewed blob: 225b6155867f13628cd273c7fa05978b75d3266e.
+Reviewed blob: 5c13c1b3e5bcb57cf66fd06186217b57adcc8358.
 First component b8f8947bd423227b17c42681daa6adb70508da38 is preserved in the branch ancestry.
 
-The seven narrow hunks introduce native142 only for a photo Inset bevel with an incoming range. The writer predicate precedes native141 Group effect-mask selection. The reader requires142 for the combination, requires its actual presence for exact142, keeps displacement ranges refused and recognizes142 as modern effect wire during current/Reset parsing. The inner stack writer remains unchanged: brightness3, RGB4, or5 when a separate displacement exists.
+The eight narrow hunks introduce native142 only for a photo Inset bevel with an incoming range. The writer predicate precedes native141 Group effect-mask selection. The reader requires142 for the combination, requires its actual presence for exact142, keeps displacement ranges refused and recognizes142 as modern effect wire during current/Reset parsing. The inner stack writer remains unchanged: brightness3, RGB4, or5 when a separate displacement exists.
 
-Existing versions, encodings, byte/resource caps, native linked metadata, publication protocol and shared paths are unchanged. The authored new model requires Pro 4's approved admission change before it can round-trip.
+Existing valid versions, encodings, byte/resource caps, native linked metadata, publication protocol and shared paths are unchanged. Malformed Reset records stamped140/141 now receive the same modern-wire refusal as142. The authored new model requires Pro 4's approved admission change before it can round-trip.
 
 ## Independent source review and corrected preflight miss
 
@@ -54,9 +54,13 @@ Pro 4 owns the existing ProBevelRangeTest.kt and ProBevelRangeCodecTest.kt fixtu
 
 No component-only build, signed run, Standard reservation, PR or merge was dispatched by Pro 6.
 
-## Separate source finding pending coordination
+## Existing140/141 malformed Reset finding and correction
 
-At #426, native141 is also absent from usesLayerHierarchy()/usesEffectWire() despite requiring a Group effect-mask witness. Featureless or empty Reset records stamped141 can therefore bypass modern invalid-baseline rejection. Root requested compatible classification and fixture scope in [7684693792](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684693792). The reviewed142 component does not alter141 classification.
+At #426, native140 and141 are absent from usesLayerHierarchy() despite requiring grouped freehand perspective and an owned Group effect mask respectively. Featureless or empty Reset records stamped with either version can therefore bypass modern invalid-baseline rejection. Root requested coordination in [7684693792](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684693792). Astra independently verified both versions and approved the combined correction in [7684707278](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684707278).
+
+Root refined its claim in [7684717497](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684717497), then added GROUP_FREEHAND_MASK_VERSION and GROUP_FILTER_OPACITY_VERSION to the existing hierarchy classifier. Independent reviewer bounds_review verified exact final commit042ce9da, its one-file delta frome87b85fd, both malformed-form refusals, and unchanged valid versions and legacy fallback. The final fetch equals the prepared content; reversing all eight unique hunks reconstructs the original #426 blob exactly.
+
+Pro4 owns the parameterized two-form140/141/142 refusals and valid controls in the existing codec fixture, per Astra. The correction targets malformed input classification. It is not evidence that a valid saved project previously failed.
 
 ## Status
 
