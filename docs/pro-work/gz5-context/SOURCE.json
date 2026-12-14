@@ -1,7 +1,7 @@
 {
   "format": "gz5-s03-resume-v4",
   "status": "ACKNOWLEDGED_PRO_CONTEXT_QUALIFIED_PUBLICATION_PHASE_IN_PROGRESS",
-  "checkpoint_utc": "2026-12-14 19:39:16 UTC",
+  "checkpoint_utc": "2026-12-14 19:47:36 UTC",
   "assignment_comment": 7708464027,
   "active_comment": 7710082561,
   "delivery_utc": "2026-12-14T17:51:01Z",
@@ -223,7 +223,13 @@
     "codec": "da866128fd0037204ad2390380316289da292176",
     "coordinator": "75b4b96748e823ee60c68a691a59ea1cb433f7f7",
     "scope": "Root and independent source review: canonical Prepared.state; runtime-only stateForInstall diagnostic; all four prepared installation routes; raw cold and Bring normalization; live capture clears transient bit; exact pairing/remount/Save guards retained; native144 guards retained.",
-    "remaining": "Pro1 host9881 is held for actual None semantics and canonical retained context; new compatible host required. No runtime check."
+    "remaining": "Pro1 host9881 is held for actual None semantics and canonical retained context; new compatible host required. No runtime check.",
+    "superseded_by": {
+      "host": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+      "qualification": "49364074412/1",
+      "release": 7710510181,
+      "scope": "The previous host9881 hold is historical. Corrected ca3 and the composed shared source qualified the acknowledged-context scope; publication phase remains separate."
+    }
   },
   "helpers": [
     {
@@ -519,7 +525,7 @@
     "active_comment": 7710082561,
     "assembly_comment": 7711299655,
     "preflight_claim_comment": 7711517802,
-    "status": "FROZEN_SOURCE_CLEAR_NOT_TRIGGERED",
+    "status": "RUNNING",
     "checkpoint_utc": "2026-12-14 19:39:16 UTC",
     "application": {
       "branch": "gpt/gz5-publish-app1",
@@ -621,7 +627,7 @@
           "sha": "7799f65be2472e683a30618d6918cc4acb06855c"
         }
       ],
-      "published": false
+      "published": true
     },
     "workflow": "7799f65be2472e683a30618d6918cc4acb06855c",
     "driver": {
@@ -741,10 +747,17 @@
     },
     "ci": {
       "owner": "PRO5",
-      "run": null,
-      "watch": "not_started",
+      "watch": "active",
+      "run": 49375408298,
+      "attempt": 1,
+      "event": "push",
+      "publish_request_utc": "2026-12-14 19:40:20 UTC",
+      "initial_discovery_utc": "2026-12-14 19:40:22 UTC",
+      "initial_discovery_result": "no run yet",
+      "next_status_not_before": "2026-12-14T19:49:55.000Z",
       "cadence_minutes": "3-5",
-      "last_request_utc": null
+      "binding_request_utc": "2026-12-14 19:43:36 UTC",
+      "last_status_request_utc": "2026-12-14 19:46:55 UTC"
     },
     "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
     "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
@@ -861,14 +874,15 @@
   "notes_latest_parent": "43f771938cd3813c08db2942790649d7e82d3345",
   "shared_dependencies": {
     "r07": {
-      "status": "source clear; parent final readback pending",
+      "status": "SOURCE CLEAR / RELEASED",
       "head": "ba2828c99a565c2e44336fc189336ddf461b3ac5",
       "tree": "cce2d8a2057dd93dbb214b92aac7db0fdac9c5a2",
       "codec": "a91e6e630fe0174d558af05bfb12628cd70540e7",
       "store": "bed12df244ca427d8bd81e1340d21c0c285e40ac",
       "parent_head": "3b7d716ca4ef1e4b59c3d746d15e9f5dd1de3fb1",
       "parent_blob": "6fc39be8885b4308c7f68d51b0dc940e3e71fb5a",
-      "qualification_owner": "Pro2"
+      "qualification_owner": "Pro2",
+      "release_comment": 7711573862
     },
     "r14": {
       "release": 7711199029,

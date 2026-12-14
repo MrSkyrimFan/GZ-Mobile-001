@@ -6,7 +6,7 @@
   "active_comment": 7710082561,
   "assembly_comment": 7711299655,
   "preflight_claim_comment": 7711517802,
-  "status": "FROZEN_SOURCE_CLEAR_NOT_TRIGGERED",
+  "status": "RUNNING",
   "checkpoint_utc": "2026-12-14 19:39:16 UTC",
   "application": {
     "branch": "gpt/gz5-publish-app1",
@@ -108,7 +108,7 @@
         "sha": "7799f65be2472e683a30618d6918cc4acb06855c"
       }
     ],
-    "published": false
+    "published": true
   },
   "workflow": "7799f65be2472e683a30618d6918cc4acb06855c",
   "driver": {
@@ -228,10 +228,17 @@
   },
   "ci": {
     "owner": "PRO5",
-    "run": null,
-    "watch": "not_started",
+    "watch": "active",
+    "run": 49375408298,
+    "attempt": 1,
+    "event": "push",
+    "publish_request_utc": "2026-12-14 19:40:20 UTC",
+    "initial_discovery_utc": "2026-12-14 19:40:22 UTC",
+    "initial_discovery_result": "no run yet",
+    "next_status_not_before": "2026-12-14T19:49:55.000Z",
     "cadence_minutes": "3-5",
-    "last_request_utc": null
+    "binding_request_utc": "2026-12-14 19:43:36 UTC",
+    "last_status_request_utc": "2026-12-14 19:46:55 UTC"
   },
   "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
   "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
