@@ -95,3 +95,8 @@ Detached check **2d60025b60e5adb7594ffe0689eda56b2709fa9e**, tree **3a27181f714b
 At~19:39UTC a second exec-runtime replacement lost volatile caches during a purely read-only batch. No write or CI call was pending. Root reverified main/P10/app/notes refs at19:39:29 and refetched the pinned check commit/tree/workflow and this durable note. Helper resumed its exact source-only composition review. No duplicate mutation/run occurred. This interruption and exact manifest are in proof/CHECK.json.
 
 P10#440 was opened at19:41:27UTC under Astra7711572314 after immediate live439/head/emptyqueue/fullboard review; opening receipt7711604788. Pro3 alone owns its Standard discovery/evidence and Astra alone merges. R14 has no PR permission. Do not transfer or duplicate that watch.
+
+
+### Final preflight clearance
+
+Independent non-author joined application/runner review CLEAR on d58a0100/tree1cecfd76 and2d60025b/tree3a27181f. Exact20source overlays,1,081unchangedexisting leaves, seven check-only overlays and six unchanged scripts verified. All ten unique selectors resolve exactly once to no-argument @Test methods in final application source. Final UI3c76 and Mathd305 match the closed source findings. Full source pin, RAW, signing, unfiltered JVM, both assemblies, fresh install/DEX, heap, duration, exact raw/JUnit and exit/durable gates were read; no remaining blocker. This clearance is source-only, before publishing the check branch. Root alone owns its ensuing evidence watch.
