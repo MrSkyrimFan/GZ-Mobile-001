@@ -1,3 +1,11 @@
+# Active signed GIF recovery check
+
+Run49198342905 attempt1, check69412247975a7b2f9d6104949e0d08adc5082eb6, applicationa111173e3a67a1422654798ebd902d9a583b8025/tree1bd5dda251701450becc6d072f42686bdd02083c. Publication02:25:39UTC; exact identity/job binding02:29:01. Inputs151349641928 passed original unfiltered JVM/build in4m19s. Android29/35 executing at status request02:32:12; no method/tier qualification yet.
+
+Input16711911292: actual213072122bytes, SHA256773aabbf48f32bc2055843b1e762c1737d696d00967047bdf449e47146aa0c92, eight exact entries/all CRCs, source/tree/selector metadata verified. Actual APKv2 RSA signatures, chunked content digests, manifest packages and matching signer/public key independently verified. AppSHA256f84a3b9c362e3202429b635bec166d0f0e61b88abfc12b99b75bb6cbe24d3c64; test372a4e20321ebb8ff7b294183af5aafee54fa70d68e868c1de97f9368ebeeebe; signer8cbfb25cca20178a98f7bf1e98c65cee91866473da1a4d266a62cf6fe17737cd; publickey2374700cc5f1b3ab87e5e3b9da4dd95d1f232e54eca7bb2b20534c66324eb922. [Full input proof](R3_INPUT.json) / [original build log](R3_LOG_INPUT.txt). Input artifact binds to this exact run/head; prior original failures retain separate provenance.
+
+Actual#429fd645b103b8c8246f8a49b3be68bb7ab0a89d29f/tree9eee9cdc is source-reviewed for later current-base carry. Its five Pro bevel/store/host/test leaves leave all eight GIF preimages exact. GIF uses GifStore/GifDocument/EditDocument/ImagePipeline and its own screen, not changed ProStorev142/ProEffectInstance/ProWorkspaceScreen guards. Root and bounded independent reader verified all relevant shared dependency hashes. This is applicability, not a runtime claim on the later head. Do not mutate frozen signed app/check.
+
 # Pre-build infrastructure failure and exact bootstrap correction
 
 Run49197565716 attempt1 / input job151347113331 failed before compilation at canonical RAW provisioning: curl connection timed out90001ms, exit28. Source pins/syntax/selector checks and original six bootstrap hashes passed; JVM/build/signing and Android were skipped. Full [log](R2_LOG_INPUT.txt) and [binding](R2_INPUT.json) preserved. No new application result or output APK exists. Monitoring is closed.
