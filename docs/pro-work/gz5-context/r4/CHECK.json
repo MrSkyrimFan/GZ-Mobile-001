@@ -271,8 +271,8 @@
     "cadence_minutes": "3-5",
     "publish_request_utc": "2026-12-14 20:10:21 UTC",
     "initial_discovery_utc": "2026-12-14 20:10:23 UTC",
-    "last_status_request_utc": "2026-12-14 20:15:33 UTC",
-    "next_status_not_before": "2026-12-14T20:18:33.000Z"
+    "last_status_request_utc": "2026-12-14 20:18:44 UTC",
+    "next_status_not_before": "2026-12-14T20:21:44.000Z"
   },
   "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
   "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
@@ -404,5 +404,19 @@
       "removed": []
     },
     "carry": "Pending R4 qualification and independent Clone applicability; no candidate source edit yet."
+  },
+  "signed_inputs": {
+    "app": "e722ed66fb2e66ee84092d5cb1c70385c02beba1503e36abebe9bc6c24fc88cc",
+    "test": "4910e7a92023b44d11b31a040b0a66f68a8c7de7a56ffb62bbbd28880868602b",
+    "certificate": "83ea349c80490634bedd71a578aa223f0a29d87a6b2f4501a48edc01d616198d",
+    "input_artifact": 16804184399,
+    "all11raw": true
+  },
+  "build": {
+    "result": "success",
+    "elapsed": "6m59s",
+    "tasks_executed": 72,
+    "command": "gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest",
+    "original_complete_log_characters": 364967
   }
 }
