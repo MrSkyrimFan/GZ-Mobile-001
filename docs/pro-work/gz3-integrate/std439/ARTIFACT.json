@@ -1,0 +1,108 @@
+{
+  "key": "std439",
+  "artifact_id": 16798868308,
+  "archive_bytes": 35670435,
+  "archive_sha256": "66d712b20f6df752a99fa9e466df92492b4571b44940ffd858beeaf0c129991a",
+  "crc": "PASS",
+  "entries": [
+    {
+      "name": "app-debug.apk",
+      "bytes": 71190184,
+      "crc32": "017e86da"
+    }
+  ],
+  "apk": {
+    "schema": "gz-apk-v2-proof-v1",
+    "verified": true,
+    "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+    "file": "/workspace/scratch/bf4186bd55fc/gz3-integrate/std439/files/app-debug.apk",
+    "apk_size": 71190184,
+    "apk_sha256": "b10770130b7d10703095117a9997ced0e3d230c91a0440189d3f2372ed91e7fc",
+    "signer_count": 1,
+    "signers": [
+      {
+        "index": 0,
+        "certificate_sha256": "33c978ea46d5edac7be201879c458998c7b165daf4e1f08aeb7e15103ac891c1",
+        "public_key_sha256": "7d48667c583aab9608808bfd52947754d1b2ff1f5d76a9c4278e57283115c3f3",
+        "public_key": {
+          "family": "RSA",
+          "bits": 2048
+        },
+        "certificates": [
+          {
+            "sha256": "33c978ea46d5edac7be201879c458998c7b165daf4e1f08aeb7e15103ac891c1",
+            "der_bytes": 744,
+            "subject": "C=US,O=Android,CN=Android Debug",
+            "issuer": "C=US,O=Android,CN=Android Debug",
+            "serial_number": "1"
+          }
+        ],
+        "certificate_spki_matches": true,
+        "signed_data_sha256": "844bc13fe0c32dba054641fcfd051ce1db5dc7fda4039b2fed21bc52129247c1",
+        "signed_data_empty_fourth_element": true,
+        "algorithms": [
+          {
+            "id": "0x0103",
+            "family": "RSA",
+            "signature_mode": "PKCS1v15",
+            "digest_algorithm": "sha256",
+            "signature_verified": true,
+            "content_digest_verified": true,
+            "content_digest": "356a5573836e0a6426e536aa1d86fe8d74dc77307f2327a2cb7e6cfea8f3852c",
+            "chunk_count": 70
+          }
+        ],
+        "signed_attributes": []
+      }
+    ],
+    "content_digests": {
+      "sha256": "356a5573836e0a6426e536aa1d86fe8d74dc77307f2327a2cb7e6cfea8f3852c"
+    },
+    "empty_fourth_element_sources": {
+      "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+      "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+      "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+      "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+    },
+    "manifest": {
+      "version_code": 29,
+      "version_name": "0.12.17",
+      "min_sdk": 29,
+      "target_sdk": 36,
+      "package": "com.greenezone.gzphotoeditor",
+      "absent_declarations": [],
+      "string_pool_encoding": "utf-16le",
+      "sha256": "53cd39b092d8fa722673d61ce03e393e04711aabcc06faf54a05a78d0eef15e7"
+    },
+    "expected_package": "com.greenezone.gzphotoeditor",
+    "certificate_sha256": "33c978ea46d5edac7be201879c458998c7b165daf4e1f08aeb7e15103ac891c1",
+    "public_key_sha256": "7d48667c583aab9608808bfd52947754d1b2ff1f5d76a9c4278e57283115c3f3",
+    "zip": {
+      "entries": 151,
+      "expanded_bytes": 72144157,
+      "all_member_crcs_verified": true,
+      "has_classes_dex": true,
+      "comment_bytes": 0
+    },
+    "layout": {
+      "block_start": 71172311,
+      "block_size": 4096,
+      "cd_offset": 71176407,
+      "cd_size": 13755,
+      "eocd_offset": 71190162
+    },
+    "outer_signing_block_ids": [
+      "0x7109871a",
+      "0x42726577"
+    ],
+    "uninterpreted_outer_block_ids": [
+      "0x42726577"
+    ],
+    "not_verified": [
+      "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+      "certificate CA trust, validity policy, or a pinned debug-key identity",
+      "Android installation, execution, or test outcomes",
+      "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+    ]
+  }
+}
