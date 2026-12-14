@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="7" errors="0" failures="0" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.ProStyleMaskTest" name="projectionReaderActionsAndScratchKeepTheirExistingBoundaries" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProStyleMaskTest" name="malformedModernNamedRecordsKeepHealthyBytesAndAllowLegitimateRecovery" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProStyleMaskTest" name="native143KeepsEarlierStyleBytesAndRejectsForeignOrDowngradedMasks" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProStyleMaskTest" name="stylesMaskAddedAlphaAfterRangeAndGeometryAtNativeAndProxySizes" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProStyleMaskUiTest" name="groupStyleMasksKeepIndependentCoverageAndReopen" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest" name="outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest" name="offsetGroupShadowExpandsAlphaInOrderAndReopensExactPixels" />
+</testsuite>

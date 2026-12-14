@@ -1,0 +1,149 @@
+{
+  "run": 49199910266,
+  "attempt": 1,
+  "event": "push",
+  "branch": "gpt/gz4-check-stylemask",
+  "check": "389f72944be6559781696a14361c3e3d51bcd41c",
+  "check_tree": "52ae1c92199eecec8c6b59f1f597e9a7806d8480",
+  "application": "fdc4ff65f9bcfb028ff01544ddc9eac9a65cc11d",
+  "application_tree": "a631ba3717978de8eca8d50e796a8b007cb671d0",
+  "application_parent": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f",
+  "workflow": "a743ab9617b3ee9e69636491483cba3d12c7c142",
+  "input": {
+    "artifact_id": 16712068737,
+    "archive_sha256": "81db407a4d8e29ce77bc495646e1e75c1a71ea260d2a5c41824bf1917aa90b8d",
+    "archive_size": 213050593,
+    "crc": "passed",
+    "check": "389f72944be6559781696a14361c3e3d51bcd41c",
+    "application_tree": "a631ba3717978de8eca8d50e796a8b007cb671d0",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProStyleMaskTest#stylesMaskAddedAlphaAfterRangeAndGeometryAtNativeAndProxySizes",
+      "com.greenezone.gzphotoeditor.ProStyleMaskTest#projectionReaderActionsAndScratchKeepTheirExistingBoundaries",
+      "com.greenezone.gzphotoeditor.ProStyleMaskTest#native143KeepsEarlierStyleBytesAndRejectsForeignOrDowngradedMasks",
+      "com.greenezone.gzphotoeditor.ProStyleMaskTest#malformedModernNamedRecordsKeepHealthyBytesAndAllowLegitimateRecovery",
+      "com.greenezone.gzphotoeditor.ProStyleMaskUiTest#groupStyleMasksKeepIndependentCoverageAndReopen",
+      "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#offsetGroupShadowExpandsAlphaInOrderAndReopensExactPixels",
+      "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels"
+    ],
+    "apk_hashes": {
+      "app.apk": "ea1aa4b2e2bf94f7cb4b66470ce7ab34131dbfdb08ae333d2b05f0638c28c876",
+      "test.apk": "d669b5c2376927635c3fceb7d71523af0c7f2ae6ec630024706ccfd622a642e4"
+    },
+    "apk_sizes": {
+      "app.apk": 70993612,
+      "test.apk": 193771669
+    },
+    "signer_sha256": "d4d319792f2d6e30b6f57004fae78a48059011659e0a40f9cb96d6c383c4df68",
+    "signature_reports": {
+      "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d4d319792f2d6e30b6f57004fae78a48059011659e0a40f9cb96d6c383c4df68\nSigner #1 certificate SHA-1 digest: 2ea72ef67e1687e76fcdfb42d1da544a571ff21e\nSigner #1 certificate MD5 digest: 146f612141807ddec5c8d5c7411a744c\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ce117bbd4e0f2b9bb4a4732ff8cae0c2709a710f7cb4b39f9f26af6ed3db3bc1\nSigner #1 public key SHA-1 digest: 3c959f7a32e774cbed61c41d09a871bd61d0df4f\nSigner #1 public key MD5 digest: 67503015f510e15722409411be10bda1",
+      "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: d4d319792f2d6e30b6f57004fae78a48059011659e0a40f9cb96d6c383c4df68\nSigner #1 certificate SHA-1 digest: 2ea72ef67e1687e76fcdfb42d1da544a571ff21e\nSigner #1 certificate MD5 digest: 146f612141807ddec5c8d5c7411a744c\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: ce117bbd4e0f2b9bb4a4732ff8cae0c2709a710f7cb4b39f9f26af6ed3db3bc1\nSigner #1 public key SHA-1 digest: 3c959f7a32e774cbed61c41d09a871bd61d0df4f\nSigner #1 public key MD5 digest: 67503015f510e15722409411be10bda1"
+    },
+    "apk_entries": {
+      "app.apk": {
+        "classes.dex": true,
+        "AndroidManifest.xml": true
+      },
+      "test.apk": {
+        "classes.dex": true,
+        "AndroidManifest.xml": true
+      }
+    },
+    "archive_entries": [
+      "apks.sha256",
+      "application-tree.txt",
+      "app.apk",
+      "app-signature.txt",
+      "pilot-checkout.txt",
+      "precheck-methods.csv",
+      "test-signature.txt",
+      "test.apk"
+    ]
+  },
+  "artifacts": [
+    {
+      "id": 16712557833,
+      "name": "pilot-precheck-api-29",
+      "size": 402454,
+      "digest": "sha256:6ec9df47a2f4610d31aad7d290a0a925dfb3719e174e245c16af91f4cb8144a2",
+      "created": "2026-12-14T02:48:56Z"
+    },
+    {
+      "id": 16712094465,
+      "name": "pilot-precheck-api-35",
+      "size": 1463289,
+      "digest": "sha256:5efb8062a87807f60f7357a3683735acbc84b506bc1267456c5a82a3a63f70e8",
+      "created": "2026-12-14T02:49:15Z"
+    },
+    {
+      "id": 16712068737,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size": 213050593,
+      "digest": "sha256:81db407a4d8e29ce77bc495646e1e75c1a71ea260d2a5c41824bf1917aa90b8d",
+      "created": "2026-12-14T02:45:28Z"
+    }
+  ],
+  "jvm_build": "original unfiltered JVM/build/signing success in4m58s",
+  "terminal": "success",
+  "last_ci_request": {
+    "started": "2026-12-14 02:51:11 UTC",
+    "kind": "terminal-tier-download",
+    "run": 49199910266
+  },
+  "monitor_closed": true,
+  "source_carry": {
+    "head": "e3128a08549d7a316d610db8241f90619d55c3dc",
+    "tree": "06a378af699a5aa1167a7419db63d3b987fffa91",
+    "parent": "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
+    "leaves": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProStyleMaskTest.kt",
+        "sha": "5848c526aa9d9e23a601279c3445921613d94634",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProStyleMaskUiTest.kt",
+        "sha": "e7f568ad59463561f0d609f99fe70ee8adfcbb15",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
+        "sha": "3acd518d2b1be870221b3c794ff024f6f461c622",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupEffectMask.kt",
+        "sha": "3580705d01a6a4de9a87bb5252b85804af32740b",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupStroke.kt",
+        "sha": "900db3082f5e56b58beef9360dfe6a26ecd9fcbc",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt",
+        "sha": "1b19bffdd055f35e81fc19ca754792efc5bd981c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+        "sha": "06806edd4f964e5f9bc4aac273248d04b7e1b121",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProGroupFilterTest.kt",
+        "sha": "573ed7c72eeaff7a93ad7b38cd7f5863ac7f68ea",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "runtime_of_carried_head": false
+  }
+}

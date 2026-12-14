@@ -1,0 +1,60 @@
+{
+  "api": 29,
+  "artifact": 16712557833,
+  "archive_sha256": "6ec9df47a2f4610d31aad7d290a0a925dfb3719e174e245c16af91f4cb8144a2",
+  "archive_size": 402454,
+  "crc": "passed",
+  "check": "389f72944be6559781696a14361c3e3d51bcd41c",
+  "application_tree": "a631ba3717978de8eca8d50e796a8b007cb671d0",
+  "apk_hashes": {
+    "app.apk": "ea1aa4b2e2bf94f7cb4b66470ce7ab34131dbfdb08ae333d2b05f0638c28c876",
+    "test.apk": "d669b5c2376927635c3fceb7d71523af0c7f2ae6ec630024706ccfd622a642e4"
+  },
+  "signer_sha256": "d4d319792f2d6e30b6f57004fae78a48059011659e0a40f9cb96d6c383c4df68",
+  "heap": "256m",
+  "packages": [
+    "com.greenezone.gzphotoeditor.phonetest.v29",
+    "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+  ],
+  "fresh_install": true,
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0"
+  },
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#projectionReaderActionsAndScratchKeepTheirExistingBoundaries",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#malformedModernNamedRecordsKeepHealthyBytesAndAllowLegitimateRecovery",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#native143KeepsEarlierStyleBytesAndRejectsForeignOrDowngradedMasks",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#stylesMaskAddedAlphaAfterRangeAndGeometryAtNativeAndProxySizes",
+    "com.greenezone.gzphotoeditor.ProStyleMaskUiTest#groupStyleMasksKeepIndependentCoverageAndReopen",
+    "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels",
+    "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#offsetGroupShadowExpandsAlphaInOrderAndReopensExactPixels"
+  ],
+  "raw_passes": [
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#projectionReaderActionsAndScratchKeepTheirExistingBoundaries",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#malformedModernNamedRecordsKeepHealthyBytesAndAllowLegitimateRecovery",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#native143KeepsEarlierStyleBytesAndRejectsForeignOrDowngradedMasks",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#stylesMaskAddedAlphaAfterRangeAndGeometryAtNativeAndProxySizes",
+    "com.greenezone.gzphotoeditor.ProStyleMaskUiTest#groupStyleMasksKeepIndependentCoverageAndReopen",
+    "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels",
+    "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#offsetGroupShadowExpandsAlphaInOrderAndReopensExactPixels"
+  ],
+  "junit": {
+    "tests": 7,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "junit_cases": [
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#projectionReaderActionsAndScratchKeepTheirExistingBoundaries",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#malformedModernNamedRecordsKeepHealthyBytesAndAllowLegitimateRecovery",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#native143KeepsEarlierStyleBytesAndRejectsForeignOrDowngradedMasks",
+    "com.greenezone.gzphotoeditor.ProStyleMaskTest#stylesMaskAddedAlphaAfterRangeAndGeometryAtNativeAndProxySizes",
+    "com.greenezone.gzphotoeditor.ProStyleMaskUiTest#groupStyleMasksKeepIndependentCoverageAndReopen",
+    "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels",
+    "com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#offsetGroupShadowExpandsAlphaInOrderAndReopensExactPixels"
+  ],
+  "runner_status": "ordinary=0\nrecovery=not-requested"
+}

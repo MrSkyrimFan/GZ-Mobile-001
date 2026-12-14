@@ -173,3 +173,49 @@ Exactly seven selected methods per tier:
 - com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels
 
 During preparation, some connector calls returned only `aborted before dispatch`, with no reason. Before write recovery, root confirmed no prepared app state had been stored and the proposed branch was absent. Supported explicit Git-object operations then succeeded with exact readbacks. No duplicate branch/check dispatch or speculative approval cause is claimed. Final independent composed-pin review is pending at this saved checkpoint; the check branch has not yet been published.
+
+## Completed style-mask qualification and current-base READY
+
+The earlier pending source/check statements above are historical prepublication checkpoints. Final root/author/independent source and pin review cleared before one publication. Root was the only CI reader. [Qualification checkpoint7685996606](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685996606).
+
+**Run49199910266 attempt1**, pushgpt/gz4-check-stylemask, exactcheck389f72944be6559781696a14361c3e3d51bcd41c / tree52ae1c92199eecec8c6b59f1f597e9a7806d8480. Applicationfdc4ff65f9bcfb028ff01544ddc9eac9a65cc11d / treea631ba3717978de8eca8d50e796a8b007cb671d0, soleparentactual#429fd645b103b8c8246f8a49b3be68bb7ab0a89d29f. Original unfiltered JVM/build/signing success4m58s. Terminalsuccess02:49:18UTC, finalterminal/downloadrequest02:51:11UTC; monitoringclosed. No retry.
+
+### Actual signed input and both Android tiers
+
+| Receipt | ID | Actual archive bytes | SHA256 |
+|---|---|---:|---|
+| pilot-precheck-api-29 | 16712557833 | 402454 | 6ec9df47a2f4610d31aad7d290a0a925dfb3719e174e245c16af91f4cb8144a2 |
+| pilot-precheck-api-35 | 16712094465 | 1463289 | 5efb8062a87807f60f7357a3683735acbc84b506bc1267456c5a82a3a63f70e8 |
+| pilot-signed-inputs-and-shard-plan | 16712068737 | 213050593 | 81db407a4d8e29ce77bc495646e1e75c1a71ea260d2a5c41824bf1917aa90b8d |
+
+- Actualapp.apk: ea1aa4b2e2bf94f7cb4b66470ce7ab34131dbfdb08ae333d2b05f0638c28c876 (70993612bytes).
+- Actualtest.apk: d669b5c2376927635c3fceb7d71523af0c7f2ae6ec630024706ccfd622a642e4 (193771669bytes).
+- Both retained apksigner v2 reports bind certificateSHA256d4d319792f2d6e30b6f57004fae78a48059011659e0a40f9cb96d6c383c4df68. Root independently hashed the actual APK bytes and compared the exact reports/manifests across input and tiers; this record does not claim a separate root implementation of APKv2 cryptographic verification.
+- Exactclasses.dex/AndroidManifest presence, source/tree/method manifests, archiveSHA/size/CRC and actual APKhashes verified.
+- API29artifact16712557833: sevenexactrawstarts/sevenpasses, JUnit7/0/0/0;256mheap,freshapp/testinstall,ordinary/capture/guestproof0.
+- API35artifact16712094465: sevenexactrawstarts/sevenpasses, JUnit7/0/0/0;192mheap,freshapp/testinstall,ordinary/capture/guestproof0 plusguestdispatch/durableterminal0.
+- Each raw terminal says OK(7tests), INSTRUMENTATION_CODE:-1; exactraw/JUnitmethodsetsagree withtheoriginalsevenselectors. Recoveryprocesspairnotrequested.
+
+The complete manifests/verification data, actual raw instrumentation, JUnit and original input/tier logs are retained beside this record under [style/](style/). Inputmetadata does not contain temporary download URLs. The signed input retains all eleven canonical original RAW fixtures, independently rehashed against the unchanged verifier before publication; the canonical verifier and all original build gates still ran.
+
+### Observed behavior and scope
+
+Independent masks now apply to each Group Offset shadow or Outer stroke's added style contribution at the destination. Incoming pixels are preserved. Incoming range is evaluated before spatial geometry; style mask, ordinary composition mask, effect strength and opacity remain distinct. Literal partial-alpha oracle includes originalA128blue, partialcoverageA160/RGB51,51,255 and fullcoverageA192/RGB85,85,255; transparent and opaque inputs are covered. Hard/soft shadow and stroke, fixed/linked geometry,512seam and capacity refusal/cancellation/recovery pass. The adapter adds5376bytes fixed scratch per active maskedstyle and uses the existing32MiB aggregate limit; no fullimagebefore/aftercopy.
+
+Mountedcontrols preserve independent identities/order, peer masks and originals, reject a retired Link callback, recover with a fresh control, and retain one-step history/Undo/Redo. Named Save and fresh keyed composition Open preserve editable state, actual64x64 PNG dimensions, independent selected pixels and full reopened output-array equality. This is not process-death recovery or proof of every pixel's expected color. The640x480preview=true fixture is not evidence of a downsampled proxy.
+
+Native143 is Pro1's released exact06806edd blob. Independently authored old style records retain canonicalbytes; same-instance style+mask witness, oldversionrefusal, foreign owner/artboard/size refusal and strictmodern Reset143/142 are checked. Malformed named records retain their bytes and the healthy old named source/ref; legitimate Update and independent A160/A64 recovery pass. Existing native142photo-bevel and canonical older formats remain supported. Actions capture/Replace refusal and Append preservation keep the existing authored-mask boundary. No new Actions feature or change to its reporting decoder.
+
+The two inherited unmasked Group shadow/stroke actual UI/decoded-output methods also pass. The selected UI is the original complete mounted journey. No assertion was weakened, no API tier skipped, and no product/fixture retry occurred. Before qualification, two inherited JVM negative assertions for the explicitly admitted Group-style masks were replaced by positive identity/ownership checks while keeping separate missing-mask/foreign-owner refusal; the meaningful v139 wire test stayed unchanged. One local receipt script initially used unavailable TextEncoder; it failed before download/storage, was corrected with ASCII configuration encoding, and did not affect any CI/source input.
+
+### Current-base carry
+
+**READYhead e3128a08549d7a316d610db8241f90619d55c3dc / tree06a378af699a5aa1167a7419db63d3b987fffa91**, gpt/gz4-stylemask-ready, soleparentactual#431ae939a0eacf51007e3ae8c296ee92c11dcaa1b83. Root verified complete1139-entry recursive tree and branch/parent: exactlyeight qualified application/test leaves, no unrelated leaf/mode change and no private runner/evidence overlay. Independent final tree review is recorded in the READY issue response.
+
+Root and independent reviewer checked #430's five-leaf Actions change and #431's eleven-leaf Regular/Collage/instruction change. All eight style preimages remain exact. Relevant host, masks, actions engine, native identity and inherited fixture paths are unchanged. Changed arc rendering is reached only by arc text; these neutral creative recipes return before that path. No selected workflow invokes Regular Looks or Savedactions decoding. This is finite source applicability, not execution of the carried head.
+
+Pro3 PSD has the acknowledged next Standard slot; Pro1 Strength follows. Pro4 preserves that priority. Own PR requires Sol ACK and fresh actual-main/head/fullboard/openPR checks. If native144 integrates first, preserve the owner's later store and review its actual carrier-free applicability rather than overwrite it with143. Sol owns Standard, merge and canonical credit.
+
+### Original P10 disposition and next finite action
+
+Photo-owned Insetbevel incoming Brightness/RGB range is already actually merged in#429fd645b10 with prior separate six-method receipts. Group shadow/stroke independent masks are now fully qualified at the exact source above, awaiting serial integration. Original P10 row85 remains open for incoming Brightness/RGB on photo displacement and refined copied ColorRange masks on displacement. No unbounded Cartesian expansion, physical sustained-capacity acceptance, full-family closure or handset/Video/release claim. Finish this current integration handoff; no new intake after03:15UTCDec14.
