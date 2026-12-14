@@ -1,7 +1,7 @@
 # Pro 5 — saved Action refusal reports
 
 
-## Current checkpoint — 2026-12-14 02:50:40 UTC
+## Current checkpoint — 2026-12-14 02:59:30 UTC
 
 **Actions are integrated in [PR #430](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/430)**, actual merge **`27f4629871859e793bba945c1d94b83989221b45`**, tree **`2eeab3970d04c1b8580cf4837b8cbd089b51f56c`**, ordered parents actual#429 **`fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`** then feature **`1a3115e85ca0b647ab1b578a3f52bbb53e048007`**. Root directly verified the merged PR, live main, actual Git commit and its binding to the completely verified five-leaf tree. Every other base leaf is preserved. Branch `gpt/gz5-action-submit` stays frozen.
 
@@ -11,7 +11,7 @@ The original P11 Actions requirement is now marked Qualified in actual#431 `ae93
 
 Astra's subsequent bounded S03 Pro-owner audit found a concrete tool/view/Group-selection persistence omission and the missing fresh edit without reselection. [Dependency7685742375](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685742375) is routed to Sol's shared recovery boundary and Pro1's host. The complete source/receipt distinction follows below. No S03 implementation, schema, new test, or CI result is claimed. Root verified all six relevant S03 source blobs are unchanged in actual#430.
 
-Actions is complete and its scoped monitors are closed. Astra subsequently assigned Pro5 the dedicated S03 test/evidence role while Sol and Pro1 agree and supply the shared/host context API. The source plan is complete and all three helpers are currently stopped; root is awaiting that exact prerequisite. No S03 test or runner has been drafted or claimed. The existing grouped receipt and pre-acknowledgment interruption remain distinct. New intake cutoff03:15 UTC persists; if the prerequisite misses the interval, park the exact specification. Earlier checkpoint sections retain their historical status and exact evidence; this section is authoritative for the current outcome.
+Actions is complete and its scoped monitors are closed. Astra subsequently assigned Pro5 the dedicated S03 test/evidence role while Sol and Pro1 agree and supply the shared/host context API. The precise typed API is now available; root read corrected detached model `f97fce8d1b30d97fa6d6041b028e84d2e805e305`. The earlier `9318ed60` draft used an undeclared Leaf identity member and was corrected by Sol after Astra/Pro1 source review, before any ref or CI. The corrected stable `indexOfLayerId` lookup and explicit None/default-view fallback are part of the finite test scope. Under ACTIVE [7686059393](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686059393), one author drafts the new dedicated `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt`, one author drafts private `.github/scripts/gz5-pro-context.sh` and `.github/workflows/android-sharded-pilot.yml`, and a third helper independently reviews. All application/check refs remain unpublished. Sol's codec/capture and Pro1's released host component are still prerequisites; a draft alone is not working recovery. The original ordinary runner and full build/signing/RAW/heap/receipt gates remain unchanged. The existing grouped receipt and pre-acknowledgment interruption remain distinct. New intake cutoff03:15 UTC persists; if the prerequisite misses the interval, park the exact specification. Earlier checkpoint sections retain their historical status and exact evidence; this section is authoritative for the current outcome.
 
 ## Assignment and scope
 
