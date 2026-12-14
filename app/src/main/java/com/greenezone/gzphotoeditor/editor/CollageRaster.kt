@@ -70,29 +70,35 @@ object CollageRaster {
                         throw MissingPhoto(index, failure)
                     }
                     source = decoded
-                    val frame = photo.edits.creative.frame
-                    val edits = if (frame == null) photo.edits else
-                        photo.edits.copy(creative = photo.edits.creative.copy(frame = null))
-                    val result = ImagePipeline.renderWithStickers(decoded, edits, stickers, cancelCheck)
-                    edited = result
-                    val scale = if (collage.layout.cellMode == CollageCellMode.FILL) {
-                        maxOf(cell.width() / result.width, cell.height() / result.height)
+                    val creative = photo.edits.creative
+                    val frame = creative.frame
+                    val behindShape = creative.shapeInFrontOfFrame != null
+                    val mode = collage.layout.cellMode
+                    val result = if (behindShape) {
+                        ImagePipeline.renderWithFrameBounds(decoded, photo.edits, stickers, cancelCheck) { w, h ->
+                            val photoRect = photoDestination(cell, w, h, mode)
+                            val visible = RectF(photoRect)
+                            check(visible.intersect(cell))
+                            // Map the visible Fit/Fill frame back into the cropped image being composited.
+                            RectF(
+                                (visible.left - photoRect.left) * w / photoRect.width(),
+                                (visible.top - photoRect.top) * h / photoRect.height(),
+                                (visible.right - photoRect.left) * w / photoRect.width(),
+                                (visible.bottom - photoRect.top) * h / photoRect.height(),
+                            )
+                        }
                     } else {
-                        minOf(cell.width() / result.width, cell.height() / result.height)
+                        val edits = if (frame == null) photo.edits else
+                            photo.edits.copy(creative = creative.withFrame(null))
+                        ImagePipeline.renderWithStickers(decoded, edits, stickers, cancelCheck)
                     }
-                    val shownW = result.width * scale
-                    val shownH = result.height * scale
-                    val dest = RectF(
-                        cell.centerX() - shownW / 2f,
-                        cell.centerY() - shownH / 2f,
-                        cell.centerX() + shownW / 2f,
-                        cell.centerY() + shownH / 2f
-                    )
+                    edited = result
+                    val dest = photoDestination(cell, result.width, result.height, mode)
                     canvas.save()
                     try {
                         canvas.clipPath(clipPath)
                         canvas.drawBitmap(result, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
-                        if (frame != null) {
+                        if (frame != null && !behindShape) {
                             cancelCheck?.invoke()
                             val visiblePhoto = RectF(dest)
                             if (visiblePhoto.intersect(cell)) RegularFrameRaster.draw(canvas, frame, visiblePhoto)
@@ -119,5 +125,21 @@ object CollageRaster {
             output.recycle()
             throw failure
         }
+    }
+
+    private fun photoDestination(cell: RectF, width: Int, height: Int, mode: CollageCellMode): RectF {
+        val scale = if (mode == CollageCellMode.FILL) {
+            maxOf(cell.width() / width, cell.height() / height)
+        } else {
+            minOf(cell.width() / width, cell.height() / height)
+        }
+        val shownW = width * scale
+        val shownH = height * scale
+        return RectF(
+            cell.centerX() - shownW / 2f,
+            cell.centerY() - shownH / 2f,
+            cell.centerX() + shownW / 2f,
+            cell.centerY() + shownH / 2f
+        )
     }
 }

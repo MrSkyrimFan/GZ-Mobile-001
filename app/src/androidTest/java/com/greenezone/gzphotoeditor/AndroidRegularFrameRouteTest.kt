@@ -30,6 +30,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageAspect
+import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
 import com.greenezone.gzphotoeditor.editor.CollageLayout
@@ -39,6 +40,7 @@ import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.CropRatio
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -48,7 +50,9 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularFrame
+import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import com.greenezone.gzphotoeditor.ui.DevelopDockTarget
 import com.greenezone.gzphotoeditor.ui.EditTab
@@ -921,6 +925,324 @@ class AndroidRegularFrameRouteTest {
                 assertEquals(named, CollageStore.loadNamed(fixture.storage, name))
             }
             assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    @Test fun regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = solidPng()
+        val legacy = orderedFrameFixture()
+        val sentinel = byteArrayOf(7, 23, 67)
+        val baselineName = "Legacy frame overlap"
+        val orderedName = "Ordered frame overlap"
+        RegularDngWorkspace(target).use { fixture ->
+            val original = fixture.png("frame-order-original", source)
+            val baselinePng = fixture.png("legacy-frame", sentinel)
+            val behindPng = fixture.png("behind-frame", sentinel)
+            val frontPng = fixture.png("front-frame", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, baselineName, original, legacy))
+            val baseline = requireNotNull(ProjectStore.loadNamed(fixture.storage, baselineName))
+            val baselineBytes = EditDocumentCodec.encode(baseline.content.document)
+            lateinit var saved: NativeRegularState
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(baselineName, restoredPhoto = true)
+                val opened = editor.awaitRegular {
+                    it.uri == original && it.savedRef == baseline.project && it.document == legacy
+                }
+                assertNull(opened.document.creative.frameShapeOrder)
+                exportOrderedRegularFrame(editor, fixture, baselinePng, sentinel, Color.RED, movedInset = false)
+
+                selectFrames()
+                selectFrameOrder("Behind Rectangle 1", selected = "Bring frame to front")
+                val behind = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.creative.shapeInFrontOfFrame != null
+                }
+                val frameId = requireNotNull(behind.document.creative.frame?.id)
+                val shapeId = requireNotNull(behind.document.creative.shapes.single().id)
+                assertEquals(shapeId, behind.document.creative.shapeInFrontOfFrame)
+                assertNotEquals(frameId, shapeId)
+                assertEquals(legacy.creative.frame, behind.document.creative.frame?.copy(id = null))
+                assertEquals(legacy.creative.shapes.single(), behind.document.creative.shapes.single().copy(id = null))
+                assertEquals(opened.history.undo + legacy, behind.history.undo)
+
+                setOrderedFrameInset()
+                val changed = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.creative.frame?.inset == .15f
+                }
+                val expected = behind.document.copy(creative = behind.document.creative.withFrame(
+                    requireNotNull(behind.document.creative.frame).copy(inset = .15f)))
+                assertEquals(expected, changed.document)
+                assertEquals(behind.history.undo + behind.document, changed.history.undo)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == behind.document }
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == legacy }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == behind.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected }
+
+                editor.openMountedPhotoOption("Save project as…")
+                val saveDialog = hasAnyAncestor(isDialog())
+                compose.onNode(hasSetTextAction() and saveDialog).assertIsDisplayed().performTextReplacement(orderedName)
+                dialogAction("Save")
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithText("Project saved on your phone", substring = false)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, orderedName))
+                assertEquals(orderedName, named.project.name)
+                assertEquals(expected, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project }
+                assertEquals(expected, saved.clean)
+            }
+
+            fixture.withEditor(compose) { editor ->
+                val restored = editor.awaitRegular { it.uri == original && it.savedRef == saved.savedRef }
+                editor.openProject(orderedName, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != restored.ownerId && it.uri == original && it.savedRef == saved.savedRef
+                }
+                assertEquals(saved.document, reopened.document)
+                assertEquals(saved.history, reopened.history)
+                exportOrderedRegularFrame(editor, fixture, behindPng, sentinel, Color.GREEN, movedInset = true)
+                selectFrames()
+                selectFrameOrder("Bring frame to front", selected = "Behind Rectangle 1")
+                val front = editor.awaitRegular {
+                    it.ownerId == reopened.ownerId && it.document.creative == reopened.document.creative.bringFrameToFront()
+                }
+                assertEquals(reopened.document.copy(creative = reopened.document.creative.bringFrameToFront()), front.document)
+                assertEquals(reopened.history.undo + reopened.document, front.history.undo)
+                exportOrderedRegularFrame(editor, fixture, frontPng, sentinel, Color.RED, movedInset = true)
+            }
+            assertEquals(baseline, ProjectStore.loadNamed(fixture.storage, baselineName))
+            assertEquals(baselineBytes, EditDocumentCodec.encode(requireNotNull(
+                ProjectStore.loadNamed(fixture.storage, baselineName)).content.document))
+            assertArrayEquals(source, fixture.read(original))
+        }
+    }
+
+    @Test fun selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = solidPng()
+        val legacy = orderedFrameFixture()
+        val sentinel = byteArrayOf(7, 23, 67)
+        val baselineName = "Legacy tile frame"
+        val orderedName = "Ordered tile frame"
+        RegularDngWorkspace(target).use { fixture ->
+            val original = fixture.png("tile-frame-order-original", source)
+            val fitPng = fixture.png("fit-frame-order", sentinel)
+            val fillPng = fixture.png("fill-frame-order", sentinel)
+            val identity = ProMaskSourceRef(MessageDigest.getInstance("SHA-256").digest(source).toHexString(),
+                source.size.toLong(), ProPixelSize(240, 160))
+            val first = CollagePhoto(original.toString(), legacy, sourceIdentity = identity)
+            val second = CollagePhoto(original.toString(), legacy, sourceIdentity = identity)
+            assertNotEquals(first.id, second.id)
+            val baseline = CollageDocument(listOf(first, second), CollageLayout(
+                template = CollageTemplate.SIDE_BY_SIDE, aspect = CollageAspect.SQUARE,
+                gap = 0f, margin = 0f, cornerRadius = 0f, border = .015f,
+                cellMode = CollageCellMode.FIT, quality = CollageQuality.STANDARD))
+            assertTrue(CollageStore.save(fixture.storage, baselineName, baseline))
+            val untouched = requireNotNull(CollageStore.loadNamed(fixture.storage, baselineName))
+            lateinit var ordered: CollageDocument
+
+            mountCollage(fixture) { observed ->
+                openCollage(baselineName)
+                compose.waitUntil(15_000) { observed.get() == baseline }
+                editSecondTile()
+                selectFrames()
+                assertNull("Selecting Frames leaves the clean child without a draft",
+                    CollageChildRecoveryStore.read(fixture.storage).draft)
+                selectFrameOrder("Behind Rectangle 1", selected = "Bring frame to front")
+                val behind = awaitOrderedTile(fixture, second.id, "Frame sent behind the Shape") {
+                    it.creative.shapeInFrontOfFrame != null && it.creative.frame?.inset == .05f
+                }
+                val frameId = requireNotNull(behind.child.edits.creative.frame?.id)
+                val shapeId = requireNotNull(behind.child.edits.creative.shapes.single().id)
+                assertEquals(shapeId, behind.child.edits.creative.shapeInFrontOfFrame)
+                assertEquals(listOf(legacy), behind.child.history.undo)
+
+                setOrderedFrameInset()
+                val expected = behind.child.edits.copy(creative = behind.child.edits.creative.withFrame(
+                    requireNotNull(behind.child.edits.creative.frame).copy(inset = .15f)))
+                val edited = awaitOrderedTile(fixture, second.id, "Frame inset acknowledged") { it == expected }
+                assertEquals(frameId, edited.child.edits.creative.frame?.id)
+                assertEquals(shapeId, edited.child.edits.creative.shapes.single().id)
+                assertEquals(behind.child.editorOwner, edited.child.editorOwner)
+                assertEquals(listOf(legacy, behind.child.edits), edited.child.history.undo)
+                assertEquals(baseline, observed.get())
+
+                val done = hasText("Done", substring = false) and hasClickAction() and isEnabled() and
+                    !hasAnyAncestor(isDialog())
+                compose.onNode(done).assertIsDisplayed().performTouchInput { click(center) }
+                ordered = baseline.copy(photos = listOf(first, second.copy(edits = expected)))
+                compose.waitUntil(15_000) {
+                    val root = CollageRootRecoveryStore.read(fixture.storage).draft
+                    observed.get() == ordered && root != null && root.document == ordered &&
+                        root.session.documentId == behind.anchor.parentId &&
+                        root.session.history.undo == listOf(baseline) && root.session.history.redo.isEmpty()
+                }
+                assertNull(CollageChildRecoveryStore.read(fixture.storage).draft)
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == baseline }
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == ordered }
+
+                chooseCommand("Save project as…")
+                val saveDialog = hasAnyAncestor(isDialog())
+                compose.onNode(hasSetTextAction() and saveDialog).assertIsDisplayed().performTextReplacement(orderedName)
+                dialogAction("Save")
+                compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, orderedName)?.content == ordered }
+                assertEquals(orderedName, CollageStore.loadNamed(fixture.storage, orderedName)?.project?.name)
+            }
+            val named = requireNotNull(CollageStore.loadNamed(fixture.storage, orderedName))
+            mountCollage(fixture, fitPng) { observed ->
+                openCollage(orderedName)
+                compose.waitUntil(15_000) { observed.get() == ordered }
+                exportOrderedCollageFrame(fixture, fitPng, sentinel, CollageCellMode.FIT)
+            }
+            mountCollage(fixture, fillPng) { observed ->
+                openCollage(orderedName)
+                compose.waitUntil(15_000) { observed.get() == ordered }
+                compose.onNodeWithTag("collage-sections").performScrollToNode(hasText("Background", substring = false))
+                tap("Background")
+                compose.onNodeWithText("Fit whole photos", substring = false).assertIsSelected()
+                tap("Fill tiles")
+                compose.onNodeWithText("Fill tiles", substring = false).assertIsSelected()
+                compose.waitUntil(15_000) {
+                    observed.get() == ordered.copy(layout = ordered.layout.copy(cellMode = CollageCellMode.FILL))
+                }
+                exportOrderedCollageFrame(fixture, fillPng, sentinel, CollageCellMode.FILL)
+            }
+            assertEquals(named, CollageStore.loadNamed(fixture.storage, orderedName))
+            assertEquals(untouched, CollageStore.loadNamed(fixture.storage, baselineName))
+            assertArrayEquals(source, fixture.read(original))
+        }
+    }
+
+    private fun orderedFrameFixture() = EditDocument(
+        crop = CropRatio.FREE, cropFrame = CropFrame(.1f, .25f, .6f, .75f),
+        creative = CreativeDocument(
+            shapes = listOf(ShapeOverlay(x = .3f, width = .56f, height = .5f, color = Color.GREEN, filled = true)),
+            frame = RegularFrame(color = Color.RED, width = .1f, inset = .05f)
+        )
+    )
+
+    private fun selectFrameOrder(label: String, selected: String) {
+        val controls = hasTestTag("regular-frame-controls")
+        val trigger = hasTestTag("regular-frame-order") and hasAnyAncestor(controls)
+        val row = compose.onNode(controls).assertIsDisplayed()
+        row.performScrollToNode(trigger)
+        val target = compose.onNode(trigger).assertIsDisplayed().assertIsEnabled()
+        val node = target.fetchSemanticsNode()
+        val rowBounds = row.fetchSemanticsNode().boundsInRoot
+        val visible = node.boundsInRoot.intersect(rowBounds)
+        val reachable = node.touchBoundsInRoot.intersect(visible)
+        val minimum = (48f * InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.displayMetrics.density).roundToInt().toFloat()
+        assertTrue("Frame order needs 48 dp of visible touch area, found $reachable in $rowBounds",
+            reachable.width >= minimum && reachable.height >= minimum)
+        assertEquals("Frame order left edge must be fully visible", node.positionInRoot.x, visible.left, .5f)
+        assertEquals("Frame order top edge must be fully visible", node.positionInRoot.y, visible.top, .5f)
+        assertEquals("Frame order visible width", node.size.width.toFloat(), visible.width, .5f)
+        assertEquals("Frame order visible height", node.size.height.toFloat(), visible.height, .5f)
+        assertTrue("Frame order center must be reachable by touch", reachable.contains(visible.center))
+        target.performTouchInput { click(center) }
+        val action = compose.onNodeWithText(label, substring = false)
+        try {
+            compose.waitUntil(15_000) { action.isDisplayed() }
+        } catch (failure: ComposeTimeoutException) {
+            failure.addSuppressed(AssertionError("Frame order menu did not show $label after touching Frame order"))
+            throw failure
+        }
+        compose.onNodeWithText(selected, substring = false).assertIsDisplayed().assertIsSelected()
+        action.assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun setOrderedFrameInset() {
+        val inset = hasText("Inset", substring = false)
+        compose.onNodeWithTag("regular-frame-controls").performScrollToNode(inset)
+        compose.onNode(inset).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        compose.onNode(inset).assertIsSelected()
+        compose.onNodeWithContentDescription("Adjust Frame inset", substring = false).assertIsDisplayed()
+            .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(15f)) }
+    }
+
+    private fun awaitOrderedTile(fixture: RegularDngWorkspace, tileId: String, phase: String,
+        matches: (EditDocument) -> Boolean): CollageChildRecoveryStore.Draft {
+        var observed: CollageChildRecoveryStore.Draft? = null
+        try {
+            compose.waitUntil(15_000) {
+                val snapshot = CollageChildRecoveryStore.read(fixture.storage)
+                observed = snapshot.draft
+                snapshot.version != null && observed?.let { it.anchor.tileId == tileId && matches(it.child.edits) } == true
+            }
+        } catch (failure: ComposeTimeoutException) {
+            failure.addSuppressed(AssertionError("$phase: tile matches=${observed?.anchor?.tileId == tileId}, " +
+                "revision=${observed?.child?.revision}, inset=${observed?.child?.edits?.creative?.frame?.inset}, " +
+                "shape present above frame=${observed?.child?.edits?.creative?.shapeInFrontOfFrame != null}"))
+            throw failure
+        }
+        return requireNotNull(observed)
+    }
+
+    private fun exportOrderedRegularFrame(editor: RegularDngEditor, fixture: RegularDngWorkspace, output: Uri,
+        sentinel: ByteArray, overlap: Int, movedInset: Boolean) {
+        editor.sendOrdinaryPng(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+        val complete = "Saved 120 × 80 • Original unchanged"
+        compose.waitUntil(45_000) { compose.onNodeWithText(complete, substring = false).isDisplayed() }
+        val bytes = fixture.read(output)
+        val options = BitmapFactory.Options()
+        val png = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+        try {
+            assertEquals("image/png", options.outMimeType)
+            assertEquals(120, png.width)
+            assertEquals(80, png.height)
+            val x = if (movedInset) 16 else 8
+            assertEquals("Cropped frame/shape overlap", overlap, png.getPixel(x, 40))
+            assertEquals("Frame only", Color.RED, png.getPixel(x, 16))
+            assertEquals("Shape only", Color.GREEN, png.getPixel(28, 40))
+            if (movedInset) assertEquals("Previous frame band cleared", Color.rgb(30, 59, 85), png.getPixel(8, 16))
+        } finally {
+            png.recycle()
+        }
+    }
+
+    private fun exportOrderedCollageFrame(fixture: RegularDngWorkspace, output: Uri, sentinel: ByteArray,
+        mode: CollageCellMode) {
+        chooseCommand("Export image…")
+        tap("JPEG · JPG  ▾")
+        tap("PNG · Lossless")
+        assertArrayEquals(sentinel, fixture.read(output))
+        tap("Save PNG")
+        compose.waitUntil(45_000) {
+            compose.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                fixture.read(output).size > sentinel.size
+        }
+        val bytes = fixture.read(output)
+        val options = BitmapFactory.Options()
+        val png = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+        try {
+            assertEquals("image/png", options.outMimeType)
+            assertEquals(CollageQuality.STANDARD.maxEdge, png.width)
+            assertEquals(png.width, png.height)
+            val cellWidth = png.width / 2
+            // Post-crop aspect 3:2. Fit uses an inscribed rectangle and Fill clips a taller placement.
+            val visibleHeight = if (mode == CollageCellMode.FIT) cellWidth / 1.5f else png.height.toFloat()
+            val frameShorter = minOf(cellWidth.toFloat(), visibleHeight)
+            val selectedX = cellWidth + (.20f * frameShorter).roundToInt()
+            val siblingX = (.10f * frameShorter).roundToInt()
+            val frameY = ((png.height - visibleHeight) / 2 + .20f * visibleHeight).roundToInt()
+            assertEquals("$mode selected overlap", Color.GREEN, png.getPixel(selectedX, png.height / 2))
+            assertEquals("$mode selected frame-only", Color.RED, png.getPixel(selectedX, frameY))
+            assertEquals("$mode sibling legacy front", Color.RED, png.getPixel(siblingX, png.height / 2))
+            assertEquals("$mode sibling independent frame", Color.RED, png.getPixel(siblingX, frameY))
+            val border = png.getPixel(cellWidth / 2, 2)
+            assertEquals("$mode separate matching layout border", border, png.getPixel(cellWidth + cellWidth / 2, 2))
+            assertTrue("$mode layout border remains painted", Color.red(border) > 30)
+        } finally {
+            png.recycle()
         }
     }
 

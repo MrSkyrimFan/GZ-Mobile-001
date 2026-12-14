@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.util.UUID
+
 enum class RegularFrameControl(val label: String) {
     WIDTH("Width"), INSET("Inset"), CORNERS("Corners"), OPACITY("Opacity"), COLOR("Color")
 }
@@ -10,7 +12,8 @@ data class RegularFrame(
     val opacity: Float = 1f,
     val width: Float = .03f,
     val inset: Float = 0f,
-    val cornerRadius: Float = 0f
+    val cornerRadius: Float = 0f,
+    val id: UUID? = null
 ) {
     init {
         require(opacity in 0f..1f && width in MIN_WIDTH..MAX_WIDTH &&
