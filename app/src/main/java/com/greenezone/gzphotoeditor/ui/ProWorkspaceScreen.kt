@@ -2385,6 +2385,22 @@ internal fun ProWorkspaceScreenContent(
         cloneDonorReviewWork = ProCloneDonorReviewWork.HealCapture(review, plan)
     }
 
+    fun refreshCloneDonor(review: ProCloneDonorReview) {
+        val operation = review.operation ?: return
+        val raw = review.raw ?: return
+        if (review.kind != ProAuthoredRepairKind.CLONE || operation.sampling == ProCloneSampling.ORIGINAL ||
+            review.stack == null || !ownsDocumentDeck() || !ownsCloneDonorReview(review) ||
+            cloneDonorReviewWork != null || review.replacement != null ||
+            layerEditDraft !== raw || layerEditFrame?.draft !== raw) return
+        val plan = ProCloneDonorResample.prepareRefresh(review.original, operation,
+            ProAuthoredClone.documentDonorPixels(review.owner.document))
+        if (plan == null) {
+            cloneDonorReview = review.copy(issue = "The saved donor could not be refreshed. The existing repair was kept.")
+            return
+        }
+        cloneDonorReviewWork = ProCloneDonorReviewWork.Capture(review, plan)
+    }
+
     fun pickReplacementDonor(review: ProCloneDonorReview, point: BrushPoint, width: Int, height: Int) {
         val operation = review.operation ?: return
         val raw = review.raw ?: return
@@ -2477,9 +2493,14 @@ internal fun ProWorkspaceScreenContent(
                     }
                     if (cloneDonorReviewWork === request && ownsCloneDonorReview(review) &&
                         layerEditDraft === review.raw && layerEditFrame?.draft === review.raw) {
-                        val revised = ProLayerEditDraft(owner, owner.layer.copy(authoredClone = recipe))
-                        layerEditDraft = revised
-                        cloneDonorReview = review.copy(replacement = revised, after = true, issue = null)
+                        if (recipe === review.original) {
+                            cloneDonorReview = review.copy(
+                                issue = "The saved donor is unchanged. The existing repair was kept.")
+                        } else {
+                            val revised = ProLayerEditDraft(owner, owner.layer.copy(authoredClone = recipe))
+                            layerEditDraft = revised
+                            cloneDonorReview = review.copy(replacement = revised, after = true, issue = null)
+                        }
                     }
                 }
                 is ProCloneDonorReviewWork.HealCapture -> {
@@ -9862,6 +9883,9 @@ internal fun ProWorkspaceScreenContent(
                                         kind = review.kind,
                                         onRefresh = if (review.kind == ProAuthoredRepairKind.HEAL) {
                                             { review.operation?.let { captureHealDonor(review, it.stroke.donor) } }
+                                        } else if (review.kind == ProAuthoredRepairKind.CLONE &&
+                                            review.operation?.sampling?.let { it != ProCloneSampling.ORIGINAL } == true) {
+                                            { refreshCloneDonor(review) }
                                         } else null)
                                 } else if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
                                     val healing = repairKind == ProAuthoredRepairKind.HEAL
