@@ -933,7 +933,7 @@ private data class ProDepartureRequest(
 )
 
 private const val PRO_VIEW_FALLBACK_NOTICE =
-    "The saved Pro view could not be restored. Layers opened with the default view."
+    "Saved selection is unavailable. Showing Layers."
 
 internal data class ProWorkspaceSession(
     val documentEstablished: Boolean = false,
@@ -968,7 +968,8 @@ internal data class ProWorkspaceSession(
     val moveGuideSnap: Boolean = false,
     val artboardRulers: Boolean = false,
     val initialNotice: String? = null,
-    val settledContext: NativeProViewContext? = null
+    val settledContext: NativeProViewContext? = null,
+    val settledContextDocument: ProDocument? = null
 )
 
 internal data class ProNamedSaveOutcome(
@@ -1117,8 +1118,15 @@ internal fun ProWorkspaceScreenContent(
     val safeExportSize = intendedExportSize.within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget)
     val scope = rememberCoroutineScope()
     val restoredContext = remember {
-        session.settledContext?.normalizedFor(document, session.saveTarget.workId,
-            session.contentRevision, session.sourceRevision)
+        session.settledContext?.let { saved ->
+            if (session.settledContextDocument === document) {
+                saved.normalizedFor(document, session.saveTarget.workId,
+                    session.contentRevision, session.sourceRevision)
+            } else {
+                NativeProViewContext.neutral(session.saveTarget.workId,
+                    session.contentRevision, session.sourceRevision).copy(selectionUnavailable = true)
+            }
+        }
     }
     var selected by remember {
         mutableIntStateOf(when (val target = restoredContext?.target) {
@@ -1309,10 +1317,8 @@ internal fun ProWorkspaceScreenContent(
     var preview by remember(showingFinishedOutput) { mutableStateOf<Bitmap?>(null) }
     var rendering by remember(showingFinishedOutput) { mutableStateOf(false) }
     val projectDialogs = remember {
-        val fallback = restoredContext != null &&
-            (restoredContext !== session.settledContext ||
-                restoredContext.target == NativeProViewTarget.None && document.layers.isNotEmpty())
-        val initialNotice = if (fallback) {
+        val initialNotice = if (restoredContext?.selectionUnavailable == true &&
+            session.initialNotice?.contains(PRO_VIEW_FALLBACK_NOTICE) != true) {
             listOfNotNull(session.initialNotice, PRO_VIEW_FALLBACK_NOTICE).joinToString(" ")
         } else session.initialNotice
         ProProjectDialogState(initialNotice)
@@ -3461,23 +3467,27 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun workspaceSnapshot(): ProWorkspaceSession = ProWorkspaceSession(
-        documentEstablished = documentEstablished || resetDocument != null ||
-            document.layers.isNotEmpty() || history.undo.isNotEmpty() || history.redo.isNotEmpty(),
-        selectedLayer = selected.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0)),
-        section = section, transform = transform, viewport = viewport,
-        viewportAspect = document.canvasAspectRatio, history = history, resetDocument = resetDocument,
-        chromeVisible = chrome, panelExpanded = expanded,
-        layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
-        brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
-        brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
-        brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap, artboardRulers = artboardRulers,
-        eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
-        retouchRadius = retouchRadius, retouchStrength = retouchStrength,
-        saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
-        baselines = baselines, ownerId = ownerId, contentRevision = contentRevision,
-        sourceRevision = sourceRevision, settledContext = settledContextForSnapshot()
-    )
+    fun workspaceSnapshot(): ProWorkspaceSession {
+        val settled = settledContextForSnapshot()
+        return ProWorkspaceSession(
+            documentEstablished = documentEstablished || resetDocument != null ||
+                document.layers.isNotEmpty() || history.undo.isNotEmpty() || history.redo.isNotEmpty(),
+            selectedLayer = selected.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0)),
+            section = section, transform = transform, viewport = viewport,
+            viewportAspect = document.canvasAspectRatio, history = history, resetDocument = resetDocument,
+            chromeVisible = chrome, panelExpanded = expanded,
+            layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
+            brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
+            brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
+            brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap, artboardRulers = artboardRulers,
+            eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
+            retouchRadius = retouchRadius, retouchStrength = retouchStrength,
+            saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
+            baselines = baselines, ownerId = ownerId, contentRevision = contentRevision,
+            sourceRevision = sourceRevision, settledContext = settled,
+            settledContextDocument = document.takeIf { settled != null }
+        )
+    }
     fun persistSession() { onSession(workspaceSnapshot()) }
 
     fun installMetadata(next: ProWorkspaceSession) {
