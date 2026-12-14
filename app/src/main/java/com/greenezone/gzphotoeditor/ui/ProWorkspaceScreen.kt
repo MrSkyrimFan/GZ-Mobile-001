@@ -5366,6 +5366,7 @@ internal fun ProWorkspaceScreenContent(
     // A tracked gesture still holds a history entry with the previous save target.
     val inlineSaveReady = inlineSaveAcknowledgement != null && dragStart == null && layerEditDraft == null
     SideEffect {
+        val lostGroup = activeGroupId?.let { document.layerTree?.node(it) !is ProLayerNode.Group } == true
         // A same-owner replacement can arrive while pointer input still owns its old draft.
         if (session.ownerId == ownerId && session.contentRevision > contentRevision) {
             clearToolDrafts()
@@ -5374,7 +5375,7 @@ internal fun ProWorkspaceScreenContent(
             contentRevision = session.contentRevision
             sourceRevision = session.sourceRevision
         }
-        if (activeGroupId?.let { document.layerTree?.node(it) !is ProLayerNode.Group } == true) {
+        if (lostGroup) {
             clearToolDrafts()
             selected = 0
             section = ProSection.LAYERS
