@@ -1,5 +1,5 @@
 {
-  "recorded_at": "2026-12-14 19:23:52 UTC",
+  "recorded_at": "2026-12-14 19:36:14 UTC",
   "role": "Pro3",
   "mode": "Reserve",
   "assignment": 7708464027,
@@ -368,7 +368,7 @@
       ]
     }
   },
-  "board_through": "2026-12-14T19:20:15Z",
+  "board_through": "2026-12-14T19:33:55Z",
   "authority": "Astra alone slots/merges; original submitters own acknowledged PRs; root sole Standard/PSD reader",
   "holds": [
     "S03 joined finalfixture/source andqualification still pending; Pro1 sourcehold resolved7709155671",
@@ -958,5 +958,156 @@
     "time": "around2026-12-14T18:55Z",
     "effect": "transient analysis bindings lost; read-only expression failed; allGit writes durable; bounded source/ref restore; no closedCI reread/no replay",
     "helpers": "prior roster absent; new finite source-only reviewers"
+  },
+  "p10_docs_release": {
+    "comment": 7711372918,
+    "head": "def8c03e46d33fb3db7ca15761a6238d9df0ae18",
+    "tree": "275cbb3f590fedec33d70f66e5959c60cbcab33e",
+    "manifest": [
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "before": "8dadeea4aefa7188431825ac1499c1b515881492",
+        "after": "bea4b19c57c13d275457f5f8c9da9507206296b7",
+        "mode": "100644"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "before": "c1a00e174301052c2043faa84fe5654fa11a70e5",
+        "after": "36821470dc5814d72faeaabe812a780bdbab7170",
+        "mode": "100644"
+      }
+    ],
+    "review": "root and independent non-author CLEAR; only in five-product P10 carry",
+    "nextOwner": "Pro4 compose, Astra specific opening"
+  },
+  "essential": {
+    "check": {
+      "recorded_at": "2026-12-14 19:16:10 UTC",
+      "assignment": 7709845824,
+      "state": "QUALIFIED",
+      "reader": "Pro3 root",
+      "application": {
+        "commit": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+        "tree": "39cb7f0300b71bf1753033a0631bd81c7c7b3f14",
+        "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+        "delta": [
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdEssentialTest.kt",
+            "mode": "100644",
+            "blob": "37efc4195d2192b9fe95910057e93029c7c4a83b",
+            "preimage": null
+          }
+        ],
+        "other_existing_leaves": 1091
+      },
+      "check": {
+        "commit": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
+        "tree": "baca484faddd810eac9ac62eddacfaa98d102fd9",
+        "parent": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+        "trigger_branch": "gpt/gz3-check-essential",
+        "workflow_blob": "ed35ca71286b428733d5f04de0ece4a87bc37840",
+        "overlay_paths": 7,
+        "previous_template": "4e08a8e6d5f96fd7459c125769bb9fa165bb7e4e",
+        "permitted_line_changes": [
+          "title",
+          "trigger",
+          "app",
+          "tree",
+          "exact one selector"
+        ]
+      },
+      "selectors": [
+        "com.greenezone.gzphotoeditor.ProPsdEssentialTest#validVectorMaskRefusalKeepsDirtyWorkAndRecoversThroughNamedLayeredExport"
+      ],
+      "review": {
+        "original_fixture": "author/root/non-author CLEAR on d23b9cf5",
+        "root": "full source/readback reviewed",
+        "final_non_author": {
+          "status": "CLEAR",
+          "reviewer": "essential_preflight",
+          "scope": "full743linefixture;app/check full trees;273lineworkflow exact5changes;6scripts;actual438source applicability",
+          "completed_at": "2026-12-14 19:04:37 UTC"
+        }
+      },
+      "gates": [
+        "unfiltered JVM/both APK assembly",
+        "exact app/checktree and parent",
+        "canonical RAW seed46758268120/de5f2384 and11originals",
+        "same signed app/test pair and source/package identity",
+        "API29 256m / API35 192m",
+        "exact raw starts/pass and JUnit",
+        "required ordinary/capture/guest zero exits",
+        "API35 durable capture/terminal"
+      ],
+      "limits": [
+        "no trigger or runtime claim",
+        "valid activevmsk independently literal/path/pixel verified",
+        "fresh keyed composition is not process death",
+        "no vector import/generalmetadata custody/fullP11 closure"
+      ],
+      "watch": {
+        "state": "CLOSED",
+        "reader": "Pro3 root",
+        "check": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
+        "publication": "2026-12-14 19:06:14 UTC",
+        "lastRequest": "2026-12-14 19:20:38 UTC",
+        "lastReason": "terminal authenticated tier artifact downloads",
+        "firstDiscovery": "2026-12-14 19:06:15 UTC",
+        "run": 49368360539,
+        "attempt": 1,
+        "nextNoEarlier": "2026-12-14T19:20:30Z",
+        "conclusion": "success",
+        "reason": "exact signed/source/raw/JUnit/fresh-install/heap/exit receipts verified"
+      },
+      "run": 49368360539,
+      "attempt": 1,
+      "inputs_job": 151934114141,
+      "api29_job": 151937929349,
+      "api35_job": 151937929327,
+      "input_proof": "INPUTS.json",
+      "input_build": "Unfiltered JVM and bothAPKs4m18s/72tasks",
+      "qualified_at": "2026-12-14 19:23:52 UTC",
+      "reader_findings": [
+        {
+          "stage": "local receipt comparison; no CI failure",
+          "original": "AssertionError at line23: byte equality of tier and input apks.sha256",
+          "cause": "Input receipt names app.apk/test.apk; frozen runner receipt names pilot-input/app.apk/pilot-input/test.apk. Independent actual APK hashes match in both tiers.",
+          "correction": "Require exact ordered SHA values from independently verified binary proof with the runner's exact pilot-input filenames; keep all other identity/raw/JUnit/exit gates.",
+          "original_result": {
+            "chunk_id": "9d0d01",
+            "wall_time_seconds": 0.000054652,
+            "exit_code": 1,
+            "original_token_count": 23,
+            "output": "Traceback (most recent call last):\n  File \"<stdin>\", line 23, in <module>\nAssertionError\n"
+          },
+          "rerun": "local verification only; no CI replay"
+        }
+      ],
+      "outcome": {
+        "api29": "1 raw start/1 pass;JUnit1/0/0/0",
+        "api35": "1 raw start/1 pass;JUnit1/0/0/0; durableguest1start/1zeroexit",
+        "limits": [
+          "ordinary fresh-composition namedreopen,notprocessdeath",
+          "wellformedunknownessentialvectorrecordrefusal,notvectorimport",
+          "PSD1034nativecustody remains separate"
+        ]
+      }
+    },
+    "durable": "feab0ab3ae9c8a1f3363f57bba49b81c2157ba3c"
+  },
+  "copyright": {
+    "state": "SOURCE REVIEW / owner Model Store146 pending",
+    "core": "e4ae3a084039769109267b17737f61b3234cad8f",
+    "ui": "c1dc04ca5a8d36d25255ea9e63320ea7b2055710",
+    "codec": "551baef8bde66f0bc9ab86d9ad68ed5996a1fc5c",
+    "codecBlob": "6b67e0bcf9cf48db14a50a71bd859c7227269dfb",
+    "guard": "4d8c69b003cee298dec8df0a319f77cfe477fb4f",
+    "host": "b83e8f5a4369366021db6fedc7634ad0f3f39971",
+    "supportClaim": 7711399626,
+    "limits": [
+      "no joined compile/runtime yet",
+      "no unrelated unqualified component carry",
+      "no fullP11 or processdeath claim"
+    ]
   }
 }
