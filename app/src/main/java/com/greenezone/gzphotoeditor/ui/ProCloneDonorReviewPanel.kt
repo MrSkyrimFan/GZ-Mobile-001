@@ -100,9 +100,10 @@ internal fun ProCloneDonorReviewPanel(
                 else -> "Rendering the repair preview…"
             }
             Text(status, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-resample-status"))
-            if (healing && onRefresh != null && ready && !working && !comparing) {
+            if (onRefresh != null && ready && !working && !comparing) {
                 TextButton(enabled = enabled, onClick = onRefresh,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-heal-resample-refresh")) {
+                    modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag(if (healing) "pro-heal-resample-refresh" else "pro-clone-resample-refresh")) {
                     Text("Refresh saved donor")
                 }
             }
