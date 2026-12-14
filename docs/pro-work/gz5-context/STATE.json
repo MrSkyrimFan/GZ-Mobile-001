@@ -1,108 +1,91 @@
 {
   "format": "gz5-s03-resume-v3",
-  "status": "ACTIVE_SOURCE_PREPARATION_HOST_HELD",
-  "checkpoint_utc": "2026-12-14 18:00:13 UTC",
-  "base": {
-    "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
-    "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
-    "parents": [
-      "cd282f90f6d9bb6171d706e012a8384871edeb91",
-      "1ac1cccf0fc9fa47379aef541920d291e4b80394"
-    ],
-    "verified_at_utc": "2026-12-14T17:51:31Z",
-    "verification": "Actual#436 full1145-entry untruncated tree and ordered parents checked;15 changed leaves since#435; S03 preimages/private/build inputs preserved."
+  "status": "SOURCE_CLEAR_ASSEMBLED_NOT_DISPATCHED",
+  "checkpoint_utc": "2026-12-14 18:19:00 UTC",
+  "application": {
+    "ref": "gpt/gz5-s03-app",
+    "commit": "dc76c92f11e4f7004f40ba1b88d5b98cb2d93baa",
+    "tree": "bced62786cd1c222509d4552137c23e64d08755f",
+    "base": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e"
   },
-  "shared_source_component": {
-    "ref": "gpt/gz5-s03-shared",
-    "commit": "786fab33f7e51bccdd5e6842149fd18bea8d45f2",
-    "tree": "8c1c2e842b36b22b24a01341fdadfab4ce78d083",
-    "parent": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
-    "paths": [
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
-        "blob": "da866128fd0037204ad2390380316289da292176"
-      },
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
-        "blob": "b99e66cc269cbd3076db7b97db2af899e44e0d79"
-      },
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
-        "blob": "75b4b96748e823ee60c68a691a59ea1cb433f7f7"
-      }
-    ],
-    "status": "Exact released Sol3 source; not a dispatchable application."
+  "check": {
+    "ref": "gpt/gz5-context-check3",
+    "commit": "532148ceccc98e44d707652e1f26c3ada2384042",
+    "tree": "f2a7ea9bfc28d59981dd3bbe4c892bd590226bf2",
+    "published": false,
+    "workflow": "09b99952bc6787b85c1477d611f4e14e7c6cfe38"
   },
-  "canon_composition": {
-    "owner": "PRO5 parent writer / PRO2 Canon applicability",
-    "proof": {
-      "canonHunks": 2,
-      "s03Hunks": 11,
-      "bothOrdersExact": true,
-      "canonical": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
-      "s03": "75b4b96748e823ee60c68a691a59ea1cb433f7f7",
-      "combined": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1"
-    },
-    "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
-    "status": "Detached union; independent review/Pro2 sequence pending. Not in S03 component."
+  "review": {
+    "status": "Author/root/non-author joined source CLEAR on exact five application blobs; final assembled tree independent check completing.",
+    "fixture": "77f8911ce5610dd45e874464704a30a4f14451dd",
+    "host": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+    "driver": "f746c2b2139cf758529c033a9975f08a9ab56057",
+    "template": "6599e7eade9ef967c2070c2450fdb913350e38be",
+    "test_method_count": 2,
+    "external_phase_invocations_per_tier": 2,
+    "runtime": false
   },
   "source_findings": [
     {
       "id": "s03-none",
       "component": "host9881",
-      "status": "Held, awaiting Pro1",
+      "status": "Resolved in final source; runtime verification pending.",
       "detail": "Typed None/lostGroup must stay unselected; retained state must exclude install-only cue."
     },
     {
       "id": "s03-group-backing",
       "component": "host9881/fixturea78",
-      "status": "Reported7708760058; finalhost reconciliation",
+      "status": "Resolved in final source; runtime verification pending.",
       "detail": "Preserve separate backing layer for valid Group across full native-state cold restore/history; fixture starts1, held restore maps0."
     },
     {
       "id": "s03-save-readiness",
       "component": "fixturea78 maskControl",
-      "status": "Author to correct after finalhost confirms order",
+      "status": "Resolved in final source; runtime verification pending.",
       "detail": "Durable Save receipt can precede busy=false; await exact enabled Invert/expected state within existing15s."
+    },
+    {
+      "id": "s03-save-history",
+      "component": "Fixturea78",
+      "status": "Resolved in final source; runtime verification pending.",
+      "detail": "Existing Save count assertions do not alone prove retained history payloads; compare full expected pre-Save entries with only exact same-work named target rebinding."
+    },
+    {
+      "id": "s03-none-history",
+      "component": "Correctedhostca3/fixture",
+      "status": "Resolved in final source; runtime verification pending.",
+      "detail": "Real Mask/Pixel selection must retain no target and canonical None; exact same-work Undo/Redo stack/content/clock/callback and source checks."
     }
   ],
-  "application_commit": null,
-  "check_commit": null,
-  "run": null,
-  "pr": null,
   "ci": {
     "owner": "PRO5",
-    "state": "No S03 run or signed input started.",
+    "run": null,
+    "state": "Source-clear app/check assembled; check ref absent and no S03 run yet.",
     "last_status_request_utc": null,
-    "monitoring": "None. No Actions replay or other-lane CI read."
+    "next_action": "Record request timestamp under exact expectedhead+push before first discovery after publication."
   },
   "helpers": [
     {
-      "name": "actions_contract",
-      "status": "Completed unchanged harness source review; no edits/CI."
-    },
-    {
       "name": "actions_fixture",
-      "status": "Sole fixture author pending correctedhost."
+      "status": "Completed final77f author handoff; stopped."
     },
     {
       "name": "actions_review",
-      "status": "Independent Canon/finalhost source review."
+      "status": "Joined source clear; completing finite assembled-tree identity check."
+    },
+    {
+      "name": "actions_contract",
+      "status": "Finite artifact-only utility author; no CI/artifact reads."
     }
   ],
   "remaining_blockers": [
-    "Corrected Pro1 host including None/canonical cue and Group backing selection.",
-    "Final composed fixture/parent/host source review and current-base assembly.",
-    "Full signed JVM/build/API29/API35 ordinary and interrupted-process proof; no READY/slot."
+    "Final publication-time main/board/ref check and independent assembly integrity.",
+    "Full signed JVM/build/API29/API35 ordinary/interrupted-process qualification.",
+    "Current-base READY/Astra namedslot before any PR; no merge authority."
   ],
-  "next": "Obtain corrected Pro1 host, finish fixture readiness correction and joint review; reconcile Canon with Pro2/live main; assemble/bind one scoped signed input.",
+  "next": "Complete immutable app/check and live ownership readback, then publish only the private check ref; PRO5 alone owns discovery/status and evidence at3–5min cadence.",
+  "prior_notes": "9a21bbfa8148f29e619f85f400c186b8ea0ab92a",
   "delivery_utc": "2026-12-14T17:51:01Z",
   "intake_cutoff_utc": "2026-12-14T21:35:00Z",
-  "handoff_deadline_utc": "2026-12-14T21:49:00Z",
-  "previous": {
-    "comment": 7686954306,
-    "notes_commit": "ff5a3f5b4ac2d33553e5b603608e965e1cb4034d",
-    "source_blob": "e338405f06467d108c7df01feeb06ae3fc996805",
-    "status": "Immutable. Explicit resume supersedes previous halt only within current assignment."
-  }
+  "handoff_deadline_utc": "2026-12-14T21:49:00Z"
 }
