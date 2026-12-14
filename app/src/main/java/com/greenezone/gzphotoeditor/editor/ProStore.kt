@@ -164,8 +164,12 @@ object ProStore {
     private const val PHOTO_BEVEL_RANGE_VERSION = 142
     private const val GROUP_STYLE_MASK_VERSION = 143
     private const val ORA_EXTERNAL_TEXT_VERSION = 144
+    private const val DISPLACEMENT_RANGE_VERSION = 145
+    private const val PSD_COPYRIGHT_VERSION = 146
     private const val ORA_EXTERNAL_TEXT = "oraExternalText"
     private const val MAX_ORA_EXTERNAL_TEXT_BASE64 = 349_528
+    private const val PSD_COPYRIGHT = "psdCopyright"
+    private const val MAX_PSD_COPYRIGHT_NAME_BASE64 = 340
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -253,6 +257,23 @@ object ProStore {
         require(bytes.size <= ProOraExternalText.MAX_BYTES &&
             Base64.getEncoder().encodeToString(bytes) == encoded)
         return ProOraExternalText.fromBytes(bytes)
+    }
+
+    private fun JSONObject.readPsdCopyright(version: Int): ProPsdCopyright? {
+        if (!has(PSD_COPYRIGHT)) {
+            require(version != PSD_COPYRIGHT_VERSION)
+            return null
+        }
+        require(version >= PSD_COPYRIGHT_VERSION)
+        val record = get(PSD_COPYRIGHT) as JSONObject
+        require(record.length() == 2)
+        val encoded = record.get("name") as String
+        val copyrighted = record.get("copyrighted") as Boolean
+        require(encoded.length <= MAX_PSD_COPYRIGHT_NAME_BASE64)
+        val name = Base64.getDecoder().decode(encoded)
+        require(name.size <= ProPsdCopyright.MAX_NAME_BYTES &&
+            Base64.getEncoder().encodeToString(name) == encoded)
+        return ProPsdCopyright.fromBytes(name, copyrighted)
     }
 
     private fun ProPaintedMask.toJson(checkActive: () -> Unit): JSONObject = JSONObject()
@@ -673,6 +694,7 @@ object ProStore {
         var hasLinkedRange = false
         var hasBevelMaskRange = false
         var hasPhotoBevelRange = false
+        var hasDisplacementRange = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
@@ -708,9 +730,11 @@ object ProStore {
                 require(record.length() == 5 + listOf(hasMask, isSpatial, hasRange).count { it })
                 require(ids.add(effectId))
                 if (hasRange) {
-                    require((!isSpatial || (isBevel && version >= PHOTO_BEVEL_RANGE_VERSION)) &&
+                    require((!isSpatial || (isBevel && version >= PHOTO_BEVEL_RANGE_VERSION) ||
+                        (isDisplacement && version >= DISPLACEMENT_RANGE_VERSION)) &&
                         recordVersion >= CONDITIONAL_EFFECT_RECORD_VERSION && scope != ProEffectScope.GROUP_OUTPUT)
                     hasPhotoBevelRange = hasPhotoBevelRange || isBevel
+                    hasDisplacementRange = hasDisplacementRange || isDisplacement
                     val range = record.getJSONObject(BRIGHTNESS_RANGE)
                         .readBrightnessRange(recordVersion >= CHANNEL_EFFECT_RANGE_RECORD_VERSION)
                     hasChannelInStack = hasChannelInStack || range.channel != ProEffectRangeChannel.BRIGHTNESS
@@ -756,8 +780,11 @@ object ProStore {
                     if (hasRefinedRange) {
                         require(version >= FILTER_REFINED_RANGE_VERSION)
                         if (isSpatial) {
-                            require(isBevel && version >= BEVEL_REFINED_MASK_RANGE_VERSION && !hasFixedAttachment)
-                            hasBevelMaskRange = true
+                            require(!hasFixedAttachment &&
+                                ((isBevel && version >= BEVEL_REFINED_MASK_RANGE_VERSION) ||
+                                    (isDisplacement && version >= DISPLACEMENT_RANGE_VERSION)))
+                            hasBevelMaskRange = hasBevelMaskRange || isBevel
+                            hasDisplacementRange = hasDisplacementRange || isDisplacement
                         }
                         expectedKeys = expectedKeys + ProColorRangeCodec.FIELD + COLOR_RANGE_REFINEMENT
                     }
@@ -816,6 +843,7 @@ object ProStore {
         if (version == LINKED_FILTER_RANGE_VERSION) require(hasLinkedRange)
         if (version == BEVEL_REFINED_MASK_RANGE_VERSION) require(hasBevelMaskRange)
         if (version == PHOTO_BEVEL_RANGE_VERSION) require(hasPhotoBevelRange)
+        if (version == DISPLACEMENT_RANGE_VERSION) require(hasDisplacementRange)
         return ids
     }
 
@@ -1469,6 +1497,12 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.psdCopyright != null -> PSD_COPYRIGHT_VERSION
+                document.layers.any { layer ->
+                    layer.effectStack?.effects?.any {
+                        it.displacement != null && (it.brightnessRange != null || it.paintedMask?.refinedRange != null)
+                    } == true
+                } -> DISPLACEMENT_RANGE_VERSION
                 document.oraExternalText != null -> ORA_EXTERNAL_TEXT_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupStyleMask } == true ->
                     GROUP_STYLE_MASK_VERSION
@@ -1665,6 +1699,10 @@ object ProStore {
                 put(ORA_EXTERNAL_TEXT, JSONObject().put("path", ProOraExternalText.PATH)
                     .put("bytes", Base64.getEncoder().encodeToString(it.copyBytes())))
             }
+            document.psdCopyright?.let {
+                put(PSD_COPYRIGHT, JSONObject().put("name", Base64.getEncoder().encodeToString(it.copyNameBytes()))
+                    .put("copyrighted", it.copyrighted))
+            }
             put("background", document.background.name)
             put("layers", layers)
             document.layerTree?.let { put(LAYER_TREE, it.roots.toHierarchyJson()) }
@@ -1694,7 +1732,7 @@ object ProStore {
             JsonReader(StringReader(data)).use { reader ->
                 reader.isLenient = true
                 val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
-                if (document.usesOraExternalTextWire() && data.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
+                if (document.usesStrictEnvelopeWire() && data.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
                 decode(document, recoverLegacyRecipe)
             }
         } catch (_: Exception) { null }
@@ -1846,11 +1884,12 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..ORA_EXTERNAL_TEXT_VERSION) return null
+            if (version !in 1..PSD_COPYRIGHT_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
             val oraExternalText = obj.readOraExternalText(version)
+            val psdCopyright = obj.readPsdCopyright(version)
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD),
@@ -2137,7 +2176,8 @@ object ProStore {
                 obj.optJSONArray("linkedFinishes")?.let { items ->
                     require(items.length() <= ProMath.MAX_LINKED_FINISHES)
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
-                }.orEmpty(), tree, savedSelections, savedColorRanges, oraExternalText = oraExternalText)
+                }.orEmpty(), tree, savedSelections, savedColorRanges,
+                oraExternalText = oraExternalText, psdCopyright = psdCopyright)
                 .takeIf { ProMath.valid(it) &&
                     (version >= GROUP_FREEHAND_MASK_VERSION ||
                         !ProLayerPrecision.hasGroupedFreehandPhotoPerspective(it)) &&
@@ -2223,7 +2263,8 @@ object ProStore {
         if (resetDocument == null || resetDocument == document) return encoded.toByteArray(Charsets.UTF_8)
         val baseline = if (resetDocument.layers.isEmpty()) {
             require(resetDocument.layerTree == null && resetDocument.savedSelections.channels.isEmpty() &&
-                resetDocument.savedColorRanges.ranges.isEmpty() && resetDocument.oraExternalText == null)
+                resetDocument.savedColorRanges.ranges.isEmpty() && resetDocument.oraExternalText == null &&
+                resetDocument.psdCopyright == null)
             JSONObject().apply {
                 put("empty", true)
                 put("aspect", resetDocument.aspect.name)
@@ -2244,8 +2285,8 @@ object ProStore {
             JsonReader(StringReader(data)).use { reader ->
                 reader.isLenient = true
                 val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
-                if ((document.usesOraExternalTextWire() ||
-                    document.optJSONObject(RESET_DOCUMENT)?.usesOraExternalTextWire() == true) &&
+                if ((document.usesStrictEnvelopeWire() ||
+                    document.optJSONObject(RESET_DOCUMENT)?.usesStrictEnvelopeWire() == true) &&
                     data.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_BYTES) return null
                 decodeProject(document, data.length)
             }
@@ -2256,7 +2297,7 @@ object ProStore {
         if (encodedChars > MAX_PROJECT_BYTES) return null
         val resetValue = json.remove(RESET_DOCUMENT)
         val reset = resetValue as? JSONObject
-        if (json.usesOraExternalTextWire() || reset?.usesOraExternalTextWire() == true) {
+        if (json.usesStrictEnvelopeWire() || reset?.usesStrictEnvelopeWire() == true) {
             if (resetValue != null && reset == null) return null
             if (json.toString().toByteArray(Charsets.UTF_8).size > MAX_BYTES ||
                 reset?.toString()?.toByteArray(Charsets.UTF_8)?.size?.let { it > MAX_BYTES } == true) return null
@@ -2275,7 +2316,7 @@ object ProStore {
                     it.usesSelectionInversionWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
                     it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
                     it.usesPaintedLinkedSelectionWire() || it.usesPhotoMaskDensityWire() ||
-                    it.usesOraExternalTextWire()) return null
+                    it.usesOraExternalTextWire() || it.usesPsdCopyrightWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -2286,6 +2327,8 @@ object ProStore {
                 )
             } else decode(it, recoverLegacyRecipe = true)
         }
+        if (baseline == null && reset != null &&
+            json.optInt("version", -1) in setOf(DISPLACEMENT_RANGE_VERSION, PSD_COPYRIGHT_VERSION)) return null
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
                     it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() ||
@@ -2293,7 +2336,7 @@ object ProStore {
                     it.usesImportedPixelMaskWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
                     it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
                     it.usesSelectionInversionWire() || it.usesPaintedLinkedSelectionWire() || it.usesPhotoMaskDensityWire() ||
-                    it.usesOraExternalTextWire()
+                    it.usesOraExternalTextWire() || it.usesPsdCopyrightWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -2377,7 +2420,7 @@ object ProStore {
         if (!ProMath.valid(document) || (linkedWork == null && document.linkedFinishes.isNotEmpty()) ||
             resetDocument?.let {
                 if (it.layers.isEmpty()) it.layerTree != null || it.savedSelections.channels.isNotEmpty() ||
-                    it.savedColorRanges.ranges.isNotEmpty() || it.oraExternalText != null
+                    it.savedColorRanges.ranges.isNotEmpty() || it.oraExternalText != null || it.psdCopyright != null
                 else !ProMath.valid(it)
             } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
@@ -2612,7 +2655,7 @@ object ProStore {
                 DISPLACEMENT_VERSION, FILTER_REFINED_RANGE_VERSION, FIXED_FILTER_RANGE_VERSION,
                 ROTATED_FIXED_FILTER_RANGE_VERSION, MIRRORED_FIXED_FILTER_RANGE_VERSION, DISABLED_FILTER_MASK_VERSION,
                 LINKED_FILTER_RANGE_VERSION, VERTICAL_DISPLACEMENT_VERSION, BEVEL_REFINED_MASK_RANGE_VERSION,
-                PHOTO_BEVEL_RANGE_VERSION
+                PHOTO_BEVEL_RANGE_VERSION, DISPLACEMENT_RANGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }
@@ -2783,24 +2826,38 @@ object ProStore {
     private fun JSONObject.usesOraExternalTextWire(): Boolean =
         has(ORA_EXTERNAL_TEXT) || optInt("version", -1) == ORA_EXTERNAL_TEXT_VERSION
 
+    private fun JSONObject.usesPsdCopyrightWire(): Boolean =
+        has(PSD_COPYRIGHT) || optInt("version", -1) == PSD_COPYRIGHT_VERSION
+
+    private fun JSONObject.usesStrictEnvelopeWire(): Boolean =
+        usesOraExternalTextWire() || usesPsdCopyrightWire() ||
+            optInt("version", -1) == DISPLACEMENT_RANGE_VERSION
+
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
-        val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
+        var psdCopyrightWireSeen = false
+        val root = readProjectValue(reader, 0, onRepeatedName = { repeatedName = true },
+            documentObject = true, onPsdCopyrightWire = { psdCopyrightWireSeen = true }) as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
             usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredRepairWire() ||
             usesPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesLocalToneWire() || usesMaskAttachmentWire() || usesBrushDynamicsWire() ||
             usesBackdropGradientWire() || usesImportedPixelMaskWire() || usesPaintedStrokeOpacityWire() ||
             usesOriginalIdentityWire() || usesSavedColorRangesWire() || usesPaintedStrokePressureWire() ||
             usesMaskStrokeFlowWire() || usesSelectionInversionWire() || usesPaintedLinkedSelectionWire() ||
-            usesPhotoMaskDensityWire() || usesOraExternalTextWire() ||
+            usesPhotoMaskDensityWire() || usesOraExternalTextWire() || usesPsdCopyrightWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
-        val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
+        // A later duplicate must not hide a new copyright field or version stamp.
+        val strict = psdCopyrightWireSeen || root.requiresStrictWire() ||
+            root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null
         if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null
         return root
     }
 
-    private fun readProjectValue(reader: JsonReader, depth: Int, onRepeatedName: () -> Unit): Any {
+    private fun readProjectValue(
+        reader: JsonReader, depth: Int, onRepeatedName: () -> Unit,
+        documentObject: Boolean, onPsdCopyrightWire: () -> Unit
+    ): Any {
         // Our layer/mask/reset schema is shallow; malformed input must not recurse
         // indefinitely before the existing document validator gets to inspect it.
         require(depth <= 32) { "Project JSON nesting is too deep" }
@@ -2810,13 +2867,18 @@ object ProStore {
                 while (reader.hasNext()) {
                     val name = reader.nextName()
                     if (has(name)) onRepeatedName()
-                    put(name, readProjectValue(reader, depth + 1, onRepeatedName))
+                    put(name, readProjectValue(reader, depth + 1, onRepeatedName,
+                        documentObject = depth == 0 && name == RESET_DOCUMENT,
+                        onPsdCopyrightWire = onPsdCopyrightWire))
+                    if (documentObject && (name == PSD_COPYRIGHT || name == "version") &&
+                        usesPsdCopyrightWire()) onPsdCopyrightWire()
                 }
                 reader.endObject()
             }
             JsonToken.BEGIN_ARRAY -> JSONArray().apply {
                 reader.beginArray()
-                while (reader.hasNext()) put(readProjectValue(reader, depth + 1, onRepeatedName))
+                while (reader.hasNext()) put(readProjectValue(reader, depth + 1, onRepeatedName,
+                    documentObject = false, onPsdCopyrightWire = onPsdCopyrightWire))
                 reader.endArray()
             }
             JsonToken.STRING -> reader.nextString()

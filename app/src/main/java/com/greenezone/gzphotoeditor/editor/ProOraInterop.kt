@@ -105,6 +105,10 @@ internal object ProOraInterop {
             notes += ProOraRecordNote(null, ProOraExternalText.PATH,
                 "The metadata/external.txt resource remains in the native project and is not included in PSD.")
         }
+        if (project.psdCopyright != null && format == ProLayeredFormat.OPEN_RASTER) {
+            notes += ProOraRecordNote(null, "PSD resource 0x040A",
+                "The PSD copyright flag and its resource name remain in the native project and are not included in OpenRaster.")
+        }
         val images = linkedMapOf<String, ProOraPng>()
         val layers = project.layers
         val occupiedIds = mutableSetOf<String>()
