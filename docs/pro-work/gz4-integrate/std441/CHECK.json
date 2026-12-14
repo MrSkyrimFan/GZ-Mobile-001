@@ -1,6 +1,6 @@
 {
   "recorded_at": "2026-12-14 20:11:36 UTC",
-  "state": "STANDARD_VERIFIED_SOURCE_REVIEW_PENDING",
+  "state": "STANDARD_QUALIFIED",
   "reader": "PRO 4 root",
   "transfer": 7712303440,
   "ack": 7712336947,
@@ -250,12 +250,15 @@
     "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
     "synthetic": "8f7eda67912811110a7e795d4a83351c5b828df5",
     "transfer": 7712303440,
-    "last_status_request": "2026-12-14 20:08:50 UTC",
+    "last_status_request": "2026-12-14 20:09:17 UTC",
     "discovery_requested_at": "2026-12-14 20:08:50 UTC",
     "run_id": 49380033525,
     "attempt": 1,
     "last_evidence_request": "2026-12-14 20:09:17 UTC",
-    "closed_at": "2026-12-14 20:08:50 UTC"
+    "closed_at": "2026-12-14 20:08:50 UTC",
+    "last_status_reason": "One-time original run metadata/attempt binding after terminal firstdiscovery; not polling",
+    "terminal_discovered_at": "2026-12-14 20:08:50 UTC",
+    "evidence_closed_at": "2026-12-14 20:13:22 UTC"
   },
   "retained_scopes": {
     "clone": "49361912974/1 fourmethodspertier",
@@ -636,5 +639,11 @@
       "logs_url": null,
       "steps": null
     }
-  ]
+  ],
+  "independent_source_review": {
+    "reviewer": "p10_raster_review",
+    "verdict": "CLEAR",
+    "scope": "Complete nontruncated base/head/release/synthetic trees, exactnineblobs/modes,1089unchanged,allfiveP10preserved,unchangedguidesandStandardworkflow/gates; noCIaccess"
+  },
+  "reviewed_at": "2026-12-14 20:13:22 UTC"
 }
