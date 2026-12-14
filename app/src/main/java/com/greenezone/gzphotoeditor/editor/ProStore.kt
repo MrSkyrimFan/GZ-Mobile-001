@@ -161,6 +161,7 @@ object ProStore {
     private const val GROUP_BEVEL_MASK_VERSION = 139
     private const val GROUP_FREEHAND_MASK_VERSION = 140
     private const val GROUP_FILTER_OPACITY_VERSION = 141
+    private const val PHOTO_BEVEL_RANGE_VERSION = 142
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -647,6 +648,7 @@ object ProStore {
         var hasFixedRange = false
         var hasLinkedRange = false
         var hasBevelMaskRange = false
+        var hasPhotoBevelRange = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
@@ -682,8 +684,9 @@ object ProStore {
                 require(record.length() == 5 + listOf(hasMask, isSpatial, hasRange).count { it })
                 require(ids.add(effectId))
                 if (hasRange) {
-                    require(!isSpatial && recordVersion >= CONDITIONAL_EFFECT_RECORD_VERSION &&
-                        scope != ProEffectScope.GROUP_OUTPUT)
+                    require((!isSpatial || (isBevel && version >= PHOTO_BEVEL_RANGE_VERSION)) &&
+                        recordVersion >= CONDITIONAL_EFFECT_RECORD_VERSION && scope != ProEffectScope.GROUP_OUTPUT)
+                    hasPhotoBevelRange = hasPhotoBevelRange || isBevel
                     val range = record.getJSONObject(BRIGHTNESS_RANGE)
                         .readBrightnessRange(recordVersion >= CHANNEL_EFFECT_RANGE_RECORD_VERSION)
                     hasChannelInStack = hasChannelInStack || range.channel != ProEffectRangeChannel.BRIGHTNESS
@@ -788,6 +791,7 @@ object ProStore {
         if (version == FIXED_FILTER_RANGE_VERSION) require(hasFixedRange)
         if (version == LINKED_FILTER_RANGE_VERSION) require(hasLinkedRange)
         if (version == BEVEL_REFINED_MASK_RANGE_VERSION) require(hasBevelMaskRange)
+        if (version == PHOTO_BEVEL_RANGE_VERSION) require(hasPhotoBevelRange)
         return ids
     }
 
@@ -1440,6 +1444,9 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer ->
+                    layer.effectStack?.effects?.any { it.insetBevel != null && it.brightnessRange != null } == true
+                } -> PHOTO_BEVEL_RANGE_VERSION
                 document.layerTree?.groupEffectMasks?.any { it.effectId != null } == true -> GROUP_FILTER_OPACITY_VERSION
                 ProLayerPrecision.hasGroupedFreehandPhotoPerspective(document) -> GROUP_FREEHAND_MASK_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupBevelMask } == true -> GROUP_BEVEL_MASK_VERSION
@@ -1806,7 +1813,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_FILTER_OPACITY_VERSION) return null
+            if (version !in 1..PHOTO_BEVEL_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -2530,7 +2537,8 @@ object ProStore {
             GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION, EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION,
             GROUP_STROKE_RANGE_VERSION, GROUP_SHADOW_RANGE_VERSION, GROUP_FROZEN_MASK_VERSION,
             MASKED_GROUP_FROZEN_MASK_VERSION, GROUP_FILTER_MASK_VERSION, GROUP_FILTER_PLACEMENT_VERSION,
-            GROUP_FILTER_SELECTION_VERSION, GROUP_BEVEL_MASK_VERSION)
+            GROUP_FILTER_SELECTION_VERSION, GROUP_BEVEL_MASK_VERSION,
+            GROUP_FREEHAND_MASK_VERSION, GROUP_FILTER_OPACITY_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
@@ -2556,7 +2564,8 @@ object ProStore {
                 CHANNEL_EFFECT_RANGE_VERSION, FILTER_STROKE_PRESSURE_VERSION, FILTER_STROKE_OPACITY_VERSION,
                 DISPLACEMENT_VERSION, FILTER_REFINED_RANGE_VERSION, FIXED_FILTER_RANGE_VERSION,
                 ROTATED_FIXED_FILTER_RANGE_VERSION, MIRRORED_FIXED_FILTER_RANGE_VERSION, DISABLED_FILTER_MASK_VERSION,
-                LINKED_FILTER_RANGE_VERSION, VERTICAL_DISPLACEMENT_VERSION, BEVEL_REFINED_MASK_RANGE_VERSION
+                LINKED_FILTER_RANGE_VERSION, VERTICAL_DISPLACEMENT_VERSION, BEVEL_REFINED_MASK_RANGE_VERSION,
+                PHOTO_BEVEL_RANGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }
