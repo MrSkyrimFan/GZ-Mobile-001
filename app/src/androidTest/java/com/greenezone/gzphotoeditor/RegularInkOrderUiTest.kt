@@ -197,6 +197,7 @@ class RegularInkOrderUiTest {
                 assertWitness(pixels, ordered = true)
                 assertEquals("Left fragment remains below Shape", Color.RED, pixels.at(120, 96))
                 assertEquals("Fresh right fragment remains below Shape", Color.RED, pixels.at(200, 96))
+                assertEquals("Fresh right fragment renders outside Shape", Color.BLUE, pixels.at(256, 96))
                 assertEquals("The untouched green stroke keeps its slot", Color.GREEN, pixels.at(160, 144))
                 assertEquals("The surviving outer blue fragment remains visible", Color.BLUE, pixels.at(64, 96))
             }
@@ -208,7 +209,7 @@ class RegularInkOrderUiTest {
     }
 
     @Test fun selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels() {
-        val sourceBytes = solidPng()
+        val sourceBytes = solidPng(color = Color.BLACK)
         val sentinel = byteArrayOf(7, 23, 67)
         val legacy = fixtureDocument(inlineFrame = true)
         val oldName = "Tile ink order base"
@@ -577,8 +578,11 @@ class RegularInkOrderUiTest {
         assertEquals(Color.GREEN, png.at(800, yB - 800))
         assertEquals(Color.BLUE, png.at(xOuter, yA - 800))
         assertEquals(Color.BLUE, png.at(xFrameOverlap, yA - 800))
-        assertEquals("Independent equal layout borders", png.at(800, 2), png.at(800, 802))
-        assertTrue(Color.red(png.at(800, 2)) > 0)
+        // White at alpha 128 over opaque black; probes are inside the 24 px border and beyond it.
+        assertEquals("Sibling layout border", Color.rgb(128, 128, 128), png.at(800, 2))
+        assertEquals("Selected layout border", Color.rgb(128, 128, 128), png.at(800, 802))
+        assertEquals("Sibling interior excludes the layout border", Color.BLACK, png.at(800, 20))
+        assertEquals("Selected interior excludes the layout border", Color.BLACK, png.at(800, 820))
     }
 
     private fun mountCollage(fixture: RegularDngWorkspace, destination: Uri? = null,
@@ -662,10 +666,10 @@ class RegularInkOrderUiTest {
         }
     }
 
-    private fun solidPng(): ByteArray = ByteArrayOutputStream().also { output ->
+    private fun solidPng(color: Int = Color.WHITE): ByteArray = ByteArrayOutputStream().also { output ->
         val bitmap = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)
         try {
-            bitmap.eraseColor(Color.WHITE)
+            bitmap.eraseColor(color)
             assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
         } finally { bitmap.recycle() }
     }.toByteArray()
