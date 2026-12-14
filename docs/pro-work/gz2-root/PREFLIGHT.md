@@ -1,3 +1,117 @@
+# PRO 2 final stopped handoff — 2026-12-14 03:48:21 UTC
+
+**QUALIFIED AND PREPARED ON #435; SUBMISSION HELD BY OWNER.** No GIF PR was opened, no Standard slot was reserved, and nothing in this feature was merged. The complete imported-GIF recovery journey is qualified on both Android tiers. The prepared feature passed current-base source and exact-tree review at the last verified main. The remaining blocker is the owner's safe halt, not a remaining GIF test failure.
+
+## Authority and stop boundary
+
+Astra relayed Lance's finish-current-work safe halt in [7686813146](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686813146), then clarified in [7686846013](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686846013) that **#436 is the only authorized closing merge and Pro 2 must preserve this handoff without opening a PR**. Root acknowledged in [7686867212](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686867212). This supersedes the05:00UTC intake cutoff.
+
+The final read at **2026-12-14 03:46:48 UTC** verified actual main **cd282f90f6d9bb6171d706e012a8384871edeb91** (#435), tree **2ebcb8661f2b88562751eab08c18ab1065fb4ae8**, ordered parents #4340bce75df8cf4dd5deebe5fcf7afd6c2147b2c547 then7db5ec6f4264e53629a6b594455ae5076b4e543f. The sole open PR was #436, head1ac1cccf0fc9fa47379aef541920d291e4b80394, basecd282f90. Root did not read its CI and makes no later merge claim. Full overlapping final board interval03:44:06–03:46:22 ended at **7686884031**, retaining both owner halt notices.
+
+**All current helpers are completed/stopped.** The final inventory contains root plus completed native_review and carry_review; both were directly told the halt. Earlier source/fixture/wrapper reviewers completed their bounded work, and the lost-cache recovery is preserved below. All root-owned R1–R5 scoped monitors are closed. No shell session, background timer, new task, new qualification or automatic continuation remains. This is the final handoff write, followed only by the STOPPED coordination notice and final chat reply.
+
+## Exact frozen inputs and prepared submission
+
+| Item | Ref / commit | Tree |
+| --- | --- | --- |
+| R5 qualified application | gpt/gz2-clip-fix → **e65d32cc3185bd9c64c6eb2e99d0d2815992445f** | **09bea9b03d85ca553b699d2ed9152238825e17a1** |
+| R5 private check | gpt/gz2-check-inactive → **5c303f3d986235c0b44830d2e4a063e6dc576f24** | **68f49e7f3f9cf7c265d827a32f28af4c2fb72d00** |
+| Prepared feature, held | gpt/gz2-root-submit → **338a882bb6a1a2774ee6af02f222d5530c7a3673** | **11009ec8884880632626c9741cc6a27bc1ffdd04** |
+| Feature sole parent | actual#435 **cd282f90f6d9bb6171d706e012a8384871edeb91** | **2ebcb8661f2b88562751eab08c18ab1065fb4ae8** |
+| Complete R5 evidence before this final note | gpt/gz2-notes at **4fbd1645213134ff2309f1729147cce842b4629d** | **919ef4f55f91e5e922693f46e5fe774e5ccd4454** |
+
+All four primary refs were read back exactly at the final reconciliation. The earlier prepared #434 carry46c43be2b3b1c4283d929d24e8b5c632911201b5/treec86091716c98c059516ed913e70821b7f6d88a45 was superseded only by carrying the same eight blobs onto actual#435. It was never submitted or given runtime credit.
+
+Root and an independent reviewer compared complete, nontruncated base and feature trees: **1,086 base leaves;1,091 feature leaves; exactly five additions and three modifications;1,083 existing base leaves preserved; zero removals**. Every other leaf's path/type/mode/blob is exact. No private workflow, evidence or canonical-document delta enters the feature. All eight native144 owner leaves remain exact.
+
+The eight GIF leaves, all blob/mode100644, are:
+
+- `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingClipTest.kt` — `be1dd0b6cb646990d68d7ffa8859b263799878ad`
+- `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingRootTest.kt` — `32bd5c2b203eacb3e9e2a44139f35258cf269979`
+- `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoRelinkTest.kt` — `ce2edecbbf0716347f99ccfb8efab5ab15f62ca7`
+- `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifRootPublishTest.kt` — `5a9995f144ebbfa199eee0c96c77f571ccb2e049`
+- `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt` — `4ddb57ccaa4319d05e0201e8589ef68d59867c46`
+- `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootPublishProbe.kt` — `66f7995854c04d73765c72d68ad4c60b288c3e11`
+- `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryController.kt` — `9e90b166d517e8183753508231fcab5852cffc6b`
+- `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryStore.kt` — `11c0a086d3892e2abb1a91a7e5137d01dba4bf7d`
+
+The four production leaves and the other three tests are identical to R3 applicationa111173e3a67a1422654798ebd902d9a583b8025. Within this eight-file surface, only the imported-GIF fixture changed afterward. This interval's two same-file corrections are the inactive semantics/import correction at6eade46b and the cleanup wait at its child e65d32cc. The direct-parent +2/−1 wait comparison alone does not describe the whole interval. Shared Dock and production source stayed unchanged.
+
+## Current-base applicability, not new runtime
+
+The previous Actions/Arc/PSD/Strength/style-mask reviews remain in the preserved record. Root and an independent source reviewer additionally verified actual#435 against its released eight-file native144 component and reviewed all affected GIF callers:
+
+- NativeWorkCodec changes exactly two **empty-Pro** guards. Its mode model remains REGULAR/PRO. GIF roots and pending recipes use GifRootRecoveryStore, GifStore and NamedProjectIdentity instead of these Pro functions.
+- GIF photo identities do use **ProPixelSize** from changed ProModel. That entire class is byte-for-byte unchanged. The new nullable ProDocument carrier and populated-document guard do not enter the URI source-reader path.
+- GifPhotoSource → ProMaskSource's URI overload authenticates/decode snapshots independently of ProDocument/ProMath. ProImageGeometry's source-size helpers and sixteen relevant GIF/source/encoder/journal/identity dependency leaves remain exact.
+- ORA custody, Pro native144/Reset and last-layer carrier clearing preserve all source, recipe, pixel, owner/history and output inputs of the four fixed GIF journeys. There is no demonstrated changed relevant input requiring a replay merely because #435 merged.
+
+Independent final carry review confirms those native144 leaves are preserved in338a882b. **The signed APK/runtime evidence remains attributed to R1, R3 and R5's original inputs. Git commit signatures and a fresh runtime of338a882b are not claimed.** Any actual #436 or later base has not been reviewed for this feature and is explicitly outside this stopped READY preparation.
+
+## Qualified result retained
+
+R5 [49204568840 attempt1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49204568840) completed the single imported-GIF method on both tiers: **one exact raw start/pass each, JUnit1/0/0/0, all required exits0**, fresh installation, API29/256m and API35/192m. Original unfiltered JVM/APK build passed in5m25s. Input16713864814, API2916714591610 and API3516714402020 were independently verified from actual ZIP/APK bytes and archived signatures, including size/digest/CRC/source/tree/selectors.
+
+Both actual outputs completed, with exact stage bytes and independent container/full-pixel decoding:
+
+| Output | Frame colors | Holds | Dimensions / loop |
+| --- | --- | --- | --- |
+| Older frozen Retry | Blue, Green, Red |31,47,23cs;1010ms |320×320;2 |
+| Current native Ping-pong | Red, Green, Blue, Green |23,47,31,47cs;1480ms |320×320;2 |
+
+The actual fresh edit, revision+1, full history, Undo/Redo, second cold mount with positive selection, and unchanged source/named/native work all passed. This method is cold-composition evidence; real live interrupted publication and two-stop pending-photo evidence are the separate R3 records.
+
+Together there are **four distinct passing ordinary methods per tier across R1/R3/R5**, not one four-test run. Preserve every original R1–R4 failure and partial pass below. No already-passing method or external phase was repeated; no shared Dock change or new production modification occurred this interval.
+
+Root's final status request was03:29:28UTC; terminal artifacts/logs were read at03:29:49. Only the same original three logs were reread at the recorded cache-recovery time below for durable archival, after all scoped monitoring was closed. No other-lane CI was read.
+
+## First action after explicit owner resume
+
+1. Read this frozen checkpoint, current AGENTS/PARALLEL and the complete new#251 discussion; confirm Lance/Astra has explicitly resumed this chat. Reconcile actual#436 and any later main, exact refs, holds and submitter/queue ownership.
+2. Review only relevant changed inputs against the existing four GIF journeys and the eight existing blob preimages. Preserve every later owner leaf. If applicable, prepare the same qualified eight-leaf feature on that actual base without replaying unchanged outcomes.
+3. Return refreshed current-base READY and wait for Sol's exact slot acknowledgment. Pro2 retains responsibility for its own PR; there has been no transfer to Sol or PR reservation. Prepare the body, then perform the required final board/base/head/open-PR check before opening. Sol alone owns Standard and integration.
+4. Keep all-owner S01/S02/S03, migration/legacy, physical provider/OEM, handset/owner acceptance and release scope separate. No new intake, Video, handset delivery or publication is authorized by this checkpoint.
+
+## Prepared PR text — preserved only, do not submit during halt
+
+## Why this change is needed
+
+Two GIF recovery routes could leave editing work unusable. Restoring the exact original bytes at the same photo locator could leave a failed paused preview suspended. Reopening an older pending export could also reconstruct its frozen recipe instead of restoring the owner's newer acknowledged native edits, history and revision.
+
+## What changes
+
+- Retry photo preview verification after a successful same-locator source recovery when its preview is absent, without creating an authored edit or changing history.
+- Restore the matching owner's complete, verified native capture under the existing publication lock. Keep unverifiable, foreign or retired native work held for explicit recovery, while the older frozen export remains its own request.
+- Add a default-null GIF-only publication probe and four focused recovery fixtures. The imported-GIF fixture uses the control's actual inactive semantics, retains its positive selected assertion, and waits for retained-stage cleanup before continuing.
+
+The feature contains four GIF production files and four GIF tests. Recipe versions, resource limits and shared Dock behavior are unchanged. Private qualification scripts and evidence are excluded.
+
+## Qualification
+
+The evidence comes from separate signed APK inputs; these are four distinct passing ordinary methods per Android tier, not a single four-method run.
+
+| Signed run | Passing scope on API29 and API35 |
+| --- | --- |
+| [49193080480](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49193080480), application17e55b16 | Same-locator original restoration, preview without an authored edit, refusal/recovery, history/name/source custody and actual GIF output |
+| [49198342905](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49198342905), applicationa111173e | Actual interrupted native publication plus two-stop pending-photo recovery; independent acknowledged work, histories and frozen/current outputs |
+| [49204568840](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49204568840), applicatione65d32cc | Complete imported-GIF cold recovery, fresh edit/revision/history, Undo/Redo, second reopen and both actual exports |
+
+R5's unfiltered JVM/APK build passed in5m25s. Each tier has one exact raw start/completion, JUnit1/0/0/0 and all required exits0, with the same signed app/test bytes, fresh installs and heaps256m/192m. Actual input and receipt archives were independently checked for sizes, SHA256, CRC, source/tree/selectors and signing.
+
+The imported-GIF workflow independently checks every decoded pixel and container timing: frozen Blue/Green/Red31/47/23cs versus current Red/Green/Blue/Green23/47/31/47cs, both320×320/loop2. Stage/output bytes, original source, named project and full native work remain exact.
+
+[Complete evidence, full logs/raw/JUnit, original failures and source applicability](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4fbd1645213134ff2309f1729147cce842b4629d/docs/pro-work/gz2-root/PREFLIGHT.md). R1's native helper failure, R2's RAW infrastructure failure, R3's original clip preview-context failure and R4's inactive-assertion failure remain preserved; successful earlier cases were not replayed.
+
+## Current-base preparation and limits
+
+Prepared head **338a882bb6a1a2774ee6af02f222d5530c7a3673**, tree **11009ec8884880632626c9741cc6a27bc1ffdd04**, has sole parent actual#435 **cd282f90f6d9bb6171d706e012a8384871edeb91**. Its eight GIF blobs match the qualified application exactly; every other current-base leaf and mode, including native144, is preserved. Source applicability covers the intervening Actions, neutral-input Arc rendering, PSD, Strength, style-mask and native144 changes. This is source carry of applicable signed evidence; runtime is attributed to the original signed inputs.
+
+The imported-GIF case proves cold composition. Actual live-process interruption is covered separately by R3. Broader all-owner S01/S02/S03, legacy/migration, physical provider/OEM, handset and owner-acceptance gates retain their own scope. Sol owns Standard and integration.
+
+---
+
+## Complete retained R5 and earlier evidence
+
 ## R5 imported-GIF journey QUALIFIED — 2026-12-14 03:35:39 UTC
 
 **[Run49204568840](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49204568840), attempt1, terminal success.** Root alone read the actual signed input, both complete receipt archives and original logs. Application **e65d32cc3185bd9c64c6eb2e99d0d2815992445f**, tree **09bea9b03d85ca553b699d2ed9152238825e17a1**; check **5c303f3d986235c0b44830d2e4a063e6dc576f24**, tree **68f49e7f3f9cf7c265d827a32f28af4c2fb72d00**. Unfiltered JVM/APK build **5m25s** and all original RAW, source pin and signing gates passed.
