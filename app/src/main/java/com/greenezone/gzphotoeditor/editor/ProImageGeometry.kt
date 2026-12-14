@@ -77,7 +77,8 @@ internal object ProImageGeometry {
                 scale = recorded.scale, layerId = layer.layerId, originalIdentity = layer.originalIdentity,
                 precisionPng16 = layer.precisionPng16), source, recorded.id, recorded)
         }
-        return creation.copy(layers = layers)
+        return creation.copy(layers = layers,
+            oraExternalText = document.oraExternalText.takeIf { layers.isNotEmpty() })
     }
 
     fun recover(resolver: ContentResolver, project: ProStore.SavedProject): ProStore.SavedProject {
