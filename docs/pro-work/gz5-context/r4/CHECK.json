@@ -1,0 +1,324 @@
+{
+  "authorization": [
+    7710008000,
+    7710048552
+  ],
+  "active_comment": 7710082561,
+  "assembly_comment": 7711299655,
+  "preflight_claim_comment": 7711517802,
+  "status": "SOURCE_CLEAR_NOT_TRIGGERED",
+  "checkpoint_utc": "2026-12-14 20:08:48 UTC",
+  "application": {
+    "branch": "gpt/gz5-publish-app2",
+    "commit": "30a2be5a3347fd78ade39d8e0f3069c87bb29131",
+    "tree": "24d569e2bf95c045dc366cd0fc62cf7d97f85593",
+    "sole_parent": "7c9c55704fb24d958700532a995b3da0db9997ab",
+    "base_tree": "bf1c2164b421fd02a3d2bf152a860c2ecb4f38f7",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "sha": "da866128fd0037204ad2390380316289da292176",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+        "sha": "ce50dfe88126f8022b1b3b681f987d4f7f0e324b",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "445ba06b07ee01df6706c7a11dba88c52b3b4a3f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+        "sha": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ]
+  },
+  "check": {
+    "branch": "gpt/gz5-publish-check2",
+    "commit": "9d6051094513b74511866800a0fbe055f251a3bb",
+    "tree": "db42354d5c63175a655b7d457a3314900b43ea2b",
+    "sole_parent": "30a2be5a3347fd78ade39d8e0f3069c87bb29131",
+    "overlays": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/scripts/gz5-pro-context.sh",
+        "mode": "100755",
+        "type": "blob",
+        "sha": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "45131dc7cb11c020d2b3d301340fb47c9234b7bd"
+      }
+    ],
+    "published": false
+  },
+  "workflow": "45131dc7cb11c020d2b3d301340fb47c9234b7bd",
+  "driver": {
+    "blob": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a",
+    "sha256": "9c17e8de08ccfee08a7c2c64a71cdd36e059fd41056b8344d95ba3d79da760b0",
+    "mode": "100755"
+  },
+  "selector": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
+  "phases": [
+    "publish-seed",
+    "publish-reopen"
+  ],
+  "mode": "publication",
+  "ordinary_methods": 0,
+  "external_invocations_per_tier": 2,
+  "source_review": {
+    "author": "publish_fixture2",
+    "root": "PRO5",
+    "independent": "publish_review2",
+    "result": "CLEAR",
+    "scope": "Whole fixture3line reversal, complete composed app/check source/trees/modes, literal2workflowpin reversal, retainedP10ordinaryGroup-mask applicability; no runtime claim.",
+    "retainedP10": "Actual440ProStoree065/ProEffectStackc3cf changes require displacement-range metadata absent from this fixture; full patches/source independently read. All7P10leaves retained."
+  },
+  "tree_proof": {
+    "application": {
+      "unchanged": 1090,
+      "changes": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c",
+          "size": 96763,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/31f6c91098e7c695ce0ee75c72b8618bb7d34d1c"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "da866128fd0037204ad2390380316289da292176",
+          "size": 74039,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/da866128fd0037204ad2390380316289da292176"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+          "size": 10292,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/b99e66cc269cbd3076db7b97db2af899e44e0d79"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ce50dfe88126f8022b1b3b681f987d4f7f0e324b",
+          "size": 35008,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/ce50dfe88126f8022b1b3b681f987d4f7f0e324b"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "445ba06b07ee01df6706c7a11dba88c52b3b4a3f",
+          "size": 389121,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/445ba06b07ee01df6706c7a11dba88c52b3b4a3f"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
+          "size": 638238,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004"
+        }
+      ],
+      "removed": []
+    },
+    "check": {
+      "unchanged": 1095,
+      "changes": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+          "size": 2012,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/4c61a3a018585071499b0a30f162772f9c641718"
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+          "size": 5546,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/788062131dd6045f37009023d2ed5c8186ca0cbe"
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+          "size": 6710,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+          "size": 12469,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+          "size": 22089,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/d15967071a593016100c3bf5ad075a13ecbf3f0c"
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+          "size": 7966,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+        },
+        {
+          "path": ".github/scripts/gz5-pro-context.sh",
+          "mode": "100755",
+          "type": "blob",
+          "sha": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a",
+          "size": 53416,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/dc06aad4121eb691b799dcceb5e8dbf945e0d66a"
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "45131dc7cb11c020d2b3d301340fb47c9234b7bd",
+          "size": 23030,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/45131dc7cb11c020d2b3d301340fb47c9234b7bd"
+        }
+      ],
+      "removed": []
+    }
+  },
+  "guides": {
+    "AGENTS": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+    "PARALLEL_HANDOFF": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+  },
+  "ci": {
+    "owner": "PRO5",
+    "event": "push",
+    "run": null,
+    "attempt": null,
+    "watch": "not_started",
+    "cadence_minutes": "3-5"
+  },
+  "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
+  "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
+  "gates": "Unfiltered JVM and both APKs; all11 canonical RAW originals; identical signed pair; fresh install; API29/35 and256m/192m;35m/25m; fixed exact owner/identity/budgets/assertions; no ordinary/completed replay.",
+  "known_risk": {
+    "source_comment": 7710997917,
+    "finding": "Pro1 does not guarantee settled full context at the first document publication. Strict FIRST-B assertion retained; owner of any Pro host correction is Pro1."
+  },
+  "prior_evidence": {
+    "r1": "49359384984/1 failed; immutable preserved; watch closed",
+    "r2": "49364074412/1 qualified acknowledged-context; immutable preserved; watch closed"
+  },
+  "limits": [
+    "Source clearance is not runtime qualification.",
+    "No held gesture or all-S03 row closure inferred.",
+    "No shared publisher, schema, ProStore, ProWorkspaceScreen, MainActivity or global hook change in publication seam.",
+    "No PR/merge authorization; P10 retains priority; Pro3 owns Standard."
+  ],
+  "cutoffs": {
+    "intake": "2026-12-14 21:35:00 UTC",
+    "handoff": "2026-12-14 21:49:00 UTC"
+  },
+  "attempt_label": "R4 changed fixture input",
+  "fixture_correction": {
+    "claim": 7712164512,
+    "assembly_claim": 7712235036,
+    "head": "ddc8f33c9c6efa251853a2a406cd820f7ac87ae3",
+    "tree": "b93408a3e1a653baf25e083984ddfab9558c2964",
+    "source_commit": "04e72a7a9bd34a77da36a9f76193e979f7fc434f",
+    "before": "4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1",
+    "after": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c",
+    "delta": "Exactly3addedlines:2comments and if(!claimed.get())compose.mainClock.advanceTimeByFrame() before the existing200ms sleep.",
+    "reason": "Wall sleep did not advance Compose recomposition/parent LaunchedEffect after physical Invert.",
+    "preserved": "Every original body/assertion/clock deadline/custody/PID proof, same driverdc06, no ordinary/completed replay.",
+    "concurrency": "A selected frame call may overlap IO setting claimed; subsequent observed true reads initiate no tick. The callback remains IO-only with no Compose dependency."
+  },
+  "previous_failed_input": {
+    "run": 49375408298,
+    "attempt": 1,
+    "app": "2f5ed39807bc9b2837f34a20709f529bb2f23b80",
+    "check": "74bacc730e0865c51d3e39ca5680902493afdb7f",
+    "archive": "79d487c6fa668ecaa45b0a2ab7793b4a9c847356",
+    "comment": 7712063057,
+    "outcome": "Both seeds failed with held=false/claimed=false; no candidate observed; externalstop/fresh/recovery unreached; no production cause established.",
+    "watch": "closed"
+  },
+  "receipt_analysis": {
+    "blob": null,
+    "sha256": "2c8302e4f5fcd5980f876d79f4366ba9597209daa2e1bc924445df6f2b4a01e8",
+    "scope": "R3 source-reviewed analysis utility with only6sourcepin constant substitutions; syntax clear. Not APK cryptography or CI provenance.",
+    "path": "docs/pro-work/gz5-context/r4/VERIFY_RECEIPTS.py"
+  }
+}
