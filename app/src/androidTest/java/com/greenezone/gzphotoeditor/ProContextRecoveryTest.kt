@@ -14,6 +14,7 @@ import android.os.Process
 import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -134,7 +135,8 @@ class ProContextRecoveryTest {
                 ActivityScenario.launch(ComponentActivity::class.java).use { activity ->
                     activity.onActivity { host ->
                         host.setContent {
-                            CompositionLocalProvider(LocalContext provides target) {
+                            CompositionLocalProvider(LocalActivityResultRegistryOwner provides host,
+                                LocalContext provides target) {
                                 MaterialTheme(colorScheme = darkColorScheme()) {
                                     ProWorkspaceScreenContent(
                                         document = liveDocument.value,
@@ -466,7 +468,8 @@ class ProContextRecoveryTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { activity ->
             activity.onActivity { host ->
                 host.setContent {
-                    CompositionLocalProvider(LocalContext provides storage) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides host,
+                        LocalContext provides storage) {
                         MaterialTheme(colorScheme = darkColorScheme()) {
                             PhotoEditorScreen(recoverStandaloneRegular = true,
                                 onNativeRestoreStage = { restoreStage.set(it) })
