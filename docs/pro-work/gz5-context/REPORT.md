@@ -1,3 +1,15 @@
+# PRO 5 S03 — corrected qualification and separate publication phase
+
+Sampled current checkpoint **2026-12-14 18:47:48 UTC**. **Run49364074412/1** accepted on app **3b82b996e501c06eaf7458e3689ead12570549f8**, tree **3a0b76e28ceff82765743e451a07ef18b145a599**, sole actual#437, check **155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6**, tree **c6a7550ecf090b901ac30fbeaa2379685c2e78d4**. No runtime pass or READY yet. Author/root/non-author full-source/full-tree/pin reviews clear. Exactlyfiveapplication leaves,1,087 otherbase leaves preserved; eight private.github overlays and no applicationdiff. Workflowb2d9802 changesonlyapp/treepins, all gates unchanged. Actual publication18:45:20/discovery18:45:27/binding18:45:35; first rejected argument call didnotreachGitHub. Next scheduled rootstatus18:48:35UTC.
+
+[Accepted7710068835](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710068835). RootsoleCI. Applicationgpt/gz5-s03-app-r2 and checkgpt/gz5-context-check4 remain frozen. Sourcecorrectedfixturec2d has onlyactualActivityowner provisions; sourceofallotherproductioncomponentsunchanged.
+
+Astra released the bounded **NativeWorkStore1517** seam under [7710008000](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710008000) and [7710048552](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710048552). Exact additional author/path/branch/proof claim **7710082561** precedes writes. actions_contract alone authors Store/parent; actions_fixture alone authors dedicatedtest/privatedriver; actions_review independentlyreviews. Default-nullper-callobserveraftercatalogverify/syncandbeforependingcommit; actualparentA→Bhold/live-stop/freshrollbackproof. Currentcorrectedinput staysseparate. No schema/commonpublisher/Prohost/ProStore/MainActivity/globalhookchange. R07contractledbyPro2, sharedwritescoordinatedseparately.
+
+First failure and exact signed input are immutable at [ce9108c6/r1](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/ce9108c6e7d4506bc1d0539d846ae5bdfa456b10/docs/pro-work/gz5-context/r1); all13 changedfilecontentsreadbackexact. The following is the retained first-input disposition and scope map, dated18:42:03; preparation statements below are historical and superseded by the accepted corrected input above.
+
+---
+
 # PRO 5 S03 — first qualification failure and bounded correction
 
 Sampled checkpoint: **2026-12-14 18:42:03 UTC**. No READY or runtime recovery success.
