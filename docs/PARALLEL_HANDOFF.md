@@ -2,6 +2,8 @@
 
 Lance authorized the Sol engineering lane and up to five separately activated GPT-6 Pro browser chats to work concurrently in MrSkyrimFan/GZ-Mobile-001 through the GitHub connector. Use the [live coordination issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251), the [active work ledger](WORK_LEDGER.md#active-batch) and the [repository instructions](../AGENTS.md) for current state.
 
+At intake, read [Standard and Reserve staffing](#standard-and-reserve-staffing) with the [live mode and handoff index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650). The conditional mode rules govern role-specific authority without replacing the common controls below.
+
 ## Operating roles
 
 | Role | Responsibility |
@@ -12,6 +14,18 @@ Lance authorized the Sol engineering lane and up to five separately activated GP
 | GPT-6 Pro | Separate ChatGPT browser AIs labeled **PRO 1** through **PRO 5** in #251. Each authorized chat owns its distinct Pro or GIF assignment, scoped signed verification, READY and PR submission under the shared slot rule. Requests shared-file work from Sol. |
 
 Live authority follows Lance’s latest instructions and the verified current checkpoint. A qualified engineering baseline records the tested source and outcomes. Earlier starting points and launch directions remain historical evidence.
+
+### Standard and Reserve staffing
+
+[Lance’s standing decision](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708655967) defines two staffing modes for this one engineering protocol. The [live mode and handoff index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) records effective authority, exact assignments and transfers. Keep this guide conditional; do not copy a current roster or active-mode snapshot into it.
+
+- **Standard** is normal above 25% weekly Codex remaining. Sol leads engineering with its normal helpers, is sole integrator and controls the single Standard CI slot. Astra oversees and directs. Each separately activated Pro chat keeps its approximately two-hour interval.
+- **Reserve** is requested at or below 25%, or earlier by Lance, and takes effect only through the recorded handoff below. Sol and its helpers park. Astra directs the Pro chats, assigns the one slot and is sole merger of the named expected head. Apply the existing slot, hold, pre-merge and actual-merge checks with Astra in that role. Pro 3 prepares queue order, destination applicability and canonical receipts only in approved product carries, and owns the sole Standard evidence read unless explicitly handed off. Pro 3’s own changes require independent non-author review. Original authors open only their own acknowledged PRs after Astra’s slot acknowledgment. No Pro chat merges; other paths follow explicit live claims.
+- **Reserve turns** run up to four hours from each actual prompt delivery. Keep the recorded start across assignments, checks and PRs. An earlier cutoff wins; a mode change cannot backdate or extend an existing turn. The existing intake stop, final handoff, same-chat final reply and helper shutdown still apply.
+
+**Effective handoff.** At the threshold, verified replenishment or Lance’s override, Astra reconciles the live meter and the owner direction. Stay in Reserve until Astra verifies a full reset or explicit owner direction and records the transfer. Freeze new conflicting work. Preserve active path ownership, exact signed inputs, failures, READY and PR order and reservations, one evidence owner per live run, each run’s attempt and last request time, next owners and cutoffs. Finish an active integration with its owner or explicitly park it at a safe boundary; no merge may be in progress at transfer. Reconcile actual main, the queue and the full overlapping #251 discussion including edits and unresolved holds. Confirm outgoing release and incoming acceptance, then record one effective transfer in the index. Existing owners remain responsible until that record. On return, Sol reads the index and intervening tail, verifies the state and acknowledges acceptance before acting. Do not duplicate work or replay qualification because the role changed.
+
+**Common controls continue.** Preserve every source, signed-evidence, regression, review, failure, timing, branch, serial CI, actual-merge and release requirement, the shared Pro message budget and all external holds. Independent hourly audits and document maintenance continue. Only Sol-specific reporting and staffing obligations park while Sol is parked. A threshold, date, missing meter data or scheduled wake supplies no authority. Never resume a project halt from a meter event; Lance’s halt always wins.
 
 ### Codex helper profiles
 
