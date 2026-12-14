@@ -47,3 +47,13 @@ Root existing AndroidProPsdPixelMaskTest adaptation blob0a82c0fdfb81ef502e099c18
 - com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry
 
 No run or Standard slot yet. Do not dispatch before full source preflight and exact source stamps. Pro3 remains the sole CI evidence owner. Actual app version is verified from source before signing evidence review.
+
+## Assembled source checkpoint (2026-12-14 01:32:48 UTC)
+
+Application branch gpt/gz3-density-app: d7592ab7a3f3ab1bbc9fd4c03f1b7f317238aa6c, tree2685638320d671ad120f8e3304c1091d2751962a, sole parente01cc0ae460d38067212be517e22278573232c97. Exact six claimed leaves. New fixture componentcd7fb0073527bace96c3cb448d9b64391c0065d7, blobcc61273398131756c70cd5ddf3761f8d1148a274; author and root full-source review complete. Final independent assembled review is pending.
+
+Private check object a80d84a8293f75c8675e4369a1a654cdbf4a3b6a, treeb323d215770603318fce7779eb7dbb463c9927ee, immediate parent application, exact seven private .github leaves. Branch gpt/gz3-check-density is NOT published yet, so no run/discovery/status read exists. YAML and exact pins/tiers/budgets pass root preflight. Do not dispatch until final independent clearance and live holds read.
+
+Board/main/open-PR check began01:32:21UTC, reconciled through7684641931 at01:32:18. Actual#426 remains current, no open PR or applicable hold. Carry the six-chat scope update7684516544 and our acknowledgment7684534201: Actions→Pro5, native compatibility→Pro6. Pro4's approved photo-bevel range is coordinated through Pro1 host and Pro6 store; no intersection in our six paths. Root46-path source/build binding list is available for current-base carry; relevant changes must be reviewed before reusing receipts.
+
+First bounded resume: inspect actual app/check refs and final independent reviewer result; publish one exact check only after clearance; record discovery time before first request and keep≥3min default across discovery/status. Root sole reader. Cutoff03:00UTC.
