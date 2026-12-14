@@ -164,6 +164,11 @@ class ProBevelRangeTest {
         rule.runOnIdle { retiredApply() }
         assertEquals(before.document, snapshot(work).document)
         assertEquals(before.session.history, snapshot(work).session.history)
+        val afterRetiredApply = snapshot(work).session
+        assertEquals(before.session.contentRevision, afterRetiredApply.contentRevision)
+        assertEquals(before.session.sourceRevision, afterRetiredApply.sourceRevision)
+        assertEquals(before.session.ownerId, afterRetiredApply.ownerId)
+        assertEquals(before.session.saveTarget, afterRetiredApply.saveTarget)
         assertEquals(initialDocument, ProStore.loadNamed(work.context, work.name)?.content?.document)
         assertArrayEquals(original, bytes(work.photo))
 
@@ -171,6 +176,11 @@ class ProBevelRangeTest {
         tag("pro-effects-brightness-cancel")
         assertEquals(before.document, snapshot(work).document)
         assertEquals(before.session.history, snapshot(work).session.history)
+        val afterCancel = snapshot(work).session
+        assertEquals(before.session.contentRevision, afterCancel.contentRevision)
+        assertEquals(before.session.sourceRevision, afterCancel.sourceRevision)
+        assertEquals(before.session.ownerId, afterCancel.ownerId)
+        assertEquals(before.session.saveTarget, afterCancel.saveTarget)
         assertEquals(initialDocument, ProStore.loadNamed(work.context, work.name)?.content?.document)
         assertArrayEquals(original, bytes(work.photo))
         stageRange(ProEffectRangeChannel.BRIGHTNESS)
