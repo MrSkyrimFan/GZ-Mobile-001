@@ -1,0 +1,65 @@
+GZ_SHARD_INSTRUMENTATION_START
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidArwSizedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.AndroidArwSizedTest:
+INSTRUMENTATION_STATUS: test=resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidArwSizedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)
+	at com.greenezone.gzphotoeditor.RegularDngEditor.awaitWork(AndroidRegularDngFixture.kt:1109)
+	at com.greenezone.gzphotoeditor.RegularDngEditor.awaitRegular(AndroidRegularDngFixture.kt:1101)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs$lambda$1$4(AndroidArwSizedTest.kt:160)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.$r8$lambda$CjQLAHrzTXkirGGPxpBK_md0NZU(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest$$ExternalSyntheticLambda17.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs(AndroidArwSizedTest.kt:158)
+
+INSTRUMENTATION_STATUS: stream=
+Error in resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs(com.greenezone.gzphotoeditor.AndroidArwSizedTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)
+	at com.greenezone.gzphotoeditor.RegularDngEditor.awaitWork(AndroidRegularDngFixture.kt:1109)
+	at com.greenezone.gzphotoeditor.RegularDngEditor.awaitRegular(AndroidRegularDngFixture.kt:1101)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs$lambda$1$4(AndroidArwSizedTest.kt:160)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.$r8$lambda$CjQLAHrzTXkirGGPxpBK_md0NZU(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest$$ExternalSyntheticLambda17.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs(AndroidArwSizedTest.kt:158)
+
+INSTRUMENTATION_STATUS: test=resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 22.834
+There was 1 failure:
+1) resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs(com.greenezone.gzphotoeditor.AndroidArwSizedTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:887)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:482)
+	at com.greenezone.gzphotoeditor.RegularDngEditor.awaitWork(AndroidRegularDngFixture.kt:1109)
+	at com.greenezone.gzphotoeditor.RegularDngEditor.awaitRegular(AndroidRegularDngFixture.kt:1101)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs$lambda$1$4(AndroidArwSizedTest.kt:160)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.$r8$lambda$CjQLAHrzTXkirGGPxpBK_md0NZU(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest$$ExternalSyntheticLambda17.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.AndroidArwSizedTest.resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs(AndroidArwSizedTest.kt:158)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+GZ_SHARD_INSTRUMENTATION_EXIT=0

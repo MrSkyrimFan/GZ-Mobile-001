@@ -1,0 +1,76 @@
+{
+  "run_id": 49368765090,
+  "attempt": 1,
+  "job_id": 151940374914,
+  "api": 29,
+  "artifact_id": 16798024022,
+  "zip_bytes": 403045,
+  "zip_sha256": "8eb7ce90c81f5961fd0175acb5ff2af0dac53ba4f9a65e74f57a8ba0ee1d1a47",
+  "zip_crc_verified_on_acquisition": true,
+  "bound_source": {
+    "checkout": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+    "application_tree": "6dd1106da9596107f9c25658310bd91bc62cf463",
+    "selector": "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs"
+  },
+  "actual_pair_sha256": [
+    [
+      "977d7f4801bbd93b2e0db8067474f94d79064feb331e65a164a2552a7fc08878",
+      "pilot-input/app.apk"
+    ],
+    [
+      "577e744155cdab15f2ee72f65d8347c78f3dbd768ad3f1eb7ee1268137bbba88",
+      "pilot-input/test.apk"
+    ]
+  ],
+  "signer_sha256": "8d4aba2429b541238d254870df990215a26510ee3b995f57eea970e81a475d09",
+  "cross_binding_verified": true,
+  "raw_status_codes": [
+    1,
+    0
+  ],
+  "junit": {
+    "name": "Android ordinary shard",
+    "tests": "1",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0"
+  },
+  "instrumentation_seconds": 98.025,
+  "result": "PASS",
+  "runner_reason": null,
+  "matcher_count": null,
+  "scope": "Entire named Sony resized PNG16 and failed-original-inode TIFF16 frozen recipe retry passed",
+  "receipts": {
+    "api-level.txt": "29\n",
+    "apks.sha256": "977d7f4801bbd93b2e0db8067474f94d79064feb331e65a164a2552a7fc08878  pilot-input/app.apk\n577e744155cdab15f2ee72f65d8347c78f3dbd768ad3f1eb7ee1268137bbba88  pilot-input/test.apk\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 8d4aba2429b541238d254870df990215a26510ee3b995f57eea970e81a475d09\nSigner #1 certificate SHA-1 digest: 64e6ca0413409cb5409a64a78efc9f2508b6a8e6\nSigner #1 certificate MD5 digest: 525852d9a756e940bd573de83284b459\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: f8cface02b1f505165ff8c0d1b82ce8bf240450709c7888db40f8e02f5fa1e4e\nSigner #1 public key SHA-1 digest: ef9e97192cb33be27869ec10fd96ff0ddd1ed997\nSigner #1 public key MD5 digest: d022a893441ec0b38a7e4c92d5e23327\n",
+    "checkout.txt": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7\n",
+    "application-tree.txt": "6dd1106da9596107f9c25658310bd91bc62cf463\n",
+    "guest-setup.txt": "restarting adbd as root\ninitial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1664 secondary=1676 system_server=1899\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=4106 secondary=4107 system_server=4151 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=4106 secondary=4107 system_server=4151 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=4151 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+    "heap.txt": "256m\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidArwSizedTest\" name=\"resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs\" />\n</testsuite>",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "ordinary.exit-code.txt": "0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidArwSizedTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidArwSizedTest:\nINSTRUMENTATION_STATUS: test=resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidArwSizedTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 98.025\n\nOK (1 test)\n\n\nINSTRUMENTATION_CODE: -1\n",
+    "ordinary.launch.stderr.txt": "",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 8d4aba2429b541238d254870df990215a26510ee3b995f57eea970e81a475d09\nSigner #1 certificate SHA-1 digest: 64e6ca0413409cb5409a64a78efc9f2508b6a8e6\nSigner #1 certificate MD5 digest: 525852d9a756e940bd573de83284b459\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: f8cface02b1f505165ff8c0d1b82ce8bf240450709c7888db40f8e02f5fa1e4e\nSigner #1 public key SHA-1 digest: ef9e97192cb33be27869ec10fd96ff0ddd1ed997\nSigner #1 public key MD5 digest: d022a893441ec0b38a7e4c92d5e23327\n"
+  },
+  "logcats": {
+    "ordinary.logcat.stderr.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "ordinary.logcat.txt": {
+      "bytes": 2718178,
+      "sha256": "7f507765fbd795ff3558effd21fcb4b0737fb120fdc33ec14f3acc8569c2005a"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
-  "recorded_at": "2026-12-14 19:08:47 UTC",
-  "status": "DISPATCHED; sole Pro2 discovery active",
+  "recorded_at": "2026-12-14 19:31:46 UTC",
+  "status": "FAILED_FIRST_INPUT_API35_INITIAL_IMPORT; API29_FULL_JOURNEY_PASS",
   "role": "PRO 2",
   "claims": [
     7709863799,
@@ -2222,6 +2222,39 @@
       "exit": 1,
       "correction": "Inspected actual ZIP members; extracted test.apk from same verified archive, no redownload",
       "runtime_credit": false
+    },
+    {
+      "kind": "First R18 mounted input failure",
+      "run": 49368765090,
+      "attempt": 1,
+      "api": 35,
+      "selector": "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs",
+      "app": "ad65d8c702c2cf5675c2c416b621a8967f958983",
+      "check": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+      "boundary": "AndroidArwSizedTest.kt:160 first import awaitRegular",
+      "error": "ComposeTimeoutException: Condition still not satisfied after 15000 ms",
+      "runner_reason": null,
+      "matcher_count": null,
+      "last_action": "openSonyA7sIiiArw delivered picker URI; durable acknowledged URI+precision wait did not satisfy",
+      "passed": "API29 complete named/resizedPNG16/refusal/frozenTIFFRetry journey",
+      "unreached_api35": [
+        "edits",
+        "named Save/new owner Open",
+        "PNG16 output",
+        "TIFF16 original-inode destination refusal",
+        "cold mount",
+        "frozen retry output"
+      ],
+      "cause": "Not established. Application PID3599 log has no OOM or source-open exception. No native acknowledgement; dialogs empty. Initial import has no stage/error telemetry.",
+      "next": "Design owned-fixture-only diagnostic observation without extending15s or changing production; retain passing29, do not unchanged-retry.",
+      "issue_comment": 7711240070
+    },
+    {
+      "kind": "Local discovery reader normalization mistake",
+      "time": "2026-12-14T19:11:24Z",
+      "description": "Normalized fetch_commit_workflow_runs omitted head_sha/event; filter assumed those fields and rejected returned run. Stored result inspected, then raw run exact binding at19:11:53. No duplicate dispatch/retry or CI failure.",
+      "original_comment": 7710814126,
+      "exact_exception_text": "Not retained after exec cache replacement; do not infer it."
     }
   ],
   "workflow": {
@@ -2284,19 +2317,16 @@
     },
     "exact_template_substitutions": 7
   },
-  "next": "Resolve concrete source findings, compose one fixture on current main, root and non-author application/check review, then one exact signed method on both tiers.",
+  "next": "Preserve complete failed input; investigate missing first-import stage using only AndroidArwSizedTest.kt. No R18 READY. Independently continue agreed R07 v40 fixture/shared dependency.",
   "limits": "Not full R18 closure; existing encoder/FitFill/photo/privacy receipts retained. No handset, Video, release, publication, PR or merge.",
   "watch": {
-    "active": true,
+    "active": false,
     "reader": "Pro2 root",
-    "discovery": {
-      "current_time": "2026-12-14 19:08:12 UTC"
-    },
-    "last_request": {
-      "current_time": "2026-12-14 19:08:12 UTC"
-    },
-    "next_not_before": "2026-12-14T19:11:12.000Z",
-    "cadence": "3–5 minutes"
+    "closed_at": "2026-12-14T19:19:44Z",
+    "last_status_request": "2026-12-14T19:19:08Z",
+    "completion_request": "2026-12-14T19:19:44Z",
+    "last_evidence_rehydration": "2026-12-14 19:29:38 UTC",
+    "reason": "Completed failed run; no retry; source-only bounded diagnosis."
   },
   "source_history": [
     {
@@ -2326,5 +2356,792 @@
     "base_leaves_retained": 1091,
     "published": true
   },
-  "source_clear_comment": 7710695099
+  "source_clear_comment": 7710695099,
+  "runtime": {
+    "run_id": 49368765090,
+    "attempt": 1,
+    "conclusion": "failure",
+    "raw": {
+      "id": 49368765090,
+      "name": "Verify Pro 2 Sony resized output",
+      "node_id": "WFR_kwLOV2KYW88AAAALfpuSog",
+      "head_branch": "gpt/gz2-check-arw",
+      "head_sha": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "display_title": "Qualify one Sony resized-output recovery journey on Android 29 and 35",
+      "run_number": 909,
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "workflow_id": 435313715,
+      "check_suite_id": 133458114535,
+      "check_suite_node_id": "CS_kwDOV2KYW88AAAAfErk35w",
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090",
+      "pull_requests": [],
+      "created_at": "2026-12-14T19:08:14Z",
+      "updated_at": "2026-12-14T19:18:46Z",
+      "actor": {
+        "login": "MrSkyrimFan",
+        "id": 221766395,
+        "node_id": "U_kgDODTfi-w",
+        "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/MrSkyrimFan",
+        "html_url": "https://github.com/MrSkyrimFan",
+        "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+        "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+        "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+        "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+        "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+        "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-12-14T19:08:14Z",
+      "triggering_actor": {
+        "login": "MrSkyrimFan",
+        "id": 221766395,
+        "node_id": "U_kgDODTfi-w",
+        "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/MrSkyrimFan",
+        "html_url": "https://github.com/MrSkyrimFan",
+        "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+        "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+        "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+        "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+        "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+        "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/jobs",
+      "logs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/logs",
+      "check_suite_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/check-suites/133458114535",
+      "artifacts_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/artifacts",
+      "cancel_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/cancel",
+      "rerun_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/workflows/435313715",
+      "head_commit": {
+        "id": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+        "tree_id": "43785b8888160289bad151fbc01ad5b1e3f4a917",
+        "message": "Qualify one Sony resized-output recovery journey on Android 29 and 35",
+        "timestamp": "2026-12-14T19:04:57Z",
+        "author": {
+          "name": "MrSkyrimFan",
+          "email": "lancekirby16912@gmail.com"
+        },
+        "committer": {
+          "name": "MrSkyrimFan",
+          "email": "lancekirby16912@gmail.com"
+        }
+      },
+      "repository": {
+        "id": 1466079323,
+        "node_id": "R_kgDOV2KYWw",
+        "name": "GZ-Mobile-001",
+        "full_name": "MrSkyrimFan/GZ-Mobile-001",
+        "private": false,
+        "owner": {
+          "login": "MrSkyrimFan",
+          "id": 221766395,
+          "node_id": "U_kgDODTfi-w",
+          "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/MrSkyrimFan",
+          "html_url": "https://github.com/MrSkyrimFan",
+          "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+          "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+          "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+          "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+          "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+          "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001",
+        "description": null,
+        "fork": false,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+        "forks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/forks",
+        "keys_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/teams",
+        "hooks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/hooks",
+        "issue_events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/events",
+        "assignees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/tags",
+        "blobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/languages",
+        "stargazers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/stargazers",
+        "contributors_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contributors",
+        "subscribers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscribers",
+        "subscription_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscription",
+        "commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/merges",
+        "archive_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/downloads",
+        "issues_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/labels{/name}",
+        "releases_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
+      },
+      "head_repository": {
+        "id": 1466079323,
+        "node_id": "R_kgDOV2KYWw",
+        "name": "GZ-Mobile-001",
+        "full_name": "MrSkyrimFan/GZ-Mobile-001",
+        "private": false,
+        "owner": {
+          "login": "MrSkyrimFan",
+          "id": 221766395,
+          "node_id": "U_kgDODTfi-w",
+          "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/MrSkyrimFan",
+          "html_url": "https://github.com/MrSkyrimFan",
+          "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+          "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+          "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+          "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+          "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+          "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001",
+        "description": null,
+        "fork": false,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+        "forks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/forks",
+        "keys_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/teams",
+        "hooks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/hooks",
+        "issue_events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/events",
+        "assignees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/tags",
+        "blobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/languages",
+        "stargazers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/stargazers",
+        "contributors_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contributors",
+        "subscribers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscribers",
+        "subscription_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscription",
+        "commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/merges",
+        "archive_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/downloads",
+        "issues_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/labels{/name}",
+        "releases_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
+      }
+    },
+    "jobs": {
+      "total_count": 3,
+      "jobs": [
+        {
+          "id": 151935553815,
+          "run_id": 49368765090,
+          "workflow_name": "Verify Pro 2 Sony resized output",
+          "head_branch": "gpt/gz2-check-arw",
+          "run_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOV2KYW88AAAAjYBCRFw",
+          "head_sha": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/jobs/151935553815",
+          "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/job/151935553815",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-14T19:08:14Z",
+          "started_at": "2026-12-14T19:08:17Z",
+          "completed_at": "2026-12-14T19:14:46Z",
+          "name": "inputs",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1,
+              "started_at": "2026-12-14T19:08:17Z",
+              "completed_at": "2026-12-14T19:08:19Z"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2,
+              "started_at": "2026-12-14T19:08:19Z",
+              "completed_at": "2026-12-14T19:08:21Z"
+            },
+            {
+              "name": "Verify the application source pin",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3,
+              "started_at": "2026-12-14T19:08:21Z",
+              "completed_at": "2026-12-14T19:08:21Z"
+            },
+            {
+              "name": "Check the two runner selector modes before provisioning an emulator",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4,
+              "started_at": "2026-12-14T19:08:21Z",
+              "completed_at": "2026-12-14T19:08:22Z"
+            },
+            {
+              "name": "Select the exact affected mounted tests",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5,
+              "started_at": "2026-12-14T19:08:22Z",
+              "completed_at": "2026-12-14T19:08:22Z"
+            },
+            {
+              "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6,
+              "started_at": "2026-12-14T19:08:22Z",
+              "completed_at": "2026-12-14T19:08:22Z"
+            },
+            {
+              "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7,
+              "started_at": "2026-12-14T19:08:22Z",
+              "completed_at": "2026-12-14T19:08:31Z"
+            },
+            {
+              "name": "Run sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\"",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8,
+              "started_at": "2026-12-14T19:08:31Z",
+              "completed_at": "2026-12-14T19:08:33Z"
+            },
+            {
+              "name": "Run gradle/actions/setup-gradle@v4",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9,
+              "started_at": "2026-12-14T19:08:33Z",
+              "completed_at": "2026-12-14T19:08:40Z"
+            },
+            {
+              "name": "Verify brand and no forbidden permissions",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10,
+              "started_at": "2026-12-14T19:08:40Z",
+              "completed_at": "2026-12-14T19:08:40Z"
+            },
+            {
+              "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11,
+              "started_at": "2026-12-14T19:08:40Z",
+              "completed_at": "2026-12-14T19:08:44Z"
+            },
+            {
+              "name": "Extract all eleven unchanged camera originals from the verified test APK",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12,
+              "started_at": "2026-12-14T19:08:44Z",
+              "completed_at": "2026-12-14T19:08:45Z"
+            },
+            {
+              "name": "Verify existing and provision missing RAW fixtures",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 13,
+              "started_at": "2026-12-14T19:08:45Z",
+              "completed_at": "2026-12-14T19:08:45Z"
+            },
+            {
+              "name": "Verify JVM and assemble one exact app and instrumentation pair",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 14,
+              "started_at": "2026-12-14T19:08:45Z",
+              "completed_at": "2026-12-14T19:14:36Z"
+            },
+            {
+              "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 15,
+              "started_at": "2026-12-14T19:14:36Z",
+              "completed_at": "2026-12-14T19:14:44Z"
+            },
+            {
+              "name": "Post Run gradle/actions/setup-gradle@v4",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 28,
+              "started_at": "2026-12-14T19:14:44Z",
+              "completed_at": "2026-12-14T19:14:44Z"
+            },
+            {
+              "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 29,
+              "started_at": "2026-12-14T19:14:44Z",
+              "completed_at": "2026-12-14T19:14:44Z"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 30,
+              "started_at": "2026-12-14T19:14:44Z",
+              "completed_at": "2026-12-14T19:14:44Z"
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 31,
+              "started_at": "2026-12-14T19:14:44Z",
+              "completed_at": "2026-12-14T19:14:44Z"
+            }
+          ],
+          "check_run_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/check-runs/151935553815",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000005999,
+          "runner_name": "GitHub Actions 1000005999",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 151940374908,
+          "run_id": 49368765090,
+          "workflow_name": "Verify Pro 2 Sony resized output",
+          "head_branch": "gpt/gz2-check-arw",
+          "run_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOV2KYW88AAAAjYFohfA",
+          "head_sha": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/jobs/151940374908",
+          "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/job/151940374908",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-14T19:14:47Z",
+          "started_at": "2026-12-14T19:14:49Z",
+          "completed_at": "2026-12-14T19:17:31Z",
+          "name": "exact-repair-precheck (35)",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1,
+              "started_at": "2026-12-14T19:14:50Z",
+              "completed_at": "2026-12-14T19:14:52Z"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2,
+              "started_at": "2026-12-14T19:14:52Z",
+              "completed_at": "2026-12-14T19:14:55Z"
+            },
+            {
+              "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3,
+              "started_at": "2026-12-14T19:14:55Z",
+              "completed_at": "2026-12-14T19:15:00Z"
+            },
+            {
+              "name": "Verify the exact shared app and test APK bytes",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4,
+              "started_at": "2026-12-14T19:15:00Z",
+              "completed_at": "2026-12-14T19:15:00Z"
+            },
+            {
+              "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5,
+              "started_at": "2026-12-14T19:15:00Z",
+              "completed_at": "2026-12-14T19:15:00Z"
+            },
+            {
+              "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6,
+              "started_at": "2026-12-14T19:15:00Z",
+              "completed_at": "2026-12-14T19:15:07Z"
+            },
+            {
+              "name": "Run sdkmanager \"build-tools;36.0.0\"",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7,
+              "started_at": "2026-12-14T19:15:07Z",
+              "completed_at": "2026-12-14T19:15:09Z"
+            },
+            {
+              "name": "Enable KVM",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8,
+              "started_at": "2026-12-14T19:15:09Z",
+              "completed_at": "2026-12-14T19:15:09Z"
+            },
+            {
+              "name": "Run the exact mounted workflows on each Android tier",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 9,
+              "started_at": "2026-12-14T19:15:09Z",
+              "completed_at": "2026-12-14T19:17:27Z"
+            },
+            {
+              "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 10,
+              "started_at": "2026-12-14T19:17:27Z",
+              "completed_at": "2026-12-14T19:17:27Z"
+            },
+            {
+              "name": "Verify exact precheck identities",
+              "status": "completed",
+              "conclusion": "skipped",
+              "number": 11,
+              "started_at": "2026-12-14T19:17:27Z",
+              "completed_at": "2026-12-14T19:17:27Z"
+            },
+            {
+              "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12,
+              "started_at": "2026-12-14T19:17:27Z",
+              "completed_at": "2026-12-14T19:17:28Z"
+            },
+            {
+              "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 23,
+              "started_at": "2026-12-14T19:17:28Z",
+              "completed_at": "2026-12-14T19:17:29Z"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 24,
+              "started_at": "2026-12-14T19:17:29Z",
+              "completed_at": "2026-12-14T19:17:29Z"
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 25,
+              "started_at": "2026-12-14T19:17:29Z",
+              "completed_at": "2026-12-14T19:17:29Z"
+            }
+          ],
+          "check_run_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/check-runs/151940374908",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000006002,
+          "runner_name": "GitHub Actions 1000006002",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 151940374914,
+          "run_id": 49368765090,
+          "workflow_name": "Verify Pro 2 Sony resized output",
+          "head_branch": "gpt/gz2-check-arw",
+          "run_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOV2KYW88AAAAjYFohgg",
+          "head_sha": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7",
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/jobs/151940374914",
+          "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49368765090/job/151940374914",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-14T19:14:47Z",
+          "started_at": "2026-12-14T19:14:50Z",
+          "completed_at": "2026-12-14T19:18:46Z",
+          "name": "exact-repair-precheck (29)",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1,
+              "started_at": "2026-12-14T19:14:51Z",
+              "completed_at": "2026-12-14T19:14:55Z"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2,
+              "started_at": "2026-12-14T19:14:55Z",
+              "completed_at": "2026-12-14T19:15:02Z"
+            },
+            {
+              "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3,
+              "started_at": "2026-12-14T19:15:02Z",
+              "completed_at": "2026-12-14T19:15:14Z"
+            },
+            {
+              "name": "Verify the exact shared app and test APK bytes",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4,
+              "started_at": "2026-12-14T19:15:14Z",
+              "completed_at": "2026-12-14T19:15:14Z"
+            },
+            {
+              "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5,
+              "started_at": "2026-12-14T19:15:14Z",
+              "completed_at": "2026-12-14T19:15:14Z"
+            },
+            {
+              "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6,
+              "started_at": "2026-12-14T19:15:14Z",
+              "completed_at": "2026-12-14T19:15:26Z"
+            },
+            {
+              "name": "Run sdkmanager \"build-tools;36.0.0\"",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7,
+              "started_at": "2026-12-14T19:15:26Z",
+              "completed_at": "2026-12-14T19:15:27Z"
+            },
+            {
+              "name": "Enable KVM",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8,
+              "started_at": "2026-12-14T19:15:27Z",
+              "completed_at": "2026-12-14T19:15:27Z"
+            },
+            {
+              "name": "Run the exact mounted workflows on each Android tier",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9,
+              "started_at": "2026-12-14T19:15:27Z",
+              "completed_at": "2026-12-14T19:18:41Z"
+            },
+            {
+              "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10,
+              "started_at": "2026-12-14T19:18:41Z",
+              "completed_at": "2026-12-14T19:18:41Z"
+            },
+            {
+              "name": "Verify exact precheck identities",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11,
+              "started_at": "2026-12-14T19:18:41Z",
+              "completed_at": "2026-12-14T19:18:41Z"
+            },
+            {
+              "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12,
+              "started_at": "2026-12-14T19:18:41Z",
+              "completed_at": "2026-12-14T19:18:43Z"
+            },
+            {
+              "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 23,
+              "started_at": "2026-12-14T19:18:43Z",
+              "completed_at": "2026-12-14T19:18:43Z"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 24,
+              "started_at": "2026-12-14T19:18:43Z",
+              "completed_at": "2026-12-14T19:18:43Z"
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 25,
+              "started_at": "2026-12-14T19:18:43Z",
+              "completed_at": "2026-12-14T19:18:43Z"
+            }
+          ],
+          "check_run_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/check-runs/151940374914",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000006003,
+          "runner_name": "GitHub Actions 1000006003",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        }
+      ]
+    },
+    "artifacts": {
+      "total_count": 3,
+      "artifacts": [
+        {
+          "id": 16800290335,
+          "node_id": "MDg6QXJ0aWZhY3QxNjgwMDI5MDMzNQ==",
+          "name": "pilot-precheck-api-35",
+          "size_in_bytes": 1131210,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16800290335",
+          "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16800290335/zip",
+          "expired": false,
+          "digest": "sha256:5dedeb526acebf2a08e72a0867a282101c92fb258b4640bb2a6dd7d3dcb1feb7",
+          "created_at": "2026-12-14T19:17:28Z",
+          "updated_at": "2026-12-14T19:17:28Z",
+          "expires_at": "2027-03-14T19:08:14Z",
+          "workflow_run": {
+            "id": 49368765090,
+            "repository_id": 1466079323,
+            "head_repository_id": 1466079323,
+            "head_branch": "gpt/gz2-check-arw",
+            "head_sha": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7"
+          }
+        },
+        {
+          "id": 16798763351,
+          "node_id": "MDg6QXJ0aWZhY3QxNjc5ODc2MzM1MQ==",
+          "name": "pilot-signed-inputs-and-shard-plan",
+          "size_in_bytes": 213431323,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16798763351",
+          "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16798763351/zip",
+          "expired": false,
+          "digest": "sha256:4350e33319447d59bc3fcb62ef3e0f7f3f2acbdcacf9a2a54c5b6bac11e7dbc7",
+          "created_at": "2026-12-14T19:14:44Z",
+          "updated_at": "2026-12-14T19:14:44Z",
+          "expires_at": "2027-03-14T19:08:14Z",
+          "workflow_run": {
+            "id": 49368765090,
+            "repository_id": 1466079323,
+            "head_repository_id": 1466079323,
+            "head_branch": "gpt/gz2-check-arw",
+            "head_sha": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7"
+          }
+        },
+        {
+          "id": 16798024022,
+          "node_id": "MDg6QXJ0aWZhY3QxNjc5ODAyNDAyMg==",
+          "name": "pilot-precheck-api-29",
+          "size_in_bytes": 403045,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16798024022",
+          "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16798024022/zip",
+          "expired": false,
+          "digest": "sha256:8eb7ce90c81f5961fd0175acb5ff2af0dac53ba4f9a65e74f57a8ba0ee1d1a47",
+          "created_at": "2026-12-14T19:18:43Z",
+          "updated_at": "2026-12-14T19:18:43Z",
+          "expires_at": "2027-03-14T19:08:14Z",
+          "workflow_run": {
+            "id": 49368765090,
+            "repository_id": 1466079323,
+            "head_repository_id": 1466079323,
+            "head_branch": "gpt/gz2-check-arw",
+            "head_sha": "ebf5ef590db3d6945c61984947abf5dd9c2e41e7"
+          }
+        }
+      ]
+    },
+    "input_file": "ARW_INPUT.json",
+    "api29_file": "ARW_API29.json",
+    "api35_file": "ARW_API35.json",
+    "input_build": {
+      "command": "gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest",
+      "unfiltered": true,
+      "duration": "5m48s",
+      "tasks": 72
+    },
+    "input_job": 151935553815,
+    "api29_job": 151940374914,
+    "api35_job": 151940374908
+  }
 }

@@ -1,3 +1,21 @@
+# R18 first input failed — 2026-12-14 19:31:46 UTC
+
+**Run49368765090/1: API29 full journey PASS; API35 first import FAIL. No READY or retry.** [Terminal finding7711240070](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7711240070).
+
+Application ad65d8c702c2cf5675c2c416b621a8967f958983/tree6dd1106da9596107f9c25658310bd91bc62cf463; check ebf5ef590db3d6945c61984947abf5dd9c2e41e7. Full unfiltered JVM/both APKs passed5m48s/72tasks. Independently verified actual APKv2 protected content, manifests, same signer and eleven RAW originals. Input, tier29 and tier35 ZIP hashes/sizes/CRCs match authenticated upload logs and API metadata.
+
+API29 raw1start/pass, JUnit1/0/0/0,98.025seconds,256m and all required exits0. It covers actual original Sony import, +.50EV/named Save/new owner Open, actual1060×708 sRGBPNG16, encoded P3TIFF16 original-inode destination refusal, cold Activity/composition recovery and re-encoded frozen Retry with independent outputs/custody. No process-death claim.
+
+API35 raw1start/code-2,22.834seconds,192m. The first15s durable import predicate fails at AndroidArwSizedTest.kt:160. Every edit/Save/output/refusal/recovery is unreached. JUnit1/failure1/error1 records that one failed test plus the converter's missing-success-summary error. Guestdispatch/terminal/capture/ordinary shell exits0; runner-status ordinary1 correctly fails the job. These transport receipts do not convert the failed test to a pass. Reason/match count were not reported.
+
+AppPID3599 logs no acknowledged native work and empty dialogs before teardown. No OOM or decode/open cause is established. Source identity/crop and original15s wait match existing Sony fixtures. A fixture-only observation design will distinguish preparation/publication/native state and transient notices without raising the limit; no source edit or retry has yet followed this failure. Preserve29; original archived logs, raw and JUnit are immutable in this commit. ARW_API35.json includes full applicationPID log and all non-logcat receipts; complete original8.85MB system logcat remains bound by SHA to artifact16800290335. Source/matrix oracle remains in prior records and ARW.json.
+
+Status watch closed19:19:44UTC. Original artifact acquisition finished before19:22:04; exact acquisition timestamps were not retained. A later exec cache replacement required original terminal job-log rehydration at2026-12-14 19:28:53 UTC and exact run/jobs/artifacts at2026-12-14 19:29:38 UTC. No run retried. Recovered discovery normalization error and original local fixture extraction error stay recorded. Both independent APK verification processes completed successfully; no workers or shell sessions remain from artifact verification.
+
+---
+
+## Preserved pre-dispatch checkpoint
+
 # Active R18 qualification — 2026-12-14 19:08:47 UTC
 
 Application `ad65d8c702c2cf5675c2c416b621a8967f958983`, tree `6dd1106da9596107f9c25658310bd91bc62cf463`, sole actual#438. Private check `ebf5ef590db3d6945c61984947abf5dd9c2e41e7`, tree `43785b8888160289bad151fbc01ad5b1e3f4a917`. Final fixture `107dd6330e0a0bd792e4f38952c49b8685ab22fc`. All1,091baseleaves retained; only one new test; seven private overlays only. Author/root/non-author full source and source binding CLEAR. [Exact source/input7710695099](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710695099).
