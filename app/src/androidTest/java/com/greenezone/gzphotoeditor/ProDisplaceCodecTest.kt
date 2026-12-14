@@ -4,7 +4,6 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
@@ -27,6 +26,7 @@ class ProDisplaceCodecTest {
     private val peerId = id(4)
     private val maskId = id(5)
     private val placement = "displace-canonical-place"
+    private val sourceLocator = "content://fixture/displace-codec/original"
     private val red = ProEffectBrightnessRange(160, 255, 0, ProEffectRangeChannel.RED)
 
     @Test fun native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes() {
@@ -36,6 +36,8 @@ class ProDisplaceCodecTest {
         val horizontal = requireNotNull(ProStore.decode(predecessors.getValue(62)))
         val bevel = withBevelRange(horizontal)
         val styled = withStyleMask(bevel)
+        // Current-codec predecessor controls supplement retained historical qualification;
+        // they are not independently captured142/143/144 golden files.
         predecessors[142] = ProStore.encode(bevel)
         predecessors[143] = ProStore.encode(styled)
         predecessors[144] = withCarrier(predecessors.getValue(143), opaque())
@@ -170,9 +172,8 @@ class ProDisplaceCodecTest {
                 sourceFile.outputStream().use { assertTrue(sourceBitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { sourceBitmap.recycle() }
             val originalBytes = sourceFile.readBytes()
-            val originalUri = Uri.fromFile(sourceFile).toString()
             val handAuthored = JSONObject(earlierWire(ProDisplacementAxis.HORIZONTAL))
-            layer(handAuthored).put("uri", originalUri)
+            layer(handAuthored).put("uri", sourceLocator)
             effect(handAuthored).getJSONObject("displacementSource").getJSONObject("source")
                 .put("sha256", digest(originalBytes)).put("bytes", originalBytes.size.toLong())
             val oldWire = withCarrier(handAuthored.toString(), opaque())
@@ -186,7 +187,10 @@ class ProDisplaceCodecTest {
             val wire = assert145(current)
 
             val malformed = refusalPayloads(current, old)
-            byteCeilings(current, old)
+            val ordinary = current.copy(oraExternalText = null)
+            val earlier = old.copy(oraExternalText = null)
+            ordinaryResetRefusals(ordinary, earlier)
+            byteCeilings(ordinary, earlier)
             copiedRangeBudget()
             assertEquals(current, ProStore.decode(wire))
             assertArrayEquals(originalBytes, sourceFile.readBytes())
@@ -360,34 +364,73 @@ class ProDisplaceCodecTest {
         return named
     }
 
-    private fun byteCeilings(current: ProDocument, native144: ProDocument) {
+    private fun ordinaryResetRefusals(current: ProDocument, earlier: ProDocument) {
         val wire = ProStore.encode(current)
-        val oldWire = ProStore.encode(native144)
+        val oldWire = ProStore.encode(earlier)
+        assertEquals(145, JSONObject(wire).getInt("version"))
+        assertEquals(62, JSONObject(oldWire).getInt("version"))
+        assertFalse(JSONObject(wire).has("oraExternalText"))
+        assertFalse(JSONObject(oldWire).has("oraExternalText"))
+        // No ORA witness can accidentally enable the older strict-envelope predicate here.
+        for (value in listOf<Any>(JSONObject(), false, "ignored", JSONObject.NULL, JSONArray())) {
+            val raw = JSONObject(wire).put("resetDocument", value)
+            assertNull("Ordinary145 refuses unreadable Reset: " + value.javaClass.simpleName,
+                ProStore.decodeProject(raw.toString()))
+        }
+        val valid = JSONObject(oldWire).put("resetDocument", JSONObject(wire))
+        val decoded = requireNotNull(ProStore.decodeProject(valid.toString()))
+        assertEquals(earlier, decoded.document)
+        assertEquals(current, decoded.resetDocument)
+        val featureless = JSONObject(wire)
+        layer(featureless).remove("effectStack")
+        assertNull("Ordinary145 Reset cannot fall back beneath an earlier non-ORA current",
+            ProStore.decodeProject(JSONObject(oldWire).put("resetDocument", featureless).toString()))
+        assertEquals(current, ProStore.decode(wire))
+        assertEquals(earlier, ProStore.decode(oldWire))
+    }
+
+    private fun byteCeilings(current: ProDocument, earlier: ProDocument) {
+        val wire = ProStore.encode(current)
+        val oldWire = ProStore.encode(earlier)
+        assertEquals(145, JSONObject(wire).getInt("version"))
+        assertEquals(62, JSONObject(oldWire).getInt("version"))
+        assertFalse(JSONObject(wire).has("oraExternalText"))
+        assertFalse(JSONObject(oldWire).has("oraExternalText"))
         // Sequential scopes keep large envelopes out of the named-record corpus.
         run {
             val atLimit = padded(wire, 3_000_000)
             assertTrue(atLimit.length < 3_000_000)
             assertEquals(current, ProStore.decode(atLimit))
+            val validCurrent = requireNotNull(ProStore.decodeProject(
+                JSONObject(atLimit).put("resetDocument", JSONObject(oldWire)).toString()))
+            assertEquals(current, validCurrent.document)
+            assertEquals(earlier, validCurrent.resetDocument)
+            val validReset = requireNotNull(ProStore.decodeProject(
+                JSONObject(oldWire).put("resetDocument", JSONObject(atLimit)).toString()))
+            assertEquals(earlier, validReset.document)
+            assertEquals(current, validReset.resetDocument)
             val over = padded(wire, 3_000_001)
             assertTrue(over.length < 3_000_000)
-            assertNull("145 document ceiling counts UTF-8 bytes", ProStore.decode(over))
-            assertNull("145 current ceiling inside a named envelope counts UTF-8",
+            assertNull("Ordinary145 document ceiling counts UTF-8 bytes", ProStore.decode(over))
+            assertNull("Ordinary145 current ceiling inside an envelope counts UTF-8",
                 ProStore.decodeProject(JSONObject(over).put("resetDocument", JSONObject(oldWire)).toString()))
-            assertNull("145 Reset ceiling under144 counts UTF-8",
+            assertNull("Ordinary145 Reset ceiling beneath an earlier non-ORA current counts UTF-8",
                 ProStore.decodeProject(JSONObject(oldWire).put("resetDocument", JSONObject(over)).toString()))
         }
-        run {
-            val atLimit = padded(wire, 3_000_000)
-            val root = JSONObject(atLimit).put("resetDocument", JSONObject(atLimit)).toString()
+        // Isolate each side of current145 OR Reset145; the other document is non-ORA62.
+        for (currentIs145 in listOf(true, false)) {
+            val currentWire = padded(if (currentIs145) wire else oldWire, 3_000_000)
+            val resetWire = padded(if (currentIs145) oldWire else wire, 3_000_000)
+            val root = JSONObject(currentWire).put("resetDocument", JSONObject(resetWire)).toString()
             val padding = 6_000_512 - root.toByteArray(Charsets.UTF_8).size
             assertTrue(padding >= 0)
             val exactProject = root + " ".repeat(padding)
             assertEquals(6_000_512, exactProject.toByteArray(Charsets.UTF_8).size)
             assertTrue(exactProject.length < 6_000_512)
             val decoded = requireNotNull(ProStore.decodeProject(exactProject))
-            assertEquals(current, decoded.document)
-            assertEquals(current, decoded.resetDocument)
-            assertNull("The complete strict envelope has its own UTF-8 ceiling",
+            assertEquals(if (currentIs145) current else earlier, decoded.document)
+            assertEquals(if (currentIs145) earlier else current, decoded.resetDocument)
+            assertNull("The strict145 envelope ceiling applies in either position: current145=" + currentIs145,
                 ProStore.decodeProject(exactProject + " "))
         }
     }
@@ -441,9 +484,10 @@ class ProDisplaceCodecTest {
         return ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = dimensions)
     }
 
+    // A controlled file loader supplies pixels for the synthetic content identity; no provider is exercised.
     private fun assertPng(document: ProDocument, source: File, output: File, expected: IntArray) {
         val raster = ProRaster.renderWithLoader(document, 320, 240, preview = false) { image, _, _ ->
-            assertEquals(Uri.fromFile(source).toString(), image.uri)
+            assertEquals(sourceLocator, image.uri)
             requireNotNull(BitmapFactory.decodeFile(source.path))
         }
         try {
@@ -540,7 +584,7 @@ class ProDisplaceCodecTest {
             .put("background", "WHITE").put("layers", JSONArray().put(image)).toString()
     }
 
-    /** Insert the existing144 member in its defined position; no current encoder builds this record. */
+    /** Insert the144 member in canonical position; the supplied base may be a current-codec control. */
     private fun withCarrier(wire: String, bytes: ByteArray): String {
         val original = JSONObject(wire)
         val result = JSONObject()
