@@ -635,6 +635,7 @@ fun PhotoEditorScreen(
     onKeepCollageChildDraft: ((CollageChildRevision) -> Boolean)? = null,
     onNativeRestoreStage: ((String) -> Unit)? = null,
     onNativeExportStage: ((String) -> Unit)? = null,
+    onVerifiedProCheckpoint: ((File) -> Unit)? = null,
     collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -4253,7 +4254,8 @@ fun PhotoEditorScreen(
                     }
                 }
                 if (catalog.active?.ref?.id != current.id || !stillOwnsEdit()) return NativeWorkFailure.STALE
-                when (val result = nativeStore.acknowledge(catalog.revision, prepared)) {
+                when (val result = nativeStore.acknowledge(catalog.revision, prepared,
+                        onVerifiedCatalog = if (mode == NativeWorkMode.PRO) onVerifiedProCheckpoint else null)) {
                     is NativeWorkResult.Ok -> {
                         nativeCatalog = result.value
                         nativeActive = result.value.active?.let { NativeWorkLoaded(it.ref, prepared.state) }

@@ -146,7 +146,8 @@ internal class NativeWorkStore(context: Context) {
         resume: NativeWorkRef? = null,
         route: NativeWorkMode? = active?.state?.mode,
         openedPro: NativeProNamedOpen? = null,
-        openedRegular: NativeRegularNamedOpen? = null
+        openedRegular: NativeRegularNamedOpen? = null,
+        onVerifiedCatalog: ((File) -> Unit)? = null
     ): NativeWorkResult<NativeWorkCatalog> = locked {
         val budget = Budget(10_000L, 128L * 1024 * 1024)
         val current = readCatalog()
@@ -175,7 +176,7 @@ internal class NativeWorkStore(context: Context) {
         if (drafts.size > NativeWorkFiles.MAX_DRAFTS) throw NativeWorkLimit()
         val next = Catalog(revision, activeRow, drafts, retired, route)
         budget.check()
-        publish(next, openedPro?.named, openedRegular)
+        publish(next, openedPro?.named, openedRegular, onVerifiedCatalog)
         active?.let { staged().remove(it) }
         displaced?.let { staged().remove(it) }
         next.public
@@ -449,7 +450,8 @@ internal class NativeWorkStore(context: Context) {
     private suspend fun publish(
         catalog: Catalog,
         openedPro: NamedProjectRef? = null,
-        openedRegular: NativeRegularNamedOpen? = null
+        openedRegular: NativeRegularNamedOpen? = null,
+        onVerifiedCatalog: ((File) -> Unit)? = null
     ) {
         val body = JSONObject().put("version", 1).put("revision", catalog.revision)
             .put("drafts", JSONArray(catalog.drafts.map(::encodeRow)))
@@ -465,6 +467,8 @@ internal class NativeWorkStore(context: Context) {
                 NamedProjectIdentity.publish(files.catalog, body, NativeWorkFiles.MAX_INDEX_BYTES) { path, expected, max ->
                     NamedProjectIdentity.verify(path, expected, max)
                     NativeWorkFiles.syncDirectory(files.root)
+                    // The pending marker still protects the previous catalog until this callback returns.
+                    onVerifiedCatalog?.invoke(path)
                 }
             }
             when {
