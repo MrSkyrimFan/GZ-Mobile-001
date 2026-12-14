@@ -196,8 +196,8 @@
     "nonGithubDelta": []
   },
   "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim",
-  "integrationConstraint": "Submission requires Pro5 corrected S03 qualification/release and current #438 shared-parent composition, current-base applicability and Astra named slot. Own Clone input stays immutable; no replay inferred.",
-  "status": "SCOPED_CLONE_QUALIFIED_SUBMISSION_DEPENDENCIES_OPEN",
+  "integrationConstraint": "Pro5 corrected S03 release7710510181 resolves prior owner dependency. Canon/S03 parent6c82 approved. 9leafcandidate d2c on#438 sourceCLEAR; actual#439PSD-only wording/newfixture/docs source applicability clear, current-base carry remains before READY. Astra named slot required, P10 priority retained.",
+  "status": "SCOPED_CLONE_AND_OWNER_S03_QUALIFIED_CURRENT_BASE_PREPARATION",
   "pendingSelectors": [
     "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
     "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt",
@@ -420,5 +420,80 @@
       "api35": "192m"
     }
   },
-  "analysisRecord": "Environment-context refresh cleared transient analysis values before full CI logs were committed. Binary artifacts and artifact proofs were already local; immutable source and earlier exact input records were in963ccd7b. Three completed owned full job logs reacquired once at18:52:32UTC and immediately saved. No run/status restart or APK change. Unknown prior request starts remain bounded unknown rather than invented."
+  "analysisRecord": "Environment-context refresh cleared transient analysis values before full CI logs were committed. Binary artifacts and artifact proofs were already local; immutable source and earlier exact input records were in963ccd7b. Three completed owned full job logs reacquired once at18:52:32UTC and immediately saved. No run/status restart or APK change. Unknown prior request starts remain bounded unknown rather than invented.",
+  "currentCandidate": {
+    "head": "d2c504374ae6c324b48001d4812056f8b6767921",
+    "tree": "3123f4a66487ef10ad38ad269ea4520cd52e455a",
+    "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "changed": 9,
+    "unchanged": 1085,
+    "baseLeaves": 1091,
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "old": "00832f6e70c520da99630083edde8203414a66a3",
+        "sha": "da866128fd0037204ad2390380316289da292176",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "old": "547860374ba103fa767835cc1fd545a5add18b70",
+        "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+        "old": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+        "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "old": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+        "sha": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "old": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+        "sha": "08d00581b6493397df4e2183562977ba1a769475",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "old": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+        "sha": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+        "old": null,
+        "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+        "old": null,
+        "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+        "old": null,
+        "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+        "mode": "100644"
+      }
+    ]
+  },
+  "s03Release": {
+    "comment": 7710510181,
+    "run": 49364074412,
+    "application": "3b82b996e501c06eaf7458e3689ead12570549f8",
+    "check": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6",
+    "fixture": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+    "notes": "43f771938cd3813c08db2942790649d7e82d3345",
+    "watch": "Pro5 CLOSED",
+    "scope": "completed acknowledged context including live-stop/fresh-process recovery; first-unacknowledged publication separate",
+    "sourceSchedulingRiskComment": 7710997917
+  }
 }

@@ -12,15 +12,27 @@
     "state": "docs/pro-work/gz6-p09/STATE.json"
   },
   "lastVerifiedMain": {
-    "sha": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
-    "tree": "32afdc25ad069e0be328086f40229d3097d39f90",
-    "parents": [
-      "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
-      "56e6d99c5614ebd65640a912a5cf9adf5ca785a0"
-    ],
-    "pr": 437,
-    "observedAt": "2026-12-14T18:33:47Z",
-    "applicability": "Complete #436/#437 deltas reviewed; all current main leaves preserved except eight claimed/owner-approved leaves. Every GIF #437 leaf retained exactly."
+    "sha": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "pr": 439,
+    "applicability": {
+      "main": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+      "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+      "changed": [
+        "AGENTS.md",
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+        "docs/PARALLEL_HANDOFF.md",
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/WORK_LEDGER.md"
+      ],
+      "unchanged": 1086,
+      "productionOnly": "ProPsdNativeBridge resource review wording, called only on PSD import; no ordinary64PNG/retained DONOR/Fill or S03 context path",
+      "guides": {
+        "agents": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+        "handoff": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+      }
+    }
   },
   "ack": 7708578474,
   "notesBranch": "gpt/gz6-notes",
@@ -109,7 +121,18 @@
     "qualified": false,
     "soleQualificationOwner": "Pro5",
     "sourceReview": "root plus three independent reviews CLEAR; ten exact reversible replacements +39/-12; only host changed, 1085 other leaves preserved",
-    "nextAction": "Pro5 final fixture/combined source readback and single joint signed qualification. No root S03 CI."
+    "nextAction": "Pro5 final fixture/combined source readback and single joint signed qualification. No root S03 CI.",
+    "qualifiedOwnerRelease": {
+      "comment": 7710510181,
+      "run": 49364074412,
+      "application": "3b82b996e501c06eaf7458e3689ead12570549f8",
+      "check": "155dd2dfe67c9bdb1b3b19635700c66a84e7b3a6",
+      "fixture": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+      "notes": "43f771938cd3813c08db2942790649d7e82d3345",
+      "watch": "Pro5 CLOSED",
+      "scope": "completed acknowledged context including live-stop/fresh-process recovery; first-unacknowledged publication separate",
+      "sourceSchedulingRiskComment": 7710997917
+    }
   },
   "native145": {
     "claim": 7686672968,
@@ -565,7 +588,7 @@
     "boardWatchActive": true,
     "ciWatchActive": false
   },
-  "nextAction": "Release scoped Clone proof; coordinate current #438 Canon+S03 parent and await Pro5 proof before current-base READY. Continue separate Hardness fixtures/reviews. No current input rewrite or CI watch.",
+  "nextAction": "Publish reviewed frozen Hardness input once; sole read/qualify. Prepare current-base qualified Clone/S03 READY preserving PSD/P10 slot. Release reviewed native146 components to Pro3, no independent PSD CI.",
   "holds": [
     "No merge by Pro1; no PR without Astra named slot",
     "Pro5 sole S03 qualifier; Pro4 sole native145 joined qualifier",
@@ -632,6 +655,98 @@
       "review": "author/root/non-author clear"
     },
     "scope": "selected committed DONOR Hardness for Clone, Heal and shared Match Patch storage; Fill solve/radius/wider row remains distinct",
-    "fixtures": "dedicated two-file author active; no dispatch"
+    "fixtures": {
+      "commit": "5d2e7c2af9a3a20562dd6cad9e7561e33b4eb332",
+      "unit": "50f37ac844eeb61d3d266397e322d97974064313",
+      "ui": "ba491b4baa61b79df76a2d3536bfbfa8aa7baf26",
+      "review": "author/root/non-author CLEAR"
+    },
+    "input": {
+      "head": "cc09adf2c85beb31c1395f3d4644f41f26a06daf",
+      "tree": "e23828e2f3a0e162a9ce71200a1d4cb36397c7f8",
+      "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+      "changed": 13,
+      "unchanged": 1084,
+      "baseLeaves": 1091
+    },
+    "check": {
+      "head": "d93ed59cbd54053370ddd431bdf459200960d337",
+      "tree": "3be009154279c10ff19d1af9a1c020adf8f97606",
+      "parent": "cc09adf2c85beb31c1395f3d4644f41f26a06daf",
+      "branch": "gpt/gz6-check-hardness",
+      "leaves": [
+        {
+          "path": ".github/scripts/android-attach-logcat-timings.py",
+          "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+          "mode": "100644",
+          "old": null
+        },
+        {
+          "path": ".github/scripts/android-instrumentation-receipt.py",
+          "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+          "mode": "100644",
+          "old": null
+        },
+        {
+          "path": ".github/scripts/android-process-recovery.sh",
+          "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+          "mode": "100644",
+          "old": null
+        },
+        {
+          "path": ".github/scripts/android-shard-inventory.py",
+          "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+          "mode": "100644",
+          "old": null
+        },
+        {
+          "path": ".github/scripts/android-shard-runner.sh",
+          "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+          "mode": "100644",
+          "old": null
+        },
+        {
+          "path": ".github/scripts/android-test-with-receipts.sh",
+          "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+          "mode": "100644",
+          "old": "22aaa461f530542121ac0f7d9842e514ba09df00"
+        },
+        {
+          "path": ".github/workflows/android-sharded-pilot.yml",
+          "sha": "0ad0fe3771b86229bd8d9925dd98feaca29da87a",
+          "mode": "100644",
+          "old": null
+        }
+      ]
+    },
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+      "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+      "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
+      "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill"
+    ],
+    "status": "SOURCE_CLEAR_NOT_TRIGGERED",
+    "rowClosed": false
+  },
+  "psdCopyright": {
+    "contract": 7710910864,
+    "acknowledgments": [
+      7710984168,
+      7710995485
+    ],
+    "version": 146,
+    "coreBase": "d87c299a430559f22a59e537458e3d398c5bc76f",
+    "coreAuthor": "bounds_review under Pro1 sole ownership",
+    "paths": [
+      "ProModel.kt",
+      "ProStore.kt"
+    ],
+    "host": {
+      "head": "b83e8f5a4369366021db6fedc7634ad0f3f39971",
+      "tree": "4e14ab2a90c4c015c21fe8ed1116e4be1fadfc9a",
+      "base": "d2c504374ae6c324b48001d4812056f8b6767921",
+      "only": "last-layer Delete clears psdCopyright alongside oraExternalText"
+    },
+    "qualified": false
   }
 }

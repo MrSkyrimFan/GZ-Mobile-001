@@ -113,3 +113,10 @@ All three helpers—bounds_review,compat_review,strength_review—are confirmed 
 ## First step only after explicit resume
 
 Read current role rules/#251/main/queue and these frozen refs once. Reconcile #436/later source applicability and preserved owners. Resolve the S03 host/context expectation intersection with Sol/Pro5; retain native145 for Pro4. Review the exact Clone source on the selected current base, then obtain the authorized pending signed gate and eventually current-base READY. Any own PR still requires Sol's slot acknowledgment. Do not treat source clearance as runtime qualification or reopen old evidence.
+
+
+## Owner S03 release and current-base source preparation
+
+Pro5 corrected input49364074412 is qualified at3b82b996/155dd2df and archived at43f77193; the original49359384984 fixture-owner failure remains. Release7710510181 authorizes Canon/S03 parent6c82 and dedicated ProContextRecoveryTestc2d in the joint carry. Source-only candidate d2c50437/tree3123f4a6 has exactly9 leaves on438; root and independent assembly review are clear. Actual4396f8ac359 has exactly6 PSD-review/docs leaves; only changed production code emits per-resource loss notes during PSD import. Ordinary64px PNG Clone/Fill/context routes do not enter that code. Carry to439 precedes READY; no signed runtime is relabeled.
+
+Hardness source and private runner are independently CLEAR at cc09adf2/d93ed59c, with its exact source/check recorded in ../gz6-p09/hardness/CHECK.json. No Hardness runtime yet. The separate approved PSD1034 contract reserves ProStore146, leaving native145 and all accepted inputs immutable. S03 first-publication source risk is reported separately in7710997917; completed-context evidence is unchanged.

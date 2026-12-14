@@ -1,0 +1,192 @@
+{
+  "status": "SOURCE_CLEAR_NOT_TRIGGERED",
+  "application": {
+    "head": "cc09adf2c85beb31c1395f3d4644f41f26a06daf",
+    "tree": "e23828e2f3a0e162a9ce71200a1d4cb36397c7f8",
+    "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "changed": 13,
+    "unchanged": 1084,
+    "baseLeaves": 1091
+  },
+  "applicationLeaves": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "old": "00832f6e70c520da99630083edde8203414a66a3",
+      "sha": "da866128fd0037204ad2390380316289da292176",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "old": "547860374ba103fa767835cc1fd545a5add18b70",
+      "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+      "old": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+      "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "old": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+      "sha": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+      "old": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+      "sha": "08d00581b6493397df4e2183562977ba1a769475",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "old": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+      "sha": "ec5a259843df7e7488be0d9efeadf0449a5ad3ab",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+      "old": null,
+      "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+      "old": null,
+      "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+      "old": null,
+      "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairHardness.kt",
+      "old": null,
+      "sha": "b32cd28faa44a5ab39de26d36909b67860a3bb98",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+      "old": "f0529e29066c34939f822eb76f8d4339361f9c11",
+      "sha": "d6686e58174520014bbd3c3df7560482e25cbd5c",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairHardnessTest.kt",
+      "old": null,
+      "sha": "50f37ac844eeb61d3d266397e322d97974064313",
+      "mode": "100644"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairHardnessUiTest.kt",
+      "old": null,
+      "sha": "ba491b4baa61b79df76a2d3536bfbfa8aa7baf26",
+      "mode": "100644"
+    }
+  ],
+  "check": {
+    "head": "d93ed59cbd54053370ddd431bdf459200960d337",
+    "tree": "3be009154279c10ff19d1af9a1c020adf8f97606",
+    "parent": "cc09adf2c85beb31c1395f3d4644f41f26a06daf",
+    "branch": "gpt/gz6-check-hardness",
+    "leaves": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644",
+        "old": null
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644",
+        "old": null
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644",
+        "old": null
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644",
+        "old": null
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644",
+        "old": null
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644",
+        "old": "22aaa461f530542121ac0f7d9842e514ba09df00"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "sha": "0ad0fe3771b86229bd8d9925dd98feaca29da87a",
+        "mode": "100644",
+        "old": null
+      }
+    ]
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+    "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+    "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
+    "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill"
+  ],
+  "reviews": {
+    "author": "core cc796d89, host029fb2a, finalfixtures5d2e7c2",
+    "root": "full source/callers,13 complete bodies,full trees and five reversible workflow substitutions CLEAR",
+    "independentCoreHost": "bounds_review CLEAR",
+    "independentFixturesAndAssembly": "strength_review CLEAR; total1097 leaves=1084 unchanged+7modified+6added",
+    "independentRunner": "compat_review CLEAR exactd93ed/tree3be with frozen6scripts"
+  },
+  "inputClaims": [
+    7709979077,
+    7710390131,
+    7710910864,
+    7710929838
+  ],
+  "currentMainApplicability": {
+    "main": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "changed": [
+      "AGENTS.md",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+      "docs/PARALLEL_HANDOFF.md",
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+      "docs/WORK_LEDGER.md"
+    ],
+    "unchanged": 1086,
+    "productionOnly": "ProPsdNativeBridge resource review wording, called only on PSD import; no ordinary64PNG/retained DONOR/Fill or S03 context path",
+    "guides": {
+      "agents": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+      "handoff": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+    }
+  },
+  "qualificationScope": "Two new ordinary Hardness journeys and two affected existing Fill regressions on API29/API35. Full JVM/bothAPKs, canonical RAW, same signed pair/v2, fresh install,256m/192m, raw/JUnit/zero exits/API35 terminal.",
+  "limits": [
+    "DONOR hardness only; Fill/Blend/radius not expanded",
+    "Standalone mounted fixtures establish live history and named Current/Reset; no native process-history or external stop proof",
+    "Accessibility slider SetProgress distinguished from touch buttons",
+    "Existing runner25min outer timeout vs46m30 durable deadline and setup-gradle@v4 unchanged"
+  ],
+  "run": null,
+  "requests": [],
+  "failures": [],
+  "cutoffs": {
+    "intake": "2026-12-14T21:35:00Z",
+    "finish": "2026-12-14T21:49:00Z"
+  }
+}
