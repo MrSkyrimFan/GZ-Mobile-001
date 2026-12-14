@@ -1,6 +1,6 @@
 # Pro 3 — P11 PSD density interval
 
-Started 2026-12-14 01:09 UTC under Astra [assignment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684226170). Stop new intake by 03:00 UTC December 14, 2026, or earlier hold. Base actual #426: e01cc0ae460d38067212be517e22278573232c97, tree 8d899ddc77bd88de035aeb6a964253474dd285f8.
+Started at actual prompt delivery 2026-12-14 01:08:42 UTC (Astra7684314958); first root clock/read01:09 UTC under Astra [assignment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684226170). Stop new intake by 03:00 UTC December 14, 2026, or earlier hold. Base actual #426: e01cc0ae460d38067212be517e22278573232c97, tree 8d899ddc77bd88de035aeb6a964253474dd285f8.
 
 ## Active outcome
 
@@ -33,3 +33,17 @@ Reuse exact six private script blobs from check82f8cfec58252486085f1b6a09d8957fd
 ## Current state
 
 Implementation and fixture preparation in progress. No CI dispatch or pass claimed. At interruption, read this branch and #251, reconcile helper components once, complete assembled preflight before any dispatch. Device/APK, Video, release/publication and unrelated work are held.
+
+## Production and check preparation checkpoint
+
+Root production review: exact four-file component db9965b95e064c537601d7928d2523b5517132c3, tree7655ceb31f89dd9ef0d4eddd84ef0941f847ef8c, sole parent#426. Model fdc65df2949abd20281340d600368545fe6eed30; codec31c141dcf0218421e7eccedfdf216ade15406212; native bridgec61bd83ad058b00f6d3af667b3e3d2f5fdab9db8; editable exportc96a680e1c158eb4faeadbeba827852e404384dd. Folder reader unchanged. Root reviewed density-only0/2/16/18 flags and once-only native density, constructor defaults and per-record loss notes. This is source review, not runtime qualification.
+
+Root existing AndroidProPsdPixelMaskTest adaptation blob0a82c0fdfb81ef502e099c1801480c86e5e203ec retains raw plane255/128/0 with separate density128, preserving the composite alpha oracle. Fixture author is creating ProPsdDensityTest; independent reviewer is inspecting exact production component and will review full assembled candidate before dispatch.
+
+[Exact private runner claim](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684475689). One signed compatible batch, four methods per tier:
+- com.greenezone.gzphotoeditor.ProPsdDensityTest#independentDensityRecordsKeepRawPlanesAndRejectUnknownMaskParameters
+- com.greenezone.gzphotoeditor.ProPsdDensityTest#populatedPsdImportKeepsDensityEditableThroughHistoryNamedReopenAndOutputs
+- com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics
+- com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry
+
+No run or Standard slot yet. Do not dispatch before full source preflight and exact source stamps. Pro3 remains the sole CI evidence owner. Actual app version is verified from source before signing evidence review.
