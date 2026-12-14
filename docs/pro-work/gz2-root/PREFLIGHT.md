@@ -1,3 +1,17 @@
+## R5 signed-input verification — 2026-12-14 03:28 UTC
+
+Run **49204568840 attempt1** is bound to exact push/check5c303f3d on gpt/gz2-check-inactive. At03:26:10 the unfiltered JVM/APK assembly/signing step and input upload were successful; job post-processing was still active. The completed upload justified the immediate03:26:27 input-artifact transition. No tier result is credited here.
+
+Actual input artifact **16713864814**, **213103073 bytes**, archiveSHA256 **1aff83004c4b0ca98b50da28ada61b5ef331dce7975bbcf49b5221a004f9a5aa**, ZIPCRC PASS. All eight exact entries, checkout, application tree and sole method selector match. Actual appSHA256 **2fe2d74c0e7b85cca4b89a84fa8f7567c629527ddc5dce7825341bbe314db5c1**; actual testSHA256 **c914dbf07d2a51a61e94d50a8c558c0fa2df4ec00c8d0b7bf28c59c09858f52b**. Independent APK-v2 RSA/protected-content validation, binary package identities and own archived signer-report equality passed; both bind certificate **715775cdc02c833e06ba2e264c504b324a7a75ce735ae98ad741c198af8d6d8d**, public key **1eadc9dc45502cb5affd8257eff4b014bde3bf9b5104986e8302c956b6c99ac6**. Full proof is in [R5_INPUT.json](R5_INPUT.json).
+
+Local verifier invocation correction is preserved: First local input-verifier invocation stopped before download at JSON boolean rendered as Python false (NameError). Parse serialized specification with json.loads; same published artifact, no CI replay. This was not a CI failure, an artifact retry or an Android rerun.
+
+Actual#434 was subsequently read directly as **0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547**, tree **1d99da0a05840d3dd8097f9dd7e4c5d7ac1caafd**, ordered parentsd538c8d2 then266f60a6. It exactly matches the independently reviewed style-mask component. #433's five Strength leaves and #434's eight style-mask leaves change no applicable GIF input: Pro records/render/store are separate; the dependency direction is ProRaster→ImagePipeline, not GIF→ProRaster. The shared decoder/identity helper and dedicated GIF codec are unchanged. Source applicability is clear; no new runtime credit or feature submission from this observation.
+
+Board03:19:00–03:25:33 through7686535061 preserves Pro3's next native144 submission and its fresh05:15 interval. Pro2's05:00 cutoff is unchanged. Pro1/4/5 new prompts do not expand this GIF assignment. Root remains sole R5 reader, next status no earlier03:29:10UTC.
+
+---
+
 ## R5 preflight — fresh authorized Pro 2 interval, 2026-12-14 03:19:18 UTC
 
 This section supersedes the **stopped scheduling state** below, not its historical results. Lance resumed Pro 2 under Astra [7686243504](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686243504). Acknowledgment and sole code claim: [7686273152](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686273152). Prompt delivery recorded by Astra as 03:09:00.285UTC; first clock03:09:27UTC; new intake closes05:00UTC December14.
