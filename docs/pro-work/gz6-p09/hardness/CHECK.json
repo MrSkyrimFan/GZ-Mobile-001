@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE_CLEAR_NOT_TRIGGERED",
+  "status": "PUBLISHED_INITIAL_DISCOVERY_EMPTY",
   "application": {
     "head": "cc09adf2c85beb31c1395f3d4644f41f26a06daf",
     "tree": "e23828e2f3a0e162a9ce71200a1d4cb36397c7f8",
@@ -183,10 +183,31 @@
     "Existing runner25min outer timeout vs46m30 durable deadline and setup-gradle@v4 unchanged"
   ],
   "run": null,
-  "requests": [],
+  "requests": [
+    {
+      "at": "2026-12-14 19:24:32 UTC",
+      "action": "initial push-run discovery",
+      "expectedHead": "d93ed59cbd54053370ddd431bdf459200960d337",
+      "event": "push"
+    }
+  ],
   "failures": [],
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "finish": "2026-12-14T21:49:00Z"
-  }
+  },
+  "publishedAt": "2026-12-14 19:24:31 UTC",
+  "lastRequestAt": "2026-12-14 19:24:32 UTC",
+  "preflightPost": 7711137667,
+  "discoveryReceipt": 7711146327,
+  "analysisEvents": [
+    {
+      "at": "2026-12-14 19:22:43 UTC",
+      "event": "notes update_ref generic UNKNOWN; actual ref unchanged, one expected-SHA retry succeeded; no source/CI change"
+    },
+    {
+      "at": "2026-12-14 19:23:46 UTC",
+      "event": "exec runtime replaced before intended preflight post; board/source refs reconciled, durable b272 state rehydrated; no trigger/CI request lost"
+    }
+  ]
 }
