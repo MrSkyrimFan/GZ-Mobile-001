@@ -1,0 +1,640 @@
+{
+  "recorded_at": "2026-12-14 20:11:36 UTC",
+  "state": "STANDARD_VERIFIED_SOURCE_REVIEW_PENDING",
+  "reader": "PRO 4 root",
+  "transfer": 7712303440,
+  "ack": 7712336947,
+  "pr": 441,
+  "run": 49380033525,
+  "attempt": 1,
+  "event": "pull_request",
+  "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+  "base": "7c9c55704fb24d958700532a995b3da0db9997ab",
+  "checkout": "8f7eda67912811110a7e795d4a83351c5b828df5",
+  "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+  "ordered_parents": [
+    "7c9c55704fb24d958700532a995b3da0db9997ab",
+    "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+  ],
+  "manifest": [
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "before": "00832f6e70c520da99630083edde8203414a66a3",
+      "sha": "da866128fd0037204ad2390380316289da292176",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "before": "547860374ba103fa767835cc1fd545a5add18b70",
+      "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+      "before": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+      "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "before": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+      "sha": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+      "before": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+      "sha": "08d00581b6493397df4e2183562977ba1a769475",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "before": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+      "sha": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+      "before": null,
+      "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+      "before": null,
+      "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+      "before": null,
+      "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "unchanged_existing": 1089,
+  "total_leaves": 1098,
+  "verify_job": 151975878962,
+  "build": "Unfiltered JVM and both APK assemblies passed4m50s/72tasks",
+  "workflow": {
+    "path": ".github/workflows/android-ci.yml",
+    "blob": "82c3788c5248ace8419e2e143f344586e0931b76",
+    "gates": "Source brand and forbidden permission checks; JVM/debug/debugAndroidTest; APK presence/classes.dex/v2; required debug artifact"
+  },
+  "manual_android": "API29 and35 workflow_dispatch-only jobs skipped on this pull_request; no fresh Android runtime credit",
+  "original_log": {
+    "chars": 342757,
+    "bytes": 342873,
+    "sha256": "b07071e2672015031f480540ad641f77c5cff84779dbfef5ff6adffdf6155bf3",
+    "lines": 2214,
+    "file": "BUILD_LOG.txt",
+    "failure_markers": [],
+    "gates": {
+      "original_checkout": true,
+      "unfiltered_gradle": true,
+      "jvm": true,
+      "app_assembly": true,
+      "test_assembly": true,
+      "successful_build": true,
+      "v2": true,
+      "artifact_digest": true,
+      "artifact_size_id": true
+    }
+  },
+  "artifact": {
+    "run": 49380033525,
+    "attempt": 1,
+    "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+    "checkout": "8f7eda67912811110a7e795d4a83351c5b828df5",
+    "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+    "archive": {
+      "artifact_id": 16803861983,
+      "bytes": 35722319,
+      "sha256": "055d73c744fde32b4508f5ec80c0aa6ef27064735a0d27b9efd775dbe530005b",
+      "crc": "PASS",
+      "entries": [
+        "app-debug.apk"
+      ]
+    },
+    "apk": {
+      "apk_sha256": "acc096ff7a6a05b767a4bcaa4749172b8644c87a5bae1242a986999da4084f75",
+      "apk_size": 71435944,
+      "certificate_sha256": "dd5bbe26e5c22465cfb640fa100323634f3c3b69330daa980a1c6d33fa70c90f",
+      "content_digests": {
+        "sha256": "6ad487759ecebac6841f25a65e06dac5c5142a86d49272a162ebb8a99ccba1cb"
+      },
+      "empty_fourth_element_sources": {
+        "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+        "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4",
+        "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+        "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4"
+      },
+      "expected_package": "com.greenezone.gzphotoeditor",
+      "file": "/workspace/scratch/ab394a9662d7/p4_std441_receipts/app-debug.apk",
+      "layout": {
+        "block_size": 4096,
+        "block_start": 71418071,
+        "cd_offset": 71422167,
+        "cd_size": 13755,
+        "eocd_offset": 71435922
+      },
+      "manifest": {
+        "absent_declarations": [],
+        "min_sdk": 29,
+        "package": "com.greenezone.gzphotoeditor",
+        "sha256": "53cd39b092d8fa722673d61ce03e393e04711aabcc06faf54a05a78d0eef15e7",
+        "string_pool_encoding": "utf-16le",
+        "target_sdk": 36,
+        "version_code": 29,
+        "version_name": "0.12.17"
+      },
+      "not_verified": [
+        "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+        "certificate CA trust, validity policy, or a pinned debug-key identity",
+        "Android installation, execution, or test outcomes",
+        "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+      ],
+      "outer_signing_block_ids": [
+        "0x7109871a",
+        "0x42726577"
+      ],
+      "public_key_sha256": "52988ee15ec24883aed9e37dd080a61b8311277424bdba9fe999fe65a05c1a41",
+      "schema": "gz-apk-v2-proof-v1",
+      "signer_count": 1,
+      "signers": [
+        {
+          "algorithms": [
+            {
+              "chunk_count": 71,
+              "content_digest": "6ad487759ecebac6841f25a65e06dac5c5142a86d49272a162ebb8a99ccba1cb",
+              "content_digest_verified": true,
+              "digest_algorithm": "sha256",
+              "family": "RSA",
+              "id": "0x0103",
+              "signature_mode": "PKCS1v15",
+              "signature_verified": true
+            }
+          ],
+          "certificate_sha256": "dd5bbe26e5c22465cfb640fa100323634f3c3b69330daa980a1c6d33fa70c90f",
+          "certificate_spki_matches": true,
+          "certificates": [
+            {
+              "der_bytes": 744,
+              "issuer": "C=US,O=Android,CN=Android Debug",
+              "serial_number": "1",
+              "sha256": "dd5bbe26e5c22465cfb640fa100323634f3c3b69330daa980a1c6d33fa70c90f",
+              "subject": "C=US,O=Android,CN=Android Debug"
+            }
+          ],
+          "index": 0,
+          "public_key": {
+            "bits": 2048,
+            "family": "RSA"
+          },
+          "public_key_sha256": "52988ee15ec24883aed9e37dd080a61b8311277424bdba9fe999fe65a05c1a41",
+          "signed_attributes": [],
+          "signed_data_empty_fourth_element": true,
+          "signed_data_sha256": "965d930a36674d7e8d3ecbf2e5adf43e4c5fffdd44536644225efbd5967deb3c"
+        }
+      ],
+      "uninterpreted_outer_block_ids": [
+        "0x42726577"
+      ],
+      "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+      "verified": true,
+      "zip": {
+        "all_member_crcs_verified": true,
+        "comment_bytes": 0,
+        "entries": 151,
+        "expanded_bytes": 72394925,
+        "has_classes_dex": true
+      },
+      "verifier_sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
+    },
+    "original_artifact": {
+      "id": 16803861983,
+      "name": "gz-editor-pro-debug",
+      "size_in_bytes": 35722319,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16803861983",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16803861983/zip",
+      "expired": false,
+      "created_at": "2026-12-14T20:08:38Z",
+      "expires_at": "2027-03-14T20:03:18Z",
+      "updated_at": "2026-12-14T20:08:38Z",
+      "digest": "sha256:055d73c744fde32b4508f5ec80c0aa6ef27064735a0d27b9efd775dbe530005b",
+      "workflow_run": {
+        "id": 49380033525,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz6-clone-s03-440",
+        "head_sha": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+      }
+    },
+    "status": "STANDARD_BINARY_VERIFIED"
+  },
+  "watch": {
+    "owner": "PRO 4 root",
+    "active": false,
+    "event": "pull_request",
+    "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+    "base": "7c9c55704fb24d958700532a995b3da0db9997ab",
+    "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+    "synthetic": "8f7eda67912811110a7e795d4a83351c5b828df5",
+    "transfer": 7712303440,
+    "last_status_request": "2026-12-14 20:08:50 UTC",
+    "discovery_requested_at": "2026-12-14 20:08:50 UTC",
+    "run_id": 49380033525,
+    "attempt": 1,
+    "last_evidence_request": "2026-12-14 20:09:17 UTC",
+    "closed_at": "2026-12-14 20:08:50 UTC"
+  },
+  "retained_scopes": {
+    "clone": "49361912974/1 fourmethodspertier",
+    "acknowledged_s03": "49364074412/1 twoordinaryplusactual live-stop/fresh-process per tier",
+    "initial_failure": "49359384984 preserved",
+    "first_publication": "49375408298/1 failedseedboth;nofirstcandidate/live-stop/reopen/rollback;7712063057;separate"
+  },
+  "limits": [
+    "No source-stamp, pinnedcrossrun signer,reproduciblebuild or runtimeproof from APK alone",
+    "Original authenticated CI checkout/build and artifact upload digest bound to independently verified actual binary",
+    "Astra alone owns expected-head merge after live hold/queue/source/base gates",
+    "No P09/S03 full-row exit or device/handset/release credit"
+  ],
+  "original_run": {
+    "id": 49380033525,
+    "name": "GZ Editor Pro Android CI",
+    "node_id": "WFR_kwLOV2KYW88AAAALf0eD9Q",
+    "head_branch": "gpt/gz6-clone-s03-440",
+    "head_sha": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+    "path": ".github/workflows/android-ci.yml",
+    "display_title": "Refresh saved Clone donors and recover settled Pro context",
+    "run_number": 847,
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success",
+    "workflow_id": 426309927,
+    "check_suite_id": 133488760564,
+    "check_suite_node_id": "CS_kwDOV2KYW88AAAAfFIzW9A",
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49380033525",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49380033525",
+    "pull_requests": [
+      {
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/pulls/441",
+        "id": 5829583175,
+        "number": 441,
+        "head": {
+          "ref": "gpt/gz6-clone-s03-440",
+          "sha": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+          "repo": {
+            "id": 1466079323,
+            "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+            "name": "GZ-Mobile-001"
+          }
+        },
+        "base": {
+          "ref": "main",
+          "sha": "7c9c55704fb24d958700532a995b3da0db9997ab",
+          "repo": {
+            "id": 1466079323,
+            "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+            "name": "GZ-Mobile-001"
+          }
+        }
+      }
+    ],
+    "created_at": "2026-12-14T20:03:18Z",
+    "updated_at": "2026-12-14T20:08:43Z",
+    "actor": {
+      "login": "MrSkyrimFan",
+      "id": 221766395,
+      "node_id": "U_kgDODTfi-w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/MrSkyrimFan",
+      "html_url": "https://github.com/MrSkyrimFan",
+      "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+      "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+      "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+      "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+      "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+      "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "run_attempt": 1,
+    "referenced_workflows": [],
+    "run_started_at": "2026-12-14T20:03:18Z",
+    "triggering_actor": {
+      "login": "MrSkyrimFan",
+      "id": 221766395,
+      "node_id": "U_kgDODTfi-w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/MrSkyrimFan",
+      "html_url": "https://github.com/MrSkyrimFan",
+      "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+      "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+      "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+      "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+      "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+      "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "jobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49380033525/jobs",
+    "logs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49380033525/logs",
+    "check_suite_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/check-suites/133488760564",
+    "artifacts_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49380033525/artifacts",
+    "cancel_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49380033525/cancel",
+    "rerun_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/runs/49380033525/rerun",
+    "previous_attempt_url": null,
+    "workflow_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/workflows/426309927",
+    "head_commit": {
+      "id": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+      "tree_id": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+      "message": "Carry qualified Clone refresh and settled Pro recovery on actual #440",
+      "timestamp": "2026-12-14T19:58:22Z",
+      "author": {
+        "name": "MrSkyrimFan",
+        "email": "lancekirby16912@gmail.com"
+      },
+      "committer": {
+        "name": "MrSkyrimFan",
+        "email": "lancekirby16912@gmail.com"
+      }
+    },
+    "repository": {
+      "id": 1466079323,
+      "node_id": "R_kgDOV2KYWw",
+      "name": "GZ-Mobile-001",
+      "full_name": "MrSkyrimFan/GZ-Mobile-001",
+      "private": false,
+      "owner": {
+        "login": "MrSkyrimFan",
+        "id": 221766395,
+        "node_id": "U_kgDODTfi-w",
+        "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/MrSkyrimFan",
+        "html_url": "https://github.com/MrSkyrimFan",
+        "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+        "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+        "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+        "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+        "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+        "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001",
+      "description": null,
+      "fork": false,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+      "forks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/forks",
+      "keys_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/keys{/key_id}",
+      "collaborators_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/collaborators{/collaborator}",
+      "teams_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/teams",
+      "hooks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/hooks",
+      "issue_events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/events{/number}",
+      "events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/events",
+      "assignees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/assignees{/user}",
+      "branches_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/branches{/branch}",
+      "tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/tags",
+      "blobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs{/sha}",
+      "git_tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/tags{/sha}",
+      "git_refs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs{/sha}",
+      "trees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees{/sha}",
+      "statuses_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/statuses/{sha}",
+      "languages_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/languages",
+      "stargazers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/stargazers",
+      "contributors_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contributors",
+      "subscribers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscribers",
+      "subscription_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscription",
+      "commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/commits{/sha}",
+      "git_commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits{/sha}",
+      "comments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/comments{/number}",
+      "issue_comment_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/comments{/number}",
+      "contents_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contents/{+path}",
+      "compare_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/compare/{base}...{head}",
+      "merges_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/merges",
+      "archive_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/{archive_format}{/ref}",
+      "downloads_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/downloads",
+      "issues_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues{/number}",
+      "pulls_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/pulls{/number}",
+      "milestones_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/milestones{/number}",
+      "notifications_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/notifications{?since,all,participating}",
+      "labels_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/labels{/name}",
+      "releases_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/releases{/id}",
+      "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
+    },
+    "head_repository": {
+      "id": 1466079323,
+      "node_id": "R_kgDOV2KYWw",
+      "name": "GZ-Mobile-001",
+      "full_name": "MrSkyrimFan/GZ-Mobile-001",
+      "private": false,
+      "owner": {
+        "login": "MrSkyrimFan",
+        "id": 221766395,
+        "node_id": "U_kgDODTfi-w",
+        "avatar_url": "https://avatars.githubusercontent.com/u/221766395?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/MrSkyrimFan",
+        "html_url": "https://github.com/MrSkyrimFan",
+        "followers_url": "https://api.github.com/users/MrSkyrimFan/followers",
+        "following_url": "https://api.github.com/users/MrSkyrimFan/following{/other_user}",
+        "gists_url": "https://api.github.com/users/MrSkyrimFan/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/MrSkyrimFan/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/MrSkyrimFan/subscriptions",
+        "organizations_url": "https://api.github.com/users/MrSkyrimFan/orgs",
+        "repos_url": "https://api.github.com/users/MrSkyrimFan/repos",
+        "events_url": "https://api.github.com/users/MrSkyrimFan/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/MrSkyrimFan/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001",
+      "description": null,
+      "fork": false,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001",
+      "forks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/forks",
+      "keys_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/keys{/key_id}",
+      "collaborators_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/collaborators{/collaborator}",
+      "teams_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/teams",
+      "hooks_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/hooks",
+      "issue_events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/events{/number}",
+      "events_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/events",
+      "assignees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/assignees{/user}",
+      "branches_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/branches{/branch}",
+      "tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/tags",
+      "blobs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs{/sha}",
+      "git_tags_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/tags{/sha}",
+      "git_refs_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/refs{/sha}",
+      "trees_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/trees{/sha}",
+      "statuses_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/statuses/{sha}",
+      "languages_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/languages",
+      "stargazers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/stargazers",
+      "contributors_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contributors",
+      "subscribers_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscribers",
+      "subscription_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/subscription",
+      "commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/commits{/sha}",
+      "git_commits_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/commits{/sha}",
+      "comments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/comments{/number}",
+      "issue_comment_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues/comments{/number}",
+      "contents_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/contents/{+path}",
+      "compare_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/compare/{base}...{head}",
+      "merges_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/merges",
+      "archive_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/{archive_format}{/ref}",
+      "downloads_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/downloads",
+      "issues_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/issues{/number}",
+      "pulls_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/pulls{/number}",
+      "milestones_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/milestones{/number}",
+      "notifications_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/notifications{?since,all,participating}",
+      "labels_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/labels{/name}",
+      "releases_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/releases{/id}",
+      "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
+    }
+  },
+  "original_jobs": [
+    {
+      "id": 151975878962,
+      "name": "verify",
+      "status": "completed",
+      "conclusion": "success",
+      "run_id": 49380033525,
+      "logs_url": null,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Select application verification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Set up JDK 17",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Android SDK",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Install compile SDK",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Gradle 9.6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Verify brand and no forbidden permissions",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8
+        },
+        {
+          "name": "Test and assemble",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9
+        },
+        {
+          "name": "Verify testing package",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11
+        },
+        {
+          "name": "Post Gradle 9.6",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 20
+        },
+        {
+          "name": "Post Set up JDK 17",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23
+        }
+      ]
+    },
+    {
+      "id": 151975881864,
+      "name": "android-minimum-api29",
+      "status": "completed",
+      "conclusion": "skipped",
+      "run_id": 49380033525,
+      "logs_url": null,
+      "steps": null
+    },
+    {
+      "id": 151975882465,
+      "name": "android-emulator",
+      "status": "completed",
+      "conclusion": "skipped",
+      "run_id": 49380033525,
+      "logs_url": null,
+      "steps": null
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "run": 49380033525,
+  "attempt": 1,
+  "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+  "checkout": "8f7eda67912811110a7e795d4a83351c5b828df5",
+  "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+  "archive": {
+    "artifact_id": 16803861983,
+    "bytes": 35722319,
+    "sha256": "055d73c744fde32b4508f5ec80c0aa6ef27064735a0d27b9efd775dbe530005b",
+    "crc": "PASS",
+    "entries": [
+      "app-debug.apk"
+    ]
+  },
+  "apk": {
+    "apk_sha256": "acc096ff7a6a05b767a4bcaa4749172b8644c87a5bae1242a986999da4084f75",
+    "apk_size": 71435944,
+    "certificate_sha256": "dd5bbe26e5c22465cfb640fa100323634f3c3b69330daa980a1c6d33fa70c90f",
+    "content_digests": {
+      "sha256": "6ad487759ecebac6841f25a65e06dac5c5142a86d49272a162ebb8a99ccba1cb"
+    },
+    "empty_fourth_element_sources": {
+      "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+      "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4",
+      "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+      "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4"
+    },
+    "expected_package": "com.greenezone.gzphotoeditor",
+    "file": "/workspace/scratch/ab394a9662d7/p4_std441_receipts/app-debug.apk",
+    "layout": {
+      "block_size": 4096,
+      "block_start": 71418071,
+      "cd_offset": 71422167,
+      "cd_size": 13755,
+      "eocd_offset": 71435922
+    },
+    "manifest": {
+      "absent_declarations": [],
+      "min_sdk": 29,
+      "package": "com.greenezone.gzphotoeditor",
+      "sha256": "53cd39b092d8fa722673d61ce03e393e04711aabcc06faf54a05a78d0eef15e7",
+      "string_pool_encoding": "utf-16le",
+      "target_sdk": 36,
+      "version_code": 29,
+      "version_name": "0.12.17"
+    },
+    "not_verified": [
+      "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+      "certificate CA trust, validity policy, or a pinned debug-key identity",
+      "Android installation, execution, or test outcomes",
+      "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+    ],
+    "outer_signing_block_ids": [
+      "0x7109871a",
+      "0x42726577"
+    ],
+    "public_key_sha256": "52988ee15ec24883aed9e37dd080a61b8311277424bdba9fe999fe65a05c1a41",
+    "schema": "gz-apk-v2-proof-v1",
+    "signer_count": 1,
+    "signers": [
+      {
+        "algorithms": [
+          {
+            "chunk_count": 71,
+            "content_digest": "6ad487759ecebac6841f25a65e06dac5c5142a86d49272a162ebb8a99ccba1cb",
+            "content_digest_verified": true,
+            "digest_algorithm": "sha256",
+            "family": "RSA",
+            "id": "0x0103",
+            "signature_mode": "PKCS1v15",
+            "signature_verified": true
+          }
+        ],
+        "certificate_sha256": "dd5bbe26e5c22465cfb640fa100323634f3c3b69330daa980a1c6d33fa70c90f",
+        "certificate_spki_matches": true,
+        "certificates": [
+          {
+            "der_bytes": 744,
+            "issuer": "C=US,O=Android,CN=Android Debug",
+            "serial_number": "1",
+            "sha256": "dd5bbe26e5c22465cfb640fa100323634f3c3b69330daa980a1c6d33fa70c90f",
+            "subject": "C=US,O=Android,CN=Android Debug"
+          }
+        ],
+        "index": 0,
+        "public_key": {
+          "bits": 2048,
+          "family": "RSA"
+        },
+        "public_key_sha256": "52988ee15ec24883aed9e37dd080a61b8311277424bdba9fe999fe65a05c1a41",
+        "signed_attributes": [],
+        "signed_data_empty_fourth_element": true,
+        "signed_data_sha256": "965d930a36674d7e8d3ecbf2e5adf43e4c5fffdd44536644225efbd5967deb3c"
+      }
+    ],
+    "uninterpreted_outer_block_ids": [
+      "0x42726577"
+    ],
+    "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+    "verified": true,
+    "zip": {
+      "all_member_crcs_verified": true,
+      "comment_bytes": 0,
+      "entries": 151,
+      "expanded_bytes": 72394925,
+      "has_classes_dex": true
+    },
+    "verifier_sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
+  },
+  "original_artifact": {
+    "id": 16803861983,
+    "name": "gz-editor-pro-debug",
+    "size_in_bytes": 35722319,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16803861983",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16803861983/zip",
+    "expired": false,
+    "created_at": "2026-12-14T20:08:38Z",
+    "expires_at": "2027-03-14T20:03:18Z",
+    "updated_at": "2026-12-14T20:08:38Z",
+    "digest": "sha256:055d73c744fde32b4508f5ec80c0aa6ef27064735a0d27b9efd775dbe530005b",
+    "workflow_run": {
+      "id": 49380033525,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "gpt/gz6-clone-s03-440",
+      "head_sha": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+    }
+  },
+  "status": "STANDARD_BINARY_VERIFIED"
+}
