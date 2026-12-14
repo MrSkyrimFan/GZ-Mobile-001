@@ -511,7 +511,7 @@
         "status": "NEVER_TRIGGERED; refreshed to actual #437 before publication"
       }
     ],
-    "ready": false,
+    "ready": true,
     "evidence": {
       "input": "INPUTS.json",
       "inputLog": "INPUT_LOG.txt",
@@ -642,7 +642,8 @@
           "mode": "100644"
         }
       ]
-    }
+    },
+    "readyScope": "Exact nine-leaf Clone/S03 candidate ca17/tree8ece on439; P10 reserved first; widerP09/S03 and unack publication separate"
   },
   "helpers": {
     "compat_review": "Active sole Hardness fixture author",
@@ -661,7 +662,7 @@
     "boardWatchActive": true,
     "ciWatchActive": false
   },
-  "nextAction": "Publish reviewed frozen Hardness input once; sole read/qualify. Prepare current-base qualified Clone/S03 READY preserving PSD/P10 slot. Release reviewed native146 components to Pro3, no independent PSD CI.",
+  "nextAction": "Astra classify current-base nine-leaf Clone/S03 READY after P10; refresh on actual merge then named slot only. Hardness independently qualified, preserve separate five-file scope. Pro3 owns joined native146 PSD proof; Pro5 owns first-unacknowledged S03 input; root owns any actual host/Store finding.",
   "holds": [
     "No merge by Pro1; no PR without Astra named slot",
     "Pro5 sole S03 qualifier; Pro4 sole native145 joined qualifier",
@@ -713,7 +714,7 @@
   "finishBy": "2026-12-14T21:49:00Z",
   "hardness": {
     "claim": 7709979077,
-    "sourceOnly": true,
+    "sourceOnly": false,
     "host": {
       "commit": "029fb2a43a3e60e2de660f19df3bd2151c3beb3b",
       "tree": "973f8c84abe4466f2645c6e4c117f44e83c70a76",
@@ -798,20 +799,155 @@
       "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
       "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill"
     ],
-    "status": "PUBLISHED_INITIAL_DISCOVERY_EMPTY",
+    "status": "SCOPED_HARDNESS_QUALIFIED",
     "rowClosed": false,
     "checkStatus": {
-      "publishedAt": "2026-12-14 19:24:31 UTC",
-      "lastRequestAt": "2026-12-14 19:24:32 UTC",
+      "lastRequestAt": "2026-12-14 19:37:36 UTC",
       "requests": [
         {
           "at": "2026-12-14 19:24:32 UTC",
           "action": "initial push-run discovery",
           "expectedHead": "d93ed59cbd54053370ddd431bdf459200960d337",
           "event": "push"
+        },
+        {
+          "at": "2026-12-14 19:27:37 UTC",
+          "action": "bounded push-run discovery",
+          "expectedHead": "d93ed59cbd54053370ddd431bdf459200960d337",
+          "event": "push"
+        },
+        {
+          "at": "2026-12-14 19:27:50 UTC",
+          "action": "exact run and jobs binding",
+          "run": 49372161747
+        },
+        {
+          "at": "2026-12-14 19:32:29 UTC",
+          "action": "scheduled jobs milestone",
+          "run": 49372161747
+        },
+        {
+          "at": "2026-12-14 19:32:41 UTC",
+          "action": "completed input original log and artifacts",
+          "run": 49372161747,
+          "job": 151947609395
+        },
+        {
+          "at": "2026-12-14 19:33:11 UTC",
+          "action": "download completed input artifact",
+          "artifact": 16800202521
+        },
+        {
+          "at": "2026-12-14 19:36:35 UTC",
+          "action": "scheduled terminal/milestone run and jobs",
+          "run": 49372161747
+        },
+        {
+          "at": "2026-12-14 19:37:05 UTC",
+          "action": "terminal original tier logs and artifact listing",
+          "run": 49372161747,
+          "jobs": [
+            151952344967,
+            151952345014
+          ]
+        },
+        {
+          "at": "2026-12-14 19:37:36 UTC",
+          "action": "download completed Android tier artifacts",
+          "artifacts": [
+            16799958995,
+            16801785826
+          ]
         }
       ],
-      "run": null
+      "run": {
+        "id": 49372161747,
+        "attempt": 1,
+        "head": "d93ed59cbd54053370ddd431bdf459200960d337",
+        "event": "push",
+        "branch": "gpt/gz6-check-hardness",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "statusWatch": "CLOSED",
+      "evidenceWatch": "CLOSED"
+    },
+    "qualified": true,
+    "run": {
+      "id": 49372161747,
+      "attempt": 1,
+      "head": "d93ed59cbd54053370ddd431bdf459200960d337",
+      "event": "push",
+      "branch": "gpt/gz6-check-hardness",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "evidence": {
+      "job": 151947609395,
+      "build": "BUILD SUCCESSFUL in5m26s;72/72tasks executed",
+      "artifact": {
+        "id": 16800202521,
+        "size": 213562866,
+        "sha256": "e04e2e505b4c77e7ea3da57bc19787056ed06f0cda409d80560f6a9e80676ebf",
+        "zip_crc_verified": true
+      },
+      "appSha": "21be1dbb245a30ade95ecb4f054c905fee48da44e575e75f607b5d6c17f9f521",
+      "testSha": "7b874ebee3b11d92528299ec4d872ea692dbff858382b410d62baffd1c1465a1",
+      "certificate": "66e7f4ab9a9ed5c34f60658bae55e6c9165828dc6da1a0053cd6ec24818bc6c0"
+    },
+    "tiers": {
+      "29": {
+        "job": 151952345014,
+        "artifact": {
+          "id": 16799958995,
+          "name": "pilot-precheck-api-29",
+          "size_in_bytes": 423709,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16799958995",
+          "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16799958995/zip",
+          "expired": false,
+          "created_at": "2026-12-14T19:34:03Z",
+          "expires_at": "2027-03-14T19:24:34Z",
+          "updated_at": "2026-12-14T19:34:03Z",
+          "digest": "sha256:b11d8993ae5bf2f711e0447636c5f7bb3fd91dd1718bb62ec885aacd7f83add2",
+          "workflow_run": {
+            "id": 49372161747,
+            "repository_id": 1466079323,
+            "head_repository_id": 1466079323,
+            "head_branch": "gpt/gz6-check-hardness",
+            "head_sha": "d93ed59cbd54053370ddd431bdf459200960d337"
+          }
+        },
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "35": {
+        "job": 151952344967,
+        "artifact": {
+          "id": 16801785826,
+          "name": "pilot-precheck-api-35",
+          "size_in_bytes": 1508878,
+          "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16801785826",
+          "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16801785826/zip",
+          "expired": false,
+          "created_at": "2026-12-14T19:35:46Z",
+          "expires_at": "2027-03-14T19:24:34Z",
+          "updated_at": "2026-12-14T19:35:46Z",
+          "digest": "sha256:9993a751a538405e7f430d0999ce16f482c2407599ab53e30795ee169507cea7",
+          "workflow_run": {
+            "id": 49372161747,
+            "repository_id": 1466079323,
+            "head_repository_id": 1466079323,
+            "head_branch": "gpt/gz6-check-hardness",
+            "head_sha": "d93ed59cbd54053370ddd431bdf459200960d337"
+          }
+        },
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
     }
   },
   "psdCopyright": {
@@ -835,6 +971,15 @@
       "blob": "e14023ff88ac1b6bc468724d9464bc29728abdf7",
       "review": "root/fullreadback/non-author CLEAR"
     },
-    "qualified": false
+    "qualified": false,
+    "core": {
+      "head": "b69af3a1077acf2f7b1b786520df018b2bf90ee0",
+      "tree": "2e7fe72aad53842022304cc16da793fb3f142a6c",
+      "parent": "d87c299a430559f22a59e537458e3d398c5bc76f",
+      "model": "22eb484c16b42c56cc19851db810df663705dd6b",
+      "store": "d4343dabbb99911df8375f00572cb98c8adefb3c",
+      "review": "author/root/non-author CLEAR",
+      "release": 7711463420
+    }
   }
 }

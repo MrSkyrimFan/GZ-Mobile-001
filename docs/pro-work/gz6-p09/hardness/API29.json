@@ -1,0 +1,178 @@
+{
+  "api": 29,
+  "verified": true,
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+    "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+    "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
+    "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill"
+  ],
+  "rawEvents": [
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+      "code": 1,
+      "current": 1
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+      "code": 0,
+      "current": 1
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+      "code": 1,
+      "current": 2
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+      "code": 0,
+      "current": 2
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
+      "code": 1,
+      "current": 3
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
+      "code": 0,
+      "current": 3
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill",
+      "code": 1,
+      "current": 4
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill",
+      "code": 0,
+      "current": 4
+    }
+  ],
+  "junit": {
+    "name": "Android ordinary shard",
+    "tests": "4",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0"
+  },
+  "rawSha256": "a850e48021f9c42c4e421d822d024a5434e31a3b308b45460d16dedab452ed85",
+  "junitSha256": "5263ef2592bd1c6f0ba3e9d5f9b39bc823570d9b7eeef2afab58631b1a45c966",
+  "receipts": {
+    "api-level.txt": "29\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "ordinary.exit-code.txt": "0\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 66e7f4ab9a9ed5c34f60658bae55e6c9165828dc6da1a0053cd6ec24818bc6c0\nSigner #1 certificate SHA-1 digest: 97ad9c17fe84a8bd6be8422b90716f44ffad21dd\nSigner #1 certificate MD5 digest: 07819d7e7b0e0d120c606202f26cf44f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 7e446d88f51536a03499701025a5f5f8018a4985d9e97972380e270a1c29bad5\nSigner #1 public key SHA-1 digest: ec788b199cce9f7a0a4e06357eb34355fc140bf8\nSigner #1 public key MD5 digest: 7a120b4efcd1a16cd55acf19f91989a3\n",
+    "application-tree.txt": "e23828e2f3a0e162a9ce71200a1d4cb36397c7f8\n",
+    "ordinary.launch.stderr.txt": "",
+    "heap.txt": "256m\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 66e7f4ab9a9ed5c34f60658bae55e6c9165828dc6da1a0053cd6ec24818bc6c0\nSigner #1 certificate SHA-1 digest: 97ad9c17fe84a8bd6be8422b90716f44ffad21dd\nSigner #1 certificate MD5 digest: 07819d7e7b0e0d120c606202f26cf44f\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 7e446d88f51536a03499701025a5f5f8018a4985d9e97972380e270a1c29bad5\nSigner #1 public key SHA-1 digest: ec788b199cce9f7a0a4e06357eb34355fc140bf8\nSigner #1 public key MD5 digest: 7a120b4efcd1a16cd55acf19f91989a3\n",
+    "checkout.txt": "d93ed59cbd54053370ddd431bdf459200960d337\n",
+    "apks.sha256": "21be1dbb245a30ade95ecb4f054c905fee48da44e575e75f607b5d6c17f9f521  pilot-input/app.apk\n7b874ebee3b11d92528299ec4d872ea692dbff858382b410d62baffd1c1465a1  pilot-input/test.apk\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.logcat.stderr.txt": "",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery,com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness,com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill,com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "guest-setup.txt": "restarting adbd as root\ninitial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1663 secondary=1664 system_server=1904\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3808 secondary=3809 system_server=3863 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=3808 secondary=3809 system_server=3863 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=3863 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n"
+  },
+  "scope": "Four ordinary mounted workflows; no external interruption or NativeWork process-history proof",
+  "files": {
+    "api-level.txt": {
+      "bytes": 3,
+      "sha256": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273"
+    },
+    "test-install.txt": {
+      "bytes": 36,
+      "sha256": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7"
+    },
+    "ordinary.exit-code.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "app-signature.txt": {
+      "bytes": 955,
+      "sha256": "94736edb8fec52a30e84e3d7d755bca78c5e3a1f02c50917840ea7d4cef0aeb4"
+    },
+    "application-tree.txt": {
+      "bytes": 41,
+      "sha256": "0ce6bf3c15a748a7c7d331b791a81bc609c1c1e289d1d16ffd106e5a93fddbb7"
+    },
+    "ordinary.instrumentation.txt": {
+      "bytes": 3042,
+      "sha256": "a850e48021f9c42c4e421d822d024a5434e31a3b308b45460d16dedab452ed85"
+    },
+    "ordinary.launch.stderr.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "heap.txt": {
+      "bytes": 5,
+      "sha256": "57b6c9d9f8ed3c4bcbd7884b63f8920529f47b4161dcc65aa7f4a87c34bd104d"
+    },
+    "test-signature.txt": {
+      "bytes": 955,
+      "sha256": "94736edb8fec52a30e84e3d7d755bca78c5e3a1f02c50917840ea7d4cef0aeb4"
+    },
+    "checkout.txt": {
+      "bytes": 41,
+      "sha256": "ad60fd3c2c434db83ecec5462aa1b5a55167f04832f62116231efd750fa54ae4"
+    },
+    "apks.sha256": {
+      "bytes": 173,
+      "sha256": "2ba93c594122703de4fec70956565da69b3d22a83d18b5186caebf04d81691d6"
+    },
+    "app-install.txt": {
+      "bytes": 36,
+      "sha256": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7"
+    },
+    "preinstall-package-absence.txt": {
+      "bytes": 162,
+      "sha256": "9089c772d573a168dd090afea3e1254ab92a01aa90b0a378b578870f68ddcf00"
+    },
+    "ordinary.logcat.stderr.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "methods.csv": {
+      "bytes": 472,
+      "sha256": "34780a1121edebad6e1f8fe84b97f3de49e5af43d5de3f843dbd1eedc9503390"
+    },
+    "ordinary.capture-exit-code.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "guest-setup.txt": {
+      "bytes": 1454,
+      "sha256": "add4cd1ba4352143f9c4bac1d791c53e5055c668f2e9cd3adefcca6b3434052d"
+    },
+    "ordinary.guest-exit-proof.txt": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "packages.txt": {
+      "bytes": 179,
+      "sha256": "576f5a4650a9659914381063951e7fe8127bf40d0ea882afceb705407d1335ae"
+    },
+    "ordinary.logcat.txt": {
+      "bytes": 2959090,
+      "sha256": "b88dbcb5e7d197311b9d76502562ceaa2a63c01cffa50ada79d083fcaba58920"
+    },
+    "runner-status.txt": {
+      "bytes": 34,
+      "sha256": "25ab5172c974bfdc03940dee7708ffd64b9e414adcd3439c695f60bb349f0a91"
+    },
+    "pre-instrumentation-dex-verification.txt": {
+      "bytes": 143,
+      "sha256": "fe52489f855f55055a5da0a45b0d5509b2b9c7d5ae0c596771a222ae663c6006"
+    },
+    "ordinary/TEST-android-shard.xml": {
+      "bytes": 747,
+      "sha256": "5263ef2592bd1c6f0ba3e9d5f9b39bc823570d9b7eeef2afab58631b1a45c966"
+    }
+  }
+}

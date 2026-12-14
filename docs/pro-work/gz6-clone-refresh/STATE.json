@@ -196,8 +196,8 @@
     "nonGithubDelta": []
   },
   "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim",
-  "integrationConstraint": "Pro5 corrected S03 release7710510181 resolves prior owner dependency. Canon/S03 parent6c82 approved. 9leafcandidate d2c on#438 sourceCLEAR; actual#439PSD-only wording/newfixture/docs source applicability clear, current-base carry remains before READY. Astra named slot required, P10 priority retained.",
-  "status": "SCOPED_CLONE_AND_OWNER_S03_QUALIFIED_CURRENT_BASE_PREPARATION",
+  "integrationConstraint": "P10 reservation first; Astra explicit named slot before own PR, no Pro merge. Refresh on actual later main preserving P10 and approved canonical documents. No full P09/S03, pre-ack publication or handset claim.",
+  "status": "READY_SCOPED_CLONE_AND_COMPLETED_S03_ON_439",
   "pendingSelectors": [
     "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
     "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt",
@@ -362,7 +362,7 @@
       "status": "NEVER_TRIGGERED; refreshed to actual #437 before publication"
     }
   ],
-  "ready": false,
+  "ready": true,
   "evidence": {
     "input": "INPUTS.json",
     "inputLog": "INPUT_LOG.txt",
@@ -422,12 +422,21 @@
   },
   "analysisRecord": "Environment-context refresh cleared transient analysis values before full CI logs were committed. Binary artifacts and artifact proofs were already local; immutable source and earlier exact input records were in963ccd7b. Three completed owned full job logs reacquired once at18:52:32UTC and immediately saved. No run/status restart or APK change. Unknown prior request starts remain bounded unknown rather than invented.",
   "currentCandidate": {
-    "head": "d2c504374ae6c324b48001d4812056f8b6767921",
-    "tree": "3123f4a66487ef10ad38ad269ea4520cd52e455a",
-    "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
-    "changed": 9,
-    "unchanged": 1085,
-    "baseLeaves": 1091,
+    "head": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+    "tree": "8ecea19ffe5b0d019eee33b204d67dc1de45bc6c",
+    "base": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "changed": [
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt"
+    ],
+    "unchanged": 1086,
     "leaves": [
       {
         "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
@@ -495,5 +504,14 @@
     "watch": "Pro5 CLOSED",
     "scope": "completed acknowledged context including live-stop/fresh-process recovery; first-unacknowledged publication separate",
     "sourceSchedulingRiskComment": 7710997917
+  },
+  "currentBaseApplicability": {
+    "main": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "review": "root and independent source/tree CLEAR",
+    "unchangedExistingLeaves": 1086,
+    "production439": "PSD import loss-note loop only; ordinary PNG routes do not enter",
+    "p10": "same-effect displacement plus range predicate absent from ordinary DONOR/GroupMask fixtures; old Current/Reset ProStore bytes and record hashes unchanged, outer manifest may legitimately change",
+    "s03": "Canon/S03 parent6c82 and65fff host retain callback/document-instance/owner/revision/Save receipt guards; first publication risk distinct"
   }
 }
