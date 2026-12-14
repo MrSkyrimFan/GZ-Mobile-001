@@ -47,7 +47,7 @@ data class ProEffectInstance(
         require(!groupShadow || groupOuterStroke == null)
         require(groupShadowSoftness in ProGroupShadow.softnesses && (groupShadow || groupShadowSoftness == 0))
         require(groupShadow || groupShadowColor == ProGroupStrokeColor.BLACK)
-        require(!expandsGroupAlpha || (spatialSource == null && maskId == null))
+        require(!expandsGroupAlpha || (spatialSource == null && (maskId == null || groupMask != null)))
         require(!groupInsetBevel || (spatialSource == null && (maskId == null || groupMask != null)))
         require(groupInsetBevel || groupBevelLight == ProGroupBevelLight.UPPER_LEFT)
         require(amount in 0f..1f && strength in 0..255)
@@ -71,7 +71,7 @@ data class ProEffectInstance(
     internal val expandsGroupAlpha: Boolean get() = groupShadow || groupOuterStroke != null
     internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || expandsGroupAlpha
     internal val acceptsGroupMask: Boolean
-        get() = groupInsetBevel || (!isSpatial && kind.supportsIsolatedGroupOutput())
+        get() = groupInsetBevel || expandsGroupAlpha || (!isSpatial && kind.supportsIsolatedGroupOutput())
     internal val acceptsBrightnessRange: Boolean get() = !isSpatial || insetBevel != null || groupInsetBevel || expandsGroupAlpha
     internal val acceptsRefinedMaskRange: Boolean get() = !isSpatial || insetBevel != null
 
