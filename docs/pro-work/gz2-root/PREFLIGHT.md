@@ -1,3 +1,17 @@
+# R3 terminal recovery evidence — 2026-12-14 02:44 UTC
+
+Run49198342905 is terminal failure, not READY. Actual signed application a111173e3a67a1422654798ebd902d9a583b8025/tree1bd5dda251701450becc6d072f42686bdd02083c, check69412247975a7b2f9d6104949e0d08adc5082eb6/tree2520a44a231ee0a3e0db9c48bbadef0fad87b55d. Inputs/unfiltered build passed4m19s. Both tiers: three starts, two successful completions, one failed imported-GIF initial preview; JUnit3 tests/1failure/1convertererror/0skips. Exact failures, raw/JUnit, full logs and independent phase proofs retained beside this file. R1 and R2 remain unchanged.
+
+Independently validated ZIP sizes/SHA/CRC, exact signed source/APKs/selectors,256m/192m, complete raw identity, and actual stop witness bytes. Native interruption phase PASS both tiers: process stopped with candidate revision5 held before acknowledgment, recovered exact prior revision4 in distinct PID; real Undo/Redo/freshrepeat4/output B,G,R delays39,51,27cs, named/history/original custody. API29 PIDs7730→8442, API35 3694→5059. Output SHAeffa4bcf96ccc3a4f2530d8141daf0cda67a74af040b3dd215986e5fde94bfd4,4023bytes.
+
+Photo pending phase PASS both tiers: two intentional live stops; three distinct PIDs API298038→8270→8442 andAPI354056→4512→5059. Native revision3→4 through one real edit after fresh recovery; unavailable-source hold plus Cancel/wrong-source refusal and correct-source recovery, full history/name/original ownership retained. Frozen old export/request/stage bytes survive both stops; actual Retry output G,R,B47,23,31cs SHA9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784; current native output B,G,R31,47,23cs SHAa48a865a275b8ef60fae3b7916397767333a02bbf5fab2cb3a739ac6d39472ae. Both320x320/repeat2. Independent archived-stage Pillow pixels/timing and root/request/stage before/after hashes are in R3_PHASE records. Intentional stopped starts are not counted as completed method passes.
+
+Imported GIF failure reached named Open then first preview, before pending export creation. Root/author/independent source diagnosis: fixture a528 returns its isolated storage context as applicationContext, so verified preview snapshots under its nested cache lie outside FileProvider's real application-cache mapping. Exact preview semantics are correct. Correct only fixture applicationContext; preserve isolated root/journal/stage directories and all output assertions. No production decoder/UI edit. Rerun only this failed selector after final preflight. This first source review missed the context/provider boundary; retain the failure.
+
+Verifier invocation note: a first local read passed the check tree into the parameter expecting application tree; corrected immediately to the exact signed application tree and re-read the same downloaded bytes. No runner/application test was repeated; final R3_API files contain the correct binding. R3 terminal monitoring is closed. Actual#429 applicability already source-clear; no runtime of a carried head claimed.
+
+---
+
 # Active signed GIF recovery check
 
 Run49198342905 attempt1, check69412247975a7b2f9d6104949e0d08adc5082eb6, applicationa111173e3a67a1422654798ebd902d9a583b8025/tree1bd5dda251701450becc6d072f42686bdd02083c. Publication02:25:39UTC; exact identity/job binding02:29:01. Inputs151349641928 passed original unfiltered JVM/build in4m19s. Android29/35 executing at status request02:32:12; no method/tier qualification yet.

@@ -1,0 +1,423 @@
+{
+  "root": {
+    "passed": true,
+    "archive": "/workspace/scratch/f729c83f25c1/gz2_root_evidence/r3/api35.zip",
+    "issues": [],
+    "ready": {
+      "schema": 1,
+      "phase": "candidate-held",
+      "mode": "seed",
+      "pid": 3694,
+      "ownerId": "1384893b-75af-457b-8baa-4fa5a6c2f63f",
+      "root": "gz2-root-state/gz_gif_last_root",
+      "oldVersion": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd",
+      "candidateVersion": "8cfaffc12e3ff71544e846f26e64c4e93aac16705abb6d5e6c30088cf54af6a3",
+      "oldRevision": 4,
+      "candidateRevision": 5
+    },
+    "seed": {
+      "selector": "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "phase": "seed",
+      "ok": true,
+      "fresh_absence": {
+        "returncode": 1,
+        "stdout_bytes": 0,
+        "stderr": "cat: files/gz2-root-phase.json: No such file or directory\n"
+      },
+      "command": [
+        "adb",
+        "shell",
+        "-T",
+        "am",
+        "instrument",
+        "-w",
+        "-r",
+        "-e",
+        "class",
+        "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+        "-e",
+        "gz2RootPhase",
+        "seed",
+        "com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner"
+      ],
+      "start_unix_seconds": 1797215579.2253902,
+      "seed_pid": 3694,
+      "before_pids": [
+        "3694"
+      ],
+      "pre_stop": {
+        "candidate": "8cfaffc12e3ff71544e846f26e64c4e93aac16705abb6d5e6c30088cf54af6a3",
+        "previous": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd",
+        "marker": "6de931756e4cc134a370d64bc0663e0c160c5b5b32e9d1ef5d7e2f63446a036d"
+      },
+      "force_stop_output": "",
+      "stop_unix_seconds": 1797215591.0839968,
+      "after_pids": [],
+      "seed_adb_exit": 0,
+      "post_stop": {
+        "candidate": "8cfaffc12e3ff71544e846f26e64c4e93aac16705abb6d5e6c30088cf54af6a3",
+        "previous": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd",
+        "marker": "6de931756e4cc134a370d64bc0663e0c160c5b5b32e9d1ef5d7e2f63446a036d"
+      },
+      "raw_statuses": [
+        {
+          "selector": "com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline",
+          "code": 1
+        }
+      ],
+      "expected_interruption": true
+    },
+    "completed": {
+      "schema": 1,
+      "phase": "resumed",
+      "seedPid": 3694,
+      "pid": 5059,
+      "oldVersion": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd",
+      "candidateVersion": "8cfaffc12e3ff71544e846f26e64c4e93aac16705abb6d5e6c30088cf54af6a3",
+      "recoveredVersion": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd",
+      "newRootVersion": "24022b66d8ec899ae473046c91600c5da2a93bf8c52f4f73f5a17872ac5ee90e",
+      "ownerId": "1384893b-75af-457b-8baa-4fa5a6c2f63f",
+      "outputSha256": "effa4bcf96ccc3a4f2530d8141daf0cda67a74af040b3dd215986e5fde94bfd4",
+      "outputBytes": 4023,
+      "delays": [
+        39,
+        51,
+        27
+      ],
+      "repeats": 4,
+      "sourcesVerified": true,
+      "namedVerified": true,
+      "historyVerified": true
+    },
+    "resumed": {
+      "phase": "resumed",
+      "ok": true,
+      "schema": 1,
+      "seedPid": 3694,
+      "pid": 5059,
+      "oldVersion": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd",
+      "candidateVersion": "8cfaffc12e3ff71544e846f26e64c4e93aac16705abb6d5e6c30088cf54af6a3",
+      "recoveredVersion": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd",
+      "newRootVersion": "24022b66d8ec899ae473046c91600c5da2a93bf8c52f4f73f5a17872ac5ee90e",
+      "ownerId": "1384893b-75af-457b-8baa-4fa5a6c2f63f",
+      "outputSha256": "effa4bcf96ccc3a4f2530d8141daf0cda67a74af040b3dd215986e5fde94bfd4",
+      "outputBytes": 4023,
+      "delays": [
+        39,
+        51,
+        27
+      ],
+      "repeats": 4,
+      "sourcesVerified": true,
+      "namedVerified": true,
+      "historyVerified": true
+    },
+    "file_sha256": {
+      "gif-root-seed.exit-code.txt": {
+        "bytes": 2,
+        "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      },
+      "gif-root-resume.exit-code.txt": {
+        "bytes": 2,
+        "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      },
+      "runner-status.txt": {
+        "bytes": 103,
+        "sha256": "b2526257819cc62c27f65926ea9a8be55256399e04cf163ee862683f99750013"
+      },
+      "gif-root/ready.json": {
+        "bytes": 20906,
+        "sha256": "373d8a20b6304c6107bbb7250cd3ec74d3d2aed602ec17120dcfe4abd2613ee0"
+      },
+      "gif-root/seed-proof.json": {
+        "bytes": 1711,
+        "sha256": "c902204679445de4f5936f48779d7a5956b639bf2f1da4d4a28cfd232de07f11"
+      },
+      "gif-root/result.json": {
+        "bytes": 641,
+        "sha256": "9934e686034fcea704395696afd8ec1a6f0d228637d8b228df83d37e9f70811d"
+      },
+      "gif-root/resume-proof.json": {
+        "bytes": 739,
+        "sha256": "43e2fb0a35aa85181e0a237dd6152d0d97af154ebdb527a1f3deba1c6307df7c"
+      },
+      "gif-root/seed.instrumentation.txt": {
+        "bytes": 468,
+        "sha256": "d63be038e01c73ca79eb09036e48d1979084d3c6257fa0c305d66e277ef02aae"
+      },
+      "gif-root/before-candidate.bin": {
+        "bytes": 6476,
+        "sha256": "8cfaffc12e3ff71544e846f26e64c4e93aac16705abb6d5e6c30088cf54af6a3"
+      },
+      "gif-root/before-previous.bin": {
+        "bytes": 6467,
+        "sha256": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd"
+      },
+      "gif-root/before-marker.bin": {
+        "bytes": 165,
+        "sha256": "6de931756e4cc134a370d64bc0663e0c160c5b5b32e9d1ef5d7e2f63446a036d"
+      },
+      "gif-root/after-candidate.bin": {
+        "bytes": 6476,
+        "sha256": "8cfaffc12e3ff71544e846f26e64c4e93aac16705abb6d5e6c30088cf54af6a3"
+      },
+      "gif-root/after-previous.bin": {
+        "bytes": 6467,
+        "sha256": "87bca104cb58d3f99237ac60c3b518e5a120aa61b94bb54f2b4b42dadf8b0fbd"
+      },
+      "gif-root/after-marker.bin": {
+        "bytes": 165,
+        "sha256": "6de931756e4cc134a370d64bc0663e0c160c5b5b32e9d1ef5d7e2f63446a036d"
+      }
+    }
+  },
+  "pending": {
+    "passed": true,
+    "archive": "/workspace/scratch/f729c83f25c1/gz2_root_evidence/r3/api35.zip",
+    "issues": [],
+    "ready": {
+      "seed": {
+        "schema": 1,
+        "phase": "seed_ready",
+        "pid": 4056,
+        "rootVersion": "b86d3a9dbcd8b12784765613894e60b6225cfada9692c84b522c8a8852ff3b38",
+        "rootRevision": 3,
+        "rootDocumentSha": "00d6de5eaea49a232da6d3f85c12aced303e0416cfb281b95fe469dda5fa02ca",
+        "rootHistorySha": "ebc0770ecd4cf5cc9f0d114e480045b687a60ce4901de7ec8461be21c5281fde",
+        "nativeOwnerId": "7c847087-c507-4d93-bfad-5fd0a874d72c",
+        "requestId": "7e2e6983-25af-4367-a430-da81a3896b82",
+        "requestSha": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec",
+        "stageKey": "7e2e6983-25af-4367-a430-da81a3896b82",
+        "stageSha": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784",
+        "stageBytes": 4023,
+        "rootRelPath": "files/gz2-pending-state/gz_gif_last_root",
+        "requestRelPath": "files/gz2-pending-state/pending-exports/GIF.json",
+        "stageRelPath": "files/gz2-pending-state/cache/gz-gif-export/7e2e6983-25af-4367-a430-da81a3896b82.gif",
+        "seedPid": 4056
+      },
+      "edit": {
+        "schema": 1,
+        "phase": "edit_ready",
+        "pid": 4512,
+        "rootVersion": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa",
+        "rootRevision": 4,
+        "rootDocumentSha": "5df1a25eeccd02f4d55121535fda871ae2789fd66c67e5e02e36cf82f3a9a6a5",
+        "rootHistorySha": "31c515761c279e36cb58f903c396bf8aec830491eb910225dce496ba2f5eca3a",
+        "nativeOwnerId": "7c847087-c507-4d93-bfad-5fd0a874d72c",
+        "requestId": "7e2e6983-25af-4367-a430-da81a3896b82",
+        "requestSha": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec",
+        "stageKey": "7e2e6983-25af-4367-a430-da81a3896b82",
+        "stageSha": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784",
+        "stageBytes": 4023,
+        "rootRelPath": "files/gz2-pending-state/gz_gif_last_root",
+        "requestRelPath": "files/gz2-pending-state/pending-exports/GIF.json",
+        "stageRelPath": "files/gz2-pending-state/cache/gz-gif-export/7e2e6983-25af-4367-a430-da81a3896b82.gif",
+        "seedPid": 4056,
+        "seedRootVersion": "b86d3a9dbcd8b12784765613894e60b6225cfada9692c84b522c8a8852ff3b38",
+        "seedRootRevision": 3,
+        "sourceGuardChecked": true,
+        "sourcePickerCount": 2
+      }
+    },
+    "prepared": {
+      "schema": 1,
+      "selector": "com.greenezone.gzphotoeditor.GifPendingRootTest#pendingExportRestoresNewerNativeWorkAcrossRestarts",
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "ok": true,
+      "seedPid": 4056,
+      "editPid": 4512,
+      "seedRootVersion": "b86d3a9dbcd8b12784765613894e60b6225cfada9692c84b522c8a8852ff3b38",
+      "editRootVersion": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa",
+      "requestSha": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec",
+      "stageSha": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784",
+      "expectedInterruptions": 2,
+      "completedTestPasses": 0
+    },
+    "completed": {
+      "schema": 1,
+      "phase": "resumed",
+      "seedPid": 4056,
+      "editPid": 4512,
+      "pid": 5059,
+      "recoveredRootVersion": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa",
+      "rootVersion": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa",
+      "rootRevision": 4,
+      "rootHistorySha": "31c515761c279e36cb58f903c396bf8aec830491eb910225dce496ba2f5eca3a",
+      "nativeOwnerId": "7c847087-c507-4d93-bfad-5fd0a874d72c",
+      "requestId": "7e2e6983-25af-4367-a430-da81a3896b82",
+      "requestSha": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec",
+      "stageKey": "7e2e6983-25af-4367-a430-da81a3896b82",
+      "stageSha": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784",
+      "outputSha256": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784",
+      "nativeOutputSha": "a48a865a275b8ef60fae3b7916397767333a02bbf5fab2cb3a739ac6d39472ae",
+      "frozenRecipePreserved": true,
+      "sourceGuardChecked": true,
+      "sourcesVerified": true,
+      "namedVerified": true,
+      "historyVerified": true,
+      "pendingCleared": true,
+      "singleEditRevisionAdvanced": true,
+      "frozenOutputDecoded": true,
+      "nativeOutputDecoded": true
+    },
+    "resumed": {
+      "schema": 1,
+      "selector": "com.greenezone.gzphotoeditor.GifPendingRootTest#pendingExportRestoresNewerNativeWorkAcrossRestarts",
+      "phase": "resume",
+      "ok": true,
+      "result": {
+        "schema": 1,
+        "phase": "resumed",
+        "seedPid": 4056,
+        "editPid": 4512,
+        "pid": 5059,
+        "recoveredRootVersion": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa",
+        "rootVersion": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa",
+        "rootRevision": 4,
+        "rootHistorySha": "31c515761c279e36cb58f903c396bf8aec830491eb910225dce496ba2f5eca3a",
+        "nativeOwnerId": "7c847087-c507-4d93-bfad-5fd0a874d72c",
+        "requestId": "7e2e6983-25af-4367-a430-da81a3896b82",
+        "requestSha": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec",
+        "stageKey": "7e2e6983-25af-4367-a430-da81a3896b82",
+        "stageSha": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784",
+        "outputSha256": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784",
+        "nativeOutputSha": "a48a865a275b8ef60fae3b7916397767333a02bbf5fab2cb3a739ac6d39472ae",
+        "frozenRecipePreserved": true,
+        "sourceGuardChecked": true,
+        "sourcesVerified": true,
+        "namedVerified": true,
+        "historyVerified": true,
+        "pendingCleared": true,
+        "singleEditRevisionAdvanced": true,
+        "frozenOutputDecoded": true,
+        "nativeOutputDecoded": true
+      },
+      "completedMethodEvidence": "Require the ordinary runner's raw and JUnit result separately"
+    },
+    "independent_stage_frames": [
+      {
+        "rgb": [
+          0,
+          255,
+          0
+        ],
+        "duration_ms": 470
+      },
+      {
+        "rgb": [
+          255,
+          0,
+          0
+        ],
+        "duration_ms": 230
+      },
+      {
+        "rgb": [
+          0,
+          0,
+          255
+        ],
+        "duration_ms": 310
+      }
+    ],
+    "file_sha256": {
+      "gif-pending-prepare.exit-code.txt": {
+        "bytes": 2,
+        "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      },
+      "gif-pending-resume.exit-code.txt": {
+        "bytes": 2,
+        "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      },
+      "runner-status.txt": {
+        "bytes": 103,
+        "sha256": "b2526257819cc62c27f65926ea9a8be55256399e04cf163ee862683f99750013"
+      },
+      "gif-pending/prepare-proof.json": {
+        "bytes": 647,
+        "sha256": "b554bbd5b1dee556a3a89c5f9f037c5527674cbf764349ba6800950e32e3390e"
+      },
+      "gif-pending/resume-proof.json": {
+        "bytes": 1486,
+        "sha256": "9a442dd88818f9cdf93962539d387e960f8cc6d069eea3f166639b366a33742b"
+      },
+      "gif-pending/result.json": {
+        "bytes": 1056,
+        "sha256": "596f127e935ff8919e3d1bedfbeddefde36d902c5ecf60481c6153e24ee105f4"
+      },
+      "gif-pending/seed-ready.json": {
+        "bytes": 894,
+        "sha256": "c20cf44c1821dfea9cd288f6bb924b7cb157c0accafb128c731fa1ce5e75296b"
+      },
+      "gif-pending/seed-proof.json": {
+        "bytes": 1942,
+        "sha256": "1aa2fc5b56265c2f9a5ff8eddac817fa8d6175622837c56445e8a7a0948195af"
+      },
+      "gif-pending/seed.instrumentation.txt": {
+        "bytes": 459,
+        "sha256": "c0135bb41973f26f5daf5206c597e457ce1fb198271de2467801da9fe4604002"
+      },
+      "gif-pending/seed-before-root.bin": {
+        "bytes": 6646,
+        "sha256": "b86d3a9dbcd8b12784765613894e60b6225cfada9692c84b522c8a8852ff3b38"
+      },
+      "gif-pending/seed-before-request.bin": {
+        "bytes": 2616,
+        "sha256": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec"
+      },
+      "gif-pending/seed-before-stage.bin": {
+        "bytes": 4023,
+        "sha256": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784"
+      },
+      "gif-pending/seed-after-root.bin": {
+        "bytes": 6646,
+        "sha256": "b86d3a9dbcd8b12784765613894e60b6225cfada9692c84b522c8a8852ff3b38"
+      },
+      "gif-pending/seed-after-request.bin": {
+        "bytes": 2616,
+        "sha256": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec"
+      },
+      "gif-pending/seed-after-stage.bin": {
+        "bytes": 4023,
+        "sha256": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784"
+      },
+      "gif-pending/edit-ready.json": {
+        "bytes": 1048,
+        "sha256": "9b2f70c851de7b42b7c1b910c506f28ee544f0328de28d6ff77bdf1468cd91c5"
+      },
+      "gif-pending/edit-proof.json": {
+        "bytes": 1942,
+        "sha256": "c3046e3b22f0ca44cc9fc53782a23e4d52abcf608058894f3cb8eca8d753141b"
+      },
+      "gif-pending/edit.instrumentation.txt": {
+        "bytes": 459,
+        "sha256": "c0135bb41973f26f5daf5206c597e457ce1fb198271de2467801da9fe4604002"
+      },
+      "gif-pending/edit-before-root.bin": {
+        "bytes": 8419,
+        "sha256": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa"
+      },
+      "gif-pending/edit-before-request.bin": {
+        "bytes": 2616,
+        "sha256": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec"
+      },
+      "gif-pending/edit-before-stage.bin": {
+        "bytes": 4023,
+        "sha256": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784"
+      },
+      "gif-pending/edit-after-root.bin": {
+        "bytes": 8419,
+        "sha256": "f4cbe6e055b99686c7e40d44cc7f91be1aac15a9c86eefbdd929254e3f2d03aa"
+      },
+      "gif-pending/edit-after-request.bin": {
+        "bytes": 2616,
+        "sha256": "95f424627481052a8c0f47a6c3a984fb14b429a1dfd1b59df3159af6ce2f5aec"
+      },
+      "gif-pending/edit-after-stage.bin": {
+        "bytes": 4023,
+        "sha256": "9a5aa9a00cb2f09ccf727ae2110f225ee2a3e93ea8539b74a066053f18784784"
+      }
+    }
+  }
+}
