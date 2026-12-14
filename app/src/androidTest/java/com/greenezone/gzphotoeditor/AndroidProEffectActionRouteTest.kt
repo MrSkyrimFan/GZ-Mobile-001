@@ -2017,7 +2017,7 @@ class AndroidProEffectActionRouteTest {
                 val failure = runCatching {
                     ProActionCodec.decode(JSONObject(packet).put("version", oldVersion), action.id)
                 }.exceptionOrNull()
-                assertEquals("This saved action version does not support Offset shadow ranges.", failure?.message)
+                assertEquals("Step 1 · Ordered effects · Effect 2: This saved action version does not support Offset shadow ranges.", failure?.message)
             }
             val unqualified = JSONObject(packet)
             unqualified.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(1).remove("range")
