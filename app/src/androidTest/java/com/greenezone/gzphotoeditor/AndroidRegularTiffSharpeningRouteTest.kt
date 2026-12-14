@@ -1992,6 +1992,9 @@ class AndroidRegularTiffSharpeningRouteTest {
     @Test fun layeredPrecisionKeepsEditablePaintedMask() =
         verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, LayerAperture.PAINTED)
 
+    @Test fun mixedProfilePrecisionKeepsEditablePaintedApertureThroughBring() =
+        verifyThreeLayerPrecisionReopens(RegularWorkingProfile.SRGB, LayerAperture.PAINTED)
+
     @Test fun isolatedPrecisionGroupKeepsItsOpacityAndPhotosThroughBring() =
         verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, isolatedGroup = true)
 
@@ -2033,6 +2036,12 @@ class AndroidRegularTiffSharpeningRouteTest {
         val nestedOpacity = if (nestedGroup) .75f else 1f
         val exposure = .5f
         val recipe = EditDocument(grade = Grade(exposure = exposure))
+        val convertedPaintedTop = topProfile != profile && aperture == LayerAperture.PAINTED
+        val exerciseMixedRelink = topProfile != profile && aperture == LayerAperture.NONE
+        val independentCoverage = if (convertedPaintedTop) {
+            // Density 128 restores 127 of 255 at the hard conceal center and subtract hole.
+            mapOf((80 to 20) to 127, (128 to 20) to 127, (175 to 20) to 255, (129 to 32) to 255)
+        } else emptyMap()
 
         fun makeTiff(
             input: RegularWorkingProfile = profile, fill: (Int, Int, FloatArray, Int) -> Unit
@@ -2105,7 +2114,8 @@ class AndroidRegularTiffSharpeningRouteTest {
                 LayerAperture.NONE -> 1.0
                 LayerAperture.HARD -> if (ellipseX * ellipseX + ellipseY * ellipseY > 1) 0.0 else 1.0
                 LayerAperture.FEATHERED, LayerAperture.COMPOUND, LayerAperture.PAINTED ->
-                    (sampledCoverage.getValue(x to y) + coverageDelta).coerceIn(0, 255) / 255.0
+                    ((independentCoverage[x to y] ?: sampledCoverage.getValue(x to y)) + coverageDelta)
+                        .coerceIn(0, 255) / 255.0
             }
             val topAlpha = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity * coverage
             val middleAlpha = (middle.channel(x, y, 3) / 65_535f).toDouble() * middleOpacity * nestedOpacity
@@ -2184,8 +2194,8 @@ class AndroidRegularTiffSharpeningRouteTest {
             val lowerUri = fixture.tiff("typed-three-lower", lowerBytes)
             val middleUri = fixture.png("typed-three-middle", middleBytes)
             val topUri = fixture.tiff("typed-three-top", topBytes)
-            val alternate = if (topProfile != profile) fixture.tiff("typed-three-relocated", topBytes) else null
-            val secondAlias = if (topProfile != profile) fixture.tiff("typed-three-other", topBytes) else null
+            val alternate = if (exerciseMixedRelink) fixture.tiff("typed-three-relocated", topBytes) else null
+            val secondAlias = if (exerciseMixedRelink) fixture.tiff("typed-three-other", topBytes) else null
             val delivery = fixture.png("typed-three-delivery", SENTINEL)
             val originals = listOf(lowerUri to lowerBytes, middleUri to middleBytes, topUri to topBytes)
             val seedLayers = listOf(
@@ -2284,7 +2294,32 @@ class AndroidRegularTiffSharpeningRouteTest {
                                 editor.awaitPro { it.document.layers.last().paintedMask?.coverage?.strokes?.size == 1 }
                                 maskChoice("pro-mask-density-open")
                                 slider("pro-mask-density", 128f)
-                                editor.awaitPro { it.document.layers.last().paintedMask?.density == 128 }
+                                val painted = editor.awaitPro { it.document.layers.last().paintedMask?.density == 128 }
+                                if (convertedPaintedTop) {
+                                    val layer = painted.document.layers.last()
+                                    val reference = requireNotNull(layer.precisionPng16)
+                                    val mask = requireNotNull(layer.paintedMask)
+                                    val stroke = mask.coverage.strokes.single()
+                                    assertEquals(2, painted.selectedLayer)
+                                    assertEquals(seedLayers, painted.document.layers.take(2))
+                                    assertEquals(topUri.toString(), layer.uri)
+                                    assertEquals(inserted.document.layers.last().layerId, layer.layerId)
+                                    assertEquals(inserted.document.layers.last().nativePlacementId, layer.nativePlacementId)
+                                    assertEquals(inserted.document.layers.last().precisionPng16, reference)
+                                    assertEquals(RegularPrecisionFormat.TIFF16, reference.sourceFormat)
+                                    assertEquals(RegularWorkingProfile.SRGB, reference.inputProfile)
+                                    assertEquals(profile, reference.profile)
+                                    assertEquals(RegularProfileEdits(convertedTo = profile), reference.profileEdits)
+                                    assertNull(reference.openingAssignment)
+                                    assertEquals(layer.layerId, mask.layerId)
+                                    assertEquals(layer.nativePlacementId, mask.placementId)
+                                    assertEquals(reference.source, mask.source)
+                                    assertEquals(linked, mask.linkedSelection)
+                                    assertTrue(mask.enabled)
+                                    assertEquals(0, stroke.target)
+                                    assertEquals(1f, stroke.hardness, 0f)
+                                    assertEquals(100, stroke.opacityPercent)
+                                }
                             }
                         } else {
                             tap("Ellipse")
@@ -2387,7 +2422,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                             } else {
                                 samples += listOf(80 to 20, 128 to 20)
                             }
+                            samples += independentCoverage.keys.filterNot(samples::contains)
                             for ((x, y) in samples) sampledCoverage[x to y] = visual.getPixel(x, y) ushr 24
+                            for ((point, coverage) in independentCoverage) {
+                                assertEquals("Authored aperture coverage at $point", coverage, sampledCoverage[point])
+                            }
                             if (aperture == LayerAperture.COMPOUND) {
                                 assertEquals(255, sampledCoverage[80 to 20])
                                 assertEquals(0, sampledCoverage[128 to 20])
@@ -2408,7 +2447,14 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val base = DeliveryPng(fixture.read(regular.uri), profileBytes)
                     for ((x, y) in samples) {
                         val rgba = expected(x, y)
-                        if (aperture.sampled) {
+                        if ((x to y) in independentCoverage) {
+                            for (channel in 0..2) {
+                                val actual = base.channel(x, y, channel)
+                                assertTrue("Converted mask sample ($x,$y), channel $channel: expected ${rgba[channel]}, got $actual",
+                                    kotlin.math.abs(actual - rgba[channel]) <= 1)
+                            }
+                            assertEquals("Straight alpha at ($x,$y)", rgba[3], base.channel(x, y, 3))
+                        } else if (aperture.sampled) {
                             val lower = expected(x, y, -1)
                             val upper = expected(x, y, 1)
                             for (channel in 0..3) {
@@ -2463,7 +2509,8 @@ class AndroidRegularTiffSharpeningRouteTest {
                     }
 
                     bring(editor, "Photo editing Pro", "Photo Pro ▾")
-                    val finished = editor.awaitPro { it.document.linkedFinishes.size == 1 }.document
+                    val finishedState = editor.awaitPro { it.document.linkedFinishes.size == 1 }
+                    val finished = finishedState.document
                     assertEquals(stack, finished.copy(linkedFinishes = emptyList()))
                     val finish = finished.linkedFinishes.single()
                     assertEquals(recipe, native.finishRecipe(finish))
@@ -2527,7 +2574,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                     openPro(editor, seedName)
                     assertEquals(seed, editor.awaitPro { it.saveTarget.savedRef == seedProject.project }.document)
                     openPro(editor, finishName)
-                    assertEquals(finished, editor.awaitPro { it.saveTarget.savedRef == saved.project }.document)
+                    val reopenedPro = editor.awaitPro { it.saveTarget.savedRef == saved.project }
+                    assertEquals(finished, reopenedPro.document)
+                    if (convertedPaintedTop) assertNotEquals(finishedState.ownerId, reopenedPro.ownerId)
                     bring(editor, "Photo editing", "Photo ▾")
                     val returned = editor.awaitRegular {
                         it.uri != regular.uri && it.precision != null && it.document == EditDocument()
@@ -2536,6 +2585,15 @@ class AndroidRegularTiffSharpeningRouteTest {
                     exposed.assertSameSamples(DeliveryPng(fixture.read(returned.uri), profileBytes))
                     for ((uri, bytes) in originals) assertArrayEquals(bytes, fixture.read(uri))
                     assertEquals(seedProject, ProStore.loadNamed(fixture.storage, seedName))
+
+                    if (convertedPaintedTop) {
+                        bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                        val repeated = editor.awaitPro { it.ownerId == reopenedPro.ownerId }
+                        assertEquals(finished, repeated.document)
+                        assertEquals(saved.project, repeated.saveTarget.savedRef)
+                        assertEquals(saved, ProStore.loadNamed(fixture.storage, finishName))
+                        for ((uri, bytes) in originals) assertArrayEquals(bytes, fixture.read(uri))
+                    }
 
                     if (alternate != null && secondAlias != null) {
                         fun selectPhoto(index: Int) {
