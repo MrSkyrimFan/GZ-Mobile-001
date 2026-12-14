@@ -3,7 +3,7 @@
   "authority": 7684816181,
   "startedAt": "2026-12-14T01:25:05.127Z",
   "intakeCutoff": "2026-12-14T03:15:00Z",
-  "phase": "SUBMITTED_STANDARD_OWNED_BY_SOL",
+  "phase": "MERGED",
   "application": {
     "commit": "fef8796c7c4762771b5fd437e48822ad59291e93",
     "tree": "700beaba888bdbc52367d3a912d96dfa977da1ce",
@@ -28,7 +28,7 @@
   "pro4Component": {
     "commit": "042ce9daff66332365ea1daf10e9062e8cc30560",
     "storeBlob": "5c13c1b3e5bcb57cf66fd06186217b57adcc8358",
-    "runtime": "pending Pro4",
+    "runtime": "Pro4 verified 6/6 each API; READY7685269706, no duplicate evidence reads",
     "reader": "Pro4 only",
     "sourceCustodyReview": 7685133401,
     "run": 49194750910
@@ -44,20 +44,26 @@
     "head": "fef8796c7c4762771b5fd437e48822ad59291e93",
     "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/428",
     "slotAck": 7684999597,
-    "submission": 7685005732
+    "submission": 7685005732,
+    "merge": "43cec2bc092a2e93a279650badb16009474214eb",
+    "mergedAt": "2026-12-14T02:05:35Z",
+    "solReceipt": 7685198111
   },
   "followOn": {
     "claim": 7685033202,
     "scope": "Selected committed Strength across Heal and shared Clone/MatchPatch DONOR; preserve Fill",
     "hostComponent": "7472efad64ab37ec5d55f6383c260a6d2172de9b",
     "modelComponent": "27e1f1fe56d7990969c3f901d087e9fa2294b0f8",
-    "stage": "SOURCE_CLEAR_MOUNTED_FIXTURE_PENDING",
-    "runtime": "not dispatched"
+    "stage": "COMPOSED_SOURCE_CLEAR_CHECK_NOT_PUBLISHED",
+    "runtime": "not dispatched",
+    "application": "8be35e5ba1d6c220146a3ceba96265cea396358b",
+    "check": "1b37d462e0151c03e031a318c28beb9cd3c0713c"
   },
   "pendingDependency": {
     "authority": 7685081470,
-    "request": 7685061629,
-    "scope": "Minimal inert ORA metadata/external.txt native ownership/size/Reset/replacement contract",
-    "status": "source map in progress; no version/path/schema reservation"
+    "solContract": 7685203759,
+    "claim": 7685392288,
+    "scope": "One immutable admitted ORA metadata/external.txt carrier; explicit empty/Undo/Reset/replacement rules",
+    "status": "Concrete model API source proposal pending; no P11 version/field edits"
   }
 }

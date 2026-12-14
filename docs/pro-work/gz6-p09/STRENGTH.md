@@ -36,3 +36,20 @@ The runner reuses all six exact script blobs from1d79678d and only substitutes w
 ## Native P11 dependency
 
 Astra7685081470 assigned root the minimal native representation/store contract for already admitted inert ORA metadata/external.txt. Pro3 owns adapters/lifecycle fixture; Sol owns native-codec/cross-workspace applicability. A bounded source-only map is in progress alongside Strength. No native version, path or schema is claimed. Pro4's native142/strict140/141 component and current gate stay frozen.
+
+
+## Final composed preflight on actual #428
+
+Application `8be35e5ba1d6c220146a3ceba96265cea396358b`, tree `ac3894892dc6b281b085fce69b5ce6d4621dcec2`, sole parent actual merge `43cec2bc092a2e93a279650badb16009474214eb`. Exactly five claimed source/test leaves. All other actual-main blobs and modes remain exact. Final mounted fixture `1ed87a1e4c6b40b5b79b4d1f66d9fde10fa2e8c5`, blob `47e669db94270e2f6c0f60b94c4ba973aca51854`; its sole change from reviewed63c89574 is a bounded named-row readiness wait before the existing physical touch. Independent reviewer reversed those three lines and matched the whole predecessor exactly. No assertions or limits relaxed. Source review verified export/session/Undo behavior, exact API calls and the independent literal pixel oracles.
+
+Private check `1b37d462e0151c03e031a318c28beb9cd3c0713c`, tree `2680a51a33e48bedc799fcdaebfb7787ec224da7`, immediate app child, exactly seven claimed runner leaves. Six scripts are the exact prior signed blobs. Only workflow name/branch/app/tree/selector substitutions; root reversed all five and matched the prior workflow. Original unfiltered JVM/build/signing/RAW,35/25-minute budgets and256m/192m heaps remain. Root is sole future CI reader. Branch not published at this record.
+
+Exact selectors:
+- `com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery`
+- `com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength`
+- `com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill`
+- `com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill`
+- `com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens`
+- `com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen`
+
+Prior P09 #428 merged at02:05:35UTC; actual merge/tree/ordered parents and all five leaves verified, Sol Standard receipt7685198111 retained without duplicate CI reads. Strength remains separate. P10 native143 store component under7685392288 and the P11 source contract are separate dependencies and are absent from this app/check.
