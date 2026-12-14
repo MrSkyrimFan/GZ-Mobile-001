@@ -1,7 +1,7 @@
 {
   "recorded_at": "2026-12-14 19:16:10 UTC",
   "assignment": 7709845824,
-  "state": "SIGNED_INPUT_VERIFIED_RUNTIME_PENDING",
+  "state": "QUALIFIED",
   "reader": "Pro3 root",
   "application": {
     "commit": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
@@ -63,16 +63,18 @@
     "no vector import/generalmetadata custody/fullP11 closure"
   ],
   "watch": {
-    "state": "in_progress",
+    "state": "CLOSED",
     "reader": "Pro3 root",
     "check": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
     "publication": "2026-12-14 19:06:14 UTC",
-    "lastRequest": "2026-12-14 19:13:48 UTC",
-    "lastReason": "completed input authenticated artifact download",
+    "lastRequest": "2026-12-14 19:20:38 UTC",
+    "lastReason": "terminal authenticated tier artifact downloads",
     "firstDiscovery": "2026-12-14 19:06:15 UTC",
     "run": 49368360539,
     "attempt": 1,
-    "nextNoEarlier": "2026-12-14T19:17:00Z"
+    "nextNoEarlier": "2026-12-14T19:20:30Z",
+    "conclusion": "success",
+    "reason": "exact signed/source/raw/JUnit/fresh-install/heap/exit receipts verified"
   },
   "run": 49368360539,
   "attempt": 1,
@@ -80,5 +82,31 @@
   "api29_job": 151937929349,
   "api35_job": 151937929327,
   "input_proof": "INPUTS.json",
-  "input_build": "Unfiltered JVM and bothAPKs4m18s/72tasks"
+  "input_build": "Unfiltered JVM and bothAPKs4m18s/72tasks",
+  "qualified_at": "2026-12-14 19:23:52 UTC",
+  "reader_findings": [
+    {
+      "stage": "local receipt comparison; no CI failure",
+      "original": "AssertionError at line23: byte equality of tier and input apks.sha256",
+      "cause": "Input receipt names app.apk/test.apk; frozen runner receipt names pilot-input/app.apk/pilot-input/test.apk. Independent actual APK hashes match in both tiers.",
+      "correction": "Require exact ordered SHA values from independently verified binary proof with the runner's exact pilot-input filenames; keep all other identity/raw/JUnit/exit gates.",
+      "original_result": {
+        "chunk_id": "9d0d01",
+        "wall_time_seconds": 0.000054652,
+        "exit_code": 1,
+        "original_token_count": 23,
+        "output": "Traceback (most recent call last):\n  File \"<stdin>\", line 23, in <module>\nAssertionError\n"
+      },
+      "rerun": "local verification only; no CI replay"
+    }
+  ],
+  "outcome": {
+    "api29": "1 raw start/1 pass;JUnit1/0/0/0",
+    "api35": "1 raw start/1 pass;JUnit1/0/0/0; durableguest1start/1zeroexit",
+    "limits": [
+      "ordinary fresh-composition namedreopen,notprocessdeath",
+      "wellformedunknownessentialvectorrecordrefusal,notvectorimport",
+      "PSD1034nativecustody remains separate"
+    ]
+  }
 }

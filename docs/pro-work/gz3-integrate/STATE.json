@@ -1,5 +1,5 @@
 {
-  "recorded_at": "2026-12-14 19:16:10 UTC",
+  "recorded_at": "2026-12-14 19:23:52 UTC",
   "role": "Pro3",
   "mode": "Reserve",
   "assignment": 7708464027,
@@ -10,10 +10,15 @@
   "handoff_cutoff": "2026-12-14T21:49:00Z",
   "owner_override": "Reserve continues until further notice; report refill to Lance, no automatic Sol reactivation",
   "base": {
-    "commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
-    "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
-    "receipt": 7710149336,
-    "root_verification": "2026-12-14T18:49:19Z"
+    "commit": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "parents": [
+      "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+      "f42eaa5d9cbb22f99d151e9df98a7dd9af41ebac"
+    ],
+    "receipt": 7710990796,
+    "root_verified": "2026-12-14T19:20:38Z",
+    "same_tree_as_standard439": true
   },
   "standard": {
     "pr": 439,
@@ -216,7 +221,7 @@
     "state": "PSD#439 exact approved carry",
     "ledger": "c1a00e174301052c2043faa84fe5654fa11a70e5",
     "children": "8dadeea4aefa7188431825ac1499c1b515881492",
-    "next": "P10 after actualPSD,only approved row85 after applicable productcarry; correct old429 wording and direct438 R08 link",
+    "next": "P10two-docactual439carry under7710990796; preserve18+5 until productintegration",
     "directions": [
       7710263849,
       7710453827
@@ -363,7 +368,7 @@
       ]
     }
   },
-  "board_through": "2026-12-14T19:04:13Z",
+  "board_through": "2026-12-14T19:20:15Z",
   "authority": "Astra alone slots/merges; original submitters own acknowledged PRs; root sole Standard/PSD reader",
   "holds": [
     "S03 joined finalfixture/source andqualification still pending; Pro1 sourcehold resolved7709155671",
@@ -542,29 +547,34 @@
     "source": "d23b9cf508fe3d663a109db461b890a21865b5cc",
     "tree": "28e19b72ed2cc486096e52f2d5f1bf4efab97ae5",
     "fixture_blob": "37efc4195d2192b9fe95910057e93029c7c4a83b",
-    "state": "SIGNED_INPUT_VERIFIED_RUNTIME_PENDING",
+    "state": "ESSENTIAL_QUALIFIED;copyright146componentsunderdevelopment",
     "original_row": "OPEN; essential refusal and matrix alone do not close missing nativecustody",
     "app": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
     "app_tree": "39cb7f0300b71bf1753033a0631bd81c7c7b3f14",
     "check": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
     "check_tree": "baca484faddd810eac9ac62eddacfaa98d102fd9",
     "copyright": {
-      "request": 7710355704,
-      "astra": 7710467609,
-      "interface_and_paths": 7710550035,
-      "state": "await Pro1/Pro5 model/wire agreement before edit; no version allocated"
+      "contract": 7710910864,
+      "shared_guard": 7710995485,
+      "authors": 7710984168,
+      "carrier_api": "7710550035",
+      "pro_version": 146,
+      "native_work_version": "none by PSD;R07distinct40",
+      "state": "three dedicated authors; Pro1model/store/host;Pro5emptyguards; nojoinedcheck"
     },
     "watch": {
-      "state": "in_progress",
+      "state": "CLOSED",
       "reader": "Pro3 root",
       "check": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
       "publication": "2026-12-14 19:06:14 UTC",
-      "lastRequest": "2026-12-14 19:13:48 UTC",
-      "lastReason": "completed input authenticated artifact download",
+      "lastRequest": "2026-12-14 19:20:38 UTC",
+      "lastReason": "terminal authenticated tier artifact downloads",
       "firstDiscovery": "2026-12-14 19:06:15 UTC",
       "run": 49368360539,
       "attempt": 1,
-      "nextNoEarlier": "2026-12-14T19:17:00Z"
+      "nextNoEarlier": "2026-12-14T19:20:30Z",
+      "conclusion": "success",
+      "reason": "exact signed/source/raw/JUnit/fresh-install/heap/exit receipts verified"
     },
     "run": 49368360539,
     "inputs_job": 151934114141,
@@ -575,7 +585,8 @@
       "test_sha256": "baf2f882aadc15bb44823723416d17df985609b9c3cdde622294863173ebd07d",
       "certificate": "be6afef0e35cf8f128cef0fb6392dff368192056d5cb7c1fc7e86b9ee43eb7f4",
       "raw_originals": 11
-    }
+    },
+    "qualified_at": "2026-12-14 19:23:52 UTC"
   },
   "s07": {
     "claim": 7710025057,
