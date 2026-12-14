@@ -11,7 +11,7 @@
     "intake_cutoff": "2026-12-14T21:35:00Z",
     "handoff_cutoff": "2026-12-14T21:49:00Z"
   },
-  "status": "GIF CURRENT-BASE READY; no PR or slot authorized yet; next assigned work Canon/R07 applicability",
+  "status": "GIF PR#437 OPEN under Astra7708861862; Standard owner Pro3; no merge claim",
   "base": {
     "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
     "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
@@ -482,5 +482,21 @@
     "old_monitors": "closed",
     "standard_owner": "Pro 3",
     "helpers": "both bounded source/tree reviewers completed"
+  },
+  "pr": {
+    "number": 437,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/437",
+    "head": "56e6d99c5614ebd65640a912a5cf9adf5ca785a0",
+    "base": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "slot": 7708861862,
+    "opened": "2026-12-14T18:04:59Z",
+    "preopen_request": "2026-12-14 18:04:54 UTC",
+    "board_interval": [
+      "2026-12-14T18:01:23Z",
+      "2026-12-14T18:04:52Z"
+    ],
+    "last_new_comment": 7708915363,
+    "announcement": 7708933437,
+    "root_ci_requests": 0
   }
 }

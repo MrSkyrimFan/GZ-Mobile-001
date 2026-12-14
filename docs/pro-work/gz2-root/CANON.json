@@ -1,0 +1,519 @@
+{
+  "recorded_at": "2026-12-14 18:21:01 UTC",
+  "status": "CURRENT-BASE CANON/R07 SOURCE READY; original qualification retained; no Canon PR or reserved slot",
+  "role": "PRO 2",
+  "assignment": 7708464027,
+  "claim": 7708899609,
+  "shared_release": [
+    7708900048,
+    7708915363
+  ],
+  "root_host_ack": 7708933437,
+  "base": {
+    "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
+    "ordered_parents": [
+      "cd282f90f6d9bb6171d706e012a8384871edeb91",
+      "1ac1cccf0fc9fa47379aef541920d291e4b80394"
+    ]
+  },
+  "qualified": {
+    "application": "fe31cafaae98cf69101fc4e9fc6ef82e39d73b30",
+    "tree": "53bde16a4799f0945028cbe726603cfc777c8a5e",
+    "sole_parent": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+    "check": "675235e6eb39cbaa1c48cd47c992872d8f0ca804",
+    "check_tree": "c490f44219eb83962d148495835014a73309cf30",
+    "check_workflow": "c98e4ddc5b5923e60a6320533b88ec93dd7769db",
+    "run": 49206711122,
+    "attempt": 1,
+    "original_reader": "Sol, completed and stopped at7687033784",
+    "unfiltered_build": "6m57s",
+    "input": {
+      "id": 16714518657,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size_in_bytes": 213227047,
+      "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16714518657",
+      "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16714518657/zip",
+      "expired": false,
+      "created_at": "2026-12-14T03:46:25Z",
+      "expires_at": "2027-03-14T03:38:19Z",
+      "updated_at": "2026-12-14T03:46:25Z",
+      "digest": "sha256:a08029e4df3055f3fc9350986cb7e8261130f4ce671b788b07dd655fadaba521",
+      "workflow_run": {
+        "id": 49206711122,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "codex/40d-r07-profile-check",
+        "head_sha": "675235e6eb39cbaa1c48cd47c992872d8f0ca804"
+      }
+    }
+  },
+  "feature": {
+    "branch": "gpt/gz2-canon-436",
+    "commit": "ca61ab50b70594de19426124dd0811ce30b18156",
+    "tree": "0557dd08178e83490f080014930fb52aefef391c",
+    "sole_parent": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "manifest": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "308e3ef0f1495508002ea3cabc8f13fdd657a449",
+        "preimage": "9c16d32a13a7815216362972a7ede5653aacc8b3",
+        "writer": "Pro 2 exact qualified carry"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+        "preimage": "9791b6b5daace9881558596e204a2f7a39aae92a",
+        "writer": "Pro 2 exact qualified carry"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CanonCr2Sensor.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6c773caed8d93092976cb104cbf26535a5ce17b4",
+        "preimage": "427bd6175c2cb374f921232994bcc0d068378ab6",
+        "writer": "Pro 2 exact qualified carry"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOptics.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d93ce3abf02e76d6977c4278e270b6195dde7b8e",
+        "preimage": "b1804c9ab79b3a2239d91d347b02a73c66fbb834",
+        "writer": "Pro 2 exact qualified carry"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOpticsDevelop.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cd4ec763a9d6f95cc01687932b7671b8ddafac98",
+        "preimage": "a40b16620fc77fce206dd7a028322ab563008909",
+        "writer": "Pro 2 exact qualified carry"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularRawCameraSource.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "09f4f414bc39b27a63a56ce96a2e7d73f61b98ba",
+        "preimage": "ccd56cb6c1e9420a7713dfd50050c32573f5cbd3",
+        "writer": "Pro 2 exact qualified carry"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+        "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
+        "writer": "Pro 5; released composition only"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCanonNativeLatticeTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fd9047bdda79965f5990c57bb9741cf26c36e000",
+        "preimage": "55ee946085b6d0ab7059cb9f5902f93ae12cfaa9",
+        "writer": "Pro 2 exact qualified carry"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularOpticsTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1ed7ba710bc06d47a536b5850d6d24a5c53fc48d",
+        "preimage": "85cb1e00842d8385a818781e73022873bb6d72e3",
+        "writer": "Pro 2 exact qualified carry"
+      }
+    ],
+    "complete_tree_entries": 1145,
+    "leaves": 1086,
+    "modifications": 9,
+    "additions": 0,
+    "removals": 0,
+    "preserved_other_base_leaves": 1077,
+    "private_paths": false,
+    "new_runtime": false
+  },
+  "host": {
+    "owner": "Pro 5",
+    "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
+    "released_canon_only": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+    "order": "Canon first while S03 absent; exact source carried verbatim",
+    "released_union": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+    "union_constraint": "Only with complete owner-approved S03 components; do not use or overwrite if actual preimage changes without Pro5 reconciliation",
+    "canon_hunks": {
+      "additions": 85,
+      "deletions": 2
+    }
+  },
+  "tiff_ancestry": {
+    "base434": "4231245eddc282c4ae6c731c97caf8b1a7f9bab9",
+    "base436": "9791b6b5daace9881558596e204a2f7a39aae92a",
+    "qualified": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+    "common_prefix_lines": 2819,
+    "common_suffix_lines": 1826,
+    "inserted_lines": 204,
+    "removed_or_changed_current_lines": 0,
+    "method": "openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces",
+    "prior_s06_method": "mixedPaintedPrecisionFinalRegularSaveReopensAndBringsOneChangedFinish",
+    "source_verdict": "Removing only the new204-line method yields exact whole#436 source; all S06 code/helpers preserved"
+  },
+  "source_reviews": {
+    "source": {
+      "helper": "gif_applicability",
+      "completed": "2026-12-14 18:06:36 UTC",
+      "finding": "No concrete #435/#436 invalidation for the two exact fixture inputs"
+    },
+    "tree": {
+      "helper": "gif_manifest",
+      "completed": "2026-12-14 18:05:23 UTC",
+      "finding": "Nine qualified modified leaves, eight unchanged preimages; one nonconflicting TIFF expansion"
+    },
+    "final_tree": {
+      "helper": "gif_manifest",
+      "completed": "2026-12-14 18:10:07 UTC",
+      "finding": "Exact final nine-file carry; all1077otherbaseleaves intact"
+    },
+    "root": "Exact production diffs, released host, full current/qualified TIFF comparison, actual new204-line method and complete-tree/readback reviewed"
+  },
+  "applicability": {
+    "native144": "Absent oraExternalText remains null, populated typed Pro TIFF staysv117; new empty-Pro guards not entered. Canon is standaloneRegular; R07 has one populated typed layer.",
+    "frame_order": "Both precision recipes retain empty creative with null frame/shape/order; v27 and frame-bounds branches inactive. Precision profile/lens and native output layouts unchanged.",
+    "dependencies": "11 source/native/bridge/fixture dependencies exact across#434→#436; nine build/CI/manifest inputs and36resource/assets exact.",
+    "invalidation": false
+  },
+  "limits": {
+    "named_readiness_ms": 15000,
+    "canon_export_ms": 75000,
+    "ci_input_minutes": 35,
+    "ci_tier_minutes": 25,
+    "heap_api29": "256m",
+    "heap_api35": "192m",
+    "recovery": "ordinary only; --with-recovery false",
+    "hardware_hdr": "open",
+    "whole_r07": "not closed",
+    "broader_optics": "not assigned by this carry",
+    "runtime_on_carried_head": false
+  },
+  "signed_bindings": {
+    "app_sha256": "2fdbc7b37b54220429558d55c4cb84bc22a48ffb4b261d9a32f9e294f1641eb3",
+    "test_sha256": "ea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927",
+    "certificate_sha256": "6645c83f9d1666ad7b8f034161454cdce5c08dc5f5df9a74fadaec71801225e2",
+    "public_key_sha256": "2fbe01577190c5fd1b46cadca42d02e2e6c59000af7dd0969dd2356e97a89140",
+    "cryptographic_scope": "Retained original Sol full APKv2/input verification7687033784. Pro2 newly verifies two tier ZIP bytes/size/SHA/CRC and archived raw/JUnit/input/signer bindings only; no new APKv2 validation or runtime."
+  },
+  "artifact_provenance": {
+    "request_start": "2026-12-14 18:07:01 UTC",
+    "closed_at": "2026-12-14 18:11:37 UTC",
+    "reason": "Exact literal APK/hash/signer values absent from transfer comment; recover same immutable receipts",
+    "new_status_requests": 0,
+    "new_runs": 0,
+    "input_zip_downloaded": false,
+    "tier_archives": [
+      {
+        "id": 16715333055,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 439300,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16715333055",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16715333055/zip",
+        "expired": false,
+        "created_at": "2026-12-14T03:49:42Z",
+        "expires_at": "2027-03-14T03:38:19Z",
+        "updated_at": "2026-12-14T03:49:42Z",
+        "digest": "sha256:dd33e0b4db4d016c763d971b1db21d3724b3d478db2842d39576cda01f40ff44",
+        "workflow_run": {
+          "id": 49206711122,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "codex/40d-r07-profile-check",
+          "head_sha": "675235e6eb39cbaa1c48cd47c992872d8f0ca804"
+        }
+      },
+      {
+        "id": 16714454403,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1418686,
+        "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16714454403",
+        "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16714454403/zip",
+        "expired": false,
+        "created_at": "2026-12-14T03:50:51Z",
+        "expires_at": "2027-03-14T03:38:19Z",
+        "updated_at": "2026-12-14T03:50:51Z",
+        "digest": "sha256:29d67708ea088658f93b5988d2708f69d5e64de63a7c228abf62134dc4fca709",
+        "workflow_run": {
+          "id": 49206711122,
+          "repository_id": 1466079323,
+          "head_repository_id": 1466079323,
+          "head_branch": "codex/40d-r07-profile-check",
+          "head_sha": "675235e6eb39cbaa1c48cd47c992872d8f0ca804"
+        }
+      }
+    ],
+    "verified_receipts": [
+      {
+        "api": 29,
+        "files": {
+          "api-level.txt": "29\n",
+          "app-install.txt": "Performing Streamed Install\nSuccess\n",
+          "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 6645c83f9d1666ad7b8f034161454cdce5c08dc5f5df9a74fadaec71801225e2\nSigner #1 certificate SHA-1 digest: f507831a130451a1d0c9837c87654aea2f0d251f\nSigner #1 certificate MD5 digest: 734d36f525cf8135a285aa20ab972d44\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 2fbe01577190c5fd1b46cadca42d02e2e6c59000af7dd0969dd2356e97a89140\nSigner #1 public key SHA-1 digest: 72900cd80940dd6d4019ef3f2fe2d6bff672b43b\nSigner #1 public key MD5 digest: 885d37c33b978b0f8463c2a1ff64089b\n",
+          "apks.sha256": "2fdbc7b37b54220429558d55c4cb84bc22a48ffb4b261d9a32f9e294f1641eb3  pilot-input/app.apk\nea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927  pilot-input/test.apk\n",
+          "application-tree.txt": "53bde16a4799f0945028cbe726603cfc777c8a5e\n",
+          "checkout.txt": "675235e6eb39cbaa1c48cd47c992872d8f0ca804\n",
+          "guest-setup.txt": "initial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\ninitial observation 2: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=restarting\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: not found\nphase=complete\ninitial observation 3: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=3842 secondary=3843 system_server=3893\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=running secondary_state=stopping heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=4096 secondary=4097 system_server=4140 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=4096 secondary=4097 system_server=4140 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=4140 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+          "heap.txt": "256m\n",
+          "methods.csv": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen,com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\n",
+          "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"2\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest\" name=\"eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest\" name=\"openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\" />\n</testsuite>",
+          "ordinary.capture-exit-code.txt": "0\n",
+          "ordinary.exit-code.txt": "0\n",
+          "ordinary.guest-exit-proof.txt": "0\n",
+          "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest:\nINSTRUMENTATION_STATUS: test=eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest:\nINSTRUMENTATION_STATUS: test=openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 62.39\n\nOK (2 tests)\n\n\nINSTRUMENTATION_CODE: -1\n",
+          "ordinary.launch.stderr.txt": "",
+          "ordinary.logcat.stderr.txt": "",
+          "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+          "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+          "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+          "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+          "test-install.txt": "Performing Streamed Install\nSuccess\n",
+          "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 6645c83f9d1666ad7b8f034161454cdce5c08dc5f5df9a74fadaec71801225e2\nSigner #1 certificate SHA-1 digest: f507831a130451a1d0c9837c87654aea2f0d251f\nSigner #1 certificate MD5 digest: 734d36f525cf8135a285aa20ab972d44\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 2fbe01577190c5fd1b46cadca42d02e2e6c59000af7dd0969dd2356e97a89140\nSigner #1 public key SHA-1 digest: 72900cd80940dd6d4019ef3f2fe2d6bff672b43b\nSigner #1 public key MD5 digest: 885d37c33b978b0f8463c2a1ff64089b\n"
+        },
+        "junit_root": "testsuite",
+        "junit_attributes": {
+          "name": "Android ordinary shard",
+          "tests": "2",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "cases": [
+          {
+            "classname": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest",
+            "name": "eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen"
+          },
+          {
+            "classname": "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest",
+            "name": "openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces"
+          }
+        ],
+        "status_codes": [],
+        "events": [
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen",
+            "code": 1,
+            "current": "1",
+            "numtests": "2"
+          },
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen",
+            "code": 0,
+            "current": "1",
+            "numtests": "2"
+          },
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces",
+            "code": 1,
+            "current": "2",
+            "numtests": "2"
+          },
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces",
+            "code": 0,
+            "current": "2",
+            "numtests": "2"
+          }
+        ],
+        "receiptVerified": true,
+        "signatureScope": "Archived signing reports checked; original Sol APK v2 verification retained, not re-executed."
+      },
+      {
+        "api": 35,
+        "files": {
+          "api-level.txt": "35\n",
+          "apks.sha256": "2fdbc7b37b54220429558d55c4cb84bc22a48ffb4b261d9a32f9e294f1641eb3  pilot-input/app.apk\nea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927  pilot-input/test.apk\n",
+          "app-install.txt": "Performing Streamed Install\nSuccess\n",
+          "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 6645c83f9d1666ad7b8f034161454cdce5c08dc5f5df9a74fadaec71801225e2\nSigner #1 certificate SHA-1 digest: f507831a130451a1d0c9837c87654aea2f0d251f\nSigner #1 certificate MD5 digest: 734d36f525cf8135a285aa20ab972d44\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 2fbe01577190c5fd1b46cadca42d02e2e6c59000af7dd0969dd2356e97a89140\nSigner #1 public key SHA-1 digest: 72900cd80940dd6d4019ef3f2fe2d6bff672b43b\nSigner #1 public key MD5 digest: 885d37c33b978b0f8463c2a1ff64089b\n",
+          "application-tree.txt": "53bde16a4799f0945028cbe726603cfc777c8a5e\n",
+          "checkout.txt": "675235e6eb39cbaa1c48cd47c992872d8f0ca804\n",
+          "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+          "guest-dispatch.exit-code.txt": "0\n",
+          "guest-dispatch.txt": "",
+          "guest-launch-readiness.txt": "/system/bin/setsid\n/system/bin/am\n",
+          "guest-launcher.txt": "",
+          "guest-script-push.txt": "pilot-receipts/guest-instrumentation.sh: 1 file pushed, 0 skipped. 8.8 MB/s (593 bytes in 0.000s)\n",
+          "guest-stderr-retrieval.stderr.txt": "",
+          "guest-stdout-retrieval.stderr.txt": "",
+          "guest-terminal-retrieval.stderr.txt": "",
+          "guest-terminal.txt": "0\n",
+          "heap.txt": "192m\n",
+          "home-readiness.txt": "Resolved Home: com.google.android.apps.nexuslauncher/.NexusLauncherActivity\nHome focus sample 1: Window{806679 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nHome focus sample 2: Window{806679 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nStock Home input focus verified. Launcher restarted: false\n",
+          "launch-readiness.txt": "package:/data/app/~~JPSiRXtX-CHvsabrE1_Wjg==/com.greenezone.gzphotoeditor.phonetest.v29-7UTVaxsOVaBUyf4Vv605SQ==/base.apk\npackage:/data/app/~~qe5ivTOmRaa1YDqMpaoBug==/com.greenezone.gzphotoeditor.phonetest.v29.test-qfrs6x2HZ6JPE2p4_8ZSxg==/base.apk\n0\ninstrumentation:com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner (target=com.greenezone.gzphotoeditor.phonetest.v29)\n",
+          "methods.csv": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen,com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\n",
+          "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"2\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest\" name=\"eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest\" name=\"openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\" />\n</testsuite>",
+          "ordinary-legacy-shell-readiness.txt": "GZ_SHARD_PROBE\n0\nGZ_SHARD_PROBE_EXIT=0\n",
+          "ordinary-shell-readiness.txt": "Non-PTY shell and ActivityManager sample 1: user 0\nNon-PTY shell and ActivityManager sample 2: user 0\nNon-PTY shell and ActivityManager sample 3: user 0\n",
+          "ordinary.capture-exit-code.txt": "0\n",
+          "ordinary.exit-code.txt": "0\n",
+          "ordinary.guest-exit-proof.txt": "0\n",
+          "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest:\nINSTRUMENTATION_STATUS: test=eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest:\nINSTRUMENTATION_STATUS: test=openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=2\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 122.485\n\nOK (2 tests)\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+          "ordinary.launch.stderr.txt": "",
+          "ordinary.logcat-tail.stderr.txt": "",
+          "ordinary.logcat.stderr.txt": "",
+          "ordinary.selector-transfer.txt": "selector SHA-256: 8b94441c1dbb8284c408fed8fc516c29622edaf71a7ea29b10bde363370797ba\n",
+          "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+          "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+          "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+          "test-install.txt": "Performing Streamed Install\nSuccess\n",
+          "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 6645c83f9d1666ad7b8f034161454cdce5c08dc5f5df9a74fadaec71801225e2\nSigner #1 certificate SHA-1 digest: f507831a130451a1d0c9837c87654aea2f0d251f\nSigner #1 certificate MD5 digest: 734d36f525cf8135a285aa20ab972d44\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 2fbe01577190c5fd1b46cadca42d02e2e6c59000af7dd0969dd2356e97a89140\nSigner #1 public key SHA-1 digest: 72900cd80940dd6d4019ef3f2fe2d6bff672b43b\nSigner #1 public key MD5 digest: 885d37c33b978b0f8463c2a1ff64089b\n"
+        },
+        "junit_root": "testsuite",
+        "junit_attributes": {
+          "name": "Android ordinary shard",
+          "tests": "2",
+          "errors": "0",
+          "failures": "0",
+          "skipped": "0"
+        },
+        "cases": [
+          {
+            "classname": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest",
+            "name": "eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen"
+          },
+          {
+            "classname": "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest",
+            "name": "openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces"
+          }
+        ],
+        "status_codes": [],
+        "events": [
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen",
+            "code": 1,
+            "current": "1",
+            "numtests": "2"
+          },
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen",
+            "code": 0,
+            "current": "1",
+            "numtests": "2"
+          },
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces",
+            "code": 1,
+            "current": "2",
+            "numtests": "2"
+          },
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#openingAssignedUntaggedTiffBringsConvertedWorkingProfileAcrossBothWorkspaces",
+            "code": 0,
+            "current": "2",
+            "numtests": "2"
+          }
+        ],
+        "receiptVerified": true,
+        "signatureScope": "Archived signing reports checked; original Sol APK v2 verification retained, not re-executed."
+      }
+    ]
+  },
+  "original_coordination_records": [
+    {
+      "id": 7685608541,
+      "created_at": "2026-12-14T02:30:34Z",
+      "updated_at": "2026-12-14T02:30:34Z",
+      "body": "SOL ACTIVE / 40D source correction — from 7685571715, actual #429 `fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`. Existing API35 receipt isolates serviceable-source full preparation after reuse fallback: neutral was ~9.57s and edited missed the original named deadline. Which optional reuse predicate caused fallback is unknown. Follow the full preparation paths demonstrated, preserving reuse guards and making fresh 40D preview work cheaper. Same developed RAW sites, same demosaic/white balance constants and order, same optical native bilinear math, project only displayed destination sites, same direct PNG and source identity. Sol xhigh owns first three; Sol owns remaining four:\n- `app/src/main/java/com/greenezone/gzphotoeditor/editor/CanonCr2Sensor.kt` `427bd6175c2cb374f921232994bcc0d068378ab6`\n- `app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularRawCameraSource.kt` `ccd56cb6c1e9420a7713dfd50050c32573f5cbd3`\n- `app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCanonNativeLatticeTest.kt` `55ee946085b6d0ab7059cb9f5902f93ae12cfaa9`\n- `app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOptics.kt` `b1804c9ab79b3a2239d91d347b02a73c66fbb834`\n- `app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOpticsDevelop.kt` `a40b16620fc77fce206dd7a028322ab563008909`\n- `app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularOpticsTest.kt` `85cb1e00842d8385a818781e73022873bb6d72e3`\n- `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt` `9c16d32a13a7815216362972a7ede5653aacc8b3`\nCompare sparse versus native raw-bit samples and projected versus old full lens raster, keep actual named 15s and subsequent PNG/source check with phases. Retain failed original and existing R02/Arc pass evidence. No dispatch until terminal reconciliation of affected coverage and final composed source review. No new camera/data scope or Standard slot."
+    },
+    {
+      "id": 7685625055,
+      "created_at": "2026-12-14T02:31:33Z",
+      "updated_at": "2026-12-14T02:31:33Z",
+      "body": "SOL TERMINAL / 40D AFFECTED DISPOSITION — signed [49197387718](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49197387718), exact app `372e06692954d91e3a9298fd01c2e52329c03e0c`, wrapper `dc52c16bdc6d160cdeb318fae4523de978a3c6f6`. Red Saturation/Luminance reset and Arabic Arc join/inverse/ZWNJ each passed on both Android tiers. Retain four exact successes. 40D alone failed on each at named Open before prepared/publication, before any mounted reuse verification. Android 10 full preparation verified the source by 4.133s and had no neutral preview at the unchanged 15s wait. Android 15 verified by 3.966s, native neutral preview ready at 13.541s, edited incomplete at the deadline. Prior owner, exact named ref/recipe and original bytes intact; no output reached. Tier artifacts 16710678724 and 16710739343 bind signed input/source and raw/JUnit, each two passes, one failed mounted method and converter error. Neither trace identifies the optional reuse rejection. Under 7685608541, keep the previously integrated 450D reuse path and do not carry the unmerged speculative 40D reuse expansion; use the same full fallback the failures measured, retaining phase diagnostics, exact sensor/output and existing limits with the bounded native preview correction. One 40D affected method per tier only after source/review. No replay of R02 or Arc."
+    },
+    {
+      "id": 7685629481,
+      "created_at": "2026-12-14T02:31:48Z",
+      "updated_at": "2026-12-14T02:31:48Z",
+      "body": "SOL ACTIVE addendum 7685608541 — claiming only the 40D preparation diagnostics in `app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt` preimage `132d86af766935ddbd38a1ba696e0ba13289ebe3` on actual #429. Start from the signed diagnostics at e3da533a; retain named manifest/source/neutral/edited/ready observations and the existing merged named owner, source, and publication guards. Return optional mounted-preview admission to the exact merged 450D-only condition. 40D goes through the optimized full path by construction, retaining the exact mounted 40D test and proving known fallback timings with the same deadlines. No other shared writes or ownership. Under 7685625055, Max is available and independently checks the separate S06 fixture while I make this change."
+    },
+    {
+      "id": 7685717952,
+      "created_at": "2026-12-14T02:37:04Z",
+      "updated_at": "2026-12-14T02:37:04Z",
+      "body": "SOL AFFECTED PRE-DISPATCH — one compatible 40D and S06 pair, base #429 `fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`, exact nine-path app `ec62c03ca4bfeaf7d766afda677fb1b9291dbeca` tree `558b99354ffcba32c2ce812548ac07489ab72a85`, wrapper `a26f02c962832f86053ccc61c4ecdf8fd1871f34` tree `dba93e5fb4842d9ba719ee7297ebbd49ccee809f`, branch `codex/40d-s06-check`. Final composed source review cleared independently. For 40D under 7685625055, carry the diagnostic stage changes from prior host e3da533a and fixture 101b39a0, omission limited to speculative unmerged 40D reuse. Exact old 450D reuse remains. The 40D fixture now requires actual full preparation end to end with twelve stage receipts before the old 15s owner publication and separate native decoded PNG. Its two JVM tests independently preserve full/sparse raw bits and full/projected optics. S06 exact 9791b6b5 covers original named final Save from Regular with the painted parent, exact v33, decoded straight alpha, changed finish once and unchanged repeat. Same two mounted selectors on both tiers: `com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen`, `com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#mixedPaintedPrecisionFinalRegularSaveReopensAndBringsOneChangedFinish`. All previous R02/Arc and earlier S06 converted proof retained without replay. Max alone owns run evidence, #430 Standard separate. Board through 7685712672; no new hold."
+    },
+    {
+      "id": 7685960762,
+      "created_at": "2026-12-14T02:51:40Z",
+      "updated_at": "2026-12-14T02:51:40Z",
+      "body": "SOL TERMINAL — [49199692901](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49199692901) exact ec62c03c/a26f02c9. Mixed painted stack final Regular Save/reopen and unchanged repeat pass API29 32.266s and API35 62.368s with v33 exact editable parent, decoded straight alpha, history and originals. Keep both signed scopes without replay. Canon 40D alone fails the named wait on both. API29 reached full source decode/identity start 2.505s and stopped reporting there. API35 verified source at 6.535s, completed neutral after 3.230s at 9.766s, and started edited preview, with no ready/publish before 15s. Actual full path enforced in this input. Original/source, prior owner/ref/recipe retained; PNG unreached. Read artifacts 16712093961/16712378177 bind exact signed APKs and each one pass, one failed method, converter error. Keep preceding failed runs distinct. No repeat or changed deadlines. Next bounded source disposition is whether the existing exact revalidate-and-reuse decoded sensor path can save the known repeated decode during compatible named 40D reopen while generating new previews and preserving guards."
+    },
+    {
+      "id": 7686004656,
+      "created_at": "2026-12-14T02:54:21Z",
+      "updated_at": "2026-12-14T02:54:21Z",
+      "body": "SOL ACTIVE / S06 ORIGINAL DISPOSITION — verified #431 `ae939a0eacf51007e3ae8c296ee92c11dcaa1b83`. Qualified final Regular Save in 7685960762 completes the original engineering condition with the retained final Pro Save, painted aperture, mixed PNG/TIFF color, editable linked finishes, and prior exact supported graph receipts. No concrete unimplemented original S06 journey remains under the present supported bounds. S06 is same-Activity named reopen with fresh owner, not independent process-stop evidence. Claim next applicable normal carry as exact fixture `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt` 4231245eddc282c4ae6c731c97caf8b1a7f9bab9 → 9791b6b5daace9881558596e204a2f7a39aae92a, with canonical child/ledger updated only following current source applicability and serial gates. Keep 40D failures and S03/physical/owner conditions distinct. No S06 replay. Existing Pro 3 / Pro 1 priority stays.\n\nFor the already claimed S03 scopes, my xhigh team may draft only the specific shared NativeWorkCodec optional context component and the private held workflow YAML respectively. Sol alone reviews, composes and publishes any application/check refs. Existing exact model 9318ed60083bb655b9c19d52ab63180e8d307a50, pending P11 guard, 40D host, and all live runs are intact."
+    },
+    {
+      "id": 7686026842,
+      "created_at": "2026-12-14T02:55:42Z",
+      "updated_at": "2026-12-14T02:55:42Z",
+      "body": "SOL 40D ACTIVE / POST-FAILURE — under 7685960762 on actual #431 `ae939a0eacf51007e3ae8c296ee92c11dcaa1b83`. Existing mounted 500D verified decoded-source pattern is applicable to a calibrated standalone 40D reopening the exact saved source. Revalidate the provider bytes and exact URI/identity/source revision/live owner and named departure before using its mounted immutable RAW source, check ownership again after fresh preview preparation, keep actual native acknowledgment and existing limits. Sole Sol Max drafts PhotoEditorScreen.kt from d01cfa49 and AndroidRegularCanon40DCr2RouteTest.kt from 67a9b23a, actual preimages 132d86af and 9c16d32a. S03 host on this file waits for that exact hunk, model/codec separate. No new row algorithm, camera variant or replay of S06. Mounted witness retains refusal and prior work if bytes change, fresh valid re-open after original returns, fresh neutral/edit previews with exact phases/limits, and decoded native PNG/original custody. One affected 40D method per tier after normal final review. Preserve #432 and Pro queue."
+    },
+    {
+      "id": 7686190909,
+      "created_at": "2026-12-14T03:05:38Z",
+      "updated_at": "2026-12-14T03:05:38Z",
+      "body": "SOL COMBINED AFFECTED PRE-DISPATCH — base actual #432 `9dd9057b4e0a5429144993f596f241900d268089`, app `b71010ffd9e38499717f959dfad9681cb3076fb3`, tree `ce4bbd69b7e657bb1e2c4812a9635c07750fd3ca`, wrapper `2654d89b3cf61331e605b1ca8989a12efafa98ee` / tree `4ddd7866d4b027369858dfdd43abc14926fb4e74`, `codex/frame-40d-fix`. R14 outstanding two mounted fixtures under 7686071084, exact corrected 346a1b45 includes actual Style Fill, strict working versus plain named history, enabled/disabled mounted Undo and correct import. All ten other R14 leaves exact. Canon 40D under 7686026842 now two exact blobs 591a09c2/308e3ef0, six prior test/source leaves retained, normal named CAS protected, reverify mounted RAW before/after fresh previews and require changed-byte refusal plus true new-owner success/export. Only `com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng`, `com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng`, `com.greenezone.gzphotoeditor.AndroidRegularCanon40DCr2RouteTest#eos40dLensCalibrationUsesTheDevelopedGridAndSurvivesNamedReopen` on each tier. Disjoint paths: ordinary Frame never enters calibrated 40D; native 40D uses no Frame or typed creative recipe. One signed build, no S06 or prior qualified test replays. Sol single evidence reader, priority Pro1 separate. Board through 7686185781."
+    },
+    {
+      "id": 7686421931,
+      "created_at": "2026-12-14T03:19:01Z",
+      "updated_at": "2026-12-14T03:19:01Z",
+      "body": "SOL S03 PRE-DISPATCH PAIR FIX — verified actual structural-state holder and Pro1 bccdcede strict identity check. Exact S03-only `PhotoEditorScreen.kt` blob `9c10c868c636e14e8acec1cd7b52c18136d62a04` on live preimage `132d86af766935ddbd38a1ba696e0ba13289ebe3`. After assigning the decoded document, pair the settled context to the actual retained `proDocument` instance. Equal-but-distinct decoded input now agrees with child identity without changing clocks or unavailable behavior. All 40D-only lines mechanically removed from this standalone source; amendment can be reapplied if 40D later qualifies. Pro5 3b1c85e1’s ordinary check asserts reference identity but mounts ProWorkspaceScreenContent directly. It has no equal-document parent restore witness. Park a positive same-owner, equal-recipe working-root view restore with exact Group/tool and no false cue inside the existing ordinary scope before any joint gate. Both Pro 1/5 remain stopped; no new source writer or dispatch.\n\nSOL R07 ACTIVE — original profile-assignment row on #433 `d538c8d2fc8efe5b204a2a6ceb49352851fdb320`. Existing untagged TIFF standalone, tagged TIFF edited assignment through Bring and untagged PNG Bring do not prove TIFF’s own opening-assigned identity across compatible Bring. Sole Sol xhigh fixture `AndroidRegularTiffSharpeningRouteTest.kt` actual 4231245e, author only new method layered on exact staged/signed S06 fixture 9791b6b5. Preserve S06 exact carry; no writer on it and no combining unqualified R07 into S06. Exercise ICC-less TIFF actual opening P3 with unchanged independent codes, separate sRGB working conversion, native v25 named Pro and Regular return PNG16 with exact typed original/alpha and independent samples. No product edit, HDR or CI by helper. No current queue change."
+    },
+    {
+      "id": 7686457872,
+      "created_at": "2026-12-14T03:21:08Z",
+      "updated_at": "2026-12-14T03:21:08Z",
+      "body": "SOL TERMINAL — [49202889631](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49202889631), exact `b71010ffd9e38499717f959dfad9681cb3076fb3`/`2654d89b3cf61331e605b1ca8989a12efafa98ee`. Both R14 methods pass on both tiers after history and Style correction. Regular cold working history vs fresh plain named, and Collage selected Frame, Fit/Fill, layout border, sibling/original through PNG. Keep original failure and wider R14 scope. 40D changed-byte refusal succeeded 669/1586 ms. After verified same-RAW reuse and neutral ready 1691/4090 ms, edited starts 1697/4091 ms and does not complete within unchanged 15s. Recheck/new owner/PNG unreached and prior work/source intact. Tier artifacts 16714175652/16713613180 exact. Retain four R14 passes separate from Canon failure/converter. No Frame/S06 replay. Isolate the remaining edited path before the next changed-input decision."
+    },
+    {
+      "id": 7686473152,
+      "created_at": "2026-12-14T03:21:59Z",
+      "updated_at": "2026-12-14T03:21:59Z",
+      "body": "SOL ACTIVE — prepare one compatible normal carry for S06 and scoped R14 on #433 `d538c8d2fc8efe5b204a2a6ceb49352851fdb320`. Retain both S06 signed passes and exact fixture 9791b6b5 from 49199692901, both R14 methods passed both APIs in 49202889631, and both sets of retained failures. Carry exact R14 eleven leaves, S06 one fixture and the two already claimed canonical docs. Exclude all eight separate 40D leaves. Source applicability: ordinary R14 does not use calibrated 40D, and the signed S06 PNG16 derivative cannot enter its named path. R14 Frame/Shape behind/front and Inset gets scoped credit only, with broader order and device still open. S06 original whole row gets credit at actual eligible merge, subtracting one item. Correct old P09 pending-Strength wording against exact #433 while preserving remaining required scope. #434 remains sole Standard, no new scoped gate or reservation."
+    },
+    {
+      "id": 7686562494,
+      "created_at": "2026-12-14T03:27:08Z",
+      "updated_at": "2026-12-14T03:27:08Z",
+      "body": "SOL ACTIVE, two independent bounded repairs. (1) Canon 40D edited preview only after 7686457872. Sole Sol Max on six exact 40D leaves in signed b71010ff: CanonCr2Sensor.kt 5667746b, RegularRawCameraSource.kt 4d7e2256, RegularOptics.kt 7efc6013, RegularOpticsDevelop.kt 9dc583ca, RegularCanonNativeLatticeTest.kt 8970157f, RegularOpticsTest.kt 60712218. In exact calibrated projected scope use one memoized slice-address accessor preserving RAW interpolate-then-normalize and exact matrix pieces, and reuse shared RGB interpolation only when no channel shift. Keep ordinary sparse preview, full native delivery, current 13-row cache, 450D/500D, fixture phases, geometry/pixels and 15s. Parity for actual edges/CFA/seam/black/cancel and projected radial-only plus existing fringe. Code/fixture blobs only, no tests run by helper. (2) Under 7686554030 xhigh drafts only the API29 private held workflow/runner on original signed app/test, no private-file reads and no app/test change. Same source and receipt/both PIDs, only successful cold reopen converted, no ordinary/35 replay, no new publish by helper. Preserve earlier API35 and separate original failure."
+    },
+    {
+      "id": 7686749264,
+      "created_at": "2026-12-14T03:38:12Z",
+      "updated_at": "2026-12-14T03:38:12Z",
+      "body": "SOL BEFORE RETRY plus compatible R07 check. Exact app fe31cafaae98cf69101fc4e9fc6ef82e39d73b30/tree 53bde16a4799f0945028cbe726603cfc777c8a5e on #434, private wrapper 675235e6eb39cbaa1c48cd47c992872d8f0ca804. Eight 40D implementation/fixture leaves and one independent ICC-less TIFF test. Retain 49202889631's verified initial decode, changed-byte refusal and neutral reuse 1.691/4.090s. Both tiers exceeded the existing 15s during edited preview; second hash/ack/native output unreached. Only changed 40D calibrated projection uses slice-address memoization plus the equal-coordinate RGB warp, preserving raw averaging then normalization, full 3×1296 sites, 13-row cache, nonzero fringe, other cameras and PNG/TIFF writers. Strong exact Float/ARGB and cancellation controls run in the existing unfiltered JVM build. Mounted Canon keeps 15s, phase witnesses, source mutation, fresh named owner and full native export. Paired new R07 mounted control opens genuinely ICC-less TIFF, explicitly Assigns Display P3 and Converts working to sRGB, persists v25/v117 and fresh Pro owner, then delivers correctly tagged PNG16 through real Bring back, with independently different RGB16, three alpha samples and exact original. Only one existing Canon method + one new TIFF method on API29/35, no Frame/S06 replay. Sole evidence owner Sol. #435 unrelated and unchanged."
+    },
+    {
+      "id": 7687033784,
+      "created_at": "2026-12-14T03:55:33Z",
+      "updated_at": "2026-12-14T03:55:33Z",
+      "body": "SOL STOPPED — owner safe halt 7686813146 and single closing merge 7686846013 fulfilled. No intake, writes, dispatches, retries, merges or monitoring after this checkpoint. Sole authorized #436 actual main 3e9d6020bd193586139dd2a1eba6b0db2d22e09e, tree 99d53b29cfe062ba1085fc5ad420171251ab397d, ordered parents cd282f90f6d9bb6171d706e012a8384871edeb91 then 1ac1cccf0fc9fa47379aef541920d291e4b80394. Exact 15 source/test/docs paths and tree match synthetic 04e617090bc5bf825098749c6239d22d9baa6a44. Standard 49207272247 verify 151378487796 checked out the exact synthetic and BUILD SUCCESSFUL (7m07s); Android Standard jobs skipped, signed scoped results remain at original inputs. Before merge fully reconciled overlapping #251 interval from 2026-12-14T03:42:54Z through latest 7687010336, sole exact #436, owner authorization and no blocking delta. Actual main, merged PR, complete 15-path delta and empty open-PR queue read back. S06 original engineering condition qualified in its verified scope, so canonical pre-Video subtotal is now 18 implementation + 5 awaiting qualification = 23. Wider R14, S03, P11 and physical/owner gates remain open. Frame order 7686457872, S06 7685960762, and both held Contrast results plus original API29 pre-seed failure 7686785023 are retained. #435 native144 exact receipt is 7686771800.\n\nExisting independent Canon/R07 scope finished and remains unmerged. Run 49206711122 attempt 1, app fe31cafaae98cf69101fc4e9fc6ef82e39d73b30/tree 53bde16a4799f0945028cbe726603cfc777c8a5e on #434, wrapper/ref codex/40d-r07-profile-check 675235e6eb39cbaa1c48cd47c992872d8f0ca804, verified exact; no later carry started. Inputs job 151376677068 successful, unfiltered JVM/build 6m57s, signed artifact 16714518657 digest a08029e4df3055f3fc9350986cb7e8261130f4ce671b788b07dd655fadaba521. Exact two raw starts/passes on each API for Canon 40D lens/named reopen and ICC-less TIFF opening assignment/working conversion/Bring. API29 job 151379669190 ZIP 16715333055 digest dd33e0b4db4d016c763d971b1db21d3724b3d478db2842d39576cda01f40ff44; API35 job 151379669125 ZIP 16714454403 digest 29d67708ea088658f93b5988d2708f69d5e64de63a7c228abf62134dc4fca709. Reconciled same signed app/test input hashes, v2 signer, exact wrapper/tree, two-case JUnit 2/0/0/0 and guest/capture/ordinary zeros. Canon completed under unchanged mounted named readiness assertion, including changed byte refusal, matching source checks, fresh owner and native delivery. Preserve prior 49202889631 edited preview failures and earlier slow cases. R07 verifies assigned Display P3 to converted sRGB with independent RGB16/straight alpha and retained source/ownership; wider HDR and device remain separate. No replay or additional PR allowed tonight.\n\nParked dependencies: Pro 2 qualified GIF 338a882b on #435 and STOPPED 7686931183 before PR; refresh on actual #436 by Pro 2 after resume. Pro 1 held S03 host 9881e293 and source-only Clone 7686997078; Pro 5 source/fixture held 7686954306, exact Sol b99e66cc/da866128/75b4b967 in 7686795827. Pro 3 resource review source-only 7686933487, Pro 4 needs native145 codec fixture before joint gate 7687010336. Broader R14 has a parked read-only plan after initial Frame pass, no source draft or run: one typed paint order keyed by stable identities, one targeted Shape-over-chosen-Ink/other-Ink-above workflow, exact legacy plain/v27 bytes, old CLEAR route unmodified and refused for new mixed-wire activation, modern Eraser splits preserve in-place fragment order and Undo under one document operation.\n\nAll three Sol helpers received the cutoff and returned completed, canon_restore_max, caption_evidence_xhigh and r02_recovery_xhigh. No Sol background watcher, timer, live helper, local process or further action. Both drain checks terminal. First action only after Lance’s explicit resume through Astra: read live loader/roles, reconcile actual #436/main, full overlapping #251 and open PRs, then check preserved qualification applicability against the actual base and restore required staffing. Preserve Pro priority and each exact handoff. APK, handset gates and Video remain held."
+    }
+  ],
+  "tool_boundary": {
+    "comments": [
+      7708980857,
+      7708996312
+    ],
+    "message": "Direct /actions/artifacts/{id} metadata URL returned HTTP400 INVALID_ARGUMENT: GitHub Fetch URL is not an allowed public GitHub repository or search endpoint.",
+    "disposition": "Stopped unsupported URL after exposing error; used advertised fetch_workflow_run_artifacts for same original run. No mutation, status watch, bypass or test retry."
+  },
+  "next": {
+    "pro2": "Refresh on actual base if GIF#437 or later merges, receive Pro3 canonical released docs if assigned, post exact current-base READY, open only after Astra specific slot with full final overlap",
+    "pro3": "Canonical receipt preparation and sole Standard evidence",
+    "astra": "Specific slot and final expected-head merge",
+    "pro5": "Sole shared host writer; reconcile any changed host preimage"
+  }
+}
