@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -32,6 +34,11 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
+import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
+import com.greenezone.gzphotoeditor.editor.NativeWorkRef
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
@@ -53,6 +60,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,7 +98,10 @@ class AndroidArwSizedTest {
             val witness = CanonCr2Rgb16Witness(size.width, size.height)
             val sentinel = byteArrayOf(17, 41, 63, 89)
 
-            RegularDngWorkspace(context).use { fixture ->
+            val firstPublicationAt = AtomicReference<Long?>(null)
+            RegularDngWorkspace(context, beforeNativeOpenPublication = {
+                firstPublicationAt.compareAndSet(null, SystemClock.elapsedRealtime())
+            }).use { fixture ->
                 val png = fixture.png("arw-sized", sentinel)
                 val tiff = fixture.tiff("arw-sized", sentinel)
                 val journal = PendingExportJournal(fixture.storage.filesDir)
@@ -156,8 +167,11 @@ class AndroidArwSizedTest {
                 try {
                     assertNoStage()
                     fixture.withEditor(compose) { editor ->
+                        val openStartedAt = SystemClock.elapsedRealtime()
                         editor.openSonyA7sIiiArw(source)
-                        val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
+                        val pickerReturnedAt = SystemClock.elapsedRealtime()
+                        val opened = awaitInitialSony(fixture, source, identity,
+                            openStartedAt, pickerReturnedAt, firstPublicationAt)
                         assertEquals(RegularPrecisionFormat.SONY_A7S_III_ARW, opened.precisionFormat)
                         editor.setExposure(.5f, "+0.50")
                         val edited = editor.awaitRegular {
@@ -283,6 +297,132 @@ class AndroidArwSizedTest {
         } finally {
             check(originals.deleteRecursively())
         }
+    }
+
+    // Observe the existing first-import gate without another store read or UI idle wait.
+    private fun awaitInitialSony(
+        fixture: RegularDngWorkspace, source: Uri, identity: RegularPrecisionSource.Identity,
+        openStartedAt: Long, pickerReturnedAt: Long, publicationAt: AtomicReference<Long?>
+    ): NativeRegularState {
+        var matched: NativeRegularState? = null
+        val waitStartedAt = SystemClock.elapsedRealtime()
+        var phase = "before native poll"
+        var phaseAt = waitStartedAt
+        var polls = 0
+        var staleLoads = 0
+        var lastCatalog: NativeWorkCatalog? = null
+        var catalogAt: Long? = null
+        var requestedRef: NativeWorkRef? = null
+        var lastLoaded: NativeWorkLoaded? = null
+        var loadedAt: Long? = null
+        var loadedPoll = 0
+        var nativeFailure: String? = null
+
+        fun reached(next: String) {
+            phase = next
+            phaseAt = SystemClock.elapsedRealtime()
+        }
+
+        fun observation(outcome: String): String {
+            val now = SystemClock.elapsedRealtime()
+            val publication = publicationAt.get()
+            val state = lastLoaded?.state
+            val regular = state?.regular
+            return "$outcome; now=$now openStarted=$openStartedAt pickerReturned=$pickerReturnedAt" +
+                " pickerMs=${pickerReturnedAt - openStartedAt} waitStarted=$waitStartedAt" +
+                " waitMs=${now - waitStartedAt} publicationAt=$publication" +
+                " publicationMs=${publication?.minus(openStartedAt)}" +
+                " phase=$phase phaseAt=$phaseAt polls=$polls staleLoads=$staleLoads" +
+                " nativeFailure=$nativeFailure expectedUri=$source expectedIdentity=$identity" +
+                " catalogAt=$catalogAt catalogRevision=${lastCatalog?.revision}" +
+                " route=${lastCatalog?.route} active=${lastCatalog?.active} requestedRef=$requestedRef" +
+                " lastLoadedAt=$loadedAt lastLoadedPoll=$loadedPoll lastLoadedRef=${lastLoaded?.ref}" +
+                " stateId=${state?.id} stateMode=${state?.mode} regularPresent=${regular != null}" +
+                " owner=${regular?.ownerId} sourceId=${regular?.sourceId}" +
+                " sourceRevision=${regular?.sourceRevision} contentRevision=${regular?.contentRevision}" +
+                " uri=${regular?.uri} identity=${regular?.precision} format=${regular?.precisionFormat}" +
+                " loadedUriMatches=${regular?.let { it.uri == source }}" +
+                " loadedIdentityMatches=${regular?.let { it.precision == identity }}" +
+                " predicateMatched=${matched != null}"
+        }
+
+        try {
+            compose.waitUntil(15_000) {
+                polls += 1
+                requestedRef = null
+                nativeFailure = null
+                val state = runBlocking {
+                    reached("recover")
+                    val catalog = when (val result = fixture.store.recover()) {
+                        is NativeWorkResult.Ok -> result.value.also {
+                            lastCatalog = it
+                            catalogAt = SystemClock.elapsedRealtime()
+                        }
+                        is NativeWorkResult.Failed -> {
+                            nativeFailure = "recover:${result.reason}"
+                            error("Native work catalog could not be read: " + result.reason)
+                        }
+                    }
+                    reached("recover returned")
+                    requestedRef = catalog.active?.ref
+                    val ref = requestedRef ?: return@runBlocking null
+                    reached("load")
+                    when (val result = fixture.store.load(ref)) {
+                        is NativeWorkResult.Ok -> {
+                            lastLoaded = result.value
+                            loadedAt = SystemClock.elapsedRealtime()
+                            loadedPoll = polls
+                            reached("load returned")
+                            result.value.state
+                        }
+                        is NativeWorkResult.Failed -> {
+                            nativeFailure = "load:${result.reason}"
+                            reached("load returned")
+                            check(result.reason == NativeWorkFailure.STALE)
+                            staleLoads += 1
+                            null
+                        }
+                    }
+                }
+                reached("predicate")
+                matched = state?.regular?.takeIf { it.uri == source && it.precision == identity }
+                matched != null
+            }
+        } catch (failure: Throwable) {
+            try {
+                Log.i("GzArwInitialImport", observation("failed ${failure.javaClass.name}: ${failure.message}"))
+                if (failure is ComposeTimeoutException) logInitialSonyThreads()
+            } catch (diagnosticFailure: Throwable) {
+                if (diagnosticFailure !== failure) {
+                    try { failure.addSuppressed(diagnosticFailure) } catch (_: Throwable) {}
+                }
+            }
+            throw failure
+        }
+        try {
+            Log.i("GzArwInitialImport", observation("acknowledged"))
+        } catch (_: Throwable) {
+            // Diagnostic logging must not change a successful acknowledgement.
+        }
+        return requireNotNull(matched)
+    }
+
+    private fun logInitialSonyThreads() {
+        val current = Thread.currentThread()
+        val applicationPrefix = "com.greenezone.gzphotoeditor."
+        val relevant = Thread.getAllStackTraces().entries.filter { (thread, frames) ->
+            thread !== current && (thread.name.startsWith("DefaultDispatcher-worker") ||
+                frames.any { it.className.startsWith(applicationPrefix) })
+        }.sortedBy { (thread, frames) ->
+            (if (frames.any { it.className.startsWith(applicationPrefix) }) "0" else "1") + thread.name
+        }
+        Log.i("GzArwInitialImport", "Thread snapshot: relevant=${relevant.size}; limit=12 threads/40 frames")
+        relevant.take(12).forEach { (thread, frames) ->
+            Log.i("GzArwInitialImport", "Thread ${thread.name} id=${thread.id} state=${thread.state}" +
+                " frames=${frames.size} omitted=${(frames.size - 40).coerceAtLeast(0)}")
+            frames.take(40).forEach { Log.i("GzArwInitialImport", "  at $it") }
+        }
+        // Java stacks cannot prove that no suspended preparation coroutine remains.
     }
 
     private fun chooseSizedExport(editor: RegularDngEditor, format: ImageExportFormat, size: ExportPixelSize) {
