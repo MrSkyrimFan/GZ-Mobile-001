@@ -175,13 +175,22 @@ class ProBevelRangeCodecTest {
         val invalidReset = JSONObject(oldWire).put("version", 142)
         assertNull("An invalid v142 reset must not silently fall back to the current work",
             ProStore.decodeProject(JSONObject(wire).put("resetDocument", invalidReset).toString()))
-        val missingStackReset = JSONObject(oldWire).put("version", 142)
-        missingStackReset.getJSONArray("layers").getJSONObject(0).remove("effectStack")
-        assertNull("A v142 reset without an effect stack cannot take legacy fallback",
-            ProStore.decodeProject(JSONObject(wire).put("resetDocument", missingStackReset).toString()))
-        val emptyReset = JSONObject().put("empty", true).put("version", 142)
-        assertNull("A v142 reset cannot bypass validation through empty",
-            ProStore.decodeProject(JSONObject(wire).put("resetDocument", emptyReset).toString()))
+        for (version in listOf(140, 141, 142)) {
+            val missingStackReset = JSONObject(oldWire).put("version", version)
+            missingStackReset.getJSONArray("layers").getJSONObject(0).remove("effectStack")
+            assertNull("A v$version reset without its feature cannot take legacy fallback",
+                ProStore.decodeProject(JSONObject(wire).put("resetDocument", missingStackReset).toString()))
+            val emptyReset = JSONObject().put("empty", true).put("version", version)
+            assertNull("A v$version reset cannot bypass validation through empty",
+                ProStore.decodeProject(JSONObject(wire).put("resetDocument", emptyReset).toString()))
+        }
+
+        val groupResetWire = ProStore.encodeProject(valid, predecessor).toString(Charsets.UTF_8)
+        assertEquals(142, JSONObject(groupResetWire).getInt("version"))
+        assertEquals(141, JSONObject(groupResetWire).getJSONObject("resetDocument").getInt("version"))
+        val groupReset = requireNotNull(ProStore.decodeProject(groupResetWire))
+        assertEquals(valid, groupReset.document)
+        assertEquals(predecessorWire, ProStore.encode(groupReset.resetDocument))
 
         val reverseWire = ProStore.encodeProject(old, valid).toString(Charsets.UTF_8)
         assertEquals(36, JSONObject(reverseWire).getInt("version"))
