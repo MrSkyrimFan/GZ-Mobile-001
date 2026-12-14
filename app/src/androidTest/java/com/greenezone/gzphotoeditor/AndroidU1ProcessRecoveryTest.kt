@@ -37,7 +37,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -90,6 +93,8 @@ class AndroidU1ProcessRecoveryTest {
             "develop-reopen-light" -> reopenStandaloneDevelop(StandaloneDevelop.LIGHT, StandaloneDevelop.MIX)
             "develop-reopen-mix" -> reopenStandaloneDevelop(StandaloneDevelop.MIX, StandaloneDevelop.CURVES)
             "develop-reopen-curves" -> reopenStandaloneDevelop(StandaloneDevelop.CURVES, null)
+            "regular-held-gesture-seed" -> seedStandaloneHeldGesture()
+            "regular-held-gesture-reopen" -> reopenStandaloneHeldGesture()
             "crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.CROP)
             "crop-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.CROP, null)
             "precision-crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.PRECISION_CROP)
@@ -1950,6 +1955,159 @@ class AndroidU1ProcessRecoveryTest {
                 standaloneOriginal.delete()
             }
         }
+    }
+
+    private val heldGestureReceipt: File
+        get() = File(target.filesDir, "regular-held-gesture-receipt.json")
+
+    private fun seedStandaloneHeldGesture() {
+        val store = NativeWorkStore(target)
+        assertFalse("Held gesture seed needs a fresh disposable app install", store.hasRecoveryRecord())
+        assertFalse(heldGestureReceipt.exists())
+        val seedPid = Process.myPid()
+        val uri = createRegularProcessSource()
+        try {
+            val sourceSha = bytesAt(uri)
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Choose Options → New Photo to begin.")
+                importStandalonePhoto(uri)
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Crop", substring = false))
+                tapText("Crop")
+                tapStandaloneTransform("Flip horizontal")
+                val flipped = awaitRegularCheckpoint(store, uri, horizontalRegular,
+                    undo = listOf(originalRegular), redo = emptyList(), previous = null)
+                waitStandalonePixels(horizontal = true, vertical = false)
+                assertStandaloneSource(uri, sourceSha)
+
+                val mode = StandaloneDevelop.LIGHT
+                selectStandaloneDevelop(mode)
+                val before = awaitMountedRegularCheckpoint(store) {
+                    it.loaded.ref.revision > flipped.loaded.ref.revision && it.loaded.state.regular?.viewport == mode.view
+                }
+                assertEquals(flipped.loaded.ref.id, before.loaded.ref.id)
+                assertEquals(requireNotNull(flipped.loaded.state.regular).copy(viewport = mode.view),
+                    before.loaded.state.regular)
+                assertEquals(mode.view, mountedStandaloneViewport())
+                assertRegularCheckpoint(before, uri, horizontalRegular, listOf(originalRegular), emptyList())
+                val slider = compose.onNodeWithContentDescription(mode.slider, substring = false)
+                assertEquals(0f, mountedContrast(slider), 0f)
+
+                // Leave the touch down on purpose. ActivityScenario stays mounted until the external stop.
+                slider.performTouchInput {
+                    down(center)
+                    moveTo(Offset(width * .86f, center.y))
+                }
+                compose.waitUntil(10_000) { mountedContrast(slider) >= .35f }
+                val held = mountedContrast(slider)
+                assertContrastReadout(held)
+
+                val during = requireNotNull(readRegularCheckpoint(store))
+                assertEquals("A held Contrast drag must leave the acknowledged catalog alone", before.catalog, during.catalog)
+                assertEquals(before.loaded.ref, during.loaded.ref)
+                assertEquals("The live Contrast value must not replace committed work", before.loaded.state, during.loaded.state)
+                assertEquals(mode.view, mountedStandaloneViewport())
+                assertStandaloneSource(uri, sourceSha)
+                assertEquals(held, mountedContrast(slider), 0f)
+
+                val receipt = JSONObject().put("phase", "contrast-held").put("seedPid", seedPid)
+                    .put("catalogRevision", during.catalog.revision).put("active", refJson(during.loaded.ref))
+                    .put("fingerprint", fingerprint(during.loaded.state)).put("sourceUri", uri.toString())
+                    .put("sourceSha", sourceSha).put("heldContrast", held.toDouble())
+                FileOutputStream(heldGestureReceipt).use {
+                    it.write(receipt.toString().toByteArray(Charsets.UTF_8))
+                    it.fd.sync()
+                }
+                Log.i(STANDALONE_TAG, "regular-gesture-held pid=$seedPid generation=${during.loaded.ref.revision}" +
+                    " contrast=$held committedContrast=0.0 pointerUp=false")
+                CountDownLatch(1).await(120, TimeUnit.SECONDS)
+                throw AssertionError("The external controller did not stop the live held-gesture seed.")
+            }
+        } finally {
+            heldGestureReceipt.delete()
+            standaloneOriginal.delete()
+        }
+    }
+
+    private fun reopenStandaloneHeldGesture() {
+        assertTrue("Run regular-held-gesture-seed and stop its live PID first", heldGestureReceipt.isFile)
+        try {
+            val receipt = JSONObject(heldGestureReceipt.readText(Charsets.UTF_8))
+            assertEquals("contrast-held", receipt.getString("phase"))
+            val seedPid = receipt.getInt("seedPid")
+            val pid = Process.myPid()
+            assertNotEquals("Held gesture recovery requires a new PID", seedPid, pid)
+            val held = receipt.getDouble("heldContrast").toFloat()
+            assertTrue(held >= .35f)
+            val uri = Uri.parse(receipt.getString("sourceUri"))
+            val sourceSha = receipt.getString("sourceSha")
+            val mode = StandaloneDevelop.LIGHT
+            val store = NativeWorkStore(target)
+
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitContent(REGULAR_CANVAS)
+                compose.waitUntil(10_000) { mountedStandaloneViewport() == mode.view }
+                compose.onNodeWithText("Photo ▾", substring = false).assertIsDisplayed()
+                val restored = requireNotNull(readRegularCheckpoint(store))
+                assertEquals(receipt.getLong("catalogRevision"), restored.catalog.revision)
+                assertEquals(refFrom(receipt.getJSONObject("active")), restored.loaded.ref)
+                assertEquals(receipt.getString("fingerprint"), fingerprint(restored.loaded.state))
+                val before = requireNotNull(restored.loaded.state.regular)
+                assertEquals(mode.view, before.viewport)
+                assertRegularCheckpoint(restored, uri, horizontalRegular, listOf(originalRegular), emptyList())
+                assertStandaloneSource(uri, sourceSha)
+                waitStandalonePixels(horizontal = true, vertical = false)
+
+                // No tool or control is selected after restart. The visible slider must be the restored Contrast target.
+                compose.onNode(hasText("Contrast", substring = false) and isSelected()).assertIsDisplayed()
+                val slider = compose.onNodeWithContentDescription(mode.slider, substring = false)
+                assertEquals(0f, mountedContrast(slider), 0f)
+                assertContrastReadout(0f)
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+
+                slider.performTouchInput {
+                    down(center)
+                    moveTo(Offset(width * .18f, center.y))
+                    up()
+                }
+                compose.waitUntil(10_000) { mountedContrast(slider) <= -.35f }
+                val fresh = mountedContrast(slider)
+                assertContrastReadout(fresh)
+                val edited = horizontalRegular.copy(grade = horizontalRegular.grade.copy(contrast = fresh))
+                val changed = awaitRegularCheckpoint(store, uri, edited,
+                    undo = listOf(originalRegular, horizontalRegular), redo = emptyList(), previous = restored)
+                val changedState = requireNotNull(changed.loaded.state.regular)
+                assertEquals(before.copy(document = edited, contentRevision = before.contentRevision + 1,
+                    history = EditHistory(listOf(originalRegular, horizontalRegular), emptyList())), changedState)
+
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                val undone = awaitRegularCheckpoint(store, uri, horizontalRegular,
+                    undo = listOf(originalRegular), redo = listOf(edited), previous = changed)
+                assertEquals(changedState.copy(document = horizontalRegular,
+                    contentRevision = changedState.contentRevision + 1,
+                    history = EditHistory(listOf(originalRegular), listOf(edited))), undone.loaded.state.regular)
+                assertEquals(0f, mountedContrast(slider), 0f)
+                assertStandaloneSource(uri, sourceSha)
+                Log.i(STANDALONE_TAG, "regular-gesture-reopen seedPid=$seedPid pid=$pid heldContrast=$held" +
+                    " committedContrastRestored=true pixelsRetained=true freshContrast=$fresh oneUndo=true")
+            }
+        } finally {
+            heldGestureReceipt.delete()
+            standaloneOriginal.delete()
+        }
+    }
+
+    private fun mountedContrast(slider: SemanticsNodeInteraction): Float =
+        slider.assertIsDisplayed().assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+
+    private fun assertContrastReadout(value: Float) {
+        val label = String.format(Locale.US, "%+.2f", value)
+        compose.onNode(hasText(label, substring = false) and
+            hasAnyAncestor(hasTestTag("regular-adjustment-summary"))).assertIsDisplayed()
     }
 
     private fun setStandaloneLightViewport(): NativeRegularViewport {

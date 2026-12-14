@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.UUID
 
 /**
  * Versioned, deterministic, bounded pure-Kotlin project format.
@@ -43,6 +44,9 @@ object EditDocumentCodec {
     private const val ORDINARY_UPRIGHT_VERSION = "24"
     private const val HORIZONTAL_UPRIGHT_VERSION = "25"
     private const val EDGE_LIGHTENING_VERSION = "26"
+    private const val FRAME_SHAPE_ORDER_VERSION = "27"
+    private const val FRAME_SHAPE_ORDER_KEY = "creative.frameShapeOrder"
+    private const val FRAME_SHAPE_LAYOUT_KEY = "creative.frameShapeOrder.layout"
     private const val EDGE_LIGHTENING_LAYOUT_KEY = "edgeLightening.layout"
     private const val EDGE_LIGHTENING_KEY = "edgeLightening.amount"
     private const val ORDINARY_UPRIGHT_LAYOUT_KEY = "upright.layout"
@@ -251,6 +255,17 @@ object EditDocumentCodec {
             fields[EDGE_LIGHTENING_KEY] = document.edgeLightening.toString()
         } else {
             fields["version"] = recipeVersion
+        }
+        document.creative.frameShapeOrder?.let { order ->
+            val baseVersion = if (document.edgeLightening != 0f) EDGE_LIGHTENING_VERSION else recipeVersion
+            require(baseVersion in edgeLighteningLayouts || baseVersion == EDGE_LIGHTENING_VERSION)
+            require(order.size <= CreativeRaster.MAX_SHAPES + 1)
+            fields["version"] = FRAME_SHAPE_ORDER_VERSION
+            fields[FRAME_SHAPE_LAYOUT_KEY] = baseVersion
+            fields[FRAME_SHAPE_ORDER_KEY] = order.joinToString(",") {
+                val prefix = if (it.kind == FrameShapeKind.FRAME) "F" else "S"
+                "$prefix:${it.id}"
+            }
         }
         if (hasUpright) {
             require(layout in ordinaryUprightLayouts) { "Ordinary Upright needs an ordinary photo recipe." }
@@ -556,12 +571,20 @@ object EditDocumentCodec {
             return count
         }
 
-        val edgeLighteningVersion = fields["version"] == EDGE_LIGHTENING_VERSION
+        val orderedCreative = fields["version"] == FRAME_SHAPE_ORDER_VERSION
+        val storedVersion = if (orderedCreative) {
+            fields[FRAME_SHAPE_LAYOUT_KEY]?.takeIf { it in edgeLighteningLayouts || it == EDGE_LIGHTENING_VERSION }
+                ?: return null
+        } else {
+            if (fields.keys.any { it.startsWith(FRAME_SHAPE_ORDER_KEY) }) return null
+            fields["version"]
+        }
+        val edgeLighteningVersion = storedVersion == EDGE_LIGHTENING_VERSION
         val recipeVersion = if (edgeLighteningVersion) {
             fields[EDGE_LIGHTENING_LAYOUT_KEY]?.takeIf { it in edgeLighteningLayouts } ?: return null
         } else {
             if (EDGE_LIGHTENING_KEY in fields || EDGE_LIGHTENING_LAYOUT_KEY in fields) return null
-            fields["version"]
+            storedVersion
         }
         val edgeLightening = if (edgeLighteningVersion) {
             val value = fields[EDGE_LIGHTENING_KEY] ?: return null
@@ -957,6 +980,29 @@ object EditDocumentCodec {
             ))
         }
 
+        val creative = if (orderedCreative) {
+            val value = fields[FRAME_SHAPE_ORDER_KEY] ?: return null
+            val entries = value.split(',', limit = CreativeRaster.MAX_SHAPES + 2)
+            if (entries.size > CreativeRaster.MAX_SHAPES + 1) return null
+            val order = entries.map { entry ->
+                if (entry.length != 38 || entry[1] != ':') return null
+                val kind = when (entry[0]) {
+                    'F' -> FrameShapeKind.FRAME
+                    'S' -> FrameShapeKind.SHAPE
+                    else -> return null
+                }
+                val id = runCatching { UUID.fromString(entry.substring(2)) }.getOrNull() ?: return null
+                FrameShapeLayer(kind, id)
+            }
+            val shapeIds = order.filter { it.kind == FrameShapeKind.SHAPE }.map { it.id }
+            val frameIds = order.filter { it.kind == FrameShapeKind.FRAME }.map { it.id }
+            if (shapeIds.size != shapes.size || frameIds.size != (if (photoFrame == null) 0 else 1)) return null
+            runCatching {
+                CreativeDocument(texts, ink, shapes.mapIndexed { index, shape -> shape.copy(id = shapeIds[index]) },
+                    stickers, photoFrame?.copy(id = frameIds.single()), order)
+            }.getOrNull() ?: return null
+        } else CreativeDocument(texts, ink, shapes, stickers, photoFrame)
+
         return EditDocument(
             grade = grade,
             quarterTurns = (fields["rotation"]?.toIntOrNull() ?: 0).mod(4),
@@ -970,7 +1016,7 @@ object EditDocumentCodec {
             masks = masks,
             privacy = privacy,
             cropFrame = frame,
-            creative = CreativeDocument(texts, ink, shapes, stickers, photoFrame),
+            creative = creative,
             cropFrameRatioLocked = frame != null && fields["crop.frame.locked"] == "true",
             precisionLens = lens,
             precisionDetail = detail,
@@ -990,7 +1036,7 @@ object EditDocumentCodec {
                 whiteBalance.isNeutral && tone.isNeutral && curve.isNeutral && saturation.isNeutral &&
                 componentCurves.isNeutral && mixer.isNeutral) || it.supportsPrecisionRecipe()
         }?.takeIf {
-            if (!edgeLighteningVersion && !uprightVersion && !verticalAlignmentVersion &&
+            if (!orderedCreative && !edgeLighteningVersion && !uprightVersion && !verticalAlignmentVersion &&
                 version != PRECISION_PROFILE_VERSION && !perspectiveVersion &&
                 !whiteBalanceVersion && !toneVersion && !curveVersion && !saturationVersion &&
                 !componentCurvesVersion && !colorMixerVersion) true else {

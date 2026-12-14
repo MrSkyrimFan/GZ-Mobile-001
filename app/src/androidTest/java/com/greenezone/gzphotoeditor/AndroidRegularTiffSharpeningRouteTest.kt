@@ -1995,6 +1995,11 @@ class AndroidRegularTiffSharpeningRouteTest {
     @Test fun mixedProfilePrecisionKeepsEditablePaintedApertureThroughBring() =
         verifyThreeLayerPrecisionReopens(RegularWorkingProfile.SRGB, LayerAperture.PAINTED)
 
+    @Test fun mixedPaintedPrecisionFinalRegularSaveReopensAndBringsOneChangedFinish() =
+        verifyThreeLayerPrecisionReopens(
+            RegularWorkingProfile.SRGB, LayerAperture.PAINTED, finalRegularSave = true
+        )
+
     @Test fun isolatedPrecisionGroupKeepsItsOpacityAndPhotosThroughBring() =
         verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, isolatedGroup = true)
 
@@ -2019,7 +2024,7 @@ class AndroidRegularTiffSharpeningRouteTest {
     private fun verifyThreeLayerPrecisionReopens(
         topProfile: RegularWorkingProfile, aperture: LayerAperture = LayerAperture.NONE,
         isolatedGroup: Boolean = false, maskedGroup: Boolean = false, nestedGroup: Boolean = false,
-        clipped: Boolean = false, clippedGroup: Boolean = false
+        clipped: Boolean = false, clippedGroup: Boolean = false, finalRegularSave: Boolean = false
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = RegularWorkingProfile.DISPLAY_P3
@@ -2029,6 +2034,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val seedName = "Typed pair $suffix"
         val finishName = "Typed three $suffix"
         val relocatedName = "Relinked mix $suffix"
+        val regularName = "Typed Regular $suffix"
         val lowerOpacity = .75f
         val middleOpacity = .625f
         val topOpacity = .5f
@@ -2037,6 +2043,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val exposure = .5f
         val recipe = EditDocument(grade = Grade(exposure = exposure))
         val convertedPaintedTop = topProfile != profile && aperture == LayerAperture.PAINTED
+        check(!finalRegularSave || convertedPaintedTop)
         val exerciseMixedRelink = topProfile != profile && aperture == LayerAperture.NONE
         val independentCoverage = if (convertedPaintedTop) {
             // Density 128 restores 127 of 255 at the hard conceal center and subtract hole.
@@ -2224,6 +2231,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 for (name in listOf(relocatedName, finishName, seedName)) ProStore.deletionTarget(fixture.storage, name)?.let {
                     assertTrue(ProStore.deleteNamed(fixture.storage, it))
                 }
+                if (finalRegularSave) assertTrue(ProjectStore.delete(fixture.storage, regularName))
             }.use {
                 assertTrue(ProStore.save(fixture.storage, seedName, seed, seed))
                 val seedProject = requireNotNull(ProStore.loadNamed(fixture.storage, seedName))
@@ -2586,12 +2594,143 @@ class AndroidRegularTiffSharpeningRouteTest {
                     for ((uri, bytes) in originals) assertArrayEquals(bytes, fixture.read(uri))
                     assertEquals(seedProject, ProStore.loadNamed(fixture.storage, seedName))
 
-                    if (convertedPaintedTop) {
+                    if (convertedPaintedTop && !finalRegularSave) {
                         bring(editor, "Photo editing Pro", "Photo Pro ▾")
                         val repeated = editor.awaitPro { it.ownerId == reopenedPro.ownerId }
                         assertEquals(finished, repeated.document)
                         assertEquals(saved.project, repeated.saveTarget.savedRef)
                         assertEquals(saved, ProStore.loadNamed(fixture.storage, finishName))
+                        for ((uri, bytes) in originals) assertArrayEquals(bytes, fixture.read(uri))
+                    }
+
+                    if (finalRegularSave) {
+                        assertNull("The new Regular derivative must start without a named save target", returned.savedRef)
+                        val developTools = compose.onNodeWithTag("regular-develop-tools")
+                        compose.waitUntil(15_000) { developTools.isDisplayed() }
+                        developTools.performScrollToNode(exposureControl)
+                        compose.onNode(exposureControl and hasAnyAncestor(hasTestTag("regular-develop-tools")))
+                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        val finalExposure = -.25f
+                        val finalRecipe = EditDocument(grade = Grade(exposure = finalExposure))
+                        editor.setExposure(finalExposure, "-0.25")
+                        val changed = editor.awaitRegular {
+                            it.ownerId == returned.ownerId && it.document == finalRecipe
+                        }
+                        assertEquals(returned.contentRevision + 1, changed.contentRevision)
+                        assertEquals(returned.history.undo + returned.document, changed.history.undo)
+                        assertTrue(changed.history.redo.isEmpty())
+                        assertEquals(returned.uri, changed.uri)
+                        assertEquals(returned.precision, changed.precision)
+
+                        editor.saveProject("  Typed  Regular $suffix  ", scrollToCommand = true)
+                        val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, regularName)) {
+                            "Regular Save did not create the normalized project $regularName"
+                        }
+                        assertEquals(regularName, named.project.name)
+                        assertEquals(changed.uri, named.content.image)
+                        assertEquals(finalRecipe, named.content.document)
+                        val regularManifest = requireNotNull(named.content.linkedWork)
+                        val root = native.open(regularManifest)
+                        assertEquals("REGULAR", root.getString("mode"))
+                        assertEquals(33, root.getInt("version"))
+                        val savedRegularWork = native.decode(regularManifest)
+                        val savedRegular = requireNotNull(savedRegularWork.regular)
+                        val savedPro = requireNotNull(savedRegularWork.pro)
+                        val regularLink = requireNotNull(savedRegularWork.link)
+                        val savedDerivative = requireNotNull(regularLink.derivative)
+                        assertTrue(regularLink.isLayeredPrecision)
+                        assertEquals(profile, regularLink.precisionProfile)
+                        assertEquals(changed.ownerId, savedRegular.ownerId)
+                        assertEquals(changed.document, savedRegular.document)
+                        assertEquals(changed.history, savedRegular.history)
+                        assertEquals(changed.precision, savedRegular.precision)
+                        assertEquals(changed.uri, savedDerivative.uri)
+                        assertEquals(changed.precision?.sha256, savedDerivative.sha)
+                        assertEquals(profile, savedDerivative.precisionPng16?.profile)
+                        assertEquals("Regular Save must carry the painted parent and its first finish",
+                            finished, native.pro(savedDerivative.parent))
+                        assertEquals(finished, savedPro.document)
+                        assertEquals(reopenedPro.ownerId, savedPro.ownerId)
+                        assertEquals(saved.project, savedPro.saveTarget.savedRef)
+
+                        editor.openProject(regularName, restoredPhoto = true)
+                        val reopened = editor.awaitRegular {
+                            it.ownerId != changed.ownerId && it.savedRef == named.project
+                        }
+                        assertEquals(finalRecipe, reopened.document)
+                        assertEquals(finalRecipe, reopened.clean)
+                        assertEquals(changed.history, reopened.history)
+                        assertEquals(changed.contentRevision, reopened.contentRevision)
+                        assertEquals(changed.sourceId, reopened.sourceId)
+                        assertEquals(changed.sourceRevision, reopened.sourceRevision)
+                        assertEquals(changed.uri, reopened.uri)
+                        assertEquals(changed.precision, reopened.precision)
+                        assertEquals(RegularPrecisionFormat.PNG16, reopened.precisionFormat)
+
+                        val finalDelivery = fixture.png("typed-final-regular-delivery", SENTINEL)
+                        editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                        editor.deliverPngExport(finalDelivery) {
+                            assertArrayEquals(SENTINEL, fixture.read(finalDelivery))
+                            val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                            val request = requireNotNull(PhotoExportRequest.decode(pending))
+                            assertEquals(PendingExportPhase.PICKING, pending.phase)
+                            assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                            assertEquals(finalRecipe, request.edits)
+                            assertEquals(reopened.precision, request.precision)
+                            assertEquals(savedDerivative.parent, request.layeredPrecisionParent)
+                        }
+                        compose.waitUntil(15_000) {
+                            journal.read(ExportWorkspace.PHOTO) == null &&
+                                !fixture.read(finalDelivery).contentEquals(SENTINEL)
+                        }
+                        editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                        val finalPng = DeliveryPng(fixture.read(finalDelivery), profileBytes)
+                        val finalGain = Math.pow(2.0, finalExposure.toDouble())
+                        var changedSample = false
+                        var partialAlpha = false
+                        for ((x, y) in samples) {
+                            val rgb = IntArray(3) { channel -> encoded(linear(exposed.channel(x, y, channel)) * finalGain) }
+                            val alpha = exposed.channel(x, y, 3)
+                            finalPng.expect(x, y, rgb[0], rgb[1], rgb[2], alpha)
+                            changedSample = changedSample || rgb.indices.any { rgb[it] != exposed.channel(x, y, it) }
+                            partialAlpha = partialAlpha || alpha in 1..65_534
+                        }
+                        assertTrue("The sample set must distinguish the changed finish", changedSample)
+                        assertTrue("The sample set must include straight translucent alpha", partialAlpha)
+
+                        bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                        val applied = editor.awaitPro { it.ownerId != reopenedPro.ownerId }
+                        assertEquals("Exactly one finish should follow the saved painted parent",
+                            2, applied.document.linkedFinishes.size)
+                        assertEquals(finished,
+                            applied.document.copy(linkedFinishes = applied.document.linkedFinishes.dropLast(1)))
+                        assertEquals(savedPro.contentRevision + 1, applied.contentRevision)
+                        assertEquals(savedPro.history.undo.size + 1, applied.history.undo.size)
+                        assertEquals(finished, applied.history.undo.last().document)
+                        assertTrue(applied.history.redo.isEmpty())
+                        assertEquals(saved.project, applied.saveTarget.savedRef)
+                        val appliedFinish = applied.document.linkedFinishes.last()
+                        assertEquals(finalRecipe, native.finishRecipe(appliedFinish))
+                        assertEquals(savedDerivative.parent.sha, appliedFinish.proParentSha)
+                        assertEquals(savedDerivative.sha, appliedFinish.derivativeSha)
+
+                        bring(editor, "Photo editing", "Photo ▾")
+                        val rebased = editor.awaitRegular {
+                            it.ownerId != reopened.ownerId && it.uri != reopened.uri &&
+                                it.precision != null && it.document == EditDocument()
+                        }
+                        assertEquals(RegularPrecisionFormat.PNG16, rebased.precisionFormat)
+                        finalPng.assertSameSamples(DeliveryPng(fixture.read(rebased.uri), profileBytes))
+                        bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                        val repeated = editor.awaitPro { it.ownerId == applied.ownerId }
+                        assertEquals("Unchanged Bring must not append a finish", applied.document, repeated.document)
+                        assertEquals(applied.contentRevision, repeated.contentRevision)
+                        assertEquals(applied.history, repeated.history)
+                        assertEquals(applied.saveTarget, repeated.saveTarget)
+                        assertEquals(named, ProjectStore.loadNamed(fixture.storage, regularName))
+                        assertEquals(saved, ProStore.loadNamed(fixture.storage, finishName))
+                        assertEquals(seedProject, ProStore.loadNamed(fixture.storage, seedName))
+                        exposed.assertSameSamples(DeliveryPng(fixture.read(reopened.uri), profileBytes))
                         for ((uri, bytes) in originals) assertArrayEquals(bytes, fixture.read(uri))
                     }
 

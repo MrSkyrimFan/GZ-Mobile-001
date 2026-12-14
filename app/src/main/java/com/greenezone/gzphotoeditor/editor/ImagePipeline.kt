@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.ColorSpace
@@ -262,9 +263,14 @@ object ImagePipeline {
         input: Bitmap, document: EditDocument, stickers: RegularStickerBitmaps?, cancelCheck: (() -> Unit)? = null
     ): Bitmap = render(input, document, null, stickers, cancelCheck)
 
+    internal fun renderWithFrameBounds(
+        input: Bitmap, document: EditDocument, stickers: RegularStickerBitmaps?, cancelCheck: (() -> Unit)?,
+        frameBounds: (Int, Int) -> RectF
+    ): Bitmap = render(input, document, null, stickers, cancelCheck, frameBounds)
+
     private fun render(
         input: Bitmap, document: EditDocument, gifColors: GifColors?, stickers: RegularStickerBitmaps?,
-        cancelCheck: (() -> Unit)?
+        cancelCheck: (() -> Unit)?, frameBounds: ((Int, Int) -> RectF)? = null
     ): Bitmap {
         require(document.precisionLens.isNeutral && document.precisionPerspective.isNeutral) {
             "This optical recipe needs its verified high-bit source."
@@ -289,7 +295,8 @@ object ImagePipeline {
                     else image.copy(Bitmap.Config.ARGB_8888, true)
                         ?: throw IllegalStateException("Cannot allocate drawing layer")
                 try {
-                    CreativeRaster.drawInto(target, document.creative, stickers, cancelCheck)
+                    CreativeRaster.drawIntoWithFrameBounds(target, document.creative, stickers, cancelCheck,
+                        frameBounds?.invoke(target.width, target.height))
                 } catch (error: Throwable) {
                     if (target !== image && !target.isRecycled) target.recycle()
                     throw error
