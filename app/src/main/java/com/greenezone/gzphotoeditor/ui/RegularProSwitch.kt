@@ -121,18 +121,25 @@ internal suspend fun preparePrecisionPhoto(
     uri: Uri,
     edits: EditDocument?,
     expected: RegularPrecisionSource.Identity? = null,
-    format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
+    format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
+    onPreparationStage: ((String) -> Unit)? = null
 ): PreparedRegularPhoto {
     val source = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
+        onPreparationStage?.invoke("Original open started")
         val stream = context.contentResolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
-        stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
+        stream.use {
+            onPreparationStage?.invoke("Source decode and identity check started")
+            RegularDevelopSource.open(it, format, expected) { job.ensureActive() }
+        }
     }
-    return prepareDecodedPrecisionPhoto(context, source, edits)
+    onPreparationStage?.invoke("Source decoded and verified")
+    return prepareDecodedPrecisionPhoto(context, source, edits, onPreparationStage)
 }
 
 internal suspend fun prepareDecodedPrecisionPhoto(
-    context: Context, source: RegularDevelopSource, edits: EditDocument?
+    context: Context, source: RegularDevelopSource, edits: EditDocument?,
+    onPreparationStage: ((String) -> Unit)? = null
 ): PreparedRegularPhoto {
     var original: Bitmap? = null
     var preview: Bitmap? = null
@@ -144,15 +151,24 @@ internal suspend fun prepareDecodedPrecisionPhoto(
             val job = currentCoroutineContext()
             val neutral = recipe == EditDocument()
             if (!neutral && source is RegularRawCameraSource && recipe.hasExposureOnlyPrecisionDevelop()) {
+                onPreparationStage?.invoke("Combined neutral and edited previews started")
                 val (untouched, adjusted) = source.neutralAndEditedProxies(
                     ImagePipeline.PREVIEW_MAX_EDGE, recipe.grade.exposure
                 ) { job.ensureActive() }
                 original = untouched.previewBitmap()
                 job.ensureActive()
                 preview = adjusted.previewBitmap()
+                onPreparationStage?.invoke("Combined neutral and edited previews ready")
             } else {
+                onPreparationStage?.invoke("Neutral preview started")
                 original = precisionDisplay(source, 0f) { job.ensureActive() }
-                preview = if (neutral) original else precisionDisplay(source, recipe, context.cacheDir) { job.ensureActive() }
+                onPreparationStage?.invoke("Neutral preview ready")
+                preview = if (neutral) original else {
+                    onPreparationStage?.invoke("Edited preview started")
+                    precisionDisplay(source, recipe, context.cacheDir) { job.ensureActive() }.also {
+                        onPreparationStage?.invoke("Edited preview ready")
+                    }
+                }
             }
         }
         currentCoroutineContext().ensureActive()

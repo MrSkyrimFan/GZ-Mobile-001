@@ -632,6 +632,8 @@ fun PhotoEditorScreen(
     registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null,
     canKeepCollageChildDraft: (CollageChildRevision) -> Boolean = { false },
     onKeepCollageChildDraft: ((CollageChildRevision) -> Boolean)? = null,
+    onNativeRestoreStage: ((String) -> Unit)? = null,
+    onNativeExportStage: ((String) -> Unit)? = null,
     collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -759,7 +761,9 @@ fun PhotoEditorScreen(
     var exportNoticeVersion by remember { mutableIntStateOf(0) }
     var operationBusy by remember { mutableStateOf(false) }
     val busy by remember { derivedStateOf { operationBusy || tilePublishing() } }
-    val photoExport = rememberPhotoExportController(startupJournal, restorePending = tileEntryBaseline == null) {
+    val photoExport = rememberPhotoExportController(
+        startupJournal, restorePending = tileEntryBaseline == null, onExportStage = onNativeExportStage
+    ) {
         exportNoticeVersion++
         notice = it
     }
@@ -3007,7 +3011,10 @@ fun PhotoEditorScreen(
         )
     }
 
-    suspend fun prepareNativePhoto(state: NativeWorkState, recoveredOwner: Boolean = false): PreparedRegularPhoto? {
+    suspend fun prepareNativePhoto(
+        state: NativeWorkState, recoveredOwner: Boolean = false,
+        onPreparationStage: ((String) -> Unit)? = null
+    ): PreparedRegularPhoto? {
         val regular = state.regular ?: return null
         if (recoveredOwner && regular.uri.authority == context.packageName + ".nativework") {
             withContext(Dispatchers.IO) { RegularPortablePhotoFile.restoreAcceptedArtwork(context, regular.uri) }
@@ -3027,7 +3034,9 @@ fun PhotoEditorScreen(
                 }
                 return prepareDecodedPrecisionPhoto(context, currentCamera, regular.document)
             }
-            return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat)
+            return preparePrecisionPhoto(
+                context, regular.uri, regular.document, expected, regular.precisionFormat, onPreparationStage
+            )
         }
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
             val id = UUID.fromString(regular.sourceId.removePrefix(CATALOG_SOURCE_PREFIX))
@@ -3445,8 +3454,77 @@ fun PhotoEditorScreen(
         return CatalogNamedOriginal(departure, named, manifest, identity, asset)
     }
 
+    suspend fun prepareMountedCanonNamedPhoto(
+        state: NativeWorkState, named: NamedProjectRef, departure: PhotoDeparture
+    ): PreparedRegularPhoto? {
+        if (onDoneCollagePhoto != null || departure.kind != PhotoDepartureKind.OPEN_PROJECT ||
+            !isStandaloneRegular(state)) return null
+        val regular = state.regular ?: return null
+        val expected = regular.precision ?: return null
+        if (regular.savedRef != named || regular.precisionFormat != RegularPrecisionFormat.CANON_450D_CR2 ||
+            regular.document.precisionLens.calibrationProfile == null ||
+            regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX) ||
+            regular.uri.authority == context.packageName + ".nativework") return null
+        val camera = precisionSource as? RegularRawCameraSource ?: return null
+        if (camera.format != regular.precisionFormat || camera.identity != expected) return null
+        val neutral = original ?: return null
+        val edited = previewState.processed ?: return null
+        if (neutral === edited || neutral.config != Bitmap.Config.ARGB_8888 ||
+            edited.config != Bitmap.Config.ARGB_8888) return null
+        val dimensions = expected.width to expected.height
+        val stamp = PreviewStamp(neutral, regular.document)
+
+        fun ownsPreview(): Boolean {
+            val current = standaloneRegularRoot()?.state?.regular ?: return false
+            return nativeReady && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+                pendingDeparture == departure && departureOwned(departure) && selectedProject == named &&
+                current.sourceId == regular.sourceId && current.sourceRevision == regular.sourceRevision &&
+                current.uri == regular.uri && current.precision == expected &&
+                current.precisionFormat == regular.precisionFormat &&
+                sourceUri == regular.uri && precisionSource === camera && sourceSize == dimensions &&
+                document == regular.document && !compare && outputProof == null &&
+                !widePreviewRequested && !hdrPreviewRequested &&
+                original === neutral && previewState.processed === edited && previewState.processedStamp == stamp &&
+                !neutral.isRecycled && !edited.isRecycled
+        }
+
+        if (!ownsPreview()) return null
+        withContext(Dispatchers.IO) {
+            val job = currentCoroutineContext()
+            val input = resolver.openInputStream(regular.uri) ?: throw IOException("The RAW original is unavailable.")
+            input.use { RegularPrecisionSource.verifyOriginal(it, expected) { job.ensureActive() } }
+        }
+        if (!ownsPreview()) return null
+
+        // The staged open can be discarded independently of the still-mounted editor.
+        var neutralCopy: Bitmap? = null
+        var editedCopy: Bitmap? = null
+        try {
+            withContext(Dispatchers.Default) {
+                val job = currentCoroutineContext()
+                job.ensureActive()
+                neutralCopy = neutral.copy(Bitmap.Config.ARGB_8888, false)
+                if (neutralCopy != null) {
+                    job.ensureActive()
+                    editedCopy = edited.copy(Bitmap.Config.ARGB_8888, false)
+                }
+            }
+            if (!ownsPreview()) return null
+            val bitmap = neutralCopy ?: return null
+            val preview = editedCopy ?: return null
+            val prepared = PreparedRegularPhoto(bitmap, dimensions, preview, camera)
+            neutralCopy = null
+            editedCopy = null
+            return prepared
+        } finally {
+            neutralCopy?.recycle()
+            editedCopy?.recycle()
+        }
+    }
+
     suspend fun prepareNamedWorkspace(
         manifest: NativeManifestRef, named: NamedProjectRef,
+        regularDeparture: PhotoDeparture? = null,
         onSourceUnavailable: suspend (NativeWorkState) -> Unit = {}
     ): PreparedNamedWorkspace? {
         val recovered = when (val loaded = nativeStore.loadNamed(manifest, named)) {
@@ -3466,7 +3544,8 @@ fun PhotoEditorScreen(
         var photo: PreparedRegularPhoto? = null
         var transferred = false
         try {
-            photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
+            photo = regularDeparture?.let { prepareMountedCanonNamedPhoto(prepared.state, named, it) }
+                ?: prepareNativePhoto(prepared.state, recoveredOwner = true)
             val result = PreparedNamedWorkspace(named, prepared, photo)
             transferred = true
             return result
@@ -3993,8 +4072,11 @@ fun PhotoEditorScreen(
         var prepared: PreparedRegularPhoto? = null
         var preserveIndependentPro = false
         try {
+            onNativeRestoreStage?.invoke("Store recovery started")
             val catalog = when (val restored = nativeStore.recover()) {
-                is NativeWorkResult.Ok -> restored.value
+                is NativeWorkResult.Ok -> restored.value.also {
+                    onNativeRestoreStage?.invoke("Store recovered")
+                }
                 is NativeWorkResult.Failed -> {
                     proDocument = ProDocument()
                     proSession = ProWorkspaceSession()
@@ -4024,6 +4106,7 @@ fun PhotoEditorScreen(
                 }
                 return@LaunchedEffect
             }
+            onNativeRestoreStage?.invoke("Active record load started")
             when (val loaded = nativeStore.load(active.ref)) {
                 is NativeWorkResult.Failed -> {
                     proDocument = ProDocument()
@@ -4033,10 +4116,14 @@ fun PhotoEditorScreen(
                 }
                 is NativeWorkResult.Ok -> {
                     val state = loaded.value.state
+                    onNativeRestoreStage?.invoke("Active record loaded")
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
-                    prepared = prepareNativePhoto(state, recoveredOwner = true)
+                    onNativeRestoreStage?.invoke("Photo preparation started")
+                    prepared = prepareNativePhoto(state, recoveredOwner = true, onPreparationStage = onNativeRestoreStage)
+                    onNativeRestoreStage?.invoke("Photo prepared")
                     applyNativeWork(state, prepared, preserveIndependentPro)
+                    onNativeRestoreStage?.invoke("Work installed")
                     prepared = null
                     nativeActive = loaded.value
                     val nativeRoute = (route ?: state.mode).workspace()
@@ -4062,6 +4149,7 @@ fun PhotoEditorScreen(
         } finally {
             prepared?.discard()
             nativeReady = true
+            onNativeRestoreStage?.invoke("Editor marked ready")
         }
     }
 
@@ -6576,7 +6664,9 @@ fun PhotoEditorScreen(
                                         var adopted = false
                                         operationBusy = true
                                         try {
-                                            staged = prepareNamedWorkspace(manifest, loaded.project) { state ->
+                                            staged = prepareNamedWorkspace(
+                                                manifest, loaded.project, regularDeparture = captured
+                                            ) { state ->
                                                 val candidate = findCatalogNamedOriginal(
                                                     state, captured, loaded.project, manifest
                                                 )

@@ -102,8 +102,10 @@ internal class CanonCr2Sensor private constructor(
     private val previewSamples by lazy { PreviewSamples(layout, blackLevels, whiteLevel, samples) }
 
     fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
-        require(layout == CanonCr2Layout.EOS_500D)
-        RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
+        require(layout == CanonCr2Layout.EOS_450D || layout == CanonCr2Layout.EOS_500D)
+        val camera = if (layout == CanonCr2Layout.EOS_450D) RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
+            else RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+        camera.writeDemosaicedCameraRow(
             y, 0, columns.size, target, 1.0 / asShotNeutral[0], 1.0 / asShotNeutral[2],
             previewSamples::at, { it }, checkActive, columns
         )

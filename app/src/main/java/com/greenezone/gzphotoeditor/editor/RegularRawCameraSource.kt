@@ -22,20 +22,13 @@ internal class RegularRawCameraSource private constructor(
             PrecisionTiff16.ColorSpace.SRGB -> srgb
             PrecisionTiff16.ColorSpace.DISPLAY_P3 -> displayP3
         }
-        val pieces = (identity.width + DngSensor.MAX_EDGE - 1) / DngSensor.MAX_EDGE
-        val span = identity.width / pieces
-        check(span * pieces == identity.width)
-        val camera = FloatArray(span * 3)
-        val output = FloatArray(camera.size)
-        return RegularLinearRows(false) { y, destination ->
-            require(destination.size >= identity.width * 3)
-            // Divide registered native sizes into equal rows within the matrix transform's bound.
-            for (start in 0 until identity.width step span) {
-                writeCameraRow(y, start, span, camera, checkActive)
-                transform.writeLinearRgbRow(camera, output, checkActive)
-                output.copyInto(destination, start * 3)
-            }
-        }
+        return rawCameraLinearRows(identity.width, transform, checkActive, writeCameraRow)
+    }
+
+    fun canon450dOpticalRows(checkActive: () -> Unit): RegularLinearRows {
+        require(format == RegularPrecisionFormat.CANON_450D_CR2)
+        return rawCameraLinearRows(identity.width, srgb, checkActive, writeCameraRow,
+            previewWriter = checkNotNull(writePreviewCameraRow))
     }
 
     override fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.Info {
@@ -132,7 +125,9 @@ internal class RegularRawCameraSource private constructor(
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
                 neutral = sensor.asShotNeutral
                 writeRow = sensor::writeCameraRow
-                if (canon == CanonCr2Layout.EOS_500D) writePreviewRow = sensor::writePreviewCameraRow
+                if (canon == CanonCr2Layout.EOS_450D || canon == CanonCr2Layout.EOS_500D) {
+                    writePreviewRow = sensor::writePreviewCameraRow
+                }
             } else if (variant == RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14) {
                 val sensor = SonyTaggedArwSensor.open(source, variant, expected, checkActive)
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
@@ -157,6 +152,37 @@ internal class RegularRawCameraSource private constructor(
                 throw IOException("The ${variant.camera} white balance is outside the supported calibration.", failure)
             }
             return RegularRawCameraSource(identity, variant.format, writeRow, writePreviewRow, srgb, displayP3)
+        }
+    }
+}
+
+/** Develop full native rows in the same bounded pieces for interpolated previews and delivery. */
+internal fun rawCameraLinearRows(
+    width: Int, transform: DngColorTransform, checkActive: () -> Unit,
+    nativeWriter: (Int, Int, Int, FloatArray, () -> Unit) -> Unit,
+    previewWriter: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)? = null
+): RegularLinearRows {
+    val pieces = (width + DngSensor.MAX_EDGE - 1) / DngSensor.MAX_EDGE
+    val span = width / pieces
+    check(span * pieces == width)
+    // Optical interpolation still needs every native source column. Reuse the exact sites
+    // with the preview sampler's precomputed Canon slice offsets and calibrated values.
+    val previewColumns = previewWriter?.let {
+        Array(pieces) { piece -> IntArray(span) { column -> piece * span + column } }
+    }
+    val camera = FloatArray(span * 3)
+    val output = FloatArray(camera.size)
+    return RegularLinearRows(false) { y, destination ->
+        require(destination.size >= width * 3)
+        for (piece in 0 until pieces) {
+            val start = piece * span
+            if (previewWriter != null && previewColumns != null) {
+                previewWriter(y, previewColumns[piece], camera, checkActive)
+            } else {
+                nativeWriter(y, start, span, camera, checkActive)
+            }
+            transform.writeLinearRgbRow(camera, output, checkActive)
+            output.copyInto(destination, start * 3)
         }
     }
 }
