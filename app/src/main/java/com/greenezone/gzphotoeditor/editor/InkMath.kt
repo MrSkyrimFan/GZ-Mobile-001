@@ -136,6 +136,7 @@ object InkMath {
         // Intersections are computed in Double, then stored as Float. Repeating
         // an erase can round back to identical endpoints; preserve a true no-op.
         if (!changed || result == strokes) return EraseResult(strokes)
+        if (strokes.all { it.id == null }) return EraseResult(result)
         // Assign fragment identities only after the complete geometric result fits.
         // Anonymous legacy/CLEAR records keep their original representation.
         val used = strokes.mapNotNullTo(mutableSetOf()) { it.id }
