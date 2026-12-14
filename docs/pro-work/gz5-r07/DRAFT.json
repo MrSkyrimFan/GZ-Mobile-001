@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE DRAFT — implementation saved; static review/readback in progress; no compile or runtime claims",
+  "status": "SOURCE COMPLETE — whole-file readback and mechanical source review complete; uncompiled and unqualified; not READY",
   "base": "2c8b41b819946c1190f484cabd77dd0ebcc43215",
   "branch": "gpt/gz5-r07-src",
   "contract": [
@@ -20,12 +20,14 @@
     "Change only Store layered-finish explanation, preserving exact S03 publication observer."
   ],
   "protected": "No model/controller/ProStore/renderer/source/budget/geometry/publisher changes. No CI, artifacts, logs, PR or merge; root owns those and parent UI.",
-  "next": "Verify whole-file readbacks and mechanical source delta, trace malformed/context matrix for Pro2, and deliver exact component. Source requires Pro2 supportsLayeredFinish admission edit before runtime qualification.",
+  "next": "Deliver exact source component and expectations to root; no additional source changes unless review identifies a concrete correction.",
   "review": {
     "legacyBytes": "Plan an isolated NativeWorkCodec inspector for assignment detection after existing collection, so new pro(ref)/keepFinish reads cannot reorder or add old manifest records/derivatives.",
     "context": "retainedProDocuments already covers current/reset/entry, both history documents/resetDocuments and all baseline documents. Explicitly add derivative.parent and link.proOrigin; filter consuming doc with ProPrecisionBridge.isLayeredPrecision before recipes/dedup.",
     "admission": "Resolve outer40 to strict Int base27..38 in structural open and full decode; keep exact old switches/validation. End full decode with equality of actual retained assignment capability and outer40. Named old-label fast paths need a focused retained-context gate without unrelated one-photo admission expansion.",
-    "independentComponent": "Root assigned separate PSD empty-document guard on gpt/gz5-psd-guard, same2c8b base; write/readback that two-line component then resume R07. Do not inject PSD property dependency into R07."
+    "independentComponent": "Root assigned separate PSD empty-document guard on gpt/gz5-psd-guard, same2c8b base; write/readback that two-line component then resume R07. Do not inject PSD property dependency into R07.",
+    "namedLoaders": "Resolved with a bounded raw Pro-reference scan only on legacy named fast paths, after open() validates the version field. Profiled and layered loaders continue through the full decoder. Original requested-workspace return paths remain.",
+    "custody": "For outer40 only, encode reads normalized link.proOrigin with the owning collector before records/derivatives arrays are serialized, preserving origin-only finish dependencies. Negative detection cannot mutate original collectors."
   },
   "source": {
     "codec": {
@@ -49,5 +51,83 @@
     "head": "4d8c69b003cee298dec8df0a319f77cfe477fb4f",
     "blob": "0adadc03bd656fab15026316fac212ae672c58b9",
     "scope": "Two empty-Pro guards only; readback complete; not included in R07 source."
-  }
+  },
+  "readback": {
+    "implementationHead": "583fc8da0c586a68f19f837b56ae2a08e8ff33a3",
+    "codecBlob": "d094005866febd91bb807b5ac629970c9179fa29",
+    "storeBlob": "bed12df244ca427d8bd81e1340d21c0c285e40ac",
+    "fullContentsMatchAuthored": true,
+    "changedProductionPaths": 2,
+    "codecDelta": {
+      "added": 74,
+      "removed": 4
+    },
+    "storeDelta": {
+      "added": 1,
+      "removed": 1
+    },
+    "mechanicalInvariants": {
+      "encoderSelectionAndValidation": true,
+      "structuralLayeredGates": true,
+      "fullLayeredGates": true,
+      "verifyLayeredLink": true,
+      "retentionFunctions": true,
+      "proStateCodec": true,
+      "noPsdDependency": true,
+      "storeObserverAndAllOtherLines": true
+    },
+    "oldByteParity": "Every original encoder operation through link encoding is unchanged. The added inspector has separate decoded caches and retained sets and reads only; its budget callback is the same existing callback. With no contextual assignment, it cannot modify original records/derivatives or JSON. With assignment, only the new40 representation is emitted. This is source-level reasoning, not a runtime byte-comparison result."
+  },
+  "expectedChecks": [
+    {
+      "case": "Supported two-photo P3 PNG16/TIFF16 assignment retained after Bring, including Undo/Redo retention",
+      "expected": "Outer40, layeredBaseVersion is existing tier (normally28 for the assignment journey); full decode and correct named loader accept after Pro2 Bridge admission is joined."
+    },
+    {
+      "case": "Each context alone: current/reset/entry, Undo.document/Undo.resetDocument, Redo.document/Redo.resetDocument, baseline.entry/saved, derivative.parent, link.proOrigin",
+      "expected": "A consuming layered precision document with an assigned linked finish selects40; keep all other fields valid and retain an existing layered link. Origin-only dependencies must remain present in records/derivatives after prepare/cold recovery."
+    },
+    {
+      "case": "Same finish first retained by a single-photo document then consumed by a layered document; historical finish parent remains one-photo",
+      "expected": "Select40; consumer filtering occurs before recipe SHA deduplication and no historical parent-layered requirement is added."
+    },
+    {
+      "case": "Regular assignment before Bring, typed opening assignment, per-source profileEdits, independent single-photo finish only",
+      "expected": "Keep exactly the old label and canonical bytes; no assignment capability inferred from those contexts. Forcing40 on an otherwise valid layered base without an assigned layered finish refuses."
+    },
+    {
+      "case": "40 layeredBaseVersion missing, null, Boolean, string, fractional, 26,39 or out of range",
+      "expected": "Refuse in open and all load paths. Strict Int check also refuses raw lexical28.0; write raw JSON for this case because JSONObject serialization can normalize whole-valued numeric tokens."
+    },
+    {
+      "case": "Every non40 outer label with layeredBaseVersion present, including null value",
+      "expected": "Refuse structurally regardless of field value."
+    },
+    {
+      "case": "Old label with real retained layered assigned finish and layeredBaseVersion removed",
+      "expected": "Refuse full decode and both named loaders for their applicable modes, including old-label fast paths."
+    },
+    {
+      "case": "40 with wrong existing tier/topology/aperture/detail/source/profile/derivative binding or missing valid layered link",
+      "expected": "Existing base checks refuse;40 is not a wildcard."
+    },
+    {
+      "case": "27/28 accepted under existing rules with an independently wider Undo graph",
+      "expected": "Retain existing decoder acceptance when remaining rules and outer capability match; do not compare the base against a new encoder selection."
+    },
+    {
+      "case": "Malformed named record and later restoration of genuine record",
+      "expected": "Refuse without replacing healthy named work; genuine record reopens and returns decoded output, original source bytes, layer/placement IDs, owner/history, prior finish and alpha custody."
+    },
+    {
+      "case": "Legacy byte-parity witnesses including retained proOrigin/derivative histories without layered assignment",
+      "expected": "Exact prechange manifest bytes, digest, records and derivatives ordering/membership; use a baseline oracle, not encode/decode self-equality."
+    }
+  ],
+  "remaining": [
+    "Root independent source review and composition over its protected parent/Canon/S03/observer basis.",
+    "Pro2 Bridge supportsLayeredFinish admission and two owned TIFF mounted methods, including meaningful malformed/context controls.",
+    "Required qualification on complete joined inputs; no CI was dispatched, inspected or claimed by this author.",
+    "Separate PSD guard4d8c69b remains independent and requires Pro1 model carrier when composed."
+  ]
 }
