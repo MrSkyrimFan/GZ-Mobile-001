@@ -57,7 +57,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.test.espresso.Espresso.pressBack
+import android.view.KeyEvent
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
@@ -344,11 +344,11 @@ class GifPendingClipTest {
         await("the retained export review appears") {
             rule.onAllNodesWithText("Resume export", substring = false).fetchSemanticsNodes().size == 1
         }
-        pressBack()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         await("dialog Back dismisses the review") {
             rule.onAllNodesWithText("Resume export", substring = false).fetchSemanticsNodes().isEmpty()
         }
-        rule.onNodeWithText("Save your project edits before leaving?", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Unsaved changes", substring = false).assertDoesNotExist()
     }
     private fun preview(index: Int, color: Int) {
         await("the actual frame preview is mounted", 24_000L) {
@@ -371,8 +371,8 @@ class GifPendingClipTest {
     }
     private fun action(label: String) {
         actionReady(label)
-        rule.onNode(hasText(label, substring = false) and hasClickAction() and isEnabled())
-            .performScrollTo().performClick()
+        val node = rule.onNode(hasText(label, substring = false) and hasClickAction() and isEnabled())
+        if (label == "Reverse") node.performClick() else node.performScrollTo().performClick()
     }
     private fun option(label: String) {
         actionReady("Options")
