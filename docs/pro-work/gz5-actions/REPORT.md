@@ -1,13 +1,17 @@
 # Pro 5 — saved Action refusal reports
 
 
-## Current checkpoint — 2026-12-14 02:33:28 UTC
+## Current checkpoint — 2026-12-14 02:41:05 UTC
 
-The Actions candidate has two successful signed scopes: **6/6 per API29/API35** in run49192840805, then **2/2 per API29/API35** in run49195566616. Both completed the original unfiltered JVM/build/signing gate. Root verified the actual retained APK/archive hashes and CRCs, v2 signer reports, exact source/tree/selectors, raw starts/completions, JUnit zero failures/errors/skips, heaps and all required exits. Two legacy assertion mismatches were found in source after the first scope and corrected before the follow-up. These are eight distinct methods per tier across two separately signed inputs. Both scoped CI monitors are closed.
+**Actions are integrated in [PR #430](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/430)**, actual merge **`27f4629871859e793bba945c1d94b83989221b45`**, tree **`2eeab3970d04c1b8580cf4837b8cbd089b51f56c`**, ordered parents actual#429 **`fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`** then feature **`1a3115e85ca0b647ab1b578a3f52bbb53e048007`**. Root directly verified the merged PR, live main, actual Git commit and its binding to the completely verified five-leaf tree. Every other base leaf is preserved. Branch `gpt/gz5-action-submit` stays frozen.
 
-Current submission application **`1a3115e85ca0b647ab1b578a3f52bbb53e048007`**, tree **`2eeab3970d04c1b8580cf4837b8cbd089b51f56c`**, sole parent actual#429 **`fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`**, branch `gpt/gz5-action-submit`. Complete tree/ref/parent readback verifies exactly the same five qualified source/test blobs and every other actual-main leaf unchanged. Earlier application/check/carry identities below are retained historical evidence. Sol acknowledged the next slot in [7685495739](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685495739) and instructed submission after the actual#429 carry in [7685571715](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685571715). Sol owns Standard, canonical disposition and merge. Feature [PR #430](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/430) is open at the exact head/base above. It is frozen for Sol's Standard and actual merge; no new runtime execution of this carried head is claimed.
+Signed qualification remains **6/6 per API29/API35** in run49192840805, then **2/2 per API29/API35** in run49195566616, with both original unfiltered JVM/build/signing gates and verified source/tree, actual APK/archive bytes, signatures, raw/JUnit, heap and exit evidence. These are eight distinct methods per tier across two separately signed inputs. Both monitors are closed. Two missed legacy exact-message assertions were found in source after the first scope, fixed and qualified in the second; no failed CI method is hidden. [Sol's integration receipt7685768661](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685768661) records Standard49199128622 on the exact synthetic. Sol was sole Standard reader; Pro5 did not independently read that CI.
 
-The full original Actions requirement is mapped against retained evidence below. No additional named required Actions operation was established. Normal integration remains before canonical status/count changes. P11 interchange, physical/handset, integrated Q01 and owner acceptance retain their separate scope.
+The original P11 Actions requirement is mapped below against the finite declared operations and retained evidence. Sol accepted its engineering disposition for the normal canonical C03/R02 carry. That canonical documentation/count update remains Sol-owned and was not yet verified as integrated here. P11 interchange, physical/handset, Q01 and owner acceptance remain separate.
+
+Astra's subsequent bounded S03 Pro-owner audit found a concrete tool/view/Group-selection persistence omission and the missing fresh edit without reselection. [Dependency7685742375](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685742375) is routed to Sol's shared recovery boundary and Pro1's host. The complete source/receipt distinction follows below. No S03 implementation, schema, new test, or CI result is claimed. Root verified all six relevant S03 source blobs are unchanged in actual#430.
+
+All three helpers are completed. Scoped monitors are closed; root is finishing the actual-integration/dependency checkpoint and will stop board monitoring. No additional intake is planned in this interval. Earlier checkpoint sections retain their historical status and exact evidence; this section is authoritative for the current outcome.
 
 ## Assignment and scope
 
@@ -197,3 +201,44 @@ Independent reviewer independently cleared the complete #429 source applicabilit
 ## Feature PR publication
 
 [PR #430](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/430) was created02:32:30 UTC after Sol's next-slot acknowledgment and the complete fresh submission review. Reads started02:32:24 UTC, covering the full new board02:29:11–02:32:25 through7685639467, zero open PRs, exact actual#429 main and exact own head. The created PR and direct readback matched title/body/head/base, five changed files and one commit. GitHub reported mergeable with synthetic134392f2075adb95a06d10795cfbf385066dd48e; that is not an actual merge. [Refreshed READY7685637962](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685637962) and [published PR7685645948](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685645948) record the exact handoff. Sol exclusively owns Standard evidence and merge; Pro5 does not read that CI. All three helpers are completed and both scoped monitors are closed. No new Actions subtype intake is planned.
+
+
+## Actual #430 integration verification
+
+Fresh PR/main/board read at02:40:17 UTC observed #430 merged and actual main27f46298. Root's direct Git-commit check at02:40:33 verified exact tree2eeab397 and ordered parentsfd645b10 then1a3115e8. The tree is the exact fully read-back submit tree; its only base changes are the five qualified Actions leaves, preserving P09/P10 and all other paths. PR creation, Standard synthetic134392f2 and actual merge27f46298 remain distinct identities. Sol's Standard49199128622 receipt is credited through the designated owner, not duplicated by a Pro5 CI read.
+
+The supported original P11 Actions engineering disposition is accepted by Sol7685768661 for his existing canonical carry. Interchange remains separately open. The source audit under S03 applies unchanged to actual#430; the six relevant model/codec/store/host/controller/process-test blobs match the inspected#429 tree exactly.
+
+## S03 Pro-owner audit — 2026-12-14 02:40:04 UTC
+
+Astra assigned this bounded follow-up in [7685667655](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685667655), while Sol owned frozen #430. [ACK7685700312](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685700312). Root and three independent source readers examined contract, existing fixture/recorded evidence, and production acknowledgment/restore. All helpers have stopped. No S03 application/test, schema, runner, CI execution, or other owner's CI read was performed.
+
+### Original requirement and exact retained receipt
+
+At actual#429 `fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`, [R1 lines115–120](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/fd645b103b8c8246f8a49b3be68bb7ab0a89d29f/docs/GZ_ENGINEERING_ROADMAP.md#L115-L120) and [CQ13/CQ14 lines243–265](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/fd645b103b8c8246f8a49b3be68bb7ab0a89d29f/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#L243-L265) require the latest acknowledged whole revision, bounded history and meaningful stable target/tool/viewport. A completed child draft stays pending with its parent and entry baseline, never automatically Applied. Unfinished interactions cancel to a healthy boundary. Pre-acknowledgment interruption may restore the previous complete revision; acknowledged restore and mid-publication interruption require separate evidence.
+
+[WORK_LEDGER line496](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/fd645b103b8c8246f8a49b3be68bb7ab0a89d29f/docs/WORK_LEDGER.md#L496) records applicatione0f4dcac20f14a1b08dff00ae518444a07660aed/run47003556328: grouped seed/fresh reopen after an externally witnessed live stop; API29 PIDs8827/8898/8951 and API35 PIDs5022/5162/5216. Retain the acknowledged project, parked prior root, mask/clipping PNG, independent sibling and four original identities. These are previously recorded receipts; Pro5 did not independently reread those CI artifacts.
+
+The fixture reader compared historicale0f4dcac with current#429. Grouped seed/reopen/reselection/fixture/original/Pro-accessor/fingerprint bodies are identical; current export factoring retains the same six pixel assertions. Later optional timeout diagnostics do not strengthen grouped predicates. The historical source therefore supports the exact retained scope.
+
+### First missing fresh action and production prerequisite
+
+[Current grouped reopen339–408](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/fd645b103b8c8246f8a49b3be68bb7ab0a89d29f/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt#L339-L408) checks the restored fingerprint, then creates a blank canvas and performs named Open. Line399 only checks that a mask control is enabled. [Helper598–608](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/fd645b103b8c8246f8a49b3be68bb7ab0a89d29f/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt#L598-L608) explicitly reselects the clipping layer, Group and Mask. There is no fresh edit immediately on restored context without reselection.
+
+Fingerprint2794–2820 includes flat selectedLayer and Undo/Redo document arrays, not tool/view or complete history-entry metadata. Existing seed credit remains: the actual mask edit adds one Undo, clears Redo, preserves source revision and advances content revision once. Adjacent ordinary Pro reopen edits opacity only after named Open and explicit layer/Blend selection; ProNamedSaveTest checks Activity recreation after acknowledgment. Neither fills this witness.
+
+Root directly verified the independent source finding:
+- ProWorkspaceScreen.kt blob6952d1f00c961d387d635d1952f3899af7e733f2, session934–949 and snapshot3333–3348 contain tool/view in memory. Active Group1135 is local remembered state initialized null and absent from the snapshot.
+- NativeWorkModel.kt blob547860374ba103fa767835cc1fd545a5add18b70, NativeProState153–165 omits tool/view/Group context.
+- NativeWorkCodec.kt blobc02a83a35690a7b6fdd5467eeafd0966b591a1d4,708–751 encodes/decodes the represented selectedLayer/history but omits that context. Full history-entry document/Reset/selected/save-target metadata at754–763 remains supported; the fixture fingerprint is narrower.
+- PhotoEditorScreen.kt blob132d86af766935ddbd38a1ba696e0ba13289ebe3: capture2978–2994 drops context, apply3064–3072 reconstructs Layers/Size/default viewport, and checkpoint key4261–4263 has no Pro tool/view state. Cold restore4070–4152 installs that loaded native record.
+
+This is a source-supported omission, separate from an observed runtime failure. [Dependency7685742375](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685742375) routes shared projection/restore to Sol and Pro host selection to Pro1 successor. Before a distinct Pro-only witness is drafted, the prerequisite is an approved existing-carrier contract/component for meaningful target/tool/view. Pro5 claimed no shared writer, introduced no schema and drafted no test that substitutes manual reselection for restoration.
+
+### Acknowledgment versus pending publication
+
+Root read checkpointNativeWork4170–4233: route/root/capture equality bind the candidate; nativeActive changes only after acknowledgment succeeds. NativeWorkStore142–181 checks expected catalog revision and449–483 publishes a verified catalog inside NonCancellable with directory sync. These checks support the represented committed root; they cannot persist omitted fields.
+
+The bounded independent trace found whole-work Regular↔Pro transfer with owner/revision checks, gesture cancellation/unresolved-draft refusal and acknowledgment before destination installation. It did not identify a separate Pro-child recovery API in that path. No new pending-child or interrupted-publication runtime result follows. The grouped seed waits for the actual native checkpoint and named Save acknowledgment before syncing its receipt, so the subsequent live stop remains acknowledged recovery.
+
+**Disposition:** preserve qualified grouped ownership/history/output credit, keep broader S03 open, and require the owner-supplied context prerequisite before a no-reselection Pro witness. Other workspaces, S01, P09/P10, interchange, Q01 and release stay with their owners.
