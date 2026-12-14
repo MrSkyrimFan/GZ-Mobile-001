@@ -15,6 +15,10 @@ internal class ProCloneDonorResample private constructor(
         read: (ProCloneRegion, IntArray) -> Unit
     ): ProAuthoredClone {
         val patch = requireNotNull(ProCloneDonorPatch.capture(original.target, revision, stroke, checkActive, read))
+        val previous = operation.donor.ref
+        // A newer read revision alone does not revise an unchanged saved donor.
+        if (stroke == operation.stroke && patch.ref.region == previous.region &&
+            patch.ref.sha256 == previous.sha256) return original
         val operations = original.recipe.operations.toMutableList().apply {
             this[index] = operation.copy(stroke = stroke, donor = patch)
         }
@@ -22,6 +26,22 @@ internal class ProCloneDonorResample private constructor(
     }
 
     companion object {
+        /** Refresh keeps the complete mapping, including an earlier Aligned stroke's anchor. */
+        fun prepareRefresh(
+            original: ProAuthoredClone, operation: ProCloneOperation, documentDonorPixels: Int
+        ): ProCloneDonorResample? {
+            if (!operation.canResampleDonor) return null
+            val index = original.recipe.operations.indexOfFirst { it === operation }
+            if (index < 0 || documentDonorPixels !in original.donorPixels..ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS) return null
+            val stroke = operation.stroke
+            if (!stroke.hasCompleteDonorFootprint(original.source.size)) return null
+            val region = stroke.donorRegionFor(original.target) ?: return null
+            val remaining = documentDonorPixels - operation.donor.ref.region.pixelCount
+            if (region.pixelCount > ProAuthoredClone.MAX_PATCH_PIXELS ||
+                remaining + region.pixelCount > ProAuthoredClone.MAX_DOCUMENT_PATCH_PIXELS) return null
+            return ProCloneDonorResample(original, index, operation, stroke)
+        }
+
         fun prepare(
             original: ProAuthoredClone, operation: ProCloneOperation, donor: ProMaskPoint, documentDonorPixels: Int
         ): ProCloneDonorResample? {
