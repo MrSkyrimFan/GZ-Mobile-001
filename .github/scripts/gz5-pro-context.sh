@@ -720,8 +720,9 @@ GUEST
   printf 'resumed component=%s pid=%s\n' "$publication_component" "$seed_pid" > "$phase_dir/host-resumed.txt"
   uptime_ms="$(timeout 8s adb shell -T cat /proc/uptime | tr -d '\r' | awk '{printf "%.0f\n", $1 * 1000}')" ||
     fail "Could not verify that the observer keepalive is still live."
-  [[ "$uptime_ms" =~ ^[0-9]+$ && "$uptime_ms" -lt "$hold_deadline" ]] ||
-    fail "The bounded publication hold expired before the external stop."
+  [[ "$uptime_ms" =~ ^[0-9]+$ ]] || fail "The guest hold clock is not numeric."
+  ((uptime_ms + 30000 < hold_deadline)) ||
+    fail "The held observer lacks 30 seconds for the final PID check and bounded external stop."
   printf '%s\n' "$uptime_ms" > "$phase_dir/pre-stop-guest-uptime-ms.txt"
   [[ "$(host_pid)" == "$seed_pid" ]] || fail "The marker process is absent immediately before force-stop."
   ! grep -q '^publish-observer-failed:' "$phase_dir/held-log.txt" ||
