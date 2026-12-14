@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "recorded_at": "2026-12-14T20:44:40Z",
+  "role": "replacement PRO3",
+  "mode": "Reserve",
+  "delivery_utc": "2026-12-14T20:09:20.007Z",
+  "intake_utc": "2026-12-14T23:50:00Z",
+  "final_utc": "2026-12-15T00:05:00Z",
+  "actual_base": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+  "actual_tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+  "p11": {
+    "state": "BLOCKED affected host, source preparation only",
+    "candidate": "c8ba97022aeb8c7278931f63eef3cdc5f77bad62",
+    "tree": "064cae48f04134e1a23ec5cddff7ba67e1603fc7",
+    "prior": "94b10c8c04d5befc5696b072042086f71b52afb4",
+    "claim": 7712901317,
+    "source_disposition": 7712956936,
+    "formal_hold": 7712964737,
+    "manifest": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdCopyrightCodecTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6b67e0bcf9cf48db14a50a71bd859c7227269dfb"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdCopyrightUiTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d8ae2dc1227694f618577d80a3738789f9cfa75e"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdEssentialTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "37efc4195d2192b9fe95910057e93029c7c4a83b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0adadc03bd656fab15026316fac212ae672c58b9"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "22eb484c16b42c56cc19851db810df663705dd6b"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2df4a0e78019a902187ea0bc78cbf447e64010d9"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCopyright.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "75a51c0acf4503873bffde882744e56d5ed711e0"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "64731118c87bd987be4d4387f339024fe545ac4f"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d4343dabbb99911df8375f00572cb98c8adefb3c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e14023ff88ac1b6bc468724d9464bc29728abdf7"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProPsdCopyrightTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "416ef719bd9f6eb4f829e6e8faee9b904f284462"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b7d7ad9d605785692d3251980dc2b7298813a901"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a147f526943e0b81c1ebee6b7c1ac676015f751b"
+      },
+      {
+        "path": "docs/PRO_INTERCHANGE_SUPPORT.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e695f6ab425191c2b0266c38f1d43ede41e2f7ae"
+      }
+    ],
+    "root_readback": {
+      "commit": "c8ba97022aeb8c7278931f63eef3cdc5f77bad62",
+      "tree": "064cae48f04134e1a23ec5cddff7ba67e1603fc7",
+      "parent": "94b10c8c04d5befc5696b072042086f71b52afb4",
+      "changes": [
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/PRO_INTERCHANGE_SUPPORT.md",
+        "docs/WORK_LEDGER.md"
+      ],
+      "complete_bodies": true,
+      "app_and_build_exact9a7": true,
+      "total_leaves": 1104
+    },
+    "independent_review": "CLEAR source/docs; product BLOCKED",
+    "original_app": "9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+    "original_tree": "b15a3d66aeac9c0d800bbd1a9c9cd18786194945",
+    "all_non_document_leaves_match_original": true
+  },
+  "canonical": {
+    "state": "Two blobs released only for Astra-approved compatible product carry",
+    "release": 7713142310,
+    "documents": [
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b7d7ad9d605785692d3251980dc2b7298813a901"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a147f526943e0b81c1ebee6b7c1ac676015f751b"
+      }
+    ],
+    "counts": {
+      "implementation": 17,
+      "awaiting_qualification": 5,
+      "total": 22
+    },
+    "statuses_unchanged": true
+  },
+  "recovery": {
+    "state": "QUALIFIED original input, watch CLOSED",
+    "run": 49376195499,
+    "attempt": 1,
+    "last_original_evidence_request_utc": "2026-12-14T20:12:26Z",
+    "immutable_notes": "ca73b24fc5b2af0af1a858b18e0cd11c2fa72b43",
+    "new_run": false
+  },
+  "standard": {
+    "state": "No slot or run assigned after #441; awaiting Astra",
+    "forbidden_441_reads": 0,
+    "active_watches": []
+  },
+  "s07": {
+    "state": "Planning only, receiving contract incomplete",
+    "agreement": 7713258585,
+    "source_only": true,
+    "new_schema": false,
+    "new_source": false,
+    "new_run": false
+  },
+  "holds": {
+    "handset": true,
+    "affected_pro_publication": true,
+    "p11_native146_host": true,
+    "old_refs_frozen": true,
+    "merges_by": "Astra only"
+  },
+  "next_owners": {
+    "host": "Pro1",
+    "shared_parent_and_joint_proof": "Pro5",
+    "exact_precision_reconstruction": "Pro2",
+    "standard_and_canonical": "Pro3 after slot",
+    "slot_and_merge": "Astra"
+  }
+}
