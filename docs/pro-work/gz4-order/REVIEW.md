@@ -1,0 +1,86 @@
+# PRO 4 — R14 stable Shape / Frame / Ink order
+
+Status: source components reviewed; joined runtime qualification has not been dispatched.
+Recorded 2026-12-14 19:36:33 UTC. Intake closes 2026-12-14 21:35 UTC; handoff closes 21:49 UTC or earlier. Astra controls slots and merges. Pro 3 controls Standard evidence and canonical ledger/child edits. No PR is authorized by this file.
+
+## Authority and ownership
+
+Temporary assignment [7708464027](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708464027), Reserve integration decision [7708488650](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650), Sol handoff7708430619 and R14 prerequisite7686785023 remain the scope. P10 takes priority and has its separate immutable signed proof at [574f7f20](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/574f7f20f11d133f2b3fdb79602a7ea465dc9679/docs/pro-work/gz4-displace/REVIEW.md).
+
+R14 path plan7710411241 and Astra release7710467609 authorize eight production paths and three new fixtures. Pro5 alone authored/released the ninth production path PhotoEditorScreen.kt at7711199029. Root ACTIVE7710605108/7710625721 covers the schema and selected-index API;7710866785 claims this private note/proof folder and seven check overlays.7711336200 records joined scope and ten affected Android selectors. No unrelated host, NativeWork, Pro model/store or canonical document is authored here.
+
+Verified actual main at source preparation is #4396f8ac3597230901ceead4cf4c16532de85a897cf, tree08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1. Current AGENTS ce50188d5bd0bdc7b7064c0851f6e02274a29880 and PARALLEL_HANDOFF c41a92b5742fecf717310e5d54aa4efc6e20ff8b are reconciled. Actual439 is six exact changes over438: PSD loss notes, its fixture and four reviewed documents. There is no new model admission.
+
+## Representation and behavior
+
+One existing typed frameShapeOrder gains INK entries. Ordinary anonymous strokes and prior F/S-only v27 data keep their old wire layout. Identified ink requires an exact typed projection, globally unique IDs, valid non-CLEAR geometry and existing160-stroke/500-point/64-shape bounds. Inner Regular v28 is emitted only while INK entries exist; its layout field carries the prior ordinary layout, never a recursive27/28. Removing all ink naturally returns the surviving F/S representation to v27, or the plain empty form. No outer NativeWork or ProStore version is allocated.
+
+The actual selected-Shape menu offers Place above stroke, with a requested immutable document/index identity, an explicit chooser and Cancel. A retired request cannot commit; repeated selected placement is a no-op. Only the requested Shape moves. Geometry edits and deletion preserve other typed slots. Explicit one-step stroke/shape reorders carry the ORIGINAL selected index. Newly painted ink goes in front of prior ink while preserving a terminal Frame.
+
+Modern Eraser lineage is explicit: the first surviving fragment keeps its original ID, later fragments receive fresh IDs, and every fragment replaces the original typed slot before the original subsequent object. Complete capacity/no-op decisions precede IDs. All-anonymous legacy results keep the former default-empty provenance. Legacy CLEAR retains its historical raster meaning and refuses cross-object activation; removing CLEAR allows recovery. A late Frame remains above Text and Stickers. An inline Frame participates in typed order; Collage uses the same predicate.
+
+## Frozen source components
+
+| Component | Commit / tree | Review |
+| --- | --- | --- |
+| Core four paths + independent pixel fixture | f0c5ea6f3abb3e43c3e295d0cc2ee8e2b3e43bdc /7beff63b0007d4bce8d68b7f51c721ef23dc5b63 | Author, root and non-author CLEAR |
+| Codec + five-method JVM fixture | d9c0ec0cdb28e3de063e70e9aa71723e811ad190 /406395e6d9a0d020940040e7a6ba5cf27a62c648 | Author, root and non-author CLEAR |
+| Three menu paths | 1c9fa1fd2127c4b204cf34fbe12335c0b97d219a /eb2f8586d6850cd21e2f648bbce0e10634ae9a41 | Author/root and non-author CLEAR |
+| Mounted fixture correction | 2a250c8fa86e02c95fddc3f1c47b349ef54c9a31 /9888d35dafcd7d937e58d060ccc086b1fc3f6b9c | Author/root and non-author final correction CLEAR |
+| Sole Pro5 host | 218bc5d84648151888bd959d574af2ca735bc07c /4b564745df067b3c47846bc25248e06548ea0b27 | Pro5 author/non-author and root/non-author CLEAR |
+
+Exact application leaf identities:
+- app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeModel.kt — 0c04214a484ad7c9ac24b897a3fc4e395dcd3866
+- app/src/main/java/com/greenezone/gzphotoeditor/editor/InkMath.kt — d30511056f6b6a31796f618434abb73c74d283cd
+- app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeRaster.kt — 36b3e7bdea19ce4c298df60969ef5ed1e177c418
+- app/src/main/java/com/greenezone/gzphotoeditor/editor/CollageRaster.kt — 43ee15e52166f326c6e5fdfdaf4e898147437baa
+- app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt — 18637a0d7bb3bf2340bd36d38e636e577d2b09c4
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeDecks.kt — 821cd251171368446b6fe5f6ffd7b13427d1c0c1
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularShapeActionsMenu.kt — 1d5885dd64800f39056ffd9b36e2566bbe607278
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFrameDeck.kt — db20d34602e543fd38fd68f0934fe6f3db8ec2cb
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt — 47efaaa7fead3812f32fb03eb0193a46082d9dd9
+- app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularInkOrderPixelsTest.kt — 36023319dc34715fe5dcb7b642821668d5f837d3
+- app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularInkOrderUiTest.kt — 3c76c7a7985548cdd7b692f694b85eb2448b72e2
+- app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularInkOrderCodecTest.kt — 99013bbf01ff1892ab224ab7a4dc416437e7387e
+
+The full PhotoEditorScreen body47efaaa7 reverses exactly four substitutions to qualified Canon+S03 parent6c82f56d6bd2a95c899a96b1d083ceebb243e1f1: Eraser withErasedStrokes, drag withStrokes, completed paint appendInk, explicit transform withStrokes and movedIndex only for nonzero orderOffset. No observer/R07 edits occur in this component. Its qualified S03 NativeWorkModel b99e66cc /Codec da866128 and compatible Pro1 host remain explicit assembly dependencies. Preserve the approved Pro1 Clone/S03 carry when composing; do not substitute unqualified publication/profile40/metadata146 changes. Final joined identities will be appended before dispatch.
+
+## Independent observations planned
+
+The new JVM fixture has five methods covering legacy ordinary/CLEAR and retained-v9 digest, source-derived fixed-v27 wire, v28 promotion/layout coexistence/downgrade,32 strict malformed cases, capacity/encoded bounds, selected-only moves and one-step history. The fixed-v27 wire is source-derived from a pinned prior implementation, not claimed as a captured historical runtime artifact.
+
+Three new Android pixel methods check literal RED/GREEN/BLUE order at source and half size, destination alpha, explicit Eraser fragments/capacity/refusal/recovery, legacy CLEAR transparency/refusal/recovery, Frame order relative to Text backdrop and fixture-owned Sticker, and selected versus sibling Collage Fit/Fill. PNG bytes are compressed then decoded; exact dimensions and complete declared-opaque alpha planes are checked. The controlled file loader establishes raster behavior, not a provider/library lookup.
+
+Two new mounted Android methods drive real menu/chooser/Cancel and retired callbacks, selected state/no-op, one-step Undo/Redo, real physical Eraser, named Save and explicit fresh named Open, Regular provider PNG decode at320x240 and selected Collage Fit/Fill at1600x1600. Right-fragment BLUE256,96 outside Shape plus RED200,96 inside it distinguishes presence from slot ownership. Black Collage sources make the literal128/128/128 layout border discriminate from BLACK interior. Existing RED/GREEN/BLUE witnesses distinguish Shape above A while B remains above Shape. Source bytes and sibling state remain protected. Fresh composition and named Open are not process-death claims.
+
+The planned exact methods (each API29/API35):
+- com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots
+- com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#legacyClearRefusesMixedOrderAndRecoversAfterRemoval
+- com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#inlineAndLateFramesKeepTextStickerAndCollageBounds
+- com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels
+- com.greenezone.gzphotoeditor.RegularInkOrderUiTest#selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels
+- com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng
+- com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng
+- com.greenezone.gzphotoeditor.RegularDrawCapTest#finalBrushStrokeSurvivesTheCapAndNamedReopen
+- com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#canceledRegularDrawingAndErasingRestoreDocumentAndHistory
+- com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#selectedTileDrawRetainsTheSameCompleteGesture
+
+The retained two Frame methods cover the changed inline/terminal predicate; DrawCap covers accepted160th/refusednext and named restore; selected-tile Draw covers anonymous append/complete gesture; canceled Draw/Eraser covers actual cancellation and history. No P10/#434 replay is requested. Unfiltered JVM and both APK assemblies remain required.
+
+## Retained findings and corrections
+
+1. The initial core5d87 emitted replacement provenance even for all-anonymous Eraser results, changing data equality. Final f0c5 adds only the all-anonymous return after geometry/capacity/no-op decisions. This is a source/API compatibility finding, not an observed runtime failure. An earlier review alluded to an existing whole-result equality assertion without citing one; no such specific assertion is claimed.
+2. The initial UI6662 draft used the wrong Compose rule import and recovery-store declaration. fcf86314 corrected both by tracing actual current declarations before qualification; initial draft remains in branch ancestry.
+3. Independent review of fcf86314 found RED200,96 alone could not prove the right fragment rendered, and white-on-white layout-border comparisons were nondiscriminating. The single2a250c8f correction adds BLUE256,96 and black Collage source plus literal border/interior pixels. No production code or wait was changed to obtain the expected assertion.
+4. Codec author attempted update_ref on an absent branch; the wrapper did not retain the detailed error payload. An immediate read returned404; create_branch then published d9c0. Exact original tool error detail is UNKNOWN, not invented. No content/test was rerun.
+5. Source-preparation tool mistakes in root: cached P10 leaves were pairs but read as objects, so five read-only fetches were rejected at argument binding with missing path. Inspecting/destructuring the cache fixed the reads. A GitHub blob URL returned plain source, so JSON.parse failed; reading its content as text corrected the comparison. No mutation or CI retry occurred.
+
+All original passing scopes and failed inputs in P10, S03 and the current ledger remain unchanged. No R14 runtime has yet been credited.
+
+## Required gate before READY
+
+Freeze one joined application and one separate seven-overlay check commit. Full ref/commit/tree/body and independent non-author composition/runner review must pass before publishing the check ref. Reuse qualified runner5f7c7075 with only workflow name, branch, app, tree and exact selector substitutions; all six runner scripts remain byte-identical.
+
+Retain raw seed49194750910 and all11 original hashes, unfiltered JVM, one actual signed APK pair, actual v2 protected-content verification, manifests, exact source pins, fresh installs,256m/192m heaps,35m input/25m tier limits, exact raw starts/passes, no skips, JUnit and all ordinary/capture/guest exits0, plus durable API35 dispatch/terminal/capture evidence. Root is sole evidence owner. Record discovery request time before querying the expected head/push, bind exact run/attempt, and use3–5minute cadence. Independent reviewers do not read the run.
+
+After affected qualification, reconcile then-current main and named released dependencies. Return exact current-base READY or precise blocker via#251. Pro3 owns canonical disposition and Standard, Astra alone permits opening and merges. No hardware/owner acceptance, process death, full R14 row or release claim follows solely from these checks.
