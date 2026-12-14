@@ -1,0 +1,476 @@
+{
+  "authority": {
+    "transfer": 7684816181,
+    "ack": 7684827539,
+    "role": "PRO 1 successor (formerly PRO 6)",
+    "rootSoleReader": true
+  },
+  "immutablePriorNotes": "b7662f5f1662d3d7f2ec6c8ae96095a13656829a",
+  "priorVerifiedInputContentReceipt": 7684720427,
+  "retainedOriginalFailure": {
+    "application": "06322c5b47d133b8a4fae1a0ec9de4202d9b221c",
+    "tree": "7a8d90813991b7c4a30eaeba0f30062b5785cb5e",
+    "check": "589877adbdfadf077a7d516d03886e7d9777f083",
+    "checkTree": "e1757d9e631a34c2881f86ba0ca4015991eb07ac",
+    "sourceRef": "gpt/pro-heal-revise",
+    "checkRef": "gpt/check-heal-revise",
+    "run": 49161502175,
+    "attempt": 1,
+    "inputJob": 151231242254,
+    "firstReadAt": "2026-12-14 01:10:15 UTC",
+    "conclusion": "failure",
+    "firstDiagnostic": "ProHealDonorTest.kt:31:51 Unresolved reference 'copy'",
+    "otherDiagnostics": [
+      "109:51 copy",
+      "37:27 width",
+      "112:27 width",
+      "226:78 width",
+      "227:79 width"
+    ],
+    "failedTask": ":app:compileDebugUnitTestKotlin",
+    "buildDuration": "3m55s",
+    "exit": 1,
+    "applicationKotlinCompiled": true,
+    "jvmTestsExecuted": false,
+    "androidCompilationCompleted": false,
+    "signedPairPublished": false,
+    "androidMethodsExecuted": 0,
+    "downstreamJob": "skipped",
+    "receipt": 7684295425,
+    "log": "FIRST_FAILURE.txt",
+    "watchClosed": true
+  },
+  "signedApplication": {
+    "commit": "182fa08cab16aa1c01eb307f7f589455cc68d1f6",
+    "tree": "1741216ead4b86df588090f0da3a00cec0ae20ef",
+    "parent": "e01cc0ae460d38067212be517e22278573232c97",
+    "leaves": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHealReviseTest.kt",
+        "sha": "6cf482d66ce815478e16d628a3cfb187a21a532c"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProHealDonorRevise.kt",
+        "sha": "5eb599b93913ab27da58397d5a2b94e35091209a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "sha": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "sha": "81b3155945252473acddc9dbe87bd7027c113a88"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProHealDonorTest.kt",
+        "sha": "6821aa2488fadb213381940678786084e3671058"
+      }
+    ]
+  },
+  "signedCheck": {
+    "commit": "1d79678df35bfae504f8c181423f263a3c6f2185",
+    "branch": "gpt/check-heal-r2",
+    "tree": "510da905c55a7f16e834239a62a78f6d8ae6f590",
+    "parent": "182fa08cab16aa1c01eb307f7f589455cc68d1f6"
+  },
+  "run": {
+    "id": 49191327067,
+    "attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "event": "push",
+    "createdAt": "2026-12-14T01:22:58Z",
+    "updatedAt": "2026-12-14T01:33:46Z",
+    "successorTerminalReadStarted": "2026-12-14 01:44:21 UTC",
+    "watchClosed": true
+  },
+  "jobs": [
+    {
+      "id": 151326971820,
+      "name": "inputs",
+      "conclusion": "success"
+    },
+    {
+      "id": 151329216458,
+      "name": "exact-repair-precheck (35)",
+      "conclusion": "success"
+    },
+    {
+      "id": 151329216472,
+      "name": "exact-repair-precheck (29)",
+      "conclusion": "success"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 16709365145,
+      "name": "pilot-precheck-api-35",
+      "size": 1623256,
+      "sha256": "sha256:67206744304385d8f7788005f8025c5bda199c98b0d3ba03996d24a46791a797",
+      "run": {
+        "id": 49191327067,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-heal-r2",
+        "head_sha": "1d79678df35bfae504f8c181423f263a3c6f2185"
+      }
+    },
+    {
+      "id": 16709155884,
+      "name": "pilot-precheck-api-29",
+      "size": 421085,
+      "sha256": "sha256:179f6aabc75cf65b9e1dd98051f6b76e778be75ce88e2ef1451b88dc050cf36b",
+      "run": {
+        "id": 49191327067,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-heal-r2",
+        "head_sha": "1d79678df35bfae504f8c181423f263a3c6f2185"
+      }
+    },
+    {
+      "id": 16708028151,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "size": 212978185,
+      "sha256": "sha256:35140a5a4dbb3d17f8c8234453900d1702dab402bf5420c64a7c9a67f42f572f",
+      "run": {
+        "id": 49191327067,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/check-heal-r2",
+        "head_sha": "1d79678df35bfae504f8c181423f263a3c6f2185"
+      }
+    }
+  ],
+  "inputBuildProof": [
+    "2026-12-14T01:27:17.1616447Z > Task :app:assembleDebug",
+    "2026-12-14T01:27:35.3626862Z > Task :app:compileDebugUnitTestKotlin",
+    "2026-12-14T01:27:49.0578751Z > Task :app:testDebugUnitTest",
+    "2026-12-14T01:29:07.0602004Z > Task :app:assembleDebugAndroidTest",
+    "2026-12-14T01:29:07.1601384Z BUILD SUCCESSFUL in 5m 28s",
+    "2026-12-14T01:29:08.5379737Z Verified using v2 scheme (APK Signature Scheme v2): true",
+    "2026-12-14T01:29:16.2934555Z Artifact pilot-signed-inputs-and-shard-plan.zip successfully finalized. Artifact ID 16708028151",
+    "2026-12-14T01:29:16.2935406Z Artifact pilot-signed-inputs-and-shard-plan has been successfully uploaded! Final size is 212978185 bytes. Artifact ID is 16708028151"
+  ],
+  "successorCarry": {
+    "commit": "fef8796c7c4762771b5fd437e48822ad59291e93",
+    "tree": "700beaba888bdbc52367d3a912d96dfa977da1ce",
+    "parent": "69877295fd08352a6b3408e9827cdceb676f0b1f",
+    "branch": "gpt/gz6-heal-ready",
+    "exactFiveLeafCarry": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "old": "8dab90abda2c7a40156779fe30c73c49135cd4fb",
+        "new": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "old": "53240fc1238b0d021373993a247faeb196657aa1",
+        "new": "81b3155945252473acddc9dbe87bd7027c113a88",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProHealReviseTest.kt",
+        "old": null,
+        "new": "6cf482d66ce815478e16d628a3cfb187a21a532c",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProHealDonorRevise.kt",
+        "old": null,
+        "new": "5eb599b93913ab27da58397d5a2b94e35091209a",
+        "mode": "100644"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProHealDonorTest.kt",
+        "old": null,
+        "new": "6821aa2488fadb213381940678786084e3671058",
+        "mode": "100644"
+      }
+    ],
+    "unchangedDependencies": [
+      {
+        "path": "app/build.gradle.kts",
+        "current": "c64530fb080bb243c18581888c97615aa874f3af",
+        "signed": "c64530fb080bb243c18581888c97615aa874f3af",
+        "equal": true
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProContinuousCloneGestureTest.kt",
+        "current": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+        "signed": "b4c820e351d20755b8d3c3f03e5713755beeacab",
+        "equal": true
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSampledHealGestureTest.kt",
+        "current": "60ea66d203c2527a51633ea16ebbbc0b44330721",
+        "signed": "60ea66d203c2527a51633ea16ebbbc0b44330721",
+        "equal": true
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProMaskedDonorTest.kt",
+        "current": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
+        "signed": "5f878b0adfc61dbb65ee8c333628a5456cf010c1",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImageExportWriter.kt",
+        "current": "f019889d70d96873b155d25af52d6d3254ceb05f",
+        "signed": "f019889d70d96873b155d25af52d6d3254ceb05f",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ImagePipeline.kt",
+        "current": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91",
+        "signed": "577cbb10a329a2ff6dbb52d8b5d1f871996d1c91",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+        "current": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+        "signed": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PendingExportJournal.kt",
+        "current": "6c6c33387db709a6e4b693bc8c0add30576b4176",
+        "signed": "6c6c33387db709a6e4b693bc8c0add30576b4176",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PendingProExportRecipe.kt",
+        "current": "85f48d7d613c03754121b1079e44b820247be943",
+        "signed": "85f48d7d613c03754121b1079e44b820247be943",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/PhotoGeometryPlan.kt",
+        "current": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+        "signed": "e63e47743d5604a096ac6cf1e3354cfeee0d716f",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredClone.kt",
+        "current": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+        "signed": "70d9aa42774ecb699152dbb4395f54e0a0d268a7",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProAuthoredCloneCodec.kt",
+        "current": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+        "signed": "905b298e3359ceb3e46f682c740a93af082dfb1d",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+        "current": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+        "signed": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneRetouch.kt",
+        "current": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+        "signed": "e7f8be683b5767d9a4cdd76393dc0969b6ab12de",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneStackSample.kt",
+        "current": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+        "signed": "600bf70b917ef5f7483a56532d58ddef7e22ccfa",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMask.kt",
+        "current": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+        "signed": "bac64131d84f4adc1b7f641a77b3bff29983a772",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMaskCodec.kt",
+        "current": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+        "signed": "a8edbe982fbced6bac31f6121437a001e8c1167f",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt",
+        "current": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+        "signed": "8dd270ae29283aff1fa98583f760f3421b8a3cc9",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerPrecision.kt",
+        "current": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+        "signed": "e4a7cb7ae9597c719e12837a1dd4dc77cdca1ecf",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerTree.kt",
+        "current": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9",
+        "signed": "d5ef7e54f4638ee8c7ca14972adcfa8c945c19f9",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProMaskSource.kt",
+        "current": "c031888bb7dbcfb04d62dbaa270db2763e40be10",
+        "signed": "c031888bb7dbcfb04d62dbaa270db2763e40be10",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt",
+        "current": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+        "signed": "77c2f4fb820bf8767774a59be7abd7a415da3f9c",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt",
+        "current": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+        "signed": "0a2e8de57c26cd3d683cde2d11c706ab129dabb6",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProSampledHealing.kt",
+        "current": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+        "signed": "e5bce92f39b1d0ebbc5bc4401cb42f349e5c1904",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+        "current": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+        "signed": "01a0df4485ff1fa6fa6fab507b182cbe7293d5e9",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProTools.kt",
+        "current": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+        "signed": "eb87ce5ffc5c34a21729161deea5e89ca24e4896",
+        "equal": true
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+        "current": "aca3186804991e04c26ca70addf235c9e9c6d0da",
+        "signed": "aca3186804991e04c26ca70addf235c9e9c6d0da",
+        "equal": true
+      },
+      {
+        "path": "build.gradle.kts",
+        "current": "516d052a76f6945cbef487619a0e002ce57e7583",
+        "signed": "516d052a76f6945cbef487619a0e002ce57e7583",
+        "equal": true
+      },
+      {
+        "path": "gradle.properties",
+        "current": "fad00d3097c02b0abf449a54d694bc5770203635",
+        "signed": "fad00d3097c02b0abf449a54d694bc5770203635",
+        "equal": true
+      },
+      {
+        "path": "gradle/wrapper/gradle-wrapper.properties",
+        "current": "89e243465ee515c38d0174b2c6f62e5a51530198",
+        "signed": "89e243465ee515c38d0174b2c6f62e5a51530198",
+        "equal": true
+      },
+      {
+        "path": "settings.gradle.kts",
+        "current": "4df6bee575ea824d04fe176cca88f11dc0f87045",
+        "signed": "4df6bee575ea824d04fe176cca88f11dc0f87045",
+        "equal": true
+      }
+    ],
+    "rationale": "#427 changes only guides/evidence and a disjoint Regular TIFF Android fixture; all P09 production/test blobs and the other31 explicit source/build bindings are unchanged."
+  },
+  "verification": {
+    "verifiedAt": "2026-12-14 01:44:21 UTC",
+    "proof": [
+      {
+        "api": 29,
+        "heap": "256m",
+        "tests": [
+          "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen"
+        ],
+        "starts": 4,
+        "passes": 4,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "allRequiredExits": 0,
+        "apkHashes": "b0258982bace2c80aff0b9461e1ed27429709f80b0fb97da1c193ddc1c8336f9  pilot-input/app.apk\ndaae63eba27a1e73c018c1c354339b91677bcd944b9cf83f4c33acd1e536e62f  pilot-input/test.apk\n",
+        "signerSha256": "9bea913be24f9746ddb6ad2c2a9040d648001d0c3c2f324257caa7e78a0bb3c1"
+      },
+      {
+        "api": 35,
+        "heap": "192m",
+        "tests": [
+          "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen",
+          "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen"
+        ],
+        "starts": 4,
+        "passes": 4,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "allRequiredExits": 0,
+        "apkHashes": "b0258982bace2c80aff0b9461e1ed27429709f80b0fb97da1c193ddc1c8336f9  pilot-input/app.apk\ndaae63eba27a1e73c018c1c354339b91677bcd944b9cf83f4c33acd1e536e62f  pilot-input/test.apk\n",
+        "signerSha256": "9bea913be24f9746ddb6ad2c2a9040d648001d0c3c2f324257caa7e78a0bb3c1"
+      }
+    ],
+    "rawReceiptRecords": [
+      {
+        "api": 29,
+        "receipts": {
+          "app-install.txt": "Performing Streamed Install\nSuccess\n",
+          "apks.sha256": "b0258982bace2c80aff0b9461e1ed27429709f80b0fb97da1c193ddc1c8336f9  pilot-input/app.apk\ndaae63eba27a1e73c018c1c354339b91677bcd944b9cf83f4c33acd1e536e62f  pilot-input/test.apk\n",
+          "api-level.txt": "29\n",
+          "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 9bea913be24f9746ddb6ad2c2a9040d648001d0c3c2f324257caa7e78a0bb3c1\nSigner #1 certificate SHA-1 digest: b5da93f41a4021c8b80d7ba19adf48926299cf50\nSigner #1 certificate MD5 digest: 2285f47c0e1ac6a0ea547394d9c944ac\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: d3a7a5548b9a9fa1e78cfd958608f3e0bbb91da394d43b3e97c44271d839d959\nSigner #1 public key SHA-1 digest: 65e6cf8de4c8d66edd51f6ca49e7c858b26b6564\nSigner #1 public key MD5 digest: f45fe089b62b9e461f6887df98010793\n",
+          "application-tree.txt": "1741216ead4b86df588090f0da3a00cec0ae20ef\n",
+          "checkout.txt": "1d79678df35bfae504f8c181423f263a3c6f2185\n",
+          "heap.txt": "256m\n",
+          "methods.csv": "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens,com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens,com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen,com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\n",
+          "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"4\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProHealReviseTest\" name=\"revisesOriginalHealDonorAndReopens\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProHealReviseTest\" name=\"refreshesSampledHealDonorAndReopens\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\" name=\"cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\" name=\"actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen\" />\n</testsuite>",
+          "ordinary.exit-code.txt": "0\n",
+          "ordinary.capture-exit-code.txt": "0\n",
+          "ordinary.guest-exit-proof.txt": "0\n",
+          "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProHealReviseTest:\nINSTRUMENTATION_STATUS: test=revisesOriginalHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=revisesOriginalHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=refreshesSampledHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=refreshesSampledHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest:\nINSTRUMENTATION_STATUS: test=cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 92.293\n\nOK (4 tests)\n\n\nINSTRUMENTATION_CODE: -1\n",
+          "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+          "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+          "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+          "test-install.txt": "Performing Streamed Install\nSuccess\n",
+          "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 9bea913be24f9746ddb6ad2c2a9040d648001d0c3c2f324257caa7e78a0bb3c1\nSigner #1 certificate SHA-1 digest: b5da93f41a4021c8b80d7ba19adf48926299cf50\nSigner #1 certificate MD5 digest: 2285f47c0e1ac6a0ea547394d9c944ac\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: d3a7a5548b9a9fa1e78cfd958608f3e0bbb91da394d43b3e97c44271d839d959\nSigner #1 public key SHA-1 digest: 65e6cf8de4c8d66edd51f6ca49e7c858b26b6564\nSigner #1 public key MD5 digest: f45fe089b62b9e461f6887df98010793\n"
+        }
+      },
+      {
+        "api": 35,
+        "receipts": {
+          "app-install.txt": "Performing Streamed Install\nSuccess\n",
+          "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 9bea913be24f9746ddb6ad2c2a9040d648001d0c3c2f324257caa7e78a0bb3c1\nSigner #1 certificate SHA-1 digest: b5da93f41a4021c8b80d7ba19adf48926299cf50\nSigner #1 certificate MD5 digest: 2285f47c0e1ac6a0ea547394d9c944ac\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: d3a7a5548b9a9fa1e78cfd958608f3e0bbb91da394d43b3e97c44271d839d959\nSigner #1 public key SHA-1 digest: 65e6cf8de4c8d66edd51f6ca49e7c858b26b6564\nSigner #1 public key MD5 digest: f45fe089b62b9e461f6887df98010793\n",
+          "apks.sha256": "b0258982bace2c80aff0b9461e1ed27429709f80b0fb97da1c193ddc1c8336f9  pilot-input/app.apk\ndaae63eba27a1e73c018c1c354339b91677bcd944b9cf83f4c33acd1e536e62f  pilot-input/test.apk\n",
+          "api-level.txt": "35\n",
+          "application-tree.txt": "1741216ead4b86df588090f0da3a00cec0ae20ef\n",
+          "checkout.txt": "1d79678df35bfae504f8c181423f263a3c6f2185\n",
+          "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+          "guest-dispatch.exit-code.txt": "0\n",
+          "guest-dispatch.txt": "",
+          "guest-terminal.txt": "0\n",
+          "heap.txt": "192m\n",
+          "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"4\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProHealReviseTest\" name=\"revisesOriginalHealDonorAndReopens\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProHealReviseTest\" name=\"refreshesSampledHealDonorAndReopens\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\" name=\"cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\" name=\"actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen\" />\n</testsuite>",
+          "methods.csv": "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens,com.greenezone.gzphotoeditor.AndroidProHealReviseTest#refreshesSampledHealDonorAndReopens,com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen,com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\n",
+          "ordinary.capture-exit-code.txt": "0\n",
+          "ordinary.exit-code.txt": "0\n",
+          "ordinary.guest-exit-proof.txt": "0\n",
+          "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProHealReviseTest:\nINSTRUMENTATION_STATUS: test=revisesOriginalHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=revisesOriginalHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=refreshesSampledHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProHealReviseTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=refreshesSampledHealDonorAndReopens\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest:\nINSTRUMENTATION_STATUS: test=cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=4\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=actualDonorResamplingChangesOnlyTheChosenRepairAndSurvivesNamedOpen\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 127.392\n\nOK (4 tests)\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+          "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+          "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+          "test-install.txt": "Performing Streamed Install\nSuccess\n",
+          "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+          "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 9bea913be24f9746ddb6ad2c2a9040d648001d0c3c2f324257caa7e78a0bb3c1\nSigner #1 certificate SHA-1 digest: b5da93f41a4021c8b80d7ba19adf48926299cf50\nSigner #1 certificate MD5 digest: 2285f47c0e1ac6a0ea547394d9c944ac\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: d3a7a5548b9a9fa1e78cfd958608f3e0bbb91da394d43b3e97c44271d839d959\nSigner #1 public key SHA-1 digest: 65e6cf8de4c8d66edd51f6ca49e7c858b26b6564\nSigner #1 public key MD5 digest: f45fe089b62b9e461f6887df98010793\n"
+        }
+      }
+    ]
+  },
+  "limit": "Original reader's completed APK-content/signature verification is reused under the single transfer. Successor rechecked missing terminal identity, build log, small artifact SHA/size/CRC and raw/JUnit/install/signature/exit receipts; no duplicate dispatch or status watch."
+}

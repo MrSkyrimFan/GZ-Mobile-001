@@ -1,0 +1,39 @@
+{
+  "role": "PRO 1 successor (formerly PRO 6)",
+  "authority": 7684816181,
+  "startedAt": "2026-12-14T01:25:05.127Z",
+  "intakeCutoff": "2026-12-14T03:15:00Z",
+  "phase": "READY_PENDING_SOL_SLOT",
+  "application": {
+    "commit": "fef8796c7c4762771b5fd437e48822ad59291e93",
+    "tree": "700beaba888bdbc52367d3a912d96dfa977da1ce",
+    "parent": "69877295fd08352a6b3408e9827cdceb676f0b1f",
+    "branch": "gpt/gz6-heal-ready"
+  },
+  "qualification": {
+    "run": 49191327067,
+    "attempt": 1,
+    "signedApplication": "182fa08cab16aa1c01eb307f7f589455cc68d1f6",
+    "check": "1d79678df35bfae504f8c181423f263a3c6f2185",
+    "api29": "4/4",
+    "api35": "4/4",
+    "watchClosed": true
+  },
+  "priorFailure": 49161502175,
+  "notesBranch": "gpt/gz6-notes",
+  "retiredRefsImmutable": true,
+  "originalRow": "P09 Wider owned donor stacks and editable repair combinations",
+  "rowClosed": false,
+  "remaining": "Committed-operation parameter edits and original required unsupported combinations; separate physical capacity and owner acceptance.",
+  "pro4Component": {
+    "commit": "042ce9daff66332365ea1daf10e9062e8cc30560",
+    "storeBlob": "5c13c1b3e5bcb57cf66fd06186217b57adcc8358",
+    "runtime": "pending Pro4",
+    "reader": "Pro4 only"
+  },
+  "helpers": {
+    "bounds_review": "stopped",
+    "compat_review": "bounded original-row source map; no CI"
+  },
+  "handoffComment": null
+}
