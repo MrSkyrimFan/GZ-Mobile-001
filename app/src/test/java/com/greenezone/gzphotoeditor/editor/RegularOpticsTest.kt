@@ -131,6 +131,77 @@ class RegularOpticsTest {
         assertTrue(sentinels.all { it == 19f })
     }
 
+    @Test fun canon450dProjectedPreviewMatchesNativeFloatSamplesAndDisplayPixels() {
+        val camera = CanonCr2Layout.EOS_450D
+        val previewWidth = PrecisionPng16.MAX_EDGE
+        val previewHeight = precisionPreviewSide(camera.outputHeight, camera.outputWidth, previewWidth)
+        val columns = IntArray(previewWidth) { (2 * it + 1) * camera.outputWidth / (2 * previewWidth) }
+        val readSourceRow: (Int, FloatArray) -> Unit = { y, row ->
+            for (i in row.indices) row[i] = ((i + 13 * y) % 211) / 104f - .12f
+        }
+        val calibrated = RegularLensCalibration(
+            centerX = 867.5 / camera.outputWidth, centerY = 981.5 / camera.outputHeight,
+            radial1 = .028, tangent1 = .002, tangent2 = -.001, redRadial = .001, blueRadial = -.001,
+            shading1 = .02
+        )
+        val nativeRow = FloatArray(camera.outputWidth * 3)
+        val previewRow = FloatArray(previewWidth * 3)
+        for (calibration in listOf(RegularLensCalibration(), calibrated)) {
+            val native = RegularOptics(camera.outputWidth, camera.outputHeight, false, calibration, readSourceRow)
+            val projected = RegularOptics.forCanon450dProjectedPreview(previewWidth, calibration, readSourceRow)
+            val rows = listOf(0, 1, previewHeight / 2, previewHeight - 2, previewHeight - 1)
+            for (row in rows) {
+                val nativeY = (2 * row + 1) * camera.outputHeight / (2 * previewHeight)
+                native.writeRow(nativeY, nativeRow)
+                projected.writeRow(nativeY, previewRow)
+                val expected = IntArray(previewRow.size) { nativeRow[columns[it / 3] * 3 + it % 3].toRawBits() }
+                assertArrayEquals(expected, IntArray(previewRow.size) { previewRow[it].toRawBits() })
+
+                val nativeDisplay = RegularLinearRows(false) { _, target -> nativeRow.copyInto(target) }
+                    .toPrecisionSdrProxy(camera.outputWidth, 1, previewWidth, .5f, {})
+                val previewDisplay = RegularLinearRows(false) { _, target -> previewRow.copyInto(target) }
+                    .toPrecisionSdrProxy(previewWidth, 1, previewWidth, .5f, {})
+                assertArrayEquals(nativeDisplay.straightArgb, previewDisplay.straightArgb)
+            }
+        }
+    }
+
+    @Test fun canon450dProjectedCacheKeepsCancelledAndIncompleteRowsUnpublished() {
+        val width = 11
+        val output = FloatArray(width * 3)
+        val reads = IntArray(CanonCr2Layout.EOS_450D.outputHeight)
+        var finishingRead = false
+        var incomplete = false
+        val preview = RegularOptics.forCanon450dProjectedPreview(width, RegularLensCalibration()) { y, row ->
+            reads[y]++
+            if (incomplete) row[0] = y.toFloat() else row.fill(y.toFloat())
+            if (y == 12) finishingRead = true
+        }
+        for (y in 0 until 12) preview.writeRow(y, output)
+
+        output.fill(91f)
+        assertThrows(InterruptedException::class.java) {
+            preview.writeRow(12, output) { if (finishingRead) throw InterruptedException() }
+        }
+        assertTrue(output.all { it == 91f })
+
+        // The canceled fill evicted the first row. A stale index must not read the replacement.
+        preview.writeRow(0, output)
+        assertEquals(2, reads[0])
+        assertTrue(output.all { it == 0f })
+        preview.writeRow(12, output)
+        assertEquals(2, reads[12])
+        assertTrue(output.all { it == 12f })
+
+        incomplete = true
+        assertThrows(IllegalArgumentException::class.java) { preview.writeRow(13, output) }
+        assertTrue(output.all { it == 12f })
+        incomplete = false
+        preview.writeRow(13, output)
+        assertEquals(2, reads[13])
+        assertTrue(output.all { it == 13f })
+    }
+
     @Test fun rejectsNonfiniteFoldedAndOversizeCalibrationsBeforeReadingSource() {
         assertThrows(IllegalArgumentException::class.java) { RegularLensCalibration(radial2 = Double.NaN) }
         assertThrows(IllegalArgumentException::class.java) { RegularLensCalibration(radial1 = -.5) }
