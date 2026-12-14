@@ -66,7 +66,8 @@ internal fun ProAuthoredClonePanel(
     availableSampling: List<ProCloneSampling> = listOf(ProCloneSampling.ORIGINAL),
     onSampling: (ProCloneSampling) -> Unit = {},
     onEditDonors: (() -> Unit)? = null,
-    onEditFills: (() -> Unit)? = null
+    onEditFills: (() -> Unit)? = null,
+    onEditStrength: (() -> Unit)? = null
 ) {
     Column(Modifier.padding(horizontal = 12.dp).testTag("pro-authored-clone-panel")) {
         TextButton(onClick = onBack, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
@@ -153,6 +154,12 @@ internal fun ProAuthoredClonePanel(
                 Text("Edit earlier fills")
             }
         }
+        if (onEditStrength != null) {
+            TextButton(enabled = enabled && !capturing, onClick = onEditStrength,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-repair-strength-open")) {
+                Text("Edit earlier repairs")
+            }
+        }
         if (onEditDonors != null) {
             TextButton(enabled = enabled && !capturing, onClick = onEditDonors,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-open")) {
@@ -179,32 +186,39 @@ internal fun ProFillReviewPanel(
     onCompare: (Boolean) -> Unit,
     onApply: () -> Unit,
     onCancelSelection: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    kind: ProAuthoredRepairKind = ProAuthoredRepairKind.FILL
 ) {
+    val filling = kind == ProAuthoredRepairKind.FILL
+    val noun = if (filling) "Fill" else if (kind == ProAuthoredRepairKind.HEAL) "Heal" else "Repair"
     val selectedIndex = fills.indexOfFirst { it.id == selected?.id }
     val canPreview = strength == null || strength != selected?.stroke?.strength
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Earlier fills · $layerName", color = EditorWhite, fontSize = 15.sp)
+        Text(if (filling) "Earlier fills · $layerName" else "Earlier repairs · $layerName",
+            color = EditorWhite, fontSize = 15.sp)
         TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)
-            .testTag("pro-fill-review-close")) { Text("Back to Fill from edges") }
+            .testTag("pro-fill-review-close")) { Text("Back to ${kind.title}") }
         if (selectedIndex < 0) {
-            Text("Choose a fill to adjust its strength or remove it.", color = EditorMuted, fontSize = 13.sp)
+            Text(if (filling) "Choose a fill to adjust its strength or remove it."
+                else "Choose a repair to adjust its strength while keeping its captured pixels.",
+                color = EditorMuted, fontSize = 13.sp)
             fills.forEachIndexed { index, operation ->
                 TextButton(enabled = enabled && !verifying, onClick = { onSelect(operation) },
                     modifier = Modifier.heightIn(min = 48.dp).fillMaxWidth().testTag("pro-fill-review-row-$index")) {
-                    Text("Fill ${index + 1}")
+                    Text("$noun ${index + 1}")
                 }
             }
         } else {
-            Text("Fill ${selectedIndex + 1}", color = EditorWhite, fontSize = 13.sp)
+            Text("$noun ${selectedIndex + 1}", color = EditorWhite, fontSize = 13.sp)
             if (strength == null) {
                 TextButton(enabled = enabled && !verifying, onClick = onAdjustStrength,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-adjust-strength")) {
                     Text("Adjust strength")
                 }
             } else {
-                CloneBrushSlider("Fill strength", "${(strength * 100 / 255f).roundToInt()}%",
+                CloneBrushSlider(if (filling) "Fill strength" else "Repair strength",
+                    "${(strength * 100 / 255f).roundToInt()}%",
                     strength.toFloat(), 1f..255f, enabled && !verifying) {
                     onStrength(it.roundToInt())
                 }
