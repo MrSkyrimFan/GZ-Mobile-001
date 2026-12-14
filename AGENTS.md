@@ -2,6 +2,8 @@
 
 > **Live project state.** Follow Lance’s latest halt or resume through Astra and the live [coordination issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251). Use the [active ledger](docs/WORK_LEDGER.md#active-batch) for exact engineering receipts, the [completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) for scope and the [release gates](docs/RELEASE_GATE.md) for delivery. The integrated handset APK remains held.
 
+At intake, check the [Standard and Reserve staffing rules](#standard-and-reserve-staffing) and the [live mode and handoff index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) before applying role-specific instructions.
+
 ## Current owner contract
 
 **Owner scope reaffirmation — November 27, 2026.** Read the [Pro scope addendum](docs/coordination/OWNER_PRO_SCOPE_ADDENDUM_2026-11-27.md) with the current roadmap and ledger. Lance does not accept current Pro, particularly masking, as the finished professional product. At that checkpoint all P01–P16 were PARTIAL or OPEN. Lance has established no completion percentage or workspace lock. U1 qualification credits bounded repairs only. Preserve all 77 families/children and required pre-release professional workflows. This reminder remains in force after [exact qualification](docs/WORK_LEDGER.md#qualified-gif-paused-seek-repair) and throughout remaining R1.2 and R2–R4.
@@ -40,6 +42,14 @@ This is project instruction alignment, not permission to override system/develop
 The [parallel ownership handoff](docs/PARALLEL_HANDOFF.md#branch-and-file-rules) governs shared-path claims, queue priority, draft holds, exact integration and handoffs. Use [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for live coordination.
 
 Historical snapshots, earlier directions and qualified engineering baselines preserve evidence. Live authority follows the latest owner direction, the current #251 checkpoint and verified repository state.
+
+### Standard and Reserve staffing
+
+The Sol-led roles and approximately two-hour Pro intervals in these guides describe **Standard**, the normal mode above 25% weekly Codex remaining. Apply [Lance’s standing mode decision](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708655967) and the [live mode and handoff index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) as a conditional staffing overlay; keep current assignments and effective transfers in that index, not in this guide.
+
+**Reserve** is requested at or below 25%, or earlier by Lance. Once its handoff is effective, Sol and its helpers park. Astra directs the Pro chats, assigns the single Standard slot and alone merges the named expected head under the existing gates. Pro 3 prepares the queue, destination applicability and canonical receipts in approved product carries, and owns the sole Standard evidence read unless explicitly handed off. Its own changes require independent non-author review. Original authors open only their own acknowledged PRs; no Pro chat merges. Reserve Pro turns run up to four hours from actual prompt delivery, retaining earlier cutoffs and existing starts; a mode change does not extend or backdate a turn.
+
+Use the [effective handoff procedure](docs/PARALLEL_HANDOFF.md#standard-and-reserve-staffing) before changing authority. Astra verifies the meter and records outgoing release, incoming acceptance and the reconciled state. Stay in Reserve until a verified full reset or explicit owner direction and an effective recorded transfer. A threshold, date, missing meter data or scheduled wake cannot transfer authority or resume a halt. Existing owners remain responsible until transfer. All common source, signed-evidence, regression, review, failure, timing, serial integration and release gates continue, including independent hourly audits and document maintenance. Only Sol-specific reporting and staffing obligations park while Sol is parked. A project halt always wins.
 
 ## Owner-directed engineering autonomy
 
