@@ -1,0 +1,538 @@
+{
+  "archive": {
+    "artifact_id": 16805088727,
+    "zip_bytes": 213683604,
+    "zip_sha256": "c0243ccd447a0fbb85b06355c1b042066a63afd61b211a4bdb71509e83cdf2ba",
+    "crc": "verified",
+    "members": [
+      {
+        "name": "apks.sha256",
+        "bytes": 149
+      },
+      {
+        "name": "application-tree.txt",
+        "bytes": 41
+      },
+      {
+        "name": "app.apk",
+        "bytes": 71485132
+      },
+      {
+        "name": "app-signature.txt",
+        "bytes": 955
+      },
+      {
+        "name": "pilot-checkout.txt",
+        "bytes": 41
+      },
+      {
+        "name": "precheck-methods.csv",
+        "bytes": 102
+      },
+      {
+        "name": "test-signature.txt",
+        "bytes": 955
+      },
+      {
+        "name": "test.apk",
+        "bytes": 195214933
+      }
+    ]
+  },
+  "application": {
+    "head": "ec8d63785f575c620d8a5f8de9445a2bcce32991",
+    "tree": "d31f35c7e767c31591e245bb453a11816be6d1ef",
+    "parent": "d58a01007a5cda91492f15a883a27b456be34c9a",
+    "branch": "gpt/gz4-order-app2",
+    "source_entries": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeModel.kt",
+        "sha": "0c04214a484ad7c9ac24b897a3fc4e395dcd3866",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/InkMath.kt",
+        "sha": "d30511056f6b6a31796f618434abb73c74d283cd",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeRaster.kt",
+        "sha": "36b3e7bdea19ce4c298df60969ef5ed1e177c418",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CollageRaster.kt",
+        "sha": "43ee15e52166f326c6e5fdfdaf4e898147437baa",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt",
+        "sha": "18637a0d7bb3bf2340bd36d38e636e577d2b09c4",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeDecks.kt",
+        "sha": "821cd251171368446b6fe5f6ffd7b13427d1c0c1",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularShapeActionsMenu.kt",
+        "sha": "1d5885dd64800f39056ffd9b36e2566bbe607278",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularFrameDeck.kt",
+        "sha": "db20d34602e543fd38fd68f0934fe6f3db8ec2cb",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "sha": "47efaaa7fead3812f32fb03eb0193a46082d9dd9",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularInkOrderPixelsTest.kt",
+        "sha": "36023319dc34715fe5dcb7b642821668d5f837d3",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularInkOrderUiTest.kt",
+        "sha": "ee144ea10525896707e471507d9f1d0cdc58203e",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularInkOrderCodecTest.kt",
+        "sha": "99013bbf01ff1892ab224ab7a4dc416437e7387e",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],
+    "dependency": {
+      "release": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+      "tree": "8ecea19ffe5b0d019eee33b204d67dc1de45bc6c",
+      "entries": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+          "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+          "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "sha": "da866128fd0037204ad2390380316289da292176",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+          "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+          "sha": "08d00581b6493397df4e2183562977ba1a769475",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
+          "mode": "100644",
+          "type": "blob"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+          "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+          "mode": "100644",
+          "type": "blob"
+        }
+      ],
+      "host_override": "47efaaa7fead3812f32fb03eb0193a46082d9dd9"
+    },
+    "overlay_count": 1,
+    "unchanged_existing_leaves": 1100
+  },
+  "check": {
+    "head": "7054d42b78035666c26627619424826f1000ce35",
+    "tree": "d211bcdfdf78ee7ab24393a31fc7226311b459e3",
+    "parent": "ec8d63785f575c620d8a5f8de9445a2bcce32991",
+    "branch": "gpt/gz4-check-order2",
+    "entries": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d52d2eb9ef5d2619ab030d807f2eecdd30dd239d"
+      }
+    ],
+    "workflow_sha": "d52d2eb9ef5d2619ab030d807f2eecdd30dd239d",
+    "published": true,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels"
+    ],
+    "delta": [
+      {
+        "line": 1,
+        "old": "name: Verify Pro 4 stable Shape Frame and Ink order",
+        "new": "name: Verify Pro 4 settled Shape Ink selection recovery"
+      },
+      {
+        "line": 5,
+        "old": "    branches: [\"gpt/gz4-check-order\"]",
+        "new": "    branches: [\"gpt/gz4-check-order2\"]"
+      },
+      {
+        "line": 12,
+        "old": "  PILOT_APP_COMMIT: d58a01007a5cda91492f15a883a27b456be34c9a",
+        "new": "  PILOT_APP_COMMIT: ec8d63785f575c620d8a5f8de9445a2bcce32991"
+      },
+      {
+        "line": 13,
+        "old": "  EXPECTED_APPLICATION_TREE: 1cecfd76a056db88344d291f4401327e555774b6",
+        "new": "  EXPECTED_APPLICATION_TREE: d31f35c7e767c31591e245bb453a11816be6d1ef"
+      },
+      {
+        "line": 100,
+        "old": "          printf '%s\\n' 'com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#mixedOrderAndEraserKeepIndependentPixelsAndSlots,com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#legacyClearRefusesMixedOrderAndRecoversAfterRemoval,com.greenezone.gzphotoeditor.RegularInkOrderPixelsTest#inlineAndLateFramesKeepTextStickerAndCollageBounds,com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels,com.greenezone.gzphotoeditor.RegularInkOrderUiTest#selectedCollageInkOrderKeepsFitFillFrameSiblingAndNamedPixels,com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#regularFrameMovesBehindShapeAndKeepsInsetAcrossNamedReopenAndPng,com.greenezone.gzphotoeditor.AndroidRegularFrameRouteTest#selectedCollageFrameOrderAndInsetKeepFitFillBorderAndSiblingThroughNamedPng,com.greenezone.gzphotoeditor.RegularDrawCapTest#finalBrushStrokeSurvivesTheCapAndNamedReopen,com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#canceledRegularDrawingAndErasingRestoreDocumentAndHistory,com.greenezone.gzphotoeditor.AndroidRegularGestureCustodyTest#selectedTileDrawRetainsTheSameCompleteGesture' > pilot-input/precheck-methods.csv",
+        "new": "          printf '%s\\n' 'com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels' > pilot-input/precheck-methods.csv"
+      }
+    ],
+    "template": "2d60025b60e5adb7594ffe0689eda56b2709fa9e",
+    "changed_workflow_lines": 5,
+    "publication_requested_at": "2026-12-14 20:14:10 UTC"
+  },
+  "checkout": "7054d42b78035666c26627619424826f1000ce35",
+  "application_tree": "d31f35c7e767c31591e245bb453a11816be6d1ef",
+  "methods": [
+    "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels"
+  ],
+  "apks": {
+    "app.apk": {
+      "sha256": "cc2811dc2686f621875c73a8dfac3fe6f83b488fbed215fd602143a7890c8e72",
+      "bytes": 71485132
+    },
+    "test.apk": {
+      "sha256": "caaa02194e0270b6aad7fcae49fdf95b9c7752e1eba599c220818c9582614f94",
+      "bytes": 195214933
+    }
+  },
+  "apk_v2": {
+    "app": {
+      "apk_sha256": "cc2811dc2686f621875c73a8dfac3fe6f83b488fbed215fd602143a7890c8e72",
+      "apk_size": 71485132,
+      "certificate_sha256": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+      "content_digests": {
+        "sha256": "917616ad9d76cbd801cd1b9ce6a38c82e429a6417ad1ebb41b19a0ea5692efac"
+      },
+      "empty_fourth_element_sources": {
+        "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+        "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4",
+        "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+        "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4"
+      },
+      "expected_package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "file": "/workspace/scratch/ab394a9662d7/p4_order_r2_receipts/app.apk",
+      "layout": {
+        "block_size": 4096,
+        "block_start": 71467259,
+        "cd_offset": 71471355,
+        "cd_size": 13755,
+        "eocd_offset": 71485110
+      },
+      "manifest": {
+        "absent_declarations": [],
+        "min_sdk": 29,
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "sha256": "6a9e26d9cbab20c0c5ea73ab1e7493eacf7f220ee283d01009b7d8e7f8309389",
+        "string_pool_encoding": "utf-16le",
+        "target_sdk": 36,
+        "version_code": 29,
+        "version_name": "0.12.17"
+      },
+      "not_verified": [
+        "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+        "certificate CA trust, validity policy, or a pinned debug-key identity",
+        "Android installation, execution, or test outcomes",
+        "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+      ],
+      "outer_signing_block_ids": [
+        "0x7109871a",
+        "0x42726577"
+      ],
+      "public_key_sha256": "9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884",
+      "schema": "gz-apk-v2-proof-v1",
+      "signer_count": 1,
+      "signers": [
+        {
+          "algorithms": [
+            {
+              "chunk_count": 71,
+              "content_digest": "917616ad9d76cbd801cd1b9ce6a38c82e429a6417ad1ebb41b19a0ea5692efac",
+              "content_digest_verified": true,
+              "digest_algorithm": "sha256",
+              "family": "RSA",
+              "id": "0x0103",
+              "signature_mode": "PKCS1v15",
+              "signature_verified": true
+            }
+          ],
+          "certificate_sha256": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+          "certificate_spki_matches": true,
+          "certificates": [
+            {
+              "der_bytes": 744,
+              "issuer": "C=US,O=Android,CN=Android Debug",
+              "serial_number": "1",
+              "sha256": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+              "subject": "C=US,O=Android,CN=Android Debug"
+            }
+          ],
+          "index": 0,
+          "public_key": {
+            "bits": 2048,
+            "family": "RSA"
+          },
+          "public_key_sha256": "9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884",
+          "signed_attributes": [],
+          "signed_data_empty_fourth_element": true,
+          "signed_data_sha256": "c7306e4c28bca19005eb108e1c44108a876f4d1c11abd4fec377adbb3c04a047"
+        }
+      ],
+      "uninterpreted_outer_block_ids": [
+        "0x42726577"
+      ],
+      "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+      "verified": true,
+      "zip": {
+        "all_member_crcs_verified": true,
+        "comment_bytes": 0,
+        "entries": 151,
+        "expanded_bytes": 72453569,
+        "has_classes_dex": true
+      }
+    },
+    "test": {
+      "apk_sha256": "caaa02194e0270b6aad7fcae49fdf95b9c7752e1eba599c220818c9582614f94",
+      "apk_size": 195214933,
+      "certificate_sha256": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+      "content_digests": {
+        "sha256": "c368c5aca6d1386c5aac89a73dcb19d006f1acec08009e154d2ba342caa67b96"
+      },
+      "empty_fourth_element_sources": {
+        "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+        "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4",
+        "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+        "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4"
+      },
+      "expected_package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+      "file": "/workspace/scratch/ab394a9662d7/p4_order_r2_receipts/test.apk",
+      "layout": {
+        "block_size": 4096,
+        "block_start": 195200439,
+        "cd_offset": 195204535,
+        "cd_size": 10376,
+        "eocd_offset": 195214911
+      },
+      "manifest": {
+        "absent_declarations": [
+          "version_code",
+          "version_name"
+        ],
+        "min_sdk": 29,
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+        "sha256": "a03ea26653405c8ea101365f7993ff54dbc91ccff464601390ab6eedc7a16f32",
+        "string_pool_encoding": "utf-16le",
+        "target_sdk": 36,
+        "version_code": null,
+        "version_name": null
+      },
+      "not_verified": [
+        "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+        "certificate CA trust, validity policy, or a pinned debug-key identity",
+        "Android installation, execution, or test outcomes",
+        "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+      ],
+      "outer_signing_block_ids": [
+        "0x7109871a",
+        "0x42726577"
+      ],
+      "public_key_sha256": "9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884",
+      "schema": "gz-apk-v2-proof-v1",
+      "signer_count": 1,
+      "signers": [
+        {
+          "algorithms": [
+            {
+              "chunk_count": 189,
+              "content_digest": "c368c5aca6d1386c5aac89a73dcb19d006f1acec08009e154d2ba342caa67b96",
+              "content_digest_verified": true,
+              "digest_algorithm": "sha256",
+              "family": "RSA",
+              "id": "0x0103",
+              "signature_mode": "PKCS1v15",
+              "signature_verified": true
+            }
+          ],
+          "certificate_sha256": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+          "certificate_spki_matches": true,
+          "certificates": [
+            {
+              "der_bytes": 744,
+              "issuer": "C=US,O=Android,CN=Android Debug",
+              "serial_number": "1",
+              "sha256": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+              "subject": "C=US,O=Android,CN=Android Debug"
+            }
+          ],
+          "index": 0,
+          "public_key": {
+            "bits": 2048,
+            "family": "RSA"
+          },
+          "public_key_sha256": "9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884",
+          "signed_attributes": [],
+          "signed_data_empty_fourth_element": true,
+          "signed_data_sha256": "255ba1d3bd42411895d4ecbfa53938bcbce57325e94d03a0b632d82988ecc23a"
+        }
+      ],
+      "uninterpreted_outer_block_ids": [
+        "0x42726577"
+      ],
+      "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+      "verified": true,
+      "zip": {
+        "all_member_crcs_verified": true,
+        "comment_bytes": 0,
+        "entries": 121,
+        "expanded_bytes": 206388437,
+        "has_classes_dex": true
+      }
+    }
+  },
+  "raw_originals": [
+    {
+      "name": "canon_1000d_raw_pixls_1616.cr2",
+      "bytes": 10994015,
+      "sha256": "08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c"
+    },
+    {
+      "name": "canon_20d_raw_pixls_1018.cr2",
+      "bytes": 7489116,
+      "sha256": "db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033"
+    },
+    {
+      "name": "canon_30d_raw_pixls_1791.cr2",
+      "bytes": 9254110,
+      "sha256": "fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f"
+    },
+    {
+      "name": "canon_350d_raw_pixls_758.cr2",
+      "bytes": 10586467,
+      "sha256": "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38"
+    },
+    {
+      "name": "canon_400d_raw_pixls_1764.cr2",
+      "bytes": 10968989,
+      "sha256": "0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595"
+    },
+    {
+      "name": "canon_40d_raw_pixls_2101.cr2",
+      "bytes": 10931826,
+      "sha256": "775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be"
+    },
+    {
+      "name": "canon_450d_raw_pixls_1353.cr2",
+      "bytes": 17582091,
+      "sha256": "e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a"
+    },
+    {
+      "name": "canon_500d_raw_pixls_911.cr2",
+      "bytes": 19156997,
+      "sha256": "0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e"
+    },
+    {
+      "name": "canon_kiss_pixls_1258.cr2",
+      "bytes": 22438430,
+      "sha256": "bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e"
+    },
+    {
+      "name": "canon_t1i_pixls_1222.cr2",
+      "bytes": 23440801,
+      "sha256": "19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3"
+    },
+    {
+      "name": "sony_a7s_iii_raw_pixls_5417.arw",
+      "bytes": 26533888,
+      "sha256": "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1"
+    }
+  ],
+  "input_verified": true,
+  "reports": {
+    "apks.sha256": "cc2811dc2686f621875c73a8dfac3fe6f83b488fbed215fd602143a7890c8e72  app.apk\ncaaa02194e0270b6aad7fcae49fdf95b9c7752e1eba599c220818c9582614f94  test.apk\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea\nSigner #1 certificate SHA-1 digest: 3fba0603c68155f8e2cce2c0356d3704781a4905\nSigner #1 certificate MD5 digest: bfcf00f7e61d76aa66dcd9ce87bec8c4\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884\nSigner #1 public key SHA-1 digest: 6427bfdfd1545b972a097049ec97be55b3aa9f17\nSigner #1 public key MD5 digest: ff18ab74d849d301aef64e2aa0b45d7f\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea\nSigner #1 certificate SHA-1 digest: 3fba0603c68155f8e2cce2c0356d3704781a4905\nSigner #1 certificate MD5 digest: bfcf00f7e61d76aa66dcd9ce87bec8c4\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884\nSigner #1 public key SHA-1 digest: 6427bfdfd1545b972a097049ec97be55b3aa9f17\nSigner #1 public key MD5 digest: ff18ab74d849d301aef64e2aa0b45d7f\n",
+    "pilot-checkout.txt": "7054d42b78035666c26627619424826f1000ce35\n",
+    "application-tree.txt": "d31f35c7e767c31591e245bb453a11816be6d1ef\n",
+    "precheck-methods.csv": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\n"
+  }
+}

@@ -364,15 +364,77 @@
     "head": "7054d42b78035666c26627619424826f1000ce35",
     "event": "push",
     "publication_requested_at": "2026-12-14 20:14:10 UTC",
-    "last_status_request": "2026-12-14 20:17:37 UTC",
+    "last_status_request": "2026-12-14 20:20:55 UTC",
     "discovery_requested_at": "2026-12-14 20:14:11 UTC",
     "run_id": 49382266675,
-    "attempt": 1
+    "attempt": 1,
+    "last_evidence_request": "2026-12-14 20:21:11 UTC",
+    "artifact_acquisition_requested_at": "2026-12-14 20:21:28 UTC"
   },
   "actual441carry": {
     "head": "9b646526bf574cab3568aeefe2f1cdd7e115f339",
     "tree": "d31f35c7e767c31591e245bb453a11816be6d1ef",
     "parent": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
     "branch": "gpt/gz4-order-441"
+  },
+  "input": {
+    "status": "VERIFIED",
+    "job": 151983828247,
+    "unfiltered_jvm_and_both_apks": "PASS5m8s72tasks",
+    "artifact": {
+      "artifact_id": 16805088727,
+      "zip_bytes": 213683604,
+      "zip_sha256": "c0243ccd447a0fbb85b06355c1b042066a63afd61b211a4bdb71509e83cdf2ba",
+      "crc": "verified",
+      "members": [
+        {
+          "name": "apks.sha256",
+          "bytes": 149
+        },
+        {
+          "name": "application-tree.txt",
+          "bytes": 41
+        },
+        {
+          "name": "app.apk",
+          "bytes": 71485132
+        },
+        {
+          "name": "app-signature.txt",
+          "bytes": 955
+        },
+        {
+          "name": "pilot-checkout.txt",
+          "bytes": 41
+        },
+        {
+          "name": "precheck-methods.csv",
+          "bytes": 102
+        },
+        {
+          "name": "test-signature.txt",
+          "bytes": 955
+        },
+        {
+          "name": "test.apk",
+          "bytes": 195214933
+        }
+      ]
+    },
+    "apks": {
+      "app.apk": {
+        "sha256": "cc2811dc2686f621875c73a8dfac3fe6f83b488fbed215fd602143a7890c8e72",
+        "bytes": 71485132
+      },
+      "test.apk": {
+        "sha256": "caaa02194e0270b6aad7fcae49fdf95b9c7752e1eba599c220818c9582614f94",
+        "bytes": 195214933
+      }
+    },
+    "certificate": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+    "public_key": "9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884",
+    "all11raw": "verified",
+    "manifest": "literal app/test package,min29,target36;app0.12.17code29",
+    "original_log_chars": 364180
   }
 }
