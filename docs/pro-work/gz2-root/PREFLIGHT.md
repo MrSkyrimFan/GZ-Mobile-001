@@ -1,3 +1,11 @@
+# R4 signed input verified — 2026-12-14 02:57 UTC
+
+Affected-only run49200795602 input151357640495 passed original unfiltered JVM/build in6m57s. Actual artifact16712149126 is213102600bytes, archiveSHA3225a7498a83597f7d1b2d1000c548ef0d28691b6775f6916413b14f0f9ab16e, CRCs/eightentries/exact source/tree/one selector verified. Independently verified actualAPKv2RSA signatures, protectedcontentdigests, binarypackage and owncertificate/receiptbinding. App6a9e8981ca4cade1a584cd3035dca4fd935e53dc0804113907b2dd919f02bfa1; teste7e58b85b07254a3b15c53a6dd66ae779ced854bc26a449f1ca4f6b90446f9ef; common signer377753a7e4927ce390faea773389e2ae11e55c70fd6f35cfc5e9c6a605ea5333. R4_INPUT.json holds complete actualproof; R4_LOG_INPUT.txt keeps completebuildlog.
+
+At02:56:22 API29 job151360473634 andAPI35 job151360473660 were executing. Inputartifact/log transition02:56:35; nextdefaultstatus≥02:59:35. NoAndroidpassyet. Currentmain#431 stillverified; no newintake beyond03:00UTC. Finish currentalreadyassigned check/handoff andstop.
+
+---
+
 # Active closing check — 2026-12-14 02:54:11 UTC
 
 Fresh interval started2026-12-14 01:08:24UTC, new intake closes03:00UTC. Only the already assigned imported-GIF recovery method remains in qualification. No additional work intake is planned.
