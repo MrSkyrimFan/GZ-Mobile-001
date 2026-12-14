@@ -136,6 +136,7 @@ internal class RegularOptics private constructor(
     private val calibration: RegularLensCalibration,
     private val previewColumns: IntArray?,
     private val useCanon450dWindow: Boolean,
+    useCanon40dProjection: Boolean = false,
     private val readSourceRow: (Int, FloatArray) -> Unit
 ) {
     constructor(
@@ -154,8 +155,9 @@ internal class RegularOptics private constructor(
 
     private val channels = if (hasAlpha) 4 else 3
     private val quadraticShading = calibration.quadraticShading
-    private val sharedRgbCoordinates = useCanon450dWindow && previewColumns == null && !hasAlpha &&
-        calibration.redRadial == 0.0 && calibration.blueRadial == 0.0
+    private val sharedRgbCoordinates =
+        (useCanon40dProjection || (useCanon450dWindow && previewColumns == null)) && !hasAlpha &&
+            calibration.redRadial == 0.0 && calibration.blueRadial == 0.0
     private val rowSize = width * channels
     private val output = FloatArray((previewColumns?.size ?: width) * channels)
     private val sample = DoubleArray(2)
@@ -321,6 +323,27 @@ internal class RegularOptics private constructor(
         private const val MAX_CACHE_FLOATS = MIN_CACHE_ROWS * MAX_EDGE * 4
         // Both Canon optical paths budget the source window and their own output row together.
         private const val CANON_450D_SAMPLE_FLOATS = 8 * 1024 * 1024 / 4
+
+        fun forProjectedRgbPreview(
+            width: Int, height: Int, previewWidth: Int, calibration: RegularLensCalibration,
+            readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics {
+            require(previewWidth in 1..minOf(width, PrecisionPng16.MAX_EDGE))
+            val columns = IntArray(previewWidth) { (2 * it + 1) * width / (2 * previewWidth) }
+            return RegularOptics(width, height, false, calibration, columns,
+                useCanon450dWindow = false, readSourceRow = readSourceRow)
+        }
+
+        fun forCanon40dProjectedPreview(
+            previewWidth: Int, calibration: RegularLensCalibration, readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics {
+            val camera = CanonCr2Layout.EOS_40D
+            val width = camera.outputWidth
+            require(previewWidth in 1..minOf(width, PrecisionPng16.MAX_EDGE))
+            val columns = IntArray(previewWidth) { (2 * it + 1) * width / (2 * previewWidth) }
+            return RegularOptics(width, camera.outputHeight, false, calibration, columns,
+                useCanon450dWindow = false, useCanon40dProjection = true, readSourceRow = readSourceRow)
+        }
 
         fun forCanon450dProjectedPreview(
             previewWidth: Int, calibration: RegularLensCalibration, readSourceRow: (Int, FloatArray) -> Unit

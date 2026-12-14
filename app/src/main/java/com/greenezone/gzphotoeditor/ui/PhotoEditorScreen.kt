@@ -3522,11 +3522,80 @@ fun PhotoEditorScreen(
         }
     }
 
+    suspend fun prepareMountedCanon40dNamedPhoto(
+        state: NativeWorkState, named: NamedProjectRef, departure: PhotoDeparture,
+        onPreparationStage: ((String) -> Unit)?
+    ): PreparedRegularPhoto? {
+        if (onDoneCollagePhoto != null || departure.kind != PhotoDepartureKind.OPEN_PROJECT ||
+            !isStandaloneRegular(state)) return null
+        val regular = state.regular ?: return null
+        val expected = regular.precision ?: return null
+        val calibration = regular.document.precisionLens.calibrationProfile ?: return null
+        if (regular.savedRef != named || regular.precisionFormat != RegularPrecisionFormat.CANON_40D_CR2 ||
+            !calibration.matchesSource(regular.precisionFormat, expected) ||
+            regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX) ||
+            regular.uri.authority == context.packageName + ".nativework") return null
+        val camera = precisionSource as? RegularRawCameraSource ?: return null
+        if (camera.format != regular.precisionFormat || camera.identity != expected) return null
+        val dimensions = expected.width to expected.height
+
+        fun ownsSource(): Boolean {
+            val current = standaloneRegularRoot()?.state?.regular ?: return false
+            return nativeReady && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+                pendingDeparture == departure && departureOwned(departure) && selectedProject == named &&
+                current.sourceId == regular.sourceId && current.sourceRevision == regular.sourceRevision &&
+                current.uri == regular.uri && current.precision == expected &&
+                current.precisionFormat == regular.precisionFormat &&
+                sourceUri == regular.uri && precisionSource === camera && sourceSize == dimensions
+        }
+
+        fun requireSourceOwner() {
+            if (!ownsSource()) throw CancellationException("The named photo no longer owns this source.")
+        }
+
+        suspend fun revalidateSource(started: String, verified: String) {
+            requireSourceOwner()
+            onPreparationStage?.invoke(started)
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val input = resolver.openInputStream(regular.uri) ?: throw IOException("The RAW original is unavailable.")
+                input.use { RegularPrecisionSource.verifyOriginal(it, expected) { job.ensureActive() } }
+            }
+            requireSourceOwner()
+            onPreparationStage?.invoke(verified)
+        }
+
+        if (!ownsSource()) return null
+        var photo: PreparedRegularPhoto? = null
+        var transferred = false
+        try {
+            revalidateSource("40D mounted original verification started", "40D mounted original verified")
+            // Reuse only the decoded source. The named recipe owns two freshly made previews.
+            photo = prepareDecodedPrecisionPhoto(context, camera, regular.document, onPreparationStage)
+            revalidateSource("40D mounted original recheck started", "40D mounted original rechecked")
+            transferred = true
+            return photo
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            requireSourceOwner()
+            throw failure
+        } finally {
+            if (!transferred) photo?.discard()
+        }
+    }
+
     suspend fun prepareNamedWorkspace(
         manifest: NativeManifestRef, named: NamedProjectRef,
         regularDeparture: PhotoDeparture? = null,
         onSourceUnavailable: suspend (NativeWorkState) -> Unit = {}
     ): PreparedNamedWorkspace? {
+        val mounted40dObserver = onNativeRestoreStage?.takeIf {
+            regularDeparture?.kind == PhotoDepartureKind.OPEN_PROJECT && onDoneCollagePhoto == null &&
+                precisionSource?.format == RegularPrecisionFormat.CANON_40D_CR2 &&
+                document.precisionLens.calibrationProfile != null
+        }
+        mounted40dObserver?.invoke("40D named manifest load started")
         val recovered = when (val loaded = nativeStore.loadNamed(manifest, named)) {
             is NativeWorkResult.Ok -> loaded.value
             is NativeWorkResult.Failed -> {
@@ -3534,6 +3603,13 @@ fun PhotoEditorScreen(
                 return null
             }
         }
+        val named40dObserver = mounted40dObserver?.takeIf {
+            isStandaloneRegular(recovered) && recovered.regular?.let { regular ->
+                regular.savedRef == named && regular.precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 &&
+                    regular.document.precisionLens.calibrationProfile != null
+            } == true
+        }
+        named40dObserver?.invoke("40D named manifest loaded")
         val prepared = when (val result = nativeStore.prepare(recovered)) {
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> {
@@ -3544,8 +3620,15 @@ fun PhotoEditorScreen(
         var photo: PreparedRegularPhoto? = null
         var transferred = false
         try {
-            photo = regularDeparture?.let { prepareMountedCanonNamedPhoto(prepared.state, named, it) }
-                ?: prepareNativePhoto(prepared.state, recoveredOwner = true)
+            named40dObserver?.invoke("40D named work staged")
+            photo = regularDeparture?.let {
+                prepareMountedCanonNamedPhoto(prepared.state, named, it)
+                    ?: prepareMountedCanon40dNamedPhoto(prepared.state, named, it, named40dObserver)
+            } ?: run {
+                named40dObserver?.invoke("40D named full preparation started")
+                prepareNativePhoto(prepared.state, recoveredOwner = true, onPreparationStage = named40dObserver)
+            }
+            named40dObserver?.invoke("40D named photo prepared")
             val result = PreparedNamedWorkspace(named, prepared, photo)
             transferred = true
             return result

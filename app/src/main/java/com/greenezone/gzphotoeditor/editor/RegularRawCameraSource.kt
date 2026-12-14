@@ -12,6 +12,7 @@ internal class RegularRawCameraSource private constructor(
     override val format: RegularPrecisionFormat,
     private val writeCameraRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit,
     private val writePreviewCameraRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)?,
+    private val write40dProjectedCameraRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)?,
     private val srgb: DngColorTransform,
     private val displayP3: DngColorTransform
 ) : RegularDevelopSource {
@@ -29,6 +30,12 @@ internal class RegularRawCameraSource private constructor(
         require(format == RegularPrecisionFormat.CANON_450D_CR2)
         return rawCameraLinearRows(identity.width, srgb, checkActive, writeCameraRow,
             previewWriter = checkNotNull(writePreviewCameraRow))
+    }
+
+    fun canon40dOpticalRows(checkActive: () -> Unit): RegularLinearRows {
+        require(format == RegularPrecisionFormat.CANON_40D_CR2)
+        return rawCameraLinearRows(identity.width, srgb, checkActive, writeCameraRow,
+            previewWriter = checkNotNull(write40dProjectedCameraRow))
     }
 
     override fun writePng(destination: OutputStream, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.Info {
@@ -119,14 +126,19 @@ internal class RegularRawCameraSource private constructor(
             val neutral: List<Double>
             val writeRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit
             var writePreviewRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)? = null
+            var write40dProjectedRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)? = null
             val canon = variant.canonLayout
             if (canon != null) {
                 val sensor = CanonCr2Sensor.open(source, canon, expected, checkActive)
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
                 neutral = sensor.asShotNeutral
                 writeRow = sensor::writeCameraRow
-                if (canon == CanonCr2Layout.EOS_450D || canon == CanonCr2Layout.EOS_500D) {
+                if (canon == CanonCr2Layout.EOS_40D || canon == CanonCr2Layout.EOS_450D ||
+                    canon == CanonCr2Layout.EOS_500D) {
                     writePreviewRow = sensor::writePreviewCameraRow
+                }
+                if (canon == CanonCr2Layout.EOS_40D) {
+                    write40dProjectedRow = sensor::write40dProjectedCameraRow
                 }
             } else if (variant == RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14) {
                 val sensor = SonyTaggedArwSensor.open(source, variant, expected, checkActive)
@@ -151,7 +163,9 @@ internal class RegularRawCameraSource private constructor(
             } catch (failure: IllegalArgumentException) {
                 throw IOException("The ${variant.camera} white balance is outside the supported calibration.", failure)
             }
-            return RegularRawCameraSource(identity, variant.format, writeRow, writePreviewRow, srgb, displayP3)
+            return RegularRawCameraSource(
+                identity, variant.format, writeRow, writePreviewRow, write40dProjectedRow, srgb, displayP3
+            )
         }
     }
 }
