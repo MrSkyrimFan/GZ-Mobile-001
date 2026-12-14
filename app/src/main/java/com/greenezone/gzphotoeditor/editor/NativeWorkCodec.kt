@@ -398,7 +398,7 @@ internal class NativeWorkCodec(
     // Pro context before accepting an old label. Do not add unrelated Regular admission checks.
     private fun usesLayeredAssignment(root: JSONObject): Boolean {
         fun refs(value: JSONObject, vararg keys: String): Sequence<NativeRevisionRef> =
-            keys.asSequence().filter(value::has).map { readRef(value.getJSONObject(it), NativeWorkMode.PRO) }
+            keys.asSequence().mapNotNull { value.optJSONObject(it) }.map { readRef(it, NativeWorkMode.PRO) }
         val references = sequence {
             root.optJSONObject("pro")?.let { work ->
                 yieldAll(refs(work, "document", "reset", "entry"))
