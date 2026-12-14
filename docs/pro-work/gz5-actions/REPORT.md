@@ -1,18 +1,19 @@
 # Pro 5 — saved Action refusal reports
 
 
-## Current checkpoint — 2026-12-14 02:01 UTC
+## Current checkpoint — 2026-12-14 02:22:04 UTC
 
-The first signed scope passed **6/6 on API 29 and 6/6 on API 35**, with complete raw/JUnit/source/signature/exit verification. Its run49192840805 is terminal and monitoring is closed. Original-row reconciliation then found two inherited exact-message assertions outside those six selectors. They are corrected in application `d860d7d5d72c4972ef45b5c27b56d13d38849e73` / tree `8eb422ed22c92da9a26305ff5caf803d4ca7e17e`; no production change from the first signed input. Five claimed application/test paths now differ from actual#427. Private check `c6dcd40178dea510e11f27f8f66b0a008a97c06d` / tree `52f699aac5d4bfb8c77618ce37317a4cf4b21e1f` was published on `gpt/gz5-check-shadow` at02:01:21 UTC for only the two affected methods. Initial exact-head discovery at02:01:27 returned no listed run; no immediate repeat or runtime credit. Source/independent preflight is clear. **Not READY until those two methods qualify and current-base integration is reconciled.**
+The Actions candidate has two successful signed scopes: **6/6 per API29/API35** in run49192840805, then **2/2 per API29/API35** in run49195566616. Both completed the original unfiltered JVM/build/signing gate. Root verified the actual retained APK/archive hashes and CRCs, v2 signer reports, exact source/tree/selectors, raw starts/completions, JUnit zero failures/errors/skips, heaps and all required exits. Two legacy assertion mismatches were found in source after the first scope and corrected before the follow-up. The original six passes remain separately credited; this is not one eight-method run. Both scoped CI monitors are closed.
 
-The full original Actions requirement has been mapped against retained evidence below. No additional named required operation was established. Final qualification and normal integration remain; this private candidate does not change the integrated count. Sol owns the canonical row and merge.
+Current-base application **`f2c43bfe5b8e0943fa07f4a9c5505ff31f3263ca`**, tree **`e175c06c583f47d46dd69a0b36cbb3d77277f156`**, sole parent actual#428 **`43cec2bc092a2e93a279650badb16009474214eb`**, branch `gpt/gz5-action-final`. Exactly five owned source/test blobs match the qualified correction; every other current-main leaf is preserved. Root and independent reviewer have cleared the complete current-base carry and its source applicability; the candidate is READY for the normal queue. Sol owns the serial Standard, canonical Actions row and merge; Pro4's earlier READY retains priority.
 
+The full original Actions requirement is mapped against retained evidence below. No additional named required Actions operation was established. Normal integration remains before the canonical status/count changes. P11 interchange, physical/handset, integrated Q01 and owner acceptance retain their separate scope.
 
 ## Assignment and scope
 
 Astra assignment [7684516544](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684516544), ACTIVE [7684567063](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684567063), inherited-assertion refinement [7684591480](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684591480), private-runner claim [7684579797](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7684579797).
 
-Actual prompt start: 2026-12-14 01:24:58.482 UTC, verified by Astra7684553353. Stop new intake by 03:15 UTC December 14. This work addresses the remaining P11 unsupported-step report requirement. Other reusable operations, interchange, integrated qualification, physical evidence and owner acceptance stay open.
+Actual prompt start: 2026-12-14 01:24:58.482 UTC, verified by Astra7684553353. Stop new intake by 03:15 UTC December 14. This work addresses the remaining P11 unsupported-step report requirement and reconciles the original Actions row under Astra7684861395. Existing Actions operations retain their applicable qualification. Separate interchange, integrated qualification, physical evidence and owner acceptance remain open at their recorded scope.
 
 ## Exact qualification inputs
 
@@ -64,7 +65,7 @@ Named reopen here is in-session with a fresh workId, not an external process-col
 
 ## Evidence state and limits
 
-The first six-method scope and original JVM/build/signing gate are verified. Two subsequently corrected inherited diagnostic methods remain to qualify under separate signed inputs. No READY, Standard reservation, merge, handset package, Video or release is claimed at this checkpoint. The original Actions disposition is mapped below; separate interchange, physical and owner gates remain open.
+Both the six-method scope and the two corrected inherited diagnostic methods are verified under their separate signed inputs. The complete current-base READY is being handed to Sol; serial integration remains. No merge, handset package, Video or release is claimed at this checkpoint; separate interchange, physical and owner gates remain open.
 
 
 ## Qualification input receipt — 2026-12-14 01:47:54 UTC
@@ -143,4 +144,35 @@ The [immutable apply boundary739–898](https://github.com/MrSkyrimFan/GZ-Mobile
 
 Adjustment-owner evidence is positive Actions admission/resource checks plus the separately qualified adjustment effect-stack renderer/native-reopen paths. This handoff does not invent a separately mounted adjustment Actions witness. The newly added named reopen is in-session; retained older cold/named evidence keeps its own scope.
 
-**Finite remaining exit:** qualify the two corrected affected diagnostics under the unchanged production, then preserve exact applicability through current-base Standard/merge. No further specific required Actions operation was identified from the controlling contract. Recommend settling the original Actions row through Sol's normal canonical carry once these gates pass. Interchange's support/loss/native opaque custody, handset/physical qualification, integrated Q01 and owner acceptance remain separate and open at their own recorded scopes.
+**Finite remaining exit:** scoped Actions implementation/qualification is complete; preserve exact applicability through current-base Standard/merge and canonical recording. No further specific required Actions operation was identified from the controlling contract. Recommend settling the original Actions row through Sol's normal canonical carry once these gates pass. Interchange's support/loss/native opaque custody, handset/physical qualification, integrated Q01 and owner acceptance remain separate and open at their own recorded scopes.
+
+
+## Follow-up terminal receipt and preserved evidence
+
+[Run49195566616 attempt1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49195566616), corrected application `d860d7d5d72c4972ef45b5c27b56d13d38849e73` / tree `8eb422ed22c92da9a26305ff5caf803d4ca7e17e`, private child `c6dcd40178dea510e11f27f8f66b0a008a97c06d`, passed both exact selected methods on both tiers. Root status request02:13:51 UTC observed terminal success; terminal log/artifact reads began02:14:10 UTC. Each raw file has exactly two starts and two successful completions, terminal−1, and JUnit2/0/0/0. Both heaps and source/checkout/selector identities match. All ordinary/capture/guest-proof exits are0; API35 has separate durable terminal0. Monitoring is closed.
+
+| Tier | Artifact / job | Archive SHA-256 | Raw SHA-256 | JUnit SHA-256 |
+|---|---|---|---|---|
+| API29 | [16711005448](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49195566616/artifacts/16711005448) / 151342976667 | `79472d30710651b4f944bad9c10d87e4081771e171bf214bee201c0011c2b0ca` | `839d62d89767388159a18bbb1a0dc594df63a1c1c0df6ea95a5de859b7b38e40` | `b0e1313ca5e666bb3ace8d65225d1cec2a9c9c9b38c70250370ccd078e2504d4` |
+| API35 | [16710244588](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49195566616/artifacts/16710244588) / 151342976637 | `b27a7a27465dfa628a85da984e2634f345b9db964c8327907190cc8bef7bb0ed` | `83001a13a898740226d5241585ab1966d4eecee87425c36d5af5a95b0fe0d9c1` | `b0e1313ca5e666bb3ace8d65225d1cec2a9c9c9b38c70250370ccd078e2504d4` |
+
+Input job151340560254 completed the original unfiltered JVM/build/signing gate in5m30s. Artifact16710551479 has exact archive SHA-256 `500df7cf0dc56c859561216d67ea331e8a62a21e4a9815f00596a782f66b9106`, size212974543 and every ZIP CRC verified. Actual application bytes hash `9a1e32ed195c2316e835ace2bf8e17604b486028c56b89b0e0879d83fc9e3903` (70977228 bytes); actual instrumentation bytes hash `3eee3318ec5a37a6295c44642b0a1641ec93c39a1222c9630687c525ec85e7ea` (193610985 bytes). Both v2 reports bind signer `e8030276b4fc7e3a975fb850ac7c6a412637ffd1407c0c0ce2054cfce9a5b283`. These are a different signed pair from the first six-method input; both are preserved with exact source applicability.
+
+The Pass Through method now observes the precise version14 wrong-step report while preserving exact older bytes, invalid-input refusals, the future-version generic report and recovery after restoring the valid record. The ranged-shadow method reaches both legacy version7/11 reports and completes its actual independent Group replay, native/configured-export budget refusals, mask/clipping/ordered-effect/source preservation, one Undo/Redo, blank remount/named reopen and independent preview/PNG assertions. No runtime failure occurred in either selected set; the source-found preflight miss and its correction are retained rather than erased.
+
+### Terminal input-link limitation resolved
+
+The first run's earlier temporary file URL later returned HTTP403 while root extended verification to actual retained APK bytes. No repository/ref/run mutation was in flight. The authorized connector issued a fresh reference for the same artifact; the subsequent whole archive SHA/size/every-CRC check and both actual APK hashes matched. [Limitation7685248548](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685248548) · [verified recovery7685265401](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685265401). No cause was assumed, access rule bypassed or CI rerun made.
+
+## Actual #428 final carry
+
+Fresh main, full new board and open-PR review began02:15:17 UTC: actual#428 `43cec2bc092a2e93a279650badb16009474214eb`, tree `700beaba888bdbc52367d3a912d96dfa977da1ce`, no openPR, earlier Pro4 READY7685269706. Its five P09 leaves are ProCloneDonorReviewPanel.kt, ProWorkspaceScreen.kt and the new ProHealDonorRevise.kt / AndroidProHealReviseTest.kt / ProHealDonorTest.kt. All five Actions preimages matched#427. Root posted [ACTIVE7685374610](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685374610) before creating the final ref.
+
+Application `f2c43bfe5b8e0943fa07f4a9c5505ff31f3263ca` / tree `e175c06c583f47d46dd69a0b36cbb3d77277f156` has that actual main as sole parent. Full recursive readback verifies exactly the same five owned final blobs from the correction, with no deletion or other changed leaf. P09 host and all other current work stay byte-identical. No shared/host/store/effects content was edited by Pro5. Independent applicability review is CLEAR. The reviewer reconstructed all eleven P09 host hunks against the qualified host and obtained the actual current host exactly. They affect only Clone/Heal donor review and Retouch controls. Workspace session/model declarations, draft cleanup/tool switching, edit/commit/history guards, Undo/Redo, Actions ownership/capture/preflight/Apply, Actions menus and dialog mounting remain byte-identical apart from line movement. Actions engine4f368861, dialog0ab81ecb and shared fixture helper7b859427 are unchanged. No relevant input was invalidated, and no new runtime execution of the carry is claimed.
+
+
+## READY queue checkpoint
+
+Fresh main/openPR/full new-board review at 2026-12-14 02:21:00 UTC: main remains actual#428 `43cec2bc092a2e93a279650badb16009474214eb`; Pro4's acknowledged PR429 is the sole open Standard slot, head2a26b00c6b4efb58636554025fe97008ccd5814e. Full new interval02:15:16–02:20:57 UTC ends at comment7685449899. No applicable hold on this Actions candidate. Preserve the occupied slot and Pro4's earlier priority. Pro5 requests the next normal eligible acknowledgment and will open its own exact feature PR only after Sol acknowledges it and the required fresh whole-board/openPR/current-base check. If main moves first, carry the same five qualified blobs onto actual main and recheck relevant source applicability.
+
+No active source helper or scoped CI monitor remains. All three helpers completed; the last bounded reviewer stopped after final branch/parent/tree/blob and source-applicability verification. New intake cutoff03:15 UTC is unchanged. Handset, Video and release remain outside this work.
