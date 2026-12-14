@@ -57,3 +57,12 @@ Root/author and independent actions_review cleared exactcomposed app, all calls/
 Check5fb532810c5000cb7fe0383eebfd85ed9470a474; treef123dd3fabc2014b97fb217f682e5691f8e232a5; immediate parentapp. Exactly sevenprivate.github leaves. Sixscripts unchanged; only workflow name/trigger/app/tree/one-selector substitutions, YAMLparsed. Canonicalworkflow/applicationleaves unchanged by overlay. Same unfilteredJVM/build/signing/RAW prerequisites,35/25min budgets and256m/192m heaps.
 
 Only selector: com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint once per tier. No repeated density/raw/outbound selectors. This is source clearance only; no Group loss runtime result or READY yet.
+
+
+## Accessor correction after input compile failure
+
+The added fixture incorrectly used ProPsdPreparedExport.notes. Run49197444809 input151346709892 failed at Android-test compilation; no signed artifacts or Android execution. Retained full log: loss/COMPILE_INPUT_LOG.txt and cause: loss/COMPILE_FAILURE.md. Root and independent reader own the missed declaration.
+
+Exact corrected app c035a012469119811454244107a2fa6d4d09ddeb/tree374821e41cbda6540c10e702a145206da87ce469; parent43cec2bc. All1135 tree entries checked; only planned.notes.single→planned.review.single differs from5d1. The actual receiver ProPsdPreparedExport has document:ProPsdDocument and review:List<ProOraRecordNote> (bridge11/80); ProOraRecordNote51 exposes recordId:String?,recordName:String,detail:String. ProPsdCodec.write534 accepts document; rawLayerHeaders208 returns LayerHeader197 nullable List<Int> maskHeader/maskSamples, indexed after requireNotNull. NamedProject.project42 is NamedProjectRef(name:String)22. UIrow matches ProOraReviewDialog47. Remaining accepted.notes receiver is ProOraPackage94 and correct. Full278-line method independently rechecked; all assertions remain. No further source mismatch found. Compile/runtime qualification remains pending.
+
+Check3f03087d12f918acf7cd84c17d10b71ed33eed8c/tree5c6e4f0993eedfee616cf888f742ca1fc3b53c09 immediateappchild. Exact7privateleaves; sixscripts unchanged, four workflow substitutions reverse byte-for-byte to priorcheck. Same soleGroupselector, RAW/JVM/build/signing,35/25min,256m/192m. Sourceclear#2517685605111. Published2026-12-14 02:30:22 UTC, initialdiscovery2026-12-14 02:30:23 UTC none; nextdefaultrequest at least3minlater.
