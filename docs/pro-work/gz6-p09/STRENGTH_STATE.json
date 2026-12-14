@@ -1,6 +1,6 @@
 {
   "role": "PRO 1 successor (formerly PRO 6)",
-  "phase": "COMPOSED_SOURCE_CLEAR_CHECK_NOT_PUBLISHED",
+  "phase": "SIGNED_INPUT_VERIFIED_ANDROID_RUNNING",
   "start": "2026-12-14T01:25:05.127Z",
   "cutoff": "2026-12-14T03:15:00Z",
   "claim": 7685033202,
@@ -10,9 +10,9 @@
   "fixture": "1ed87a1e4c6b40b5b79b4d1f66d9fde10fa2e8c5",
   "application": "8be35e5ba1d6c220146a3ceba96265cea396358b",
   "check": "1b37d462e0151c03e031a318c28beb9cd3c0713c",
-  "run": null,
+  "run": 49197809374,
   "soleCIReader": "root",
-  "sourceReview": "Author/root/independent reviewed complete changed source and fixture. Exact three-line named-list readiness fix retains all assertions; final seven-leaf runner review pending.",
+  "sourceReview": "Author/root/independent complete source and composed app/check CLEAR; no remaining preflight issue.",
   "priorPR": 428,
   "nativeDependency": {
     "authority": 7685081470,
@@ -31,5 +31,19 @@
     "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
     "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens",
     "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
-  ]
+  ],
+  "runAttempt": 1,
+  "input": {
+    "job": 151347908371,
+    "artifact": 16710884037,
+    "build": "SUCCESSFUL in5m22s",
+    "archiveSha256": "ea15bef9fb2c15badfe70b6105ba0bbb868d8fb0a56b6e2c179714f7c0f5c3cd",
+    "archiveBytes": 213015666,
+    "appSha256": "e3bbec3a135e18ee15e928c54204e128ebab15bf65f0aa6101d00b1fc8a6f153",
+    "testSha256": "8b9badbd6b2bfe7a2624b8cd8424f8c52ffe4d33cc1c2d00f0d63fe976beeff7",
+    "signer": "ce914f90c05965b034b09aa5d449bf908dfafe717addf01e0dd333d63ef0ac29",
+    "bytesAndCRCVerified": true
+  },
+  "lastStatusStart": "2026-12-14T02:31:33Z",
+  "nextDefaultStatus": "2026-12-14T02:34:33Z"
 }

@@ -1,0 +1,99 @@
+{
+  "run": 49197809374,
+  "attempt": 1,
+  "app": "8be35e5ba1d6c220146a3ceba96265cea396358b",
+  "tree": "ac3894892dc6b281b085fce69b5ce6d4621dcec2",
+  "check": "1b37d462e0151c03e031a318c28beb9cd3c0713c",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+    "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+    "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill",
+    "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
+    "com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens",
+    "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen"
+  ],
+  "input": {
+    "job": 151347908371,
+    "artifact": 16710884037,
+    "build": "SUCCESSFUL in5m22s",
+    "archiveSha256": "ea15bef9fb2c15badfe70b6105ba0bbb868d8fb0a56b6e2c179714f7c0f5c3cd",
+    "archiveBytes": 213015666,
+    "appSha256": "e3bbec3a135e18ee15e928c54204e128ebab15bf65f0aa6101d00b1fc8a6f153",
+    "testSha256": "8b9badbd6b2bfe7a2624b8cd8424f8c52ffe4d33cc1c2d00f0d63fe976beeff7",
+    "signer": "ce914f90c05965b034b09aa5d449bf908dfafe717addf01e0dd333d63ef0ac29",
+    "bytesAndCRCVerified": true
+  },
+  "inputRecords": [
+    {
+      "archive": "/workspace/scratch/dda410377111/strength-evidence/input.zip",
+      "bytes": 213015666,
+      "sha256": "ea15bef9fb2c15badfe70b6105ba0bbb868d8fb0a56b6e2c179714f7c0f5c3cd",
+      "crc": "all passed",
+      "files": [
+        {
+          "name": "apks.sha256",
+          "size": 149
+        },
+        {
+          "name": "app-signature.txt",
+          "size": 955
+        },
+        {
+          "name": "app.apk",
+          "size": 71009996
+        },
+        {
+          "name": "application-tree.txt",
+          "size": 41
+        },
+        {
+          "name": "pilot-checkout.txt",
+          "size": 41
+        },
+        {
+          "name": "precheck-methods.csv",
+          "size": 703
+        },
+        {
+          "name": "test-signature.txt",
+          "size": 955
+        },
+        {
+          "name": "test.apk",
+          "size": 193661621
+        }
+      ]
+    },
+    {
+      "receipt": "app-signature.txt",
+      "text": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: ce914f90c05965b034b09aa5d449bf908dfafe717addf01e0dd333d63ef0ac29\nSigner #1 certificate SHA-1 digest: e4db342d23f9dc9d0b46fb75f91603277574e8f6\nSigner #1 certificate MD5 digest: 7924e86298f58ceee34614e26b0bb79d\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: cdae60650ce9040b91697c825e4189ce86ea38b1e97dc0f57530cac141b5ee13\nSigner #1 public key SHA-1 digest: 9a82637821a453ef9e636f7e07ae79f602194f39\nSigner #1 public key MD5 digest: 5ab12315cab3256eec72bd134570989e\n"
+    },
+    {
+      "apk": "app.apk",
+      "bytes": 71009996,
+      "sha256": "e3bbec3a135e18ee15e928c54204e128ebab15bf65f0aa6101d00b1fc8a6f153"
+    },
+    {
+      "receipt": "application-tree.txt",
+      "text": "ac3894892dc6b281b085fce69b5ce6d4621dcec2\n"
+    },
+    {
+      "receipt": "pilot-checkout.txt",
+      "text": "1b37d462e0151c03e031a318c28beb9cd3c0713c\n"
+    },
+    {
+      "receipt": "precheck-methods.csv",
+      "text": "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery,com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength,com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill,com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill,com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens,com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen\n"
+    },
+    {
+      "receipt": "test-signature.txt",
+      "text": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: ce914f90c05965b034b09aa5d449bf908dfafe717addf01e0dd333d63ef0ac29\nSigner #1 certificate SHA-1 digest: e4db342d23f9dc9d0b46fb75f91603277574e8f6\nSigner #1 certificate MD5 digest: 7924e86298f58ceee34614e26b0bb79d\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: cdae60650ce9040b91697c825e4189ce86ea38b1e97dc0f57530cac141b5ee13\nSigner #1 public key SHA-1 digest: 9a82637821a453ef9e636f7e07ae79f602194f39\nSigner #1 public key MD5 digest: 5ab12315cab3256eec72bd134570989e\n"
+    },
+    {
+      "apk": "test.apk",
+      "bytes": 193661621,
+      "sha256": "8b9badbd6b2bfe7a2624b8cd8424f8c52ffe4d33cc1c2d00f0d63fe976beeff7"
+    }
+  ],
+  "tierResults": "pending"
+}
