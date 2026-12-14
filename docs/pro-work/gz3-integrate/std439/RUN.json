@@ -1,0 +1,22 @@
+{
+  "pr": 439,
+  "head": "f42eaa5d9cbb22f99d151e9df98a7dd9af41ebac",
+  "head_tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+  "base": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+  "event": "pull_request",
+  "opening": "2026-12-14T19:01:05Z",
+  "state": "in_progress",
+  "reader": "Pro3 root",
+  "firstRequest": "2026-12-14T19:01:06Z",
+  "lastRequest": "2026-12-14 19:04:37 UTC",
+  "lastReason": "initial exact run/attempt/job binding",
+  "run": 49367287879,
+  "attempt": 1,
+  "nextNoEarlier": "2026-12-14T19:07:30Z",
+  "clearance": 7710453827,
+  "opening_receipt": 7710506310,
+  "first_discovery_delay_seconds": 1,
+  "verify_job": 151930314352,
+  "synthetic_candidate": "f2e3f4b406d93b71b4c592d809b44e895124eebe",
+  "actual_checkout": "pending original terminal log"
+}

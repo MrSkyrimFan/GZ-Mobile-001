@@ -1,0 +1,65 @@
+{
+  "recorded_at": "2026-12-14 19:05:13 UTC",
+  "assignment": 7709845824,
+  "state": "SOURCE_CLEAR_NOT_TRIGGERED",
+  "reader": "Pro3 root",
+  "application": {
+    "commit": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+    "tree": "39cb7f0300b71bf1753033a0631bd81c7c7b3f14",
+    "parent": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "delta": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdEssentialTest.kt",
+        "mode": "100644",
+        "blob": "37efc4195d2192b9fe95910057e93029c7c4a83b",
+        "preimage": null
+      }
+    ],
+    "other_existing_leaves": 1091
+  },
+  "check": {
+    "commit": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
+    "tree": "baca484faddd810eac9ac62eddacfaa98d102fd9",
+    "parent": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+    "trigger_branch": "gpt/gz3-check-essential",
+    "workflow_blob": "ed35ca71286b428733d5f04de0ece4a87bc37840",
+    "overlay_paths": 7,
+    "previous_template": "4e08a8e6d5f96fd7459c125769bb9fa165bb7e4e",
+    "permitted_line_changes": [
+      "title",
+      "trigger",
+      "app",
+      "tree",
+      "exact one selector"
+    ]
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProPsdEssentialTest#validVectorMaskRefusalKeepsDirtyWorkAndRecoversThroughNamedLayeredExport"
+  ],
+  "review": {
+    "original_fixture": "author/root/non-author CLEAR on d23b9cf5",
+    "root": "full source/readback reviewed",
+    "final_non_author": {
+      "status": "CLEAR",
+      "reviewer": "essential_preflight",
+      "scope": "full743linefixture;app/check full trees;273lineworkflow exact5changes;6scripts;actual438source applicability",
+      "completed_at": "2026-12-14 19:04:37 UTC"
+    }
+  },
+  "gates": [
+    "unfiltered JVM/both APK assembly",
+    "exact app/checktree and parent",
+    "canonical RAW seed46758268120/de5f2384 and11originals",
+    "same signed app/test pair and source/package identity",
+    "API29 256m / API35 192m",
+    "exact raw starts/pass and JUnit",
+    "required ordinary/capture/guest zero exits",
+    "API35 durable capture/terminal"
+  ],
+  "limits": [
+    "no trigger or runtime claim",
+    "valid activevmsk independently literal/path/pixel verified",
+    "fresh keyed composition is not process death",
+    "no vector import/generalmetadata custody/fullP11 closure"
+  ]
+}

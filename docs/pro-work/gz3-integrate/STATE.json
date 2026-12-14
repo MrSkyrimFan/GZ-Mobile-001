@@ -1,5 +1,5 @@
 {
-  "recorded_at": "2026-12-14 18:46:11 UTC",
+  "recorded_at": "2026-12-14 19:05:13 UTC",
   "role": "Pro3",
   "mode": "Reserve",
   "assignment": 7708464027,
@@ -10,223 +10,32 @@
   "handoff_cutoff": "2026-12-14T21:49:00Z",
   "owner_override": "Reserve continues until further notice; report refill to Lance, no automatic Sol reactivation",
   "base": {
-    "commit": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
-    "tree": "32afdc25ad069e0be328086f40229d3097d39f90",
-    "receipt": 7709442023
+    "commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
+    "receipt": 7710149336,
+    "root_verification": "2026-12-14T18:49:19Z"
   },
   "standard": {
-    "run": 49362124746,
-    "attempt": 1,
+    "pr": 439,
+    "head": "f42eaa5d9cbb22f99d151e9df98a7dd9af41ebac",
+    "head_tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "base": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
     "event": "pull_request",
-    "head": "17059aa8d7ad8089b0b8a62d332b7cd09671ce23",
-    "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
-    "synthetic": "fc574fed0fd840c16cc5e6f28071ee06e0c45744",
-    "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
-    "firstDiscovery": "2026-12-14 18:41:45 UTC",
-    "lastRequest": "2026-12-14 18:45:01 UTC",
-    "status": "completed",
-    "job": 151911808491,
-    "watch": "CLOSED: terminal exact checkout/build/artifact verified; no more requests",
-    "nextNoEarlier": "2026-12-14 18:44:50 UTC",
-    "lastRequestReason": "original full log and artifact completion evidence",
-    "conclusion": "success",
-    "source": {
-      "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
-      "head": "17059aa8d7ad8089b0b8a62d332b7cd09671ce23",
-      "synthetic": "fc574fed0fd840c16cc5e6f28071ee06e0c45744",
-      "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
-      "exactManifest": [
-        {
-          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "308e3ef0f1495508002ea3cabc8f13fdd657a449",
-          "preimage": "9c16d32a13a7815216362972a7ede5653aacc8b3",
-          "writer": "Pro 2 exact qualified carry"
-        },
-        {
-          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "ae5cf1c357c6731f239f82b9717c371379f1a595",
-          "preimage": "9791b6b5daace9881558596e204a2f7a39aae92a",
-          "writer": "Pro 2 exact qualified carry"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CanonCr2Sensor.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "6c773caed8d93092976cb104cbf26535a5ce17b4",
-          "preimage": "427bd6175c2cb374f921232994bcc0d068378ab6",
-          "writer": "Pro 2 exact qualified carry"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOptics.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "d93ce3abf02e76d6977c4278e270b6195dde7b8e",
-          "preimage": "b1804c9ab79b3a2239d91d347b02a73c66fbb834",
-          "writer": "Pro 2 exact qualified carry"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOpticsDevelop.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "cd4ec763a9d6f95cc01687932b7671b8ddafac98",
-          "preimage": "a40b16620fc77fce206dd7a028322ab563008909",
-          "writer": "Pro 2 exact qualified carry"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularRawCameraSource.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "09f4f414bc39b27a63a56ce96a2e7d73f61b98ba",
-          "preimage": "ccd56cb6c1e9420a7713dfd50050c32573f5cbd3",
-          "writer": "Pro 2 exact qualified carry"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
-          "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
-          "writer": "Pro 5; released composition only"
-        },
-        {
-          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCanonNativeLatticeTest.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "fd9047bdda79965f5990c57bb9741cf26c36e000",
-          "preimage": "55ee946085b6d0ab7059cb9f5902f93ae12cfaa9",
-          "writer": "Pro 2 exact qualified carry"
-        },
-        {
-          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularOpticsTest.kt",
-          "mode": "100644",
-          "type": "blob",
-          "sha": "1ed7ba710bc06d47a536b5850d6d24a5c53fc48d",
-          "preimage": "85cb1e00842d8385a818781e73022873bb6d72e3",
-          "writer": "Pro 2 exact qualified carry"
-        }
-      ],
-      "otherLeavesUnchanged": 1082,
-      "qualifiedParentPreserved": true
-    },
-    "build": "BUILD SUCCESSFUL in5m5s;72/72tasks executed; unfiltered JVM/bothAPK assemblies",
-    "artifact": {
-      "key": "std438",
-      "artifact_id": 16794844443,
-      "archive_bytes": 35670300,
-      "archive_sha256": "ff318bae33924fa61565d37a4e17e3e09406b9337252acb78358bbe1afe1c5ca",
-      "crc": "PASS",
-      "entries": [
-        {
-          "name": "app-debug.apk",
-          "bytes": 71190184,
-          "crc32": "1883ec36"
-        }
-      ],
-      "apk": {
-        "schema": "gz-apk-v2-proof-v1",
-        "verified": true,
-        "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
-        "file": "/workspace/scratch/bf4186bd55fc/gz3-integrate/std438/files/app-debug.apk",
-        "apk_size": 71190184,
-        "apk_sha256": "b1b9cbaa33e5ad80a2175e0e5b91f5fc3274db623deeb5041de081c3fbc6e4a2",
-        "signer_count": 1,
-        "signers": [
-          {
-            "index": 0,
-            "certificate_sha256": "1a3df3dbd6d95951730a215ac6ffc564d06fecad7d36386617f1ba3de5f7d973",
-            "public_key_sha256": "6898e2342e8cbae5a9ac971ba8ea501cb7d8c9c5482511ab07ea04624319df60",
-            "public_key": {
-              "family": "RSA",
-              "bits": 2048
-            },
-            "certificates": [
-              {
-                "sha256": "1a3df3dbd6d95951730a215ac6ffc564d06fecad7d36386617f1ba3de5f7d973",
-                "der_bytes": 744,
-                "subject": "C=US,O=Android,CN=Android Debug",
-                "issuer": "C=US,O=Android,CN=Android Debug",
-                "serial_number": "1"
-              }
-            ],
-            "certificate_spki_matches": true,
-            "signed_data_sha256": "a3d5ad99fb2798d7455fd60274a04c75a025a37929e887ae1fe0e459bca2f904",
-            "signed_data_empty_fourth_element": true,
-            "algorithms": [
-              {
-                "id": "0x0103",
-                "family": "RSA",
-                "signature_mode": "PKCS1v15",
-                "digest_algorithm": "sha256",
-                "signature_verified": true,
-                "content_digest_verified": true,
-                "content_digest": "9a8413b94bbbad0498bf8671dcf9c96ac64b836afc315f079661cf98e2e39860",
-                "chunk_count": 70
-              }
-            ],
-            "signed_attributes": []
-          }
-        ],
-        "content_digests": {
-          "sha256": "9a8413b94bbbad0498bf8671dcf9c96ac64b836afc315f079661cf98e2e39860"
-        },
-        "empty_fourth_element_sources": {
-          "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
-          "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
-          "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
-          "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
-        },
-        "manifest": {
-          "version_code": 29,
-          "version_name": "0.12.17",
-          "min_sdk": 29,
-          "target_sdk": 36,
-          "package": "com.greenezone.gzphotoeditor",
-          "absent_declarations": [],
-          "string_pool_encoding": "utf-16le",
-          "sha256": "53cd39b092d8fa722673d61ce03e393e04711aabcc06faf54a05a78d0eef15e7"
-        },
-        "expected_package": "com.greenezone.gzphotoeditor",
-        "certificate_sha256": "1a3df3dbd6d95951730a215ac6ffc564d06fecad7d36386617f1ba3de5f7d973",
-        "public_key_sha256": "6898e2342e8cbae5a9ac971ba8ea501cb7d8c9c5482511ab07ea04624319df60",
-        "zip": {
-          "entries": 151,
-          "expanded_bytes": 72144185,
-          "all_member_crcs_verified": true,
-          "has_classes_dex": true,
-          "comment_bytes": 0
-        },
-        "layout": {
-          "block_start": 71172311,
-          "block_size": 4096,
-          "cd_offset": 71176407,
-          "cd_size": 13755,
-          "eocd_offset": 71190162
-        },
-        "outer_signing_block_ids": [
-          "0x7109871a",
-          "0x42726577"
-        ],
-        "uninterpreted_outer_block_ids": [
-          "0x42726577"
-        ],
-        "not_verified": [
-          "APK signature schemes v1/v3/v3.1/v4 and source stamps",
-          "certificate CA trust, validity policy, or a pinned debug-key identity",
-          "Android installation, execution, or test outcomes",
-          "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
-        ]
-      }
-    },
-    "originalLogCharacters": 340868,
-    "androidJobs": "skipped by workflow_dispatch-only gate; runtime on original49206711122",
-    "verdict": "VERIFIED; recommend Astra integration of exact17059aa8 after live holds/queue/head/base recheck",
-    "discoveryDelay": "5m57s after opening: foreground board reconciliation and parallel source/docs delayed discovery; no separate notification/visibility delay established",
-    "opening": "2026-12-14T18:35:48Z",
-    "followupRule": "next reserved opening/discovery takes priority before parallel source review"
+    "opening": "2026-12-14T19:01:05Z",
+    "state": "in_progress",
+    "reader": "Pro3 root",
+    "firstRequest": "2026-12-14T19:01:06Z",
+    "lastRequest": "2026-12-14 19:04:37 UTC",
+    "lastReason": "initial exact run/attempt/job binding",
+    "run": 49367287879,
+    "attempt": 1,
+    "nextNoEarlier": "2026-12-14T19:07:30Z",
+    "clearance": 7710453827,
+    "opening_receipt": 7710506310,
+    "first_discovery_delay_seconds": 1,
+    "verify_job": 151930314352,
+    "synthetic_candidate": "f2e3f4b406d93b71b4c592d809b44e895124eebe",
+    "actual_checkout": "pending original terminal log"
   },
   "psd": {
     "app": "3a609650c1f35decaff69ff57b7e9e25a6e8b044",
@@ -285,17 +94,14 @@
     "verified_at": "2026-12-14 18:18:30 UTC"
   },
   "canonical": {
-    "commit": "2af1437b1e0e3f26e22cbf167a4536a974d535f0",
-    "tree": "69b130e607d04c257b125fa7eafd8350f3cc8e62",
-    "branch": "gpt/gz3-ledger-436",
-    "blobs": {
-      "docs/PRE_VIDEO_CHILD_EVIDENCE.md": "445a497533eb0e56ead35ae2d89083adb34d9948",
-      "docs/WORK_LEDGER.md": "eeb19e65c228278bdac6ad396f8c9c7d6c56f1b9"
-    },
-    "scope": "436 exact integration plus separately qualified unmerged Canon/R07; all statuses/old failures unchanged",
-    "review": "root/coauthor plus uninvolved non-author CLEAR",
-    "carry": "Astra approved compatible product carry only; not occupied437",
-    "approval": "Astra7709217341 next compatible productcarry; refreshthen-staleCanonwording andactual437receipt beforecomposition"
+    "state": "PSD#439 exact approved carry",
+    "ledger": "c1a00e174301052c2043faa84fe5654fa11a70e5",
+    "children": "8dadeea4aefa7188431825ac1499c1b515881492",
+    "next": "P10 after actualPSD,only approved row85 after applicable productcarry; correct old429 wording and direct438 R08 link",
+    "directions": [
+      7710263849,
+      7710453827
+    ]
   },
   "guides": {
     "source": "CLEAR",
@@ -438,7 +244,7 @@
       ]
     }
   },
-  "board_through": "2026-12-14T18:15:24Z",
+  "board_through": "2026-12-14T19:04:13Z",
   "authority": "Astra alone slots/merges; original submitters own acknowledged PRs; root sole Standard/PSD reader",
   "holds": [
     "S03 joined finalfixture/source andqualification still pending; Pro1 sourcehold resolved7709155671",
@@ -586,35 +392,17 @@
     "release": "recommend exact437head to Astra subject to independent final livegate; no merge by Pro3"
   },
   "psd_submission": {
-    "branch": "gpt/gz3-resource-437",
-    "commit": "dfccc48e78e0056dc7531723deab11bec8c3762c",
-    "tree": "c864ef115e11f3378ef702c6d23eebff25b2551e",
-    "parent": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
-    "base_tree": "32afdc25ad069e0be328086f40229d3097d39f90",
-    "paths": {
-      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "1b33df5edf1280acdb03e4e411d772e58978841c",
-      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt": "7f6a8be63e6abbef01dfefe0fe0d5c1fbc8e33b9"
-    },
-    "qualified_input": "3a609650c1f35decaff69ff57b7e9e25a6e8b044",
-    "run": 49355105313,
-    "attempt": 1,
-    "source_applicability": "CLEAR: root and uninvolved non-author; exact eight GIF leaves do not reach either PSD method; all other Pro/source/native/build leaves unchanged",
-    "current_head_runtime": false,
-    "delta": [
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
-        "before": "b504d383b7fddfd2527c7861e79e1e141add364f",
-        "after": "1b33df5edf1280acdb03e4e411d772e58978841c",
-        "mode": "100644"
-      },
-      {
-        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt",
-        "after": "7f6a8be63e6abbef01dfefe0fe0d5c1fbc8e33b9",
-        "mode": "100644"
-      }
+    "branch": "gpt/gz3-resource-438",
+    "commit": "f42eaa5d9cbb22f99d151e9df98a7dd9af41ebac",
+    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "chain": [
+      "f42eaa5d9cbb22f99d151e9df98a7dd9af41ebac",
+      "df7a60e0b237166803201e2b7ee30136c467888a",
+      "dfc19fce24a9e907117b1d0853aff7f7b4632783"
     ],
-    "root_readback": true,
-    "independent_pin_review": "CLEAR: full ref, sole parent, both complete files and full trees; all1090 other existing leaves exact"
+    "ready": 7710285150,
+    "source_review": "author/root/uninvolved non-author CLEAR; exact6files,1086otherleavesunchanged; qualified productpair; approvedguidepair; precise1069/GIF wording;18+5 unchanged",
+    "pr": 439
   },
   "psd_canon_applicability": {
     "candidate": "17059aa8d7ad8089b0b8a62d332b7cd09671ce23",
@@ -635,8 +423,18 @@
     "source": "d23b9cf508fe3d663a109db461b890a21865b5cc",
     "tree": "28e19b72ed2cc486096e52f2d5f1bf4efab97ae5",
     "fixture_blob": "37efc4195d2192b9fe95910057e93029c7c4a83b",
-    "state": "authorcomplete;root andnon-authorreview;noCI",
-    "original_row": "OPEN; support/loss table plus qualified validessentialrefusal andfullremainingconditionreconcile"
+    "state": "source CLEAR; no trigger yet",
+    "original_row": "OPEN; essential refusal and matrix alone do not close missing nativecustody",
+    "app": "ed2fd97e57cd7f171960e35f67c96c5630a89b0c",
+    "app_tree": "39cb7f0300b71bf1753033a0631bd81c7c7b3f14",
+    "check": "aca755ba6c96f8e90cb445068246fe6b60dd21ad",
+    "check_tree": "baca484faddd810eac9ac62eddacfaa98d102fd9",
+    "copyright": {
+      "request": 7710355704,
+      "astra": 7710467609,
+      "interface_and_paths": 7710550035,
+      "state": "await Pro1/Pro5 model/wire agreement before edit; no version allocated"
+    }
   },
   "s07": {
     "claim": 7710025057,
@@ -647,5 +445,364 @@
       "Pro1 Prohost/Store",
       "Pro5 sharedNative/Regular"
     ]
+  },
+  "standard_history": {
+    "437": {
+      "pr": 437,
+      "head": "56e6d99c5614ebd65640a912a5cf9adf5ca785a0",
+      "base": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+      "event": "pull_request",
+      "reader": "Pro3 root",
+      "slot": "7708861862",
+      "last_request_started": "2026-12-14 18:13:29 UTC",
+      "last_request_reason": "terminal completion evidence: original full logs and actual artifact download",
+      "id": 49355732796,
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49355732796",
+      "monitoring": "CLOSED; terminal and exact evidence verified; no repeated polls",
+      "evidence_status": "VERIFIED",
+      "checkout": "b9512ec506a1a65d9609d47b0f9cc7b53cfd7fdf",
+      "tree": "32afdc25ad069e0be328086f40229d3097d39f90",
+      "ordered_parents": [
+        "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+        "56e6d99c5614ebd65640a912a5cf9adf5ca785a0"
+      ],
+      "verify_job": 151888909281,
+      "build": "BUILD SUCCESSFUL in5m12s;72tasks executed;unfiltered JVM and both APK assemblies",
+      "android_jobs": "skipped (workflow_dispatch only); no new runtime credit",
+      "artifact_id": 16790894803,
+      "artifact": {
+        "key": "std437",
+        "artifact_id": 16790894803,
+        "archive_bytes": 35656067,
+        "archive_sha256": "6e675476c2629929cf227b665afae3ea5ac8d3059f199badc5ca67ad6dac381f",
+        "crc": "PASS",
+        "entries": [
+          {
+            "name": "app-debug.apk",
+            "bytes": 71108264,
+            "crc32": "1207cae0"
+          }
+        ],
+        "apk": {
+          "schema": "gz-apk-v2-proof-v1",
+          "verified": true,
+          "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+          "file": "/workspace/scratch/bf4186bd55fc/gz3-integrate/std437/files/app-debug.apk",
+          "apk_size": 71108264,
+          "apk_sha256": "9f9903e379a42b682f9cf0c584bc0cde0df2de3511aecdbc515a01ca0aa0b71b",
+          "signer_count": 1,
+          "signers": [
+            {
+              "index": 0,
+              "certificate_sha256": "61bd5e30308d922cebba140f043a3e6649d6d8b03578a605c9cca18f70e880aa",
+              "public_key_sha256": "4d43a78b00f2bdaa89f072e228b7f0fc964c51b4c464364af47c479883baeedb",
+              "public_key": {
+                "family": "RSA",
+                "bits": 2048
+              },
+              "certificates": [
+                {
+                  "sha256": "61bd5e30308d922cebba140f043a3e6649d6d8b03578a605c9cca18f70e880aa",
+                  "der_bytes": 744,
+                  "subject": "C=US,O=Android,CN=Android Debug",
+                  "issuer": "C=US,O=Android,CN=Android Debug",
+                  "serial_number": "1"
+                }
+              ],
+              "certificate_spki_matches": true,
+              "signed_data_sha256": "59c6d18caec8b8df83636fc40328b1b6e452f952bf8d3f121aa46abc60a5da23",
+              "signed_data_empty_fourth_element": true,
+              "algorithms": [
+                {
+                  "id": "0x0103",
+                  "family": "RSA",
+                  "signature_mode": "PKCS1v15",
+                  "digest_algorithm": "sha256",
+                  "signature_verified": true,
+                  "content_digest_verified": true,
+                  "content_digest": "638465cc64d04211d66a780405704777af95adf7a5f1185ae56a03dab82edbd3",
+                  "chunk_count": 70
+                }
+              ],
+              "signed_attributes": []
+            }
+          ],
+          "content_digests": {
+            "sha256": "638465cc64d04211d66a780405704777af95adf7a5f1185ae56a03dab82edbd3"
+          },
+          "empty_fourth_element_sources": {
+            "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+            "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+            "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+            "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+          },
+          "manifest": {
+            "version_code": 29,
+            "version_name": "0.12.17",
+            "min_sdk": 29,
+            "target_sdk": 36,
+            "package": "com.greenezone.gzphotoeditor",
+            "absent_declarations": [],
+            "string_pool_encoding": "utf-16le",
+            "sha256": "53cd39b092d8fa722673d61ce03e393e04711aabcc06faf54a05a78d0eef15e7"
+          },
+          "expected_package": "com.greenezone.gzphotoeditor",
+          "certificate_sha256": "61bd5e30308d922cebba140f043a3e6649d6d8b03578a605c9cca18f70e880aa",
+          "public_key_sha256": "4d43a78b00f2bdaa89f072e228b7f0fc964c51b4c464364af47c479883baeedb",
+          "zip": {
+            "entries": 151,
+            "expanded_bytes": 72071997,
+            "all_member_crcs_verified": true,
+            "has_classes_dex": true,
+            "comment_bytes": 0
+          },
+          "layout": {
+            "block_start": 71090391,
+            "block_size": 4096,
+            "cd_offset": 71094487,
+            "cd_size": 13755,
+            "eocd_offset": 71108242
+          },
+          "outer_signing_block_ids": [
+            "0x7109871a",
+            "0x42726577"
+          ],
+          "uninterpreted_outer_block_ids": [
+            "0x42726577"
+          ],
+          "not_verified": [
+            "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+            "certificate CA trust, validity policy, or a pinned debug-key identity",
+            "Android installation, execution, or test outcomes",
+            "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+          ],
+          "verifier_sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
+        }
+      },
+      "verified_at": "2026-12-14 18:18:30 UTC",
+      "release": "recommend exact437head to Astra subject to independent final livegate; no merge by Pro3"
+    },
+    "438": {
+      "run": 49362124746,
+      "attempt": 1,
+      "event": "pull_request",
+      "head": "17059aa8d7ad8089b0b8a62d332b7cd09671ce23",
+      "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+      "synthetic": "fc574fed0fd840c16cc5e6f28071ee06e0c45744",
+      "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
+      "firstDiscovery": "2026-12-14 18:41:45 UTC",
+      "lastRequest": "2026-12-14 18:45:01 UTC",
+      "status": "completed",
+      "job": 151911808491,
+      "watch": "CLOSED: terminal exact checkout/build/artifact verified; no more requests",
+      "nextNoEarlier": "2026-12-14 18:44:50 UTC",
+      "lastRequestReason": "original full log and artifact completion evidence",
+      "conclusion": "success",
+      "source": {
+        "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+        "head": "17059aa8d7ad8089b0b8a62d332b7cd09671ce23",
+        "synthetic": "fc574fed0fd840c16cc5e6f28071ee06e0c45744",
+        "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
+        "exactManifest": [
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "308e3ef0f1495508002ea3cabc8f13fdd657a449",
+            "preimage": "9c16d32a13a7815216362972a7ede5653aacc8b3",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+            "preimage": "9791b6b5daace9881558596e204a2f7a39aae92a",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CanonCr2Sensor.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "6c773caed8d93092976cb104cbf26535a5ce17b4",
+            "preimage": "427bd6175c2cb374f921232994bcc0d068378ab6",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOptics.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "d93ce3abf02e76d6977c4278e270b6195dde7b8e",
+            "preimage": "b1804c9ab79b3a2239d91d347b02a73c66fbb834",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOpticsDevelop.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "cd4ec763a9d6f95cc01687932b7671b8ddafac98",
+            "preimage": "a40b16620fc77fce206dd7a028322ab563008909",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularRawCameraSource.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "09f4f414bc39b27a63a56ce96a2e7d73f61b98ba",
+            "preimage": "ccd56cb6c1e9420a7713dfd50050c32573f5cbd3",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+            "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
+            "writer": "Pro 5; released composition only"
+          },
+          {
+            "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCanonNativeLatticeTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "fd9047bdda79965f5990c57bb9741cf26c36e000",
+            "preimage": "55ee946085b6d0ab7059cb9f5902f93ae12cfaa9",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularOpticsTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "1ed7ba710bc06d47a536b5850d6d24a5c53fc48d",
+            "preimage": "85cb1e00842d8385a818781e73022873bb6d72e3",
+            "writer": "Pro 2 exact qualified carry"
+          }
+        ],
+        "otherLeavesUnchanged": 1082,
+        "qualifiedParentPreserved": true
+      },
+      "build": "BUILD SUCCESSFUL in5m5s;72/72tasks executed; unfiltered JVM/bothAPK assemblies",
+      "artifact": {
+        "key": "std438",
+        "artifact_id": 16794844443,
+        "archive_bytes": 35670300,
+        "archive_sha256": "ff318bae33924fa61565d37a4e17e3e09406b9337252acb78358bbe1afe1c5ca",
+        "crc": "PASS",
+        "entries": [
+          {
+            "name": "app-debug.apk",
+            "bytes": 71190184,
+            "crc32": "1883ec36"
+          }
+        ],
+        "apk": {
+          "schema": "gz-apk-v2-proof-v1",
+          "verified": true,
+          "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+          "file": "/workspace/scratch/bf4186bd55fc/gz3-integrate/std438/files/app-debug.apk",
+          "apk_size": 71190184,
+          "apk_sha256": "b1b9cbaa33e5ad80a2175e0e5b91f5fc3274db623deeb5041de081c3fbc6e4a2",
+          "signer_count": 1,
+          "signers": [
+            {
+              "index": 0,
+              "certificate_sha256": "1a3df3dbd6d95951730a215ac6ffc564d06fecad7d36386617f1ba3de5f7d973",
+              "public_key_sha256": "6898e2342e8cbae5a9ac971ba8ea501cb7d8c9c5482511ab07ea04624319df60",
+              "public_key": {
+                "family": "RSA",
+                "bits": 2048
+              },
+              "certificates": [
+                {
+                  "sha256": "1a3df3dbd6d95951730a215ac6ffc564d06fecad7d36386617f1ba3de5f7d973",
+                  "der_bytes": 744,
+                  "subject": "C=US,O=Android,CN=Android Debug",
+                  "issuer": "C=US,O=Android,CN=Android Debug",
+                  "serial_number": "1"
+                }
+              ],
+              "certificate_spki_matches": true,
+              "signed_data_sha256": "a3d5ad99fb2798d7455fd60274a04c75a025a37929e887ae1fe0e459bca2f904",
+              "signed_data_empty_fourth_element": true,
+              "algorithms": [
+                {
+                  "id": "0x0103",
+                  "family": "RSA",
+                  "signature_mode": "PKCS1v15",
+                  "digest_algorithm": "sha256",
+                  "signature_verified": true,
+                  "content_digest_verified": true,
+                  "content_digest": "9a8413b94bbbad0498bf8671dcf9c96ac64b836afc315f079661cf98e2e39860",
+                  "chunk_count": 70
+                }
+              ],
+              "signed_attributes": []
+            }
+          ],
+          "content_digests": {
+            "sha256": "9a8413b94bbbad0498bf8671dcf9c96ac64b836afc315f079661cf98e2e39860"
+          },
+          "empty_fourth_element_sources": {
+            "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+            "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+            "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+            "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+          },
+          "manifest": {
+            "version_code": 29,
+            "version_name": "0.12.17",
+            "min_sdk": 29,
+            "target_sdk": 36,
+            "package": "com.greenezone.gzphotoeditor",
+            "absent_declarations": [],
+            "string_pool_encoding": "utf-16le",
+            "sha256": "53cd39b092d8fa722673d61ce03e393e04711aabcc06faf54a05a78d0eef15e7"
+          },
+          "expected_package": "com.greenezone.gzphotoeditor",
+          "certificate_sha256": "1a3df3dbd6d95951730a215ac6ffc564d06fecad7d36386617f1ba3de5f7d973",
+          "public_key_sha256": "6898e2342e8cbae5a9ac971ba8ea501cb7d8c9c5482511ab07ea04624319df60",
+          "zip": {
+            "entries": 151,
+            "expanded_bytes": 72144185,
+            "all_member_crcs_verified": true,
+            "has_classes_dex": true,
+            "comment_bytes": 0
+          },
+          "layout": {
+            "block_start": 71172311,
+            "block_size": 4096,
+            "cd_offset": 71176407,
+            "cd_size": 13755,
+            "eocd_offset": 71190162
+          },
+          "outer_signing_block_ids": [
+            "0x7109871a",
+            "0x42726577"
+          ],
+          "uninterpreted_outer_block_ids": [
+            "0x42726577"
+          ],
+          "not_verified": [
+            "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+            "certificate CA trust, validity policy, or a pinned debug-key identity",
+            "Android installation, execution, or test outcomes",
+            "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+          ]
+        }
+      },
+      "originalLogCharacters": 340868,
+      "androidJobs": "skipped by workflow_dispatch-only gate; runtime on original49206711122",
+      "verdict": "VERIFIED; recommend Astra integration of exact17059aa8 after live holds/queue/head/base recheck",
+      "discoveryDelay": "5m57s after opening: foreground board reconciliation and parallel source/docs delayed discovery; no separate notification/visibility delay established",
+      "opening": "2026-12-14T18:35:48Z",
+      "followupRule": "next reserved opening/discovery takes priority before parallel source review"
+    }
+  },
+  "cache_recovery": {
+    "time": "around2026-12-14T18:55Z",
+    "effect": "transient analysis bindings lost; read-only expression failed; allGit writes durable; bounded source/ref restore; no closedCI reread/no replay",
+    "helpers": "prior roster absent; new finite source-only reviewers"
   }
 }
