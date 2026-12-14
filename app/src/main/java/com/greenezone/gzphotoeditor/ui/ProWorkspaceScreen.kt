@@ -932,6 +932,9 @@ private data class ProDepartureRequest(
     val discard: Boolean = false
 )
 
+private const val PRO_VIEW_FALLBACK_NOTICE =
+    "The saved Pro view could not be restored. Layers opened with the default view."
+
 internal data class ProWorkspaceSession(
     val documentEstablished: Boolean = false,
     val selectedLayer: Int = 0,
@@ -1305,7 +1308,15 @@ internal fun ProWorkspaceScreenContent(
     // Keep each mode's raster and pending render separate from the other mode's canvas.
     var preview by remember(showingFinishedOutput) { mutableStateOf<Bitmap?>(null) }
     var rendering by remember(showingFinishedOutput) { mutableStateOf(false) }
-    val projectDialogs = remember { ProProjectDialogState(session.initialNotice) }
+    val projectDialogs = remember {
+        val fallback = restoredContext != null &&
+            (restoredContext !== session.settledContext ||
+                restoredContext.target == NativeProViewTarget.None && document.layers.isNotEmpty())
+        val initialNotice = if (fallback) {
+            listOfNotNull(session.initialNotice, PRO_VIEW_FALLBACK_NOTICE).joinToString(" ")
+        } else session.initialNotice
+        ProProjectDialogState(initialNotice)
+    }
     var busy by projectDialogs.busy
     var exporting by projectDialogs.exporting
     var notice by projectDialogs.notice
@@ -4998,7 +5009,15 @@ internal fun ProWorkspaceScreenContent(
         val exact = sameOwner && owns(request.token) && latestDocument == request.document
         // A completed update may advance the baseline without taking over newer work's target.
         if (sameOwner && (exact || saveTarget.savedRef?.id == project.id)) {
-            installMetadata(workspaceSnapshot().saved(request.document, project))
+            val saved = workspaceSnapshot().saved(request.document, project)
+            if (exact) {
+                history = saved.history
+                saveTarget = saved.saveTarget
+                baselines = saved.baselines
+                entryDocument = saved.entryDocument ?: entryDocument
+            } else {
+                installMetadata(saved)
+            }
         }
         val recoveryFailure = if (exact && awaitWorkingRecovery != null) {
             val savedSession = workspaceSnapshot()
@@ -5350,6 +5369,7 @@ internal fun ProWorkspaceScreenContent(
             selected = 0
             section = ProSection.LAYERS
             viewport = ProViewport()
+            notice = PRO_VIEW_FALLBACK_NOTICE
         }
         val acknowledgement = inlineSaveAcknowledgement
         var settled = false
