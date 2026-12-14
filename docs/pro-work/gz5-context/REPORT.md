@@ -109,4 +109,11 @@ API35 sameinput qualified at its original scope: honestseedstart/no completion, 
 
 Alloriginaltierarchives hashed/CRC, membernames/bytes/SHA and required original text preserved; completefailedrawAPI29_RAW, freshAPI35_RAW/JUNIT and completeoriginallogs retained. Largeauxiliarylogcat/held-log content is referenced by exactmemberhash inoriginalauthenticatedAPI35archive, while rawfsyncedproof/candidate/previous/pending/manifest-records and actualprotocol receipts are includedinAPI35.json. No raw evidence rewritten.
 
-S07 root/twosource-onlyreview proposal7712698266 is planningonly: Current/Reset/authenticatedlineage, freshowners/entrybaseline/no senderhistory/namedauthority, explicitoriginmaps, exactcatalogguard, incancellableackcleanuptransfer, neutralReset=EditDocument requirement and native-edit initialpresentation. Jointowneragreement pending; no schema/source/newCI.
+S07 root/twosource-onlyreview proposal7712698266 is planningonly: Current/Reset/authenticatedlineage, freshowners/entrybaseline/no senderhistory/namedauthority, explicitoriginmaps, exactcatalogguard, NonCancellable acknowledged cleanup/ownership transfer, neutralReset=EditDocument requirement and native-edit initialpresentation. Jointowneragreement pending; no schema/source/newCI.
+
+
+## Corrective priority and joint runner preparation — 2026-12-14 20:37:03 UTC
+
+Astra7712964737 confirms exposed#441 boundary andholds affectedsubmissions; Pro1host65fff correction, Pro5sharedparent/Store/solejointproof. NoPRopen/slot yet; originalP11/Hardnessprioritypreserved. RootACK7713000708; precise Pro1readiness/document-owner-clock contractpending beforeparentedit. Proposedbinding is nondurable andseparatefromlegalnullcontext; mustgateeffect+finalownership andinvalidateonreadytransition. Originalcontext/Save/None/fallbackguards remain.
+
+Runneronlycomponentc5f243038bbf4267ad11ef70679e4ea555302465/treef9ffc1be9004d45315f4f5d04b46b3f7052977df/workflow3c62f466beaf99c7c1fd84da65b19ecc5ada016f is onnontriggeringgpt/gz5-joint-runner, soleR4check9d605. Rootfullbodyreconstruction/twooldverifiercomparisons/treeCLEAR:1modified,1102otherleavesexact. Independentreviewpending. TemporaryR4app/treepins deliberatelyremain; finaltriggergpt/gz5-context-check5 notpublished. Oneinput→API29/35×completed/publication freshjobs; driverdc06/scripts/fixtures/gates unchanged. ACTIVE7712931888; privateR5evidenceclaim7713098947. NoactiveCIwatch.

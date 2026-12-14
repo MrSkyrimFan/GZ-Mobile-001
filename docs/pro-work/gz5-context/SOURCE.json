@@ -1,7 +1,7 @@
 {
   "format": "gz5-s03-resume-v4",
-  "status": "ACKNOWLEDGED_PRO_CONTEXT_QUALIFIED_PUBLICATION_PHASE_IN_PROGRESS",
-  "checkpoint_utc": "2026-12-14 20:25:49 UTC",
+  "status": "BLOCKED_S03_FIRST_PUBLICATION_CORRECTION_CONTRACT_PENDING",
+  "checkpoint_utc": "2026-12-14 20:37:03 UTC",
   "assignment_comment": 7708464027,
   "active_comment": 7710082561,
   "delivery_utc": "2026-12-14T17:51:01Z",
@@ -53,16 +53,14 @@
   "pr": null,
   "ci": {
     "owner": "PRO5",
-    "state": "completed",
-    "run": 49364074412,
+    "state": "all current watches closed",
+    "latest_run": 49381497426,
     "attempt": 1,
-    "publish_request_utc": "2026-12-14 18:45:20 UTC",
-    "initial_discovery_utc": "2026-12-14 18:45:27 UTC",
-    "last_status_request_utc": "2026-12-14 18:58:01 UTC",
-    "next_status_not_before": null,
-    "conclusion": "success",
-    "completion_evidence_request_utc": "2026-12-14 18:58:15 UTC",
-    "watch": "closed"
+    "last_status_request_utc": "2026-12-14 20:21:53 UTC",
+    "completion_evidence_request_utc": "2026-12-14 20:22:01 UTC",
+    "conclusion": "failure; API29 firstcandidatecontextnull; API35scopedqualified",
+    "watch": "closed",
+    "qualification_R2": 49364074412
   },
   "owned_files": [
     {
@@ -251,13 +249,14 @@
     "R07 shared admission contract and optional later PSD empty-Pro guard are separate coordinated dependencies; no changes allocated yet.",
     "S03/S02 original rows stay open at their declared scope; no whole-row or device/owner closure."
   ],
-  "first_next_action": "Archive/release verified acknowledged-context proof; source helpers finish bounded publication fixture/driver; Pro2 contract review remains separate.",
+  "first_next_action": "Obtain exact Pro1 nondurable checkpoint binding contract, claim and implement only agreed shared parent hunk, finish one joint-runner preparation, independently review final composition; no CI until corrected input is concrete. Preserve R4 mixed archive ead1a328; all prior runs closed.",
   "resume_sequence": [
-    "Read corrected Pro1 release and exact finalsource.",
-    "Fixture author fixes only demonstrated enabled-readiness risk; root and independent reviewer check joined source.",
-    "Reconcile current main/holds/ownership/Canon with Pro2; publish complete app then immediate private check child.",
-    "Single root-owned scoped run; preserve failed outcomes before any justified retry; exact full gated receipts.",
-    "Current-base READY to Astra/Pro3; no PR without namedslot, no merge. Close at earlier stop/handback or21:49UTC."
+    "Read latest#251 including holds and Pro1 exact readiness/document/owner/clock contract.",
+    "Keep original R1/R2/R3/R4 refs and proofs immutable; no old check retrigger.",
+    "Pro1 writes corrected host; Pro5 writes only agreed sharedparent dependency afterexactACTIVEclaim; private runnerauthor writesoneworkflow.",
+    "Compose onliveactualmain preserving other owners; root/non-author inspect wholepatch/callers/effectkeys/finalpublication ownership.",
+    "Record exact new app/check/selector matrix and dispatch onejoint signedinput only afterpreflight; root soleevidenceowner.",
+    "Return exactcurrentbaseREADY/eligibleAstraopeningorpreciseblocker; no merge; stopintake21:35/finish21:49or earlierstop."
   ],
   "limits": [
     "Astra alone slots/merges; Pro3 queue/canonical/Standard; Sol parked.",
@@ -1522,5 +1521,107 @@
       "owner": "Successor Pro3 only for future assigned slots/49376195499 terminal recovery/docs",
       "prior_refs": "frozen"
     }
+  },
+  "first_observed_r4_defect": {
+    "comment": 7712731216,
+    "archive": "ead1a32897af2328c01f564cab705c3caf24d694",
+    "hold": 7712964737
+  },
+  "joint_correction": {
+    "status": "WAITING_FOR_PRECISE_PRO1_RUNTIME_CONTRACT",
+    "authorization": 7712964737,
+    "root_ack": 7713000708,
+    "proposal": 7712918337,
+    "runner_claim": 7712931888,
+    "main": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "main_tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+    "host_owner": "Pro1",
+    "shared_parent_store_owner": "Pro5",
+    "proof_owner": "Pro5 root only",
+    "runner_component_branch": "gpt/gz5-joint-runner",
+    "future_check_branch": "gpt/gz5-context-check5",
+    "plan": {
+      "single_signed_pair": true,
+      "fresh_matrix": [
+        {
+          "api": 29,
+          "mode": "context",
+          "driver_mode": "completed"
+        },
+        {
+          "api": 35,
+          "mode": "context",
+          "driver_mode": "completed"
+        },
+        {
+          "api": 29,
+          "mode": "publication",
+          "driver_mode": "publication"
+        },
+        {
+          "api": 35,
+          "mode": "publication",
+          "driver_mode": "publication"
+        }
+      ],
+      "driver": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a",
+      "fixture": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c"
+    },
+    "prior": {
+      "r1": 49359384984,
+      "r2": 49364074412,
+      "r3": 49375408298,
+      "r4": 49381497426,
+      "r4_archive": "ead1a32897af2328c01f564cab705c3caf24d694",
+      "all_watches_closed": true
+    },
+    "limits": [
+      "No shared parent hunk yet; Pro1 contract required",
+      "No schema/newvariant/newtestbody/driver change",
+      "No CI before full assembled source/callers/guards review",
+      "No PR without specific Astra slot; no merge",
+      "Affected Hardness/P11 carries held; Pro3 existing priority preserved"
+    ],
+    "cutoffs": {
+      "intake": "2026-12-14 21:35:00 UTC",
+      "handoff": "2026-12-14 21:49:00 UTC"
+    },
+    "runner_component": {
+      "head": "c5f243038bbf4267ad11ef70679e4ea555302465",
+      "tree": "f9ffc1be9004d45315f4f5d04b46b3f7052977df",
+      "sole_parent": "9d6051094513b74511866800a0fbe055f251a3bb",
+      "workflow": "3c62f466beaf99c7c1fd84da65b19ecc5ada016f",
+      "branch": "gpt/gz5-joint-runner",
+      "root_review": {
+        "result": "CLEAR",
+        "whole_workflow_diff_exact": true,
+        "context_verifier_only_selector_filename": true,
+        "publication_verifier_only_selector_filename": true,
+        "tree": {
+          "unchanged": 1102,
+          "changes": [
+            {
+              "path": ".github/workflows/android-sharded-pilot.yml",
+              "before": "45131dc7cb11c020d2b3d301340fb47c9234b7bd",
+              "after": "3c62f466beaf99c7c1fd84da65b19ecc5ada016f",
+              "mode": "100644"
+            }
+          ],
+          "removed": []
+        },
+        "limits": "TemporaryR4app/tree pins; no run; finalcorrected binding must be reviewed."
+      },
+      "independent_review": "pending",
+      "temporary_pins": true,
+      "trigger_published": false
+    },
+    "checkpoint_utc": "2026-12-14 20:37:03 UTC",
+    "notes_claim": 7713098947
+  },
+  "current_holds": {
+    "comment": 7712964737,
+    "scope": "Affected Pro publication submissions; Hardness3c340 andnative146e140 held; no PR open atdecision",
+    "owner": "Astra",
+    "next": "Pro1 exacthostcontract + Pro5parent + onejointqualification"
   }
 }

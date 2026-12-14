@@ -1,7 +1,7 @@
 {
   "format": "gz5-s03-resume-v5",
   "status": "BLOCKED_API29_FIRST_CANDIDATE_CONTEXT_NULL_API35_SCOPED_QUALIFIED",
-  "checkpoint_utc": "2026-12-14 20:25:49 UTC",
+  "checkpoint_utc": "2026-12-14 20:37:03 UTC",
   "app": {
     "commit": "3b82b996e501c06eaf7458e3689ead12570549f8",
     "tree": "3a0b76e28ceff82765743e451a07ef18b145a599",
@@ -636,16 +636,19 @@
   },
   "helpers": [
     {
-      "name": "publish_fixture2",
-      "task": "Source-only actual441 Clone applicability, noCI"
+      "name": "publish_review2",
+      "status": "completed",
+      "task": "Workflowonlyauthor c5f243; noCI"
     },
     {
-      "name": "publish_review2",
-      "task": "Independent source-only S07 receiving/ack proposal, noCI"
+      "name": "publish_fixture2",
+      "status": "active",
+      "task": "Independent workflow source review; noCI"
     },
     {
       "name": "r07_contract2",
-      "task": "S07 source-only proposal completed, noCI"
+      "status": "completed",
+      "task": "S07 source-onlyproposal"
     }
   ],
   "remaining": [
@@ -739,5 +742,102 @@
       "owner": "Successor Pro3 only for future assigned slots/49376195499 terminal recovery/docs",
       "prior_refs": "frozen"
     }
+  },
+  "joint_correction": {
+    "status": "WAITING_FOR_PRECISE_PRO1_RUNTIME_CONTRACT",
+    "authorization": 7712964737,
+    "root_ack": 7713000708,
+    "proposal": 7712918337,
+    "runner_claim": 7712931888,
+    "main": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "main_tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+    "host_owner": "Pro1",
+    "shared_parent_store_owner": "Pro5",
+    "proof_owner": "Pro5 root only",
+    "runner_component_branch": "gpt/gz5-joint-runner",
+    "future_check_branch": "gpt/gz5-context-check5",
+    "plan": {
+      "single_signed_pair": true,
+      "fresh_matrix": [
+        {
+          "api": 29,
+          "mode": "context",
+          "driver_mode": "completed"
+        },
+        {
+          "api": 35,
+          "mode": "context",
+          "driver_mode": "completed"
+        },
+        {
+          "api": 29,
+          "mode": "publication",
+          "driver_mode": "publication"
+        },
+        {
+          "api": 35,
+          "mode": "publication",
+          "driver_mode": "publication"
+        }
+      ],
+      "driver": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a",
+      "fixture": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c"
+    },
+    "prior": {
+      "r1": 49359384984,
+      "r2": 49364074412,
+      "r3": 49375408298,
+      "r4": 49381497426,
+      "r4_archive": "ead1a32897af2328c01f564cab705c3caf24d694",
+      "all_watches_closed": true
+    },
+    "limits": [
+      "No shared parent hunk yet; Pro1 contract required",
+      "No schema/newvariant/newtestbody/driver change",
+      "No CI before full assembled source/callers/guards review",
+      "No PR without specific Astra slot; no merge",
+      "Affected Hardness/P11 carries held; Pro3 existing priority preserved"
+    ],
+    "cutoffs": {
+      "intake": "2026-12-14 21:35:00 UTC",
+      "handoff": "2026-12-14 21:49:00 UTC"
+    },
+    "runner_component": {
+      "head": "c5f243038bbf4267ad11ef70679e4ea555302465",
+      "tree": "f9ffc1be9004d45315f4f5d04b46b3f7052977df",
+      "sole_parent": "9d6051094513b74511866800a0fbe055f251a3bb",
+      "workflow": "3c62f466beaf99c7c1fd84da65b19ecc5ada016f",
+      "branch": "gpt/gz5-joint-runner",
+      "root_review": {
+        "result": "CLEAR",
+        "whole_workflow_diff_exact": true,
+        "context_verifier_only_selector_filename": true,
+        "publication_verifier_only_selector_filename": true,
+        "tree": {
+          "unchanged": 1102,
+          "changes": [
+            {
+              "path": ".github/workflows/android-sharded-pilot.yml",
+              "before": "45131dc7cb11c020d2b3d301340fb47c9234b7bd",
+              "after": "3c62f466beaf99c7c1fd84da65b19ecc5ada016f",
+              "mode": "100644"
+            }
+          ],
+          "removed": []
+        },
+        "limits": "TemporaryR4app/tree pins; no run; finalcorrected binding must be reviewed."
+      },
+      "independent_review": "pending",
+      "temporary_pins": true,
+      "trigger_published": false
+    },
+    "checkpoint_utc": "2026-12-14 20:37:03 UTC",
+    "notes_claim": 7713098947
+  },
+  "current_holds": {
+    "comment": 7712964737,
+    "scope": "Affected Pro publication submissions; Hardness3c340 andnative146e140 held; no PR open atdecision",
+    "owner": "Astra",
+    "next": "Pro1 exacthostcontract + Pro5parent + onejointqualification"
   }
 }
