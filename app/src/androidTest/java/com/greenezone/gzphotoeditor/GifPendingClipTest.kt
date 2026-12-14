@@ -57,6 +57,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import android.view.KeyEvent
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
@@ -212,7 +213,10 @@ class GifPendingClipTest {
             preview(1, Color.GREEN)
             assertEquals(before, GifRootRecoveryStore.read(storage))
             actionReady("Ping-pong")
-            rule.onNode(hasText("Ping-pong", substring = false) and hasClickAction()).assertIsNotSelected()
+            assertFalse(requireNotNull(current.video).pingPong)
+            rule.onNode(hasText("Ping-pong", substring = false) and hasClickAction())
+                .assertIsEnabled()
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
             phase = "edit the restored Playback control without reselection"
             action("Ping-pong")
             val edited = initial.copy(video = requireNotNull(initial.video).copy(pingPong = true))
