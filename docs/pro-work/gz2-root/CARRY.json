@@ -1,5 +1,5 @@
 {
-  "recorded_at": "2026-12-14 18:31:59 UTC",
+  "recorded_at": "2026-12-14 18:57:14 UTC",
   "role": "PRO 2",
   "mode": "Reserve",
   "authority": {
@@ -521,5 +521,38 @@
     "apk_sha256": "9f9903e379a42b682f9cf0c584bc0cde0df2de3511aecdbc515a01ca0aa0b71b",
     "reader": "Pro3 only",
     "android": "Standard skipped; original scoped signed evidence retained"
+  },
+  "latest_checkpoint": {
+    "status": "GIF437 and Canon438 merged; R18 source review and R07 contract active",
+    "actual_main": {
+      "commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+      "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
+      "ordered_parents": [
+        "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+        "17059aa8d7ad8089b0b8a62d332b7cd09671ce23"
+      ],
+      "astra_receipt": 7710149336,
+      "root_receipt": 7710343939,
+      "readback": "2026-12-14 18:54 UTC",
+      "files": 9,
+      "unchanged_leaves": 1082
+    },
+    "canon_standard_receipt": 7710107207,
+    "gif_phase_wording": "Four distinct mounted methods per tier across three signed inputs; R1/R5 ordinary, R3 two interrupted final resumes",
+    "r18_source": {
+      "branch": "gpt/gz2-arw-src",
+      "commit": "11918a07605443c5e9c0ac1d010ea1c3cfe5d419",
+      "tree": "212404939f1e3cd667734115cdd428421c4d6a08",
+      "sole_parent": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt",
+      "blob": "c5dfca15c96df796bad9dd9dee4d3f18774cb80a",
+      "selector": "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs",
+      "added_leaves": 1,
+      "base_leaves_preserved": 1091
+    },
+    "r07_contract": 7710190362,
+    "r07_mutations": 0,
+    "intake": "2026-12-14T21:35:00Z",
+    "final_handoff": "2026-12-14T21:49:00Z"
   }
 }

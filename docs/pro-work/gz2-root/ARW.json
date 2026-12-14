@@ -1,0 +1,2236 @@
+{
+  "recorded_at": "2026-12-14 18:57:14 UTC",
+  "status": "SOURCE REVIEW; no qualification run dispatched",
+  "role": "PRO 2",
+  "claims": [
+    7709863799,
+    7710058391,
+    7710343939
+  ],
+  "base": {
+    "commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1"
+  },
+  "source": {
+    "branch": "gpt/gz2-arw-src",
+    "commit": "11918a07605443c5e9c0ac1d010ea1c3cfe5d419",
+    "tree": "212404939f1e3cd667734115cdd428421c4d6a08",
+    "sole_parent": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt",
+    "blob": "c5dfca15c96df796bad9dd9dee4d3f18774cb80a",
+    "selector": "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs",
+    "added_leaves": 1,
+    "base_leaves_preserved": 1091
+  },
+  "scope": {
+    "size": [
+      1060,
+      708
+    ],
+    "placement": "Fit",
+    "background": "Black",
+    "exposure_ev": 0.5,
+    "outputs": [
+      "sRGB PNG16",
+      "Display P3 TIFF16"
+    ],
+    "journey": "Edit, named Save, cold Activity restore and named new-owner Open; PNG output; fully staged TIFF same-inode original refusal; cold Activity mount then frozen-recipe Retry and decoded TIFF",
+    "recovery": "Activity/composition only, same process; fresh re-encoding, not retained stage or process death",
+    "readiness_ms": 15000,
+    "export_ms": 90000
+  },
+  "review": {
+    "author": "r18_exit_review",
+    "root": "Full fixture and independent oracle read; source final review pending",
+    "non_author": "gif_manifest final review in progress",
+    "production_edits": 0
+  },
+  "oracle": {
+    "status": "VALIDATED",
+    "generated_utc": "2026-12-14T18:46:41.189433+00:00",
+    "oracle_script_sha256": "2353b80b81cdd7de9170813c445b32f71f599d404b17ee0c7abb69a0a94cff00",
+    "runtime": {
+      "python": "3.12.16",
+      "numpy": "2.3.5"
+    },
+    "fixture": {
+      "path": "/workspace/scratch/f729c83f25c1/arw_evidence/sony5417.arw",
+      "bytes": 26533888,
+      "sha256": "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1",
+      "acquisition_receipt": {
+        "artifact": 16714518657,
+        "archive_sha256": "a08029e4df3055f3fc9350986cb7e8261130f4ce671b788b07dd655fadaba521",
+        "archive_bytes": 213227047,
+        "test_apk_sha256": "ea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927",
+        "fixture_path": "/workspace/scratch/f729c83f25c1/arw_evidence/sony5417.arw",
+        "fixture_bytes": 26533888,
+        "fixture_sha256": "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1",
+        "scope": "Fixture acquisition only; no new APK signature qualification/runtime",
+        "initial_extraction_failure": "Wrong name selector expected androidTest in archive; actual is test.apk; no redownload"
+      },
+      "root_tags": {
+        "271": {
+          "type": 2,
+          "count": 5,
+          "entry_offset": 46,
+          "data_offset": 274,
+          "values": "SONY"
+        },
+        "272": {
+          "type": 2,
+          "count": 10,
+          "entry_offset": 58,
+          "data_offset": 280,
+          "values": "ILCE-7SM3"
+        },
+        "274": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 70,
+          "data_offset": 78,
+          "values": [
+            1
+          ]
+        },
+        "330": {
+          "type": 4,
+          "count": 1,
+          "entry_offset": 142,
+          "data_offset": 150,
+          "values": [
+            141120
+          ]
+        }
+      },
+      "raw_ifd_offset": 141120,
+      "raw_tags": {
+        "254": {
+          "type": 4,
+          "count": 1,
+          "entry_offset": 141122,
+          "data_offset": 141130,
+          "values": [
+            0
+          ]
+        },
+        "256": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141134,
+          "data_offset": 141142,
+          "values": [
+            4288
+          ]
+        },
+        "257": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141146,
+          "data_offset": 141154,
+          "values": [
+            2848
+          ]
+        },
+        "258": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141530,
+          "data_offset": 141538,
+          "values": [
+            14
+          ]
+        },
+        "259": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141158,
+          "data_offset": 141166,
+          "values": [
+            1
+          ]
+        },
+        "262": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141170,
+          "data_offset": 141178,
+          "values": [
+            32803
+          ]
+        },
+        "273": {
+          "type": 4,
+          "count": 1,
+          "entry_offset": 141326,
+          "data_offset": 141334,
+          "values": [
+            2109440
+          ]
+        },
+        "277": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141182,
+          "data_offset": 141190,
+          "values": [
+            1
+          ]
+        },
+        "278": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141338,
+          "data_offset": 141346,
+          "values": [
+            2848
+          ]
+        },
+        "279": {
+          "type": 4,
+          "count": 1,
+          "entry_offset": 141350,
+          "data_offset": 141358,
+          "values": [
+            24424448
+          ]
+        },
+        "282": {
+          "type": 5,
+          "count": 1,
+          "entry_offset": 141206,
+          "data_offset": 141546,
+          "values": [
+            [
+              350,
+              1
+            ]
+          ]
+        },
+        "283": {
+          "type": 5,
+          "count": 1,
+          "entry_offset": 141218,
+          "data_offset": 141554,
+          "values": [
+            [
+              350,
+              1
+            ]
+          ]
+        },
+        "284": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141194,
+          "data_offset": 141202,
+          "values": [
+            1
+          ]
+        },
+        "296": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141230,
+          "data_offset": 141238,
+          "values": [
+            2
+          ]
+        },
+        "28672": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141266,
+          "data_offset": 141274,
+          "values": [
+            0
+          ]
+        },
+        "28673": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141278,
+          "data_offset": 141286,
+          "values": [
+            1
+          ]
+        },
+        "28688": {
+          "type": 3,
+          "count": 4,
+          "entry_offset": 141290,
+          "data_offset": 141562,
+          "values": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "28689": {
+          "type": 3,
+          "count": 4,
+          "entry_offset": 141302,
+          "data_offset": 141570,
+          "values": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "28704": {
+          "type": 4,
+          "count": 1,
+          "entry_offset": 141314,
+          "data_offset": 141322,
+          "values": [
+            0
+          ]
+        },
+        "28721": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141362,
+          "data_offset": 141370,
+          "values": [
+            257
+          ]
+        },
+        "28722": {
+          "type": 8,
+          "count": 17,
+          "entry_offset": 141374,
+          "data_offset": 141578,
+          "values": [
+            16,
+            0,
+            64,
+            128,
+            256,
+            448,
+            704,
+            960,
+            1280,
+            1792,
+            2496,
+            3456,
+            4928,
+            6656,
+            8640,
+            10816,
+            12928
+          ]
+        },
+        "28724": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141386,
+          "data_offset": 141394,
+          "values": [
+            1
+          ]
+        },
+        "28725": {
+          "type": 8,
+          "count": 33,
+          "entry_offset": 141398,
+          "data_offset": 141612,
+          "values": [
+            32,
+            896,
+            896,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            640,
+            640,
+            640,
+            512,
+            640,
+            512,
+            384,
+            384,
+            256,
+            384,
+            384,
+            384,
+            384,
+            384,
+            256,
+            256,
+            256,
+            256,
+            256,
+            128
+          ]
+        },
+        "28726": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141410,
+          "data_offset": 141418,
+          "values": [
+            17
+          ]
+        },
+        "28727": {
+          "type": 8,
+          "count": 17,
+          "entry_offset": 141422,
+          "data_offset": 141678,
+          "values": [
+            16,
+            16,
+            0,
+            -29,
+            -65,
+            -115,
+            -172,
+            -243,
+            -316,
+            -397,
+            -476,
+            -561,
+            -640,
+            -719,
+            -787,
+            -848,
+            -895
+          ]
+        },
+        "29456": {
+          "type": 3,
+          "count": 4,
+          "entry_offset": 141434,
+          "data_offset": 141712,
+          "values": [
+            512,
+            512,
+            512,
+            512
+          ]
+        },
+        "29459": {
+          "type": 8,
+          "count": 4,
+          "entry_offset": 141446,
+          "data_offset": 141720,
+          "values": [
+            2554,
+            1024,
+            1024,
+            1472
+          ]
+        },
+        "29462": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141458,
+          "data_offset": 141466,
+          "values": [
+            128
+          ]
+        },
+        "29895": {
+          "type": 4,
+          "count": 2,
+          "entry_offset": 141494,
+          "data_offset": 141744,
+          "values": [
+            12,
+            8
+          ]
+        },
+        "29896": {
+          "type": 4,
+          "count": 2,
+          "entry_offset": 141506,
+          "data_offset": 141752,
+          "values": [
+            4240,
+            2832
+          ]
+        },
+        "33421": {
+          "type": 3,
+          "count": 2,
+          "entry_offset": 141242,
+          "data_offset": 141250,
+          "values": [
+            2,
+            2
+          ]
+        },
+        "33422": {
+          "type": 1,
+          "count": 4,
+          "entry_offset": 141254,
+          "data_offset": 141262,
+          "values": [
+            0,
+            1,
+            1,
+            2
+          ]
+        },
+        "50717": {
+          "type": 3,
+          "count": 1,
+          "entry_offset": 141518,
+          "data_offset": 141526,
+          "values": [
+            16383
+          ]
+        },
+        "50719": {
+          "type": 4,
+          "count": 2,
+          "entry_offset": 141470,
+          "data_offset": 141728,
+          "values": [
+            12,
+            8
+          ]
+        },
+        "50720": {
+          "type": 4,
+          "count": 2,
+          "entry_offset": 141482,
+          "data_offset": 141736,
+          "values": [
+            4240,
+            2832
+          ]
+        }
+      },
+      "raw_crosschecks": [
+        {
+          "sensor_xy": [
+            12,
+            8
+          ],
+          "measured": 1051,
+          "prior_literal": 1051
+        },
+        {
+          "sensor_xy": [
+            13,
+            8
+          ],
+          "measured": 1938,
+          "prior_literal": 1938
+        },
+        {
+          "sensor_xy": [
+            12,
+            9
+          ],
+          "measured": 1916,
+          "prior_literal": 1916
+        },
+        {
+          "sensor_xy": [
+            13,
+            9
+          ],
+          "measured": 1631,
+          "prior_literal": 1631
+        },
+        {
+          "sensor_xy": [
+            100,
+            100
+          ],
+          "measured": 1635,
+          "prior_literal": 1635
+        },
+        {
+          "sensor_xy": [
+            1000,
+            1000
+          ],
+          "measured": 1904,
+          "prior_literal": 1904
+        },
+        {
+          "sensor_xy": [
+            4172,
+            2800
+          ],
+          "measured": 562,
+          "prior_literal": 562
+        }
+      ]
+    },
+    "scope": {
+      "source_size": [
+        4240,
+        2832
+      ],
+      "output_size": [
+        1060,
+        708
+      ],
+      "source_crop_origin": [
+        12,
+        8
+      ],
+      "exposure_ev": 0.5,
+      "exposure_gain": 1.4142135623730951,
+      "extra_edits": "none; no lens, tone, sharpening, or metadata effect",
+      "geometry": "Fit and Fill coincide at this exact 1/4 aspect-preserving size; source (4*x+1.5,4*y+1.5)",
+      "resampling": "Four bilinear developed linear RGB sites, weights 1/4. Not 4x4 area averaging or encoded RGB resizing.",
+      "alpha": "RAW is opaque. Transparent export background gives RGBA with alpha16=65535 at all output sites; opaque matte gives RGB and the same anchors."
+    },
+    "sources": {
+      "camera_record": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/docs/REGULAR_RAW_CAMERA_VARIANTS.md#L193",
+        "blob": "25caac85586a2dcb7be080917f797f0d7cb762c1"
+      },
+      "calibration_and_bayer_contract": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularRawCameraCapability.kt#L188",
+        "blob": "551eda25c426636a995789e3ec65262693412575"
+      },
+      "tag_schema": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/main/java/com/greenezone/gzphotoeditor/editor/SonyTaggedArwSensor.kt#L63",
+        "blob": "09722e997bef7ae8b74cca54cd462c9c5aef6539"
+      },
+      "color_contract": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/main/java/com/greenezone/gzphotoeditor/editor/DngColorTransform.kt#L309",
+        "blob": "5b7b633d7b9efd8f5dfe0d9f31256212f79f7695"
+      },
+      "linear_resize_contract": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPrecisionDelivery.kt#L189",
+        "blob": "e34e0d0f16a3999140cb758f8bc57b938acf55cc"
+      },
+      "fit_fill_bounds": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/main/java/com/greenezone/gzphotoeditor/editor/ImageExportWriter.kt#L34",
+        "blob": "f019889d70d96873b155d25af52d6d3254ceb05f"
+      },
+      "previous_six_literal_anchors": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularSonyA7sIiiArwRouteTest.kt#L336",
+        "blob": "9c765af7581d10ce7aeb55879bbb55ac23de6f93"
+      },
+      "icc_byte_contract": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionWorkingProfiles.kt#L6",
+        "blob": "9cd9687863721eef1eb37c5305602bb04c4df65f"
+      },
+      "tiff_contract": {
+        "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6a51c2c116599ac62a5d9af627d2fea5ccda156b/app/src/main/java/com/greenezone/gzphotoeditor/editor/PrecisionTiff16.kt#L122",
+        "blob": "f643152586962118aaf37d4c24ec91f6bb198dab"
+      }
+    },
+    "math": {
+      "camera_xyz_to_rgb_reference": [
+        [
+          0.6912,
+          -0.2127,
+          -0.0469
+        ],
+        [
+          -0.447,
+          1.2175,
+          0.2587
+        ],
+        [
+          -0.0398,
+          0.1478,
+          0.6492
+        ]
+      ],
+      "as_shot_gains": [
+        2.494140625,
+        1,
+        1.4375
+      ],
+      "as_shot_neutral": [
+        0.4009397024275646,
+        1,
+        0.6956521739130435
+      ],
+      "black_rggb": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "white": 16383,
+      "source_white_xyz": [
+        0.9414144107176071,
+        0.9741651179273324,
+        0.9074843854435374
+      ],
+      "source_white_unit_y": [
+        0.9663807432569472,
+        1,
+        0.9315508929064641
+      ],
+      "bradford": [
+        [
+          0.8951,
+          0.2664,
+          -0.1614
+        ],
+        [
+          -0.7502,
+          1.7135,
+          0.0367
+        ],
+        [
+          0.0389,
+          -0.0685,
+          1.0296
+        ]
+      ],
+      "cone_scales": [
+        0.9595579185300585,
+        1.0173336670952335,
+        1.1740429056047146
+      ],
+      "adaptation": [
+        [
+          0.9672663880172997,
+          -0.016908393585364813,
+          0.03501334162822882
+        ],
+        [
+          -0.02205621957985201,
+          1.010150737307768,
+          0.011984281962755229
+        ],
+        [
+          0.006344945117453941,
+          -0.01026503206863845,
+          1.1735173659049385
+        ]
+      ],
+      "d65_xy": [
+        0.3127,
+        0.329
+      ],
+      "primaries_xy": {
+        "sRGB": [
+          [
+            0.64,
+            0.33
+          ],
+          [
+            0.3,
+            0.6
+          ],
+          [
+            0.15,
+            0.06
+          ]
+        ],
+        "DisplayP3": [
+          [
+            0.68,
+            0.32
+          ],
+          [
+            0.265,
+            0.69
+          ],
+          [
+            0.15,
+            0.06
+          ]
+        ]
+      },
+      "derived_rgb_to_xyz": {
+        "sRGB": [
+          [
+            0.4123907992659594,
+            0.35758433938387796,
+            0.1804807884018343
+          ],
+          [
+            0.2126390058715103,
+            0.7151686787677559,
+            0.07219231536073371
+          ],
+          [
+            0.019330818715591825,
+            0.11919477979462596,
+            0.9505321522496607
+          ]
+        ],
+        "DisplayP3": [
+          [
+            0.4865709486482161,
+            0.26566769316909306,
+            0.19821728523436247
+          ],
+          [
+            0.22897456406974875,
+            0.6917385218365063,
+            0.07928691409374498
+          ],
+          [
+            -3.972075516933487e-17,
+            0.04511338185890263,
+            1.0439443689009757
+          ]
+        ]
+      },
+      "derived_balanced_camera_to_output": {
+        "sRGB": [
+          [
+            1.6875381662979791,
+            -0.5530737006526436,
+            -0.16029934771800317
+          ],
+          [
+            -0.17550216692613846,
+            1.5657186994105337,
+            -0.4160514145570629
+          ],
+          [
+            -0.02947547918933398,
+            -0.44447175219237167,
+            1.448112349309038
+          ]
+        ],
+        "DisplayP3": [
+          [
+            1.3567776533316307,
+            -0.17690746924245604,
+            -0.20570506616184261
+          ],
+          [
+            -0.11366003563773538,
+            1.4953870831589302,
+            -0.4075619295938628
+          ],
+          [
+            -0.010716327601130513,
+            -0.3007943152303256,
+            1.2856757607587885
+          ]
+        ]
+      },
+      "quantization": "Clamp final linear to [0,1]; IEC sRGB transfer (also Display P3); floor(code*65535+0.5)."
+    },
+    "prior_full_resolution_anchor_crosscheck": [
+      {
+        "developed_xy": [
+          0,
+          0
+        ],
+        "sensor_xy": [
+          12,
+          8
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_rgb16": [
+              24005,
+              24445,
+              27518
+            ],
+            "float32_contract_rgb16": [
+              24005,
+              24445,
+              27518
+            ],
+            "prior_literal_rgb16": [
+              24005,
+              24445,
+              27518
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          },
+          "DisplayP3": {
+            "float64_rgb16": [
+              24084,
+              24431,
+              27254
+            ],
+            "float32_contract_rgb16": [
+              24084,
+              24431,
+              27254
+            ],
+            "prior_literal_rgb16": [
+              24084,
+              24431,
+              27254
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      {
+        "developed_xy": [
+          1,
+          0
+        ],
+        "sensor_xy": [
+          13,
+          8
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_rgb16": [
+              23776,
+              24795,
+              27595
+            ],
+            "float32_contract_rgb16": [
+              23776,
+              24795,
+              27595
+            ],
+            "prior_literal_rgb16": [
+              23776,
+              24795,
+              27595
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          },
+          "DisplayP3": {
+            "float64_rgb16": [
+              23961,
+              24762,
+              27344
+            ],
+            "float32_contract_rgb16": [
+              23961,
+              24762,
+              27344
+            ],
+            "prior_literal_rgb16": [
+              23961,
+              24762,
+              27344
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      {
+        "developed_xy": [
+          88,
+          92
+        ],
+        "sensor_xy": [
+          100,
+          100
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_rgb16": [
+              34739,
+              34242,
+              35701
+            ],
+            "float32_contract_rgb16": [
+              34739,
+              34242,
+              35701
+            ],
+            "prior_literal_rgb16": [
+              34739,
+              34242,
+              35701
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          },
+          "DisplayP3": {
+            "float64_rgb16": [
+              34651,
+              34259,
+              35582
+            ],
+            "float32_contract_rgb16": [
+              34651,
+              34259,
+              35582
+            ],
+            "prior_literal_rgb16": [
+              34651,
+              34259,
+              35582
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      {
+        "developed_xy": [
+          988,
+          992
+        ],
+        "sensor_xy": [
+          1000,
+          1000
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_rgb16": [
+              38751,
+              37278,
+              38448
+            ],
+            "float32_contract_rgb16": [
+              38751,
+              37278,
+              38448
+            ],
+            "prior_literal_rgb16": [
+              38751,
+              37278,
+              38448
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          },
+          "DisplayP3": {
+            "float64_rgb16": [
+              38495,
+              37329,
+              38370
+            ],
+            "float32_contract_rgb16": [
+              38495,
+              37329,
+              38370
+            ],
+            "prior_literal_rgb16": [
+              38495,
+              37329,
+              38370
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      {
+        "developed_xy": [
+          4160,
+          2792
+        ],
+        "sensor_xy": [
+          4172,
+          2800
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_rgb16": [
+              7841,
+              5187,
+              4979
+            ],
+            "float32_contract_rgb16": [
+              7841,
+              5187,
+              4979
+            ],
+            "prior_literal_rgb16": [
+              7841,
+              5187,
+              4979
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          },
+          "DisplayP3": {
+            "float64_rgb16": [
+              7434,
+              5293,
+              5055
+            ],
+            "float32_contract_rgb16": [
+              7434,
+              5293,
+              5055
+            ],
+            "prior_literal_rgb16": [
+              7434,
+              5293,
+              5055
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      {
+        "developed_xy": [
+          4161,
+          2793
+        ],
+        "sensor_xy": [
+          4173,
+          2801
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_rgb16": [
+              6674,
+              5529,
+              5531
+            ],
+            "float32_contract_rgb16": [
+              6674,
+              5529,
+              5531
+            ],
+            "prior_literal_rgb16": [
+              6674,
+              5529,
+              5531
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          },
+          "DisplayP3": {
+            "float64_rgb16": [
+              6484,
+              5570,
+              5552
+            ],
+            "float32_contract_rgb16": [
+              6484,
+              5570,
+              5552
+            ],
+            "prior_literal_rgb16": [
+              6484,
+              5570,
+              5552
+            ],
+            "float64_delta_to_prior": [
+              0,
+              0,
+              0
+            ],
+            "float32_delta_to_prior": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    ],
+    "resized_anchors": [
+      {
+        "output_xy": [
+          0,
+          0
+        ],
+        "developed_source_xy": [
+          1.5,
+          1.5
+        ],
+        "developed_neighbors": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "sensor_patch_origin_xy": [
+          12,
+          8
+        ],
+        "sensor_patch_4x4": [
+          [
+            1051,
+            1938,
+            1048,
+            1954
+          ],
+          [
+            1916,
+            1631,
+            1969,
+            1654
+          ],
+          [
+            1045,
+            1978,
+            1064,
+            1988
+          ],
+          [
+            1926,
+            1644,
+            1969,
+            1669
+          ]
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_linear_after_exposure": [
+              0.10932519863242503,
+              0.1218157701335563,
+              0.1480104426179038
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.10932520776987076,
+              0.1218157634139061,
+              0.14801044762134552
+            ],
+            "float64_rgb16": [
+              23887,
+              25154,
+              27585
+            ],
+            "float32_contract_rgb16": [
+              23887,
+              25154,
+              27585
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.0009573832612659317
+          },
+          "DisplayP3": {
+            "float64_linear_after_exposure": [
+              0.11154275010636834,
+              0.12140115561938555,
+              0.14545316963364596
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.11154275387525558,
+              0.12140114605426788,
+              0.14545316994190216
+            ],
+            "float64_rgb16": [
+              24118,
+              25113,
+              27360
+            ],
+            "float32_contract_rgb16": [
+              24118,
+              25113,
+              27360
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.0009427753175259568
+          }
+        }
+      },
+      {
+        "output_xy": [
+          25,
+          25
+        ],
+        "developed_source_xy": [
+          101.5,
+          101.5
+        ],
+        "developed_neighbors": [
+          [
+            101,
+            101
+          ],
+          [
+            102,
+            101
+          ],
+          [
+            101,
+            102
+          ],
+          [
+            102,
+            102
+          ]
+        ],
+        "weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "sensor_patch_origin_xy": [
+          112,
+          108
+        ],
+        "sensor_patch_4x4": [
+          [
+            1665,
+            3322,
+            1662,
+            3397
+          ],
+          [
+            3348,
+            2573,
+            3383,
+            2596
+          ],
+          [
+            1653,
+            3338,
+            1640,
+            3387
+          ],
+          [
+            3355,
+            2607,
+            3388,
+            2586
+          ]
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_linear_after_exposure": [
+              0.24315463474163962,
+              0.24267537865783118,
+              0.2641622785036764
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.2431546151638031,
+              0.24267537891864777,
+              0.2641622722148895
+            ],
+            "float64_rgb16": [
+              34752,
+              34721,
+              36100
+            ],
+            "float32_contract_rgb16": [
+              34752,
+              34721,
+              36100
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.0012868099438492209
+          },
+          "DisplayP3": {
+            "float64_linear_after_exposure": [
+              0.2430695485600385,
+              0.24269128717957764,
+              0.2622478161263266
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.24306954443454742,
+              0.2426912784576416,
+              0.26224780082702637
+            ],
+            "float64_rgb16": [
+              34747,
+              34722,
+              35980
+            ],
+            "float32_contract_rgb16": [
+              34747,
+              34722,
+              35980
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.0009622121433494613
+          }
+        }
+      },
+      {
+        "output_xy": [
+          250,
+          250
+        ],
+        "developed_source_xy": [
+          1001.5,
+          1001.5
+        ],
+        "developed_neighbors": [
+          [
+            1001,
+            1001
+          ],
+          [
+            1002,
+            1001
+          ],
+          [
+            1001,
+            1002
+          ],
+          [
+            1002,
+            1002
+          ]
+        ],
+        "weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "sensor_patch_origin_xy": [
+          1012,
+          1008
+        ],
+        "sensor_patch_4x4": [
+          [
+            1918,
+            3891,
+            1902,
+            3860
+          ],
+          [
+            3863,
+            2891,
+            3879,
+            2905
+          ],
+          [
+            1900,
+            3856,
+            1907,
+            3861
+          ],
+          [
+            3888,
+            2891,
+            3871,
+            2901
+          ]
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_linear_after_exposure": [
+              0.3082724237312077,
+              0.2869797538133372,
+              0.2998201132572902
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.30827242136001587,
+              0.2869797646999359,
+              0.2998201251029968
+            ],
+            "float64_rgb16": [
+              38739,
+              37494,
+              38251
+            ],
+            "float32_contract_rgb16": [
+              38739,
+              37494,
+              38251
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.0006890330405440181
+          },
+          "DisplayP3": {
+            "float64_linear_after_exposure": [
+              0.30449216503317406,
+              0.28768654693265877,
+              0.29903489179490883
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.30449217557907104,
+              0.2876865565776825,
+              0.29903489351272583
+            ],
+            "float64_rgb16": [
+              38521,
+              37537,
+              38205
+            ],
+            "float32_contract_rgb16": [
+              38521,
+              37537,
+              38205
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.0006079184167901985
+          }
+        }
+      },
+      {
+        "output_xy": [
+          750,
+          500
+        ],
+        "developed_source_xy": [
+          3001.5,
+          2001.5
+        ],
+        "developed_neighbors": [
+          [
+            3001,
+            2001
+          ],
+          [
+            3002,
+            2001
+          ],
+          [
+            3001,
+            2002
+          ],
+          [
+            3002,
+            2002
+          ]
+        ],
+        "weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "sensor_patch_origin_xy": [
+          3012,
+          2008
+        ],
+        "sensor_patch_4x4": [
+          [
+            874,
+            1577,
+            981,
+            1304
+          ],
+          [
+            1177,
+            929,
+            1302,
+            933
+          ],
+          [
+            773,
+            976,
+            748,
+            1225
+          ],
+          [
+            890,
+            715,
+            1035,
+            936
+          ]
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_linear_after_exposure": [
+              0.06953374015911407,
+              0.05992334692103467,
+              0.042246082480297015
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.06953374296426773,
+              0.05992334708571434,
+              0.04224608466029167
+            ],
+            "float64_rgb16": [
+              19163,
+              17794,
+              14894
+            ],
+            "float32_contract_rgb16": [
+              19163,
+              17794,
+              14894
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.00039773565003997646
+          },
+          "DisplayP3": {
+            "float64_linear_after_exposure": [
+              0.06782752986374462,
+              0.06024235622521542,
+              0.043992016163118076
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.06782753020524979,
+              0.06024235859513283,
+              0.04399201646447182
+            ],
+            "float64_rgb16": [
+              18928,
+              17842,
+              15209
+            ],
+            "float32_contract_rgb16": [
+              18928,
+              17842,
+              15209
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.00035153744465787895
+          }
+        }
+      },
+      {
+        "output_xy": [
+          1049,
+          699
+        ],
+        "developed_source_xy": [
+          4197.5,
+          2797.5
+        ],
+        "developed_neighbors": [
+          [
+            4197,
+            2797
+          ],
+          [
+            4198,
+            2797
+          ],
+          [
+            4197,
+            2798
+          ],
+          [
+            4198,
+            2798
+          ]
+        ],
+        "weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "sensor_patch_origin_xy": [
+          4208,
+          2804
+        ],
+        "sensor_patch_4x4": [
+          [
+            564,
+            605,
+            546,
+            582
+          ],
+          [
+            709,
+            579,
+            594,
+            549
+          ],
+          [
+            600,
+            635,
+            554,
+            577
+          ],
+          [
+            607,
+            561,
+            589,
+            548
+          ]
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_linear_after_exposure": [
+              0.01238821189102199,
+              0.009564060424688282,
+              0.005959124394197285
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.01238821167498827,
+              0.009564060717821121,
+              0.005959124304354191
+            ],
+            "float64_rgb16": [
+              7491,
+              6357,
+              4575
+            ],
+            "float32_contract_rgb16": [
+              7491,
+              6357,
+              4575
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.00012721479924948653
+          },
+          "DisplayP3": {
+            "float64_linear_after_exposure": [
+              0.011886817599636654,
+              0.009657805870046996,
+              0.006329938264144167
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.011886817403137684,
+              0.009657805785536766,
+              0.006329938303679228
+            ],
+            "float64_rgb16": [
+              7302,
+              6398,
+              4783
+            ],
+            "float32_contract_rgb16": [
+              7302,
+              6398,
+              4783
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.00007511958665418206
+          }
+        }
+      },
+      {
+        "output_xy": [
+          1059,
+          707
+        ],
+        "developed_source_xy": [
+          4237.5,
+          2829.5
+        ],
+        "developed_neighbors": [
+          [
+            4237,
+            2829
+          ],
+          [
+            4238,
+            2829
+          ],
+          [
+            4237,
+            2830
+          ],
+          [
+            4238,
+            2830
+          ]
+        ],
+        "weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "sensor_patch_origin_xy": [
+          4248,
+          2836
+        ],
+        "sensor_patch_4x4": [
+          [
+            556,
+            625,
+            553,
+            599
+          ],
+          [
+            610,
+            584,
+            612,
+            572
+          ],
+          [
+            551,
+            616,
+            547,
+            602
+          ],
+          [
+            614,
+            575,
+            595,
+            565
+          ]
+        ],
+        "spaces": {
+          "sRGB": {
+            "float64_linear_after_exposure": [
+              0.0077147673048483375,
+              0.008997211263541468,
+              0.008179061231366174
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.007714767474681139,
+              0.00899721123278141,
+              0.008179061114788055
+            ],
+            "float64_rgb16": [
+              5504,
+              6107,
+              5729
+            ],
+            "float32_contract_rgb16": [
+              5504,
+              6107,
+              5729
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.00008354704550583847
+          },
+          "DisplayP3": {
+            "float64_linear_after_exposure": [
+              0.007942449880508875,
+              0.008954641563761391,
+              0.008230361838082043
+            ],
+            "float32_contract_linear_after_exposure": [
+              0.007942450232803822,
+              0.008954641409218311,
+              0.008230362087488174
+            ],
+            "float64_rgb16": [
+              5615,
+              6088,
+              5753
+            ],
+            "float32_contract_rgb16": [
+              5615,
+              6088,
+              5753
+            ],
+            "rounded_minus_float64_codes": [
+              0,
+              0,
+              0
+            ],
+            "max_continuous_code_cast_error": 0.00017039132490026532
+          }
+        }
+      }
+    ],
+    "precision": {
+      "recommended_rgb16_tolerance": 1,
+      "alpha_tolerance": 0,
+      "max_continuous_resized_code_cast_error": 0.0012868099438492209,
+      "float32_boundaries": "WB-balanced camera channels; transformed linear channels; resized/exposed delivered channels. Matrix arithmetic, interpolation and transfer are Float64.",
+      "source_independence": "No production decoder, resizer, matrix engine or generated image used. CFA samples parsed from actual fixture; math independently implemented using NumPy solves and CFA color masks."
+    },
+    "icc_contract_guidance": {
+      "sRGB": {
+        "bytes": 576,
+        "sha256": "eb6cc98bea01536a45646fc1fbe57f0de8ae79440734fea099a9fe5672e2e262",
+        "profile_id_md5_hex": "a3cddf857af35d55c0b0efbf2afb1606",
+        "version": "4.3",
+        "class": "mntr",
+        "data_space": "RGB ",
+        "pcs": "XYZ ",
+        "signature": "acsp",
+        "flags": 1,
+        "rendering_intent": 1,
+        "d50_s15fixed16": [
+          63190,
+          65536,
+          54061
+        ],
+        "colorant_columns_s15fixed16": [
+          [
+            28576,
+            14581,
+            912
+          ],
+          [
+            25239,
+            46983,
+            6361
+          ],
+          [
+            9375,
+            3972,
+            46788
+          ]
+        ],
+        "chad_s15fixed16": [
+          68674,
+          1502,
+          -3291,
+          1939,
+          64912,
+          -1119,
+          -606,
+          988,
+          49262
+        ],
+        "parametric_trc_type": 3,
+        "trc_s15fixed16": [
+          157286,
+          62119,
+          3417,
+          5072,
+          2651
+        ],
+        "tag_table": [
+          {
+            "signature": "desc",
+            "offset": 252,
+            "bytes": 64
+          },
+          {
+            "signature": "cprt",
+            "offset": 316,
+            "bytes": 104
+          },
+          {
+            "signature": "wtpt",
+            "offset": 420,
+            "bytes": 20
+          },
+          {
+            "signature": "chad",
+            "offset": 440,
+            "bytes": 44
+          },
+          {
+            "signature": "rXYZ",
+            "offset": 484,
+            "bytes": 20
+          },
+          {
+            "signature": "gXYZ",
+            "offset": 504,
+            "bytes": 20
+          },
+          {
+            "signature": "bXYZ",
+            "offset": 524,
+            "bytes": 20
+          },
+          {
+            "signature": "rTRC",
+            "offset": 544,
+            "bytes": 32
+          },
+          {
+            "signature": "gTRC",
+            "offset": 544,
+            "bytes": 32
+          },
+          {
+            "signature": "bTRC",
+            "offset": 544,
+            "bytes": 32
+          }
+        ],
+        "status": "Independent packing of declared immutable metadata contract; not an exported-file observation"
+      },
+      "DisplayP3": {
+        "bytes": 588,
+        "sha256": "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436",
+        "profile_id_md5_hex": "190bccd4726cfa41732b7264572be1bc",
+        "version": "4.3",
+        "class": "mntr",
+        "data_space": "RGB ",
+        "pcs": "XYZ ",
+        "signature": "acsp",
+        "flags": 1,
+        "rendering_intent": 1,
+        "d50_s15fixed16": [
+          63190,
+          65536,
+          54061
+        ],
+        "colorant_columns_s15fixed16": [
+          [
+            33759,
+            15807,
+            -69
+          ],
+          [
+            19135,
+            45366,
+            2745
+          ],
+          [
+            10296,
+            4363,
+            51385
+          ]
+        ],
+        "chad_s15fixed16": [
+          68674,
+          1502,
+          -3291,
+          1939,
+          64912,
+          -1119,
+          -606,
+          988,
+          49262
+        ],
+        "parametric_trc_type": 3,
+        "trc_s15fixed16": [
+          157286,
+          62119,
+          3417,
+          5072,
+          2651
+        ],
+        "tag_table": [
+          {
+            "signature": "desc",
+            "offset": 252,
+            "bytes": 76
+          },
+          {
+            "signature": "cprt",
+            "offset": 328,
+            "bytes": 104
+          },
+          {
+            "signature": "wtpt",
+            "offset": 432,
+            "bytes": 20
+          },
+          {
+            "signature": "chad",
+            "offset": 452,
+            "bytes": 44
+          },
+          {
+            "signature": "rXYZ",
+            "offset": 496,
+            "bytes": 20
+          },
+          {
+            "signature": "gXYZ",
+            "offset": 516,
+            "bytes": 20
+          },
+          {
+            "signature": "bXYZ",
+            "offset": 536,
+            "bytes": 20
+          },
+          {
+            "signature": "rTRC",
+            "offset": 556,
+            "bytes": 32
+          },
+          {
+            "signature": "gTRC",
+            "offset": 556,
+            "bytes": 32
+          },
+          {
+            "signature": "bTRC",
+            "offset": 556,
+            "bytes": 32
+          }
+        ],
+        "status": "Independent packing of declared immutable metadata contract; not an exported-file observation"
+      }
+    },
+    "tiff_guidance": {
+      "byte_order": "II",
+      "magic": 42,
+      "width_tag_256": 1060,
+      "height_tag_257": 708,
+      "bits_tag_258": "all 16",
+      "compression_259": 1,
+      "photometric_262": 2,
+      "orientation_274": 1,
+      "planar_284": 1,
+      "sample_format_339": "all unsigned integer=1",
+      "icc_tag_34675_type": 7,
+      "extra_samples_338": "2 (unassociated) iff transparent/RGBA; alpha16 65535",
+      "sample_address": "Use declared RowsPerStrip, StripOffsets and StripByteCounts; read little-endian uint16. Do not assume a fixed ICC offset or one strip."
+    },
+    "failed_numeric_attempts": [],
+    "limits": "This is a reference oracle, not a new runtime, signed-output or device pass. ICC hashes are independently packed contract bytes, not observed export bytes. The known acquisition selector failure remains in the nested acquisition receipt."
+  },
+  "acquisition": {
+    "artifact": 16714518657,
+    "archive_sha256": "a08029e4df3055f3fc9350986cb7e8261130f4ce671b788b07dd655fadaba521",
+    "archive_bytes": 213227047,
+    "test_apk_sha256": "ea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927",
+    "fixture_path": "/workspace/scratch/f729c83f25c1/arw_evidence/sony5417.arw",
+    "fixture_bytes": 26533888,
+    "fixture_sha256": "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1",
+    "scope": "Fixture acquisition only; no new APK signature qualification/runtime",
+    "initial_extraction_failure": "Wrong name selector expected androidTest in archive; actual is test.apk; no redownload"
+  },
+  "failures": [
+    {
+      "kind": "Local artifact extraction only",
+      "error": "AssertionError: []: assumed androidTest archive name; actual test.apk",
+      "exit": 1,
+      "correction": "Inspected actual ZIP members; extracted test.apk from same verified archive, no redownload",
+      "runtime_credit": false
+    }
+  ],
+  "workflow": {
+    "template_check": "5c303f3d986235c0b44830d2e4a063e6dc576f24",
+    "template_workflow": "5d32b1fc400f7047d8197ac46e2bd6de4ca5705f",
+    "branch": "gpt/gz2-check-arw",
+    "selector_count": 1,
+    "api": [
+      29,
+      35
+    ],
+    "all_eleven_raw_preserved": true,
+    "seed_run": 49206711122,
+    "seed_test_sha256": "ea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927",
+    "dispatched": false
+  },
+  "next": "Resolve concrete source findings, compose one fixture on current main, root and non-author application/check review, then one exact signed method on both tiers.",
+  "limits": "Not full R18 closure; existing encoder/FitFill/photo/privacy receipts retained. No handset, Video, release, publication, PR or merge.",
+  "watch": {
+    "active": false
+  }
+}

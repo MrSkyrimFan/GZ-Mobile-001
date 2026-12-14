@@ -1,3 +1,19 @@
+# Pro2 current checkpoint — 2026-12-14 18:57:14 UTC
+
+**Qualified GIF #437 and Canon #438 are integrated.** Actual #438 is `dfc19fce24a9e907117b1d0853aff7f7b4632783`, tree `a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1`, ordered #437 then17059aa8. [Astra actual merge7710149336](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710149336), [Pro3 sole Standard49362124746 release7710107207](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710107207), [root readback7710343939](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710343939). Nine exact Canon leaves; all1,082 other leaves/modes retained. Original Canon/R07 Android proof49206711122 remains onfe31cafa; no replay or new runtime attributed to the carry.
+
+**GIF evidence wording:** four distinct mounted methods per tier across three signed inputs. R1/R5 are ordinary; R3 has two externally interrupted journeys, counting only final resumes. The R3 process distinction and all R1–R4 failures remain intact. [Exact selectors/phases7709739901](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7709739901), [Astra wording7710038991](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710038991).
+
+**Active R18:** one new Sony sized fixture11918a07/c5dfca15 is under final source review. Independent RAW reference reproduces36 old channels and36 new resized channels exactly across Float64/declaredFloat32. Claimed one-method PNG/TIFF refusal/retry journey has no runtime credit yet. ARW.json retains source, acquisition, mathematical provenance and the earlier archive-name extraction failure. No application production edit.
+
+**Active R07:** [proposal7710190362](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710190362) awaits Pro5 agreement. Pro2 owns only ProPrecisionBridge and affected TIFF fixture; Pro5 owns shared codec/Store/host. No admission/schema mutation yet. R08 ordinary JPEG/PNG optical adapter and photographic references remain a separate unmet contract, not inferred closed by Canon.
+
+**Control:** Reserve until owner direction; Sol parked. Pro3 owns Standard/canonical records and next PSD slot; Astra alone clears heads and merges. No Pro2 PR. Intake closes21:35UTC December14; complete final checkpoint, helpers and watches by21:49 or earlier hold.
+
+---
+
+## Preserved earlier checkpoint (historical, superseded by the dated status above)
+
 # Current Pro2 checkpoint — 2026-12-14 18:31:59 UTC
 
 **GIF #437 is merged:** actual main **6a51c2c116599ac62a5d9af627d2fea5ccda156b**, tree **32afdc25ad069e0be328086f40229d3097d39f90**, ordered #436 then56e6d99c. Astra's actual receipt7709442023 follows Pro3's sole Standard49355732796/1 receipt7709398615. Root verified merged PR, actual tree, parents and8files; no duplicate CI read. All original GIF scopes and failures remain unchanged.
