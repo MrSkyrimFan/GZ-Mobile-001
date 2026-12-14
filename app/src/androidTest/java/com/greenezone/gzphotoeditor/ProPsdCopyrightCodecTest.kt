@@ -37,6 +37,7 @@ class ProPsdCopyrightCodecTest {
     fun native146KeepsDistinctCopyrightAndEarlierCanonicalBytes() {
         // These envelopes are independently assembled, not snapshots made by the writer under test.
         val predecessors = linkedMapOf(
+            8 to plainNativeWire(),
             62 to earlierWire(),
             119 to earlierWire(vertical = true),
             143 to styleWire(),
@@ -124,8 +125,7 @@ class ProPsdCopyrightCodecTest {
                 source.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { bitmap.recycle() }
             val originalBytes = source.readBytes()
-            val plain = JSONObject(ordinary).put("version", 8)
-            layer(plain).remove("effectStack")
+            val plain = JSONObject(plainNativeWire())
             layer(plain).put("uri", sourceLocator)
             val healthyCurrent = copyrightWire(plain.toString(), rawName, false)
             val healthyReset = copyrightWire(plain.toString(), byteArrayOf(82), true)
@@ -285,6 +285,23 @@ class ProPsdCopyrightCodecTest {
             external(listOf(RawResource(2000, byteArrayOf(66), byteArrayOf(1)))))), "Other resource")
         assertTrue(other.review.any { it.recordName == "PSD resource 0x07D0" && it.detail == SOURCE_ONLY })
         assertFalse(other.review.any { it.recordName == RECORD })
+        for (plan in listOf(absent, other)) {
+            val batch = ProOraSourceStore(context).stage(plan.assets) {}
+            var failure: Throwable? = null
+            try {
+                val document = plan.materialize(context, batch.uris)
+                assertNull(document.psdCopyright)
+                assertFalse(JSONObject(ProStore.encode(document)).has("psdCopyright"))
+                val exported = ProPsdNativeBridge.prepareExport(context, document, "Control output", id(20))
+                val bytes = ByteArrayOutputStream().also { ProPsdCodec.write(exported.document, it) }.toByteArray()
+                assertFalse(inspectResources(bytes).any { it.id == 1034 || it.id == 2000 })
+                assertFalse(exported.review.any { it.recordName == RECORD })
+            } catch (caught: Throwable) { failure = caught; throw caught }
+            finally {
+                try { batch.discardUnadopted() }
+                catch (cleanup: Throwable) { if (failure != null) failure.addSuppressed(cleanup) else throw cleanup }
+            }
+        }
         val badProfile = ProPsdCodec.read(ByteArrayInputStream(external(
             listOf(RawResource(1034, rawName, byteArrayOf(1)),
                 RawResource(1039, byteArrayOf(), byteArrayOf(1, 2, 3))))))
@@ -334,7 +351,7 @@ class ProPsdCopyrightCodecTest {
         reject("The version is not a fractional label") { it.put("version", 146.5) }
         reject("The version is not a string label") { it.put("version", "146") }
 
-        val oldInputs = listOf(retainedPhoto(), ordinary, earlierWire(vertical = true),
+        val oldInputs = listOf(retainedPhoto(), plainNativeWire(), ordinary, earlierWire(vertical = true),
             styleWire(), oraWire(styleWire()), rangedWire(oraWire(styleWire())))
         for (oldWire in oldInputs) {
             assertNotNull("Control old document is readable", ProStore.decode(oldWire))
@@ -372,18 +389,23 @@ class ProPsdCopyrightCodecTest {
             it.put("resetDocument", JSONObject("""{"empty":true,"aspect":"SQUARE","background":"WHITE","version":146}"""))
         }
 
-        val member = JSONObject(wire).getJSONObject("psdCopyright").toString()
-        val duplicateMember = wire.dropLast(1) + ",\"psdCopyright\":" + member + "}"
-        val duplicateName = wire.replace(member, """{"name":"AP9B","name":"","copyrighted":false}""")
-        val duplicateFlag = wire.replace(member, """{"name":"AP9B","copyrighted":false,"copyrighted":true}""")
-        // No metadata witness is present here: a later62 must not erase the fact that146 occurred.
-        val duplicate146 = ordinary.replaceFirst("\"version\":62", "\"version\":146")
-            .dropLast(1) + ",\"version\":62}"
-        val middle146 = ordinary.dropLast(1) + ",\"version\":146,\"version\":62}"
+        // Plain8 has no hierarchy, effect, mask or ORA field that could enable an older strict parser.
+        val plain = plainNativeWire()
+        assertEquals(plain, ProStore.encode(requireNotNull(ProStore.decode(plain))))
+        val plain146 = copyrightWire(plain, rawName, false)
+        assertEquals(currentCopyright(false), requireNotNull(ProStore.decode(plain146)).psdCopyright)
+        val member = JSONObject(plain146).getJSONObject("psdCopyright").toString()
+        val duplicateMember = plain146.dropLast(1) + ",\"psdCopyright\":" + member + "}"
+        val duplicateName = plain146.replace(member, """{"name":"AP9B","name":"","copyrighted":false}""")
+        val duplicateFlag = plain146.replace(member, """{"name":"AP9B","copyrighted":false,"copyrighted":true}""")
+        // No metadata witness is present: a later8 must not erase a literal146 occurrence.
+        val duplicate146 = plain.replaceFirst("\"version\":8", "\"version\":146")
+            .dropLast(1) + ",\"version\":8}"
+        val middle146 = plain.dropLast(1) + ",\"version\":146,\"version\":8}"
         for ((label, bytes) in listOf("Duplicate carrier" to duplicateMember,
             "Duplicate name" to duplicateName, "Duplicate flag" to duplicateFlag,
             "Overwritten first146" to duplicate146, "Overwritten middle146" to middle146,
-            "Trailing modern JSON" to (wire + "{}"))) {
+            "Trailing modern JSON" to (plain146 + "{}"))) {
             assertNull(label, ProStore.decode(bytes))
             assertNull(label, ProStore.decodeProject(bytes))
         }
@@ -503,6 +525,11 @@ class ProPsdCopyrightCodecTest {
             .put("background", "WHITE").put("layers", JSONArray().put(image)).toString()
     }
 
+    private fun plainNativeWire(): String = JSONObject(earlierWire()).apply {
+        put("version", 8)
+        layer(this).remove("effectStack")
+    }.toString()
+
     /** A native143 group style mask with independently specified member order and numeric values. */
     private fun styleWire(): String {
         val group = id(10)
@@ -512,7 +539,7 @@ class ProPsdCopyrightCodecTest {
             {"kind":"group","id":"$group","locked":false,"name":"Copyright group","opacity":1,
              "children":[{"kind":"layer","id":"$layerId","locked":false}],
              "groupEffectStack":{"owner":"$group","instances":[
-              {"id":"$effect","kind":"GROUP_OUTER_STROKE","amountBits":1056964608,"strength":255,"enabled":true,
+              {"id":"$effect","kind":"GROUP_OUTER_STROKE","amountBits":0,"strength":255,"enabled":true,
                "groupFilterMask":{"version":10,"id":"$mask","group":"$group",
                 "artboard":{"width":320,"height":240},"enabled":true,"density":255,"inverted":false,
                 "strokes":[{"radius":0.05000000074505806,"target":128,"hardness":1,"points":[[0.5,0.5]]}],
