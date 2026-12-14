@@ -1,5 +1,8 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
@@ -8,6 +11,10 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.Base64
 
 @RunWith(AndroidJUnit4::class)
 class ProBevelRangeCodecTest {
@@ -172,17 +179,20 @@ class ProBevelRangeCodecTest {
         assertNull("v142 still rejects an incoming range on displacement", ProStore.decode(forbidden.toString()))
         assertEquals(mixed, ProStore.decode(mixedWire))
 
-        val invalidReset = JSONObject(oldWire).put("version", 142)
-        assertNull("An invalid v142 reset must not silently fall back to the current work",
-            ProStore.decodeProject(JSONObject(wire).put("resetDocument", invalidReset).toString()))
+        val malformedResets = mutableListOf<Pair<String, ByteArray>>()
+        fun rejectReset(label: String, reset: JSONObject) {
+            val bytes = JSONObject(wire).put("resetDocument", reset).toString().toByteArray(Charsets.UTF_8)
+            assertNull(label, ProStore.decodeProject(bytes.toString(Charsets.UTF_8)))
+            malformedResets += label to bytes
+        }
+        rejectReset("An invalid v142 reset must not silently fall back to the current work",
+            JSONObject(oldWire).put("version", 142))
         for (version in listOf(140, 141, 142)) {
             val missingStackReset = JSONObject(oldWire).put("version", version)
             missingStackReset.getJSONArray("layers").getJSONObject(0).remove("effectStack")
-            assertNull("A v$version reset without its feature cannot take legacy fallback",
-                ProStore.decodeProject(JSONObject(wire).put("resetDocument", missingStackReset).toString()))
-            val emptyReset = JSONObject().put("empty", true).put("version", version)
-            assertNull("A v$version reset cannot bypass validation through empty",
-                ProStore.decodeProject(JSONObject(wire).put("resetDocument", emptyReset).toString()))
+            rejectReset("A v$version reset without its feature cannot take legacy fallback", missingStackReset)
+            rejectReset("A v$version reset cannot bypass validation through empty",
+                JSONObject().put("empty", true).put("version", version))
         }
 
         val groupResetWire = ProStore.encodeProject(valid, predecessor).toString(Charsets.UTF_8)
@@ -210,6 +220,97 @@ class ProBevelRangeCodecTest {
         assertEquals(valid, recovered.document)
         assertEquals(oldWire, ProStore.encode(recovered.resetDocument))
         assertEquals(oldWire, ProStore.encode(old))
+
+        // Native named-file custody uses the store's URL-base64 .gzpro layout in an
+        // isolated filesDir. The healthy payload was authored above, not saved by this encoder.
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val isolated = Files.createTempDirectory(target.cacheDir.toPath(), "bevel-codec-").toFile()
+        val context = object : ContextWrapper(target) { override fun getFilesDir(): File = isolated }
+        fun namedFile(name: String): File {
+            val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+            return File(isolated, "gz_pro_projects/$key.gzpro")
+        }
+        fun byteVersion(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+        fun renderSamples(document: ProDocument): IntArray {
+            val bitmap = ProRaster.renderWithLoader(document, 320, 240, preview = false) { sourceLayer, _, _ ->
+                assertEquals(layerId, sourceLayer.layerId)
+                Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(Color.rgb(66, 66, 66))
+                }
+            }
+            return try {
+                assertEquals(320, bitmap.width)
+                assertEquals(240, bitmap.height)
+                intArrayOf(bitmap.getPixel(0, 0), bitmap.getPixel(160, 120), bitmap.getPixel(319, 239))
+            } finally { bitmap.recycle() }
+        }
+        try {
+            val healthyName = "Bevel earlier healthy"
+            val healthyFile = namedFile(healthyName)
+            assertTrue(requireNotNull(healthyFile.parentFile).mkdirs())
+            val healthyBytes = oldWire.toByteArray(Charsets.UTF_8)
+            healthyFile.writeBytes(healthyBytes)
+            val healthy = requireNotNull(ProStore.loadNamed(context, healthyName))
+            assertEquals(ProjectKind.PRO, healthy.project.kind)
+            assertEquals(healthyName, healthy.project.name)
+            assertEquals(byteVersion(healthyBytes), healthy.project.version)
+            assertEquals(old, healthy.content.document)
+            assertEquals(old, healthy.content.resetDocument)
+            assertArrayEquals(healthyBytes, healthyFile.readBytes())
+
+            // Literal RGB/alpha expectations: Invert turns 66 into 189. The old full
+            // bevel shades the two exposed corners to 212 and 123; the center stays 189.
+            assertArrayEquals(intArrayOf(Color.rgb(212, 212, 212), Color.rgb(189, 189, 189),
+                Color.rgb(123, 123, 123)), renderSamples(healthy.content.document))
+
+            malformedResets.forEachIndexed { index, (label, bytes) ->
+                val badName = "Bevel bad reset $index"
+                val badFile = namedFile(badName)
+                badFile.writeBytes(bytes)
+                assertNull(label, ProStore.loadNamed(context, badName))
+                assertArrayEquals("$label changed its malformed record", bytes, badFile.readBytes())
+                assertArrayEquals("$label changed the healthy payload", healthyBytes, healthyFile.readBytes())
+                assertEquals("$label changed healthy named identity or editable work", healthy,
+                    ProStore.loadNamed(context, healthyName))
+                assertArrayEquals("$label changed healthy bytes during reopen", healthyBytes, healthyFile.readBytes())
+            }
+
+            // Continue from the actually reopened earlier record, then perform a normal
+            // named Update. This range admits original 66 but excludes the incoming 189.
+            val editable = requireNotNull(ProStore.loadNamed(context, healthyName))
+            assertEquals(healthy, editable)
+            val editableStack = requireNotNull(editable.content.document.layers.single().effectStack)
+            val editableBevel = editableStack.effects.single { it.id == bevelId }
+            val edited = replaceBevel(editable.content.document, editableBevel.copy(
+                brightnessRange = ProEffectBrightnessRange(20, 90, 0, ProEffectRangeChannel.RED)))
+            val expectedSavedBytes = ProStore.encodeProject(edited, editable.content.resetDocument)
+            assertEquals(142, JSONObject(expectedSavedBytes.toString(Charsets.UTF_8)).getInt("version"))
+            val saved = ProStore.saveNamed(context, ProjectSaveIntent.Update(editable.project),
+                edited, editable.content.resetDocument)
+            assertTrue("Legitimate edit must save after malformed named reads", saved is ProjectSaveResult.Saved)
+            val savedRef = (saved as ProjectSaveResult.Saved).project
+            assertEquals(healthy.project.copy(version = byteVersion(expectedSavedBytes)), savedRef)
+            assertFalse(healthyBytes.contentEquals(expectedSavedBytes))
+            assertArrayEquals(expectedSavedBytes, healthyFile.readBytes())
+            val reopened = requireNotNull(ProStore.loadNamed(context, healthyName))
+            assertEquals(savedRef, reopened.project)
+            assertEquals(edited, reopened.content.document)
+            assertEquals(oldWire, ProStore.encode(reopened.content.resetDocument))
+            val reopenedStack = requireNotNull(reopened.content.document.layers.single().effectStack)
+            assertEquals(editableStack.owner, reopenedStack.owner)
+            assertEquals(listOf(invertId, bevelId, peerId), reopenedStack.effects.map { it.id })
+            assertEquals(editableStack.effects[0], reopenedStack.effects[0])
+            assertEquals(editableStack.effects[2], reopenedStack.effects[2])
+            assertEquals(oldWire, ProStore.encode(replaceBevel(reopened.content.document, editableBevel)))
+            assertArrayEquals(intArrayOf(Color.rgb(189, 189, 189), Color.rgb(189, 189, 189),
+                Color.rgb(189, 189, 189)), renderSamples(reopened.content.document))
+            assertArrayEquals(expectedSavedBytes, healthyFile.readBytes())
+            malformedResets.forEachIndexed { index, (_, bytes) ->
+                assertArrayEquals("A valid save must not replace malformed named work", bytes,
+                    namedFile("Bevel bad reset $index").readBytes())
+            }
+        } finally { isolated.deleteRecursively() }
     }
 
     private fun replaceBevel(document: ProDocument, effect: ProEffectInstance): ProDocument {
