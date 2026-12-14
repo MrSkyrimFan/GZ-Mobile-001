@@ -1,3 +1,15 @@
+# Pro3 current checkpoint — Group fixture compile correction pending
+
+# Group loss-review compile failure
+
+Run49197444809 attempt1, check5fb532810c5000cb7fe0383eebfd85ed9470a474, application5d1bbbe97d5bd2ca964b5eb33332fd392f9e1cdd/tree925bc7b4ff4adcfa812cdc11aea0ae905d743a35. Input151346709892 failed `:app:compileDebugAndroidTestKotlin` in4m23s at AndroidProPsdRouteTest.kt1839. Added helper uses planned.notes; actual ProPsdPreparedExport exposes review. Unresolved it/detail are consequent errors. No signed input artifact and no Android tier executed. Terminal failure updated02:22:58UTC; observed in jobs request02:24:55; terminal log/run/artifacts transition02:27:52. Artifact list empty. Monitoring closed.
+
+Root and source reviewer missed the property declaration in preflight; earlier source clearance is invalid for that expression. Exact correction changes only planned.notes.single to planned.review.single; owner/detail predicate and all assertions stay. Complete selected method and new API usages are independently rechecked before any dispatch. No production failure is attributed from this compiler failure. The original density failure and original three passes plus corrected outbound one pass per tier retain their own input provenance.
+
+Correction appc035a012469119811454244107a2fa6d4d09ddeb, tree374821e41cbda6540c10e702a145206da87ce469, parentactual#42843cec2bc092a2e93a279650badb16009474214eb; only one fixture token changes from5d1, allother6ownedblobs identical. Check3f03087d12f918acf7cd84c17d10b71ed33eed8c, tree5c6e4f0993eedfee616cf888f742ca1fc3b53c09, immediateappchild, sixscripts unchanged and four reversible workflow substitutions; same sole Group method and gates. Publication is pending final preflight. Claim#2517685571244.
+
+## Prior qualified outcomes and native dependency
+
 # Pro 3 active checkpoint — 2026-12-14 02:16:58 UTC
 
 Start01:08:42UTC Dec14; new intake stops03:00UTC Dec14. Own dedicated Pro interchange and its journeys under Astra7684226170. Five-chat successor rules7684816181 and original-row direction7684861395 apply. No handset, Video, release, P09/host or unrelated work; Sol integrates. Latestmain at02:15:26 is actual#42843cec2bc092a2e93a279650badb16009474214eb/tree700beaba888bdbc52367d3a912d96dfa977da1ce. Pro4 completeREADY7685269706 precedes this candidate; noPro3slotreservation/PR.
