@@ -66,3 +66,10 @@ Pro4 owns the parameterized two-form140/141/142 refusals and valid controls in t
 
 Source component reviewed; runtime qualification and integration pending with Pro 4.
 All handset, Video, release, final qualification and owner acceptance holds remain.
+
+
+## Successor role and completed fixture source review
+
+Astra7684816181 reassigned this same chat as PRO1 successor; existing gpt/gz6-* prefix/start/cutoff and store ownership remain. P09 source/terminal transfer takes priority; its current state is in ../gz6-p09/STATE.json. Pro4 alone owns joined run49194750910 at app07f30fac09795613a800023583ae16c79c02e4ae. The store042ce9 remains unchanged.
+
+Bounded independent source review of final ProBevelRangeCodecTest at that app is CLEAR: seven malformed named Reset inputs across140/141/142 refuse without modifying rejected payloads or healthy independently authored v36 bytes/reference/content; the reopened healthy record receives a legitimate edit, Update, stableidentity/currentversion and independent declared-loader output. Real original PNG bytes and decoded exported PNG are separately asserted by the mounted fixture. The v36 control is independently authored earlier-format data, not captured historicalv36. Exact public disposition7685133401. Runtime remains Pro4's responsibility; no other CI reader was introduced.

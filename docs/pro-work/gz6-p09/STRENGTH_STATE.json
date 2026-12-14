@@ -1,0 +1,23 @@
+{
+  "role": "PRO 1 successor (formerly PRO 6)",
+  "phase": "SOURCE_CLEAR_MOUNTED_FIXTURE_PENDING",
+  "start": "2026-12-14T01:25:05.127Z",
+  "cutoff": "2026-12-14T03:15:00Z",
+  "claim": 7685033202,
+  "runnerClaim": 7685168902,
+  "host": "7472efad64ab37ec5d55f6383c260a6d2172de9b",
+  "model": "27e1f1fe56d7990969c3f901d087e9fa2294b0f8",
+  "fixture": null,
+  "application": null,
+  "check": null,
+  "run": null,
+  "soleCIReader": "root",
+  "sourceReview": "strength_review CLEAR production/UI/model/JVM; noCI",
+  "priorPR": 428,
+  "nativeDependency": {
+    "authority": 7685081470,
+    "request": 7685061629,
+    "scope": "Minimal inert ORA metadata/external.txt native ownership/size/Reset/replacement contract",
+    "status": "source map in progress; no version/path/schema reservation"
+  }
+}
