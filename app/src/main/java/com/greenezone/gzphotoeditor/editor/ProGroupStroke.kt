@@ -23,6 +23,12 @@ internal object ProGroupStroke {
     fun render(
         bitmap: Bitmap, nativeSize: ProPixelSize, width: Int, strength: Int,
         color: ProGroupStrokeColor, range: ProEffectBrightnessRange?, checkActive: () -> Unit
+    ) = render(bitmap, nativeSize, width, strength, color, range, null, checkActive)
+
+    fun render(
+        bitmap: Bitmap, nativeSize: ProPixelSize, width: Int, strength: Int,
+        color: ProGroupStrokeColor, range: ProEffectBrightnessRange?,
+        styleMask: ProGroupStyleMask?, checkActive: () -> Unit
     ) {
         val w = bitmap.width
         val h = bitmap.height
@@ -56,9 +62,16 @@ internal object ProGroupStroke {
         for (y in 0 until h) {
             checkActive()
             bitmap.getPixels(row, 0, w, 0, y, w, 1)
-            for (x in 0 until w) {
-                val stroke = ((alpha[y * w + x].toInt() and 255) * strength + 127) / 255
-                row[x] = strokeBehind(row[x], stroke, color.rgb)
+            var left = 0
+            while (left < w) {
+                val count = minOf(ProGroupStyleMask.CHUNK_PIXELS, w - left)
+                val coverage = styleMask?.read(left, y, count)
+                for (index in 0 until count) {
+                    val x = left + index
+                    val stroke = ((alpha[y * w + x].toInt() and 255) * strength + 127) / 255
+                    row[x] = compositeProGroupStyleBehind(row[x], stroke, color.rgb, coverage?.get(index) ?: 255)
+                }
+                left += count
             }
             bitmap.setPixels(row, 0, w, 0, y, w, 1)
         }
@@ -83,16 +96,5 @@ internal object ProGroupStroke {
             while (first < end && indices[first] < position - radius) first++
             write(position, values[first])
         }
-    }
-
-    private fun strokeBehind(pixel: Int, strokeAlpha: Int, rgb: Int): Int {
-        val alpha = pixel ushr 24
-        val outside = (strokeAlpha * (255 - alpha) + 127) / 255
-        if (outside == 0) return pixel
-        val combined = alpha + outside
-        fun channel(shift: Int): Int =
-            (((pixel ushr shift and 255) * alpha + (rgb ushr shift and 255) * outside +
-                combined / 2) / combined) shl shift
-        return (combined shl 24) or channel(16) or channel(8) or channel(0)
     }
 }
