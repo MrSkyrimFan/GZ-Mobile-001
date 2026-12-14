@@ -355,15 +355,21 @@ class AndroidArwSizedTest {
     private fun assertPngPrivacy(resolver: ContentResolver, uri: Uri) {
         DataInputStream(requireNotNull(resolver.openInputStream(uri)).buffered()).use { input ->
             assertEquals(0x89504e470d0a1a0aUL.toLong(), input.readLong())
+            var srgbChunks = 0
             while (true) {
                 val length = input.readInt()
                 assertTrue(length in 0..131_072)
                 val name = ByteArray(4).also(input::readFully).toString(Charsets.US_ASCII)
                 assertFalse("Default output must not copy original metadata: " + name,
                     name in setOf("eXIf", "tEXt", "zTXt", "iTXt"))
-                input.readFully(ByteArray(length))
+                val data = ByteArray(length).also(input::readFully)
+                if (name == "sRGB") {
+                    srgbChunks++
+                    assertArrayEquals("sRGB output keeps its declared perceptual intent", byteArrayOf(0), data)
+                }
                 input.readInt() // The independent RGB16 witness verifies every chunk CRC.
                 if (name == "IEND") {
+                    assertEquals(1, srgbChunks)
                     assertEquals(-1, input.read())
                     break
                 }
@@ -388,14 +394,14 @@ class AndroidArwSizedTest {
                 val count = header.short.toInt() and 0xffff
                 assertEquals(16, count)
                 val ifd = readAt(10, count * 12 + 4)
-                val tags = mutableSetOf<Int>()
+                val tags = mutableMapOf<Int, TiffField>()
                 var icc: ByteArray? = null
                 repeat(count) {
                     val tag = ifd.short.toInt() and 0xffff
                     val type = ifd.short.toInt() and 0xffff
                     val size = ifd.int
                     val offset = ifd.int
-                    assertTrue("Each TIFF field must be unique", tags.add(tag))
+                    assertNull("Each TIFF field must be unique", tags.put(tag, TiffField(type, size, offset)))
                     if (tag == 34_675) {
                         assertEquals(7, type)
                         assertEquals(588, size)
@@ -403,6 +409,25 @@ class AndroidArwSizedTest {
                     }
                 }
                 assertEquals(0, ifd.int)
+                fun assertShort(tag: Int, expected: Int) {
+                    val field = tags.getValue(tag)
+                    assertEquals("TIFF field " + tag + " is SHORT", 3, field.type)
+                    assertEquals("TIFF field " + tag + " has one value", 1, field.count)
+                    assertEquals("TIFF field " + tag + " keeps its declared value", expected, field.value)
+                }
+                assertShort(262, 2) // RGB photometric interpretation.
+                assertShort(274, 1) // Top-left orientation; samples are already in delivery order.
+                assertShort(277, 3) // Opaque RGB has exactly three samples.
+                assertShort(284, 1) // Contiguous channel samples.
+                val sampleFormat = tags.getValue(339)
+                assertEquals(3, sampleFormat.type)
+                assertEquals(3, sampleFormat.count)
+                assertTrue("TIFF SampleFormat is an out-of-line SHORT array",
+                    sampleFormat.value >= 10 + count * 12 + 4)
+                assertTrue("TIFF SampleFormat payload stays within the file",
+                    sampleFormat.value.toLong() + sampleFormat.count * 2 <= channel.size())
+                val sampleFormats = readAt(sampleFormat.value.toLong(), sampleFormat.count * 2)
+                repeat(3) { assertEquals(1, sampleFormats.short.toInt() and 0xffff) }
                 assertFalse("Opaque RGB must not carry extra alpha samples", 338 in tags)
                 assertTrue("Unselected source metadata must stay absent",
                     listOf(700, 33_723, 34_665, 34_853).none { it in tags })
@@ -435,6 +460,7 @@ class AndroidArwSizedTest {
     }
 
     private data class StageReceipt(val record: PendingExport, val fingerprint: Pair<Long, String>)
+    private data class TiffField(val type: Int, val count: Int, val value: Int)
 
     private companion object {
         const val ASSET = "raw_samples/sony_a7s_iii_raw_pixls_5417.arw"
