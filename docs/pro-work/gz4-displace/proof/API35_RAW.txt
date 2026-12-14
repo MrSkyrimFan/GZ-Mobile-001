@@ -1,0 +1,98 @@
+GZ_SHARD_INSTRUMENTATION_START
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.ProDisplaceRangeTest:
+INSTRUMENTATION_STATUS: test=copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.ProDisplaceCodecTest:
+INSTRUMENTATION_STATUS: test=native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceUiTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.ProDisplaceUiTest:
+INSTRUMENTATION_STATUS: test=incomingRangeAndCopiedMaskKeepDisplacementEditable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceUiTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=incomingRangeAndCopiedMaskKeepDisplacementEditable
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 48.323
+
+OK (6 tests)
+
+
+INSTRUMENTATION_CODE: -1
+
+GZ_SHARD_INSTRUMENTATION_EXIT=0

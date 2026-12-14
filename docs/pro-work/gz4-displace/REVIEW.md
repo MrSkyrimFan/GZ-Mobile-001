@@ -1,3 +1,49 @@
+# Pro 4 — qualified P10 Displacement checkpoint
+
+## Current result — December 14, 2026 18:43 UTC
+
+**QUALIFIED on the recorded signed input; current-base submission and Standard integration remain separate.** Run49361168460 attempt1 passed the unfiltered JVM/build gate and all six affected methods on each API29/API35 tier. Root verified the actual input ZIP/APKs, both tier ZIPs, original logs, raw method starts/completions, JUnit, required zero exits and source/signature bindings. No runtime retry was needed. The two caught source-preflight findings remain preserved below.
+
+Application **33ea62f09d3ca9765c914928d56aad85e2326129**, tree **157df51ad8109c2f77e7d92bf85272c7c6be2fdb**, sole actual#4376a51c2c116599ac62a5d9af627d2fea5ccda156b. Check **5f7c70753e1c676b4db63b08929f90b0eb5c2e0b**, tree **623ca1da034594dd5ee0bd36c3129c79a9e93eca**, sole app parent. Application and check refs are published. Exact five product paths and seven private runner paths remain those in the source checkpoint.
+
+### Actual signed evidence
+
+- Original input job151908352341: **BUILD SUCCESSFUL in5m38s,72tasks executed**; unfiltered JVM and both APK assemblies. Source pin, selector modes, brand/permission, RAW11 and runner apksigner checks succeeded.
+- Input artifact **16793784463**,213,427,799bytes, ZIP SHA256 **39125e32e899e8d9470d63f809aca625f5aad804aac762d776395863d158eb4b**; actual bytes, CRCs, eight members, checkout/tree/selectors and original upload log match.
+- App APK **8969a5a24c32883145997919c361fc7908cf7b9112deab935f595af1ceb52b04**,71,108,300bytes. Test APK **e394ad06fab35f2fcefa527c877f3836174f413d713b593d0e324a9d32cee683**,194,739,169bytes.
+- Both actual APKs independently verify RSA2048 APKv2 signatures, certificate/SPKI equality, protected-content digests (70/188chunks) and ZIP CRCs. Certificate **9f552fb8643fdf64e9240e2361c1d0a0ebb1b48d6938c959def11a8e0d43702b**; SPKI **38b23fa30f959e94638ffada2194904262effe28573c0f27a4aa17d5cbc9124c**. All eleven compiled test-APK RAW originals separately match their pinned SHA256 values.
+- Literal app packagecom.greenezone.gzphotoeditor.phonetest.v29, version0.12.17/code29,min29,target36; instrumentation package ends.test and has no invented version declarations.
+- API29 job151913195526, artifact **16793599227**,428,721bytes, ZIP SHA256 **e950f8b06f58d01c94c28efd0bf23d4292134e568d7994ad3c7e023543d96346**. Fresh app/test installs, heap256m, six exact starts/six passes, JUnit6/0/0/0, required ordinary/launcher/capture/guest exits0;32.990s instrumentation.
+- API35 job151913195279, artifact **16796070338**,1,342,180bytes, ZIP SHA256 **f4f802c277f4254e10e58b4d69efb6a0ad037bc2d5708edf2b4062997cd12eea**. Fresh installs, heap192m, six exact starts/six passes, JUnit6/0/0/0, required exits0 including guest dispatch and durable guest terminal;48.323s instrumentation.
+- Tier archives match their original upload size/hash, ZIP CRC and exact source/APK/signature bindings. Raw starts and passes were independently paired and compared to the six selected method identities; no omissions/duplicates/skips/errors/failures.
+- Final status request18:41:23UTC; terminal metadata/log/artifact-list read18:41:51; final artifact downloads18:42:00. Local verification completed18:43:25. **CI watch closed**; no further status requests planned.
+
+Full durable evidence is in proof/INPUTS.json, INPUT_LOG.txt and API29/API35 JSON, RAW, JUnit and original log files beside this report. Actual archives retain their immutable artifact IDs. Pro3's released verifiere6b5931d/01a3a176 was used verbatim only on root's own signed pair; the independent verification complements the original runner apksigner and source/build provenance.
+
+### Required outcomes now evidenced
+
+The remaining original photo-Displacement conditions are met within this finite scope: **incoming Brightness/RGB ranges** and **independently editable copied refined photo ColorRange masks**. Prepared-photo map, previous ordered destination and displaced donor are distinct in the literal pixel oracles. Range/mask/strength mix at the destination; projection, retained paint, order, identity, peers and destination alpha remain protected. Raster cases cover both axes, native/proxy/seam and resource/cancel/recovery boundaries.
+
+The mounted journey uses real effect/range/copy/refinement controls, Cancel/stale refusal, one-history edits, reorder, Undo/Redo, named Save and fresh keyed reopen. Its four real provider PNG outputs are decoded at64×64, with independent selected RGB probes and full alpha-plane expectations. The codec journey uses actual original-PNG bytes and a controlled file loader, writes/decodes before/after PNGs at320×240, and preserves the named reference/content/raw bytes and original across nine malformed records before legitimate Update/reopen. A file existing alone earns no output proof.
+
+Native145 uses the same Displacement instance as its witness, including authored inactive combinations. Earlier forms, inner wire5, ORA144 coexistence, current/reset distinctions, false/foreign/fixed-spatial/duplicate refusals, UTF-8 byte ceilings and copied-range3,000,000vs3,002,000 bounds all passed. Ordinary145 without ORA independently exercises the new strict-envelope predicate; prior ORA refusal remains. Both preflight gaps are therefore resolved at source and observed passing in their affected codec methods.
+
+### P10 original-row disposition for Pro3
+
+Retain every older scope/URL/failure from rows80–85. Integrated#429 photo-Bevel incoming ranges remain on49194750910 and its exact merge receipt7685571715; integrated#434 Group-style masks remain on49199910266 and7686535061. This input supplies the two final named Displacement conditions in row85. No unchanged#434 replay occurred. Change49194750910's existing label from **Six mounted methods per tier** to **Six affected methods per tier** without altering its receipt.
+
+After applicable source carry/Standard/integration gates, row85 can say **Qualified within the declared P10 effect/style scope**, identifying this input and its measured outcomes alongside the retained prior rows. Pro3 owns the family/ledger status/count decision. No closure is based on method or PR count alone.
+
+**Limits:** mounted proof is horizontal with Brightness/Red; raster covers both axes in its selected cases. Native142/143/144 controls generated by the current codec supplement historical qualification; they are not independent historical golden captures. Controlled codec loading does not prove provider access; the mounted route supplies that separate scope. No process-death, unrestricted Cartesian effect matrix, hardware/device, handset, full-workspace acceptance or release claim. All wider gates remain.
+
+### Next action and ownership
+
+Root returns exact READY/current-base preparation in#251, preserving Canon then PSD priority; no PR without Astra's specific slot. Pro3 owns Standard/canonical docs; Astra owns final merge; Pro1 keeps Store/host authorship and native145 remains unchanged. If main advances, compare relevant inputs and carry all new leaves without replay absent invalidation. Then take Sol's R14 stable-order prerequisite through a concrete shared-path plan before writes. Intake21:35/end21:49UTC remain unchanged.
+
+---
+
+## Source preflight and historical record (preserved)
+
 # Pro 4 — P10 source checkpoint on actual #437
 
 ## Current checkpoint — December 14, 2026 18:29 UTC

@@ -1,0 +1,173 @@
+{
+  "api": 29,
+  "heap": "256m",
+  "qualified": true,
+  "archive": {
+    "api": 29,
+    "artifact": 16793599227,
+    "zip_bytes": 428721,
+    "zip_sha256": "e950f8b06f58d01c94c28efd0bf23d4292134e568d7994ad3c7e023543d96346",
+    "crc": "verified",
+    "members": [
+      {
+        "name": "api-level.txt",
+        "bytes": 3
+      },
+      {
+        "name": "app-install.txt",
+        "bytes": 36
+      },
+      {
+        "name": "apks.sha256",
+        "bytes": 173
+      },
+      {
+        "name": "app-signature.txt",
+        "bytes": 955
+      },
+      {
+        "name": "application-tree.txt",
+        "bytes": 41
+      },
+      {
+        "name": "checkout.txt",
+        "bytes": 41
+      },
+      {
+        "name": "guest-setup.txt",
+        "bytes": 1431
+      },
+      {
+        "name": "heap.txt",
+        "bytes": 5
+      },
+      {
+        "name": "methods.csv",
+        "bytes": 674
+      },
+      {
+        "name": "ordinary/TEST-android-shard.xml",
+        "bytes": 1017
+      },
+      {
+        "name": "ordinary.capture-exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.guest-exit-proof.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.instrumentation.txt",
+        "bytes": 4434
+      },
+      {
+        "name": "ordinary.launch.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat.txt",
+        "bytes": 2835188
+      },
+      {
+        "name": "packages.txt",
+        "bytes": 179
+      },
+      {
+        "name": "pre-instrumentation-dex-verification.txt",
+        "bytes": 143
+      },
+      {
+        "name": "preinstall-package-absence.txt",
+        "bytes": 162
+      },
+      {
+        "name": "runner-status.txt",
+        "bytes": 34
+      },
+      {
+        "name": "test-install.txt",
+        "bytes": 36
+      },
+      {
+        "name": "test-signature.txt",
+        "bytes": 955
+      }
+    ]
+  },
+  "app_sha256": "8969a5a24c32883145997919c361fc7908cf7b9112deab935f595af1ceb52b04",
+  "test_sha256": "e394ad06fab35f2fcefa527c877f3836174f413d713b593d0e324a9d32cee683",
+  "certificate_sha256": "9f552fb8643fdf64e9240e2361c1d0a0ebb1b48d6938c959def11a8e0d43702b",
+  "public_key_sha256": "38b23fa30f959e94638ffada2194904262effe28573c0f27a4aa17d5cbc9124c",
+  "checkout": "5f7c70753e1c676b4db63b08929f90b0eb5c2e0b",
+  "application_tree": "157df51ad8109c2f77e7d92bf85272c7c6be2fdb",
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview",
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha",
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes",
+    "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes",
+    "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery",
+    "com.greenezone.gzphotoeditor.ProDisplaceUiTest#incomingRangeAndCopiedMaskKeepDisplacementEditable"
+  ],
+  "raw_passes": [
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview",
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha",
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes",
+    "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes",
+    "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery",
+    "com.greenezone.gzphotoeditor.ProDisplaceUiTest#incomingRangeAndCopiedMaskKeepDisplacementEditable"
+  ],
+  "junit": {
+    "tests": 6,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "cases": [
+      "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview",
+      "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha",
+      "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes",
+      "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes",
+      "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery",
+      "com.greenezone.gzphotoeditor.ProDisplaceUiTest#incomingRangeAndCopiedMaskKeepDisplacementEditable"
+    ]
+  },
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0"
+  },
+  "fresh_install": true,
+  "duration_seconds": 32.99,
+  "receipt_files": {
+    "api-level.txt": "29\n",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "ordinary.exit-code.txt": "0\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 9f552fb8643fdf64e9240e2361c1d0a0ebb1b48d6938c959def11a8e0d43702b\nSigner #1 certificate SHA-1 digest: 004b92a3e876fc88e9daea7c9b74390dc42604c5\nSigner #1 certificate MD5 digest: 8b4e2f1f0f4fce9077090cd8da2c0bd7\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 38b23fa30f959e94638ffada2194904262effe28573c0f27a4aa17d5cbc9124c\nSigner #1 public key SHA-1 digest: 839ab35471fd8b0d62eb4809d9f90f839d90897c\nSigner #1 public key MD5 digest: a43658e7adcbf069bb728faa51ac5dda\n",
+    "application-tree.txt": "157df51ad8109c2f77e7d92bf85272c7c6be2fdb\n",
+    "ordinary.instrumentation.txt": "INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProDisplaceRangeTest:\nINSTRUMENTATION_STATUS: test=copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest\nINSTRUMENTATION_STATUS: current=2\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceRangeTest\nINSTRUMENTATION_STATUS: current=3\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProDisplaceCodecTest:\nINSTRUMENTATION_STATUS: test=native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest\nINSTRUMENTATION_STATUS: current=4\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=\nINSTRUMENTATION_STATUS: test=native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceCodecTest\nINSTRUMENTATION_STATUS: current=5\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceUiTest\nINSTRUMENTATION_STATUS: current=6\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.ProDisplaceUiTest:\nINSTRUMENTATION_STATUS: test=incomingRangeAndCopiedMaskKeepDisplacementEditable\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProDisplaceUiTest\nINSTRUMENTATION_STATUS: current=6\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=6\nINSTRUMENTATION_STATUS: stream=.\nINSTRUMENTATION_STATUS: test=incomingRangeAndCopiedMaskKeepDisplacementEditable\nINSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_RESULT: stream=\n\nTime: 32.99\n\nOK (6 tests)\n\n\nINSTRUMENTATION_CODE: -1\n",
+    "ordinary.launch.stderr.txt": "",
+    "heap.txt": "256m\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 9f552fb8643fdf64e9240e2361c1d0a0ebb1b48d6938c959def11a8e0d43702b\nSigner #1 certificate SHA-1 digest: 004b92a3e876fc88e9daea7c9b74390dc42604c5\nSigner #1 certificate MD5 digest: 8b4e2f1f0f4fce9077090cd8da2c0bd7\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 38b23fa30f959e94638ffada2194904262effe28573c0f27a4aa17d5cbc9124c\nSigner #1 public key SHA-1 digest: 839ab35471fd8b0d62eb4809d9f90f839d90897c\nSigner #1 public key MD5 digest: a43658e7adcbf069bb728faa51ac5dda\n",
+    "checkout.txt": "5f7c70753e1c676b4db63b08929f90b0eb5c2e0b\n",
+    "apks.sha256": "8969a5a24c32883145997919c361fc7908cf7b9112deab935f595af1ceb52b04  pilot-input/app.apk\ne394ad06fab35f2fcefa527c877f3836174f413d713b593d0e324a9d32cee683  pilot-input/test.apk\n",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "ordinary.logcat.stderr.txt": "",
+    "methods.csv": "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes,com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview,com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha,com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes,com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery,com.greenezone.gzphotoeditor.ProDisplaceUiTest#incomingRangeAndCopiedMaskKeepDisplacementEditable\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "guest-setup.txt": "initial observation 1: adb root exit=0 snapshot exit=0\nphase=identity\nroot_uid=0\nphase=properties\nmode=zygote64_32\nprimary_state=running\nsecondary_state=running\nheap=512m\ngrowth=\nphase=processes\nphase=activity\nService activity: found\nphase=complete\nbefore ro.zygote=zygote64_32 primary=1664 secondary=1665 system_server=1908\nrequest ctl.restart=zygote_secondary after both heap properties read back 256m\nafter primary=none secondary=none system_server=none primary_state=stopping secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=none secondary=none system_server=none primary_state=restarting secondary_state=restarting heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3784 secondary=3785 system_server=3828 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: not found\nafter primary=3784 secondary=3785 system_server=3828 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nafter primary=3784 secondary=3785 system_server=3828 primary_state=running secondary_state=running heap=256m growth=256m boot=1 activity=Service activity: found\nsystem_server=3828 current_user=0\nconfig: mcc310-mnc260-en-rUS-ldltr-sw392dp-w392dp-h735dp-normal-long-notround-nowidecg-lowdr-port-notnight-440dpi-finger-keysexposed-qwerty-navhidden-nonav-2088x1080-v29\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "runner-status.txt": "ordinary=0\nrecovery=not-requested\n",
+    "pre-instrumentation-dex-verification.txt": "Package verifier com.greenezone.gzphotoeditor.phonetest.v29.test: Success\nPackage verifier com.greenezone.gzphotoeditor.phonetest.v29: Success\n",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"6\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProDisplaceRangeTest\" name=\"copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProDisplaceRangeTest\" name=\"copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProDisplaceRangeTest\" name=\"incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProDisplaceCodecTest\" name=\"native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProDisplaceCodecTest\" name=\"native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery\" />\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProDisplaceUiTest\" name=\"incomingRangeAndCopiedMaskKeepDisplacementEditable\" />\n</testsuite>"
+  }
+}

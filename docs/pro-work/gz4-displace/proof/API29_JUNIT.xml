@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="6" errors="0" failures="0" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.ProDisplaceRangeTest" name="copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProDisplaceRangeTest" name="copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProDisplaceRangeTest" name="incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProDisplaceCodecTest" name="native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProDisplaceCodecTest" name="native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProDisplaceUiTest" name="incomingRangeAndCopiedMaskKeepDisplacementEditable" />
+</testsuite>
