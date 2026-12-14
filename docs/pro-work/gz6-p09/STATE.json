@@ -5,34 +5,55 @@
   "firstObservedClock": "2026-12-14T17:51:37Z",
   "intakeCutoff": "2026-12-14T21:35:00Z",
   "intervalPhase": "ACTIVE",
-  "phase": "CLONE_SCOPED_PASS_HARDNESS_ACTIVE",
+  "phase": "CLONE_S03_CURRENT_BASE_READY_HARDNESS_QUALIFIED_SEPARATELY",
   "previousCheckpoint": {
     "comment": 7686997078,
     "notesCommit": "903d9451a29c06b6f12a19b6a9e8acc5ddb82ead",
     "state": "docs/pro-work/gz6-p09/STATE.json"
   },
   "lastVerifiedMain": {
-    "sha": "6f8ac3597230901ceead4cf4c16532de85a897cf",
-    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
-    "pr": 439,
-    "applicability": {
-      "main": "6f8ac3597230901ceead4cf4c16532de85a897cf",
-      "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
-      "changed": [
-        "AGENTS.md",
-        "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt",
-        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
-        "docs/PARALLEL_HANDOFF.md",
-        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
-        "docs/WORK_LEDGER.md"
-      ],
-      "unchanged": 1086,
-      "productionOnly": "ProPsdNativeBridge resource review wording, called only on PSD import; no ordinary64PNG/retained DONOR/Fill or S03 context path",
-      "guides": {
-        "agents": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
-        "handoff": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+    "sha": "7c9c55704fb24d958700532a995b3da0db9997ab",
+    "tree": "bf1c2164b421fd02a3d2bf152a860c2ecb4f38f7",
+    "pr": 440,
+    "parents": [
+      "6f8ac3597230901ceead4cf4c16532de85a897cf",
+      "96c10a533f645865f56c5dd0ce1c72ccd84cc575"
+    ],
+    "exactPaths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
+        "sha": "c3cf80cd3b384ab2f86bd0871834780f3fdaac5d"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+        "sha": "e0650fbfad3958a2f741dfa2105dfcacd9129e4b"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "bea4b19c57c13d275457f5f8c9da9507206296b7"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "36821470dc5814d72faeaabe812a780bdbab7170"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceCodecTest.kt",
+        "sha": "a99f2d305c28b3a118fc2be16e969556c8c6d7e8"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceRangeTest.kt",
+        "sha": "f45b32228bf76512b254c7b1008061513fb7e7a4"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceUiTest.kt",
+        "sha": "fed59087c63f9f4edbb32aa9f93fffc7b8837aea"
       }
-    }
+    ],
+    "guides": {
+      "agents": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+      "handoff": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+    },
+    "sourceApplicability": "Same-effect Displacement+range predicate absent from qualified Clone/S03 and Hardness/Fill documents; original runtime attribution retained; root/non-author CLEAR."
   },
   "ack": 7708578474,
   "notesBranch": "gpt/gz6-notes",
@@ -571,84 +592,17 @@
     },
     "analysisRecord": "Environment-context refresh cleared transient analysis values before full CI logs were committed. Binary artifacts and artifact proofs were already local; immutable source and earlier exact input records were in963ccd7b. Three completed owned full job logs reacquired once at18:52:32UTC and immediately saved. No run/status restart or APK change. Unknown prior request starts remain bounded unknown rather than invented.",
     "currentCandidate": {
-      "head": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
-      "tree": "8ecea19ffe5b0d019eee33b204d67dc1de45bc6c",
-      "base": "6f8ac3597230901ceead4cf4c16532de85a897cf",
-      "changed": [
-        "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
-        "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
-        "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
-        "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
-        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
-        "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
-        "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
-        "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
-        "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt"
-      ],
-      "unchanged": 1086,
-      "leaves": [
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
-          "old": "00832f6e70c520da99630083edde8203414a66a3",
-          "sha": "da866128fd0037204ad2390380316289da292176",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
-          "old": "547860374ba103fa767835cc1fd545a5add18b70",
-          "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
-          "old": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
-          "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
-          "old": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
-          "sha": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
-          "old": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
-          "sha": "08d00581b6493397df4e2183562977ba1a769475",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
-          "old": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
-          "sha": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
-          "old": null,
-          "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
-          "old": null,
-          "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
-          "mode": "100644"
-        },
-        {
-          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
-          "old": null,
-          "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
-          "mode": "100644"
-        }
-      ]
+      "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+      "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+      "base": "7c9c55704fb24d958700532a995b3da0db9997ab",
+      "readyComment": 7712072447
     },
     "readyScope": "Exact nine-leaf Clone/S03 candidate ca17/tree8ece on439; P10 reserved first; widerP09/S03 and unack publication separate"
   },
   "helpers": {
-    "compat_review": "Active sole Hardness fixture author",
-    "bounds_review": "Completed independent host/core/panel review; available for fixture review",
-    "strength_review": "Completed core/panel authorship; finite #438 applicability review active, no writes/CI"
+    "bounds_review": "Completed native146 source and finite S07 planning; no active CI or write.",
+    "compat_review": "Completed fixture authoring and independent runner/native146 reviews; no active CI or write.",
+    "strength_review": "Completed independent actual440 nine-leaf carry review CLEAR; no active CI or write."
   },
   "monitors": {
     "oldRootCiClosed": true,
@@ -662,7 +616,7 @@
     "boardWatchActive": true,
     "ciWatchActive": false
   },
-  "nextAction": "Astra classify current-base nine-leaf Clone/S03 READY after P10; refresh on actual merge then named slot only. Hardness independently qualified, preserve separate five-file scope. Pro3 owns joined native146 PSD proof; Pro5 owns first-unacknowledged S03 input; root owns any actual host/Store finding.",
+  "nextAction": "Astra exact opening clearance for nine-path Clone/S03 on actual440, with Pro3 two approved canonical blobs if released together. Pro3 sole Standard reader and Astra sole merger. Keep qualified five-file Hardness component separate; reconcile on actual Clone integration before requesting next slot.",
   "holds": [
     "No merge by Pro1; no PR without Astra named slot",
     "Pro5 sole S03 qualifier; Pro4 sole native145 joined qualifier",
@@ -948,6 +902,37 @@
         "errors": 0,
         "skipped": 0
       }
+    },
+    "productComponent": {
+      "head": "633908e66125099d87f3d4f44eee510a9d939b48",
+      "tree": "a51a14a26f141411a7790d74d8946bbd1d3320f8",
+      "parent": "ca17e3c94c29ed93fc7d2fe2c7666dc3604e52d1",
+      "branch": "gpt/gz6-hardness-ready",
+      "leaves": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairHardness.kt",
+          "sha": "b32cd28faa44a5ab39de26d36909b67860a3bb98"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+          "sha": "d6686e58174520014bbd3c3df7560482e25cbd5c"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "ec5a259843df7e7488be0d9efeadf0449a5ad3ab"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairHardnessTest.kt",
+          "sha": "50f37ac844eeb61d3d266397e322d97974064313"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairHardnessUiTest.kt",
+          "sha": "ba491b4baa61b79df76a2d3536bfbfa8aa7baf26"
+        }
+      ],
+      "claim": 7711673330,
+      "release": 7711879096,
+      "review": "root/non-author exact five blobs and source applicability CLEAR; not final actual-main submission"
     }
   },
   "psdCopyright": {
@@ -980,6 +965,51 @@
       "store": "d4343dabbb99911df8375f00572cb98c8adefb3c",
       "review": "author/root/non-author CLEAR",
       "release": 7711463420
+    },
+    "joinedProof": {
+      "owner": "Pro3",
+      "run": 49376195499,
+      "attempt": 1,
+      "source": "9a7dfc44afb38d64de5bc206757e2a69df7d8438",
+      "check": "fe8e73241ae2fb684c182263455b383ea7a8b4b8",
+      "state": "Pro3 reports terminal; receipt verification pending; root has not read this CI",
+      "comment": 7712026906
     }
+  },
+  "previousVerifiedMain": {
+    "sha": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+    "pr": 439,
+    "applicability": {
+      "main": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+      "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
+      "changed": [
+        "AGENTS.md",
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt",
+        "docs/PARALLEL_HANDOFF.md",
+        "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "docs/WORK_LEDGER.md"
+      ],
+      "unchanged": 1086,
+      "productionOnly": "ProPsdNativeBridge resource review wording, called only on PSD import; no ordinary64PNG/retained DONOR/Fill or S03 context path",
+      "guides": {
+        "agents": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+        "handoff": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+      }
+    }
+  },
+  "s07Planning": {
+    "status": "PLANNING_ONLY_NO_SCHEMA_SOURCE_OR_RUN",
+    "sourceContract": 7711879096,
+    "astraAck": 7711939566,
+    "blocker": "Existing relink helpers verify the old derivative; fresh hash-only receiver lacks it. Shared owners must agree authenticated pre-Exposure parent reconstruction/staging and exact derivative identity checks before adoption.",
+    "owners": {
+      "receivingPolicy": "Pro5",
+      "precision": "Pro2",
+      "hostStore": "Pro1",
+      "packagePlan": "Pro3"
+    },
+    "retained": "Existing admission guard, limits, sender/populated receiver, single cleanup owner and one Exposure finish remain."
   }
 }
