@@ -1,6 +1,6 @@
 {
-  "recorded_at": "2026-12-14 20:16:28 UTC",
-  "status": "SOURCE_AND_FINAL_APPLICATION_CHECK_CLEAR; READY_TO_DISPATCH",
+  "recorded_at": "2026-12-14 20:25:06 UTC",
+  "status": "FIRST_INPUT_FAILED_ANDROID_TEST_COMPILE",
   "assignment_comments": [
     7710008000,
     7710831460,
@@ -734,7 +734,7 @@
     "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody"
   ],
   "priorEvidence": "No passing Canon/GIF/S03 replay. Prior28/30 layered method is concretely affected by now-obsolete negative assertion; run it together with new assignment path.",
-  "next": "Publish gpt/gz2-check-profile once after final board/readback; Pro2 sole evidence reader3–5minute cadence.",
+  "next": "Correct the three fixture API call errors as one grouped change, preserve exact byte/empty-journal assertions, final source/invocation review before changed input.",
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "final": "2026-12-14T21:49:00Z"
@@ -1026,5 +1026,45 @@
     "No overall R07 exit or inherited S03/Clone/P10 replay",
     "Observer default null in selected routes; separate Pro5 first-publication failure is not this qualification",
     "No PR without exact Astra acknowledgment; Pro4 owns occupied441 Standard; successorPro3 resumes only later assigned Standard/canonical paths"
+  ],
+  "run": {
+    "id": 49382928837,
+    "attempt": 1,
+    "watch": {
+      "active": false,
+      "published": true,
+      "reader": "Pro2 root",
+      "last_request": "2026-12-14 20:24:00 UTC",
+      "closed_at": "2026-12-14 20:24:00 UTC"
+    },
+    "errors": [
+      "2026-12-14T20:22:19.8859868Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2140:67 Unresolved reference 'bytes'.",
+      "2026-12-14T20:22:19.8862505Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2547:53 Argument type mismatch: actual type is 'Context', but 'File' was expected.",
+      "2026-12-14T20:22:19.8865281Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2640:53 Argument type mismatch: actual type is 'Context', but 'File' was expected."
+    ],
+    "artifacts": 0,
+    "android": "unreached",
+    "task_boundary": "Unfiltered JVM task and app assemble completed; compileDebugAndroidTestKotlin failed, required signed pair never emitted"
+  },
+  "runtime_failures": [
+    {
+      "id": 49382928837,
+      "attempt": 1,
+      "watch": {
+        "active": false,
+        "published": true,
+        "reader": "Pro2 root",
+        "last_request": "2026-12-14 20:24:00 UTC",
+        "closed_at": "2026-12-14 20:24:00 UTC"
+      },
+      "errors": [
+        "2026-12-14T20:22:19.8859868Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2140:67 Unresolved reference 'bytes'.",
+        "2026-12-14T20:22:19.8862505Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2547:53 Argument type mismatch: actual type is 'Context', but 'File' was expected.",
+        "2026-12-14T20:22:19.8865281Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2640:53 Argument type mismatch: actual type is 'Context', but 'File' was expected."
+      ],
+      "artifacts": 0,
+      "android": "unreached",
+      "task_boundary": "Unfiltered JVM task and app assemble completed; compileDebugAndroidTestKotlin failed, required signed pair never emitted"
+    }
   ]
 }
