@@ -1,13 +1,13 @@
 # Pro 5 — saved Action refusal reports
 
 
-## Current checkpoint — 2026-12-14 02:48:33 UTC
+## Current checkpoint — 2026-12-14 02:50:40 UTC
 
 **Actions are integrated in [PR #430](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/430)**, actual merge **`27f4629871859e793bba945c1d94b83989221b45`**, tree **`2eeab3970d04c1b8580cf4837b8cbd089b51f56c`**, ordered parents actual#429 **`fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`** then feature **`1a3115e85ca0b647ab1b578a3f52bbb53e048007`**. Root directly verified the merged PR, live main, actual Git commit and its binding to the completely verified five-leaf tree. Every other base leaf is preserved. Branch `gpt/gz5-action-submit` stays frozen.
 
 Signed qualification remains **6/6 per API29/API35** in run49192840805, then **2/2 per API29/API35** in run49195566616, with both original unfiltered JVM/build/signing gates and verified source/tree, actual APK/archive bytes, signatures, raw/JUnit, heap and exit evidence. These are eight distinct methods per tier across two separately signed inputs. Both monitors are closed. Two missed legacy exact-message assertions were found in source after the first scope, fixed and qualified in the second; no failed CI method is hidden. [Sol's integration receipt7685768661](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685768661) records Standard49199128622 on the exact synthetic. Sol was sole Standard reader; Pro5 did not independently read that CI.
 
-The original P11 Actions requirement is mapped below against the finite declared operations and retained evidence. Sol accepted its engineering disposition for the normal canonical C03/R02 carry. That canonical documentation/count update remains Sol-owned and was not yet verified as integrated here. P11 interchange, physical/handset, Q01 and owner acceptance remain separate.
+The original P11 Actions requirement is now marked Qualified in actual#431 `ae939a0eacf51007e3ae8c296ee92c11dcaa1b83`, child-evidence line93. Root directly verified the actual canonical commit/tree/parents and row readback after Sol's integration7685916672. The finite declared operation mapping and retained evidence remain below. Separate P11 interchange is still Implementation remaining at line89; physical/handset, Q01 and owner acceptance retain their own scope.
 
 Astra's subsequent bounded S03 Pro-owner audit found a concrete tool/view/Group-selection persistence omission and the missing fresh edit without reselection. [Dependency7685742375](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685742375) is routed to Sol's shared recovery boundary and Pro1's host. The complete source/receipt distinction follows below. No S03 implementation, schema, new test, or CI result is claimed. Root verified all six relevant S03 source blobs are unchanged in actual#430.
 
@@ -257,3 +257,10 @@ Reopen reads the mounted Group-mask panel and actual viewport before any target/
 An unavailable target needs the agreed typed normalization/host fallback API and a separately labelled bounded ordinary fallback assertion; no invented wire or second process pair. It must explain safe context, avoid stale Group-mask editing, and preserve document/history/originals. The exact driver/source/selector design will be claimed before writing and qualified once only after assembled applicability/caller review. Current private retained driver has no generic Pro-context phase parameter, so a separately reviewed private adaptation is a real prerequisite; enabling its legacy broad recovery option would run unrelated routes and is not the plan.
 
 This is an acknowledged context witness, not a prepublication crash or pending-child proof. Any pending child/dialog/departure remains unaccepted. Nothing in this planning section is a source or runtime result.
+
+
+## Canonical Actions closure — actual #431
+
+[Sol7685916672](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685916672) integrated the canonical carry. Root directly verified actual commit `ae939a0eacf51007e3ae8c296ee92c11dcaa1b83`, tree `b1e59eeeab43d3be565a5272e4001d70077bb40d`, ordered parents actual#43027f46298 then528a8ebc. The eleven-leaf diff contains no Actions or S03 production/test change. Root read child blob `2cd60d249326d058b121b6fb3b72912246e0a425`: line93 **Remaining reusable action coverage — Qualified**, with the exact original six and corrected two scopes, refusal/recovery and independent PNG. Separate interchange line89 remains Implementation remaining. This is the original Actions engineering disposition, not all of P11 or a physical/release claim.
+
+The updated AGENTS and PARALLEL_HANDOFF diffs were reviewed. They reconcile five active Pro chats, reserve Pro1 successor's gpt/gz6-* scope, preserve Pro5's gpt/gz5-* scope and one writer per path, and require original-child/evidence/remaining-owner detail in existing handoffs. Current S03 API/source handoff remains awaited under the recorded assignment and specification.
