@@ -410,6 +410,56 @@ class ProPsdCopyrightCodecTest {
             assertNull(label, ProStore.decodeProject(bytes))
         }
         named += "Overwritten146 duplicate" to middle146.toByteArray(Charsets.UTF_8)
+
+        val plainDocument = requireNotNull(ProStore.decode(plain))
+        fun withReset(reset: String): String = plain.dropLast(1) + ",\"resetDocument\":" + reset + "}"
+        fun overwrittenReset(first: String): String = plain.dropLast(1) +
+            ",\"resetDocument\":" + first + ",\"resetDocument\":" + plain + "}"
+        val stampOnly = plain.replaceFirst("\"version\":8", "\"version\":146")
+        val fieldOnly = JSONObject(plain).put("psdCopyright", JSONObject.NULL).toString()
+        val directResetFirst = withReset(duplicate146)
+        val directResetMiddle = withReset(middle146)
+        val overwrittenStamp = overwrittenReset(stampOnly)
+        val overwrittenField = overwrittenReset(fieldOnly)
+        val overwrittenValidCarrier = overwrittenReset(plain146)
+        // Every surviving Current/Reset is ordinary8. The discarded direct document is the only new witness.
+        for ((label, bytes) in listOf(
+            "Direct Reset146 overwritten by8" to directResetFirst,
+            "Direct Reset8 then146 overwritten by8" to directResetMiddle,
+            "Whole Reset discards a146 stamp" to overwrittenStamp,
+            "Whole Reset discards PSD field presence including null" to overwrittenField,
+            "Whole Reset discards a valid146 carrier" to overwrittenValidCarrier
+        )) {
+            // Repeated-name refusal is a parser boundary shared by both decoding entry points.
+            assertNull(label, ProStore.decode(bytes))
+            assertNull(label, ProStore.decodeProject(bytes))
+        }
+        named += "Direct Reset146 duplicate" to directResetFirst.toByteArray(Charsets.UTF_8)
+        named += "Whole Reset PSD overwrite" to overwrittenField.toByteArray(Charsets.UTF_8)
+
+        // A nonduplicated unreadable Reset is an envelope failure, not a failure of Current-only decoding.
+        val unreadableReset = withReset(stampOnly)
+        assertEquals(plainDocument, ProStore.decode(unreadableReset))
+        assertNull(ProStore.decodeProject(unreadableReset))
+        val validReset = requireNotNull(ProStore.decodeProject(withReset(plain146)))
+        assertEquals(plainDocument, validReset.document)
+        assertEquals(currentCopyright(false), validReset.resetDocument.psdCopyright)
+
+        // New meanings are limited to root/direct Reset: unrelated objects and array elements stay legacy.
+        val ignored = """{"version":146,"psdCopyright":null}"""
+        val oldDuplicate = plain.dropLast(1) + ",\"version\":8}"
+        val nestedObject = plain.dropLast(1) + ",\"ignored\":" + ignored + ",\"version\":8}"
+        val nestedArray = plain.dropLast(1) + ",\"ignored\":[" + ignored + "],\"version\":8}"
+        val resetArray = overwrittenReset("[" + ignored + "]")
+        for ((label, bytes) in listOf("Unchanged ordinary8 duplicate" to oldDuplicate,
+            "Unrelated nested object" to nestedObject, "Unrelated nested array" to nestedArray,
+            "Array-valued discarded Reset" to resetArray)) {
+            assertEquals(label, plainDocument, ProStore.decode(bytes))
+            val decoded = requireNotNull(ProStore.decodeProject(bytes)) { label }
+            assertEquals(label, plainDocument, decoded.document)
+            assertEquals(label, plainDocument, decoded.resetDocument)
+        }
+        assertEquals("Ordinary8 canonical bytes remain unchanged", plain, ProStore.encode(plainDocument))
         assertEquals(currentCopyright(false), requireNotNull(ProStore.decode(wire)).psdCopyright)
         assertNotNull(ProStore.decode(ordinary))
         return named
