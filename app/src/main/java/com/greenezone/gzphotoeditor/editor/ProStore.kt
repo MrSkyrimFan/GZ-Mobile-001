@@ -162,6 +162,7 @@ object ProStore {
     private const val GROUP_FREEHAND_MASK_VERSION = 140
     private const val GROUP_FILTER_OPACITY_VERSION = 141
     private const val PHOTO_BEVEL_RANGE_VERSION = 142
+    private const val GROUP_STYLE_MASK_VERSION = 143
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -573,6 +574,10 @@ object ProStore {
     private val ProEffectStack.hasGroupInsetBevel: Boolean get() = effects.any { it.groupInsetBevel }
     private val ProEffectStack.hasGroupBevelMask: Boolean
         get() = effects.any { it.groupInsetBevel && it.groupMask != null }
+    private val ProEffectStack.hasGroupStyleMask: Boolean
+        get() = effects.any {
+            it.groupMask != null && (it.groupShadow || it.groupOuterStroke != null)
+        }
     private val ProEffectStack.hasGroupBevelRange: Boolean
         get() = effects.any { it.groupInsetBevel && it.brightnessRange != null }
     private val ProEffectStack.hasGroupShadow: Boolean get() = effects.any { it.groupShadow }
@@ -1182,7 +1187,8 @@ object ProStore {
             val bevel = nativeKind == GROUP_INSET_BEVEL
             val shadow = nativeKind == GROUP_SHADOW
             val stroke = nativeKind == GROUP_OUTER_STROKE
-            require(!hasFilterMask || (version >= GROUP_FILTER_MASK_VERSION && !shadow && !stroke &&
+            require(!hasFilterMask || (version >= GROUP_FILTER_MASK_VERSION &&
+                (!(shadow || stroke) || version >= GROUP_STYLE_MASK_VERSION) &&
                 (!bevel || version >= GROUP_BEVEL_MASK_VERSION)))
             require(stroke == hasStrokeColor)
             require(!hasLight || (bevel && version >= GROUP_BEVEL_LIGHT_VERSION))
@@ -1444,6 +1450,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.hasGroupStyleMask } == true ->
+                    GROUP_STYLE_MASK_VERSION
                 document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.insetBevel != null && it.brightnessRange != null } == true
                 } -> PHOTO_BEVEL_RANGE_VERSION
@@ -1813,7 +1821,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..PHOTO_BEVEL_RANGE_VERSION) return null
+            if (version !in 1..GROUP_STYLE_MASK_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1859,6 +1867,8 @@ object ProStore {
                     allowGroupPressure = version >= GROUP_STROKE_PRESSURE_VERSION,
                     version = version, effectIds = effectIds)
             }
+            if (version == GROUP_STYLE_MASK_VERSION &&
+                tree?.groupEffectStacks?.any { it.hasGroupStyleMask } != true) return null
             if (version == GROUP_FILTER_OPACITY_VERSION &&
                 tree?.groupEffectMasks?.any { it.effectId != null } != true) return null
             if (version == GROUP_BEVEL_MASK_VERSION &&
@@ -2538,7 +2548,7 @@ object ProStore {
             GROUP_STROKE_RANGE_VERSION, GROUP_SHADOW_RANGE_VERSION, GROUP_FROZEN_MASK_VERSION,
             MASKED_GROUP_FROZEN_MASK_VERSION, GROUP_FILTER_MASK_VERSION, GROUP_FILTER_PLACEMENT_VERSION,
             GROUP_FILTER_SELECTION_VERSION, GROUP_BEVEL_MASK_VERSION,
-            GROUP_FREEHAND_MASK_VERSION, GROUP_FILTER_OPACITY_VERSION)
+            GROUP_FREEHAND_MASK_VERSION, GROUP_FILTER_OPACITY_VERSION, GROUP_STYLE_MASK_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
