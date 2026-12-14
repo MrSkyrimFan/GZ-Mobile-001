@@ -1,3 +1,33 @@
+# Pro3 active interval — ORA435 submitted; PSD resource review
+
+**ACTIVE under Astra7686402127 and Lance's fresh prompt delivered2026-12-14T03:18:49.784Z. Intake closes05:15UTC Dec14.** Acknowledged7686452753. Sol alone integrates. Root solely owns new scoped CI; no new run submitted yet. Previous monitors remain closed. This section supersedes historical stopped directions below.
+
+## Current integration and exact handoff
+
+PSD#432 merged as9dd9057b4e0a5429144993f596f241900d268089, tree6f72df778e0c37f39b26ce039621c3289f1402f6, parentsae939a0eacf51007e3ae8c296ee92c11dcaa1b83 then85c9f322497f1dbf9c0a59a103cbead4a94075cc. Actual#433d538c8d2fc8efe5b204a2a6ceb49352851fdb320 and#4340bce75df8cf4dd5deebe5fcf7afd6c2147b2c547 are also root-verified merges. All original signed PSD evidence retains attribution.
+
+[PR435](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/435) is open/non-draft/frozen: head7db5ec6f4264e53629a6b594455ae5076b4e543f, tree2ebcb8661f2b88562751eab08c18ab1065fb4ae8, branch gpt/gz3-ora-submit, sole actual#434 parent0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547. Claim7686496502, READY7686613341, SolACK7686562282, submission7686619084. Final gate03:30:21UTC fully reconciled03:27:47–03:30:10 through7686613341, zeroopenPR, exact base/head/no hold. Sol owns Standard/integration; Pro3 does not read that CI.
+
+Root and independent reviewer verified exactly8 changed leaves and every other complete tree leaf/mode. Seven blobs match signed8724a592; Pro1 hostab4f2526 is the qualified cleanup hunk over Strength9ec27751.14306806edd plus owner5eddd2e0 reconstructs144c419f64b. Shared00832f6e retains Sol's exact two empty guards. All20 intervening PSD/Strength/style leaves were traced against the two ORA methods: flat unmasked default-density photos, empty recipes, no repair/Groupstyle, compatible PSD omission. No outcome invalidated and no new runtime implied. Original49201051711 two passes/API and all proofs retained. S03 excluded. See BINDINGS for exact identities.
+
+Inherited nuance: ProStyleMaskTest's version144 mutation labeled Unknown future still rejects under144 for missing oraExternalText witness. Preserve original143 receipt; no future144 proof or foreign edit.
+
+## New dedicated P11 work
+
+ACTIVE7686675730/correction7686693659 claims only ProPsdNativeBridge.kt and new ProPsdResourceReviewTest.kt on gpt/gz3-resource-work from actual#434. The first confirmed original-row gap is record-identifiable PSD document-resource omission reporting. Current generic notice is truthful; resources intentionally stay in original PSD bytes and are omitted from native Save/re-export. No source corruption, new schema, metadata interpretation or format expansion claim.
+
+Internal interchange_review authors both files; root composes and qualifies. Recovery reviewer audits literal independent resource/parser and actual journey; actions reviewer audits inherited assertions and runner compatibility. No helper reads CI. Source is not yet qualified.
+
+Actual PSD details appear after adoption with Done only. Tests follow actual picker Cancel and duplicate-ID refusal against full settled dirty state/prior named/originals, supported import/details, legitimate edit/UndoRedo, named Save/fresh Open, actual export-review Cancel and retry. Independent parser checks original resource IDs/name/payload/order and exported omission/generated ICC plus layer/selection/pixels. Existing malformed-vector sentinel retains only its recorded scope. Limits and short names preserved.
+
+## Ownership and finish
+
+Pro1 owns host/model/store; Pro4 future145 request and Pro5/Sol S03 are separate. Preserve native143/144 and frozen#435. Own next PR only after SolACK/current-base/fullqueue gate. No handset,Video,release,unrelated work. At05:15 stop intake, finish current handoff, retain exact refs/partial failures, post#251 checkpoint, stop helpers/monitoring, final reply/end. Earlier holds apply.
+
+---
+
+## Historical stopped checkpoint from e514b4f5 (not active directions)
+
 # Pro3 stopped handoff — PSD PR432; native ORA qualified READY
 
 **New intake CLOSED03:00UTC Dec14.** All scoped CI monitoring is closed; final native artifact request02:59:47UTC. All three helpers completed/stopped. No background executor remains. Pro3 root was the sole scoped CI reader. Sol alone integrates. No handset, Video or publication.

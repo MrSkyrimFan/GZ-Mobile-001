@@ -393,7 +393,19 @@
     "claim": 7685977638,
     "submission": 7685988621,
     "fullQueueReadAt": "2026-12-14 02:53:09 UTC",
-    "carryReview": "#431 actual tree b1e59eeeab43d3be565a5272e4001d70077bb40d/merge ae939a0eacf51007e3ae8c296ee92c11dcaa1b83 verified. Independent reviewer checked all five PSD and two ORA methods: empty image recipes do not reach RegularArcTextRaster; Regular Looks code/dialog unexercised. All Pro preimages unchanged. No new runtime implied."
+    "carryReview": "#431 actual tree b1e59eeeab43d3be565a5272e4001d70077bb40d/merge ae939a0eacf51007e3ae8c296ee92c11dcaa1b83 verified. Independent reviewer checked all five PSD and two ORA methods: empty image recipes do not reach RegularArcTextRaster; Regular Looks code/dialog unexercised. All Pro preimages unchanged. No new runtime implied.",
+    "integration": {
+      "state": "merged",
+      "pr": 432,
+      "actual": "9dd9057b4e0a5429144993f596f241900d268089",
+      "tree": "6f72df778e0c37f39b26ce039621c3289f1402f6",
+      "parents": [
+        "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
+        "85c9f322497f1dbf9c0a59a103cbead4a94075cc"
+      ],
+      "solReceipt": 7686162742,
+      "verification": "Root read actual commit/tree/ordered parents and exact qualified leaves; no Standard CI read by Pro3."
+    }
   },
   "nativeCustody": {
     "app": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
@@ -682,6 +694,48 @@
     "runtime_on_carried_head": false
   },
   "currentOraReady": {
+    "base": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+    "baseTree": "1d99da0a05840d3dd8097f9dd7e4c5d7ac1caafd",
+    "app": "7db5ec6f4264e53629a6b594455ae5076b4e543f",
+    "tree": "2ebcb8661f2b88562751eab08c18ab1065fb4ae8",
+    "branch": "gpt/gz3-ora-submit",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraExternalText.kt": "f97fb9eea744419592538bfb4e4d36a3499de35f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt": "84e08c5ab19369a50f133b2977f082e8327648db",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt": "aa52c1389cf24e5cb9a22b1da45f1509b8e68fe6",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt": "c419f64b337b598939891da8f40935f1c27b9795",
+      "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt": "00832f6e70c520da99630083edde8203414a66a3",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt": "204301abc288168e3e6a11330024acdc8e65bd03",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOraCustodyTest.kt": "0fd55b3888825511f3aa219385135feedff0ae34"
+    },
+    "claim": 7686496502,
+    "ready": 7686613341,
+    "slotAcknowledgment": 7686562282,
+    "submission": 7686619084,
+    "pr": 435,
+    "state": "open; frozen; Sol owns Standard/integration",
+    "soleParentVerified": true,
+    "allOtherBaseLeavesAndModes": "Root and independent full recursive tree/ref/commit readback exact; only eight leaves changed",
+    "runtimeOnCarriedHead": false,
+    "sourceCarry": "All twenty intervening #432 PSD/#433 Strength/#434 style leaves reviewed against original two ORA methods. Seven original qualified blobs plus owner-released host ab4f2526; exact last-layer hunk reverses to Strength9ec27751.14306806edd plus owner delta5eddd2e0 reconstructs144c419f64b. Sol00832f6e is the same two empty guards. Flat unmasked default-density photos with empty recipes do not enter changed mask, repair or Group style paths. No S03.",
+    "ownerHost": {
+      "component": "1959b2dd4ca3489ead8ede5751b24cd8fccbf937",
+      "tree": "89b783a8a70bde08175ab13450281148badc4f38",
+      "parent": "e46a2cc4d499cfed7d5571140a40c5654422cf3e",
+      "blob": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+      "release": 7686267727
+    },
+    "inheritedAttribution": "ProStyleMaskTest's old version144 Unknown future mutation still rejects because required oraExternalText witness absent under Store144; retain original143 receipt, not new future144 proof.",
+    "finalQueue": {
+      "at": "2026-12-14 03:30:21 UTC",
+      "coveredFrom": "2026-12-14T03:27:47Z",
+      "coveredThrough": "2026-12-14T03:30:10Z",
+      "lastComment": 7686613341,
+      "openPrs": 0
+    }
+  },
+  "previousOraReady": {
     "base": "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
     "baseTree": "b1e59eeeab43d3be565a5272e4001d70077bb40d",
     "app": "d59b6091b68ac55533f6ce8594226bbaef27514b",
@@ -704,5 +758,24 @@
     "runtimeOnCarriedHead": false,
     "pr": null,
     "queue": "After PSD432, Pro1 Strength, Pro4 styles; own PR only after Sol acknowledgment and fresh actual-base/full-board review"
+  },
+  "resourceReview": {
+    "state": "ACTIVE; authoring; unqualified",
+    "claim": 7686675730,
+    "clarification": 7686693659,
+    "base": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+    "branch": "gpt/gz3-resource-work",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": {
+        "preimage": "b504d383b7fddfd2527c7861e79e1e141add364f"
+      },
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt": {
+        "preimage": null
+      }
+    },
+    "gap": "Native bridge collapses non-ICC PSD document-resource omissions into one generic notice; original P11 explicit record-level loss report remains unmet.",
+    "scope": "Per-resource numeric ID notices in source order. Original-only name/payload custody, native Save and PSD export omission. No decoding opaque names/payloads, admission/schema/shared/host changes.",
+    "boundaries": "Actual import details are post-adoption Done-only. Test picker Cancel, duplicate-ID refusal, supported import/details, edit/history/named fresh Open, export-review Cancel/retry. Existing vector sentinel remains malformed/unsupported only.",
+    "runtime": null
   }
 }

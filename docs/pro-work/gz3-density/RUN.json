@@ -148,5 +148,15 @@
     ],
     "qualified_methods_per_tier": 2,
     "intake_closed": "2026-12-14T03:00:00Z"
+  },
+  "activeInterval": {
+    "delivered": "2026-12-14T03:18:49.784Z",
+    "ack": 7686452753,
+    "cutoff": "2026-12-14T05:15:00Z",
+    "state": "active",
+    "newRun": null,
+    "oldMonitoring": "all closed; last native request2026-12-14 02:59:47 UTC",
+    "currentSubmission": 435,
+    "standardOwner": "Sol only"
   }
 }
