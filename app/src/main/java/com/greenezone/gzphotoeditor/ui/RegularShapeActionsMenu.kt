@@ -22,6 +22,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -33,6 +35,7 @@ private enum class ShapeAction(val label: String, val tag: String) {
     DUPLICATE("Duplicate shape", "duplicate"),
     FORWARD("Bring forward", "forward"),
     BACKWARD("Send backward", "backward"),
+    ABOVE_INK("Place above stroke…", "above-ink"),
     PRECISE("Precise placement…", "precise"),
     CHANGE_KIND("Change shape…", "change-kind"),
     MIRROR_PLACEMENT("Mirror placement left–right", "mirror-placement"),
@@ -56,6 +59,8 @@ private class ShapeActionTarget(val document: EditDocument, val index: Int, val 
         ShapeAction.DUPLICATE -> size < CreativeRaster.MAX_SHAPES
         ShapeAction.FORWARD -> index < size - 1
         ShapeAction.BACKWARD -> index > 0
+        ShapeAction.ABOVE_INK -> index in 0 until size && document.creative.strokes.isNotEmpty() &&
+            document.creative.strokes.none { it.erase }
         ShapeAction.PRECISE, ShapeAction.CHANGE_KIND -> index in 0 until size
         ShapeAction.MIRROR_PLACEMENT, ShapeAction.MIRROR_PLACEMENT_VERTICAL ->
             document.creative.shapes.getOrNull(index)?.let {
@@ -84,6 +89,7 @@ internal fun RegularShapeActionsMenu(
     var opened by remember { mutableStateOf<ShapeActionRequest?>(null) }
     var placement by remember { mutableStateOf<ShapeActionRequest?>(null) }
     var kindChange by remember { mutableStateOf<ShapeActionRequest?>(null) }
+    var inkOrder by remember { mutableStateOf<ShapeActionRequest?>(null) }
     var mounted by remember { mutableStateOf(true) }
     DisposableEffect(Unit) {
         onDispose {
@@ -91,18 +97,20 @@ internal fun RegularShapeActionsMenu(
             opened = null
             placement = null
             kindChange = null
+            inkOrder = null
         }
     }
     SideEffect {
         if (opened?.target?.matches(current) == false) opened = null
         if (placement?.target?.matches(current) == false) placement = null
         if (kindChange?.target?.matches(current) == false) kindChange = null
+        if (inkOrder?.target?.matches(current) == false) inkOrder = null
     }
 
     Box {
         TextButton(onClick = {
             val target = current
-            if (mounted && target.enabled && placement == null && kindChange == null) {
+            if (mounted && target.enabled && placement == null && kindChange == null && inkOrder == null) {
                 opened = ShapeActionRequest(target)
             }
         }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("regular-shape-actions")) {
@@ -134,6 +142,10 @@ internal fun RegularShapeActionsMenu(
                             }
                             ShapeAction.FORWARD -> (start + 1).also { Collections.swap(shapes, start, it) }
                             ShapeAction.BACKWARD -> (start - 1).also { Collections.swap(shapes, start, it) }
+                            ShapeAction.ABOVE_INK -> {
+                                inkOrder = request
+                                return@click
+                            }
                             ShapeAction.PRECISE -> {
                                 placement = request
                                 return@click
@@ -152,7 +164,8 @@ internal fun RegularShapeActionsMenu(
                                 shapes[it] = shape.copy(rotation = mirroredAngle(shape, vertically = false))
                             }
                         }
-                        commit(original.copy(creative = original.creative.withShapes(shapes)), next)
+                        val moved = if (action == ShapeAction.FORWARD || action == ShapeAction.BACKWARD) start else null
+                        commit(original.copy(creative = original.creative.withShapes(shapes, movedIndex = moved)), next)
                     }
                 )
             }
@@ -172,6 +185,47 @@ internal fun RegularShapeActionsMenu(
                 commit(target.withShape(updated), target.index)
             }
         )
+    }
+
+    val orderRequest = inkOrder
+    val orderTarget = orderRequest?.target
+    if (orderRequest != null && orderTarget != null && orderTarget.matches(current)) {
+        val creative = orderTarget.document.creative
+        val shape = creative.shapes[orderTarget.index]
+        val order = creative.frameShapeOrder
+        val shapeAt = order?.indexOfFirst { it.id == shape.id } ?: -1
+        key(orderRequest) {
+            AlertDialog(
+                onDismissRequest = { if (inkOrder === orderRequest) inkOrder = null },
+                title = { Text("Place shape above stroke") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        creative.strokes.forEachIndexed { strokeIndex, stroke ->
+                            val strokeAt = order?.indexOfFirst { it.id == stroke.id } ?: -1
+                            val placed = shapeAt >= 0 && strokeAt >= 0 && shapeAt == strokeAt + 1
+                            TextButton(
+                                onClick = choose@{
+                                    if (!mounted || inkOrder !== orderRequest || !orderTarget.matches(current) ||
+                                        !orderTarget.allows(ShapeAction.ABOVE_INK) || placed) return@choose
+                                    val changed = creative.placeShapeAboveInk(orderTarget.index, strokeIndex)
+                                        ?: return@choose
+                                    inkOrder = null
+                                    commit(orderTarget.document.copy(creative = changed.value), changed.index)
+                                },
+                                enabled = !stroke.erase && !placed,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("regular-shape-above-ink-$strokeIndex")
+                                    .semantics { selected = placed }
+                            ) { Text("Stroke ${strokeIndex + 1}" + if (placed) " ✓" else "") }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { if (inkOrder === orderRequest) inkOrder = null },
+                        modifier = Modifier.testTag("regular-shape-above-ink-cancel")) { Text("Cancel") }
+                }
+            )
+        }
     }
 
     val kindRequest = kindChange
