@@ -1,77 +1,26 @@
 {
-  "run": {
+  "original": {
     "id": 49192633162,
     "head": "a80d84a8293f75c8675e4369a1a654cdbf4a3b6a",
     "branch": "gpt/gz3-check-density",
     "event": "push",
     "attempt": 1,
-    "status": "in_progress",
-    "conclusion": null,
+    "status": "completed",
+    "conclusion": "failure",
     "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49192633162",
     "created_at": "2026-12-14T01:34:49Z",
-    "last_request_started": "2026-12-14 01:45:34 UTC",
-    "observation": "inputs passed; API29/35 executing"
+    "last_request_started": "2026-12-14 01:48:56 UTC",
+    "observation": "terminal: three method passes and one stale inherited Group assertion failure on each tier",
+    "monitoring": "closed: terminal failure and partial passes preserved"
   },
-  "requests": [
-    {
-      "kind": "discovery",
-      "run_id": 49192633162,
-      "head": "a80d84a8293f75c8675e4369a1a654cdbf4a3b6a",
-      "event": "push",
-      "started": "2026-12-14 01:34:52 UTC",
-      "status": "queued"
-    },
-    {
-      "kind": "jobs",
-      "run_id": 49192633162,
-      "started": "2026-12-14 01:38:02 UTC"
-    },
-    {
-      "kind": "jobs",
-      "run_id": 49192633162,
-      "started": "2026-12-14 01:41:34 UTC"
-    },
-    {
-      "kind": "jobs",
-      "run_id": 49192633162,
-      "started": "2026-12-14 01:45:24 UTC"
-    },
-    {
-      "kind": "completed-input artifacts and log evidence",
-      "run_id": 49192633162,
-      "started": "2026-12-14 01:45:34 UTC",
-      "reason": "inputs job observed terminal success"
-    }
-  ],
-  "application": "d7592ab7a3f3ab1bbc9fd4c03f1b7f317238aa6c",
-  "application_tree": "2685638320d671ad120f8e3304c1091d2751962a",
-  "check_tree": "b323d215770603318fce7779eb7dbb463c9927ee",
-  "selectors": [
-    "com.greenezone.gzphotoeditor.ProPsdDensityTest#independentDensityRecordsKeepRawPlanesAndRejectUnknownMaskParameters",
-    "com.greenezone.gzphotoeditor.ProPsdDensityTest#populatedPsdImportKeepsDensityEditableThroughHistoryNamedReopenAndOutputs",
-    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics",
-    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry"
-  ],
-  "sole_reader": "Pro 3 root",
-  "jobs": [
-    {
-      "id": 151331175195,
-      "name": "inputs",
-      "status": "completed",
-      "conclusion": "success"
-    },
-    {
-      "id": 151333966595,
-      "name": "exact-repair-precheck (29)",
-      "status": "in_progress",
-      "conclusion": null
-    },
-    {
-      "id": 151333966649,
-      "name": "exact-repair-precheck (35)",
-      "status": "in_progress",
-      "conclusion": null
-    }
-  ],
-  "input_verified": true
+  "correction": {
+    "app": "f8447b1793a9a1ca1026d375ffb7eb6e3f082f14",
+    "tree": "6db9564c0b6fa2976bf531651b2dc3f9257007c3",
+    "check": "6f7195a4f219b05dacf7bff32ed64c979e4d0e67",
+    "check_tree": "bba10c8a0a27249e4efaa832c80dae6147ab1b4d",
+    "branch": "gpt/gz3-check-density-fix",
+    "status": "source-clear; branch not yet published",
+    "selector": "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry",
+    "evidence_owner": "Pro3 root"
+  }
 }
