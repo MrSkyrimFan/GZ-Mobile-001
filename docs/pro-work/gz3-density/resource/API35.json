@@ -1,0 +1,264 @@
+{
+  "status": "PASS",
+  "run": 49355105313,
+  "attempt": 1,
+  "api": 35,
+  "heap": "192m",
+  "application": "3a609650c1f35decaff69ff57b7e9e25a6e8b044",
+  "application_tree": "ea7853a4a24aa3219620ba1b898a00f358e8f65d",
+  "check": "4e08a8e6d5f96fd7459c125769bb9fa165bb7e4e",
+  "app_sha256": "641da326e71a63557b41c3b25a07cffc6b51130804b70b4c2fd35d38907c6613",
+  "test_sha256": "d17bfb6909bcda03d5da3b66f6c27f750aa54640db675b39aaaec263d6d16a72",
+  "certificate_sha256": "1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece",
+  "public_key_sha256": "4e44e3ce973373e9b40eae8944889acfce95193c38bc1a278ded08e1ae731be1",
+  "archive": {
+    "key": "api35",
+    "artifact_id": 16793825144,
+    "archive_bytes": 1049303,
+    "archive_sha256": "0d4112966ac143ed1a07908d0d0991a610603906ce9892f046b3ddea2a50fa3c",
+    "crc": "PASS",
+    "entries": [
+      {
+        "name": "api-level.txt",
+        "bytes": 3,
+        "crc32": "9b88a973"
+      },
+      {
+        "name": "apks.sha256",
+        "bytes": 173,
+        "crc32": "50a8d4c3"
+      },
+      {
+        "name": "app-signature.txt",
+        "bytes": 955,
+        "crc32": "e252e9b2"
+      },
+      {
+        "name": "app-install.txt",
+        "bytes": 36,
+        "crc32": "20933924"
+      },
+      {
+        "name": "application-tree.txt",
+        "bytes": 41,
+        "crc32": "2bb61f1a"
+      },
+      {
+        "name": "guest-capture-status.txt",
+        "bytes": 55,
+        "crc32": "df63de8d"
+      },
+      {
+        "name": "checkout.txt",
+        "bytes": 41,
+        "crc32": "36a1678e"
+      },
+      {
+        "name": "guest-dispatch.exit-code.txt",
+        "bytes": 2,
+        "crc32": "7e4acd12"
+      },
+      {
+        "name": "guest-dispatch.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "guest-instrumentation.sh",
+        "bytes": 593,
+        "crc32": "3ed341aa"
+      },
+      {
+        "name": "guest-launch-readiness.txt",
+        "bytes": 34,
+        "crc32": "4ebc4600"
+      },
+      {
+        "name": "guest-launcher.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "guest-script-push.txt",
+        "bytes": 98,
+        "crc32": "747f21d0"
+      },
+      {
+        "name": "guest-stderr-retrieval.stderr.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "guest-stdout-retrieval.stderr.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "guest-terminal-retrieval.stderr.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "guest-terminal.txt",
+        "bytes": 2,
+        "crc32": "7e4acd12"
+      },
+      {
+        "name": "heap.txt",
+        "bytes": 5,
+        "crc32": "c0291c0a"
+      },
+      {
+        "name": "home-readiness.txt",
+        "bytes": 411,
+        "crc32": "ba5a57ba"
+      },
+      {
+        "name": "launch-readiness.txt",
+        "bytes": 407,
+        "crc32": "bcc7d751"
+      },
+      {
+        "name": "methods.csv",
+        "bytes": 236,
+        "crc32": "7eeec456"
+      },
+      {
+        "name": "ordinary/TEST-android-shard.xml",
+        "bytes": 443,
+        "crc32": "04a49734"
+      },
+      {
+        "name": "ordinary-legacy-shell-readiness.txt",
+        "bytes": 39,
+        "crc32": "d320867e"
+      },
+      {
+        "name": "ordinary.capture-exit-code.txt",
+        "bytes": 2,
+        "crc32": "7e4acd12"
+      },
+      {
+        "name": "ordinary.exit-code.txt",
+        "bytes": 2,
+        "crc32": "7e4acd12"
+      },
+      {
+        "name": "ordinary-shell-readiness.txt",
+        "bytes": 153,
+        "crc32": "49830c1f"
+      },
+      {
+        "name": "ordinary.guest-exit-proof.txt",
+        "bytes": 2,
+        "crc32": "7e4acd12"
+      },
+      {
+        "name": "ordinary.instrumentation.txt",
+        "bytes": 1628,
+        "crc32": "23b55125"
+      },
+      {
+        "name": "ordinary.launch.stderr.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "ordinary.logcat-tail.stderr.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "ordinary.logcat-tail.txt",
+        "bytes": 323809,
+        "crc32": "e29010a6"
+      },
+      {
+        "name": "ordinary.logcat.stderr.txt",
+        "bytes": 0,
+        "crc32": "00000000"
+      },
+      {
+        "name": "ordinary.logcat.txt",
+        "bytes": 7655224,
+        "crc32": "78f08ac2"
+      },
+      {
+        "name": "ordinary.selector-transfer.txt",
+        "bytes": 83,
+        "crc32": "54358277"
+      },
+      {
+        "name": "packages.txt",
+        "bytes": 179,
+        "crc32": "41807955"
+      },
+      {
+        "name": "preinstall-package-absence.txt",
+        "bytes": 162,
+        "crc32": "7289fe70"
+      },
+      {
+        "name": "runner-status.txt",
+        "bytes": 34,
+        "crc32": "faa5bcc3"
+      },
+      {
+        "name": "test-install.txt",
+        "bytes": 36,
+        "crc32": "20933924"
+      },
+      {
+        "name": "test-signature.txt",
+        "bytes": 955,
+        "crc32": "e252e9b2"
+      }
+    ]
+  },
+  "events": [
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#literalResourcesKeepIdentityOrderAndExistingAdmissionBounds",
+      "code": 1
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#literalResourcesKeepIdentityOrderAndExistingAdmissionBounds",
+      "code": 0
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery",
+      "code": 1
+    },
+    {
+      "selector": "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery",
+      "code": 0
+    }
+  ],
+  "junit": {
+    "name": "Android ordinary shard",
+    "tests": "2",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0"
+  },
+  "terminal_instrumentation_codes": [
+    -1
+  ],
+  "exits": {
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-dispatch.exit-code.txt": "0",
+    "guest-terminal.txt": "0"
+  },
+  "guest_capture": {
+    "stdout_adb": "0",
+    "stdout_tee": "0",
+    "stderr_adb": "0",
+    "terminal_zero": "0"
+  },
+  "fresh_install": true,
+  "runner_status": "ordinary=0\nrecovery=not-requested",
+  "raw_sha256": "9135e85009be9ac0084dec0f729617cca7490bbcea7e798b67928f4869fde8de",
+  "junit_sha256": "a62129dff0a4dc813c820f40acdb73abed1d7f26267432198e16f016865dd573",
+  "evidence_scope": "two exact ordinary methods; fresh composition and named reopen, no process-death claim"
+}

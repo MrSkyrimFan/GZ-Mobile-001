@@ -1,0 +1,255 @@
+{
+  "status": "PASS",
+  "run": 49355105313,
+  "attempt": 1,
+  "application": "3a609650c1f35decaff69ff57b7e9e25a6e8b044",
+  "application_tree": "ea7853a4a24aa3219620ba1b898a00f358e8f65d",
+  "check": "4e08a8e6d5f96fd7459c125769bb9fa165bb7e4e",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#literalResourcesKeepIdentityOrderAndExistingAdmissionBounds",
+    "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery"
+  ],
+  "archive": {
+    "key": "inputs",
+    "artifact_id": 16791974301,
+    "archive_bytes": 213312447,
+    "archive_sha256": "020d2f0fdf4dd0181de076bfd5a13f01d760f51c8fda0f12175b61f866e0e8f2",
+    "crc": "PASS",
+    "entries": [
+      {
+        "name": "apks.sha256",
+        "bytes": 149,
+        "crc32": "c3b37ec8"
+      },
+      {
+        "name": "app-signature.txt",
+        "bytes": 955,
+        "crc32": "e252e9b2"
+      },
+      {
+        "name": "app.apk",
+        "bytes": 71091916,
+        "crc32": "1e443cc9"
+      },
+      {
+        "name": "application-tree.txt",
+        "bytes": 41,
+        "crc32": "2bb61f1a"
+      },
+      {
+        "name": "pilot-checkout.txt",
+        "bytes": 41,
+        "crc32": "36a1678e"
+      },
+      {
+        "name": "precheck-methods.csv",
+        "bytes": 236,
+        "crc32": "7eeec456"
+      },
+      {
+        "name": "test-signature.txt",
+        "bytes": 955,
+        "crc32": "e252e9b2"
+      },
+      {
+        "name": "test.apk",
+        "bytes": 194425217,
+        "crc32": "6a562647"
+      }
+    ]
+  },
+  "app": {
+    "schema": "gz-apk-v2-proof-v1",
+    "verified": true,
+    "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+    "file": "/workspace/scratch/bf4186bd55fc/gz3-resource/inputs/files/app.apk",
+    "apk_size": 71091916,
+    "apk_sha256": "641da326e71a63557b41c3b25a07cffc6b51130804b70b4c2fd35d38907c6613",
+    "signer_count": 1,
+    "signers": [
+      {
+        "index": 0,
+        "certificate_sha256": "1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece",
+        "public_key_sha256": "4e44e3ce973373e9b40eae8944889acfce95193c38bc1a278ded08e1ae731be1",
+        "public_key": {
+          "family": "RSA",
+          "bits": 2048
+        },
+        "certificates": [
+          {
+            "sha256": "1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece",
+            "der_bytes": 744,
+            "subject": "C=US,O=Android,CN=Android Debug",
+            "issuer": "C=US,O=Android,CN=Android Debug",
+            "serial_number": "1"
+          }
+        ],
+        "certificate_spki_matches": true,
+        "signed_data_sha256": "b1ea3bb5c83e5d6517dec91df39e039bd54228e839eaeae1f363b57f89b82506",
+        "signed_data_empty_fourth_element": true,
+        "algorithms": [
+          {
+            "id": "0x0103",
+            "family": "RSA",
+            "signature_mode": "PKCS1v15",
+            "digest_algorithm": "sha256",
+            "signature_verified": true,
+            "content_digest_verified": true,
+            "content_digest": "0441af18951d24fce1edf013f8b75c4ccc85d70ce9f1e64a20f3dff59a8c616b",
+            "chunk_count": 70
+          }
+        ],
+        "signed_attributes": []
+      }
+    ],
+    "content_digests": {
+      "sha256": "0441af18951d24fce1edf013f8b75c4ccc85d70ce9f1e64a20f3dff59a8c616b"
+    },
+    "empty_fourth_element_sources": {
+      "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+      "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+      "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+      "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+    },
+    "manifest": {
+      "version_code": 29,
+      "version_name": "0.12.17",
+      "min_sdk": 29,
+      "target_sdk": 36,
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+      "absent_declarations": [],
+      "string_pool_encoding": "utf-16le",
+      "sha256": "6a9e26d9cbab20c0c5ea73ab1e7493eacf7f220ee283d01009b7d8e7f8309389"
+    },
+    "expected_package": "com.greenezone.gzphotoeditor.phonetest.v29",
+    "certificate_sha256": "1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece",
+    "public_key_sha256": "4e44e3ce973373e9b40eae8944889acfce95193c38bc1a278ded08e1ae731be1",
+    "zip": {
+      "entries": 151,
+      "expanded_bytes": 72051737,
+      "all_member_crcs_verified": true,
+      "has_classes_dex": true,
+      "comment_bytes": 0
+    },
+    "layout": {
+      "block_start": 71074043,
+      "block_size": 4096,
+      "cd_offset": 71078139,
+      "cd_size": 13755,
+      "eocd_offset": 71091894
+    },
+    "outer_signing_block_ids": [
+      "0x7109871a",
+      "0x42726577"
+    ],
+    "uninterpreted_outer_block_ids": [
+      "0x42726577"
+    ],
+    "not_verified": [
+      "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+      "certificate CA trust, validity policy, or a pinned debug-key identity",
+      "Android installation, execution, or test outcomes",
+      "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+    ],
+    "verifier_sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
+  },
+  "test": {
+    "schema": "gz-apk-v2-proof-v1",
+    "verified": true,
+    "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+    "file": "/workspace/scratch/bf4186bd55fc/gz3-resource/inputs/files/test.apk",
+    "apk_size": 194425217,
+    "apk_sha256": "d17bfb6909bcda03d5da3b66f6c27f750aa54640db675b39aaaec263d6d16a72",
+    "signer_count": 1,
+    "signers": [
+      {
+        "index": 0,
+        "certificate_sha256": "1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece",
+        "public_key_sha256": "4e44e3ce973373e9b40eae8944889acfce95193c38bc1a278ded08e1ae731be1",
+        "public_key": {
+          "family": "RSA",
+          "bits": 2048
+        },
+        "certificates": [
+          {
+            "sha256": "1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece",
+            "der_bytes": 744,
+            "subject": "C=US,O=Android,CN=Android Debug",
+            "issuer": "C=US,O=Android,CN=Android Debug",
+            "serial_number": "1"
+          }
+        ],
+        "certificate_spki_matches": true,
+        "signed_data_sha256": "b232c45dbc7a5324b3807c4e67bf09980156134a2382b125ea16f7c877af3224",
+        "signed_data_empty_fourth_element": true,
+        "algorithms": [
+          {
+            "id": "0x0103",
+            "family": "RSA",
+            "signature_mode": "PKCS1v15",
+            "digest_algorithm": "sha256",
+            "signature_verified": true,
+            "content_digest_verified": true,
+            "content_digest": "1b82af6f951737700d2d2cebc771bf2067faee24c1ba3cf35fb236dc6e9df989",
+            "chunk_count": 188
+          }
+        ],
+        "signed_attributes": []
+      }
+    ],
+    "content_digests": {
+      "sha256": "1b82af6f951737700d2d2cebc771bf2067faee24c1ba3cf35fb236dc6e9df989"
+    },
+    "empty_fourth_element_sources": {
+      "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+      "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+      "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+      "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+    },
+    "manifest": {
+      "version_code": null,
+      "version_name": null,
+      "min_sdk": 29,
+      "target_sdk": 36,
+      "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+      "absent_declarations": [
+        "version_code",
+        "version_name"
+      ],
+      "string_pool_encoding": "utf-16le",
+      "sha256": "a03ea26653405c8ea101365f7993ff54dbc91ccff464601390ab6eedc7a16f32"
+    },
+    "expected_package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+    "certificate_sha256": "1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece",
+    "public_key_sha256": "4e44e3ce973373e9b40eae8944889acfce95193c38bc1a278ded08e1ae731be1",
+    "zip": {
+      "entries": 121,
+      "expanded_bytes": 205598721,
+      "all_member_crcs_verified": true,
+      "has_classes_dex": true,
+      "comment_bytes": 0
+    },
+    "layout": {
+      "block_start": 194410723,
+      "block_size": 4096,
+      "cd_offset": 194414819,
+      "cd_size": 10376,
+      "eocd_offset": 194425195
+    },
+    "outer_signing_block_ids": [
+      "0x7109871a",
+      "0x42726577"
+    ],
+    "uninterpreted_outer_block_ids": [
+      "0x42726577"
+    ],
+    "not_verified": [
+      "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+      "certificate CA trust, validity policy, or a pinned debug-key identity",
+      "Android installation, execution, or test outcomes",
+      "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+    ],
+    "verifier_sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
+  },
+  "build": "unfiltered JVM and both APK assemblies; original log BUILD SUCCESSFUL in4m54s"
+}

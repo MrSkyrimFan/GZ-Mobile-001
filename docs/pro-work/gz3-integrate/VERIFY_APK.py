@@ -11,6 +11,10 @@ algorithms, and nonempty signed attributes (including requirements to verify
 another signing scheme). Other outer signing-block pairs are reported without
 being interpreted, as permitted by the v2 format.
 
+Producer compatibility: also accepts AOSP's single empty fourth LP signed-data
+element. All its bytes remain signature-covered. Nonempty, repeated, truncated,
+or other trailing elements are refused; signed attributes are still refused.
+
 Primary format references:
 https://source.android.com/docs/security/features/apksigning/v2
 https://android.googlesource.com/platform/tools/apksig/+/5cdcda1cf431389763128aa4c084c2068580a9a6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeVerifier.java
@@ -67,6 +71,12 @@ ALGORITHMS = {
     0x0201: ("EC", "ECDSA", "sha256"),
     0x0202: ("EC", "ECDSA", "sha512"),
     0x0301: ("DSA", "DSA", "sha256"),
+}
+EMPTY_FOURTH_ELEMENT_SOURCES = {
+    "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+    "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+    "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+    "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4",
 }
 
 
@@ -381,6 +391,16 @@ def _signers(data, layout):
         digests = _algorithm_records(signed.lp(), "digests")
         certificates = sequence(signed.lp(), "certificates", limit=8)
         attributes = sequence(signed.lp(), "signed attributes")
+        # The immutable AOSP producer above encodes digests, certificates,
+        # attributes, then new byte[0] as FOUR LP elements. Its encoder writes
+        # a uint32 LE length even for an empty element: exactly four zero bytes.
+        # Authenticate those bytes unchanged; parse only one empty fourth item.
+        empty_fourth_element = False
+        if signed.remaining():
+            fourth = signed.lp()
+            if fourth:
+                raise UnsupportedApk("Nonempty fourth signed-data element is unsupported")
+            empty_fourth_element = True
         signed.done()
         require([a for a, _ in signatures] == [a for a, _ in digests],
                 "Ordered signature/digest algorithm IDs disagree")
@@ -438,6 +458,7 @@ def _signers(data, layout):
             "certificates": cert_reports,
             "certificate_spki_matches": True,
             "signed_data_sha256": hashlib.sha256(signed_data).hexdigest(),
+            "signed_data_empty_fourth_element": empty_fourth_element,
             "algorithms": algorithm_reports, "signed_attributes": [],
         })
     return reports, {name: value[0].hex() for name, value in computed.items()}
@@ -664,6 +685,7 @@ def verify_apk(path, expected_package=None):
                 "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
                 "file": str(path.resolve()), "apk_size": len(data), "apk_sha256": whole_hash.hexdigest(),
                 "signer_count": len(signers), "signers": signers, "content_digests": digests,
+                "empty_fourth_element_sources": EMPTY_FOURTH_ELEMENT_SOURCES,
                 "manifest": manifest, "expected_package": expected_package,
                 "certificate_sha256": signers[0]["certificate_sha256"] if len(signers) == 1 else None,
                 "public_key_sha256": signers[0]["public_key_sha256"] if len(signers) == 1 else None,
@@ -749,7 +771,7 @@ def _self_test():
                 .sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.DER))
 
     def build(algorithm=0x0103, utf8=True, wrong_certificate=False, signed_attributes=b"",
-              omit_versions=False):
+              omit_versions=False, signed_trailer=b""):
         key = rsa_key if algorithm < 0x0200 else ec_key if algorithm < 0x0300 else dsa_key
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as output:
@@ -768,7 +790,7 @@ def _self_test():
                    len(pieces).to_bytes(4, "little") + b"".join(leaf_digests)).digest()
         cert = certificate(ec_key if wrong_certificate else key)
         signed_data = (lp(lp(struct.pack("<I", algorithm) + lp(expected))) +
-                       lp(lp(cert)) + lp(signed_attributes))
+                       lp(lp(cert)) + lp(signed_attributes) + signed_trailer)
         digest = hashes.SHA512() if digest_name == "sha512" else hashes.SHA256()
         if algorithm < 0x0200:
             pad = (padding.PSS(mgf=padding.MGF1(digest), salt_length=digest.digest_size)
@@ -802,13 +824,20 @@ def _self_test():
                     "Synthetic expected digest differs")
             require(proof["manifest"]["min_sdk"] == 29 and proof["manifest"]["version_code"] == 1,
                     "Synthetic manifest differs")
+            require(proof["signers"][0]["signed_data_empty_fourth_element"] is False,
+                    "Three-field signed data incorrectly reports producer element")
             passed.append("0x%04x" % algorithm)
         raw, _, _ = build(omit_versions=True)
         path.write_bytes(raw)
         optional_proof = verify_apk(path, "com.example.v2fixture")
         require(optional_proof["manifest"]["absent_declarations"] ==
                 ["version_code", "version_name"], "Missing version declarations were invented")
-        raw, signature, _ = build()
+        raw, signature, expected = build(signed_trailer=lp(b""))
+        path.write_bytes(raw)
+        producer_proof = verify_apk(path, "com.example.v2fixture")
+        require(producer_proof["signers"][0]["signed_data_empty_fourth_element"] is True and
+                producer_proof["signers"][0]["algorithms"][0]["content_digest"] == expected,
+                "AOSP empty fourth element did not reach verified content digest")
         payload_bad = bytearray(raw)
         payload_bad[raw.index(b"synthetic-payload-v2:")] ^= 1
         signature_bad = bytearray(raw)
@@ -817,12 +846,20 @@ def _self_test():
         footer_bad[raw.index(MAGIC) - 8] ^= 1
         wrong_cert, _, _ = build(wrong_certificate=True)
         attributes, _, _ = build(signed_attributes=lp(struct.pack("<II", 0xBEEFF00D, 3)))
+        nonempty_fourth, _, _ = build(signed_trailer=lp(b"x"))
+        repeated_fourth, _, _ = build(signed_trailer=lp(b"") + lp(b""))
+        truncated_fourth, _, _ = build(signed_trailer=b"\x00\x00\x00")
+        missing_fourth_body, _, _ = build(signed_trailer=struct.pack("<I", 1))
         cases = [
             ("payload mutation", payload_bad, "content digest"),
             ("signature mutation", signature_bad, "signature"),
             ("footer mutation", footer_bad, "signing-block"),
             ("certificate/key mismatch", wrong_cert, "Certificate SPKI"),
             ("newer signed scheme requirement", attributes, "stripping-protection"),
+            ("nonempty fourth signed element", nonempty_fourth, "Nonempty fourth"),
+            ("repeated empty fourth element", repeated_fourth, "Trailing data in signed data"),
+            ("truncated fourth element length", truncated_fourth, "Truncated signed data"),
+            ("fourth element missing declared body", missing_fourth_body, "Truncated signed data"),
             ("trailing file data", raw + b"x", "EOCD"),
             ("truncated file", raw[:-3], "EOCD"),
         ]
@@ -845,6 +882,7 @@ def _self_test():
             raise AssertionError("Accepted wrong expected package")
     return {"self_test": "passed", "synthetic_only": True,
             "positive_algorithms": passed, "negative_controls": refused,
+            "aosp_empty_fourth_element": True,
             "utf8_and_utf16_manifest": True, "crosses_1mib_boundary": True}
 
 

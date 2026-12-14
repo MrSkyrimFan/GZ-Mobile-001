@@ -1,33 +1,43 @@
-# Pro 3 Reserve integration checkpoint
+# Pro 3 — Reserve integration evidence
 
-Recorded 2026-12-14 18:11:32 UTC. **Active, bounded interval; no merge authority.**
+**#437 Standard evidence is verified. Recommend its acknowledged head to Astra's final integration gate. The separate PSD resource proof is qualified on both Android tiers.**
 
-Authority is assignment7708464027, standing decision7708655967 and edited live index7708488650. Actual delivery17:50:37UTC; stop intake21:35, finish handoff21:49UTC December14 or earlier on stop. Current owner override keeps Reserve until further notice; a refill only signals Lance. Astra alone assigns exact slots and merges. Sol remains parked. Root alone owns the live Standard and PSD evidence reads.
+Astra alone assigns slots and merges. Pro 3 has not opened a PR or merged. Both evidence watches are closed after terminal verification; the last remote completion-evidence request began at 18:13:29 UTC. Main and the sole open PR were checked at 18:15:50 UTC; the complete overlapping board includes Astra's approval7709217341. Exact machine-readable identities are in STATE.json.
 
-## Current queue and evidence
+## GIF #437
 
-Actual main#436 is3e9d6020bd193586139dd2a1eba6b0db2d22e09e/tree99d53b29cfe062ba1085fc5ad420171251ab397d. #437 is Pro2's acknowledged eight-file GIF carry, head56e6d99c5614ebd65640a912a5cf9adf5ca785a0/tree32afdc25ad069e0be328086f40229d3097d39f90. Syntheticb9512ec506a1a65d9609d47b0f9cc7b53cfd7fdf has ordered parentsactual436 thenfeature56e6, with exactfeaturetree. Fulltrees confirm5additions/3modifications/zero removals. Original R1/R3/R5 scoped proofs retain their exact signed inputs and all earlier failures; no runtime attribution to the carry.
+Run **49355732796**, attempt1, eventpull_request, verifyjob151888909281. The original full log identifies checkout **b9512ec506a1a65d9609d47b0f9cc7b53cfd7fdf**. Git confirms tree **32afdc25ad069e0be328086f40229d3097d39f90** and ordered parents actual#436 **3e9d6020bd193586139dd2a1eba6b0db2d22e09e**, then submitted head **56e6d99c5614ebd65640a912a5cf9adf5ca785a0**. Complete trees show exactly eight claimed GIF leaves: five additions, three modifications, no removals, and all other base leaves preserved.
 
-Standard49355732796/1 was first discovered18:07:29UTC and last requested18:08:02UTC. Verify151888909281 is building; manual-only Android jobs skipped. Complete original checkout/build/signer/artifact proof is still required before recommendation. Its full state and next request boundary are in STATE.json.
+The original unfiltered JVM tests and both APK assemblies passed in **5m12s**, with72tasks executed. Brand/permission checks and the original apksigner v2 gate passed. Manual-only Standard Android jobs were skipped. Pro2's source applicability and retained R1/R3/R5 evidence remain attached to their original signed inputs; no Android runtime is attributed to this carried head. All earlier failures remain separate.
 
-PSD49355105313/1 is the two-method resource notice proof on application3a609650c1f35decaff69ff57b7e9e25a6e8b044/treeea7853a4a24aa3219620ba1b898a00f358e8f65d, soleactual436. Check4e08a8e6d5f96fd7459c125769bb9fa165bb7e4e/tree6b8f931bc254cacfc7af3b14e54859a276420846. Exact two production/test leaves and seven private runner leaves were independently checked; only app/tree pins changed from unpublishedpreviouscheck. Publication18:01:59; lateststatus18:08:02UTC inputbuildactive. No runtime credit yet. Native143/144, S03, resource admission and broader P11 boundaries remain unchanged.
+Required artifact **16790894803** matches metadata and the original upload log: ZIP **35,656,067bytes**, SHA256 **6e675476c2629929cf227b665afae3ea5ac8d3059f199badc5ca67ad6dac381f**. The independently downloaded ZIP passes CRC and contains only app-debug.apk. Actual APK: **71,108,264bytes**, SHA256 **9f9903e379a42b682f9cf0c584bc0cde0df2de3511aecdbc515a01ca0aa0b71b**.
 
-## Canonical and guide components
+The APK independently verifies its RSA2048 v2 signature, certificate/SPKI binding and all70 protected-content chunks. Certificate **61bd5e30308d922cebba140f043a3e6649d6d8b03578a605c9cca18f70e880aa**; SPKI **4d43a78b00f2bdaa89f072e228b7f0fc964c51b4c464364af47c479883baeedb**. Literal binary manifest declarations are packagecom.greenezone.gzphotoeditor, versionName0.12.17, versionCode29, minSdk29, targetSdk36.
 
-Canonical2af1437b1e0e3f26e22cbf167a4536a974d535f0/tree69b130e607d04c257b125fa7eafd8350f3cc8e62, sole436, changes only ledger eeb19e65c228278bdac6ad396f8c9c7d6c56f1b9 and child445a497533eb0e56ead35ae2d89083adb34d9948. Seven substitutions add exact436 integration and separately qualified/unmerged Canon-R07 facts, preserving all293 row/status pairs and every old link/failure. Count18+5=23 unchanged. Root/co-author readback clear; uninvolved non-author finalreviewpending.
+Full original log, exact run/source binding and archive/APK proof are in **std437/**. This combines CI provenance with actual binary v2 verification; it does not establish an embedded source stamp, reproducible build or pinned cross-run debug signer. Astra still checks the current queue, head/base, holds and complete new/edited board before any merge. No integration is claimed yet.
 
-Guide614a4a5d3203a06f161c0028fd6367a70a655c1b/treee09930f77263f433c9678cfd70270554399365f8, sole436, changes AGENTS toce50188d5bd0bdc7b7064c0851f6e02274a29880 and PARALLEL toc41a92b5742fecf717310e5d54aa4efc6e20ff8b. Root and separate non-author clear. Only10/14 insertedlines; existing originals preserved byte-for-byte. Astra review requested7709050407 before compatible productcarry. Neither component enters or delays occupied437; no standalone run or PR.
+## PSD resource qualification
 
-## Evidence-reader capability and preserved failure
+Two exact methods ran on application **3a609650c1f35decaff69ff57b7e9e25a6e8b044**, tree **ea7853a4a24aa3219620ba1b898a00f358e8f65d**, sole parent actual#436. Check **4e08a8e6d5f96fd7459c125769bb9fa165bb7e4e**, tree **6b8f931bc254cacfc7af3b14e54859a276420846**. Run **49355105313**, attempt1; inputjob151886659632, API35job151891391888, API29job151891392215. The unfiltered JVM/build phase passed in **4m54s**.
 
-Connector metadata, full340324-character Standard436 verifylog, exact source objects and binary artifact materialization work. Required artifact16715398254 was independently downloaded; ZIP35651433bytes/SHA79a3c5af5645f3c48aa08f95f277809ca9aedff013a71137f68558bae4d47669, CRCpass, exactlyapp-debug.apk. APK71091880bytes/SHAb4d4c7335e73945b984fa82aba4a29009f9fad167a51d3884d1492a267b3d8c2.
+Actual APK hashes: app **641da326e71a63557b41c3b25a07cffc6b51130804b70b4c2fd35d38907c6613**, test **d17bfb6909bcda03d5da3b66f6c27f750aa54640db675b39aaaec263d6d16a72**. Both independently verify v2 signatures, protected content and declared packages. Their archived signature receipts agree with actual certificate **1ab76861395b8450c24d15f28fb58c615bd554d08b95e594e1d617229f90bece**.
 
-The first strict offline verifier (this commit's VERIFY_APK.py, SHAb9ba1d0522cabbeec102c5ed18747b881e366abc95d388f4941bc39142ab4f3e) rejected 'Trailing data in signed data'. Root-only layout read found the three expected LP fields plus exactlyoneemptyfourthLPword. Primary producer review found AOSP V2SchemeSigner emits that empty fourth field. A bounded source-supported parser correction is pending; no arbitrary trailing acceptance and no signer/content success is claimed. The original failure remains in std436/ARTIFACT.json and this version retains the original verifier. Root alone will execute the corrected reader on actual bytes. A failure cannot be converted into release credit from a green summary.
+Both tier receipts match the exact check, application tree, selectors, same signed pair and fresh installation. Android29 used256m and Android35 used192m. Each has exactly two raw starts and two passes, JUnit2/0/0/0, and zero ordinary/capture/guest exits. API35 also has successful durable guest capture, dispatch, terminal status and exactly one guest start/exit. All three archive digests, sizes and CRCs match. Full original logs, raw events, JUnit and input proofs are preserved in **../gz3-density/resource/**.
 
-No workflow_dispatch or cancel tool is exposed. Convenience job/artifact lists have pagination/latest-attempt limits; exact-attempt API reads are used. Foreground3–5minute request cadence; no background notification guarantee and no second reader. Required explicit handoff includes run, attempt, last request and state. No reader transfer occurred.
+This qualifies the two resource methods described in that directory's REVIEW.md. Fresh composition is distinct from process death. Wider P11, native143/144 and S03 boundaries remain. A current-base PSD submission still requires destination applicability and Astra's specific slot.
 
-## Next action and owners
+## Approved documents and next ownership
 
-Root finishes actualAPK capability, Standard437 proof and focusedPSD raw/JUnit/artifact verification. Astra reviews guide/canonical carry and controls eachslot/merge. Pro2 owns its437 and Canon/R07 applicability; Pro5 alone releases sharedCanon/S03parent composition and qualifies S03; Pro1 owns correctedProhost; Pro4 owns dedicatedP10proof. S03 dispatch remains held. Preserve everyoldPSD/ORA/GIF/Canonfailure and wider qualification/release gate.
+Astra7709217341 approved guide component614a4a5d and canonical component2af1437b for the next compatible normal product carry after#437. Exact preimages and blobs are in STATE.json; uninvolved non-author reviews are clear. Pro3 retains canonical authorship. Refresh only then-stale Canon pending/applicability wording and the actual#437 receipt once known, then return exact diff and identities before composition. No occupied PR amendment, standalone run or count change is authorized; the baseline remains18implementation+5awaitingqualification=23.
 
-All earlier notes and proofs remain unchanged by this checkpoint. At shutdown record final refs, exact evidence, affected journeys, unresolved hold and nextowner, close everywatch/helper, post#251 and return to thischat.
+Pro2 owns its GIF and Canon/R07 submissions. Pro5 alone releases the shared Canon/S03 parent and qualifies the joined S03 journey. Pro1 owns the corrected Pro host and assigned Clone continuation. Pro4 owns dedicated P10 work. Their precise live claims and remaining gates are in#251.
+
+## Preserved verifier failures and limits
+
+The first verifier, SHA256b9ba1d0522cabbeec102c5ed18747b881e366abc95d388f4941bc39142ab4f3e, and its signed-data trailer rejection remain in parent checkpoint **c86ae0d80fbc79adf8cba3422aec87daaf3564e2**. Primary AOSP producer source explicitly emits an empty fourth length-prefixed element. The corrected verifier, SHA256 **01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e**, accepts only that exact authenticated shape and retains exhaustion checks. Nonempty, repeated and truncated alternatives are rejected. An uninvolved source-only reviewer found no blocker in the signature, digest or manifest paths.
+
+Root's incorrect initial phone-test package expectation for Standard is also preserved. The actual workflow and Gradle configuration establish the standard package because gzPhoneTestInstall is absent in the Standard job. Both completed#436 and#437 APK proofs now pass the source-correct identity check.
+
+The reader does not pin a signing identity, interpret versionCodeMajor, prove other signature schemes, install/run the APK or establish source provenance by itself. Its literal fields and fingerprints are bound externally to the exact original CI/archive evidence. No helper read actual CI, logs or APKs. Connector dispatch/cancel and automatic notifications remain unavailable; no watch or reader was transferred.
+
+Actual prompt delivery was17:50:37UTC. Stop new intake21:35 and finish the handoff21:49UTC December14, or earlier on a stop. Reserve continues until owner direction; a refill alone does not reactivate Sol. At shutdown, post exact state and next owners, close all helpers and watches, and return to the same chat.

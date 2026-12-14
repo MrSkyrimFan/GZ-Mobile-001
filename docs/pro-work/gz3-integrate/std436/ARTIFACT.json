@@ -31,7 +31,7 @@
     "sha256": "b4d4c7335e73945b984fa82aba4a29009f9fad167a51d3884d1492a267b3d8c2"
   },
   "verification": {
-    "status": "pending bounded producer-format support",
+    "status": "PASS after bounded producer-format support and source-correct Standard package expectation",
     "initial_error": "Trailing data in signed data",
     "initial_verifier_sha256": "b9ba1d0522cabbeec102c5ed18747b881e366abc95d388f4941bc39142ab4f3e",
     "diagnosis": {
@@ -46,6 +46,113 @@
         "0x7109871a",
         "0x42726577"
       ]
+    },
+    "failures": [
+      {
+        "error_type": "VerificationError",
+        "error": "Trailing data in signed data",
+        "verifier_sha256": "b9ba1d0522cabbeec102c5ed18747b881e366abc95d388f4941bc39142ab4f3e"
+      },
+      {
+        "error_type": "VerificationError",
+        "error": "APK package does not match expected package",
+        "verifier_sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
+      }
+    ],
+    "proof": {
+      "schema": "gz-apk-v2-proof-v1",
+      "verified": true,
+      "verification_scope": "strict APK v2 signatures, protected bytes, classic ZIP, literal binary-manifest identity",
+      "file": "/workspace/scratch/bf4186bd55fc/gz3-integrate/std436/app-debug.apk",
+      "apk_size": 71091880,
+      "apk_sha256": "b4d4c7335e73945b984fa82aba4a29009f9fad167a51d3884d1492a267b3d8c2",
+      "signer_count": 1,
+      "signers": [
+        {
+          "index": 0,
+          "certificate_sha256": "8eb23a50e1e04fee952c203ecab068ae179db0bb1b0c7843eb17e26a642e2609",
+          "public_key_sha256": "138be55446a3b8e2c874ae21280ac391b6704633ba238b9ba30fd4ec4249e994",
+          "public_key": {
+            "family": "RSA",
+            "bits": 2048
+          },
+          "certificates": [
+            {
+              "sha256": "8eb23a50e1e04fee952c203ecab068ae179db0bb1b0c7843eb17e26a642e2609",
+              "der_bytes": 744,
+              "subject": "C=US,O=Android,CN=Android Debug",
+              "issuer": "C=US,O=Android,CN=Android Debug",
+              "serial_number": "1"
+            }
+          ],
+          "certificate_spki_matches": true,
+          "signed_data_sha256": "1653c0bb62874b708e992d0b784c269ec5617ef1ff4fb412aaad8ea176257e0d",
+          "signed_data_empty_fourth_element": true,
+          "algorithms": [
+            {
+              "id": "0x0103",
+              "family": "RSA",
+              "signature_mode": "PKCS1v15",
+              "digest_algorithm": "sha256",
+              "signature_verified": true,
+              "content_digest_verified": true,
+              "content_digest": "65f9ba834956307e411d31b3dfdfae6b35cbd801653d9c3cfc2c1f90ee35e971",
+              "chunk_count": 70
+            }
+          ],
+          "signed_attributes": []
+        }
+      ],
+      "content_digests": {
+        "sha256": "65f9ba834956307e411d31b3dfdfae6b35cbd801653d9c3cfc2c1f90ee35e971"
+      },
+      "empty_fourth_element_sources": {
+        "producer": "https://android.googlesource.com/platform/tools/apksig/+/6be64b9339c1dad28abf75b53d3866fd42f320d6/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java",
+        "producer_blob": "06da96cf2060bd7ca34ff0095cb6d3daf7b23ef4",
+        "encoder": "https://android.googlesource.com/platform/tools/apksig/+/2bbf5d704da8667803af95d8c8625ec98bd7cef4/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java",
+        "encoder_blob": "44dcc79903b15c8773b5e735531631eb1523eac4"
+      },
+      "manifest": {
+        "version_code": 29,
+        "version_name": "0.12.17",
+        "min_sdk": 29,
+        "target_sdk": 36,
+        "package": "com.greenezone.gzphotoeditor",
+        "absent_declarations": [],
+        "string_pool_encoding": "utf-16le",
+        "sha256": "53cd39b092d8fa722673d61ce03e393e04711aabcc06faf54a05a78d0eef15e7"
+      },
+      "expected_package": "com.greenezone.gzphotoeditor",
+      "certificate_sha256": "8eb23a50e1e04fee952c203ecab068ae179db0bb1b0c7843eb17e26a642e2609",
+      "public_key_sha256": "138be55446a3b8e2c874ae21280ac391b6704633ba238b9ba30fd4ec4249e994",
+      "zip": {
+        "entries": 151,
+        "expanded_bytes": 72051509,
+        "all_member_crcs_verified": true,
+        "has_classes_dex": true,
+        "comment_bytes": 0
+      },
+      "layout": {
+        "block_start": 71074007,
+        "block_size": 4096,
+        "cd_offset": 71078103,
+        "cd_size": 13755,
+        "eocd_offset": 71091858
+      },
+      "outer_signing_block_ids": [
+        "0x7109871a",
+        "0x42726577"
+      ],
+      "uninterpreted_outer_block_ids": [
+        "0x42726577"
+      ],
+      "not_verified": [
+        "APK signature schemes v1/v3/v3.1/v4 and source stamps",
+        "certificate CA trust, validity policy, or a pinned debug-key identity",
+        "Android installation, execution, or test outcomes",
+        "CI checkout/build provenance; bind this APK SHA256 to the authenticated artifact and original job"
+      ],
+      "verifier_sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e"
     }
   },
   "limits": [
