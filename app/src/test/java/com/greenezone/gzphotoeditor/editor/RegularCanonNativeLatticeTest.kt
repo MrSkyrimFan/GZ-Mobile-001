@@ -99,6 +99,123 @@ class RegularCanonNativeLatticeTest {
         }
     }
 
+    @Test fun canon40dSampledPreviewPreservesFullRowBitsAndCancellation() {
+        val layout = CanonCr2Layout.EOS_40D
+        val camera = RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14
+        val seam = layout.sliceWidth - layout.cropLeft
+        assertEquals(1912, seam)
+        val columns = intArrayOf(0, 1, 37, 38, seam - 1, seam, 2682, 2683, camera.width - 2, camera.width - 1)
+        val rows = listOf(0, 1, 980, 981, camera.height - 2, camera.height - 1)
+        val samples = ShortArray(layout.sensorWidth * layout.sensorHeight)
+
+        fun setRaw(x: Int, y: Int, code: Int) {
+            val index = if (x < layout.sliceWidth) y * layout.sliceWidth + x
+                else layout.sliceWidth * layout.sensorHeight + y * layout.lastSliceWidth + x - layout.sliceWidth
+            samples[index] = code.toShort()
+        }
+
+        val sensorRows = rows.flatMap { y -> (y + layout.cropTop - 1..y + layout.cropTop + 1).toList() }.distinct()
+        for (y in sensorRows) for (x in 0 until layout.sensorWidth) {
+            val site = (y and 1) * 2 + (x and 1)
+            val slice = if (x < layout.sliceWidth) 0 else 1
+            val code = (x * 29 + y * 47 + (x xor y) * 7 + site * 1031 + slice * 2053) and 0x3fff
+            setRaw(x, y, code)
+        }
+
+        // At this active red site all four green neighbors average to exactly the registered black.
+        // Normalizing the individual sites first leaves a nonzero rounding residue for these codes.
+        val redX = layout.cropLeft
+        val redY = layout.cropTop + 1
+        val black = camera.blackLevel
+        assertEquals(0, camera.colorAt(redX, redY))
+        setRaw(redX - 1, redY, black + 1)
+        setRaw(redX + 1, redY, black + 1)
+        setRaw(redX, redY - 1, black + 11)
+        setRaw(redX, redY + 1, black - 13)
+
+        // Exercise the real sensor row methods with synthetic decoded samples. The input reader stays private.
+        val constructor = CanonCr2Sensor::class.java.getDeclaredConstructor(
+            String::class.java, java.lang.Long.TYPE, CanonCr2Layout::class.java, List::class.java,
+            List::class.java, java.lang.Integer.TYPE, ShortArray::class.java
+        ).apply { isAccessible = true }
+        val sensor = constructor.newInstance(
+            "0".repeat(64), CanonCr2Sensor.MIN_BYTES.toLong(), layout, listOf(1.0 / 1.83, 1.0, 1.0 / 1.29),
+            List(4) { black }, camera.whiteLevel, samples
+        )
+
+        val full = FloatArray(camera.width * 3)
+        val sparse = FloatArray(columns.size * 3)
+        val projectedSamples = FloatArray(sparse.size)
+        val pieceWidth = 1296
+        val pieceSamples = pieceWidth * 3
+        val starts = listOf(0, 1296, 2592)
+        assertEquals(camera.width, starts.size * pieceWidth)
+        val transform = DngColorTransform.fromSingleCalibration(
+            camera.xyzToCameraReference(), sensor.asShotNeutral, DngColorTransform.Space.LINEAR_SRGB
+        )
+        val piece = FloatArray(pieceSamples)
+        val expectedLinear = FloatArray(full.size)
+        val projectedLinear = FloatArray(full.size)
+        val requestedStarts = mutableListOf<Int>()
+        var cancelSecondPiece = false
+        val projectedRows = rawCameraLinearRows(camera.width, transform, checkActive = {
+            if (cancelSecondPiece && requestedStarts.size == 2) throw CancellationException()
+        }, nativeWriter = { _, _, _, _, _ ->
+            error("The projected 40D row must use the sampled writer")
+        }, previewWriter = { y, requested, output, checkActive ->
+            val start = requested.first()
+            requestedStarts += start
+            assertArrayEquals(IntArray(pieceWidth) { start + it }, requested)
+            sensor.write40dProjectedCameraRow(y, requested, output, checkActive)
+        })
+        assertFalse(projectedRows.hasAlpha)
+
+        for (y in rows) {
+            sensor.writeCameraRow(y, 0, camera.width, full) {}
+            sensor.writePreviewCameraRow(y, columns, sparse) {}
+            sensor.write40dProjectedCameraRow(y, columns, projectedSamples) {}
+            val expected = IntArray(sparse.size) { full[columns[it / 3] * 3 + it % 3].toRawBits() }
+            assertArrayEquals("40D active RGB bits at row $y", expected, IntArray(sparse.size) { sparse[it].toRawBits() })
+            assertArrayEquals("40D projected RGB bits at row $y",
+                expected, IntArray(projectedSamples.size) { projectedSamples[it].toRawBits() })
+            if (y == 1) {
+                assertEquals("Interpolation at the black boundary", 0f.toRawBits(), sparse[1].toRawBits())
+                assertEquals("Projected interpolation at the black boundary", 0f.toRawBits(), projectedSamples[1].toRawBits())
+            }
+
+            for (start in starts) {
+                val offset = start * 3
+                transform.writeLinearRgbRow(full.copyOfRange(offset, offset + pieceSamples), piece)
+                piece.copyInto(expectedLinear, offset)
+            }
+            requestedStarts.clear()
+            projectedRows.read(y, projectedLinear)
+            assertEquals(starts, requestedStarts)
+            assertArrayEquals("40D projected linear RGB bits at row $y",
+                IntArray(full.size) { expectedLinear[it].toRawBits() },
+                IntArray(full.size) { projectedLinear[it].toRawBits() })
+        }
+
+        val cancelled = FloatArray(65 * 3) { Float.NaN }
+        var checks = 0
+        assertThrows(CancellationException::class.java) {
+            sensor.writePreviewCameraRow(981, IntArray(65) { it * 2 }, cancelled) {
+                if (++checks == 3) throw CancellationException()
+            }
+        }
+        assertTrue((0 until 64 * 3).all { cancelled[it].isFinite() })
+        assertTrue((64 * 3 until cancelled.size).all { cancelled[it].isNaN() })
+
+        requestedStarts.clear()
+        projectedLinear.fill(Float.NaN)
+        cancelSecondPiece = true
+        assertThrows(CancellationException::class.java) { projectedRows.read(rows.last(), projectedLinear) }
+        assertEquals(starts.take(2), requestedStarts)
+        assertArrayEquals(IntArray(pieceSamples) { expectedLinear[it].toRawBits() },
+            IntArray(pieceSamples) { projectedLinear[it].toRawBits() })
+        assertTrue((pieceSamples until projectedLinear.size).all { projectedLinear[it].isNaN() })
+    }
+
     @Test fun canon450dOpticalPreviewRetainsFullNativeLinearRowsAndCancellation() {
         val layout = CanonCr2Layout.EOS_450D
         val camera = RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
