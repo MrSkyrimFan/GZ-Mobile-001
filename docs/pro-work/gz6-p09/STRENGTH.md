@@ -1,48 +1,43 @@
-# Committed repair Strength — active source preflight
+# Qualified selected committed repair Strength
 
-PRO1 successor (formerlyPRO6), existing activation2026-12-14T01:25:05.127Z, intake cutoff03:15UTC. Claim7685033202; private runner/evidence claim7685168902. The donor revision PR#428 remains frozen and Sol owns its Standard/merge.
+## Current-base application
 
-## Original user outcome
+Application **ff82431c7a7fa22b5f39c8f95e27b35916df5831**, tree **dc48bef8a3578baa39473f5632ec9d557816d4a9**, sole parent actual #429 **fd645b103b8c8246f8a49b3be68bb7ab0a89d29f**, branch **gpt/gz6-strength-ready**. Exactly five owned leaves:
 
-CQ28 at original source blob35773d887942e4289bf3d8a53c5a143d9d55c254 lines509–517 requires editable operation parameters, frozen committed donors, explicit undoable resampling and declared support/outside preservation. It does not enumerate every brush parameter or every sampling topology. Existing Fill has selected Strength/removal. This correction supplies selected Strength for Heal and the existing DONOR records used by Clone/Match patch, exposed from their actual decks. Match patch has no separate native subtype.
+- `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairStrengthUiTest.kt` — `47e669db94270e2f6c0f60b94c4ba973aca51854`
+- `app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairStrength.kt` — `496f2640fb3cb5abeee72ff40ecefa43e00ff968`
+- `app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt` — `f0529e29066c34939f822eb76f8d4339361f9c11`
+- `app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt` — `9ec27751fc0218c891610f44a7d5254e7a3714de`
+- `app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairStrengthTest.kt` — `9873a9b995f80aedfef7e20a2a79c173a3cfb335`
 
-Radius/support re-solving, arbitrary geometry variants, physical sustained capacity and owner acceptance are not silently added or credited. Source-only map7684620117 remains historical; the broader same-parameter operation-family correction supersedes its narrow Heal-only suggestion.
+All other current-main leaves and modes remain exact. Four changed blobs are the exact signed bytes. The host carries fourteen signed Strength hunks onto current6952d1f0 and preserves the previously qualified P10 incoming-range guard. Every hunk matches once; reverse reproduces the complete current host. Final readback equals composed content. Independent review checked all six fixture methods and nested composed-Clone helpers against #429's three production deltas. Their inputs do not enter the new photo-bevel142 predicates or malformed Reset conditions; the Effects range callback is separate. Source carry preserves the valid signed result; this is not a fresh runtime execution of the carried head.
 
-## Exact author components
+## User behavior and bounded outcome
 
-Base for components: fef8796c7c4762771b5fd437e48822ad59291e93 (submitted qualifiedP09 carry onto#427), tree700beaba888bdbc52367d3a912d96dfa977da1ce.
+Select an existing Clone, Sampled Heal or Match Patch repair and open Edit earlier repairs. Select one committed donor operation and adjust Strength with owned Before/After, Cancel and Apply. Only that operation's stored strength changes: donor bytes, sampling scope/alignment, target/destination/anchors, IDs, order, other repairs and original source bytes stay intact. The shared helper retains the existing Fill strength behavior. Match Patch uses its actual deck and ordinary DONOR record; no separate native patch provenance is invented.
 
-- Root host/panel component7472efad64ab37ec5d55f6383c260a6d2172de9b, treed9266dd60c26b2a82aefb42b2692c660ff939516, branchgpt/gz6-strength-host. ProWorkspaceScreen.kt blob7329f872b35cd65ebd47d9b5c2ec03737bb10195; ProAuthoredClonePanel.kt blobf0529e29066c34939f822eb76f8d4339361f9c11. Exactly14host and7panel replacements reverse to the exact base; readback matched.
-- Bounded model author component27e1f1fe56d7990969c3f901d087e9fa2294b0f8, tree59c38c7905536ba490ec82c1e764474a529a9fec, branchgpt/gz6-strength-model. ProRepairStrength.kt blob496f2640fb3cb5abeee72ff40ecefa43e00ff968; ProRepairStrengthTest.kt blob9873a9b995f80aedfef7e20a2a79c173a3cfb335. Exactlytwo additions.
-- Mounted author owns only new ProRepairStrengthUiTest.kt on gpt/gz6-strength-test; final source pending.
-- Root alone assembles and reads any futureCI. Independent reviewer strength_review checked all production/UI/model/JVM source and existing preview/owner/commit/canvas contexts; source-clear, no runtime claim.
+No-op and Cancel create no history. A retained Apply callback after closing the review cannot commit. If the bound original's bytes change after preview, Apply refuses and retains the complete current document/session and healthy named work; restoring the same verified bytes allows a new legitimate Apply. One successful Apply creates one Undo entry. Exact edits, Reset and names survive a fresh composition and named Open; independent64×64 PNG decoding checks the selected repair, peer repairs and every outside-support pixel. Literal Heal center120→100 and Clone centers200→140/110 are independent of the production sampler. Original and upper-photo bytes remain exact. Existing Fill strength/removal and Original/Below/Visible donor-review controls also pass.
 
-## Behavior and safeguards
+This proves named-file persistence through a fresh composition, not process death. The stale callback is an explicitly retained callback, and changed media are controlled test fixtures. Existing native-aligned/opaque donor admission, 3MP source/canvas,12MP participants,4096 edge,65,536 patch/196,608 document patch, and Heal262,144 window/radius2..12/opaque-neighborhood limits remain. Physical sustained12MP/peak memory and owner/handset acceptance remain separate.
 
-The pure helper requires the exact operation object retained in the original recipe, strength1..255 and DONOR/HARMONIC_FILL kind. Invalid range, same strength, stale/equal copy or unsupported kind returnsnull. Only the selected stroke Strength changes. Source, donor patch/object/pixels, destination, alignment, saved sampling, operation ID/order and peer objects remain.
+## Signed qualification
 
-The existing owned Fill preview/publication transaction now carries its repair kind. Heal resolves authoredHeal; Clone/Match patch/Fill resolve authoredClone. New non-Fill selection opens Strength directly with no draft at the original value. No-op Apply is disabled. Before/After, Cancel and fresh selection retire exact review/draft/request identities. Existing Fill removal and labels retain their defaultkind behavior.
+Run **49197809374 attempt1**, created2026-12-14T02:21:04Z, exact application **8be35e5ba1d6c220146a3ceba96265cea396358b** / tree **ac3894892dc6b281b085fce69b5ce6d4621dcec2**, immediate child check **1b37d462e0151c03e031a318c28beb9cd3c0713c** / tree **2680a51a33e48bedc799fcdaebfb7787ec224da7**, push gpt/gz6-check-strength. Required unfiltered JVM/build/signing completed **BUILD SUCCESSFUL in5m22s** (job151347908371).
 
-Current document/history/layer/index/work/revision/session and exact native draft/frame ownership are rechecked. Actual donor setter, stroke entry and cross-review entry refuse while the Strength review owns the editor. Final Apply verifies original source bytes and accepts only the same owned rendered frame before one history checkpoint. A refusal keeps current work; restoring the source allows a valid Apply. The frame is an owned artboard preview through renderBoundSources(preview=true); native-size output is reserved for the mounted decoded-PNG proof.
+| Tier | Job | Raw / JUnit | Required exits | Heap |
+|---|---|---|---|---|
+| API29 |151350318171|6starts/6passes;6tests/0failures/0errors/0skips|ordinary,capture,guest proof0|256m|
+| API35 |151350318117|6starts/6passes;6tests/0failures/0errors/0skips|ordinary,capture,guest proof,dispatch,durable terminal0|192m|
 
-No codec, schema, donor capture/solver, renderer or sampling-limit change. The model tests include actual pure replay with later overlapping repairs, literal expected channels, minimum/maximum Strength, all outside pixels, frozen donor and original data, plus one-time solved Fill without rereading.
+Both exact method sets, source/tree pins, package absence/fresh installs, signed hashes and signer agree. Actual input APK bytes match apks.sha256; v2 verification reports bind the same signer. Archive hashes/sizes and all ZIP CRCs independently match:
 
-## Affected qualification plan
+| Artifact | ID | Bytes | Archive SHA-256 |
+|---|---|---:|---|
+| Input |16710884037|213015666|ea15bef9fb2c15badfe70b6105ba0bbb868d8fb0a56b6e2c179714f7c0f5c3cd|
+| API29 |16711237762|480037|eb7ae1b9f310a86401931cedfb84182d5650187b9dddf0c21034ab31396679df|
+| API35 |16712280101|1732111|02d44e0703bcf1b453c8f0637b76ae6260bd7bda5712a018493533df76550c76|
 
-One complete source-cleared signed pair on API29/35, with original unfiltered JVM/build/signing/RAW gates,256m/192m heaps and35/25minute budgets. Planned six mounted selectors: two new Strength journeys; existing Fill Strength and removal; Original Heal donor revision; composed Clone donor review. Final names and assembled identities are required before dispatch. Remaining unchanged donor variants keep prior49191327067 passes separately.
-
-The runner reuses all six exact script blobs from1d79678d and only substitutes workflow name, branch, app/tree pins and selectorCSV. The private runner and notes do not enter applicationPRs. No current qualifying ref or retired worker ref is changed.
-
-## Native P11 dependency
-
-Astra7685081470 assigned root the minimal native representation/store contract for already admitted inert ORA metadata/external.txt. Pro3 owns adapters/lifecycle fixture; Sol owns native-codec/cross-workspace applicability. A bounded source-only map is in progress alongside Strength. No native version, path or schema is claimed. Pro4's native142/strict140/141 component and current gate stay frozen.
-
-
-## Final composed preflight on actual #428
-
-Application `8be35e5ba1d6c220146a3ceba96265cea396358b`, tree `ac3894892dc6b281b085fce69b5ce6d4621dcec2`, sole parent actual merge `43cec2bc092a2e93a279650badb16009474214eb`. Exactly five claimed source/test leaves. All other actual-main blobs and modes remain exact. Final mounted fixture `1ed87a1e4c6b40b5b79b4d1f66d9fde10fa2e8c5`, blob `47e669db94270e2f6c0f60b94c4ba973aca51854`; its sole change from reviewed63c89574 is a bounded named-row readiness wait before the existing physical touch. Independent reviewer reversed those three lines and matched the whole predecessor exactly. No assertions or limits relaxed. Source review verified export/session/Undo behavior, exact API calls and the independent literal pixel oracles.
-
-Private check `1b37d462e0151c03e031a318c28beb9cd3c0713c`, tree `2680a51a33e48bedc799fcdaebfb7787ec224da7`, immediate app child, exactly seven claimed runner leaves. Six scripts are the exact prior signed blobs. Only workflow name/branch/app/tree/selector substitutions; root reversed all five and matched the prior workflow. Original unfiltered JVM/build/signing/RAW,35/25-minute budgets and256m/192m heaps remain. Root is sole future CI reader. Branch not published at this record.
+Application APK SHA-256 `e3bbec3a135e18ee15e928c54204e128ebab15bf65f0aa6101d00b1fc8a6f153` (71009996 bytes); test APK `8b9badbd6b2bfe7a2624b8cd8424f8c52ffe4d33cc1c2d00f0d63fe976beeff7` (193661621 bytes); signer `ce914f90c05965b034b09aa5d449bf908dfafe717addf01e0dd333d63ef0ac29`.
 
 Exact selectors:
 - `com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery`
@@ -52,4 +47,14 @@ Exact selectors:
 - `com.greenezone.gzphotoeditor.AndroidProHealReviseTest#revisesOriginalHealDonorAndReopens`
 - `com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen`
 
-Prior P09 #428 merged at02:05:35UTC; actual merge/tree/ordered parents and all five leaves verified, Sol Standard receipt7685198111 retained without duplicate CI reads. Strength remains separate. P10 native143 store component under7685392288 and the P11 source contract are separate dependencies and are absent from this app/check.
+Root was sole run reader. Last terminal evidence-request start **02:34:59UTC**; monitoring is closed. No retry. Complete build/tier logs, raw/JUnit, all small receipts and full bindings are adjacent STRENGTH_* files. Runtime JSON is STRENGTH_TERMINAL.json.
+
+## Preflight history and original requirement
+
+Author/root/independent source review covered the complete host/panel/helper and tests. The sole concrete pre-dispatch fixture issue was missing asynchronous named-row readiness; successor1ed87a1e adds exactly three bounded-wait lines, reverses to the reviewed predecessor and retains every assertion. Final5-leaf app and7-leaf check trees/parents were independently verified. Six scripts are exact prior signed blobs; only workflow name/branch/app/tree/selectors changed. Original35/25-minute limits, unfiltered JVM, signing and RAW prerequisites stayed unchanged. No runtime failure is hidden.
+
+Original CQ28 at docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md:509–517 requires frozen donor provenance/scope, editable operation parameters with declared support, explicit undoable donor replacement, outside-pixel protection and legacy/reopen/output evidence. #428 already integrated selected Heal donor revision with4/4 per tier under transferred49191327067; first compile failure49161502175 remains preserved in READY.md/TERMINAL.json. This qualified change closes the selected committed Strength condition across shared DONOR and preserves the existing Fill route. It does not enlarge sampling eligibility or claim arbitrary repair-parameter editing. The broader P09 wider-combination row and R3 healing-quality/resource acceptance retain their declared outstanding scope; existing qualified topology and sampled-repair evidence remains credited. Physical sampled-repair capacity is a separate external/device row.
+
+## Coordination
+
+PRO1 successor (formerlyPRO6) authority7684816181, start01:25:05.127UTC; new-intake cutoff03:15UTC. Original Strength ACTIVE7685033202, runner7685168902, preflight7685450915, accepted/input7685529755/7685639467, terminal/current-base carry7685739239. #430 Pro5 remains Sol's occupied Standard slot as last observed02:37:04UTC. This handoff requests normal eligibility only after fresh actual-base/queue review. Sol alone owns Standard and merge. Native143/144 and the ORA carrier are separate owner components and absent from this application.

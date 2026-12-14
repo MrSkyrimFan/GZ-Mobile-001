@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="6" errors="0" failures="0" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.ProRepairStrengthUiTest" name="cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProRepairStrengthUiTest" name="selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest" name="earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest" name="earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProHealReviseTest" name="revisesOriginalHealDonorAndReopens" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest" name="cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen" />
+</testsuite>

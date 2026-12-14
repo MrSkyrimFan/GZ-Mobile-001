@@ -31,7 +31,8 @@
     "runtime": "Pro4 verified 6/6 each API; READY7685269706, no duplicate evidence reads",
     "reader": "Pro4 only",
     "sourceCustodyReview": 7685133401,
-    "run": 49194750910
+    "run": 49194750910,
+    "merge": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f"
   },
   "helpers": {
     "compat_review": "P11 model author completed",
@@ -54,17 +55,59 @@
     "scope": "Selected committed Strength across Heal and shared Clone/MatchPatch DONOR; preserve Fill",
     "hostComponent": "7472efad64ab37ec5d55f6383c260a6d2172de9b",
     "modelComponent": "27e1f1fe56d7990969c3f901d087e9fa2294b0f8",
-    "stage": "SIGNED_INPUT_VERIFIED_ANDROID_RUNNING",
-    "runtime": "both tiers running",
+    "stage": "QUALIFIED_CURRENT_BASE_READY",
+    "runtime": "6/6 each API29/35 verified; watch closed",
     "application": "8be35e5ba1d6c220146a3ceba96265cea396358b",
     "check": "1b37d462e0151c03e031a318c28beb9cd3c0713c",
-    "run": 49197809374
+    "run": 49197809374,
+    "ready": {
+      "commit": "ff82431c7a7fa22b5f39c8f95e27b35916df5831",
+      "tree": "dc48bef8a3578baa39473f5632ec9d557816d4a9",
+      "parent": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f",
+      "branch": "gpt/gz6-strength-ready",
+      "changed": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairStrengthUiTest.kt",
+          "sha": "47e669db94270e2f6c0f60b94c4ba973aca51854",
+          "old": null
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairStrength.kt",
+          "sha": "496f2640fb3cb5abeee72ff40ecefa43e00ff968",
+          "old": null
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+          "sha": "f0529e29066c34939f822eb76f8d4339361f9c11",
+          "old": "aca3186804991e04c26ca70addf235c9e9c6d0da"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "sha": "9ec27751fc0218c891610f44a7d5254e7a3714de",
+          "old": "6952d1f00c961d387d635d1952f3899af7e733f2"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairStrengthTest.kt",
+          "sha": "9873a9b995f80aedfef7e20a2a79c173a3cfb335",
+          "old": null
+        }
+      ],
+      "sameSignedBlobs": 4,
+      "hostReview": "14 signed hunks apply once to exact6952d1f0 and reverse whole file exactly; final host9ec27751 preserves P10 guard10195. Independent six-method applicability clear."
+    }
   },
   "pendingDependency": {
     "authority": 7685081470,
     "solContract": 7685203759,
     "claim": 7685392288,
     "scope": "One immutable admitted ORA metadata/external.txt carrier; explicit empty/Undo/Reset/replacement rules",
-    "status": "Concrete model API source proposal pending; no P11 version/field edits"
+    "status": "Concrete model API source proposal pending; no P11 version/field edits",
+    "phase": "SOURCE_CLEAR_RELEASED_TO_PRO3",
+    "model": "dc350ea827f4e9cc7482b30b3e36ff3f29cf5232",
+    "store": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
+    "host": "b80ce621ac6b9273dfc35d69ae29f2b706b61948",
+    "nativeCodec": "00832f6e70c520da99630083edde8203414a66a3",
+    "handoff": 7685738968,
+    "runtime": "pending Pro3 joined gate, sole reader Pro3"
   }
 }
