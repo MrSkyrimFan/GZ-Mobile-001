@@ -1,3 +1,34 @@
+# Pro3 STOPPED — ORA435 merged; PSD resource correction held before qualification
+
+**Owner finish-current halt7686813146 and clarification7686846013 supersede05:15UTC.** ACK7686871615, source-close7686884031. All three helpers completed/stopped; no polling, timers, executor or edit task continues after this handoff. No new resource qualification was started. Last scoped CI request remains02:59:47UTC for the earlier completed nativeORA run49201051711. Sol alone integrates; #436 is the only authorized closing merge. No handset, Video or publication.
+
+## Observed repository state
+
+Snapshot 2026-12-14 03:46:54 UTC: main **cd282f90f6d9bb6171d706e012a8384871edeb91**, actual#435 tree2ebcb8661f2b88562751eab08c18ab1065fb4ae8, ordered parents0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547 then7db5ec6f4264e53629a6b594455ae5076b4e543f, independently verified by root. #435 is merged; its original signed8724a592/check6b238032/run49201051711 two passes/API retain exact attribution. Sol receipt7686771800 owns Standard/merge. Root did not read that CI. #432 also remains verified merged9dd9057b4e0a5429144993f596f241900d268089 with original five PSD-method receipts across three signed inputs and both earlier failures preserved.
+
+At this snapshot sole open PR is#436, head1ac1cccf0fc9fa47379aef541920d291e4b80394 oncd282f90, non-draft; Sol owns closing qualification/integration. A later#436main is not reviewed or carried by Pro3 tonight. Native143/144 and heldS03/future145 owner work remain separate.
+
+## Exact pending resource-report correction
+
+- **gpt/gz3-resource-work:** f52c5244fb8ccc55c92c09fe7d7ee5704f6f9070 / treefda4793f489c59f61729261a53a00b3593e1eb74, soleactual#4340bce75df.
+- **gpt/gz3-resource-app:**95c0df7b2af12657bb84c03d1c7a65ec3d3d22ef / tree41557ba2d115a7a2c6bae2429ff73601f18d3c2a, soleactual#435cd282f90.
+- Exactlytwo claimed leaves: ProPsdNativeBridge.kt **1b33df5edf1280acdb03e4e411d772e58978841c**, newProPsdResourceReviewTest.kt **7f6a8be63e6abbef01dfefe0fe0d5c1fbc8e33b9**. All other actual-base leaves/types/modes exact. Application source is unchanged after frozen component/readback.
+- **Detached checkca4510dae58eaae15f15199284d1d18a48e912b8**, treec08e0cfa4b8fe273256237bd127d20caf1354f08, soleapp95c0df7b. **Trigger branchgpt/gz3-check-resource absent. No scoped run, compiled/signed pair, Android method, READY, PR or slot.** The complete pending manifest isresource/CHECK.json and exact workflow isresource/RUNNER.yml; six script blobs remain the prior verified ones.
+
+Author/root/two independent reviewers are SOURCE CLEAR, including complete699line fixture, actualnative144callers, exact bridge replacement, fullapp/checktrees, reversiblefive workflow substitutions and parsedYAML. This is **not** runtime qualification. The correction identifies each source-only non-ICC PSD resource by numericID and explicitly reports its omission from saved projects/newPSDexports. It preserves original bytes and all existing admission/selection/profile/size rules. See resource/REVIEW.md for exact acceptance, independent rawparser/pixel expectations, earlier evidence boundaries and unrun selectors.
+
+Actual import details remain after-adoption Done-only. Pendingtests cover real pickerCancel/duplicate-ID refusal preserving full populated dirty work, fresh valid import/details, legitimate opacity/history, exactnamedSave/freshOpen, exportCancel/retry and independent original/outputbytes. None has run for this input. Existing malformedvmsk and unsupportedthreebyteprofile negatives are not well-formed external compatibility proofs. BroaderP11remains open.
+
+## Stop inventory and first resume action
+
+Internal authorinterchange_review completed; independentactions_review completed; independentrecovery_review completed. All were explicitly told7686813146/7686846013 and remain stopped. Root is the only scoped evidence owner. Previous run monitors are closed; no new run exists and no background process or automated watch was created in this interval. All app/runner publication and source editing is frozen. Private checkpoint writes finish only this handoff.
+
+**Resume only on Lance's explicit authorization through Astra.** First read liveAGENTS/PARALLEL/#251, actualmain/queue and the two frozenbranchrefs plus pendingcheck once. Reconcile any#436or later delta before composing/qualifying. Obtain the current authorized qualification disposition, then run only the exact two pending methods if permitted; preserve original failures and priorvalidpasses. Sol alone owns Standard/merge; ownPR requires its later acknowledgment. Do not reactivate from a green unrelated run or this note.
+
+---
+
+## Preserved previous active record (historical; stop above controls)
+
 # Pro3 active interval — ORA435 submitted; PSD resource review
 
 **ACTIVE under Astra7686402127 and Lance's fresh prompt delivered2026-12-14T03:18:49.784Z. Intake closes05:15UTC Dec14.** Acknowledged7686452753. Sol alone integrates. Root solely owns new scoped CI; no new run submitted yet. Previous monitors remain closed. This section supersedes historical stopped directions below.

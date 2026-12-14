@@ -714,7 +714,7 @@
     "slotAcknowledgment": 7686562282,
     "submission": 7686619084,
     "pr": 435,
-    "state": "open; frozen; Sol owns Standard/integration",
+    "state": "merged; verified exact actual#435",
     "soleParentVerified": true,
     "allOtherBaseLeavesAndModes": "Root and independent full recursive tree/ref/commit readback exact; only eight leaves changed",
     "runtimeOnCarriedHead": false,
@@ -733,6 +733,18 @@
       "coveredThrough": "2026-12-14T03:30:10Z",
       "lastComment": 7686613341,
       "openPrs": 0
+    },
+    "integration": {
+      "actual": "cd282f90f6d9bb6171d706e012a8384871edeb91",
+      "tree": "2ebcb8661f2b88562751eab08c18ab1065fb4ae8",
+      "parents": [
+        "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+        "7db5ec6f4264e53629a6b594455ae5076b4e543f"
+      ],
+      "solReceipt": 7686771800,
+      "rootVerified": true,
+      "standardOwner": "Sol",
+      "rootReadStandard": false
     }
   },
   "previousOraReady": {
@@ -760,10 +772,10 @@
     "queue": "After PSD432, Pro1 Strength, Pro4 styles; own PR only after Sol acknowledgment and fresh actual-base/full-board review"
   },
   "resourceReview": {
-    "state": "ACTIVE; authoring; unqualified",
+    "state": "STOPPED: source-clear; qualification UNPUBLISHED and UNRUN",
     "claim": 7686675730,
     "clarification": 7686693659,
-    "base": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
+    "base": "cd282f90f6d9bb6171d706e012a8384871edeb91",
     "branch": "gpt/gz3-resource-work",
     "paths": {
       "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": {
@@ -776,6 +788,91 @@
     "gap": "Native bridge collapses non-ICC PSD document-resource omissions into one generic notice; original P11 explicit record-level loss report remains unmet.",
     "scope": "Per-resource numeric ID notices in source order. Original-only name/payload custody, native Save and PSD export omission. No decoding opaque names/payloads, admission/schema/shared/host changes.",
     "boundaries": "Actual import details are post-adoption Done-only. Test picker Cancel, duplicate-ID refusal, supported import/details, edit/history/named fresh Open, export-review Cancel/retry. Existing vector sentinel remains malformed/unsupported only.",
-    "runtime": null
+    "runtime": null,
+    "app": "95c0df7b2af12657bb84c03d1c7a65ec3d3d22ef",
+    "tree": "41557ba2d115a7a2c6bae2429ff73601f18d3c2a",
+    "appBranch": "gpt/gz3-resource-app",
+    "component": {
+      "head": "f52c5244fb8ccc55c92c09fe7d7ee5704f6f9070",
+      "tree": "fda4793f489c59f61729261a53a00b3593e1eb74",
+      "branch": "gpt/gz3-resource-work",
+      "base": "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547"
+    },
+    "finalPaths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "1b33df5edf1280acdb03e4e411d772e58978841c",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt": "7f6a8be63e6abbef01dfefe0fe0d5c1fbc8e33b9"
+    },
+    "check": {
+      "head": "ca4510dae58eaae15f15199284d1d18a48e912b8",
+      "tree": "c08e0cfa4b8fe273256237bd127d20caf1354f08",
+      "soleParent": "95c0df7b2af12657bb84c03d1c7a65ec3d3d22ef",
+      "branch": "gpt/gz3-check-resource",
+      "published": false,
+      "branchExists": false,
+      "workflowBlob": "8302464be1cf04433fbb023c065f52f576acf9fc",
+      "scripts": {
+        ".github/scripts/android-shard-runner.sh": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        ".github/scripts/android-test-with-receipts.sh": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        ".github/scripts/android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        ".github/scripts/android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        ".github/scripts/android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
+        ".github/scripts/android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      "selectors": [
+        "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#literalResourcesKeepIdentityOrderAndExistingAdmissionBounds",
+        "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery"
+      ],
+      "sevenPrivateLeavesVerified": true,
+      "yamlValid": true,
+      "onlyFiveWorkflowLinesChanged": true
+    },
+    "sourceReviews": {
+      "at": "2026-12-14 03:45 UTC",
+      "author": "interchange_review completed; f52c5244 exact twoleaf component and fullsource readback",
+      "root": "full699line fixture, typed declarations/whole report block, actual model/codec/PNG/resource limits, twoleaf app and sevenleaf private overlay exact; YAML valid/five substitutions reversible",
+      "independent": [
+        "actions_review: complete final source/tree/ref/parent/callers/controls/pixel review CLEAR",
+        "recovery_review: complete actual144 public journey/wire/state/cleanup/oracle review CLEAR"
+      ],
+      "runtime": "NOT RUN; no signed resource input, no Android selector executed",
+      "helpers": "all completed/stopped after bounded source verdict"
+    },
+    "refusalsAndRecovery": "Fixture source contains the declared controls; none executed on this resource input. Do not attribute original PSD/ORA passes to these methods.",
+    "run": null,
+    "signedInput": null,
+    "api29": null,
+    "api35": null,
+    "ready": false,
+    "pr": null,
+    "slot": null,
+    "ownerStop": {
+      "instruction": 7686813146,
+      "clarification": 7686846013,
+      "ack": 7686871615,
+      "sourceClose": 7686884031
+    },
+    "firstResumeAction": "Only after explicit owner resume through Astra: reconcile live instructions/main/queue and these exact branches/pending check once; review any later base delta and obtain a new authorized qualification disposition before publishing the exact two-selector input. No automatic resume."
+  },
+  "stoppedInterval": {
+    "delivered": "2026-12-14T03:18:49.784Z",
+    "ack": 7686452753,
+    "plannedCutoff": "2026-12-14T05:15:00Z",
+    "supersededBy": 7686813146,
+    "clarification": 7686846013,
+    "ackStop": 7686871615,
+    "snapshotAt": "2026-12-14 03:46:54 UTC",
+    "main": "cd282f90f6d9bb6171d706e012a8384871edeb91",
+    "openPrs": [
+      {
+        "number": 436,
+        "head": "1ac1cccf0fc9fa47379aef541920d291e4b80394",
+        "base": "cd282f90f6d9bb6171d706e012a8384871edeb91",
+        "draft": false
+      }
+    ],
+    "allHelpersStopped": true,
+    "allMonitoringClosed": true,
+    "lastScopedCiRequest": "2026-12-14 02:59:47 UTC",
+    "newScopeAfterHalt": false
   }
 }

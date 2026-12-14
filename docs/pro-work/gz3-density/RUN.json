@@ -153,10 +153,40 @@
     "delivered": "2026-12-14T03:18:49.784Z",
     "ack": 7686452753,
     "cutoff": "2026-12-14T05:15:00Z",
-    "state": "active",
+    "state": "STOPPED by owner finish-current halt",
     "newRun": null,
     "oldMonitoring": "all closed; last native request2026-12-14 02:59:47 UTC",
     "currentSubmission": 435,
-    "standardOwner": "Sol only"
+    "standardOwner": "Sol only",
+    "supersededBy": 7686813146,
+    "clarification": 7686846013,
+    "stopAck": 7686871615,
+    "sourceClose": 7686884031,
+    "snapshotAt": "2026-12-14 03:46:54 UTC",
+    "allHelpersStopped": true,
+    "allMonitoringClosed": true,
+    "firstResume": "Explicit owner resume; read live rules/main/queue and frozen refs; pending resource qualification stays unrun until authorized"
+  },
+  "resourceReview": {
+    "app": "95c0df7b2af12657bb84c03d1c7a65ec3d3d22ef",
+    "tree": "41557ba2d115a7a2c6bae2429ff73601f18d3c2a",
+    "base": "cd282f90f6d9bb6171d706e012a8384871edeb91",
+    "check": "ca4510dae58eaae15f15199284d1d18a48e912b8",
+    "check_tree": "c08e0cfa4b8fe273256237bd127d20caf1354f08",
+    "branch": "gpt/gz3-check-resource",
+    "status": "NOT_PUBLISHED",
+    "event": "push",
+    "id": null,
+    "attempt": null,
+    "publication_started": null,
+    "last_request_started": null,
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#literalResourcesKeepIdentityOrderAndExistingAdmissionBounds",
+      "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery"
+    ],
+    "evidence_owner": "Pro3 root",
+    "monitoring": "never opened; no scoped run exists",
+    "hold": "owner7686813146/7686846013; exact pending source preserved",
+    "source_review": "author/root/two independent CLEAR; uncompiled/unexecuted"
   }
 }
