@@ -1,3 +1,62 @@
+# Pro 4 — P10 source checkpoint on actual #437
+
+## Current checkpoint — December 14, 2026 18:29 UTC
+
+**SOURCE PREFLIGHT CLEAR; runtime pending.** Author/root/non-author codec review resolved both reported findings before any CI. Final independent composed-tree/runner readback is CLEAR: all12 complete source bodies and exact trees/sole parents/selector declarations match. This section is current; earlier sections below remain historical evidence.
+
+- Assignment7708464027; Reserve decision/index7708655967 /7708488650; resume7708574697 and exact paths7708623473.
+- Actual prompt delivery17:51:31UTC. Stop intake21:35; finish handoff and stop helpers/watches by21:49UTC, or earlier owner stop.
+- Actual main#437 **6a51c2c116599ac62a5d9af627d2fea5ccda156b**, tree **32afdc25ad069e0be328086f40229d3097d39f90**, ordered parents#4363e9d6020bd193586139dd2a1eba6b0db2d22e09e then56e6d99c5614ebd65640a912a5cf9adf5ca785a0. Full eight-leaf GIF-only delta reviewed; Pro/native144/host/build and all other leaves/modes unchanged. No foreign CI read.
+- Application object **33ea62f09d3ca9765c914928d56aad85e2326129**, tree **157df51ad8109c2f77e7d92bf85272c7c6be2fdb**, soleactual#437 parent. Intended branch gpt/gz4-displace-app.
+- Private check object **5f7c70753e1c676b4db63b08929f90b0eb5c2e0b**, tree **623ca1da034594dd5ee0bd36c3129c79a9e93eca**, sole application parent. Intended trigger gpt/gz4-check-displace. Not yet published or dispatched at this checkpoint.
+
+### Exact application
+
+| Path | Blob | Provenance |
+| --- | --- | --- |
+| app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt | c3cf80cd3b384ab2f86bd0871834780f3fdaac5d | Released core639d4c64; exactly two admission predicates |
+| app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt | e0650fbfad3958a2f741dfa2105dfcacd9129e4b | Pro1-owned frozen678e6fff, copied verbatim; native144 preserved |
+| app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceRangeTest.kt | f45b32228bf76512b254c7b1008061513fb7e7a4 | Retained aa1fe70f; recovered independent SOURCE CLEAR |
+| app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceUiTest.kt | fed59087c63f9f4edbb32aa9f93fffc7b8837aea | Retained ec5eb3e4; recovered independent SOURCE CLEAR |
+| app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceCodecTest.kt | a99f2d305c28b3a118fc2be16e969556c8c6d7e8 | Corrected6dd4162d83d7b90406fa17d02e5ef251008f608f; author/root/non-author SOURCE CLEAR |
+
+Root full-tree comparison: two modifications, three additions, all1,089 other base leaves/modes preserved. All five complete source bodies fetched at the composed application and matched their reviewed inputs exactly. Application commit/sole parent/tree verified.
+
+### Preserved source-preflight findings and correction
+
+Original codec85b1f0ea945c8a8d3d14cd94707d669a9ee6ea77/blob4257c01049d9689f068183e8640bc128e121a0d0 remains immutable. Findings7709350321 /7709411391:
+
+1. Invalid positive control used file:// although ProModel requires IMAGE content://. Correction uses one content://fixture/displace-codec/original identity in named setup and controlled decodeFile loader; no production guard changed.
+2. ORA-bearing malformed Reset/byte-limit controls could pass through the older ORA strictness. Correction removes ORA for additional ordinary145/62 controls, isolating the new strict predicate in both Current and Reset positions.
+
+Correction+61/-17,614 code lines; same two selectors. Exact document limits3,000,000/3,000,001 UTF-8 bytes, project6,000,512/6,000,513 bytes with145 on either side and earlier non-ORA62 on the other. Nonobject/empty/featureless Reset refusal and valid Reset145 under62 retained. Large cases sequential outside nine small named malformed records. Original ORA coexistence/refusal, current/reset identity, original PNG custody, healthy named bytes/reference, legitimate Update/reopen and literal decoded PNG probes remain.
+
+Native62/119 structures are independently authored. New142/143/144 controls are constructed with the current codec and prove captured roundtrip/removal; historical canonical compatibility additionally relies on the retained earlier qualification and source applicability. Controlled bitmap loader is not provider access; mounted fixture exercises actual provider export. Source clear is not compilation, runtime, heap, process-death, hardware or broad-family acceptance.
+
+### Final runner binding
+
+Workflowc752c5ad765570bb96d08eb237b6ec944aa51088 differs from template389f7294/a743ab96 at exactly five lines: title, branch, app, tree, selectors. YAML parsed. Seven private .github leaves only (six adds/one modification); full application tree preserved. Six frozen script blobs and all RAW49194750910/original11 hashes, unfiltered JVM+both APK assemblies, signed pair/source/tree gates, API29/35, heaps256m/192m,35/25min budgets, raw/JUnit/required zero exits and API35 durable terminal are unchanged.
+
+Exact six selectors:
+- com.greenezone.gzphotoeditor.ProDisplaceRangeTest#incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes
+- com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview
+- com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha
+- com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes
+- com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery
+- com.greenezone.gzphotoeditor.ProDisplaceUiTest#incomingRangeAndCopiedMaskKeepDisplacementEditable
+
+Root alone owns the future scoped run, recording discovery start before request and3–5min cadence. Pro3 alone owns Standard; Astra assigns slots and merges; no Pro4 PR or merge authorization. Pro2 Canon reservation after#437 and Pro3 eligibility are preserved.
+
+Pro3 artifact-only verifier release2201a06fb346e539f80ef65152adfb2fa7f73477, blob e6b5931dd881c9c60dbef93215eff533b4bfd689, SHA25601a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e is acquired verbatim for root's future own artifacts. Full original source and exact correction reviewed; local syntax/hash checked only. No foreign artifacts or CI were read. Its v2-only/manifest limits and original runner provenance remain separate.
+
+S03 ca3ece49 has a separate bounded future-host source compatibility review; it is absent from this actual#437 application. If S03 lands before submission, identify the actual joined tree and reassess its relevant inputs. Pro5 alone qualifies S03.
+
+**Next owner/action:** root publishes the exact reviewed check once, then reads its signed input and tier receipts. R14 starts after the P10 qualification checkpoint; concrete shared-path plan before any R14 edit. No R14 path claimed yet.
+
+---
+
+## Earlier private record (preserved)
+
 # Pro 4 — resumed P10 / subsequent R14 prerequisite
 
 ## Active interval — December 14, 2026
