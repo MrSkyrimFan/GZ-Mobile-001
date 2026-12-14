@@ -122,7 +122,7 @@ class ProRepairHardnessTest {
             val separateDistance = sqrt(((x - 40) * (x - 40) + (y - 48) * (y - 48)).toDouble())
             if (selectedDistance <= 6.0) {
                 expectedBefore = gray(mix(mix(60, 200, 255, 173), 40, 255, 64))
-                val coverage = ((1.0 - selectedDistance / 6.0).coerceIn(0.0, 1.0) * 255).roundToInt()
+                val coverage = ((6.0 - selectedDistance).coerceIn(0.0, 6.0) * 255 / 6.0).roundToInt()
                 expectedAfter = gray(mix(mix(60, 200, coverage, 173), 40, 255, 64))
             } else if (separateDistance <= 6.0) {
                 expectedBefore = gray(mix(60, 110, 255, 173))

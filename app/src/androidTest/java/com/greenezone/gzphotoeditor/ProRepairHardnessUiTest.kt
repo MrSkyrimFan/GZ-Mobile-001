@@ -509,16 +509,40 @@ class ProRepairHardnessUiTest {
     }
 
     private fun saveNamed(work: Work, expected: ProDocument, reset: ProDocument) {
+        val before = snapshot(work)
+        assertEquals(expected, before.document)
+        assertEquals(reset, before.session.resetDocument)
+        val previousSaved = requireNotNull(ProStore.loadNamed(work.context, work.name))
         option("Save project")
         waitText("Editable Pro project saved")
         waitFor("named Save retained the adjusted document") {
             ProStore.loadNamed(work.context, work.name)?.content?.document == expected
         }
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(previousSaved.project.id, saved.project.id)
         assertEquals(expected, saved.content.document)
         assertEquals(reset, saved.content.resetDocument)
-        assertEquals(saved.project, snapshot(work).session.saveTarget.savedRef)
-        assertEquals(reset, snapshot(work).session.resetDocument)
+        assertNull(saved.content.linkedWork)
+        val expectedTarget = before.session.saveTarget.copy(name = saved.project.name, savedRef = saved.project)
+        fun rebound(entry: ProHistoryEntry): ProHistoryEntry {
+            assertTrue(entry.saveTarget.workId == 0L || entry.saveTarget.workId == expectedTarget.workId)
+            return if (entry.saveTarget.workId == expectedTarget.workId) entry.copy(saveTarget = expectedTarget) else entry
+        }
+        val expectedHistory = ProHistory(before.session.history.undo.map(::rebound),
+            before.session.history.redo.map(::rebound))
+        val priorBaseline = requireNotNull(before.session.baselines[expectedTarget.workId])
+        val expectedBaselines = before.session.baselines +
+            (expectedTarget.workId to ProWorkBaseline(priorBaseline.entryDocument, expected))
+        val expectedSession = before.session.copy(saveTarget = expectedTarget,
+            history = expectedHistory, baselines = expectedBaselines,
+            entryDocument = before.session.entryDocument ?: expected)
+        waitFor("Save rebound the complete live history and baseline") {
+            work.session.value == expectedSession
+        }
+        assertEquals(Snapshot(expected, expectedSession), snapshot(work))
+        // Standalone named projects carry current/reset, not the NativeWork history manifest.
+        assertArrayEquals(ProStore.encodeProject(expected, reset), namedFile(work).readBytes())
+        assertOriginals(work)
     }
 
     private fun openNamed(work: Work, expected: ProDocument) {
@@ -540,6 +564,8 @@ class ProRepairHardnessUiTest {
     }
 
     private fun coldOpen(work: Work, expected: ProDocument, reset: ProDocument) {
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        val wire = namedFile(work).readBytes()
         val oldOwner = snapshot(work).session.ownerId
         rule.runOnIdle { work.mounted.value = false }
         rule.waitForIdle()
@@ -550,12 +576,25 @@ class ProRepairHardnessUiTest {
             work.mounted.value = true
         }
         waitText("Open a photo or create a canvas from Options.")
-        val owner = snapshot(work).session.ownerId
-        assertNotEquals(oldOwner, owner)
+        val empty = snapshot(work)
+        assertEquals(ProDocument(), empty.document)
+        assertEquals(ProHistory(), empty.session.history)
+        assertNull(empty.session.resetDocument)
+        assertNotEquals(oldOwner, empty.session.ownerId)
         openNamed(work, expected)
-        assertEquals(owner, snapshot(work).session.ownerId)
-        assertEquals(reset, snapshot(work).session.resetDocument)
-        assertEquals(reset, requireNotNull(ProStore.loadNamed(work.context, work.name)).content.resetDocument)
+        awaitLayerContext(work, 0)
+        val reopened = snapshot(work)
+        assertEquals(empty.session.ownerId, reopened.session.ownerId)
+        assertEquals(expected, reopened.document)
+        assertEquals(reset, reopened.session.resetDocument)
+        // This is the standalone Open checkpoint, not a claim that saved Undo was restored.
+        assertEquals(ProHistory(undo = listOf(historyEntry(empty))), reopened.session.history)
+        assertEquals(named.project, reopened.session.saveTarget.savedRef)
+        assertEquals(ProWorkBaseline(expected, expected),
+            reopened.session.baselines[reopened.session.saveTarget.workId])
+        assertEquals(named, ProStore.loadNamed(work.context, work.name))
+        assertArrayEquals(wire, namedFile(work).readBytes())
+        assertOriginals(work)
     }
 
     private fun assertFalloff(pixels: IntArray, y: Int, soft: Boolean) {
@@ -739,7 +778,7 @@ class ProRepairHardnessUiTest {
 
     private fun media(role: String, write: (OutputStream) -> Unit): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-repair-strength-$role-" + System.nanoTime() + ".png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-repair-hardness-$role-" + System.nanoTime() + ".png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }))
@@ -817,7 +856,7 @@ class ProRepairHardnessUiTest {
                     val distanceSquared = dx * dx + dy * dy
                     if (distanceSquared <= 36) {
                         val coverage = if (!soft) 255 else
-                            ((1.0 - sqrt(distanceSquared.toDouble()) / 6.0) * 255).roundToInt()
+                            ((6.0 - sqrt(distanceSquared.toDouble())) * 255 / 6.0).roundToInt()
                         val donor = if (!healing || (x - 28) % 11 in 0..3) 200 else 0
                         value = (60 + (donor - 60) * coverage * 173 / 65_025.0).roundToInt()
                     }
