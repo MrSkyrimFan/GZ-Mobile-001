@@ -1816,7 +1816,7 @@ fun PhotoEditorScreen(
             notice = "Erasing would exceed the drawing limit. Your drawing is unchanged."
         } else {
             if (result.strokes != document.creative.strokes) {
-                document = document.copy(creative = document.creative.copy(strokes = result.strokes))
+                document = document.copy(creative = document.creative.withErasedStrokes(result))
             }
             previousInkErasePoint = point
         }
@@ -1858,7 +1858,7 @@ fun PhotoEditorScreen(
             if (translated != strokes[moving.index]) {
                 val updated = strokes.toMutableList()
                 updated[moving.index] = translated
-                document = document.copy(creative = document.creative.copy(strokes = updated))
+                document = document.copy(creative = document.creative.withStrokes(updated))
             }
         } else if (creativeTools.erase) {
             applyInkErase(point)
@@ -1875,9 +1875,7 @@ fun PhotoEditorScreen(
         if (selectedTab == EditTab.DRAW && !creativeTools.erase && inkMove == null) {
             val ink = currentInk
             if (ink != null && ink.points.isNotEmpty()) {
-                document = document.copy(creative = document.creative.copy(
-                    strokes = document.creative.strokes + ink
-                ))
+                document = document.copy(creative = document.creative.appendInk(ink))
             }
         }
         currentInk = null
@@ -6638,7 +6636,8 @@ fun PhotoEditorScreen(
                                 removeAt(request.index)
                                 add(request.index + orderOffset, updated)
                             }
-                            if (!commit(document.copy(creative = document.creative.copy(strokes = next)))) {
+                            if (!commit(document.copy(creative = document.creative.withStrokes(next,
+                                    movedIndex = request.index.takeIf { orderOffset != 0 })))) {
                                 return@applyTransform "Could not apply the stroke transform. Try again."
                             }
                             inkTransform = null
