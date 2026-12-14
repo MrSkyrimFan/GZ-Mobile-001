@@ -55,13 +55,25 @@ class ProGroupFilterTest {
         assertTrue(bevel.acceptsGroupMask)
         assertSame(mask, bevel.groupMask)
         assertThrows(IllegalArgumentException::class.java) { bevel.copy(groupMask = null) }
-        assertThrows(IllegalArgumentException::class.java) {
+        // Native v143 admits an independent destination mask for both expanding styles.
+        for (style in listOf(
             bevel.copy(groupInsetBevel = false, groupShadow = true,
-                amount = ProGroupShadow.amount(ProGroupShadow.DEFAULT_DISTANCE))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
+                amount = ProGroupShadow.amount(ProGroupShadow.DEFAULT_DISTANCE)),
             bevel.copy(groupInsetBevel = false, groupOuterStroke = ProGroupStrokeColor.BLACK,
                 amount = ProGroupStroke.amount(ProGroupStroke.DEFAULT_WIDTH))
+        )) {
+            assertTrue(style.isSpatial)
+            assertTrue(style.expandsGroupAlpha)
+            assertTrue(style.acceptsGroupMask)
+            assertEquals(bevel.id, style.id)
+            assertEquals(mask.id, style.maskId)
+            assertSame(mask, style.groupMask)
+            assertSame(style, ProEffectStack(
+                ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId), listOf(style)).effects.single())
+            assertThrows(IllegalArgumentException::class.java) { style.copy(groupMask = null) }
+            assertThrows(IllegalArgumentException::class.java) {
+                ProEffectStack(ProEffectOwner(ProEffectScope.LAYER_CONTENT, groupId), listOf(style))
+            }
         }
         assertThrows(IllegalArgumentException::class.java) {
             ProEffectStack(ProEffectOwner(ProEffectScope.LAYER_CONTENT, groupId), listOf(bevel))
