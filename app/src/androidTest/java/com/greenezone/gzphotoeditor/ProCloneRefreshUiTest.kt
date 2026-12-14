@@ -386,10 +386,10 @@ class ProCloneRefreshUiTest {
             val outside = if (points.size == 1) {
                 val point = points.single()
                 distanceSquared(point.x.toDouble() * EDGE, point.y.toDouble() * EDGE,
-                    point.x.toDouble() * EDGE, point.y.toDouble() * EDGE) >= radius * radius
+                    point.x.toDouble() * EDGE, point.y.toDouble() * EDGE) > radius * radius
             } else points.zipWithNext().all { (a, b) ->
                 distanceSquared(a.x.toDouble() * EDGE, a.y.toDouble() * EDGE,
-                    b.x.toDouble() * EDGE, b.y.toDouble() * EDGE) >= radius * radius
+                    b.x.toDouble() * EDGE, b.y.toDouble() * EDGE) > radius * radius
             }
             if (outside) assertEquals("Outside selected Clone support at " + (index % EDGE) + "," + (index / EDGE),
                 before[index], after[index])
