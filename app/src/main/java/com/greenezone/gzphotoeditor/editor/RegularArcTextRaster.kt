@@ -2,6 +2,10 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.icu.lang.UCharacter
+import android.icu.lang.UCharacter.JoiningType
+import android.icu.lang.UProperty
+import android.icu.lang.UScript
 import android.icu.text.Bidi
 import android.icu.text.BreakIterator
 import android.icu.util.ULocale
@@ -25,13 +29,14 @@ internal object RegularArcTextRaster {
             val rtl = (run.embeddingLevel.toInt() and 1) != 0
             val start = run.start
             val limit = run.limit
+            val arabicJoins = if (rtl) arabicJoinBoundaries(text, start, limit) else null
             val shaped = ArrayList<Cluster>()
             var cursor = start
             while (cursor < limit) {
                 checkActive?.invoke()
                 var end = paint.getTextRunCursor(text, start, limit, rtl, cursor, Paint.CURSOR_AFTER)
                 if (end <= cursor || end > limit) end = limit
-                while (end < limit && !character.isBoundary(end)) {
+                while (end < limit && (!character.isBoundary(end) || arabicJoins?.get(end - start) == true)) {
                     val next = paint.getTextRunCursor(text, start, limit, rtl, end, Paint.CURSOR_AFTER)
                     end = if (next > end && next <= limit) next else limit
                 }
@@ -43,6 +48,48 @@ internal object RegularArcTextRaster {
             if (rtl) runs.addAll(shaped.asReversed()) else runs.addAll(shaped)
         }
         return runs
+    }
+
+    /** A caret can separate letters that must be shaped and drawn on the same tangent. */
+    private fun arabicJoinBoundaries(text: String, start: Int, limit: Int): BooleanArray? {
+        var joinedBoundaries: BooleanArray? = null
+        var spanStart = start
+        var connectsToNext = false
+        var connected = false
+        var hasArabic = false
+
+        fun keepSpan(end: Int) {
+            if (!connected || !hasArabic) return
+            val boundaries = joinedBoundaries ?: BooleanArray(limit - start).also { joinedBoundaries = it }
+            boundaries.fill(true, spanStart - start + 1, end - start)
+        }
+
+        var cursor = start
+        while (cursor < limit) {
+            val index = cursor
+            val codePoint = Character.codePointAt(text, index)
+            cursor += Character.charCount(codePoint)
+            val joining = UCharacter.getIntPropertyValue(codePoint, UProperty.JOINING_TYPE)
+            if (joining == JoiningType.TRANSPARENT) continue
+
+            val arabic = UScript.hasScript(codePoint, UScript.ARABIC)
+            val participates = arabic || codePoint == 0x200D
+            val joinsPrevious = participates && (joining == JoiningType.RIGHT_JOINING ||
+                joining == JoiningType.DUAL_JOINING || joining == JoiningType.JOIN_CAUSING)
+            if (connectsToNext && joinsPrevious) {
+                connected = true
+            } else {
+                keepSpan(index)
+                spanStart = index
+                connected = false
+                hasArabic = false
+            }
+            hasArabic = hasArabic || arabic
+            connectsToNext = participates && (joining == JoiningType.LEFT_JOINING ||
+                joining == JoiningType.DUAL_JOINING || joining == JoiningType.JOIN_CAUSING)
+        }
+        keepSpan(limit)
+        return joinedBoundaries
     }
 
     fun draw(
