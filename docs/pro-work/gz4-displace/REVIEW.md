@@ -1,3 +1,27 @@
+# Pro 4 — resumed P10 / subsequent R14 prerequisite
+
+## Active interval — December 14, 2026
+
+**ACTIVE SOURCE; no new CI or READY yet.** This section supersedes the historical stopped directions below only for the current authorized interval. Preserve the complete earlier checkpoint and every proof.
+
+Lance explicitly resumed Pro4 under [Astra7708464027](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708464027), integration7708488650 and Sol7708430619. Root ACK7708574697; exact ACTIVE application/private claims7708623473. First observed clock17:51:59UTC. Stop new intake21:35UTC; finish handoff and turn by21:49UTC or earlier stop. Astra's standing Reserve decision7708655967 supersedes the one-time wording while retaining this scope/cutoff: Sol/helpers parked; Pro3 owns queue/Standard/canonical receipts; Astra alone grants named slots and merges. Pro4 never merges and opens no PR without specific slot acknowledgment.
+
+Actual#436 verified **3e9d6020bd193586139dd2a1eba6b0db2d22e09e**, tree **99d53b29cfe062ba1085fc5ad420171251ab397d**, ordered cd282f90 /1ac1cccf. Full nontruncated1145-entry tree, exact15-path delta and no open PR at intake. Both live guides read in full, hashes unchanged35fc2991/af6c45c8. Full overlap through7708695757 at17:57:14UTC includes the edited live index7708488650 and Reserve decision. Earlier halt is superseded by this explicit resume; historical failures/holds remain applicable.
+
+P10 source applicability: ProEffectStack, Store, ProModel, geometry, hostab4f, NativeWorkCodec0083, ProRaster, mask and Displacement source are exact native144 inputs. #436 changes shared CreativeModel/CreativeRaster/EditDocumentCodec/ImagePipeline for optional Frame/Shape order; the neutral creative records in this P10 scope retain the old path. Root read those exact patches. Existing ProEffectStack JVM file3bcf and the outer142 negative in ProBevelRangeCodecTeste1da remain correct and unchanged.
+
+One codec author owns only new ProDisplaceCodecTest.kt on gpt/gz4-displace-codec from actual#436; exactref404 at intake, so no lost draft is assumed. It is authoring two cohesive native/current-reset/budget/named-recovery methods. Root owns the two-predicate core and any diagnosed corrections to existing new raster/UI files. Pro1 frozenStore145e0650fbf remains the only Store source; Pro1 is its sole writer. No host/shared edit claimed by this lane.
+
+Two independent source reviewers are completing the prior interrupted raster and mounted verdicts. The raster reviewer has returned bounded SOURCE CLEAR for f45b3222/corec3cf: exact independent map/destination/donor literals, bothaxes, native/proxy masks, paint/strength/soft-range rounding, alpha/cancellation/recovery and existing copied budget. No runtime claim; synthetic raster scope remains distinct from actual named/UI/output proof. Full final verdict pending archival. Mounted review and codec source remain in progress.
+
+Private workflow template a743ab96 at389f7294 and six exact prior script blobs were fetched/verified without reading old CI. The planned workflow changes only five lines: title, trigger branch, application commit, tree and new exact methods. It is an unbound memory draft; no workflow written or branch triggered. Exact combined selector list waits for the final codec declarations and full author/root/independent review. Standard signed/JVM/build/RAW/heap/raw/JUnit/exits gates remain. Root alone owns the future P10 run; status/discovery request times will be recorded before each read, default3–5min cadence.
+
+Next current step: finish codec authoring and both independent verdicts, review the complete composed input, then qualify. After the P10 checkpoint only, begin the authorized R14 stable-order source prerequisite and return a concrete path plan before shared edits. No R14 edits or scope expansion has started.
+
+---
+
+## Preserved historical stopped checkpoint
+
 # Pro 4 — P10 Displacement stopped source handoff
 
 ## Status and controlling boundary
