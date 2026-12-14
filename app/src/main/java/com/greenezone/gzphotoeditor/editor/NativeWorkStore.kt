@@ -403,7 +403,7 @@ internal class NativeWorkStore(context: Context) {
         if (codec.pro(parent) != derivative.parent) throw StaleWork()
         if (ProPrecisionBridge.isLayeredPrecision(parent)) {
             require(ProPrecisionBridge.supportsLayeredFinish(recipe)) {
-                "A layered 16-bit finish supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion."
+                "A layered 16-bit finish supports Exposure, White Balance, Tone, Curves, Color, Detail, profile assignment and working-profile conversion."
             }
         }
         codec.verifyDerivative(derivative)
