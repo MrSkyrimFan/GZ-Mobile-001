@@ -13,7 +13,7 @@ internal data class ProPsdEditableMaskLeaf(
     val hasReducedDensity: Boolean
 )
 
-/** Preserves the verified color plane and independently renders the native mask onto its source lattice. */
+/** Preserves verified color pixels and mask density while replaying native strokes onto the source lattice. */
 internal object ProPsdEditableMaskExport {
     fun prepare(
         context: Context, document: ProDocument, checkActive: () -> Unit
@@ -66,10 +66,10 @@ internal object ProPsdEditableMaskExport {
                 "The original color pixels for ${plan.layer.name} have an unsupported source format.")
             val hasPaint = plan.painted.coverage.strokes.isNotEmpty()
             val reduced = plan.painted.density != 255
-            val coverage = if (hasPaint || reduced) replay(plan.painted, plan.base, checkActive) else plan.base
+            val coverage = if (hasPaint) replay(plan.painted, plan.base, checkActive) else plan.base
             plan.id to ProPsdEditableMaskLeaf(
                 ProOraSourceLeaf(plan.x, plan.y, png, plan.painted.source),
-                ProPsdUserMask(coverage, plan.painted.enabled), hasPaint, reduced
+                ProPsdUserMask(coverage, plan.painted.enabled, plan.painted.density), hasPaint, reduced
             )
         }
     }
@@ -99,7 +99,7 @@ internal object ProPsdEditableMaskExport {
             val start = top * width
             for (index in 0 until region.size) tile[index] = samples[start + index].toInt() and 255
             sampler.apply(region, tile, checkActive)
-            for (index in 0 until region.size) samples[start + index] = mask.coverageAtDensity(tile[index]).toByte()
+            for (index in 0 until region.size) samples[start + index] = tile[index].toByte()
         }
         return ProImportedPixelMask(base.size, base.outside, samples)
     }

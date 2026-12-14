@@ -430,13 +430,34 @@ class AndroidProPsdPixelMaskTest {
             assertTrue(nestedMask.enabled)
             assertEquals(disabledMask.plane, nestedMask.plane)
 
-            val unsupported = edited.withLayerTree(ProLayerTree(listOf(parent.copy(
-                children = listOf(child.copy(opacity = .6f))
+            val partialChild = child.copy(opacity = .6f)
+            val partialGroup = edited.withLayerTree(ProLayerTree(listOf(parent.copy(
+                children = listOf(partialChild)
+            ))))
+            val partialExport = ProPsdNativeBridge.prepareExport(context, partialGroup, "Partial pass-through").document
+            val partialBytes = ByteArrayOutputStream().also { ProPsdCodec.write(partialExport, it) }.toByteArray()
+            val partialReopened = ProPsdCodec.read(ByteArrayInputStream(partialBytes))
+            val partialIsolated = partialReopened.roots.filterIsInstance<ProPsdFolder>().single()
+            val partialPass = partialIsolated.children.single() as ProPsdFolder
+            val partialLayer = partialPass.children.single() as ProPsdLayer
+            assertEquals(parent.id, partialIsolated.nativeId)
+            assertEquals(ProGroupCompositing.ISOLATED, partialIsolated.compositing)
+            assertEquals(153, partialIsolated.opacity)
+            assertEquals(child.id, partialPass.nativeId)
+            assertEquals(ProGroupCompositing.PASS_THROUGH, partialPass.compositing)
+            assertEquals(153, partialPass.opacity)
+            assertEquals(layerId, partialLayer.nativeId)
+            assertEquals(170, partialLayer.opacity)
+            assertEquals(original.pixels, partialLayer.pixels)
+            assertEquals(nestedMask, partialLayer.userMask)
+
+            val lockedGroup = edited.withLayerTree(ProLayerTree(listOf(parent.copy(
+                children = listOf(partialChild.copy(locked = true))
             ))))
             val rejectedGroup = assertThrows(ProPsdRejected::class.java) {
-                ProPsdNativeBridge.prepareExport(context, unsupported, "Unsupported group")
+                ProPsdNativeBridge.prepareExport(context, lockedGroup, "Locked pass-through")
             }
-            assertTrue(rejectedGroup.message.orEmpty().contains("full opacity and no mask for Pass Through"))
+            assertEquals("PSD group Pass-through requires no group lock.", rejectedGroup.message)
             val rejectedOpacity = assertThrows(ProPsdRejected::class.java) {
                 ProPsdNativeBridge.prepareExport(context, edited.copy(layers = listOf(edit.copy(opacity = .7f))),
                     "Unsupported opacity")
@@ -520,10 +541,12 @@ class AndroidProPsdPixelMaskTest {
             val reopenedReduced = ProPsdCodec.read(ByteArrayInputStream(reducedBytes))
             val reducedLeaf = reopenedReduced.layers.single()
             assertEquals(original.pixels, reducedLeaf.pixels)
-            val reducedPlane = requireNotNull(reducedLeaf.userMask).plane.copySamples()
+            val reducedMask = requireNotNull(reducedLeaf.userMask)
+            assertEquals(128, reducedMask.density)
+            val reducedPlane = reducedMask.plane.copySamples()
             assertEquals(255, reducedPlane[8 * 16 + 8].toInt() and 255)
-            assertEquals(191, reducedPlane[1 * 16 + 6].toInt() and 255)
-            assertEquals(127, reducedPlane[8 * 16 + 1].toInt() and 255)
+            assertEquals(128, reducedPlane[1 * 16 + 6].toInt() and 255)
+            assertEquals(0, reducedPlane[8 * 16 + 1].toInt() and 255)
             assertTrue(Color.alpha(packed(reopenedReduced.composite, 9, 16)) in 63..65)
             assertArrayEquals(originalColorBytes, read(frame))
 

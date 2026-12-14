@@ -45,7 +45,8 @@ internal class ProPsdPreparedImport internal constructor(
             else {
                 val maskId = UUID.nameUUIDFromBytes(("psd-user-mask:" + layerId).toByteArray(Charsets.UTF_8)).toString()
                 layer.copy(paintedMask = ProPaintedMask(maskId, layerId, requireNotNull(layer.nativePlacementId),
-                    asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane))
+                    asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane,
+                    density = imported.mask.density))
             }
         }
         fun withGroupMasksAndClipping(nodes: List<ProLayerNode>): List<ProLayerNode> = nodes.map { node ->
@@ -81,7 +82,7 @@ internal object ProPsdNativeBridge {
         checkActive: () -> Unit = {}
     ): ProPsdPreparedExport {
         val clippingBases = linkedMapOf<String, String>()
-        val groupMasks = linkedMapOf<String, ProPsdFolderMask>()
+        val groupMasks = linkedMapOf<String, FolderMaskExport>()
         val canvas = ProMath.intendedCanvasSize(document)
         var maskSamples = document.layers.sumOf { it.paintedMask?.importedPixelMask?.size?.pixelCount ?: 0L }
         fun verifyNodes(nodes: List<ProLayerNode>) {
@@ -97,9 +98,9 @@ internal object ProPsdNativeBridge {
                         requirePsd(it.placement.isDefault,
                             "PSD cannot keep a linked or positioned group mask on ${node.name}. Save native work or export PNG.")
                         val remaining = ProImportedPixelMask.MAX_DOCUMENT_SAMPLES - maskSamples
-                        val mask = exportFolderMask(node.name, it, canvas, remaining, checkActive)
-                        maskSamples += mask.size.pixelCount
-                        groupMasks[node.id] = mask
+                        val exported = exportFolderMask(node.name, it, canvas, remaining, checkActive)
+                        maskSamples += exported.mask.size.pixelCount
+                        groupMasks[node.id] = exported
                     }
                     verifyNodes(node.children)
                 }
@@ -128,7 +129,7 @@ internal object ProPsdNativeBridge {
         val reserved = leaves.sumOf { node ->
             isolatedSnapshots.images.getValue(node.source).size.pixelCount * 4 +
                 (editableMasks[node.id]?.mask?.plane?.size?.pixelCount ?: 0L)
-        } + isolatedSnapshots.merged.size.pixelCount * 4 + groupMasks.values.sumOf { it.size.pixelCount }
+        } + isolatedSnapshots.merged.size.pixelCount * 4 + groupMasks.values.sumOf { it.mask.size.pixelCount }
         requirePsd(reserved <= ProPsdLimits.MAX_DECODED_BYTES, "The native layer snapshots exceed the PSD pixel budget.")
         val ids = stablePsdIds(nodes.map { it.id })
         val review = isolatedSnapshots.notes.map { note -> note.copy(detail = note.detail.replace("OpenRaster", "PSD")) }.toMutableList()
@@ -144,7 +145,10 @@ internal object ProPsdNativeBridge {
             val editable = editableMasks[node.id]
             if (editable != null) {
                 review += ProOraRecordNote(node.id, node.name, when {
-                    editable.hasReducedDensity -> "PSD keeps an editable pixel mask with density and any brush strokes baked into its samples."
+                    editable.hasReducedDensity && editable.hasNativePaint ->
+                        "PSD keeps the pixel mask and its density separately. Native brush strokes are baked into the mask’s samples."
+                    editable.hasReducedDensity ->
+                        "PSD keeps the original color pixels, the editable pixel mask and its separate density."
                     editable.hasNativePaint -> "PSD keeps a separate editable pixel mask. Native brush strokes are baked into that mask’s samples."
                     else -> "PSD keeps the original color pixels and an independent editable pixel mask."
                 })
@@ -164,9 +168,11 @@ internal object ProPsdNativeBridge {
                         "PSD stores this group opacity as one eight-bit value.")
                     val mask = groupMasks[item.id]
                     if (mask != null) review += ProOraRecordNote(item.id, item.name,
-                        "PSD keeps this group mask as a separate user mask.")
+                        if (mask.bakedNativeEdits) {
+                            "PSD keeps this group mask as a separate user mask. Native paint, inversion and density settings are baked into its samples; keep native work to retain those settings."
+                        } else "PSD keeps this group mask as a separate user mask.")
                     ProPsdFolder(id, item.name, encodeNodes(item.children), item.id, opacity = opacity,
-                        visible = item.visible, userMask = mask,
+                        visible = item.visible, userMask = mask?.mask,
                         compositing = if (item.isolated) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH)
                 }
             }
@@ -287,9 +293,11 @@ internal object ProPsdNativeBridge {
             density = if (inverted) 255 - requireNotNull(mask.sample) else 255, inverted = inverted)
     }
 
+    private data class FolderMaskExport(val mask: ProPsdFolderMask, val bakedNativeEdits: Boolean = false)
+
     private fun exportFolderMask(
         name: String, mask: ProGroupMask, canvas: ProPixelSize, remainingSamples: Long, checkActive: () -> Unit
-    ): ProPsdFolderMask {
+    ): FolderMaskExport {
         val pixelBase = mask.pixelBase
         if (pixelBase != null) {
             requirePsd(ProPsdLimits.supports(canvas) && mask.artboard == canvas,
@@ -297,14 +305,16 @@ internal object ProPsdNativeBridge {
             val base = pixelBase.plane
             if (mask.coverage.strokes.isEmpty() && !mask.inverted && mask.density == 255) {
                 requirePsd(base.size.pixelCount <= remainingSamples, "PSD group $name exceeds the total editable mask size.")
-                return ProPsdFolderMask(pixelBase.left, pixelBase.top, pixelBase.left + base.size.width,
-                    pixelBase.top + base.size.height, base.outside, null, mask.enabled, base)
+                return FolderMaskExport(ProPsdFolderMask(pixelBase.left, pixelBase.top, pixelBase.left + base.size.width,
+                    pixelBase.top + base.size.height, base.outside, null, mask.enabled, base))
             }
             requirePsd(ProImportedPixelMask.supports(canvas),
                 "PSD group $name has pixel-mask edits that need a full artboard above the editable mask limit.")
             requirePsd(canvas.pixelCount <= remainingSamples, "PSD group $name exceeds the total editable mask size.")
             val rendered = replayFolderMask(mask, canvas, base.outside, checkActive)
-            return ProPsdFolderMask(0, 0, canvas.width, canvas.height, base.outside, null, mask.enabled, rendered)
+            return FolderMaskExport(
+                ProPsdFolderMask(0, 0, canvas.width, canvas.height, base.outside, null, mask.enabled, rendered),
+                bakedNativeEdits = true)
         }
         val operation = mask.selection?.takeIf { it.refinement == null }?.operations?.singleOrNull()
         val rect = operation?.shape as? ProSelectionShape.Rectangle
@@ -326,8 +336,8 @@ internal object ProPsdNativeBridge {
             ProImportedPixelMask.MAX_LAYER_SAMPLES, "PSD group $name has an oversized or empty mask rectangle.")
         requirePsd((right - left).toLong() * (bottom - top) <= remainingSamples,
             "PSD group $name exceeds the total editable mask size.")
-        return ProPsdFolderMask(left, top, right, bottom, if (mask.inverted) 255 else 0,
-            if (mask.inverted) 255 - mask.density else 255, mask.enabled)
+        return FolderMaskExport(ProPsdFolderMask(left, top, right, bottom, if (mask.inverted) 255 else 0,
+            if (mask.inverted) 255 - mask.density else 255, mask.enabled))
     }
 
     private fun replayFolderMask(
