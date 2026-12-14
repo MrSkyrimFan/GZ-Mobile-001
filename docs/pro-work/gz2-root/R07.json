@@ -1,0 +1,712 @@
+{
+  "recorded_at": "2026-12-14 19:39:08 UTC",
+  "status": "SOURCE_PREFLIGHT; NO JOINED COMPILE OR RUNTIME",
+  "assignment_comments": [
+    7710008000,
+    7710831460,
+    7710890138,
+    7711240070,
+    7711427409
+  ],
+  "base": {
+    "commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+    "current_verified": "6f8ac3597230901ceead4cf4c16532de85a897cf",
+    "current_tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1"
+  },
+  "bridge": {
+    "branch": "gpt/gz2-profile-bridge",
+    "head": "b885d4dff3551e1616d194e2d2e48a064672196c",
+    "tree": "9d339d82eea81b933aaa78717d110a8fc17aa285",
+    "preimage": "2f5da4d62401f702b8b2550c7e1f11369d94b7ac",
+    "blob": "8461d2da958d4b27e6c1cefbac020a4e891d13a5",
+    "review": "Author/root/independent CLEAR; released7711240070, usable only with agreed v40 shared component"
+  },
+  "fixture": {
+    "branch": "gpt/gz2-profile-test",
+    "head": "f43b6078fd1b9f476708d481a15b18821fb75318",
+    "tree": "9f82d54b151adc5fd6856d8029bbe06c0a9702a3",
+    "blob": "86230a03d221e7f4ab6df973df46b540a7730e11",
+    "preimage": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+    "additions": 608,
+    "deletions": 17,
+    "scope": "Only obsolete assignment refusal/Cancel/Undo17line block removed; profileTools and all inherited grade/conversion/Sharpen27→28→30 retained; new real two-layer assignment/conversion journey added",
+    "review": "Author complete, root entire diff reviewed; final independent source pending",
+    "findings": [
+      {
+        "status": "Resolved by source",
+        "question": "Does bad named pointer remain visible with loadNamed null?",
+        "evidence": "ProStore.names lists physical filenames without decode; shelf forwards unchanged; onNamedOpen then decodes, refusal reopens shelf. deletionTarget verifies physical pointer without decode. No fixture change needed."
+      },
+      {
+        "status": "Pending grouped review",
+        "question": "assertRejected always uses linkedPro; parent-only ref is REGULAR and mode gate returnsnull trivially. Both named loaders need meaningful coverage.",
+        "next": "Independent reviewer assess actual-mode named positive/negative controls before any patch/dispatch."
+      }
+    ]
+  },
+  "contract": {
+    "nativeVersion": 40,
+    "field": "layeredBaseVersion",
+    "strictRange": [
+      27,
+      38
+    ],
+    "context": "Classify consuming Pro document before finish lookup/dedup; scan current/reset/entry, Undo/Redo documents and resetDocuments, baselines entry/saved, derivative.parent and link.proOrigin",
+    "notNew": [
+      "Assignment awaiting Bring",
+      "typed opening/source profile edits",
+      "independently retained single-photo finish"
+    ],
+    "retainedLegacy": "Existing base selector order, structural/topology/aperture/detail/geometry/source/profile/binding validation and legacy27/28 independent wider Undo; read-only detection preserves old record membership/order/bytes",
+    "proOriginOnlyBase": 27,
+    "sharedOwner": "Pro5 alone; source release awaited",
+    "sharedBasis": "2c8b41b819946c1190f484cabd77dd0ebcc43215 with qualified S03 model/codec/host plus observer seam; exact dependency/release status required"
+  },
+  "oracle": {
+    "script": "R07_REF.py",
+    "script_sha256": "b803443b174c107cde8d386fa40794cf55d047d93e5ac1b7849770db5f387573",
+    "original_result_sha256": "42149f79eb4b91972dd8364adf08e63ac0e435946c73fb5ff2b0bbce26f699fe",
+    "root_full_math_read": true,
+    "root_literal_six_anchor_match": true,
+    "result": {
+      "status": "VALIDATED",
+      "generated_utc": "2026-12-14T19:33:08.674632+00:00",
+      "script_sha256": "b803443b174c107cde8d386fa40794cf55d047d93e5ac1b7849770db5f387573",
+      "runtime": {
+        "python": "3.12.16",
+        "numpy": "2.3.5"
+      },
+      "independence": "Source seed inputs received from r18_exit_review before its expected values or candidate were read. No production decoder/compositor/color converter/profile producer called. RGB matrices derived from xy primaries with NumPy solves.",
+      "source_contract": {
+        "base_commit": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+        "base_tiff_test_blob": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+        "seed_factory": "https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/dfc19fce24a9e907117b1d0853aff7f7b4632783/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt#L4776",
+        "dimensions": [
+          256,
+          35
+        ],
+        "profile_both_sources": "Display P3",
+        "lower_source": "TIFF16; R=.10f+x*.0004f; G=.42f-y*.0005f; B=.13f; A=.8f except (128,32)=.4f and (129,32)/(130,32)=0f. Float32 seed arithmetic then SDR16 encoding.",
+        "upper_source": "fixturePng(firstGray=28000,p3Profile=present,coloredPatch=true,includeProfile=true,patchRed=47000,hasAlpha=true); encoded samples from immutable factory, listed at anchors below.",
+        "bottom_opacity": 0.75,
+        "top_opacity": 0.625,
+        "geometry": "Both full-frame256x35; transparent canvas; no masks, geometry, grade, exposure, detail or other edits.",
+        "workflow": "Neutral P3 composite→delivered PNG16→Assign sRGB alone→Bring/named reopen/return→Convert working Display P3 alone→Bring/named reopen/return."
+      },
+      "math": {
+        "source_transfer": "Decode c/65535: s/12.92 when s<=.04045, else((s+.055)/1.055)^2.4. Display P3 and sRGB share this curve.",
+        "composite_formula": "t=(upperA16/65535)*5/8; b=(lowerA16/65535)*3/4*(1-t); A=t+b; C=(upperLinear*t+lowerLinear*b)/A when A>0, else0.",
+        "alpha_quantization": "Exact rational alpha16=roundHalfUp((20*T*N+24*B*N-15*B*T)/(32*N)), N65535, T/B encoded source alpha. This avoids a numerical tie artifact at(128,32).",
+        "assignment": "Copy delivered RGB16/alpha16 unchanged; interpret RGB as sRGB. No P3→sRGB numeric transform is performed.",
+        "conversion": "Decode delivered assigned integer RGB16 as sRGB, multiply inverse(P3_RGB_to_XYZ)*sRGB_RGB_to_XYZ, apply shared SDR transfer, quantize once. Carry delivered alpha16 unchanged.",
+        "d65_xy": [
+          0.3127,
+          0.329
+        ],
+        "srgb_primaries_xy": [
+          [
+            0.64,
+            0.33
+          ],
+          [
+            0.3,
+            0.6
+          ],
+          [
+            0.15,
+            0.06
+          ]
+        ],
+        "p3_primaries_xy": [
+          [
+            0.68,
+            0.32
+          ],
+          [
+            0.265,
+            0.69
+          ],
+          [
+            0.15,
+            0.06
+          ]
+        ],
+        "derived_srgb_rgb_to_xyz": [
+          [
+            0.4123907992659594,
+            0.35758433938387796,
+            0.1804807884018343
+          ],
+          [
+            0.2126390058715103,
+            0.7151686787677559,
+            0.07219231536073371
+          ],
+          [
+            0.019330818715591825,
+            0.11919477979462596,
+            0.9505321522496607
+          ]
+        ],
+        "derived_p3_rgb_to_xyz": [
+          [
+            0.4865709486482161,
+            0.26566769316909306,
+            0.19821728523436247
+          ],
+          [
+            0.22897456406974875,
+            0.6917385218365063,
+            0.07928691409374498
+          ],
+          [
+            -3.972075516933487e-17,
+            0.04511338185890263,
+            1.0439443689009757
+          ]
+        ],
+        "derived_srgb_to_p3": [
+          [
+            0.8224619687143623,
+            0.17753803128563772,
+            -5.537191986289569e-17
+          ],
+          [
+            0.03319419885096162,
+            0.9668058011490382,
+            -3.060997104187455e-18
+          ],
+          [
+            0.01708263072112004,
+            0.07239744066396342,
+            0.9105199286149168
+          ]
+        ],
+        "quantization": "Clamp final linear RGB to[0,1]; encode12.92*v ifv<=.0031308 else1.055*v^(1/2.4)-.055; floor(code*65535+.5)."
+      },
+      "anchors": [
+        {
+          "xy": [
+            10,
+            0
+          ],
+          "lower_source_linear_f32": [
+            0.10400000214576721,
+            0.41999998688697815,
+            0.12999999523162842,
+            0.800000011920929
+          ],
+          "lower_source_p3_rgba16": [
+            23321,
+            44562,
+            25944,
+            52428
+          ],
+          "upper_source_p3_rgba16": [
+            30000,
+            30000,
+            30000,
+            65535
+          ],
+          "top_weight_exact": "5/8",
+          "bottom_visible_weight_exact": "9/40",
+          "coverage_exact": "17/20",
+          "alpha_code_before_round_exact": "222819/4",
+          "neutral_p3_rgba16": [
+            28420,
+            34632,
+            28995,
+            55705
+          ],
+          "assigned_srgb_rgba16": [
+            28420,
+            34632,
+            28995,
+            55705
+          ],
+          "converted_p3_rgba16": [
+            29643,
+            34448,
+            29440,
+            55705
+          ],
+          "float32_contract_neutral_p3_rgba16": [
+            28420,
+            34632,
+            28995,
+            55705
+          ],
+          "float32_contract_assigned_srgb_rgba16": [
+            28420,
+            34632,
+            28995,
+            55705
+          ],
+          "float32_contract_converted_p3_rgba16": [
+            29643,
+            34448,
+            29440,
+            55705
+          ],
+          "composite_linear_float64": [
+            0.15768833725692233,
+            0.2413332861397084,
+            0.1645695200674469
+          ],
+          "converted_linear_from_delivered_codes_float64": [
+            0.17254128110663522,
+            0.23854962648809747,
+            0.17001336531439057
+          ],
+          "converted_minus_assigned_rgb16": [
+            1223,
+            -184,
+            445
+          ]
+        },
+        {
+          "xy": [
+            128,
+            32
+          ],
+          "lower_source_linear_f32": [
+            0.15119999647140503,
+            0.4039999842643738,
+            0.12999999523162842,
+            0.4000000059604645
+          ],
+          "lower_source_p3_rgba16": [
+            27864,
+            43789,
+            25944,
+            26214
+          ],
+          "upper_source_p3_rgba16": [
+            47000,
+            37000,
+            30000,
+            32768
+          ],
+          "top_weight_exact": "4096/13107",
+          "bottom_visible_weight_exact": "9011/43690",
+          "coverage_exact": "67993/131070",
+          "alpha_code_before_round_exact": "67993/2",
+          "neutral_p3_rgba16": [
+            40770,
+            39878,
+            28473,
+            33997
+          ],
+          "assigned_srgb_rgba16": [
+            40770,
+            39878,
+            28473,
+            33997
+          ],
+          "converted_p3_rgba16": [
+            40613,
+            39908,
+            29747,
+            33997
+          ],
+          "float32_contract_neutral_p3_rgba16": [
+            40770,
+            39878,
+            28473,
+            33997
+          ],
+          "float32_contract_assigned_srgb_rgba16": [
+            40770,
+            39878,
+            28473,
+            33997
+          ],
+          "float32_contract_converted_p3_rgba16": [
+            40613,
+            39908,
+            29747,
+            33997
+          ],
+          "composite_linear_float64": [
+            0.34495923431820674,
+            0.3285551011342772,
+            0.15832211620863731
+          ],
+          "converted_linear_from_delivered_codes_float64": [
+            0.3420531324194144,
+            0.3291020312425288,
+            0.17383355148687563
+          ],
+          "converted_minus_assigned_rgb16": [
+            -157,
+            30,
+            1274
+          ]
+        },
+        {
+          "xy": [
+            129,
+            32
+          ],
+          "lower_source_linear_f32": [
+            0.15160000324249268,
+            0.4039999842643738,
+            0.12999999523162842,
+            0
+          ],
+          "lower_source_p3_rgba16": [
+            27898,
+            43789,
+            25944,
+            0
+          ],
+          "upper_source_p3_rgba16": [
+            65000,
+            65000,
+            65000,
+            0
+          ],
+          "top_weight_exact": "0",
+          "bottom_visible_weight_exact": "0",
+          "coverage_exact": "0",
+          "alpha_code_before_round_exact": "0",
+          "neutral_p3_rgba16": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "assigned_srgb_rgba16": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "converted_p3_rgba16": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "float32_contract_neutral_p3_rgba16": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "float32_contract_assigned_srgb_rgba16": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "float32_contract_converted_p3_rgba16": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "composite_linear_float64": [
+            0,
+            0,
+            0
+          ],
+          "converted_linear_from_delivered_codes_float64": [
+            0,
+            0,
+            0
+          ],
+          "converted_minus_assigned_rgb16": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "xy": [
+            130,
+            32
+          ],
+          "lower_source_linear_f32": [
+            0.15199999511241913,
+            0.4039999842643738,
+            0.12999999523162842,
+            0
+          ],
+          "lower_source_p3_rgba16": [
+            27933,
+            43789,
+            25944,
+            0
+          ],
+          "upper_source_p3_rgba16": [
+            23000,
+            23000,
+            23000,
+            65535
+          ],
+          "top_weight_exact": "5/8",
+          "bottom_visible_weight_exact": "0",
+          "coverage_exact": "5/8",
+          "alpha_code_before_round_exact": "327675/8",
+          "neutral_p3_rgba16": [
+            23000,
+            23000,
+            23000,
+            40959
+          ],
+          "assigned_srgb_rgba16": [
+            23000,
+            23000,
+            23000,
+            40959
+          ],
+          "converted_p3_rgba16": [
+            23000,
+            23000,
+            23000,
+            40959
+          ],
+          "float32_contract_neutral_p3_rgba16": [
+            23000,
+            23000,
+            23000,
+            40959
+          ],
+          "float32_contract_assigned_srgb_rgba16": [
+            23000,
+            23000,
+            23000,
+            40959
+          ],
+          "float32_contract_converted_p3_rgba16": [
+            23000,
+            23000,
+            23000,
+            40959
+          ],
+          "composite_linear_float64": [
+            0.1010525954762915,
+            0.1010525954762915,
+            0.1010525954762915
+          ],
+          "converted_linear_from_delivered_codes_float64": [
+            0.10105259547629152,
+            0.1010525954762915,
+            0.10105259547629154
+          ],
+          "converted_minus_assigned_rgb16": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "xy": [
+            0,
+            0
+          ],
+          "lower_source_linear_f32": [
+            0.10000000149011612,
+            0.41999998688697815,
+            0.12999999523162842,
+            0.800000011920929
+          ],
+          "lower_source_p3_rgba16": [
+            22884,
+            44562,
+            25944,
+            52428
+          ],
+          "upper_source_p3_rgba16": [
+            28000,
+            28000,
+            28000,
+            65535
+          ],
+          "top_weight_exact": "5/8",
+          "bottom_visible_weight_exact": "9/40",
+          "coverage_exact": "17/20",
+          "alpha_code_before_round_exact": "222819/4",
+          "neutral_p3_rgba16": [
+            26762,
+            33429,
+            27474,
+            55705
+          ],
+          "assigned_srgb_rgba16": [
+            26762,
+            33429,
+            27474,
+            55705
+          ],
+          "converted_p3_rgba16": [
+            28092,
+            33234,
+            27947,
+            55705
+          ],
+          "float32_contract_neutral_p3_rgba16": [
+            26762,
+            33429,
+            27474,
+            55705
+          ],
+          "float32_contract_assigned_srgb_rgba16": [
+            26762,
+            33429,
+            27474,
+            55705
+          ],
+          "float32_contract_converted_p3_rgba16": [
+            28092,
+            33234,
+            27947,
+            55705
+          ],
+          "composite_linear_float64": [
+            0.13880492591088053,
+            0.2235100816137382,
+            0.14674631554147669
+          ],
+          "converted_linear_from_delivered_codes_float64": [
+            0.15384156359257412,
+            0.2206915552272721,
+            0.15216534993979075
+          ],
+          "converted_minus_assigned_rgb16": [
+            1330,
+            -195,
+            473
+          ]
+        },
+        {
+          "xy": [
+            255,
+            34
+          ],
+          "lower_source_linear_f32": [
+            0.2019999921321869,
+            0.40299999713897705,
+            0.12999999523162842,
+            0.800000011920929
+          ],
+          "lower_source_p3_rgba16": [
+            31901,
+            43740,
+            25944,
+            52428
+          ],
+          "upper_source_p3_rgba16": [
+            23000,
+            23000,
+            23000,
+            65535
+          ],
+          "top_weight_exact": "5/8",
+          "bottom_visible_weight_exact": "9/40",
+          "coverage_exact": "17/20",
+          "alpha_code_before_round_exact": "222819/4",
+          "neutral_p3_rgba16": [
+            25732,
+            30312,
+            23823,
+            55705
+          ],
+          "assigned_srgb_rgba16": [
+            25732,
+            30312,
+            23823,
+            55705
+          ],
+          "converted_p3_rgba16": [
+            26617,
+            30174,
+            24399,
+            55705
+          ],
+          "float32_contract_neutral_p3_rgba16": [
+            25732,
+            30312,
+            23823,
+            55705
+          ],
+          "float32_contract_assigned_srgb_rgba16": [
+            25732,
+            30312,
+            23823,
+            55705
+          ],
+          "float32_contract_converted_p3_rgba16": [
+            26617,
+            30174,
+            24399,
+            55705
+          ],
+          "composite_linear_float64": [
+            0.1277757052169452,
+            0.18097944507284444,
+            0.10871492378641097
+          ],
+          "converted_linear_from_delivered_codes_float64": [
+            0.13721924694944235,
+            0.1792185339409515,
+            0.11427561178851108
+          ],
+          "converted_minus_assigned_rgb16": [
+            885,
+            -138,
+            576
+          ]
+        }
+      ],
+      "precision": {
+        "recommended_rgb16_tolerance": 1,
+        "recommended_alpha16_tolerance": 0,
+        "max_anchor_rgb_float32_vs_float64_difference": 0,
+        "max_full_raster_rgb_float32_vs_float64_difference": 1,
+        "max_full_raster_alpha_difference": 0,
+        "neutral_changed_channels_count": 0,
+        "converted_changed_channels_count": 12,
+        "float32_contract": "Source seed arithmetic; source linear RGB and alpha; delivered composite linear RGB/alpha; conversion input/output linear RGB. Weights/matrix arithmetic remain Float64."
+      },
+      "checks": {
+        "assignment_preserves_every_delivered_channel": true,
+        "conversion_preserves_every_delivered_alpha": true,
+        "fully_transparent_site_is_zero_rgba": true,
+        "upper_only_site_retains_upper_rgb": true,
+        "overlap_alpha_exact_half_rounds_up": true,
+        "opaque_inputs_with_layer_opacity_are_translucent": true,
+        "conversion_is_numerically_distinct_from_assignment": true,
+        "anchor_rgb_float_precision_within_one": true,
+        "all_8960_pixel_rgb_float_precision_within_one": true,
+        "alpha_float_precision_is_exact": true
+      },
+      "canonical_raster_hashes": {
+        "layout": "256x35 row-major interleaved RGBA, each channel big-endian unsigned16;71680bytes per raster. Not PNG/TIFF file hashes.",
+        "sha256": {
+          "lower_source_rgba16": "b172eb982f779f819388468b882464688b4dc0dfa0f691b12d1d5b138f9b0115",
+          "upper_source_rgba16": "9b99ab9ad07ac1dee50444c8d81e9806a4e735f8beb649e0fa437670b026eac3",
+          "neutral_p3_float64": "78acce86eddee842fe59bdb02fd2ca3385b3c910303efb05c17941ab7d51353c",
+          "assigned_srgb_float64": "78acce86eddee842fe59bdb02fd2ca3385b3c910303efb05c17941ab7d51353c",
+          "converted_p3_float64": "5818d455c32cf631688cf5c27dc40dfc413430a85c51a7190dc80045d765952b",
+          "neutral_p3_float32_contract": "78acce86eddee842fe59bdb02fd2ca3385b3c910303efb05c17941ab7d51353c",
+          "assigned_srgb_float32_contract": "78acce86eddee842fe59bdb02fd2ca3385b3c910303efb05c17941ab7d51353c",
+          "converted_p3_float32_contract": "9c5d7bfbe20b64ab8f5d8f3216fb082d03fe9a5e7b8316c265c6484a51f88792"
+        }
+      },
+      "failed_numeric_attempts": [],
+      "limits": "Numerical oracle only; no runtime, signed output, named-save or device claim. Source container bytes were not generated; source raster hashes identify the independently reconstructed encoded samples. Expected values are independent of the fixture author's oracle."
+    }
+  },
+  "plannedSelectors": [
+    "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3PrecisionCarriesPointwiseColorThroughNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody"
+  ],
+  "priorEvidence": "No passing Canon/GIF/S03 replay. Prior28/30 layered method is concretely affected by now-obsolete negative assertion; run it together with new assignment path.",
+  "next": "Complete grouped fixture review; obtain Pro5 released40 codec/Store/host exact dependencies; compose current base, author/root/independent preflight; then one focused signed input on29/35. No PR until Astra exact acknowledgment.",
+  "cutoffs": {
+    "intake": "2026-12-14T21:35:00Z",
+    "final": "2026-12-14T21:49:00Z"
+  }
+}
