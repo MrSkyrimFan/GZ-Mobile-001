@@ -1,6 +1,6 @@
 {
-  "recorded_at": "2026-12-14 19:59:29 UTC",
-  "status": "SOURCE_AND_DETACHED_INPUT_CLEAR; TRIGGER_UNPUBLISHED",
+  "recorded_at": "2026-12-14 20:16:28 UTC",
+  "status": "DIAGNOSTIC_RUNNING; NO_NEW_ANDROID_RESULT",
   "role": "Pro2 sole evidence reader",
   "claim": 7711568853,
   "original": {
@@ -29,7 +29,7 @@
     "head": "20c935a80cc72062aceac19419a82a60a6c544de",
     "tree": "baf223c08b23a6e4fa6425b98b8372ba3b1daad6",
     "parent": "918911fcca7c04ac518da6741f3465339dae2ebe",
-    "published": false,
+    "published": true,
     "app_leaves": 1092,
     "check_leaves": 1098,
     "overlays": [
@@ -118,14 +118,23 @@
     "api29_replay": false
   },
   "watch": {
-    "active": false,
-    "published": false,
+    "active": true,
+    "published": true,
     "reader": "Pro2 root",
-    "last_request": null
+    "last_request": "2026-12-14 20:14:50 UTC"
   },
   "next": "Final board read and preflight; publish once and timestamp first discovery. No PR or Standard slot.",
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "final": "2026-12-14T21:49:00Z"
+  },
+  "run": {
+    "id": 49381081545,
+    "attempt": 1,
+    "publication_requested_at": "2026-12-14 20:08:20 UTC",
+    "discovery_requests": [
+      "2026-12-14 20:08:26 UTC",
+      "2026-12-14 20:11:32 UTC"
+    ]
   }
 }

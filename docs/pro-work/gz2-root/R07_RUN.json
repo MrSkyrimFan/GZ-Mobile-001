@@ -1,0 +1,250 @@
+{
+  "role": "Pro2 sole evidence reader",
+  "application": {
+    "branch": "gpt/gz2-profile-app",
+    "head": "3fffffdf507e1f858df7d7ab837f72d43fea4aab",
+    "tree": "6cdcf2d8c14011dfb4ff8a477700d0061770e01a",
+    "parent": "7c9c55704fb24d958700532a995b3da0db9997ab",
+    "overlays": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b99e66cc269cbd3076db7b97db2af899e44e0d79"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a91e6e630fe0174d558af05bfb12628cd70540e7"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bed12df244ca427d8bd81e1340d21c0c285e40ac"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e6bbc6633014c62dcc54088e59a21d6886dc1f70"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPrecisionBridge.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8461d2da958d4b27e6c1cefbac020a4e891d13a5"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6fc39be8885b4308c7f68d51b0dc940e3e71fb5a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "08d00581b6493397df4e2183562977ba1a769475"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f78f267fb19d4d6497ceb2975355349e0faa1d80"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb"
+      }
+    ],
+    "diff": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+        "old": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+        "new": "f78f267fb19d4d6497ceb2975355349e0faa1d80"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "old": "00832f6e70c520da99630083edde8203414a66a3",
+        "new": "a91e6e630fe0174d558af05bfb12628cd70540e7"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "old": "547860374ba103fa767835cc1fd545a5add18b70",
+        "new": "b99e66cc269cbd3076db7b97db2af899e44e0d79"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+        "old": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+        "new": "bed12df244ca427d8bd81e1340d21c0c285e40ac"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+        "old": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+        "new": "e6bbc6633014c62dcc54088e59a21d6886dc1f70"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPrecisionBridge.kt",
+        "old": "2f5da4d62401f702b8b2550c7e1f11369d94b7ac",
+        "new": "8461d2da958d4b27e6c1cefbac020a4e891d13a5"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "old": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+        "new": "6fc39be8885b4308c7f68d51b0dc940e3e71fb5a"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+        "old": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+        "new": "08d00581b6493397df4e2183562977ba1a769475"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+        "old": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+        "new": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+        "new": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+        "new": "c2d63dcf13a608f14aedbc5644d75793583b40d8"
+      },
+      {
+        "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+        "new": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb"
+      }
+    ],
+    "totalLeaves": 1098,
+    "otherExistingLeaves": 1086,
+    "rootReadbacks": "Full untruncated tree, commit parent, ref; exact12 owner-released leaves and all other modes retained"
+  },
+  "check": {
+    "branch": "gpt/gz2-check-profile",
+    "head": "474801e39132528f9e6f54b78f91c69e20221743",
+    "tree": "06ca6cab81b7798c0449ca7597e4b2110d81bee3",
+    "parent": "3fffffdf507e1f858df7d7ab837f72d43fea4aab",
+    "published": false,
+    "totalLeaves": 1104,
+    "overlays": [
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "old": "22aaa461f530542121ac0f7d9842e514ba09df00",
+        "new": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "new": "4c61a3a018585071499b0a30f162772f9c641718",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "new": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "new": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "new": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "new": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+        "mode": "100644"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "new": "7b94c2fec1c525cf6a0fcbaab3e9ea8d99691a3a",
+        "mode": "100644"
+      }
+    ],
+    "workflow": "7b94c2fec1c525cf6a0fcbaab3e9ea8d99691a3a",
+    "syntax": {
+      "yaml": true,
+      "shell_blocks": 15,
+      "python_blocks": 2,
+      "api": [
+        29,
+        35
+      ],
+      "selector_count": 2,
+      "input_timeout_minutes": 35,
+      "tier_timeout_minutes": 25
+    },
+    "substitutions": [
+      [
+        "Verify Pro 2 Sony resized output",
+        "Verify Pro 2 layered profile custody"
+      ],
+      [
+        "branches: [\"gpt/gz2-check-arw\"]",
+        "branches: [\"gpt/gz2-check-profile\"]"
+      ],
+      [
+        "PILOT_APP_COMMIT: ad65d8c702c2cf5675c2c416b621a8967f958983",
+        "PILOT_APP_COMMIT: 3fffffdf507e1f858df7d7ab837f72d43fea4aab"
+      ],
+      [
+        "EXPECTED_APPLICATION_TREE: 6dd1106da9596107f9c25658310bd91bc62cf463",
+        "EXPECTED_APPLICATION_TREE: 6cdcf2d8c14011dfb4ff8a477700d0061770e01a"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.AndroidArwSizedTest#resizedSonyKeepsNamedWorkAndFrozenTiffRetryWithIndependentOutputs",
+        "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3PrecisionCarriesPointwiseColorThroughNamedReopen,com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody"
+      ]
+    ],
+    "literalWorkflow": "name: Verify Pro 2 layered profile custody\n\non:\n  push:\n    branches: [\"gpt/gz2-check-profile\"]\n\npermissions:\n  actions: read\n  contents: read\n\nenv:\n  PILOT_APP_COMMIT: 3fffffdf507e1f858df7d7ab837f72d43fea4aab\n  EXPECTED_APPLICATION_TREE: 6cdcf2d8c14011dfb4ff8a477700d0061770e01a\n  ORG_GRADLE_PROJECT_gzPhoneTestInstall: \"true\"\n\njobs:\n  inputs:\n    runs-on: ubuntu-latest\n    timeout-minutes: 35\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\n        with:\n          fetch-depth: 16\n      - name: Verify the application source pin\n        run: |\n          bash -n .github/scripts/android-shard-runner.sh\n          bash -n .github/scripts/android-test-with-receipts.sh\n          python3 - <<'PY'\n          import runpy\n          from pathlib import Path\n          from decimal import Decimal\n\n          \n          planner = runpy.run_path(\".github/scripts/android-shard-inventory.py\")\n          baseline = {f\"fixture.{name}#test\": Decimal(weight) for name, weight in zip(\"ABCDE\", \"98765\")}\n          sha = planner[\"digest\"](baseline)\n          legacy = planner[\"build_plan\"](baseline, sha, [])\n          assert [item[\"classes\"] for item in legacy[\"shards\"]] == [\n              [\"fixture.A\", \"fixture.D\", \"fixture.E\"], [\"fixture.B\", \"fixture.C\"],\n          ]\n          assert legacy == planner[\"build_plan\"](baseline, sha, [], 2)\n          four = planner[\"build_plan\"](baseline, sha, [\"fixture.E#new\"], 4)\n          assert [item[\"classes\"] for item in four[\"shards\"]] == [\n              [\"fixture.A\"], [\"fixture.B\"], [\"fixture.C\"], [\"fixture.D\", \"fixture.E\"],\n          ]\n          full, shards = planner[\"validate_plan\"](four)\n          assert set().union(*shards) == set(baseline) | {\"fixture.E#new\"}\n          assert sum(map(len, shards)) == len(full)\n          assert planner[\"verified_summary\"](full, shards, shards)[\"full\"][\"sha256\"] == planner[\"digest\"](full)\n          for invalid in (shards[:-1], [shards[0], shards[0], *shards[2:]]):\n              try:\n                  planner[\"verified_summary\"](full, shards, invalid)\n              except ValueError:\n                  continue\n              raise AssertionError(\"Accepted incomplete or duplicate shard results\")\n          baseline_six = {**baseline, \"fixture.F#test\": Decimal(\"4\")}\n          six = planner[\"build_plan\"](baseline_six, planner[\"digest\"](baseline_six), [\"fixture.F#new\"], 6)\n          full_six, shards_six = planner[\"validate_plan\"](six)\n          assert len(shards_six) == 6 and all(shards_six)\n          assert set().union(*shards_six) == set(baseline_six) | {\"fixture.F#new\"}\n          assert planner[\"verified_summary\"](full_six, shards_six, shards_six)[\"result\"] == \"passed\"\n          for invalid in (shards_six[:-1], [shards_six[0], shards_six[0], *shards_six[2:]]):\n              try:\n                  planner[\"verified_summary\"](full_six, shards_six, invalid)\n              except ValueError:\n                  continue\n              raise AssertionError(\"Accepted incomplete or duplicate six-shard results\")\n          PY\n          test \"$(git rev-parse HEAD^)\" = \"$PILOT_APP_COMMIT\"\n          test \"$(git rev-parse \"$PILOT_APP_COMMIT^{tree}\")\" = \"$EXPECTED_APPLICATION_TREE\"\n          git diff --exit-code \"$PILOT_APP_COMMIT\" HEAD -- . ':(exclude).github/**'\n      - name: Check the two runner selector modes before provisioning an emulator\n        run: |\n          temp_dir=$(mktemp -d \"${RUNNER_TEMP}/gz-android-selectors.XXXXXX\")\n          mkdir -p \"$temp_dir/sdk/build-tools/36.0.0\"\n          printf '#!/usr/bin/env bash\\nexit 73\\n' > \"$temp_dir/sdk/build-tools/36.0.0/apksigner\"\n          chmod +x \"$temp_dir/sdk/build-tools/36.0.0/apksigner\"\n          printf x > \"$temp_dir/placeholder.apk\"\n          printf '%s\\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest' > \"$temp_dir/classes\"\n          printf '%s\\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest#onlyMethod' > \"$temp_dir/methods\"\n          probe() {\n            local label=$1 expected=$2 status=0\n            shift 2\n            ANDROID_HOME=\"$temp_dir/sdk\" bash .github/scripts/android-shard-runner.sh \\\n              --receipts \"$temp_dir/$label\" --apk \"$temp_dir/placeholder.apk\" \\\n              --test-apk \"$temp_dir/placeholder.apk\" \"$@\" > \"$temp_dir/$label.log\" 2>&1 || status=$?\n            if [[ \"$expected\" == reject ]]; then\n              [[ \"$status\" != 0 && \"$status\" != 73 && ! -d \"$temp_dir/$label\" ]]\n            else\n              [[ \"$status\" == 73 ]] && cmp \"$temp_dir/$expected\" \"$temp_dir/$label/$expected.csv\"\n            fi || { cat \"$temp_dir/$label.log\"; return 1; }\n          }\n          probe class-ok classes --with-recovery true --classes \"$temp_dir/classes\"\n          probe method-ok methods --with-recovery false --methods \"$temp_dir/methods\"\n          probe mixed reject --with-recovery false --classes \"$temp_dir/classes\" --methods \"$temp_dir/methods\"\n          probe repeated reject --with-recovery false --classes \"$temp_dir/classes\" --classes \"$temp_dir/classes\"\n          probe empty reject --with-recovery false --methods ''\n          probe recovery-with-method reject --with-recovery true --methods \"$temp_dir/methods\"\n      - name: Select the exact affected mounted tests\n        run: |\n          mkdir -p pilot-input\n          printf '%s\\n' 'com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3PrecisionCarriesPointwiseColorThroughNamedReopen,com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody' > pilot-input/precheck-methods.csv\n      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3\n        with:\n          distribution: temurin\n          java-version: \"17\"\n      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd\n      - run: sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\"\n      - uses: gradle/actions/setup-gradle@v4\n        with:\n          gradle-version: \"9.6.0\"\n      - name: Verify brand and no forbidden permissions\n        run: |\n          reject_matches() {\n            local status\n            if grep -R -nE \"$@\"; then\n              return 1\n            else\n              status=$?\n              if [ \"$status\" -ne 1 ]; then\n                return \"$status\"\n              fi\n            fi\n          }\n          reject_matches 'ChromaVale|Focavera|com[.]greenezone[.](chromavale|focavera)' app/src/main app/build.gradle.kts settings.gradle.kts\n          reject_matches 'android[.]permission[.](INTERNET|READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' app/src/main\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093\n        with:\n          name: pilot-signed-inputs-and-shard-plan\n          path: raw-fixture-seed\n          run-id: 49206711122\n          github-token: ${{ github.token }}\n      - name: Extract all eleven unchanged camera originals from the verified test APK\n        run: |\n          printf '%s  %s\\n' 'ea60f1c010e0f4c7fa0f29b62a8de401ed7475a8aa02887e75e54222fa541927' raw-fixture-seed/test.apk | sha256sum --check --strict\n          assets=app/src/androidTest/assets/raw_samples\n          mkdir -p \"$assets\"\n          while read -r digest name; do\n            unzip -p raw-fixture-seed/test.apk \"assets/raw_samples/$name\" > \"$assets/$name\"\n            printf '%s  %s\\n' \"$digest\" \"$assets/$name\" | sha256sum --check --strict\n          done <<'FIXTURES'\n          8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38 canon_350d_raw_pixls_758.cr2\n          e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a canon_450d_raw_pixls_1353.cr2\n          0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595 canon_400d_raw_pixls_1764.cr2\n          775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be canon_40d_raw_pixls_2101.cr2\n          fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f canon_30d_raw_pixls_1791.cr2\n          08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c canon_1000d_raw_pixls_1616.cr2\n          db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033 canon_20d_raw_pixls_1018.cr2\n          876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1 sony_a7s_iii_raw_pixls_5417.arw\n          0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e canon_500d_raw_pixls_911.cr2\n          19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3 canon_t1i_pixls_1222.cr2\n          bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e canon_kiss_pixls_1258.cr2\n          FIXTURES\n      - name: Verify existing and provision missing RAW fixtures\n        run: bash .github/scripts/prepare-camera-raw-fixtures.sh\n      - name: Verify JVM and assemble one exact app and instrumentation pair\n        run: |\n          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest\n          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk\n          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk\n          for fixture in canon_20d_raw_pixls_1018.cr2 sony_a7s_iii_raw_pixls_5417.arw; do\n            cmp -- \"app/src/androidTest/assets/raw_samples/$fixture\" \\\n              <(unzip -p pilot-input/test.apk \"assets/raw_samples/$fixture\")\n          done\n          aapt=\"$ANDROID_HOME/build-tools/36.0.0/aapt\"\n          signer=\"$ANDROID_HOME/build-tools/36.0.0/apksigner\"\n          app_id=\"$(\"$aapt\" dump badging pilot-input/app.apk | sed -n \"1s/^package: name='\\([^']*\\)'.*$/\\1/p\")\"\n          test_id=\"$(\"$aapt\" dump badging pilot-input/test.apk | sed -n \"1s/^package: name='\\([^']*\\)'.*$/\\1/p\")\"\n          [[ \"$app_id\" == com.greenezone.gzphotoeditor.phonetest.v* && \"$test_id\" == \"$app_id.test\" ]]\n          unzip -Z1 pilot-input/app.apk | grep -Fx 'classes.dex'\n          \"$signer\" verify --verbose --print-certs --min-sdk-version 29 pilot-input/app.apk > pilot-input/app-signature.txt\n          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt\n          \"$signer\" verify --verbose --print-certs pilot-input/test.apk > pilot-input/test-signature.txt\n          (cd pilot-input && sha256sum app.apk test.apk > apks.sha256)\n          git rev-parse HEAD > pilot-input/pilot-checkout.txt\n          git rev-parse \"$PILOT_APP_COMMIT^{tree}\" > pilot-input/application-tree.txt\n      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: pilot-signed-inputs-and-shard-plan\n          path: pilot-input/\n          if-no-files-found: error\n\n  exact-repair-precheck:\n    needs: inputs\n    runs-on: ubuntu-latest\n    timeout-minutes: 25\n    strategy:\n      fail-fast: false\n      matrix:\n        api: [29, 35]\n    env:\n      GZ_SHARD_API: ${{ matrix.api }}\n      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\n      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093\n        with:\n          name: pilot-signed-inputs-and-shard-plan\n          path: pilot-input\n      - name: Verify the exact shared app and test APK bytes\n        run: |\n          mkdir -p pilot-receipts\n          git rev-parse HEAD | tee pilot-receipts/checkout.txt\n          cmp pilot-input/pilot-checkout.txt pilot-receipts/checkout.txt\n          (cd pilot-input && sha256sum -c apks.sha256)\n          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/\n      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3\n        with:\n          distribution: temurin\n          java-version: \"17\"\n      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd\n      - run: sdkmanager \"build-tools;36.0.0\"\n      - name: Enable KVM\n        run: |\n          echo 'KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules\n          sudo udevadm control --reload-rules\n          sudo udevadm trigger --name-match=kvm\n      - name: Run the exact mounted workflows on each Android tier\n        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d\n        with:\n          api-level: ${{ matrix.api }}\n          target: google_apis\n          arch: x86_64\n          profile: pixel_3a\n          ram-size: 2048M\n          pre-emulator-launch-script: |\n            sed -i '/^vm\\.heapSize=/d;/^hw\\.heapSize=/d' \"$ANDROID_AVD_HOME/test.avd/config.ini\"\n            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\\n' >> \"$ANDROID_AVD_HOME/test.avd/config.ini\"\n          disable-animations: true\n          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim\n          script: >-\n            bash .github/scripts/android-shard-runner.sh\n            --methods pilot-input/precheck-methods.csv\n            --receipts pilot-receipts\n            --with-recovery false\n            --durable-guest ${{ matrix.api == 35 && 'true' || 'false' }}\n            --apk pilot-input/app.apk\n            --test-apk pilot-input/test.apk\n      - name: Convert AndroidJUnitRunner messages into a JUnit receipt\n        if: always()\n        run: |\n          python3 .github/scripts/android-instrumentation-receipt.py \\\n            --raw pilot-receipts/ordinary.instrumentation.txt \\\n            --output pilot-receipts/ordinary/TEST-android-shard.xml\n      - name: Verify exact precheck identities\n        run: |\n          python3 - <<'PY'\n          import os\n          import runpy\n          from pathlib import Path\n\n          expected = Path(\"pilot-input/precheck-methods.csv\").read_text().strip().split(\",\")\n          inventory = runpy.run_path(\".github/scripts/android-shard-inventory.py\")\n          receipts = Path(\"pilot-receipts\")\n          inputs = Path(\"pilot-input\")\n          shard_api = os.environ[\"GZ_SHARD_API\"]\n          expected_heap = \"256m\" if shard_api == \"29\" else \"192m\"\n          if (receipts / \"api-level.txt\").read_text().strip() != shard_api or (receipts / \"heap.txt\").read_text().strip() != expected_heap:\n              raise SystemExit(\"Precheck guest API and heap do not match.\")\n          for witness in (\"ordinary.exit-code.txt\", \"ordinary.capture-exit-code.txt\", \"ordinary.guest-exit-proof.txt\"):\n              if (receipts / witness).read_text().strip() != \"0\":\n                  raise SystemExit(\"Precheck launcher or capture failed: \" + witness)\n          if shard_api == \"35\" and (receipts / \"guest-terminal.txt\").read_text() != \"0\\n\":\n              raise SystemExit(\"Android 15 precheck lacks a successful guest terminal receipt.\")\n          for witness, other in ((\"checkout.txt\", \"pilot-checkout.txt\"), (\"application-tree.txt\", \"application-tree.txt\")):\n              if (receipts / witness).read_text() != (inputs / other).read_text():\n                  raise SystemExit(\"Precheck exact source stamp differs: \" + witness)\n          if [line.split()[0] for line in (receipts / \"apks.sha256\").read_text().splitlines()] != [line.split()[0] for line in (inputs / \"apks.sha256\").read_text().splitlines()]:\n              raise SystemExit(\"Precheck signed APK byte identities differ from the build.\")\n          observed = inventory[\"read_reports\"](Path(\"pilot-receipts/ordinary\"), require_passed=True)\n          if not expected or len(set(expected)) != len(expected) or set(observed) != set(expected):\n              raise SystemExit(\"Expected every exact affected method, with zero skips or failures.\")\n          PY\n      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        if: always()\n        with:\n          name: pilot-precheck-api-${{ matrix.api }}\n          path: pilot-receipts/\n          if-no-files-found: error\n",
+    "independentReview": {
+      "reviewer": "gif_manifest",
+      "verdict": "CLEAR",
+      "scope": "Full app/check/tree/ref/parents/12leaf union/7overlays; exact5workflow substitutions; selectors @Test/imports/session callbacks; all required gates retained",
+      "received_at": "2026-12-14 20:16:28 UTC"
+    }
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3PrecisionCarriesPointwiseColorThroughNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody"
+  ],
+  "api": [
+    29,
+    35
+  ],
+  "discovery_requests": [],
+  "status_requests": [],
+  "completion_requests": [],
+  "watch": {
+    "active": false,
+    "published": false,
+    "reader": "Pro2 root",
+    "last_request": null
+  }
+}
