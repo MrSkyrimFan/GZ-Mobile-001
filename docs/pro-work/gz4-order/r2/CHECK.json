@@ -1,5 +1,5 @@
 {
-  "status": "PUBLISHED_DISCOVERY_PENDING",
+  "status": "RUNNING",
   "recorded_at": "2026-12-14 20:08:11 UTC",
   "source_authority_comment": 7712161106,
   "application": {
@@ -319,7 +319,17 @@
     "application_delta": "one fixture wait,2addedlines,1100otherleaves/modes unchanged",
     "check_delta": "seven private .github overlays; sixscriptsunchanged;5workflowlinesname/branch/app/tree/CSV",
     "preserved": "same15s, positive expectedindex assertion, fullhistory, no-op, UndoRedo, physicalEraser, namedreopen, pixels; allproductionexact",
-    "retry_scope": "only failed Regular method bothtiers;9 originalpasses retained; unfilteredJVM/bothAPK/signature/allRAW gates required"
+    "retry_scope": "only failed Regular method bothtiers;9 originalpasses retained; unfilteredJVM/bothAPK/signature/allRAW gates required",
+    "current_base": {
+      "verdict": "root and independent p10_codec_author CLEAR",
+      "head": "9b646526bf574cab3568aeefe2f1cdd7e115f339",
+      "tree": "d31f35c7e767c31591e245bb453a11816be6d1ef",
+      "parent": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+      "exact_same_application_tree": true,
+      "modified": 9,
+      "added": 3,
+      "unchanged_existing": 1089
+    }
   },
   "unchanged_dependencies": [
     {
@@ -354,7 +364,15 @@
     "head": "7054d42b78035666c26627619424826f1000ce35",
     "event": "push",
     "publication_requested_at": "2026-12-14 20:14:10 UTC",
-    "last_status_request": "2026-12-14 20:14:11 UTC",
-    "discovery_requested_at": "2026-12-14 20:14:11 UTC"
+    "last_status_request": "2026-12-14 20:17:37 UTC",
+    "discovery_requested_at": "2026-12-14 20:14:11 UTC",
+    "run_id": 49382266675,
+    "attempt": 1
+  },
+  "actual441carry": {
+    "head": "9b646526bf574cab3568aeefe2f1cdd7e115f339",
+    "tree": "d31f35c7e767c31591e245bb453a11816be6d1ef",
+    "parent": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "branch": "gpt/gz4-order-441"
   }
 }
