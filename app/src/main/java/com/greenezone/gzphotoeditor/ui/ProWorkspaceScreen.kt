@@ -10155,7 +10155,7 @@ internal fun ProWorkspaceScreenContent(
                                             onBrightnessRange = { request, range ->
                                                 if (ownsSelectedEffect(request)) {
                                                     updateEffect(request) { effect ->
-                                                        if (effect.spatialSource != null) effect
+                                                        if (!effect.acceptsBrightnessRange) effect
                                                         else effect.copy(brightnessRange = range)
                                                     }
                                                 }

@@ -72,7 +72,7 @@ data class ProEffectInstance(
     internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || expandsGroupAlpha
     internal val acceptsGroupMask: Boolean
         get() = groupInsetBevel || (!isSpatial && kind.supportsIsolatedGroupOutput())
-    internal val acceptsBrightnessRange: Boolean get() = !isSpatial || groupInsetBevel || expandsGroupAlpha
+    internal val acceptsBrightnessRange: Boolean get() = !isSpatial || insetBevel != null || groupInsetBevel || expandsGroupAlpha
     internal val acceptsRefinedMaskRange: Boolean get() = !isSpatial || insetBevel != null
 
     val label: String get() = when {
