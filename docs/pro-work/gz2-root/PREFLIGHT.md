@@ -1,3 +1,64 @@
+# Pro 2 GIF shared recovery — current composed preflight
+
+Date: 2026-12-14 02:17:54 UTC. Assignment7684226170; intake stops03:00UTC. Five-chat override applies: original Pro1 retired; successor alone uses gpt/gz6-*. Hourly record duty7685101213 acknowledged. Last full board through7685374610; actual main remains#428 and Pro4 owns the next Standard slot.
+
+## Current exact candidate
+
+- Application `a111173e3a67a1422654798ebd902d9a583b8025`, tree `1bd5dda251701450becc6d072f42686bdd02083c`, branch `gpt/gz2-pending-app`.
+- Sole parent actual#428 `43cec2bc092a2e93a279650badb16009474214eb`, tree `700beaba888bdbc52367d3a912d96dfa977da1ce`.
+- Private check `3d15af3e5af318cbe74c99ab40113c14e58410cd`, tree `2c834012f21c646dd7b4215bf497788157f1c68c`, immediate app parent. Planned one push `gpt/gz2-check-pending`.
+- Full untruncated connector trees: app1139/check1147 entries. Eight application leaves, nine .github-only leaves. All unclaimed blobs/modes remain exact; all affected preimages still match#426. No integration or canonical runner edit.
+
+| Application path | Blob |
+|---|---|
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingClipTest.kt` | `a5287943a22b129501fa1d05522b6c926af668bd` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingRootTest.kt` | `32bd5c2b203eacb3e9e2a44139f35258cf269979` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoRelinkTest.kt` | `ce2edecbbf0716347f99ccfb8efab5ab15f62ca7` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/GifRootPublishTest.kt` | `5a9995f144ebbfa199eee0c96c77f571ccb2e049` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt` | `4ddb57ccaa4319d05e0201e8589ef68d59867c46` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootPublishProbe.kt` | `66f7995854c04d73765c72d68ad4c60b288c3e11` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryController.kt` | `9e90b166d517e8183753508231fcab5852cffc6b` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryStore.kt` | `11c0a086d3892e2abb1a91a7e5137d01dba4bf7d` |
+
+## Retained first result
+
+Run49193080480 attempt1 is terminal failure, with complete S01 same-locator passes on bothAPI29/35. Actual APKv2 cryptographic signatures/content digests/manifests, archive SHA/size/CRC, source/pair/heaps/raw/JUnit/exits were independently verified. See [R1_FAILURE.md](R1_FAILURE.md), exact601ec595 and its full evidence.
+
+Native interruption was never invoked: adb exec-out returned transport0 for a missing remote readiness file, so seed stopped before instrumentation; ordinary native resume then lacked seed state. Corrected root helper uses adb shell -T remote exits for all three run-as reads and records proven fresh absence. Native source/fixture unchanged. Preserve both original partial passes and all failures; S01 is excluded from the next selection.
+
+## Pending collision and correction
+
+Cold pending fallback recreated its frozen recipe with the native owner at revision0 even when that owner had newer acknowledged editing work. The durable guard correctly refused lower revisions. Both verified photo and imported-GIF/video sources share this original G04/S03 defect.
+
+Maker/Controller now classify absent, verified same-owner and held roots under one publication mutex. Full source/history/named verification and exact version recheck precede adoption of the current capture. Frozen export request/stage remain independent. Retired/foreign/unreadable/unverifiable roots remain held; only absent draft plus absent version permits fallback. Cancellation and active-route/suppressed-restore/unverified-legacy bypasses are unchanged. No journal, Video workspace, decoder, schema or budget edit.
+
+Productioncfac9a25, photo976f81bb, clip98bb59a7 and helper9a359405 were independently reviewed. Before dispatch, the photo fixture's Activity Back was corrected to actual focused-window instrumentation Back, with dialog absence and no native departure. Clip Reverse uses direct click and explicit scrub. These are pre-run source corrections, not runtime failures.
+
+## Exact affected qualification
+
+- `com.greenezone.gzphotoeditor.GifRootPublishTest#interruptedNativePublicationRecoversTheAcknowledgedTimeline`
+- `com.greenezone.gzphotoeditor.GifPendingRootTest#pendingExportRestoresNewerNativeWorkAcrossRestarts`
+- `com.greenezone.gzphotoeditor.GifPendingClipTest#pendingClipKeepsNewerNativeWorkAcrossColdMounts`
+
+Native seed is held after actual candidate verification and before marker removal/acknowledgment, then externally force-stopped. Distinct-process recovery must adopt the prior acknowledged generation, retain full history/named/source custody, Undo/Redo, fresh edit and actual decoded GIF.
+
+Photo pending preparation retains a real stage through protected-original destination refusal, acknowledges a newer native root, then is externally stopped. Next process must adopt that root, hold unavailable sources, preserve state through Cancel/wrong bytes, recover exact original, perform one fresh edit, then be externally stopped again. Final distinct process delivers old frozenG/R/B47/23/31cs and currentB/G/R31/47/23cs, with full root/history/named/source custody.
+
+Imported-GIF witness uses cold compositions within one process, no external-stop claim. It restores newer Playback/frame1/history over older frozen reverse, performs Ping-pong R+1 and real Undo/Redo, remounts again, and independently parses/decodes actual frozenB/G/R31/47/23cs versus currentR/G/B/G23/47/31/47cs. Both loop2 and320×320; original/named/native root remain exact.
+
+Private driver: one native seed, two photo stopped preparation phases, then three completed ordinary methods with both resume arguments in all four command forms. Both verifiers and raw/JUnit/exit gates are required. Stopped starts are not completed passes. Original35min inputs/25min tier budgets, API29/35 heaps256m/192m, unfiltered JVM/build, RAW/signing and durableAPI35 requirements remain. Both Python helpers AST/compile, complete shell/YAML/run blocks and orchestration review are clear. Root is sole CI reader; all three source helpers finished.
+
+## Finite original-row disposition
+
+G04 existing named/unnamed/current/retained-history photo and animated source relink, playhead/history recovery and separate unfinished private-export receipts retain scope. G05 old/new legacy framing, refusal/adoption, same-locator and moved-source/corpus receipts retain scope. Actual#420 retains49171595571(two methods/API), and actual#423 merge52707dee retains49177731558(three source-consistency methods/API) plus original compile-only49176517155; no duplicate CI reads.
+
+- S01 GIF: retain both current same-locator passes and prior G04/G05 source cases. Pending-source refusal/recovery still requires this input's result.
+- S02 GIF: no new format/bound; retain G05 old/new/legacy and G04 v2/v6/named custody. This input must preserve healthy named bytes and acknowledged native generation through interruption.
+- S03 GIF: distinguish actual interrupted native publication from saved-timeline reopening; protect newer native editing alongside frozen earlier export, including a further edit/restart. Still unqualified until runtime completes.
+- Shared S01/S02/S03 remain open across remaining Regular/Collage/Pro/child/format work. Sol owns shared/native codec/journal and Regular/Collage; Pro1 successor owns Pro/P09; Pro3 interchange. Physical provider grants, OEM behavior, platform migration, Q01 and owner acceptance remain separate. No whole shared-row closure, handset or release claim.
+
+## Historical first preflight
+
 # Pro 2 GIF shared recovery — composed preflight
 
 Date: 2026-12-14 01:38:45 UTC. User prompt delivered 2026-12-14 01:08:24 UTC (Astra7684314958). New intake closes03:00UTC.
@@ -54,3 +115,4 @@ Root alone owns the future run's discovery/status/log/artifact/receipt reads, mi
 Cold pending-export restoration reuses a native owner with fresh revision0/history, so later edits can conflict with a newer same-owner durable root. Source-only mapping is active; no correction is included here. Frozen export and active editing root must remain distinct. A blind revision bump is not authorized because the root can contain newer authored work. Return exact disposition in#251 before any separate claim.
 
 No handset, Video, release, canonical scripts/docs, shared primitive, Pro1/P09/host, Pro3 PSD, Pro4 effects, Pro5 Actions or Pro6 persistence changes.
+
