@@ -30,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.GifExportGuard
 import com.greenezone.gzphotoeditor.editor.GifPreviewDiagnostics
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
+import com.greenezone.gzphotoeditor.editor.GifPhotoPixelPins
 import com.greenezone.gzphotoeditor.editor.GifPhotoSource
 import com.greenezone.gzphotoeditor.editor.GifVerifiedVideo
 import com.greenezone.gzphotoeditor.editor.PendingExport
@@ -1085,10 +1086,18 @@ private suspend fun encodeGifStage(
             val writingAt = System.nanoTime()
             val sourcePins = if (document.encodingPalette.sharedAdaptive) mutableMapOf<String, ProMaskSourceRef>()
                 else null
+            val pixelPins = GifPhotoPixelPins(document)
             measured.buffered(65_536).use { stream ->
                 GifEncoder.write(stream, document, cancel = { encode.ensureActive() }) { index ->
-                    GifPhotoSource.decode(context, document, index,
+                    val source = GifPhotoSource.decode(context, document, index,
                         document.size.maxEdge * 2, 1_100_000L, sourcePins) { encode.ensureActive() }
+                    try {
+                        pixelPins.check(document.frames[index], source) { encode.ensureActive() }
+                        source
+                    } catch (failure: Throwable) {
+                        source.recycle()
+                        throw failure
+                    }
                 }
             }
             timing?.add("pipelineTotal", System.nanoTime() - writingAt)
