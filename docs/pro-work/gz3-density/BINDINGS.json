@@ -166,5 +166,226 @@
         "sha": "6821aa2488fadb213381940678786084e3671058"
       }
     ]
+  },
+  "lossCorrection": {
+    "base": "43cec2bc092a2e93a279650badb16009474214eb",
+    "app": "c035a012469119811454244107a2fa6d4d09ddeb",
+    "tree": "374821e41cbda6540c10e702a145206da87ce469",
+    "check": "3f03087d12f918acf7cd84c17d10b71ed33eed8c",
+    "check_tree": "5c6e4f0993eedfee616cf888f742ca1fc3b53c09",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCodec.kt": "31c141dcf0218421e7eccedfdf216ade15406212",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdModel.kt": "fdc65df2949abd20281340d600368545fe6eed30",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "b504d383b7fddfd2527c7861e79e1e141add364f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdEditableMaskExport.kt": "c96a680e1c158eb4faeadbeba827852e404384dd",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdPixelMaskTest.kt": "d6a6f442108b434e1cdfb57fc9fdc263f2261fa8",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdDensityTest.kt": "cc61273398131756c70cd5ddf3761f8d1148a274",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdRouteTest.kt": "3d415f099f3bcb9c7e89b214aa856f39f2cecf14"
+    },
+    "input": {
+      "artifact_id": 16712530023,
+      "archive_bytes": 213024592,
+      "archive_sha256": "91fd26cc49229b9b62eca0272408d234364a004a67a37733790c3b83074eeed0",
+      "archive_digest_matched": true,
+      "crc_verified": true,
+      "entries": [
+        "apks.sha256",
+        "app-signature.txt",
+        "app.apk",
+        "application-tree.txt",
+        "pilot-checkout.txt",
+        "precheck-methods.csv",
+        "test-signature.txt",
+        "test.apk"
+      ],
+      "check": "3f03087d12f918acf7cd84c17d10b71ed33eed8c",
+      "application_commit": "c035a012469119811454244107a2fa6d4d09ddeb",
+      "application_tree": "374821e41cbda6540c10e702a145206da87ce469",
+      "selectors": [
+        "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint"
+      ],
+      "apks": [
+        {
+          "file": "app.apk",
+          "size": 70993612,
+          "sha256": "4eb1ac31055853736e96bd32ebe051e5f8a072a6527b8ac35ae806c12ec819e5",
+          "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+          "v2_signers": [
+            {
+              "algorithm": "0x103",
+              "signature_verified": true,
+              "content_digest_verified": true,
+              "certificate_sha256": "b2bb5a3ab1d10d57aedcd4af3fa0a652150595e6fb1e6438851b8b03db9b7f69",
+              "public_key_sha256": "4f538df0dd1bbc331f73ba8fe3a2a2e7af99eacdffbd01dec0de456f061094dd"
+            }
+          ],
+          "archived_apksigner_receipt": "app-signature.txt"
+        },
+        {
+          "file": "test.apk",
+          "size": 193700301,
+          "sha256": "919c03b1f73c960cb69b22cee60bf812317b0cd8ea3acc6489f49fabec1b5677",
+          "package": "com.greenezone.gzphotoeditor.phonetest.v29.test",
+          "v2_signers": [
+            {
+              "algorithm": "0x103",
+              "signature_verified": true,
+              "content_digest_verified": true,
+              "certificate_sha256": "b2bb5a3ab1d10d57aedcd4af3fa0a652150595e6fb1e6438851b8b03db9b7f69",
+              "public_key_sha256": "4f538df0dd1bbc331f73ba8fe3a2a2e7af99eacdffbd01dec0de456f061094dd"
+            }
+          ],
+          "archived_apksigner_receipt": "test-signature.txt"
+        }
+      ]
+    },
+    "tiers": {
+      "29": {
+        "artifact_id": 16712136126,
+        "archive_bytes": 399268,
+        "archive_sha256": "a645c7a93bcede610b721d525b37653b18e93b72372a299999eb4f6149045470",
+        "crc_verified": true,
+        "api": 29,
+        "heap": "256m",
+        "check": "3f03087d12f918acf7cd84c17d10b71ed33eed8c",
+        "application_tree": "374821e41cbda6540c10e702a145206da87ce469",
+        "input_artifact_id": 16712530023,
+        "apks": {
+          "app.apk": "4eb1ac31055853736e96bd32ebe051e5f8a072a6527b8ac35ae806c12ec819e5",
+          "test.apk": "919c03b1f73c960cb69b22cee60bf812317b0cd8ea3acc6489f49fabec1b5677"
+        },
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "selectors": [
+          "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint"
+        ],
+        "raw_starts": [
+          "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint"
+        ],
+        "raw_passes": [
+          "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint"
+        ],
+        "raw_failures": [],
+        "raw_terminal_codes": [
+          -1
+        ],
+        "junit": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "junit_cases": [
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint",
+            "failure": [],
+            "error": [],
+            "skipped": 0
+          }
+        ],
+        "exits": {
+          "ordinary.exit-code.txt": "0",
+          "ordinary.capture-exit-code.txt": "0",
+          "ordinary.guest-exit-proof.txt": "0"
+        },
+        "checks": {
+          "app-install.txt": true,
+          "test-install.txt": true,
+          "required_exits": true,
+          "raw_starts": true,
+          "raw_completions": true,
+          "raw_no_failure_skip": true,
+          "raw_terminal": true,
+          "guest_markers": true,
+          "junit_counts": true,
+          "junit_methods": true,
+          "junit_no_failure_skip": true,
+          "runner_status": true
+        },
+        "passed": true
+      },
+      "35": {
+        "artifact_id": 16711443939,
+        "archive_bytes": 1038423,
+        "archive_sha256": "ef1d6d63535e8f94ec4df28ecc036ea4e1e3ff27422ee959e21a533d8dbc774b",
+        "crc_verified": true,
+        "api": 35,
+        "heap": "192m",
+        "check": "3f03087d12f918acf7cd84c17d10b71ed33eed8c",
+        "application_tree": "374821e41cbda6540c10e702a145206da87ce469",
+        "input_artifact_id": 16712530023,
+        "apks": {
+          "app.apk": "4eb1ac31055853736e96bd32ebe051e5f8a072a6527b8ac35ae806c12ec819e5",
+          "test.apk": "919c03b1f73c960cb69b22cee60bf812317b0cd8ea3acc6489f49fabec1b5677"
+        },
+        "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+        "selectors": [
+          "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint"
+        ],
+        "raw_starts": [
+          "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint"
+        ],
+        "raw_passes": [
+          "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint"
+        ],
+        "raw_failures": [],
+        "raw_terminal_codes": [
+          -1
+        ],
+        "junit": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "junit_cases": [
+          {
+            "method": "com.greenezone.gzphotoeditor.AndroidProPsdRouteTest#mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint",
+            "failure": [],
+            "error": [],
+            "skipped": 0
+          }
+        ],
+        "exits": {
+          "ordinary.exit-code.txt": "0",
+          "ordinary.capture-exit-code.txt": "0",
+          "ordinary.guest-exit-proof.txt": "0",
+          "guest-terminal.txt": "0",
+          "guest-dispatch.exit-code.txt": "0"
+        },
+        "checks": {
+          "app-install.txt": true,
+          "test-install.txt": true,
+          "required_exits": true,
+          "durable_capture": true,
+          "raw_starts": true,
+          "raw_completions": true,
+          "raw_no_failure_skip": true,
+          "raw_terminal": true,
+          "guest_markers": true,
+          "junit_counts": true,
+          "junit_methods": true,
+          "junit_no_failure_skip": true,
+          "runner_status": true
+        },
+        "passed": true
+      }
+    }
+  },
+  "currentPsdReady": {
+    "base": "27f4629871859e793bba945c1d94b83989221b45",
+    "app": "1712ad86b1edb69448ff1c16ca5ce94768995372",
+    "tree": "fb57ce5e70d67c4cb39266cabb9af2e951206b3a",
+    "branch": "gpt/gz3-psd-ready",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCodec.kt": "31c141dcf0218421e7eccedfdf216ade15406212",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdModel.kt": "fdc65df2949abd20281340d600368545fe6eed30",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "b504d383b7fddfd2527c7861e79e1e141add364f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdEditableMaskExport.kt": "c96a680e1c158eb4faeadbeba827852e404384dd",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdPixelMaskTest.kt": "d6a6f442108b434e1cdfb57fc9fdc263f2261fa8",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdDensityTest.kt": "cc61273398131756c70cd5ddf3761f8d1148a274",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdRouteTest.kt": "3d415f099f3bcb9c7e89b214aa856f39f2cecf14"
+    },
+    "all_other_main_leaves": "verified unchanged",
+    "runtime_on_carried_head": false
   }
 }
