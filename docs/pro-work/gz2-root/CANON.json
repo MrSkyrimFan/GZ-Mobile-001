@@ -1,6 +1,6 @@
 {
-  "recorded_at": "2026-12-14 18:21:01 UTC",
-  "status": "CURRENT-BASE CANON/R07 SOURCE READY; original qualification retained; no Canon PR or reserved slot",
+  "recorded_at": "2026-12-14 18:31:59 UTC",
+  "status": "SOURCE READY on actual #437; reserved7709442023; awaiting Pro3 document release and Astra review/open clearance",
   "role": "PRO 2",
   "assignment": 7708464027,
   "claim": 7708899609,
@@ -10,11 +10,11 @@
   ],
   "root_host_ack": 7708933437,
   "base": {
-    "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
-    "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
+    "commit": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+    "tree": "32afdc25ad069e0be328086f40229d3097d39f90",
     "ordered_parents": [
-      "cd282f90f6d9bb6171d706e012a8384871edeb91",
-      "1ac1cccf0fc9fa47379aef541920d291e4b80394"
+      "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+      "56e6d99c5614ebd65640a912a5cf9adf5ca785a0"
     ]
   },
   "qualified": {
@@ -49,10 +49,10 @@
     }
   },
   "feature": {
-    "branch": "gpt/gz2-canon-436",
-    "commit": "ca61ab50b70594de19426124dd0811ce30b18156",
-    "tree": "0557dd08178e83490f080014930fb52aefef391c",
-    "sole_parent": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "branch": "gpt/gz2-canon-submit",
+    "commit": "17059aa8d7ad8089b0b8a62d332b7cd09671ce23",
+    "tree": "a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1",
+    "sole_parent": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
     "manifest": [
       {
         "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt",
@@ -127,12 +127,12 @@
         "writer": "Pro 2 exact qualified carry"
       }
     ],
-    "complete_tree_entries": 1145,
-    "leaves": 1086,
+    "complete_tree_entries": 1150,
+    "leaves": 1091,
     "modifications": 9,
     "additions": 0,
     "removals": 0,
-    "preserved_other_base_leaves": 1077,
+    "preserved_other_base_leaves": 1082,
     "private_paths": false,
     "new_runtime": false
   },
@@ -176,7 +176,18 @@
       "completed": "2026-12-14 18:10:07 UTC",
       "finding": "Exact final nine-file carry; all1077otherbaseleaves intact"
     },
-    "root": "Exact production diffs, released host, full current/qualified TIFF comparison, actual new204-line method and complete-tree/readback reviewed"
+    "root": "Exact production diffs, released host, full current/qualified TIFF comparison, actual new204-line method and complete-tree/readback reviewed",
+    "gif_overlay": {
+      "helper": "gif_applicability",
+      "completed": "2026-12-14 18:26:05 UTC",
+      "actual_tree": "32afdc25ad069e0be328086f40229d3097d39f90",
+      "finding": "Original methods never mount GIF. Recovery/state/files/per-call default-null probe stay GIF-local. Existing startup GIF export preparation, shared journal and NamedProjectIdentity unchanged; no invalidation or replay."
+    },
+    "final_437_tree": {
+      "helper": "gif_manifest",
+      "completed": "2026-12-14 18:29:25 UTC",
+      "finding": "Exact9qualifiedmodifiedblobs;1082otherbaseleaves/modes and8GIFleaves retained; TIFF ancestry unchanged"
+    }
   },
   "applicability": {
     "native144": "Absent oraExternalText remains null, populated typed Pro TIFF staysv117; new empty-Pro guards not entered. Canon is standaloneRegular; R07 has one populated typed layer.",
@@ -511,9 +522,116 @@
     "disposition": "Stopped unsupported URL after exposing error; used advertised fetch_workflow_run_artifacts for same original run. No mutation, status watch, bypass or test retry."
   },
   "next": {
-    "pro2": "Refresh on actual base if GIF#437 or later merges, receive Pro3 canonical released docs if assigned, post exact current-base READY, open only after Astra specific slot with full final overlap",
+    "pro2": "Receive Pro3 four released docs and Astra review; compose approved bytes; final READY then specific opening clearance. Finite original R07/R08/R18 review under7709513762 without unrelated reruns.",
     "pro3": "Canonical receipt preparation and sole Standard evidence",
     "astra": "Specific slot and final expected-head merge",
     "pro5": "Sole shared host writer; reconcile any changed host preimage"
+  },
+  "prepared_history": [
+    {
+      "base": {
+        "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+        "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
+        "ordered_parents": [
+          "cd282f90f6d9bb6171d706e012a8384871edeb91",
+          "1ac1cccf0fc9fa47379aef541920d291e4b80394"
+        ]
+      },
+      "feature": {
+        "branch": "gpt/gz2-canon-436",
+        "commit": "ca61ab50b70594de19426124dd0811ce30b18156",
+        "tree": "0557dd08178e83490f080014930fb52aefef391c",
+        "sole_parent": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+        "manifest": [
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "308e3ef0f1495508002ea3cabc8f13fdd657a449",
+            "preimage": "9c16d32a13a7815216362972a7ede5653aacc8b3",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+            "preimage": "9791b6b5daace9881558596e204a2f7a39aae92a",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/CanonCr2Sensor.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "6c773caed8d93092976cb104cbf26535a5ce17b4",
+            "preimage": "427bd6175c2cb374f921232994bcc0d068378ab6",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOptics.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "d93ce3abf02e76d6977c4278e270b6195dde7b8e",
+            "preimage": "b1804c9ab79b3a2239d91d347b02a73c66fbb834",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOpticsDevelop.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "cd4ec763a9d6f95cc01687932b7671b8ddafac98",
+            "preimage": "a40b16620fc77fce206dd7a028322ab563008909",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularRawCameraSource.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "09f4f414bc39b27a63a56ce96a2e7d73f61b98ba",
+            "preimage": "ccd56cb6c1e9420a7713dfd50050c32573f5cbd3",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+            "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
+            "writer": "Pro 5; released composition only"
+          },
+          {
+            "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularCanonNativeLatticeTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "fd9047bdda79965f5990c57bb9741cf26c36e000",
+            "preimage": "55ee946085b6d0ab7059cb9f5902f93ae12cfaa9",
+            "writer": "Pro 2 exact qualified carry"
+          },
+          {
+            "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularOpticsTest.kt",
+            "mode": "100644",
+            "type": "blob",
+            "sha": "1ed7ba710bc06d47a536b5850d6d24a5c53fc48d",
+            "preimage": "85cb1e00842d8385a818781e73022873bb6d72e3",
+            "writer": "Pro 2 exact qualified carry"
+          }
+        ],
+        "complete_tree_entries": 1145,
+        "leaves": 1086,
+        "modifications": 9,
+        "additions": 0,
+        "removals": 0,
+        "preserved_other_base_leaves": 1077,
+        "private_paths": false,
+        "new_runtime": false
+      },
+      "status": "Historical #436 preparation"
+    }
+  ],
+  "coordination": {
+    "source_handoff": 7709631207,
+    "claim": 7709593563,
+    "reservation": 7709442023,
+    "priority": 7709513762
   }
 }

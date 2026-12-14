@@ -1,5 +1,5 @@
 {
-  "recorded_at": "2026-12-14 18:01:21 UTC",
+  "recorded_at": "2026-12-14 18:31:59 UTC",
   "role": "PRO 2",
   "mode": "Reserve",
   "authority": {
@@ -11,7 +11,7 @@
     "intake_cutoff": "2026-12-14T21:35:00Z",
     "handoff_cutoff": "2026-12-14T21:49:00Z"
   },
-  "status": "GIF PR#437 OPEN under Astra7708861862; Standard owner Pro3; no merge claim",
+  "status": "GIF #437 VERIFIED MERGED by Astra; original R1/R3/R5 retained; no Pro2 CI watch",
   "base": {
     "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
     "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
@@ -474,8 +474,8 @@
     "Standard exact checkout/tree/ordered parents, required build and artifact gates remain with Pro 3; slot and merge with Astra."
   ],
   "next": {
-    "owner": "Pro 2",
-    "action": "Post READY, then assigned Canon/R07 source applicability; obtain PhotoEditorScreen composition only from Pro 5."
+    "owner": "Pro2",
+    "action": "Receive Pro3 four released docs and Astra review; compose approved bytes; final READY then specific opening clearance. Finite original R07/R08/R18 review under7709513762 without unrelated reruns."
   },
   "watches": {
     "new_scoped_runs": [],
@@ -498,5 +498,28 @@
     "last_new_comment": 7708915363,
     "announcement": 7708933437,
     "root_ci_requests": 0
+  },
+  "actual_merge": {
+    "time": "2026-12-14 18:29 UTC",
+    "sha": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+    "tree": "32afdc25ad069e0be328086f40229d3097d39f90",
+    "parents": [
+      "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+      "56e6d99c5614ebd65640a912a5cf9adf5ca785a0"
+    ],
+    "exactEight": true,
+    "CIReader": "Pro3 only; release7709398615, no duplicate read",
+    "sourceApplicability": "GIF-specific composition, state, files and per-call probe do not enter Canon Regular or TIFF Regular-Pro-Regular; unchanged startup preparation and shared journal, NamedProjectIdentity.",
+    "merged_at": "2026-12-14T18:22:21Z",
+    "astra_receipt": 7709442023,
+    "pro3_standard_receipt": 7709398615,
+    "standard_run": 49355732796,
+    "attempt": 1,
+    "synthetic": "b9512ec506a1a65d9609d47b0f9cc7b53cfd7fdf",
+    "artifact": 16790894803,
+    "artifact_sha256": "6e675476c2629929cf227b665afae3ea5ac8d3059f199badc5ca67ad6dac381f",
+    "apk_sha256": "9f9903e379a42b682f9cf0c584bc0cde0df2de3511aecdbc515a01ca0aa0b71b",
+    "reader": "Pro3 only",
+    "android": "Standard skipped; original scoped signed evidence retained"
   }
 }

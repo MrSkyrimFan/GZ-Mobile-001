@@ -1,3 +1,17 @@
+# Current Pro2 checkpoint — 2026-12-14 18:31:59 UTC
+
+**GIF #437 is merged:** actual main **6a51c2c116599ac62a5d9af627d2fea5ccda156b**, tree **32afdc25ad069e0be328086f40229d3097d39f90**, ordered #436 then56e6d99c. Astra's actual receipt7709442023 follows Pro3's sole Standard49355732796/1 receipt7709398615. Root verified merged PR, actual tree, parents and8files; no duplicate CI read. All original GIF scopes and failures remain unchanged.
+
+**Canon/R07 source READY:** `gpt/gz2-canon-submit` **17059aa8d7ad8089b0b8a62d332b7cd09671ce23**, tree **a4a8001dc0f509e8e9e9c76327f50d2bd7d105f1**, sole actual#437. Exactly9qualified modifications,1082otherbaseleaves and8GIFleaves preserved. Pro5host591a09c2/pre132d86af and fullS06TIFF9791→ae5(+204/-0) intact. Source review completed18:26:05; independent finaltree18:29:25. #437's GIF-local state/routes/probe do not enter the original Canon/R07 methods; startup preparation/shared interfaces unchanged. No replay or new runtime credit. Original proof remains49206711122 onfe31cafa.
+
+Reservation7709442023 and source handoff7709631207 await Pro3's approved4document release, Astra's requested review before composition, then explicit finalhead opening clearance. No Canon PR yet. Root owns submission; Pro3 Standard/canonical records; Pro5 shared host; Astra slot/merge. Finite R07/R08/R18 original-outcome review under7709513762 is active, with no further production path claim.
+
+Reserve remains active; Sol parked. Delivery17:51:19UTC; intake21:35/final21:49UTCDecember14. No Pro2 CI watch or handset/Video/release action.
+
+---
+
+## Historical checkpoint and original proof
+
 # Pro 2 Canon/R07 applicability — 2026-12-14 18:21:01 UTC
 
 **Qualified original scope prepared on actual #436; no new test run and no Canon PR.** `gpt/gz2-canon-436` is **ca61ab50b70594de19426124dd0811ce30b18156**, tree **0557dd08178e83490f080014930fb52aefef391c**, sole parent **3e9d6020bd193586139dd2a1eba6b0db2d22e09e**. Application runtime remains credited to original **fe31cafaae98cf69101fc4e9fc6ef82e39d73b30**, tree **53bde16a4799f0945028cbe726603cfc777c8a5e**, signed check **675235e6eb39cbaa1c48cd47c992872d8f0ca804**, run **49206711122 attempt1**.
