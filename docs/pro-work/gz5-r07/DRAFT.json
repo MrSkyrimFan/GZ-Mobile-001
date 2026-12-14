@@ -1,0 +1,24 @@
+{
+  "status": "SOURCE DRAFT — intake checkpoint; no implementation or runtime claims",
+  "base": "2c8b41b819946c1190f484cabd77dd0ebcc43215",
+  "branch": "gpt/gz5-r07-src",
+  "contract": [
+    "7710831460",
+    "7710190362",
+    "7710583586",
+    "7710912271"
+  ],
+  "ownedPaths": {
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt": "da866128fd0037204ad2390380316289da292176",
+    "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt": "ce50dfe88126f8022b1b3b681f987d4f7f0e324b"
+  },
+  "plan": [
+    "Add outer NativeWork version40 only for assigned finish retained in consuming layered precision Pro context; classify context before finish deduplication.",
+    "Carry strictly integral layeredBaseVersion27..38 and preserve exact tier order/existing decode validation.",
+    "Guard full decode and named loaders against old-label downgrade and all non40 roots against the new field.",
+    "Leave legacy encoder collector call order/membership unchanged to retain old canonical bytes.",
+    "Change only Store layered-finish explanation, preserving exact S03 publication observer."
+  ],
+  "protected": "No model/controller/ProStore/renderer/source/budget/geometry/publisher changes. No CI, artifacts, logs, PR or merge; root owns those and parent UI.",
+  "next": "Read codec/store at base and inspect all relevant encode/decode/load context gates before implementation."
+}
