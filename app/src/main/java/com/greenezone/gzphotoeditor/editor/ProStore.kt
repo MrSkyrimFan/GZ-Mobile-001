@@ -164,6 +164,7 @@ object ProStore {
     private const val PHOTO_BEVEL_RANGE_VERSION = 142
     private const val GROUP_STYLE_MASK_VERSION = 143
     private const val ORA_EXTERNAL_TEXT_VERSION = 144
+    private const val DISPLACEMENT_RANGE_VERSION = 145
     private const val ORA_EXTERNAL_TEXT = "oraExternalText"
     private const val MAX_ORA_EXTERNAL_TEXT_BASE64 = 349_528
     private const val TIFF_LAYER = "verifiedTiff16Source"
@@ -673,6 +674,7 @@ object ProStore {
         var hasLinkedRange = false
         var hasBevelMaskRange = false
         var hasPhotoBevelRange = false
+        var hasDisplacementRange = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
@@ -708,9 +710,11 @@ object ProStore {
                 require(record.length() == 5 + listOf(hasMask, isSpatial, hasRange).count { it })
                 require(ids.add(effectId))
                 if (hasRange) {
-                    require((!isSpatial || (isBevel && version >= PHOTO_BEVEL_RANGE_VERSION)) &&
+                    require((!isSpatial || (isBevel && version >= PHOTO_BEVEL_RANGE_VERSION) ||
+                        (isDisplacement && version >= DISPLACEMENT_RANGE_VERSION)) &&
                         recordVersion >= CONDITIONAL_EFFECT_RECORD_VERSION && scope != ProEffectScope.GROUP_OUTPUT)
                     hasPhotoBevelRange = hasPhotoBevelRange || isBevel
+                    hasDisplacementRange = hasDisplacementRange || isDisplacement
                     val range = record.getJSONObject(BRIGHTNESS_RANGE)
                         .readBrightnessRange(recordVersion >= CHANNEL_EFFECT_RANGE_RECORD_VERSION)
                     hasChannelInStack = hasChannelInStack || range.channel != ProEffectRangeChannel.BRIGHTNESS
@@ -756,8 +760,11 @@ object ProStore {
                     if (hasRefinedRange) {
                         require(version >= FILTER_REFINED_RANGE_VERSION)
                         if (isSpatial) {
-                            require(isBevel && version >= BEVEL_REFINED_MASK_RANGE_VERSION && !hasFixedAttachment)
-                            hasBevelMaskRange = true
+                            require(!hasFixedAttachment &&
+                                ((isBevel && version >= BEVEL_REFINED_MASK_RANGE_VERSION) ||
+                                    (isDisplacement && version >= DISPLACEMENT_RANGE_VERSION)))
+                            hasBevelMaskRange = hasBevelMaskRange || isBevel
+                            hasDisplacementRange = hasDisplacementRange || isDisplacement
                         }
                         expectedKeys = expectedKeys + ProColorRangeCodec.FIELD + COLOR_RANGE_REFINEMENT
                     }
@@ -816,6 +823,7 @@ object ProStore {
         if (version == LINKED_FILTER_RANGE_VERSION) require(hasLinkedRange)
         if (version == BEVEL_REFINED_MASK_RANGE_VERSION) require(hasBevelMaskRange)
         if (version == PHOTO_BEVEL_RANGE_VERSION) require(hasPhotoBevelRange)
+        if (version == DISPLACEMENT_RANGE_VERSION) require(hasDisplacementRange)
         return ids
     }
 
@@ -1469,6 +1477,11 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer ->
+                    layer.effectStack?.effects?.any {
+                        it.displacement != null && (it.brightnessRange != null || it.paintedMask?.refinedRange != null)
+                    } == true
+                } -> DISPLACEMENT_RANGE_VERSION
                 document.oraExternalText != null -> ORA_EXTERNAL_TEXT_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupStyleMask } == true ->
                     GROUP_STYLE_MASK_VERSION
@@ -1694,7 +1707,7 @@ object ProStore {
             JsonReader(StringReader(data)).use { reader ->
                 reader.isLenient = true
                 val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
-                if (document.usesOraExternalTextWire() && data.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
+                if (document.usesStrictEnvelopeWire() && data.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
                 decode(document, recoverLegacyRecipe)
             }
         } catch (_: Exception) { null }
@@ -1846,7 +1859,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..ORA_EXTERNAL_TEXT_VERSION) return null
+            if (version !in 1..DISPLACEMENT_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -2244,8 +2257,8 @@ object ProStore {
             JsonReader(StringReader(data)).use { reader ->
                 reader.isLenient = true
                 val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
-                if ((document.usesOraExternalTextWire() ||
-                    document.optJSONObject(RESET_DOCUMENT)?.usesOraExternalTextWire() == true) &&
+                if ((document.usesStrictEnvelopeWire() ||
+                    document.optJSONObject(RESET_DOCUMENT)?.usesStrictEnvelopeWire() == true) &&
                     data.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_BYTES) return null
                 decodeProject(document, data.length)
             }
@@ -2256,7 +2269,7 @@ object ProStore {
         if (encodedChars > MAX_PROJECT_BYTES) return null
         val resetValue = json.remove(RESET_DOCUMENT)
         val reset = resetValue as? JSONObject
-        if (json.usesOraExternalTextWire() || reset?.usesOraExternalTextWire() == true) {
+        if (json.usesStrictEnvelopeWire() || reset?.usesStrictEnvelopeWire() == true) {
             if (resetValue != null && reset == null) return null
             if (json.toString().toByteArray(Charsets.UTF_8).size > MAX_BYTES ||
                 reset?.toString()?.toByteArray(Charsets.UTF_8)?.size?.let { it > MAX_BYTES } == true) return null
@@ -2286,6 +2299,8 @@ object ProStore {
                 )
             } else decode(it, recoverLegacyRecipe = true)
         }
+        if (baseline == null && reset != null &&
+            json.optInt("version", -1) == DISPLACEMENT_RANGE_VERSION) return null
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
                     it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() ||
@@ -2612,7 +2627,7 @@ object ProStore {
                 DISPLACEMENT_VERSION, FILTER_REFINED_RANGE_VERSION, FIXED_FILTER_RANGE_VERSION,
                 ROTATED_FIXED_FILTER_RANGE_VERSION, MIRRORED_FIXED_FILTER_RANGE_VERSION, DISABLED_FILTER_MASK_VERSION,
                 LINKED_FILTER_RANGE_VERSION, VERTICAL_DISPLACEMENT_VERSION, BEVEL_REFINED_MASK_RANGE_VERSION,
-                PHOTO_BEVEL_RANGE_VERSION
+                PHOTO_BEVEL_RANGE_VERSION, DISPLACEMENT_RANGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }
@@ -2782,6 +2797,9 @@ object ProStore {
 
     private fun JSONObject.usesOraExternalTextWire(): Boolean =
         has(ORA_EXTERNAL_TEXT) || optInt("version", -1) == ORA_EXTERNAL_TEXT_VERSION
+
+    private fun JSONObject.usesStrictEnvelopeWire(): Boolean =
+        usesOraExternalTextWire() || optInt("version", -1) == DISPLACEMENT_RANGE_VERSION
 
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
