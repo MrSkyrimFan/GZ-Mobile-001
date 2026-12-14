@@ -153,3 +153,23 @@ The inherited unmasked shadow/softness/tint and Outer stroke mounted methods wil
 [Before-write claim and proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685524663). The next private workflow seeds all11 canonical RAW originals from Pro4's own retained input16710197188, test APK5eb90b49c2c0a74e2cab208d6bafd7ebe7b53f410379f90adeae9f57ca9cef37. Root rehashed the actual APK and every nested asset; all11 canonical hashes and all five declared sizes match. The canonical verifier and original unfiltered JVM/build/signing gates stay intact. This avoids the concretely reported external-download timeout while changing no camera bytes or application code. Six private runner scripts remain pinned. No new style-mask CI has been published at this checkpoint.
 
 The original row remains open beyond this current action: photo displacement incoming Brightness/RGB and refined copied Color Range masks remain explicit support boundaries. Do not infer whole-row completion or new named operations. Pro1 owns later144 model/store work; a later owner store must never be replaced by this143 component during current-base carry. Intake cutoff03:15UTC remains.
+
+
+## Completed style-mask source and composed qualification input
+
+Final codec/raster/custody component **f21d5a5580f01806f23bbd249aa17bdfe8573485**, ProStyleMaskTest blob **5848c526aa9d9e23a601279c3445921613d94634**. All402 source lines, actual API receiver declarations and field order were reviewed by author, root and an independent cross-reviewer. Native probes cover320×240; the second render is640×480 with preview=true, not a downsampled proxy witness. Actual143/142 mixed current/Reset, a real142 photo-bevel downgrade discriminator, same-instance structural witness, independent95/120 bytes,8192/8193points, near32MiB masked-hard admission, and named healthy-byte custody/refusal/recovery are explicit.
+
+**Application fdc4ff65f9bcfb028ff01544ddc9eac9a65cc11d**, tree **a631ba3717978de8eca8d50e796a8b007cb671d0**, sole parent actual#429fd645b103b8c8246f8a49b3be68bb7ab0a89d29f, branch gpt/gz4-stylemask-app. Root verified all1138 recursive tree entries: exactly the eight claimed leaves, no removed or unrelated leaf, same approved component blobs. Parent commit and tree read back exactly.
+
+**Prepared check389f72944be6559781696a14361c3e3d51bcd41c**, tree **52ae1c92199eecec8c6b59f1f597e9a7806d8480**, immediate application child. All1144 entries show only the seven private runner leaves differ; no application difference. Workflow **a743ab9617b3ee9e69636491483cba3d12c7c142** uses five identity/selector substitutions and the previously claimed own-input RAW seed block. All six scripts retain their exact qualified blobs. YAML parsing,13shell blocks and2inline Python blocks passed syntax checks. Original unfiltered JVM/build/signing gates,35/25-minute limits and256m/192m heaps remain.
+
+Exactly seven selected methods per tier:
+- com.greenezone.gzphotoeditor.ProStyleMaskTest#stylesMaskAddedAlphaAfterRangeAndGeometryAtNativeAndProxySizes
+- com.greenezone.gzphotoeditor.ProStyleMaskTest#projectionReaderActionsAndScratchKeepTheirExistingBoundaries
+- com.greenezone.gzphotoeditor.ProStyleMaskTest#native143KeepsEarlierStyleBytesAndRejectsForeignOrDowngradedMasks
+- com.greenezone.gzphotoeditor.ProStyleMaskTest#malformedModernNamedRecordsKeepHealthyBytesAndAllowLegitimateRecovery
+- com.greenezone.gzphotoeditor.ProStyleMaskUiTest#groupStyleMasksKeepIndependentCoverageAndReopen
+- com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#offsetGroupShadowExpandsAlphaInOrderAndReopensExactPixels
+- com.greenezone.gzphotoeditor.AndroidProPassThroughGroupGestureTest#outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels
+
+During preparation, some connector calls returned only `aborted before dispatch`, with no reason. Before write recovery, root confirmed no prepared app state had been stored and the proposed branch was absent. Supported explicit Git-object operations then succeeded with exact readbacks. No duplicate branch/check dispatch or speculative approval cause is claimed. Final independent composed-pin review is pending at this saved checkpoint; the check branch has not yet been published.
