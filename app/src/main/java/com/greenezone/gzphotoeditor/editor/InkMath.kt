@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -8,7 +9,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object InkMath {
-    data class EraseResult(val strokes: List<InkStroke>, val capacityExceeded: Boolean = false)
+    data class StrokeReplacement(val original: InkStroke, val fragments: List<InkStroke>)
+    data class EraseResult(
+        val strokes: List<InkStroke>,
+        val capacityExceeded: Boolean = false,
+        val replacements: List<StrokeReplacement> = emptyList()
+    )
 
     internal class StrokeMove(val index: Int, private val stroke: InkStroke, private val start: BrushPoint) {
         private val minX = stroke.points.minOf { it.x }
@@ -114,6 +120,7 @@ object InkMath {
         val from = previous?.takeIf { it.x.isFinite() && it.y.isFinite() } ?: BrushPoint(x, y)
         val capsule = Capsule(from, BrushPoint(x, y), aspect.toDouble())
         val result = ArrayList<InkStroke>(minOf(strokes.size + 4, maxStrokes))
+        val groups = ArrayList<StrokeReplacement>(strokes.size)
         var changed = false
         for (stroke in strokes) {
             // Round caps extend beyond a retained centerline endpoint. Include the
@@ -124,10 +131,26 @@ object InkMath {
                 ?: return EraseResult(strokes, capacityExceeded = true)
             if (pieces.size != 1 || pieces[0] !== stroke) changed = true
             result.addAll(pieces)
+            groups.add(StrokeReplacement(stroke, pieces))
         }
         // Intersections are computed in Double, then stored as Float. Repeating
         // an erase can round back to identical endpoints; preserve a true no-op.
-        return EraseResult(if (!changed || result == strokes) strokes else result)
+        if (!changed || result == strokes) return EraseResult(strokes)
+        // Assign fragment identities only after the complete geometric result fits.
+        // Anonymous legacy/CLEAR records keep their original representation.
+        val used = strokes.mapNotNullTo(mutableSetOf()) { it.id }
+        val replacements = groups.map { group ->
+            if (group.original.id == null) group else {
+                group.copy(fragments = group.fragments.mapIndexed { index, fragment ->
+                    if (index == 0) fragment else {
+                        var id: UUID
+                        do { id = UUID.randomUUID() } while (!used.add(id))
+                        fragment.copy(id = id)
+                    }
+                })
+            }
+        }
+        return EraseResult(replacements.flatMap { it.fragments }, replacements = replacements)
     }
 
     private fun clip(stroke: InkStroke, capsule: Capsule, radius: Double, available: Int): List<InkStroke>? {
