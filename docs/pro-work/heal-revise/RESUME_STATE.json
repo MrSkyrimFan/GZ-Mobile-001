@@ -5,7 +5,7 @@
   "claim": 7684295425,
   "startedAt": "2026-12-14 01:08:15 UTC",
   "intakeCutoff": "2026-12-14 03:00:00 UTC",
-  "stage": "PREFLIGHT_CLEAR_READY_TO_DISPATCH",
+  "stage": "QUALIFICATION_RUNNING",
   "base": {
     "commit": "e01cc0ae460d38067212be517e22278573232c97",
     "tree": "8d899ddc77bd88de035aeb6a964253474dd285f8",
@@ -208,7 +208,8 @@
     "tree": "510da905c55a7f16e834239a62a78f6d8ae6f590",
     "parent": "182fa08cab16aa1c01eb307f7f589455cc68d1f6",
     "branch": "gpt/check-heal-r2",
-    "published": false
+    "published": true,
+    "dispatchAt": "2026-12-14 01:22:56 UTC"
   },
   "preflight": {
     "author": "root",
@@ -227,6 +228,20 @@
   "helpers": {
     "model": "completed/stopped",
     "mounted": "completed/stopped",
-    "finalComposed": "completed/stopped"
+    "finalComposed": "completed; read-only original-P09 coverage map follow-up active; no CI"
+  },
+  "run": {
+    "id": 49191327067,
+    "attempt": 1,
+    "event": "push",
+    "head": "1d79678df35bfae504f8c181423f263a3c6f2185",
+    "branch": "gpt/check-heal-r2",
+    "dispatchAt": "2026-12-14 01:22:56 UTC",
+    "firstDiscoveryAt": "2026-12-14 01:23:13 UTC",
+    "lastStatusStart": "2026-12-14 01:26:00 UTC",
+    "inputJob": 151326971820,
+    "status": "in_progress",
+    "owner": "Pro1 root only",
+    "acceptedReceipt": 7684544957
   }
 }
