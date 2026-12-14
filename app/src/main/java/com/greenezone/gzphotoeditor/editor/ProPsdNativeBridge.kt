@@ -45,7 +45,8 @@ internal class ProPsdPreparedImport internal constructor(
             else {
                 val maskId = UUID.nameUUIDFromBytes(("psd-user-mask:" + layerId).toByteArray(Charsets.UTF_8)).toString()
                 layer.copy(paintedMask = ProPaintedMask(maskId, layerId, requireNotNull(layer.nativePlacementId),
-                    asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane))
+                    asset.source, enabled = imported.mask.enabled, importedPixelMask = imported.mask.plane,
+                    density = imported.mask.density))
             }
         }
         fun withGroupMasksAndClipping(nodes: List<ProLayerNode>): List<ProLayerNode> = nodes.map { node ->
@@ -144,7 +145,10 @@ internal object ProPsdNativeBridge {
             val editable = editableMasks[node.id]
             if (editable != null) {
                 review += ProOraRecordNote(node.id, node.name, when {
-                    editable.hasReducedDensity -> "PSD keeps an editable pixel mask with density and any brush strokes baked into its samples."
+                    editable.hasReducedDensity && editable.hasNativePaint ->
+                        "PSD keeps the pixel mask and its density separately. Native brush strokes are baked into the mask’s samples."
+                    editable.hasReducedDensity ->
+                        "PSD keeps the original color pixels, the editable pixel mask and its separate density."
                     editable.hasNativePaint -> "PSD keeps a separate editable pixel mask. Native brush strokes are baked into that mask’s samples."
                     else -> "PSD keeps the original color pixels and an independent editable pixel mask."
                 })
