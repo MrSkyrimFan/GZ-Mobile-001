@@ -372,10 +372,10 @@
     }
   },
   "currentPsdReady": {
-    "base": "27f4629871859e793bba945c1d94b83989221b45",
-    "app": "1712ad86b1edb69448ff1c16ca5ce94768995372",
-    "tree": "fb57ce5e70d67c4cb39266cabb9af2e951206b3a",
-    "branch": "gpt/gz3-psd-ready",
+    "base": "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
+    "app": "85c9f322497f1dbf9c0a59a103cbead4a94075cc",
+    "tree": "6f72df778e0c37f39b26ce039621c3289f1402f6",
+    "branch": "gpt/gz3-psd-submit",
     "paths": {
       "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCodec.kt": "31c141dcf0218421e7eccedfdf216ade15406212",
       "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdModel.kt": "fdc65df2949abd20281340d600368545fe6eed30",
@@ -386,7 +386,14 @@
       "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdRouteTest.kt": "3d415f099f3bcb9c7e89b214aa856f39f2cecf14"
     },
     "all_other_main_leaves": "verified unchanged",
-    "runtime_on_carried_head": false
+    "runtime_on_carried_head": false,
+    "baseTree": "b1e59eeeab43d3be565a5272e4001d70077bb40d",
+    "pr": 432,
+    "slotAcknowledgment": 7685925091,
+    "claim": 7685977638,
+    "submission": 7685988621,
+    "fullQueueReadAt": "2026-12-14 02:53:09 UTC",
+    "carryReview": "#431 actual tree b1e59eeeab43d3be565a5272e4001d70077bb40d/merge ae939a0eacf51007e3ae8c296ee92c11dcaa1b83 verified. Independent reviewer checked all five PSD and two ORA methods: empty image recipes do not reach RegularArcTextRaster; Regular Looks code/dialog unexercised. All Pro preimages unchanged. No new runtime implied."
   },
   "nativeCustody": {
     "app": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
@@ -429,6 +436,42 @@
     "modelComponent": "dc350ea827f4e9cc7482b30b3e36ff3f29cf5232",
     "storeComponent": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
     "hostComponent": "b80ce621ac6b9273dfc35d69ae29f2b706b61948",
-    "sharedGuard": "00832f6e70c520da99630083edde8203414a66a3"
+    "sharedGuard": "00832f6e70c520da99630083edde8203414a66a3",
+    "run": 49201051711,
+    "finalComposedReview": {
+      "app": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
+      "tree": "2bbeed96c7e1b7d56f0fbfd738168d606dda1e52",
+      "check": "6b238032ae7566544217c20eff36737d79b915d9",
+      "checkTree": "1c6a8495327179e349715698c4925ac54cfee2ea",
+      "paths": {
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraExternalText.kt": "f97fb9eea744419592538bfb4e4d36a3499de35f",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt": "84e08c5ab19369a50f133b2977f082e8327648db",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProImageGeometry.kt": "aa52c1389cf24e5cb9a22b1da45f1509b8e68fe6",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt": "c419f64b337b598939891da8f40935f1c27b9795",
+        "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt": "3b286dc493eae2411eab925e5abf3659e1718b8f",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt": "00832f6e70c520da99630083edde8203414a66a3",
+        "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt": "204301abc288168e3e6a11330024acdc8e65bd03",
+        "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProOraCustodyTest.kt": "0fd55b3888825511f3aa219385135feedff0ae34"
+      },
+      "reviewer": "actions_review",
+      "status": "source-clear; actual base PSD bridge0906 bound, all typed receivers and two complete fixtures clear"
+    }
+  },
+  "previousPsdReady": {
+    "base": "27f4629871859e793bba945c1d94b83989221b45",
+    "app": "1712ad86b1edb69448ff1c16ca5ce94768995372",
+    "tree": "fb57ce5e70d67c4cb39266cabb9af2e951206b3a",
+    "branch": "gpt/gz3-psd-ready",
+    "paths": {
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdCodec.kt": "31c141dcf0218421e7eccedfdf216ade15406212",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdModel.kt": "fdc65df2949abd20281340d600368545fe6eed30",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt": "b504d383b7fddfd2527c7861e79e1e141add364f",
+      "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdEditableMaskExport.kt": "c96a680e1c158eb4faeadbeba827852e404384dd",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdPixelMaskTest.kt": "d6a6f442108b434e1cdfb57fc9fdc263f2261fa8",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdDensityTest.kt": "cc61273398131756c70cd5ddf3761f8d1148a274",
+      "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProPsdRouteTest.kt": "3d415f099f3bcb9c7e89b214aa856f39f2cecf14"
+    },
+    "all_other_main_leaves": "verified unchanged",
+    "runtime_on_carried_head": false
   }
 }

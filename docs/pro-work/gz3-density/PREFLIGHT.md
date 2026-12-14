@@ -95,3 +95,10 @@ com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCust
 Native test covers defensivebytes, absent/empty/max, canonicalpath/Base64, version/duplicate/trailing/empty/downgrade/budgetrefusals, exactoldempty and current-onlyReset, actualnamed invalidResetrefusal preservingreference/content/original thenhealthysave. Mountedtest coverspopulateddirtycancel/essential/budgetrefusal, trueimport/save/deletearchive/freshkeyedOpen, selectedlayeredit/history/Reset, independent ZIP/XML/PNG, lastlayerclear/Undo, newworkclear. Namedpersistenceisnotsessionhistorypersistence; freshkeyedcompositionisnotprocessdeath. Actualpicker/results sourcebound; allcriticalwaits15secdiagnostic. Preflightcorrectedasyncnamedrowwait, exactarchiveexportnotice andrequiredXMLnonnull beforeCI; allassertionsretained.
 
 Exactcheck6b238032ae7566544217c20eff36737d79b915d9, tree1c6a8495327179e349715698c4925ac54cfee2ea, immediateappchild,7privateleaves only; sixscripts equalqualified3f03087d; fiveworkflow substitutions reverseexactly. Same35/25minute and256m/192m limits, RAW/unfilteredJVM/build/signing gates. Checknotpublished; no runtimequalificationyet. PSDREADY7685835313 separate.
+
+
+## Final native publication and actual#431 PSD submission
+
+Native app8724a592/check6b238032 final full pins/types/source review CLEAR: root, author and independent reviewer. Actual base bridge0906bdd reviewed; no reliance on pending PSDb504. Published02:49:33UTC, run49201051711 attempt1 discovered02:52:53 and full identity02:53:09, exact branch/event/head/workflow. Input151358475302 source/selector/RAW passed, unfiltered JVM/build executing. No Android result yet. All helpers stopped; root sole CI reader.
+
+Actual#431ae939a0e/treeb1e59eee ordered merge parents read, full11-path delta independently cleared for five PSD and two ORA methods. Exactly seven qualified PSD leaves carried to85c9f322497f1dbf9c0a59a103cbead4a94075cc/tree6f72df778e0c37f39b26ce039621c3289f1402f6/sole#431parent; every other base leaf/mode unchanged. Sol7685925091 slot, claim7685977638, fullqueue02:53:09 before own PR432. This carry is not a new runtime. Source/check/evidence scopes remain distinct.

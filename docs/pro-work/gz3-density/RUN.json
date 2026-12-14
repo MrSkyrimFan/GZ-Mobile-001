@@ -80,12 +80,35 @@
     "check": "6b238032ae7566544217c20eff36737d79b915d9",
     "check_tree": "1c6a8495327179e349715698c4925ac54cfee2ea",
     "branch": "gpt/gz3-check-ora",
-    "status": "prepared, not published; final independent pin review pending",
+    "status": "in_progress",
     "selectors": [
       "com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership",
       "com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport"
     ],
     "evidence_owner": "Pro3 root",
-    "intake_cutoff": "2026-12-14T03:00:00Z"
+    "intake_cutoff": "2026-12-14T03:00:00Z",
+    "id": 49201051711,
+    "attempt": 1,
+    "event": "push",
+    "publication_started": "2026-12-14 02:49:33 UTC",
+    "last_request_started": "2026-12-14 02:53:09 UTC",
+    "input_job": 151358475302,
+    "monitoring": "active: root sole reader",
+    "request_log": [
+      {
+        "at": "2026-12-14 02:49:34 UTC",
+        "kind": "initial discovery"
+      },
+      {
+        "at": "2026-12-14 02:52:49 UTC",
+        "reason": "Scheduled initial accepted-run discovery after 3m10s; root sole reader"
+      },
+      {
+        "at": "2026-12-14 02:53:09 UTC",
+        "reason": "Accepted-run discovery boundary: verify full run identity and input job, no polling"
+      }
+    ],
+    "source_review": "root/author/independent exact eight leaves, seven private leaves and typed APIs clear",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49201051711"
   }
 }
