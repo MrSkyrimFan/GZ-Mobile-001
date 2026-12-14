@@ -608,9 +608,9 @@ private fun GifMakerRouteContent(
     }
     val recovery = remember(recoveredExport) { recoveredExport?.let { PendingGifRecipe.decode(it.recipe) } }
     var restored by remember { mutableStateOf(recovery == null || session.route != null) }
-    var pendingPhotoHeld by remember { mutableStateOf(false) }
+    var pendingNativeHeld by remember { mutableStateOf(false) }
     if (!restored && recovery != null) {
-        if (pendingPhotoHeld) {
+        if (pendingNativeHeld) {
             AlertDialog(
                 onDismissRequest = { restored = true },
                 title = { Text("GIF edits need recovery") },
@@ -624,23 +624,24 @@ private fun GifMakerRouteContent(
         LaunchedEffect(recovery) {
             val route = if (recovery.document.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
             val pending = requireNotNull(recoveredExport)
-            if (recovery.document.video == null &&
-                recovery.document.photoTrack?.frames?.all { it.sourceIdentity != null } == true
+            if (recovery.document.video?.fingerprint != null ||
+                (recovery.document.video == null &&
+                    recovery.document.photoTrack?.frames?.all { it.sourceIdentity != null } == true)
             ) {
                 val native = try {
-                    rootRecovery.restorePendingPhoto(pending.nativeOwnerId ?: pending.id, onRecoverRoot)
+                    rootRecovery.restorePendingNative(pending.nativeOwnerId ?: pending.id, onRecoverRoot)
                 } catch (canceled: CancellationException) {
                     throw canceled
                 } catch (_: Exception) {
-                    GifRootRecoveryController.PendingPhotoRestore.HELD
+                    GifRootRecoveryController.PendingNativeRestore.HELD
                 }
                 when (native) {
-                    GifRootRecoveryController.PendingPhotoRestore.RESTORED -> return@LaunchedEffect
-                    GifRootRecoveryController.PendingPhotoRestore.HELD -> {
-                        pendingPhotoHeld = true
+                    GifRootRecoveryController.PendingNativeRestore.RESTORED -> return@LaunchedEffect
+                    GifRootRecoveryController.PendingNativeRestore.HELD -> {
+                        pendingNativeHeld = true
                         return@LaunchedEffect
                     }
-                    GifRootRecoveryController.PendingPhotoRestore.ABSENT -> Unit
+                    GifRootRecoveryController.PendingNativeRestore.ABSENT -> Unit
                 }
             }
             // A display name cannot identify a saved target. Only the exact

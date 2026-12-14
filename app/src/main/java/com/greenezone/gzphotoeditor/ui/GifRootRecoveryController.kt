@@ -88,26 +88,26 @@ internal class GifRootRecoveryController(private val context: Context) {
         }
     }
 
-    internal enum class PendingPhotoRestore { ABSENT, RESTORED, HELD }
+    internal enum class PendingNativeRestore { ABSENT, RESTORED, HELD }
 
     /** A frozen export does not replace newer acknowledged native editing work. */
-    suspend fun restorePendingPhoto(ownerId: String,
+    suspend fun restorePendingNative(ownerId: String,
         onVerified: (GifRootRecoveryStore.Snapshot) -> Unit
-    ): PendingPhotoRestore = publication.withLock {
+    ): PendingNativeRestore = publication.withLock {
         val restored = withContext(Dispatchers.IO) {
             val current = currentCoroutineContext()
             val saved = GifRootRecoveryStore.read(context)
             val draft = saved.draft
             when {
-                draft == null && saved.version == null -> PendingPhotoRestore.ABSENT to null
+                draft == null && saved.version == null -> PendingNativeRestore.ABSENT to null
                 draft == null || draft.capture.session.identity?.ownerId != ownerId ->
-                    PendingPhotoRestore.HELD to null
+                    PendingNativeRestore.HELD to null
                 else -> {
                     GifRootRecoveryStore.verify(context, draft) { current.ensureActive() }
                     check(GifRootRecoveryStore.read(context).version == saved.version) {
                         "The saved GIF work changed."
                     }
-                    PendingPhotoRestore.RESTORED to saved
+                    PendingNativeRestore.RESTORED to saved
                 }
             }
         }
