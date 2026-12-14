@@ -85,7 +85,13 @@ import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.NativeWorkMode
+import com.greenezone.gzphotoeditor.editor.NativeWorkState
+import com.greenezone.gzphotoeditor.editor.NamedProject
+import com.greenezone.gzphotoeditor.editor.ProHistory
+import com.greenezone.gzphotoeditor.editor.ProWorkBaseline
 import com.greenezone.gzphotoeditor.editor.NativeManifestRef
+import com.greenezone.gzphotoeditor.editor.NativeProViewContext
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkCodec
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
@@ -101,6 +107,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.SavedProject
 import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
 import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProStore
@@ -1778,23 +1785,6 @@ class AndroidRegularTiffSharpeningRouteTest {
                     adjust("Saturation", saturation)
                     editor.awaitRegular { it.ownerId == first.ownerId && it.document == recipe }
                     val profileTools = compose.onNodeWithTag("regular-develop-tools")
-                    profileTools.performScrollToNode(hasText("Color profile", substring = false))
-                    tap("Color profile")
-                    compose.onNodeWithTag("regular-working-profile-targets").performScrollToNode(hasText("Assign sRGB"))
-                    tap("Assign sRGB")
-                    val assigned = recipe.copy(precisionProfile = RegularProfileEdits(assignedSource = RegularWorkingProfile.SRGB))
-                    editor.awaitRegular { it.ownerId == first.ownerId && it.document == assigned }
-                    val beforeRefusal = activeWork()
-                    assertEquals(master, beforeRefusal.pro?.document)
-                    requestBring(editor, "Photo editing Pro")
-                    editor.waitText("Bring supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion for this layered 16-bit composition.")
-                    compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
-                        .assertIsEnabled().performTouchInput { click(center) }
-                    assertEquals(beforeRefusal, activeWork())
-                    compose.onNode(hasContentDescription("Undo", substring = false) and isEnabled())
-                        .assertIsDisplayed().performTouchInput { click(center) }
-                    editor.awaitRegular { it.ownerId == first.ownerId && it.document == recipe }
-
                     editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
                     editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
                     editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
@@ -1971,6 +1961,691 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertArrayEquals(lowerBytes, fixture.read(lowSource))
                     assertArrayEquals(upperBytes, fixture.read(highSource))
                     assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
+                }
+            }
+        }
+    }
+
+    @Test fun layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val p3 = RegularWorkingProfile.DISPLAY_P3
+        val profile = PrecisionWorkingProfiles.bytes(p3.space)
+        val size = ProPixelSize(WIDTH, HEIGHT)
+        val suffix = java.util.UUID.randomUUID().toString().take(8)
+        val masterName = "Assign master " + suffix
+        val assignedName = "Assigned " + suffix
+        val convertedName = "Converted " + suffix
+        val badName = "Invalid assign " + suffix
+        val assignment = EditDocument(precisionProfile = RegularProfileEdits(
+            assignedSource = RegularWorkingProfile.SRGB))
+        val conversion = EditDocument(precisionProfile = RegularProfileEdits(convertedTo = p3))
+        val lowerBytes = ByteArrayOutputStream().also { output ->
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, p3.space, profile, hasAlpha = true) { y, row ->
+                for (x in 0 until WIDTH) {
+                    val at = x * 4
+                    row[at] = .10f + x * .0004f
+                    row[at + 1] = .42f - y * .0005f
+                    row[at + 2] = .13f
+                    row[at + 3] = if (y != 32) .8f else when (x) {
+                        128 -> .4f
+                        129, 130 -> 0f
+                        else -> .8f
+                    }
+                }
+            }
+        }.toByteArray()
+        val upperBytes = fixturePng(28_000, profile, patchRed = 47_000)
+        // Independent D65-primary matrix solve, IEC SDR transfer and Float32 row boundaries.
+        // Assignment keeps the delivered integers; conversion starts from that quantized row.
+        val probes = listOf(
+            intArrayOf(10, 0, 28420, 34632, 28995, 55705, 29643, 34448, 29440),
+            intArrayOf(128, 32, 40770, 39878, 28473, 33997, 40613, 39908, 29747),
+            intArrayOf(129, 32, 0, 0, 0, 0, 0, 0, 0),
+            intArrayOf(130, 32, 23000, 23000, 23000, 40959, 23000, 23000, 23000),
+            intArrayOf(0, 0, 26762, 33429, 27474, 55705, 28092, 33234, 27947),
+            intArrayOf(255, 34, 25732, 30312, 23823, 55705, 26617, 30174, 24399)
+        )
+        fun linear(code: Int): Double {
+            val value = code / 65_535.0
+            return (if (value <= .04045) value / 12.92 else Math.pow((value + .055) / 1.055, 2.4))
+                .toFloat().toDouble()
+        }
+        fun encoded(value: Double): Int {
+            val clipped = value.coerceIn(0.0, 1.0)
+            val code = if (clipped <= .0031308) 12.92 * clipped
+                else 1.055 * Math.pow(clipped, 1.0 / 2.4) - .055
+            return (code * 65_535).roundToInt()
+        }
+        fun assertBase(image: DeliveryPng) {
+            for (point in probes) image.expect(point[0], point[1],
+                point[2], point[3], point[4], point[5])
+        }
+        fun assertConverted(image: DeliveryPng, base: DeliveryPng) {
+            for (y in 0 until HEIGHT) for (x in 0 until WIDTH) {
+                val red = linear(base.channel(x, y, 0))
+                val green = linear(base.channel(x, y, 1))
+                val blue = linear(base.channel(x, y, 2))
+                val expected = intArrayOf(
+                    encoded((.8224619687143625 * red + .1775380312856381 * green).toFloat().toDouble()),
+                    encoded((.0331941988509616 * red + .9668058011490385 * green).toFloat().toDouble()),
+                    encoded((.0170826307211200 * red + .0723974406639634 * green +
+                        .9105199286149165 * blue).toFloat().toDouble())
+                )
+                for (channel in 0..2) assertTrue("Converted P3 channel at (" + x + ", " + y + ")",
+                    kotlin.math.abs(expected[channel] - image.channel(x, y, channel)) <= 1)
+                assertEquals(base.channel(x, y, 3), image.channel(x, y, 3))
+            }
+            for (point in probes) {
+                for (channel in 0..2) assertTrue(kotlin.math.abs(point[6 + channel] -
+                    image.channel(point[0], point[1], channel)) <= 1)
+                assertEquals(point[5], image.channel(point[0], point[1], 3))
+            }
+            image.expect(129, 32, 0, 0)
+            assertNotEquals(base.channel(128, 32, 2), image.channel(128, 32, 2))
+        }
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        fun workspace(label: String) {
+            val picker = compose.onNode(hasContentDescription("Choose editing workspace", substring = false) and isEnabled())
+            compose.waitUntil(15_000) { picker.isDisplayed() }
+            picker.performTouchInput { click(center) }
+            tap(label)
+        }
+        fun bring(editor: RegularDngEditor, label: String, header: String) {
+            workspace(label)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+        fun openPro(editor: RegularDngEditor, name: String) {
+            compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+            tap("Open project…")
+            editor.waitText(name)
+            tap(name)
+        }
+        fun changeProfile(label: String, convert: Boolean) {
+            val deck = compose.onNodeWithTag("regular-develop-tools")
+            compose.waitUntil(15_000) { deck.isDisplayed() }
+            deck.performScrollToNode(hasText("Color profile", substring = false))
+            tap("Color profile")
+            if (convert) tap("Convert working")
+            compose.onNodeWithTag("regular-working-profile-targets")
+                .performScrollToNode(hasText(label, substring = false))
+            tap(label)
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val lowSource = fixture.tiff("assign-lower", lowerBytes)
+            val highSource = fixture.png("assign-upper", upperBytes)
+            val srgbOutput = fixture.png("assigned-srgb", SENTINEL)
+            val p3Output = fixture.png("converted-p3", SENTINEL)
+            fun imageLayer(uri: Uri, name: String, bytes: ByteArray,
+                format: RegularPrecisionFormat, opacity: Float): ProLayer {
+                val identity = RegularPrecisionSource.Identity(
+                    NativeWorkFiles.digest(bytes), bytes.size.toLong(), WIDTH, HEIGHT)
+                return ProImageGeometry.recordImport(ProLayer(
+                    uri.toString(), name = name, opacity = opacity,
+                    layerId = java.util.UUID.randomUUID().toString(),
+                    precisionPng16 = ProPrecisionBridge.photoRef(identity, p3, sourceFormat = format)), size)
+            }
+            val layers = listOf(
+                imageLayer(lowSource, "Lower TIFF", lowerBytes, RegularPrecisionFormat.TIFF16, .75f),
+                imageLayer(highSource, "Upper PNG", upperBytes, RegularPrecisionFormat.PNG16, .625f))
+            val canvas = ProDocument(layers = layers, background = ProBackground.TRANSPARENT,
+                sourceAspectRatio = size.aspect, canvasSize = size,
+                layerTree = ProLayerTree(layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }))
+            val master = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            assertEquals(size, ProPrecisionBridge.layeredBridgeSize(master, p3))
+            val files = NativeWorkFiles(fixture.storage)
+            val variants = mutableListOf<File>()
+            data class NamedLayered(
+                val named: NamedProject<ProStore.SavedProject>, val state: NativeWorkState,
+                val manifest: NativeManifestRef, val bytes: ByteArray
+            )
+            fun activeWork(): NativeWorkState = runBlocking {
+                val catalog = fixture.store.recover()
+                check(catalog is NativeWorkResult.Ok)
+                val loaded = fixture.store.load(requireNotNull(catalog.value.active).ref)
+                check(loaded is NativeWorkResult.Ok)
+                loaded.value.state
+            }
+            fun assertOriginals() {
+                assertArrayEquals(lowerBytes, fixture.read(lowSource))
+                assertArrayEquals(upperBytes, fixture.read(highSource))
+            }
+            fun assertGraph(document: ProDocument, finishes: Int) {
+                assertEquals(finishes, document.linkedFinishes.size)
+                assertEquals(master, document.copy(linkedFinishes = emptyList()))
+                assertEquals(layers, document.layers)
+                assertEquals(master.layerTree, document.layerTree)
+            }
+            fun assertDerivative(state: NativeWorkState, parent: ProDocument, outputProfile: RegularWorkingProfile): ByteArray {
+                val link = requireNotNull(state.link)
+                val derivative = requireNotNull(link.derivative)
+                val regular = requireNotNull(state.regular)
+                assertTrue(link.isLayeredPrecision)
+                assertNull(link.ownedPlacementId)
+                assertEquals(p3, link.precisionProfile)
+                assertEquals(size, link.regularInput)
+                assertEquals(parent, NativeWorkCodec(files).pro(derivative.parent))
+                assertEquals(size, derivative.size)
+                assertTrue(derivative.hasAlpha)
+                assertEquals(outputProfile, derivative.precisionPng16?.profile)
+                assertEquals(RegularPrecisionFormat.PNG16, regular.precisionFormat)
+                assertEquals(derivative.uri, regular.uri)
+                assertEquals(derivative.sha, regular.precision?.sha256)
+                assertEquals(derivative.bytes, regular.precision?.bytes)
+                assertEquals(ProPrecisionBridge.photoRef(requireNotNull(regular.precision), outputProfile),
+                    derivative.precisionPng16)
+                val bytes = fixture.read(regular.uri)
+                assertEquals(derivative.bytes, bytes.size.toLong())
+                assertEquals(derivative.sha, NativeWorkFiles.digest(bytes))
+                NativeWorkCodec(files).verifyDerivative(derivative)
+                return bytes
+            }
+            fun assertNamedUnchanged(saved: NamedLayered) {
+                assertEquals(saved.named, ProStore.loadNamed(fixture.storage, saved.named.project.name))
+                assertEquals(saved.named.project, ProStore.deletionTarget(fixture.storage, saved.named.project.name))
+                assertArrayEquals(saved.bytes, files.manifest(saved.manifest.sha).readBytes())
+            }
+            fun assertNamedCustody(saved: NamedLayered, actual: NativeWorkState) {
+                val before = saved.state
+                assertNotEquals(before.id, actual.id)
+                assertEquals(before.mode, actual.mode)
+                assertEquals(before.link, actual.link)
+                val regular = requireNotNull(before.regular)
+                val reopenedRegular = requireNotNull(actual.regular)
+                assertNotEquals(regular.ownerId, reopenedRegular.ownerId)
+                assertEquals(regular.copy(ownerId = reopenedRegular.ownerId, clean = regular.document), reopenedRegular)
+                val pro = requireNotNull(before.pro)
+                val reopenedPro = requireNotNull(actual.pro)
+                assertNotEquals(pro.ownerId, reopenedPro.ownerId)
+                assertNotEquals(reopenedRegular.ownerId, reopenedPro.ownerId)
+                val target = pro.saveTarget.copy(name = saved.named.project.name, savedRef = saved.named.project,
+                    nativeOwnerId = reopenedPro.ownerId + "/" + pro.saveTarget.workId)
+                fun rebound(entry: ProHistoryEntry): ProHistoryEntry {
+                    val oldTarget = entry.saveTarget
+                    val owned = oldTarget.copy(nativeOwnerId = reopenedPro.ownerId + "/" + oldTarget.workId)
+                    val bound = when {
+                        oldTarget.workId == target.workId -> target
+                        oldTarget.savedRef?.id != null && oldTarget.savedRef.id == target.savedRef?.id ->
+                            owned.copy(name = target.name, savedRef = target.savedRef)
+                        else -> owned
+                    }
+                    return entry.copy(saveTarget = bound)
+                }
+                val baselines = pro.baselines + (target.workId to ProWorkBaseline(
+                    pro.baselines[target.workId]?.entryDocument ?: pro.entry ?: pro.document, pro.document))
+                assertEquals(pro.copy(ownerId = reopenedPro.ownerId, saveTarget = target, baselines = baselines,
+                    history = ProHistory(pro.history.undo.map(::rebound), pro.history.redo.map(::rebound))), reopenedPro)
+                assertNamedUnchanged(saved)
+                assertOriginals()
+            }
+            fun saveAs(editor: RegularDngEditor, name: String): NamedLayered {
+                val before = activeWork()
+                compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                tap("Save project as…")
+                editor.waitText("Save Pro project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("Editable Pro project saved", substring = true)
+                val saved = requireNotNull(ProStore.loadNamed(fixture.storage, name))
+                val manifest = requireNotNull(saved.content.linkedWork)
+                val native = NativeWorkCodec(files)
+                val root = native.open(manifest)
+                assertEquals(40, root.getInt("version"))
+                assertEquals(28, root.getInt("layeredBaseVersion"))
+                val work = native.decode(manifest)
+                assertEquals(before, work)
+                val record = root.getJSONObject("pro").getJSONObject("document")
+                val bytes = files.record(record.getString("sha")).readBytes()
+                assertEquals(record.getLong("bytes"), bytes.size.toLong())
+                assertEquals(record.getString("sha"), NativeWorkFiles.digest(bytes))
+                assertEquals(117, JSONObject(String(bytes, Charsets.UTF_8)).getInt("version"))
+                assertEquals(work.pro?.document, ProStore.decode(String(bytes, Charsets.UTF_8)))
+                return NamedLayered(saved, work, manifest, files.manifest(manifest.sha).readBytes())
+            }
+            fun variant(ref: NativeManifestRef, change: (JSONObject) -> Unit): NativeManifestRef {
+                val root = NativeWorkCodec(files).open(ref)
+                change(root)
+                val bytes = root.toString().toByteArray(Charsets.UTF_8)
+                val changed = NativeManifestRef(NativeWorkFiles.digest(bytes))
+                assertNotEquals(ref, changed)
+                val file = files.manifest(changed.sha)
+                val existed = file.exists()
+                files.put(file, bytes, NativeWorkFiles.MAX_INDEX_BYTES)
+                if (!existed) variants += file
+                return changed
+            }
+            fun assertRejected(label: String, ref: NativeManifestRef) {
+                val mode = NativeWorkMode.valueOf(JSONObject(String(
+                    files.manifest(ref.sha).readBytes(), Charsets.UTF_8)).getString("mode"))
+                val decoded = runCatching { NativeWorkCodec(files).decode(ref) }
+                val failure = requireNotNull(decoded.exceptionOrNull()) { label + " decoded unexpectedly" }
+                assertTrue(label + " must fail native validation, not an unrelated runtime error",
+                    failure is IllegalArgumentException || failure is org.json.JSONException)
+                val named = runCatching {
+                    when (mode) {
+                        NativeWorkMode.REGULAR -> NativeWorkCodec(files).linkedRegular("Native profile control", ref)
+                        NativeWorkMode.PRO -> NativeWorkCodec(files).linkedPro(ref)
+                    }
+                }
+                assertNull(label + " must also refuse named loading", named.getOrNull())
+                named.exceptionOrNull()?.let {
+                    assertTrue(label + " must fail named validation",
+                        it is IllegalArgumentException || it is org.json.JSONException)
+                }
+            }
+            fun roundTrip(state: NativeWorkState, version: Int, base: Int? = null): NativeManifestRef {
+                val prepared = NativeWorkCodec(files).encode(state)
+                val root = NativeWorkCodec(files).open(prepared.manifest)
+                assertEquals(version, root.getInt("version"))
+                if (base == null) assertFalse(root.has("layeredBaseVersion"))
+                else assertEquals(base, root.getInt("layeredBaseVersion"))
+                assertEquals(prepared.state, NativeWorkCodec(files).decode(prepared.manifest))
+                when (prepared.state.mode) {
+                    NativeWorkMode.REGULAR -> {
+                        val expected = requireNotNull(prepared.state.regular)
+                        val named = requireNotNull(NativeWorkCodec(files).linkedRegular(
+                            "Native profile control", prepared.manifest))
+                        assertEquals(SavedProject("Native profile control", expected.uri, expected.document,
+                            prepared.manifest), named)
+                    }
+                    NativeWorkMode.PRO -> {
+                        val expected = requireNotNull(prepared.state.pro)
+                        val named = requireNotNull(NativeWorkCodec(files).linkedPro(prepared.manifest))
+                        assertEquals(ProStore.SavedProject(expected.document, expected.reset ?: expected.document,
+                            prepared.manifest), named)
+                    }
+                }
+                return prepared.manifest
+            }
+            fun retainedControls(neutral: NativeWorkState, assigned: NamedLayered) {
+                val base = neutral.copy(mode = NativeWorkMode.PRO)
+                val clean = requireNotNull(base.pro)
+                val finished = requireNotNull(assigned.state.pro).document
+                val entry = ProHistoryEntry(finished, clean.reset, 0, clean.saveTarget)
+                val resetEntry = ProHistoryEntry(master, finished, 0, clean.saveTarget)
+                val key = clean.saveTarget.workId
+                val retained = listOf(
+                    "current" to clean.copy(document = finished),
+                    "reset" to clean.copy(reset = finished),
+                    "entry" to clean.copy(entry = finished),
+                    "undo" to clean.copy(history = clean.history.copy(undo = clean.history.undo + entry)),
+                    "redo" to clean.copy(history = clean.history.copy(redo = clean.history.redo + entry)),
+                    "undo reset" to clean.copy(history = clean.history.copy(undo = clean.history.undo + resetEntry)),
+                    "redo reset" to clean.copy(history = clean.history.copy(redo = clean.history.redo + resetEntry)),
+                    "baseline entry" to clean.copy(baselines = clean.baselines + (key to ProWorkBaseline(finished, master))),
+                    "baseline saved" to clean.copy(baselines = clean.baselines + (key to ProWorkBaseline(master, finished)))
+                )
+                for ((label, pro) in retained) {
+                    val manifest = roundTrip(base.copy(pro = pro), 40, 28)
+                    val downgraded = variant(manifest) {
+                        it.put("version", 28)
+                        it.remove("layeredBaseVersion")
+                    }
+                    assertRejected("Retained assignment in " + label, downgraded)
+                }
+                val origin = NativeWorkCodec(files).pro(finished)
+                val originOnly = base.copy(link = requireNotNull(base.link).copy(proOrigin = origin))
+                // Existing tier selection does not count an independent proOrigin as a profile-edit tier.
+                val originManifest = roundTrip(originOnly, 40, 27)
+                assertRejected("Retained assignment in Pro origin", variant(originManifest) {
+                    it.put("version", 27)
+                    it.remove("layeredBaseVersion")
+                })
+                val onePhoto = master.copy(layers = listOf(master.layers.first()), layerTree = null,
+                    linkedFinishes = finished.linkedFinishes)
+                assertTrue(ProMath.valid(onePhoto))
+                assertFalse(ProPrecisionBridge.isLayeredPrecision(onePhoto))
+                val independent = ProHistoryEntry(onePhoto, master, 0, clean.saveTarget)
+                val independentState = base.copy(pro = clean.copy(
+                    history = clean.history.copy(undo = clean.history.undo + independent)))
+                val old = roundTrip(independentState, 28)
+                assertEquals(master, requireNotNull(NativeWorkCodec(files).linkedPro(old)).document)
+                // The same finish is first consumed by a single photo, then by layered history.
+                roundTrip(base.copy(pro = clean.copy(document = onePhoto, selectedLayer = 0,
+                    history = clean.history.copy(undo = clean.history.undo + entry))), 40, 28)
+                val upper = master.layers.last()
+                val duplicate = ProImageGeometry.recordImport(
+                    upper.copy(layerId = java.util.UUID.randomUUID().toString()), size,
+                    placement = upper.sourcePlacement)
+                val tree = requireNotNull(requireNotNull(master.layerTree).duplicateAfter(
+                    requireNotNull(upper.layerId), requireNotNull(duplicate.layerId)))
+                val triple = master.copy(layers = master.layers + duplicate, layerTree = tree)
+                assertTrue(ProMath.valid(triple))
+                val assignedPro = requireNotNull(assigned.state.pro)
+                val history = ProHistoryEntry(triple, assignedPro.reset, triple.layers.lastIndex, assignedPro.saveTarget)
+                val wider = assigned.state.copy(pro = assignedPro.copy(
+                    history = assignedPro.history.copy(undo = assignedPro.history.undo + history)))
+                val widerManifest = roundTrip(wider, 40, 29)
+                val legacyBase = variant(widerManifest) { it.put("layeredBaseVersion", 28) }
+                assertEquals(NativeWorkCodec(files).decode(widerManifest), NativeWorkCodec(files).decode(legacyBase))
+                for (version in 1..39) assertRejected("Old label " + version, variant(assigned.manifest) {
+                    it.put("version", version)
+                    it.remove("layeredBaseVersion")
+                })
+                assertRejected("Missing base tier", variant(assigned.manifest) { it.remove("layeredBaseVersion") })
+                for (invalid in listOf<Any>(JSONObject.NULL, "28", 28.5, 26, 39, true)) {
+                    assertRejected("Invalid base tier " + invalid, variant(assigned.manifest) {
+                        it.put("layeredBaseVersion", invalid)
+                    })
+                }
+                assertRejected("Untruthful base tier", variant(assigned.manifest) { it.put("layeredBaseVersion", 27) })
+                val neutralManifest = roundTrip(base, 27)
+                // An independent one-photo origin must not alter legacy finish collection.
+                // The old link encoder retained only the origin; every later link ref already exists.
+                val neutralBytes = files.manifest(neutralManifest.sha).readBytes()
+                val neutralText = String(neutralBytes, Charsets.UTF_8)
+                val neutralJson = JSONObject(neutralText)
+                fun orderedDigests(json: JSONObject, field: String): List<String> =
+                    json.getJSONArray(field).let { refs -> (0 until refs.length()).map { refs.getString(it) } }
+                val neutralRecords = orderedDigests(neutralJson, "records")
+                val neutralDerivatives = orderedDigests(neutralJson, "derivatives")
+                val neutralLink = requireNotNull(base.link)
+                val neutralDerivative = requireNotNull(neutralLink.derivative)
+                val independentFinish = onePhoto.linkedFinishes.single()
+                assertEquals(1, onePhoto.layers.size)
+                assertEquals(neutralDerivative.parent.sha, independentFinish.proParentSha)
+                assertTrue(requireNotNull(neutralLink.regularOrigin).sha in neutralRecords)
+                assertTrue(neutralDerivative.parent.sha in neutralRecords)
+                assertTrue(independentFinish.derivativeSha in neutralDerivatives)
+                assertFalse(independentFinish.sha in neutralRecords)
+                // Materialize the origin in a separate codec before the candidate collector exists.
+                val singlePhotoOrigin = NativeWorkCodec(files).pro(onePhoto)
+                assertFalse(singlePhotoOrigin.sha in neutralRecords)
+                assertTrue(neutralRecords.isNotEmpty())
+                val oldOriginText = neutralJson.getJSONObject("link").getJSONObject("pro").toString()
+                val newOriginText = "{\"sha\":\"" + singlePhotoOrigin.sha +
+                    "\",\"bytes\":" + singlePhotoOrigin.bytes + "}"
+                val oldRecordsText = neutralJson.getJSONArray("records").toString()
+                val newRecordsText = oldRecordsText.dropLast(1) + ",\"" + singlePhotoOrigin.sha + "\"]"
+                fun replaceLegacyFragment(text: String, before: String, after: String): String {
+                    val at = text.indexOf(before)
+                    assertTrue("Legacy fragment must occur exactly once",
+                        at >= 0 && at == text.lastIndexOf(before))
+                    return text.replaceRange(at, at + before.length, after)
+                }
+                val expectedOrigin = replaceLegacyFragment(neutralText,
+                    "\"pro\":" + oldOriginText, "\"pro\":" + newOriginText)
+                val expectedBytes = replaceLegacyFragment(expectedOrigin,
+                    "\"records\":" + oldRecordsText, "\"records\":" + newRecordsText)
+                    .toByteArray(Charsets.UTF_8)
+                val isolated = roundTrip(base.copy(link = neutralLink.copy(proOrigin = singlePhotoOrigin)), 27)
+                val isolatedBytes = files.manifest(isolated.sha).readBytes()
+                val isolatedJson = JSONObject(String(isolatedBytes, Charsets.UTF_8))
+                assertArrayEquals(expectedBytes, isolatedBytes)
+                assertEquals(NativeWorkFiles.digest(expectedBytes), isolated.sha)
+                assertEquals(neutralRecords + singlePhotoOrigin.sha, orderedDigests(isolatedJson, "records"))
+                assertEquals(neutralDerivatives, orderedDigests(isolatedJson, "derivatives"))
+                assertFalse(independentFinish.sha in orderedDigests(isolatedJson, "records"))
+                assertArrayEquals(neutralBytes, files.manifest(neutralManifest.sha).readBytes())
+                assertRejected("Extra field on old label", variant(neutralManifest) { it.put("layeredBaseVersion", 27) })
+                assertRejected("Version 40 without retained capability", variant(neutralManifest) {
+                    it.put("version", 40)
+                    it.put("layeredBaseVersion", 27)
+                })
+                assertNamedUnchanged(assigned)
+                assertOriginals()
+            }
+
+            lateinit var standalone: NamedProject<ProStore.SavedProject>
+            lateinit var neutralWork: NativeWorkState
+            lateinit var assigned: NamedLayered
+            lateinit var converted: NamedLayered
+            lateinit var initialBytes: ByteArray
+            lateinit var assignedBytes: ByteArray
+            lateinit var assignedDerivativeBytes: ByteArray
+            lateinit var assignedReturn: NativeWorkState
+            lateinit var badManifest: NativeManifestRef
+            Closeable {
+                for (name in listOf(badName, convertedName, assignedName, masterName)) {
+                    ProStore.deletionTarget(fixture.storage, name)?.let {
+                        assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                    }
+                }
+                variants.forEach { it.delete() }
+            }.use {
+                assertTrue(ProStore.save(fixture.storage, masterName, master, master))
+                standalone = requireNotNull(ProStore.loadNamed(fixture.storage, masterName))
+                assertNull(standalone.content.linkedWork)
+                fixture.withProviderEditor(compose, lowSource, aliases = setOf(highSource)) { editor ->
+                    workspace("Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    openPro(editor, masterName)
+                    editor.awaitPro { it.saveTarget.savedRef == standalone.project && it.document == master }
+                    bring(editor, "Photo editing", "Photo ▾")
+                    val first = editor.awaitRegular {
+                        it.precision != null && it.uri !in setOf(lowSource, highSource) && it.document == EditDocument()
+                    }
+                    neutralWork = activeWork()
+                    initialBytes = assertDerivative(neutralWork, master, p3)
+                    assertBase(DeliveryPng(initialBytes, profile))
+                    roundTrip(neutralWork, 27)
+                    assertTrue(first.history.undo.isEmpty())
+                    assertTrue(first.history.redo.isEmpty())
+                    changeProfile("Assign sRGB", convert = false)
+                    val regular = editor.awaitRegular {
+                        it.ownerId == first.ownerId && it.document == assignment && it.history.undo.size == 1
+                    }
+                    assertEquals(listOf(first.document), regular.history.undo)
+                    assertTrue(regular.history.redo.isEmpty())
+                    assertEquals(first.contentRevision + 1, regular.contentRevision)
+                    assertEquals(first, regular.copy(document = first.document,
+                        contentRevision = first.contentRevision, history = first.history))
+                    // A Regular edit awaiting Bring does not select the layered-retention envelope.
+                    roundTrip(activeWork(), 27)
+                    bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                    val pro = editor.awaitPro { it.document.linkedFinishes.size == 1 }
+                    assertGraph(pro.document, 1)
+                    val finish = pro.document.linkedFinishes.single()
+                    val firstDerivative = requireNotNull(neutralWork.link?.derivative)
+                    assertEquals(assignment, NativeWorkCodec(files).finishRecipe(finish))
+                    assertEquals(size, finish.input)
+                    assertEquals(size, finish.output)
+                    assertEquals(firstDerivative.parent.sha, finish.proParentSha)
+                    assertEquals(firstDerivative.sha, finish.derivativeSha)
+                    val originalPro = requireNotNull(neutralWork.pro)
+                    val expectedHistory = ProHistory(
+                        (originalPro.history.undo + ProHistoryEntry(originalPro.document, originalPro.reset,
+                            originalPro.selectedLayer, originalPro.saveTarget)).takeLast(35), emptyList())
+                    assertEquals(originalPro.copy(document = pro.document,
+                        contentRevision = originalPro.contentRevision + 1, history = expectedHistory,
+                        settledContext = originalPro.settledContext?.let {
+                            NativeProViewContext.neutral(originalPro.saveTarget.workId,
+                                originalPro.contentRevision + 1, originalPro.sourceRevision)
+                        }), pro)
+                    assertEquals(regular, activeWork().regular)
+                    assertEquals(neutralWork.link, activeWork().link)
+                    assigned = saveAs(editor, assignedName)
+                    retainedControls(neutralWork, assigned)
+                    badManifest = variant(assigned.manifest) {
+                        it.put("version", 28)
+                        it.remove("layeredBaseVersion")
+                    }
+                    assertRejected("Mounted old-label fixture", badManifest)
+                    val bad = ProStore.saveLinkedNamed(fixture.storage, ProjectSaveIntent.Create(badName),
+                        pro.document, pro.reset, badManifest)
+                    assertTrue(bad is ProjectSaveResult.Saved)
+                    assertNull(ProStore.loadNamed(fixture.storage, badName))
+                    assertNamedUnchanged(assigned)
+                    assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
+                    assertOriginals()
+                    assertArrayEquals(SENTINEL, fixture.read(srgbOutput))
+                    assertArrayEquals(SENTINEL, fixture.read(p3Output))
+                }
+                fixture.withProviderEditor(compose, lowSource, aliases = setOf(highSource)) { editor ->
+                    workspace("Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    openPro(editor, masterName)
+                    editor.awaitPro { it.saveTarget.savedRef == standalone.project && it.document == master }
+                    val healthy = activeWork()
+                    openPro(editor, badName)
+                    editor.waitText("Project unreadable or unavailable. Current work kept.")
+                    assertEquals(healthy, activeWork())
+                    assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
+                    assertNamedUnchanged(assigned)
+                    assertOriginals()
+                    assertArrayEquals(SENTINEL, fixture.read(srgbOutput))
+                    assertArrayEquals(SENTINEL, fixture.read(p3Output))
+                    // Failed open keeps the shelf available; recover by selecting the genuine record.
+                    editor.waitText(assignedName)
+                    tap(assignedName)
+                    val reopened = editor.awaitPro {
+                        it.ownerId != assigned.state.pro?.ownerId &&
+                            it.saveTarget.savedRef == assigned.named.project && it.document == assigned.state.pro?.document
+                    }
+                    assertNamedCustody(assigned, activeWork())
+                    assertGraph(reopened.document, 1)
+                    bring(editor, "Photo editing", "Photo ▾")
+                    val returned = editor.awaitRegular {
+                        it.uri != neutralWork.regular?.uri && it.precision != null && it.document == EditDocument()
+                    }
+                    assertEquals(EditDocument(), returned.entry)
+                    assertEquals(EditDocument(), returned.reset)
+                    assertEquals(EditDocument(), returned.clean)
+                    assertEquals(0L, returned.sourceRevision)
+                    assertEquals(0L, returned.contentRevision)
+                    assertTrue(returned.history.undo.isEmpty())
+                    assertTrue(returned.history.redo.isEmpty())
+                    assertNull(returned.savedRef)
+                    assignedReturn = activeWork()
+                    assertEquals(reopened, assignedReturn.pro)
+                    assignedDerivativeBytes = assertDerivative(assignedReturn, reopened.document, RegularWorkingProfile.SRGB)
+                    val base = DeliveryPng(initialBytes, profile)
+                    base.assertSameSamples(DeliveryPng(assignedDerivativeBytes))
+                    assertBase(DeliveryPng(assignedDerivativeBytes))
+                    val regularManifest = roundTrip(assignedReturn, 40, 28)
+                    for (version in 1..39) assertRejected("Regular old label " + version, variant(regularManifest) {
+                        it.put("version", version)
+                        it.remove("layeredBaseVersion")
+                    })
+
+                    // Isolate assignment in the authenticated parent, not in live/history documents.
+                    val neutralPro = requireNotNull(assignedReturn.pro).copy(
+                        document = master, entry = master, reset = master, history = ProHistory(),
+                        baselines = requireNotNull(assignedReturn.pro).baselines.mapValues { ProWorkBaseline(master, master) })
+                    val parentOnly = assignedReturn.copy(pro = neutralPro, link = requireNotNull(assignedReturn.link).copy(
+                        proOrigin = neutralWork.link?.proOrigin))
+                    val parentManifest = roundTrip(parentOnly, 40, 28)
+                    assertRejected("Retained assignment only in derivative parent", variant(parentManifest) {
+                        it.put("version", 28)
+                        it.remove("layeredBaseVersion")
+                    })
+                    assertEquals(assignedReturn, activeWork())
+
+                    editor.openMountedPhotoOption("Export image…")
+                    editor.deliverPngExport(srgbOutput) { assertArrayEquals(SENTINEL, fixture.read(srgbOutput)) }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG", substring = true)
+                    assignedBytes = fixture.read(srgbOutput)
+                    base.assertSameSamples(DeliveryPng(assignedBytes))
+                    assertBase(DeliveryPng(assignedBytes))
+                    assertNull(PendingExportJournal(fixture.storage).read(ExportWorkspace.PHOTO))
+                    assertEquals(assignedReturn, activeWork())
+                    assertOriginals()
+
+                    // Neutral Bring keeps the finish, history, owner and exact derivative.
+                    val noOp = activeWork()
+                    bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                    editor.awaitPro { it.ownerId == reopened.ownerId && it.document == reopened.document }
+                    assertEquals(noOp.copy(mode = NativeWorkMode.PRO), activeWork())
+                    bring(editor, "Photo editing", "Photo ▾")
+                    editor.awaitRegular { it.ownerId == returned.ownerId && it.uri == returned.uri && it.document == EditDocument() }
+                    assertEquals(noOp, activeWork())
+
+                    changeProfile("Convert to Display P3", convert = true)
+                    val edited = editor.awaitRegular {
+                        it.ownerId == returned.ownerId && it.document == conversion && it.history.undo.size == 1
+                    }
+                    assertEquals(listOf(returned.document), edited.history.undo)
+                    assertTrue(edited.history.redo.isEmpty())
+                    assertEquals(returned.contentRevision + 1, edited.contentRevision)
+                    assertEquals(returned, edited.copy(document = returned.document,
+                        contentRevision = returned.contentRevision, history = returned.history))
+                    bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                    val finished = editor.awaitPro { it.document.linkedFinishes.size == 2 }
+                    assertGraph(finished.document, 2)
+                    assertEquals(reopened.document, finished.document.copy(
+                        linkedFinishes = finished.document.linkedFinishes.take(1)))
+                    val last = finished.document.linkedFinishes.last()
+                    val priorDerivative = requireNotNull(assignedReturn.link?.derivative)
+                    assertEquals(conversion, NativeWorkCodec(files).finishRecipe(last))
+                    assertEquals(size, last.input)
+                    assertEquals(size, last.output)
+                    assertEquals(priorDerivative.parent.sha, last.proParentSha)
+                    assertEquals(priorDerivative.sha, last.derivativeSha)
+                    val expectedHistory = ProHistory(
+                        (reopened.history.undo + ProHistoryEntry(reopened.document, reopened.reset,
+                            reopened.selectedLayer, reopened.saveTarget)).takeLast(35), emptyList())
+                    assertEquals(reopened.copy(document = finished.document,
+                        contentRevision = reopened.contentRevision + 1, history = expectedHistory,
+                        settledContext = reopened.settledContext?.let {
+                            NativeProViewContext.neutral(reopened.saveTarget.workId,
+                                reopened.contentRevision + 1, reopened.sourceRevision)
+                        }), finished)
+                    assertEquals(edited, activeWork().regular)
+                    assertEquals(assignedReturn.link, activeWork().link)
+                    converted = saveAs(editor, convertedName)
+                    assertEquals(listOf(assignment, conversion), finished.document.linkedFinishes.map {
+                        NativeWorkCodec(files).finishRecipe(it)
+                    })
+                    assertNamedUnchanged(assigned)
+                    assertNamedUnchanged(converted)
+                    assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
+                    assertArrayEquals(assignedBytes, fixture.read(srgbOutput))
+                    assertArrayEquals(SENTINEL, fixture.read(p3Output))
+                    assertOriginals()
+                }
+
+                fixture.withProviderEditor(compose, lowSource, aliases = setOf(highSource)) { editor ->
+                    workspace("Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    openPro(editor, convertedName)
+                    val reopened = editor.awaitPro {
+                        it.ownerId != converted.state.pro?.ownerId &&
+                            it.saveTarget.savedRef == converted.named.project && it.document == converted.state.pro?.document
+                    }
+                    assertNamedCustody(converted, activeWork())
+                    assertGraph(reopened.document, 2)
+                    assertEquals(assigned.state.pro?.document, reopened.document.copy(
+                        linkedFinishes = reopened.document.linkedFinishes.take(1)))
+                    bring(editor, "Photo editing", "Photo ▾")
+                    val returned = editor.awaitRegular {
+                        it.uri != assignedReturn.regular?.uri && it.precision != null && it.document == EditDocument()
+                    }
+                    val beforeExport = activeWork()
+                    assertEquals(reopened, beforeExport.pro)
+                    assertEquals(EditDocument(), returned.entry)
+                    assertEquals(EditDocument(), returned.reset)
+                    assertEquals(EditDocument(), returned.clean)
+                    assertEquals(0L, returned.sourceRevision)
+                    assertEquals(0L, returned.contentRevision)
+                    assertTrue(returned.history.undo.isEmpty())
+                    assertTrue(returned.history.redo.isEmpty())
+                    assertNull(returned.savedRef)
+                    val returnedBytes = assertDerivative(beforeExport, reopened.document, p3)
+                    val rendered = DeliveryPng(returnedBytes, profile)
+                    val base = DeliveryPng(initialBytes, profile)
+                    assertConverted(rendered, base)
+                    editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                    editor.deliverPngExport(p3Output) { assertArrayEquals(SENTINEL, fixture.read(p3Output)) }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                    val delivered = DeliveryPng(fixture.read(p3Output), profile)
+                    rendered.assertSameSamples(delivered)
+                    assertConverted(delivered, base)
+                    assertNull(PendingExportJournal(fixture.storage).read(ExportWorkspace.PHOTO))
+                    assertEquals(beforeExport, activeWork())
+                    assertArrayEquals(initialBytes, fixture.read(requireNotNull(neutralWork.regular).uri))
+                    assertArrayEquals(assignedDerivativeBytes, fixture.read(requireNotNull(assignedReturn.regular).uri))
+                    assertArrayEquals(assignedBytes, fixture.read(srgbOutput))
+                    assertNamedUnchanged(assigned)
+                    assertNamedUnchanged(converted)
+                    assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
+                    assertOriginals()
                 }
             }
         }

@@ -80,7 +80,15 @@ internal class NativeWorkCodec(
             require(state.link?.precisionProfile == null && state.link?.derivative?.precisionPng16 == null)
         }
         val regularState = state.regular?.let(::encodeRegularState)
-        val proState = state.pro?.let(::encodeProState)
+        val normalizedView = state.pro?.let { pro ->
+            pro.settledContext?.let { normalizeProView(pro, it) }
+        }
+        // Keep the first-install diagnostic out of the manifest and its canonical state.
+        val durablePro = state.pro?.let { pro ->
+            if (normalizedView == null) pro
+            else pro.copy(settledContext = normalizedView.copy(selectionUnavailable = false))
+        }
+        val proState = durablePro?.let(::encodeProState)
         val link = state.link?.let { current ->
             val originRegular = current.regularOrigin ?: state.regular?.let { regular(it.document) }
             val originPro = current.proOrigin ?: current.derivative?.parent
@@ -92,12 +100,19 @@ internal class NativeWorkCodec(
         regularState?.let { json.put("regular", it) }
         proState?.let { json.put("pro", it) }
         link?.let { json.put("link", encodeLink(it, profiled)) }
+        // Reading a Pro ref retains its finishes; isolate detection from legacy collection.
+        if (NativeWorkCodec(files, checkBudget).usesLayeredAssignment(state)) {
+            require(layered && isLayeredLinkVersion(version))
+            link?.proOrigin?.let(::pro)
+            json.put("version", LAYERED_ASSIGNED_LINK_VERSION).put(LAYERED_BASE_VERSION, version)
+        }
         json.put("records", JSONArray(keptRecords.toList()))
         json.put("derivatives", JSONArray(keptDerivatives.toList()))
         val bytes = json.toString().toByteArray(Charsets.UTF_8)
         val ref = NativeManifestRef(NativeWorkFiles.digest(bytes))
         files.put(files.manifest(ref.sha), bytes, NativeWorkFiles.MAX_INDEX_BYTES)
-        return NativeWorkPrepared(ref, state.copy(link = link))
+        return NativeWorkPrepared(ref, state.copy(pro = durablePro, link = link),
+            proSelectionUnavailable = normalizedView?.selectionUnavailable == true)
     }
 
     fun open(ref: NativeManifestRef): JSONObject {
@@ -107,7 +122,7 @@ internal class NativeWorkCodec(
             .also { state ->
                 val regular = state.optJSONObject("regular")
                 val precision = regular?.optJSONObject(PRECISION_SOURCE)
-                val version = state.get("version")
+                val version = admissionVersion(state)
                 val profiled = separatesSourceProfile(version)
                 require(profiled || state.optJSONObject("link")?.has(LINK_SOURCE_PROFILE) != true)
                 require(version == ASSIGNED_PNG_PRECISION_VERSION || version == ASSIGNED_TIFF_PRECISION_VERSION ||
@@ -229,7 +244,7 @@ internal class NativeWorkCodec(
     fun decode(ref: NativeManifestRef): NativeWorkState = decode(open(ref))
 
     private fun decode(json: JSONObject): NativeWorkState {
-        val version = json.get("version")
+        val version = admissionVersion(json)
         val tiff = version == TIFF_LINK_VERSION
         val profiled = separatesSourceProfile(version)
         val format = when (version) {
@@ -294,6 +309,9 @@ internal class NativeWorkCodec(
             verifyLayeredPrecisionLink(state, requireNotNull(precisionProfile))
         } else if (precisionProfile != null) {
             verifyPrecisionLink(state, precisionProfile, if (profiled) null else managedPngLink(version), originalFormat(tiff))
+        }
+        require(usesLayeredAssignment(state) == (json.get("version") == LAYERED_ASSIGNED_LINK_VERSION)) {
+            "The retained layered profile assignment does not match the native work version."
         }
         return state
     }
@@ -365,6 +383,50 @@ internal class NativeWorkCodec(
         val baselines = work.baselines.values.asSequence().flatMap { sequenceOf(it.entryDocument, it.savedDocument) }
         return (sequenceOf(work.document, work.reset, work.entry) +
             entries.flatMap { sequenceOf(it.document, it.resetDocument) } + baselines).filterNotNull()
+    }
+
+    private fun usesLayeredAssignment(state: NativeWorkState): Boolean =
+        usesLayeredAssignment(retainedProDocuments(state.pro) +
+            sequenceOf(state.link?.derivative?.parent, state.link?.proOrigin).filterNotNull().map(::pro))
+
+    private fun usesLayeredAssignment(documents: Sequence<ProDocument>): Boolean =
+        documents.filter(ProPrecisionBridge::isLayeredPrecision)
+            .flatMap { it.linkedFinishes.asSequence() }
+            .distinctBy { it.sha }.any { finishRecipe(it).precisionProfile.assignedSource != null }
+
+    // Legacy named loaders read only the requested workspace, but must inspect every retained
+    // Pro context before accepting an old label. Do not add unrelated Regular admission checks.
+    private fun usesLayeredAssignment(root: JSONObject): Boolean {
+        fun refs(value: JSONObject, vararg keys: String): Sequence<NativeRevisionRef> =
+            keys.asSequence().mapNotNull { value.optJSONObject(it) }.map { readRef(it, NativeWorkMode.PRO) }
+        val references = sequence {
+            root.optJSONObject("pro")?.let { work ->
+                yieldAll(refs(work, "document", "reset", "entry"))
+                if (work.has("history")) {
+                    val history = work.getJSONObject("history")
+                    val undo = history.getJSONArray("undo")
+                    val redo = history.getJSONArray("redo")
+                    if (undo.length() + redo.length() > NativeWorkFiles.MAX_HISTORY) throw NativeWorkLimit()
+                    for (entries in listOf(undo, redo)) {
+                        for (index in 0 until entries.length()) {
+                            yieldAll(refs(entries.getJSONObject(index), "document", "reset"))
+                        }
+                    }
+                }
+                if (work.has("baselines")) {
+                    val baselines = work.getJSONArray("baselines")
+                    require(baselines.length() <= 2 * NativeWorkFiles.MAX_HISTORY + 1)
+                    for (index in 0 until baselines.length()) {
+                        yieldAll(refs(baselines.getJSONObject(index), "entry", "saved"))
+                    }
+                }
+            }
+            root.optJSONObject("link")?.let { link ->
+                link.optJSONObject("derivative")?.let { yieldAll(refs(it, "parent")) }
+                yieldAll(refs(link, "pro"))
+            }
+        }
+        return usesLayeredAssignment(references.map(::pro))
     }
 
     private fun usesTiffSource(state: NativeWorkState): Boolean =
@@ -681,10 +743,11 @@ internal class NativeWorkCodec(
     fun linkedRegular(name: String, ref: NativeManifestRef): SavedProject? {
         val root = open(ref)
         if (root.getString("mode") != NativeWorkMode.REGULAR.name) return null
-        if (separatesSourceProfile(root.get("version"))) {
+        if (separatesSourceProfile(admissionVersion(root))) {
             val current = requireNotNull(decode(root).regular)
             return SavedProject(name, current.uri, current.document, ref)
         }
+        require(!usesLayeredAssignment(root))
         val state = root.getJSONObject("regular")
         return SavedProject(name, sourceUri(state.getString("uri")),
             regular(readRef(state.getJSONObject("document"), NativeWorkMode.REGULAR)), ref)
@@ -693,11 +756,12 @@ internal class NativeWorkCodec(
     fun linkedPro(ref: NativeManifestRef): ProStore.SavedProject? {
         val root = open(ref)
         if (root.getString("mode") != NativeWorkMode.PRO.name) return null
-        if (separatesSourceProfile(root.get("version"))) {
+        if (separatesSourceProfile(admissionVersion(root))) {
             val current = requireNotNull(decode(root).pro)
             if (!ProMath.valid(current.document)) return null
             return ProStore.SavedProject(current.document, current.reset ?: current.document, ref)
         }
+        require(!usesLayeredAssignment(root))
         val state = root.getJSONObject("pro")
         val doc = pro(readRef(state.getJSONObject("document"), NativeWorkMode.PRO))
         val reset = state.optJSONObject("reset")?.let { pro(readRef(it, NativeWorkMode.PRO)) } ?: doc
@@ -726,6 +790,7 @@ internal class NativeWorkCodec(
                         })
                 }
             })
+            state.settledContext?.let { put("settledContext", encodeProView(it)) }
         }
 
     private fun decodeProState(json: JSONObject): NativeProState {
@@ -733,7 +798,7 @@ internal class NativeWorkCodec(
         val history = readHistory(json.getJSONObject("history"), NativeWorkFiles.MAX_HISTORY, ::decodeProHistory)
         val baselines = json.getJSONArray("baselines")
         require(baselines.length() <= 2 * NativeWorkFiles.MAX_HISTORY + 1)
-        return NativeProState(
+        val state = NativeProState(
             checkedKey(json.getString("owner")), document, json.getBoolean("established"),
             validRevision(json.getLong("contentRevision")), validRevision(json.getLong("sourceRevision")),
             selected(json.getInt("selected"), document), decodeTarget(json.getJSONObject("target")),
@@ -749,6 +814,95 @@ internal class NativeWorkCodec(
             },
             ProHistory(history.first, history.second)
         )
+        if (!json.has("settledContext")) return state
+        val view = try {
+            readProView(requireNotNull(json.optJSONObject("settledContext")))
+        } catch (_: IllegalArgumentException) {
+            // A bad optional view must not make an otherwise healthy document inaccessible.
+            NativeProViewContext.neutral(state.saveTarget.workId, state.contentRevision, state.sourceRevision).copy(selectionUnavailable = true)
+        }
+        return state.copy(settledContext = normalizeProView(state, view))
+    }
+
+    private fun normalizeProView(state: NativeProState, view: NativeProViewContext): NativeProViewContext =
+        view.normalizedFor(state.document, state.saveTarget.workId, state.contentRevision, state.sourceRevision)
+
+    private fun encodeProView(view: NativeProViewContext): JSONObject {
+        val target = when (val selection = view.target) {
+            is NativeProViewTarget.Group -> JSONObject().put("kind", "group").put("id", selection.id)
+            is NativeProViewTarget.Leaf -> JSONObject().put("kind", "leaf").put("id", selection.id)
+            NativeProViewTarget.None -> JSONObject().put("kind", "none")
+        }
+        return JSONObject().put("workId", view.workId)
+            .put("contentRevision", view.contentRevision).put("sourceRevision", view.sourceRevision)
+            .put("target", target).put("tool", view.tool.name).apply {
+                view.viewport?.let { viewport ->
+                    val basis = JSONObject().put("aspect", viewport.basis.aspect.name)
+                        .put("background", viewport.basis.background.name).apply {
+                            viewport.basis.sourceAspectRatio?.let { put("sourceAspect", it.toRawBits()) }
+                            viewport.basis.canvasSize?.let { put("size", sizeJson(it)) }
+                        }
+                    put("viewport", JSONObject().put("zoom", viewport.zoom.toRawBits())
+                        .put("x", viewport.x.toRawBits()).put("y", viewport.y.toRawBits()).put("basis", basis))
+                }
+            }
+    }
+
+    private fun readProView(json: JSONObject): NativeProViewContext {
+        val hasViewport = json.has("viewport")
+        require(json.length() == (if (hasViewport) 6 else 5))
+        fun revision(key: String): Long = validRevision(when (val value = json.opt(key)) {
+            is Int -> value.toLong()
+            is Long -> value
+            else -> throw IllegalArgumentException("Invalid Pro view revision.")
+        })
+        return NativeProViewContext(
+            revision("workId"), revision("contentRevision"), revision("sourceRevision"),
+            readProViewTarget(requireNotNull(json.optJSONObject("target"))),
+            NativeProContextTool.valueOf(requireNotNull(json.opt("tool") as? String)),
+            if (hasViewport) readProViewViewport(requireNotNull(json.optJSONObject("viewport"))) else null
+        )
+    }
+
+    private fun readProViewTarget(json: JSONObject): NativeProViewTarget {
+        val kind = json.opt("kind")
+        if (kind == "none") {
+            require(json.length() == 1)
+            return NativeProViewTarget.None
+        }
+        require(json.length() == 2)
+        val id = requireNotNull(json.opt("id") as? String)
+        require(ProMath.validId(id))
+        return when (kind) {
+            "group" -> NativeProViewTarget.Group(id)
+            "leaf" -> NativeProViewTarget.Leaf(id)
+            else -> throw IllegalArgumentException("Invalid Pro view target.")
+        }
+    }
+
+    private fun readProViewViewport(json: JSONObject): NativeProContextViewport {
+        require(json.length() == 4)
+        fun component(source: JSONObject, key: String): Float =
+            Float.fromBits(requireNotNull(source.opt(key) as? Int))
+        val basis = requireNotNull(json.optJSONObject("basis"))
+        val hasSourceAspect = basis.has("sourceAspect")
+        val hasSize = basis.has("size")
+        require(basis.length() == 2 + (if (hasSourceAspect) 1 else 0) + (if (hasSize) 1 else 0))
+        val sourceAspect = if (hasSourceAspect) component(basis, "sourceAspect").also {
+            require(ProMath.validSourceAspect(it))
+        } else null
+        val size = if (hasSize) {
+            val dimensions = requireNotNull(basis.optJSONObject("size"))
+            require(dimensions.length() == 2)
+            ProPixelSize(requireNotNull(dimensions.opt("width") as? Int),
+                requireNotNull(dimensions.opt("height") as? Int))
+        } else null
+        val setup = ProCanvasSetup(
+            ProAspect.valueOf(requireNotNull(basis.opt("aspect") as? String)),
+            ProBackground.valueOf(requireNotNull(basis.opt("background") as? String)),
+            sourceAspect, size
+        )
+        return NativeProContextViewport(component(json, "zoom"), component(json, "x"), component(json, "y"), setup)
     }
 
     private fun encodeProHistory(entry: ProHistoryEntry): JSONObject = JSONObject()
@@ -848,6 +1002,19 @@ internal class NativeWorkCodec(
         DISPLAY_P3_PRECISION_LINK_VERSION, MANAGED_P3_PRECISION_LINK_VERSION -> RegularWorkingProfile.DISPLAY_P3
         SRGB_PRECISION_LINK_VERSION, MANAGED_SRGB_PRECISION_LINK_VERSION -> RegularWorkingProfile.SRGB
         else -> null
+    }
+
+    private fun admissionVersion(json: JSONObject): Any {
+        val version = json.get("version")
+        if (version != LAYERED_ASSIGNED_LINK_VERSION) {
+            require(!json.has(LAYERED_BASE_VERSION))
+            return version
+        }
+        val base = json.opt(LAYERED_BASE_VERSION)
+        require(base is Int && isLayeredLinkVersion(base)) {
+            "A layered assignment requires an integer native base version from 27 through 38."
+        }
+        return base
     }
 
     private fun isLayeredLinkVersion(version: Any): Boolean =
@@ -1073,6 +1240,8 @@ internal class NativeWorkCodec(
         private const val LAYERED_CLIP_LINK_VERSION = 37
         private const val LAYERED_GROUP_CLIP_LINK_VERSION = 38
         private const val CANON_500D_CR2_VERSION = 39
+        private const val LAYERED_ASSIGNED_LINK_VERSION = 40
+        private const val LAYERED_BASE_VERSION = "layeredBaseVersion"
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val ORDINARY_ORIGINAL_PROOF = "ordinaryOriginalProof"
