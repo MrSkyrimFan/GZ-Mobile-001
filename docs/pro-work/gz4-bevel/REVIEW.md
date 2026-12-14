@@ -122,3 +122,34 @@ The original application/check and all retired owner refs remain frozen. Standar
 ## Status
 
 The current photo-bevel input-range condition is qualified and the exact current-base carry is source-clear for READY. P10 row85 remains open at the finite exclusions above. Astra's next priority is the independent Group shadow/stroke mask action, preserving composition mask, placement, overlapping alpha and peers; source preparation has no writes or version reservation. Existing handshake/cutoff remains03:15UTC. No handset, process-death, arbitrary style cross-product, whole-family or release claim is made.
+
+
+## Actual photo-bevel integration and next original P10 action
+
+[PR #429](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/429) merged as **fd645b103b8c8246f8a49b3be68bb7ab0a89d29f**, tree **9eee9cdc5bea0b04dfb6ce2f926ee8640a3f67dd**, ordered parents actual #428 then qualified READY2a26b00c. Root independently read the actual merge commit and PR, and matched its whole tree to the previously verified READY tree. [Sol's exact Standard and merge disposition](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685571715) is retained at its stated scope; Pro4 did not read Sol's CI. The photo-bevel incoming-range condition is integrated. Its original six-method signed receipts above remain unchanged and monitoring remains closed.
+
+### Independent Group shadow/stroke masks — ACTIVE, runtime pending
+
+Authority: [Astra's next original P10 action](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685081470), [exact ACTIVE writers](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685339869), [inherited JVM assertion correction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685463119), [sole owner's native143 clearance](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685529755). All feature components start from2a26b00c, whose tree is now actual#429's exact tree. The composed application will use actual main as its parent.
+
+| Component | Immutable head | Exact source scope |
+|---|---|---|
+| Root admission and inherited JVM assertions | 65cfe6f85db99f6ccab03ba6b4ffcdd0bc4e3a84 | ProEffectStack3acd518d2b1be870221b3c794ff024f6f461c622; ProGroupFilterTest573ed7c72eeaff7a93ad7b38cd7f5863ac7f68ea |
+| Renderer author | bf8d2e36696ae1dec9b5014d0260147ade9261fb | ProGroupEffectMask3580705d01a6a4de9a87bb5252b85804af32740b; ProGroupStroke900db3082f5e56b58beef9360dfe6a26ecd9fcbc; ProRaster1b19bffdd055f35e81fc19ca754792efc5bd981c |
+| Pro1 successor's native143 | d52f31488277b6372d0c56b2a6f7135fed053fa0 | ProStore06806edd4f964e5f9bc4aac273248d04b7e1b121 only |
+| Mounted journey author | 1984fd5c44f293112d0cd9234212fe665d7fc3f3 | New ProStyleMaskUiTeste7f568ad59463561f0d609f99fe70ee8adfcbb15 |
+| Codec/raster/custody fixture author | Pending completed source | New ProStyleMaskTest.kt only |
+
+The style mask is sampled at the output destination after incoming-range weighting and dilation/offset/blur. It scales only added behind-alpha; zero coverage returns the original incoming pixel, full coverage preserves the existing mixer, and the separate Group composition mask and opacity remain later stages.512×1 chunks keep the existing tile limit. Invalid/declined coverage fails closed; cancellation propagates. Aggregate32MiB admission includes5,376 bytes per active masked style plus masked-hard donor/destination rows, while old unmasked estimates are retained.
+
+Root and independent cross-review cleared the exact core, renderer and mounted fixture source. Native143 is cleared by its author, Pro1 root and independent reviewer; Pro4 also read all seven store hunks. It requires a same-instance expanding Group style plus mask, includes disabled/zero-strength authored records, rejects lower versions, and includes strict Reset handling. No host edit is needed; actual host and panel use acceptsGroupMask. The Actions owned-mask guard remains unchanged.
+
+Mounted proof is one actual editor journey: separate effect masks and Group mask; incoming Red200..255 after Invert; selected partial paint, fixed/linked placement; Cancel and retired Link refusal with unchanged full snapshot; fresh Link recovery; one history step per edit, Undo/Redo; named save, fresh keyed workspace/reopen; three64×64 decoded PNGs with independent partial-overlap alpha/RGB, style-only and composition-clip probes, plus exact original bytes. This is authored source evidence until the joined run passes.
+
+The inherited unmasked shadow/softness/tint and Outer stroke mounted methods will accompany the new fixture methods because the shared behind compositor is directly affected. Other qualified P10 receipts remain credited without replay.
+
+### Private input bootstrap
+
+[Before-write claim and proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685524663). The next private workflow seeds all11 canonical RAW originals from Pro4's own retained input16710197188, test APK5eb90b49c2c0a74e2cab208d6bafd7ebe7b53f410379f90adeae9f57ca9cef37. Root rehashed the actual APK and every nested asset; all11 canonical hashes and all five declared sizes match. The canonical verifier and original unfiltered JVM/build/signing gates stay intact. This avoids the concretely reported external-download timeout while changing no camera bytes or application code. Six private runner scripts remain pinned. No new style-mask CI has been published at this checkpoint.
+
+The original row remains open beyond this current action: photo displacement incoming Brightness/RGB and refined copied Color Range masks remain explicit support boundaries. Do not infer whole-row completion or new named operations. Pro1 owns later144 model/store work; a later owner store must never be replaced by this143 component during current-base carry. Intake cutoff03:15UTC remains.
