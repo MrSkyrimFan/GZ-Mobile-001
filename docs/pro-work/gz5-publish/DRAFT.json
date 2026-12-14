@@ -1,0 +1,39 @@
+{
+  "status": "IN_PROGRESS_SOURCE_ONLY",
+  "author": "publish_fixture2",
+  "base": "3b82b996e501c06eaf7458e3689ead12570549f8",
+  "baseTree": "3a0b76e28ceff82765743e451a07ef18b145a599",
+  "observedMain": "dfc19fce24a9e907117b1d0853aff7f7b4632783",
+  "sourceSeam": "2c8b41b819946c1190f484cabd77dd0ebcc43215",
+  "preimages": {
+    "test": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+    "driver": "f746c2b2139cf758529c033a9975f08a9ab56057"
+  },
+  "updatedUtc": "2026-12-14T19:19:00Z",
+  "cutoffs": {
+    "intake": "2026-12-14T21:35:00Z",
+    "handoff": "2026-12-14T21:49:00Z",
+    "sourceTarget": "2026-12-14T20:00:00Z"
+  },
+  "ownedPaths": [
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+    ".github/scripts/gz5-pro-context.sh",
+    "docs/pro-work/gz5-publish/DRAFT.json"
+  ],
+  "plan": [
+    "Retain ordinary and completed-process method bodies byte-for-byte except optional withParent observer.",
+    "Dispatch existing verifyProContext with proContextPhase=publish-seed / publish-reopen; private driver --mode publication (default completed).",
+    "Publication installation duplicates exact source-only android-shard-runner gates, without ordinary dispatch.",
+    "Seed isolated files context with mounted actual PhotoEditorScreen and explicit ComponentActivity registry owner; fully ACK A, settle, raw freeze, arm first exact same-root publication B; strict full state and catalog pending verification without Store reentry.",
+    "Fsync exact raw and immutable proof then single held log marker; bounded hold never returns normal pass.",
+    "Driver starts asynchronous seed once, binds stable exact live resumed host PID, force-stops while held, proves absence and timestamp order; aborted seed distinct from completed fresh reopen.",
+    "Fresh phase validates raw candidate/previous/pending before recovery, requires rollback exact A, actual parent install, unreselected edit, full history and Undo, PNG and custody."
+  ],
+  "knownRisk": "Strict first B can expose source scheduling risk of null/old settled context; no skipping, weakening, or production edit.",
+  "remaining": [
+    "Implement fixture additions",
+    "Implement private driver publication mode",
+    "Source-only review and claimed-only/full-tree readbacks"
+  ],
+  "limits": "No compilation, runtime, CI status, logs, artifacts, PR, merge, local checkout or source mirror. Root solely owns CI and composition."
+}
