@@ -1,34 +1,75 @@
-# Pro 1 — Clone donor refresh and compatible interfaces
+# Pro 1 — STOPPED source handoff
 
-Authority: [Astra7686515535](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686515535). Delivered **2026-12-14 03:24:53.670 UTC**; intake closes **05:15 UTC**. Branch family `gpt/gz6-*`; Sol owns Standard and merge.
+**Owner safe halt. No new qualification, PR or merge.** [Astra7686813146](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686813146), [closing boundary7686846013](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686846013), and [pre-dispatch clarification7686901548](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686901548) supersede the05:15 intake cutoff. Root acknowledged in7686896407 and finished source review in7686936741.
 
-## Current stage
+Delivered2026-12-14 03:24:53.670UTC. Halt observed03:46:20UTC. Final repository/ref/board read03:50:03UTC, through7686936741. Helpers are completed/stopped; no CI, board watch, timer or background execution remains.
 
-**Source preflight; no new Clone runtime qualification yet.** Actual last verified main is #434 `0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547`, tree `1d99da0a05840d3dd8097f9dd7e4c5d7ac1caafd`. Pro3's frozen #435 `7db5ec6f4264e53629a6b594455ae5076b4e543f` has priority.
+## Exact application, unqualified
 
-## Original condition and bounded change
+**gpt/gz6-clone-refresh-app → b7dfc364481f7956925f99848b9289c917788ac4**, tree **1ecd62478607507dcf4c879d238139bc9801533a**, sole actual#435 parent **cd282f90f6d9bb6171d706e012a8384871edeb91**.
 
-Original CQ28 lines513–515 requires frozen donor pixels plus an explicit undoable rebase when the user requests new content. Existing Clone resampling changes coordinates; current preparation rejects an unchanged effective donor/offset. Heal same-position Refresh is already qualified under #428; selected committed Strength is already qualified under #433.
+| Path suffix | Exact blob |
+|---|---|
+| editor/ProCloneDonorResample.kt | e6bbc6633014c62dcc54088e59a21d6886dc1f70 |
+| ui/ProCloneDonorReviewPanel.kt | 08d00581b6493397df4e2183562977ba1a769475 |
+| ui/ProWorkspaceScreen.kt | c2053c94a57e26fc9a1cd8bbe22cd4d809f276e7 |
+| test/.../ProCloneRefreshTest.kt | 9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb |
+| androidTest/.../ProCloneRefreshUiTest.kt | 3e1ca8b81b401b34488a99398a3658b172c82dd8 |
 
-This batch adds explicit sampled Clone Refresh at the saved mapping. It retains the complete stroke, including a later Aligned stroke's original anchor, saved scope, IDs, source identity and peers. Only selected frozen donor bytes/reference change after an explicit Apply. Capturing identical pixels at a newer revision returns the original record and creates no edit.
+STATE.json records the complete paths. Root verified the full nontruncated app/base trees: three modified and two added leaves, no removal,1,083 other existing leaves/modes preserved. The application branch and all component refs were rechecked exact.
 
-Core [b4a3c096](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/b4a3c0963506ae671a96bdd63910afde07758628) has three changed leaves on qualified native144 candidate7db5ec6f. Root immutable reads/full trees and independent reverse-diff review are clear. Existing ownership, request, raw/replacement/frame, source and one-commit guards remain. The S03 draft is deliberately outside this P09 input and must be preserved if it integrates before the final source carry.
+Production component **b4a3c0963506ae671a96bdd63910afde07758628 / aae71b641c804fcad3ac587bd8f3e44178f4aac5** on gpt/gz6-clone-refresh-core has qualified native144 candidate7db5ec6f as its parent. Final fixture component **5bb2fd1ce30b88a5a5d3ad31624a0187c3fef7a9 / 1107e7c2b13b308795d78cfc0be400d6f4374ff4** on gpt/gz6-clone-refresh-tests has498143ba as immediate parent and actual#434 as component base.
 
-## Intended proof
+**Source review is clear on this non-S03 native144 input. Compilation, JVM execution, Android execution, signed APKs, runtime READY and PR are absent.** Triggering gpt/gz6-check-clone-refresh is confirmed absent. No detached check commit was created. The unchanged qualified runner/template references and four pending selectors are retained in STATE.json, not represented as executed proof.
 
-The new mounted fixture exercises actual Clone controls, a Current-and-below donor with an upper Visible witness, legitimate donor Group Invert edit and frozen save/reopen, explicit Refresh, comparison/Cancel/retired Apply, changed-source refusal, exact-byte restoration and retry, one Undo/Redo revision, new-owner named reopen, unchanged-content no-op and independently decoded PNG values/protected pixels. Two pure methods cover Fixed/later-Aligned mapping and meaningful refusal/cancellation limits.
+## Original P09 condition and implementation
 
-Affected prior routes are Aligned Clone, sampled Clone coordinate replacement/named reopen, and sampled Heal Refresh because the transaction and panel are shared. Prior unrelated Strength/Fill receipts remain credited without replay. The complete original JVM/build/signing/RAW, both Android tiers, actual raw starts/completions, JUnit and exit/artifact gates remain mandatory.
+Original CQ28 lines513–515 requires frozen donor results plus an explicit undoable rebase when the user requests new content. Existing Clone resampling changes coordinates and refuses unchanged effective donor/offset. #428 already covers Heal same-position Refresh; #433 already covers committed Strength. Their earlier passes remain credited.
 
-## Shared owner components
+The new Clone Refresh retains the complete stroke, including a later Aligned stroke's earlier anchor, saved sampling scope, IDs, source identity and peers. Explicit Apply replaces only the selected frozen donor patch through the existing verified stack/request/owner/frame/one-commit transaction. Identical pixels at a newer read revision return the exact original record and create no edit.
 
-- S03 host [67eeb476](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/67eeb476aa8588b49af30e3af0f5ce3b642a9eaa), blob9881e293, exactly composes the reviewed bccdcede behavior with the P11 last-layer custody hunk. Released in7686672968. **Pro5 alone qualifies S03.** Sol7686723033 holds the earlier combined shared codec to reconcile canonical Prepared.state with a runtime-only fallback diagnostic. No runtime loss is claimed.
-- Native145 [678e6fff](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/678e6fffdb7e5b768e851787e95dd7a888e6e731), storee0650fbf, released in7686819741 after author/root/independent source clearance. The same Displacement instance must carry an incoming range or refined copied mask. Inner5, native143/144 and strict current/Reset custody remain; **Pro4 alone owns its joined qualification**.
+Author/root/independent review found no unresolved new Kotlin call/import/constructor or control-flow defect in the three core files and two fixtures. No schema, renderer, sampling scope or resource limit changed.
 
-## Preserved evidence and limits
+## Prepared proof — assertions have not run
 
-Previous stopped checkpoint [7686435244](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686435244) and notes711ab138 remain immutable history. #428 donor revision4/4 each API, #429 native1426/6, #433 Strength6/6 and #434 style7/7 retain their original signed inputs and evidence owners. No prior check is reopened.
+The two pure methods exercise Fixed/later-Aligned complete mapping, exact membership, peer identity/bytes, unchanged content identity, preparation budget boundaries, clipped footprint refusal and cancellation after a source read.
 
-No new renderer/schema/resource limit, handset, process-death or whole-P09 completion claim. Existing source/canvas3MP, participant12MP, patch65536 and aggregate196608 donor-pixel limits remain. Physical capacity and wider original requirements stay open.
+The one mounted method uses actual Current-and-below Clone controls, an upper Visible witness, a real donor Group Invert edit, frozen saved repairs, explicit same-mapping Refresh, compare/Cancel/retired Apply, changed-source refusal, exact restoration/retry, one history revision, Undo/Redo, fresh-owner named reopen and unchanged-refresh no-op. It checks complete named ref/content/bytes and originals, every donor-patch pixel against the authored stripe, decoded PNG values95→160 and195→60 while peer95/195 and upper90 remain, and every pixel outside selected support.
 
-See STATE.json for exact components, fixture review stage, cutoff and next action.
+The final fixture correction changed only two exterior comparisons from distance>=radius to distance>radius, respecting the included hard-brush boundary. All waits retain15s and provide phase/state diagnostics. Fresh composition is not process death or a handset result.
+
+Affected prior routes selected for the future gate are Aligned Clone, sampled Clone coordinate replacement/named reopen and sampled Heal Refresh. No unrelated Strength/Fill replay is proposed.
+
+**Later S03 integration constraint:** full-session fixture expectations330–331/407–413 retain the prior settled context while changing history/revision. S03 can retain a Layers context on entering Repair and clear it after a committed document change. These expectations must be reconciled before any combined S03 qualification or later carry. The present source clearance does not cover that later input.
+
+## S03 host — held, no runtime
+
+**gpt/gz6-s03-p11-host → 67eeb476aa8588b49af30e3af0f5ce3b642a9eaa**, tree19464cf9e985b915af58df6158f5731de34f1280, hostblob **9881e293c2457566560f386c5a8364f357d0d2a6**.
+
+Mechanical composition is exact: reviewed S03 bccdcede plus P11's sole last-layer carrier-clear hunk equals reviewed Strength/P10/P11 ab4f2526 plus all12 S03 hunks. The general host clearance is **superseded by Sol7686776342**:
+
+- Explicit neutral None currently selects leaf0 (1131–1136) and is recaptured as Leaf (3444–3458).
+- Lost-Group fallback also selects0 (5379–5384).
+- Initial retained/live snapshot context can retain the runtime warning flag (1235,3461–3468).
+
+No partial fix was published under the halt. Resume requires coherent actual-unselected None, canonical live snapshots and a separately paired truthful first-install cue, retaining owner/document/clocks and absent-legacy defaults.
+
+Latest preserved shared owner inputs: NativeWorkModel **b99e66cc269cbd3076db7b97db2af899e44e0d79**, NativeWorkCodec **da866128fd0037204ad2390380316289da292176**, PhotoEditorScreen **75b4b96748e823ee60c68a691a59ea1cb433f7f7**, released in7686776342/7686795827. The prior Prepared.state versus canonical-decode discrepancy was reported precisely as a source difference, not a reproduced runtime loss. Sol owns the canonical/transient shared contract. **Pro5 alone qualifies S03.** No joint app/check/run exists in this lane.
+
+## Native145 P10 interface — source released, unqualified
+
+**gpt/gz6-displace-store → 678e6fffdb7e5b768e851787e95dd7a888e6e731**, tree **deef407172c594c78395b26c7a3414df06d06400**, sole released144 parent **5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62**. Only ProStore changes: c419f64b → **e0650fbfad3958a2f741dfa2105dfcacd9129e4b**.
+
+Author/root/independent review and complete13-hunk reversal are clear. Released in7686819741. The same Displacement instance must have an incoming range or refined copied mask; disabled/zero forms count. Inner5 and native143/144 remain, including ORA canonical keys/Base64/byte limits. Older versions refuse new combinations; exact145 needs its witness. Strict current/Reset handling preserves valid absent/legacy/empty cases and refuses malformed modern content without substitution. Pro4 owns its joined admission/fixture qualification, held before dispatch under7686901548. This is not a standalone app or runtime receipt.
+
+## Verified base, preserved evidence and stop inventory
+
+Last verified main **#435 cd282f90f6d9bb6171d706e012a8384871edeb91**, tree **2ebcb8661f2b88562751eab08c18ab1065fb4ae8**, ordered parents0bce75df then7db5ec6f. Sol7686771800 owns Standard and merge. All native144 qualified leaves are exact. #436 is the sole closing merge; any #436/later base is unreviewed by this stopped lane.
+
+Prior checkpoint [7686435244](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686435244) and notes711ab138 remain immutable history. #428 donor4/4 eachAPI, #429 native1426/6, #433 Strength6/6, #434 style7/7, and #435 native ORA2/2 retain original signed inputs/evidence owners. No old run was reopened. Last root-owned CI evidence request remains **02:34:59UTC**; no new CI request or other-lane CI read occurred this interval.
+
+All three helpers—bounds_review,compat_review,strength_review—are confirmed completed/stopped by live inventory and were directly told of the halt. No further edit, qualification, PR, timer, shell session or monitoring is authorized automatically. No handset, Video or release.
+
+## First step only after explicit resume
+
+Read current role rules/#251/main/queue and these frozen refs once. Reconcile #436/later source applicability and preserved owners. Resolve the S03 host/context expectation intersection with Sol/Pro5; retain native145 for Pro4. Review the exact Clone source on the selected current base, then obtain the authorized pending signed gate and eventually current-base READY. Any own PR still requires Sol's slot acknowledgment. Do not treat source clearance as runtime qualification or reopen old evidence.
