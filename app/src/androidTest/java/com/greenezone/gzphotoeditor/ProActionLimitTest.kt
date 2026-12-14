@@ -137,7 +137,7 @@ class ProActionLimitTest {
             }
 
             tag("pro-effect-action-" + id(90))
-            waitText("This saved action contains an unsupported step.")
+            waitText("Step 2 · Photo opacity: This saved action contains an unsupported step.")
             rule.onNodeWithTag("pro-effect-action-unavailable-help").performScrollTo().assertTextEquals(
                 "This action cannot be applied. It remains in Saved actions; your Pro document is unchanged."
             )
