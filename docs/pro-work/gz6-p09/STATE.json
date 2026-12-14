@@ -24,7 +24,7 @@
   "retiredRefsImmutable": true,
   "originalRow": "P09 Wider owned donor stacks and editable repair combinations",
   "rowClosed": false,
-  "remaining": "Committed-operation parameter edits and original required unsupported combinations; separate physical capacity and owner acceptance.",
+  "remaining": "Strength current-base submission/serial integration; original P09 declared limits and remaining original requirements; S03 context component and Pro5 witness; P11 native144 joined gate with Pro3; separate physical capacity and owner acceptance.",
   "pro4Component": {
     "commit": "042ce9daff66332365ea1daf10e9062e8cc30560",
     "storeBlob": "5c13c1b3e5bcb57cf66fd06186217b57adcc8358",
@@ -35,9 +35,9 @@
     "merge": "fd645b103b8c8246f8a49b3be68bb7ab0a89d29f"
   },
   "helpers": {
-    "compat_review": "P11 model author completed",
-    "bounds_review": "P11 native144 store author, no CI",
-    "strength_review": "model/host source-clear, idle"
+    "bounds_review": "ACTIVE S03 host-only author under7686039299; no CI/shared source",
+    "compat_review": "Completed #431 six-Repair source applicability CLEAR; stopped",
+    "strength_review": "Completed native144/host/codec source review; stopped"
   },
   "handoffComment": null,
   "pr": {
@@ -102,13 +102,49 @@
     "solContract": 7685203759,
     "claim": 7685392288,
     "scope": "One immutable admitted ORA metadata/external.txt carrier; explicit empty/Undo/Reset/replacement rules",
-    "status": "Concrete model API source proposal pending; no P11 version/field edits",
-    "phase": "SOURCE_CLEAR_RELEASED_TO_PRO3",
+    "status": "SOURCE_CLEAR_RELEASED_TO_PRO3; joined native144 gate accepted, runtime pending",
+    "phase": "JOINED_GATE_RUNNING",
     "model": "dc350ea827f4e9cc7482b30b3e36ff3f29cf5232",
     "store": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
     "host": "b80ce621ac6b9273dfc35d69ae29f2b706b61948",
     "nativeCodec": "00832f6e70c520da99630083edde8203414a66a3",
     "handoff": 7685738968,
-    "runtime": "pending Pro3 joined gate, sole reader Pro3"
+    "runtime": "pending Pro3 joined gate, sole reader Pro3",
+    "application": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
+    "check": "6b238032ae7566544217c20eff36737d79b915d9",
+    "run": 49201051711,
+    "reader": "PRO 3 only",
+    "receipt": 7685988621
+  },
+  "intervalPhase": "STRENGTH_READY_QUEUED_AFTER_PSD; S03_HOST_COMPONENT_ACTIVE",
+  "lastVerifiedMain": {
+    "commit": "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
+    "tree": "b1e59eeeab43d3be565a5272e4001d70077bb40d",
+    "pr": 431
+  },
+  "native143": {
+    "component": "d52f31488277b6372d0c56b2a6f7135fed053fa0",
+    "storeBlob": "06806edd4f964e5f9bc4aac273248d04b7e1b121",
+    "application": "fdc4ff65f9bcfb028ff01544ddc9eac9a65cc11d",
+    "check": "389f72944be6559781696a14361c3e3d51bcd41c",
+    "run": 49199910266,
+    "reader": "PRO 4 only",
+    "receipt": 7685996606,
+    "result": "7 starts/7 passes; JUnit7/0/0/0 each API29/35; source-carried current-base READY being prepared by Pro4; no integration claim"
+  },
+  "s03": {
+    "authority": 7685783569,
+    "contract": 7685999112,
+    "hostClaim": 7686039299,
+    "branch": "gpt/gz6-context-host",
+    "parent": "463abf9048c81179f53cf3e2a729bc644ab4135c",
+    "preimage": "9ec27751fc0218c891610f44a7d5254e7a3714de",
+    "status": "Host-only component being authored; no qualification",
+    "model": "9318ed60083bb655b9c19d52ab63180e8d307a50",
+    "modelFinding": 7686022959,
+    "modelCorrectionPending": "Leaf predicate it.id must use established layerId",
+    "sharedOwner": "Sol",
+    "witnessOwner": "Pro5",
+    "limit": "Completed gesture context only; canvas has no held-viewport pointer-up contract."
   }
 }

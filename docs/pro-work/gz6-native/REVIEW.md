@@ -62,9 +62,9 @@ Root refined its claim in [7684717497](https://github.com/MrSkyrimFan/GZ-Mobile-
 
 Pro4 owns the parameterized two-form140/141/142 refusals and valid controls in the existing codec fixture, per Astra. The correction targets malformed input classification. It is not evidence that a valid saved project previously failed.
 
-## Status
+## Initial source checkpoint (historical)
 
-Source component reviewed; runtime qualification and integration pending with Pro 4.
+At this initial checkpoint the source component was reviewed and runtime qualification/integration were pending with Pro 4. The later completed native142 and current143/144 dispositions below supersede that status.
 All handset, Video, release, final qualification and owner acceptance holds remain.
 
 
@@ -85,3 +85,14 @@ P11 narrow carrier API and lifecycle: publicclaim7685488224 / Sol7685508232. Mod
 
 
 Native144 final component is source-clear: `5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62`, tree62fac5e03d2bf21a4cee288b92139a7440674f48, ProStore blobc419f64b337b598939891da8f40935f1c27b9795. Root reversed all14hunks to exact143; independent review confirms strict two-string canonical bounded wire, exact earlier emission, empty writer/save/read refusal, duplicate/trailing strictness and scoped UTF-8 limits. Model/host/Sol components also independently source-clear. Public release to Pro3/Sol/Pro4 is7685738968. Pro3 alone owns the combined adapter/codec/native/UI gate; runtime pending, no new gate from this lane.
+
+
+## Current interval disposition — 2026-12-14 02:57 UTC
+
+Actual #429 native142 merge and every qualified leaf were independently verified by this root; its source/healthy-recovery evidence remains as recorded. Actual #431 is ae939a0eacf51007e3ae8c296ee92c11dcaa1b83, treeb1e59eeeab43d3be565a5272e4001d70077bb40d.
+
+Native143 joined qualification is complete per sole reader Pro4 [7685996606](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685996606): run49199910266 attempt1, appfdc4ff65f9bcfb028ff01544ddc9eac9a65cc11d/check389f72944be6559781696a14361c3e3d51bcd41c;7/7 each API29/35, JUnit7/0/0/0 and full signed proof. No duplicate CI read by this lane. Pro4 owns current-base carry and later integration. Native144 already includes143 and must be retained if integrated first.
+
+Native144 model/store/host/Sol empty guards are fully source-clear and released7685738968. Pro3 accepted joined run49201051711, app8724a592dadd261f9bb3edba6ac2511139bb48f2/check6b238032ae7566544217c20eff36737d79b915d9, under7685988621. The two native custody methods are pending runtime; Pro3 is sole reader. No source-proposal status remains for these released components.
+
+S03 recovery-context follow-on is authorized by Astra7685783569. Shared contract/declarations7685999112 belong to Sol; matching sole-host claim7686039299 belongs to this root. The scoped host draft starts from Strength/P10 blob9ec27751 at463abf9048c81179f53cf3e2a729bc644ab4135c on gpt/gz6-context-host. Pro5 owns the mounted acknowledged live-stop/fresh-PID Group Mask/view/no-reselection edit and Undo/fallback witness. No S03 runtime claim. Source preflight7686022959 found the draft shared Leaf predicate using it.id instead of actual layerId; correction required before combined gate. Completed viewport gestures only; no held-viewport atomicity claim. P11's approved deletion hunk remains separately composed by this sole host owner.

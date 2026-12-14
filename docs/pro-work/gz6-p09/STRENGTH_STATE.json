@@ -19,7 +19,19 @@
     "solContract": 7685203759,
     "claim": 7685392288,
     "scope": "One immutable admitted ORA metadata/external.txt carrier; explicit empty/Undo/Reset/replacement rules",
-    "status": "Concrete model API source proposal pending; no P11 version/field edits"
+    "status": "SOURCE_CLEAR_RELEASED_TO_PRO3; joined native144 gate accepted, runtime pending",
+    "phase": "JOINED_GATE_RUNNING",
+    "model": "dc350ea827f4e9cc7482b30b3e36ff3f29cf5232",
+    "store": "5eddd2e0deb7afd29fecaca4aa4e18a0a8077f62",
+    "host": "b80ce621ac6b9273dfc35d69ae29f2b706b61948",
+    "nativeCodec": "00832f6e70c520da99630083edde8203414a66a3",
+    "handoff": 7685738968,
+    "runtime": "pending Pro3 joined gate, sole reader Pro3",
+    "application": "8724a592dadd261f9bb3edba6ac2511139bb48f2",
+    "check": "6b238032ae7566544217c20eff36737d79b915d9",
+    "run": 49201051711,
+    "reader": "PRO 3 only",
+    "receipt": 7685988621
   },
   "applicationTree": "ac3894892dc6b281b085fce69b5ce6d4621dcec2",
   "base": "43cec2bc092a2e93a279650badb16009474214eb",
@@ -44,8 +56,8 @@
     "signer": "ce914f90c05965b034b09aa5d449bf908dfafe717addf01e0dd333d63ef0ac29",
     "bytesAndCRCVerified": true
   },
-  "lastStatusStart": "2026-12-14T02:31:33Z",
-  "nextDefaultStatus": "2026-12-14T02:34:33Z",
+  "lastStatusStart": "2026-12-14T02:34:46Z",
+  "nextDefaultStatus": null,
   "ready": {
     "commit": "463abf9048c81179f53cf3e2a729bc644ab4135c",
     "tree": "06690317822e9829b612c09da5d1f54c3738fa3c",
@@ -87,5 +99,18 @@
   "tiers": {
     "api29": "6 starts/6 passes; JUnit6/0/0/0; all exits0",
     "api35": "6 starts/6 passes; JUnit6/0/0/0; all exits0 including dispatch/terminal"
+  },
+  "carry431": {
+    "base": "ae939a0eacf51007e3ae8c296ee92c11dcaa1b83",
+    "tree": "b1e59eeeab43d3be565a5272e4001d70077bb40d",
+    "status": "CLEAR",
+    "reviewer": "compat_review",
+    "explanation": "All five preimages identical to #430; six Repair routes contain no creative text/Arc and do not open Regular Looks; fixtures/docs disjoint. PSD applicability pending actual merge."
+  },
+  "queue": {
+    "ahead": "PSD PR432",
+    "ack": 7685925091,
+    "submissionOwner": "PRO1 successor",
+    "status": "Await PSD actual merge and Sol next-slot acknowledgment; signed five blobs remain exact."
   }
 }
