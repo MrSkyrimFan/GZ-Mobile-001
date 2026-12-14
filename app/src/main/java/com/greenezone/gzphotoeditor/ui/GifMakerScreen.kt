@@ -282,7 +282,8 @@ private data class GifPhotoPreviewRequest(
     val owner: WorkspaceOperationToken,
     val document: GifDocument,
     val index: Int,
-    val appearance: GifCaptionStack?
+    val appearance: GifCaptionStack?,
+    val verificationRetry: Int
 )
 
 private data class GifPhotoPausedView(
@@ -607,10 +608,42 @@ private fun GifMakerRouteContent(
     }
     val recovery = remember(recoveredExport) { recoveredExport?.let { PendingGifRecipe.decode(it.recipe) } }
     var restored by remember { mutableStateOf(recovery == null || session.route != null) }
+    var pendingNativeHeld by remember { mutableStateOf(false) }
     if (!restored && recovery != null) {
+        if (pendingNativeHeld) {
+            AlertDialog(
+                onDismissRequest = { restored = true },
+                title = { Text("GIF edits need recovery") },
+                text = { Text("Your previous export can be resumed separately. To review saved editing work, " +
+                    "choose Recover GIF project in Options.") },
+                confirmButton = {
+                    TextButton(onClick = { restored = true }) { Text("Continue", color = EditorMint) }
+                }
+            )
+        }
         LaunchedEffect(recovery) {
             val route = if (recovery.document.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
             val pending = requireNotNull(recoveredExport)
+            if (recovery.document.video?.fingerprint != null ||
+                (recovery.document.video == null &&
+                    recovery.document.photoTrack?.frames?.all { it.sourceIdentity != null } == true)
+            ) {
+                val native = try {
+                    rootRecovery.restorePendingNative(pending.nativeOwnerId ?: pending.id, onRecoverRoot)
+                } catch (canceled: CancellationException) {
+                    throw canceled
+                } catch (_: Exception) {
+                    GifRootRecoveryController.PendingNativeRestore.HELD
+                }
+                when (native) {
+                    GifRootRecoveryController.PendingNativeRestore.RESTORED -> return@LaunchedEffect
+                    GifRootRecoveryController.PendingNativeRestore.HELD -> {
+                        pendingNativeHeld = true
+                        return@LaunchedEffect
+                    }
+                    GifRootRecoveryController.PendingNativeRestore.ABSENT -> Unit
+                }
+            }
             // A display name cannot identify a saved target. Only the exact
             // captured kind/UUID/name/version may restore its Update association.
             val named = recovery.savedProject?.let { expected ->
@@ -684,6 +717,7 @@ private fun GifMakerRouteContent(
     var acknowledgedPhotoView by remember { mutableStateOf(recoveredPhotoView) }
     var trimStartId by remember { mutableStateOf<String?>(null) }
     var photoPreview by remember { mutableStateOf<Pair<GifPhotoPreviewRequest, Bitmap>?>(null) }
+    var photoVerificationRetry by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf("") }
     var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
@@ -1025,6 +1059,9 @@ private fun GifMakerRouteContent(
                     if (photoId != null) custody.rebindPhoto(frame, next, history)
                     commit(next)
                     persistPhotoSession()
+                } else if (photoPreview == null) {
+                    // The same original can return at its existing locator without an authored edit.
+                    photoVerificationRetry++
                 }
                 notice = if (expected == null) "Original photo verified."
                     else "Original photo relinked. Frame timing is kept."
@@ -1321,13 +1358,14 @@ private fun GifMakerRouteContent(
         }
     }
     val previewIndex = index
-    val previewRequest = remember(photoViewOwner, document, previewIndex, displayedCue) {
-        GifPhotoPreviewRequest(photoViewOwner, document, previewIndex, displayedCue)
+    val previewRequest = remember(photoViewOwner, document, previewIndex, displayedCue, photoVerificationRetry) {
+        GifPhotoPreviewRequest(photoViewOwner, document, previewIndex, displayedCue, photoVerificationRetry)
     }
     LaunchedEffect(previewRequest) {
         val (owner, requestedDocument, requestedIndex, appearance) = previewRequest
         if (requestedIndex !in requestedDocument.frames.indices) { photoPreview = null; return@LaunchedEffect }
-        fun stillCurrent() = custody.matches(owner) && custody.current === requestedDocument && index == requestedIndex
+        fun stillCurrent() = custody.matches(owner) && custody.current === requestedDocument && index == requestedIndex &&
+            photoVerificationRetry == previewRequest.verificationRetry
         try {
             val frame = withContext(Dispatchers.Default) {
                 val decoding = currentCoroutineContext()
