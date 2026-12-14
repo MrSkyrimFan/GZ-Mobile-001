@@ -47,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.GifTool
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -191,7 +192,7 @@ class GifPendingRootTest {
         val frozen = initial.withPhotoTrack(GifPhotoTrack(listOf(frames[1], frames[0], frames[2])))
         await("the first authored order is live") { current == frozen }
         awaitPreview(Color.RED)
-        awaitRoot(frozen)
+        awaitRoot(frozen, 1)
         phase = "prepare real frozen encoded preview"
         action("Output colors")
         action("Preview encoded GIF")
@@ -226,7 +227,7 @@ class GifPendingRootTest {
         await("the newer direction is live") { current == newer }
         action("Photos")
         awaitPreview(Color.RED)
-        val snapshot = awaitRoot(newer)
+        val snapshot = awaitRoot(newer, 1)
         val capture = requireNotNull(snapshot.draft).capture
         assertTrue(capture.revision >= 3L)
         assertEquals(frozen, capture.session.history.undo.last().document)
@@ -309,12 +310,12 @@ class GifPendingRootTest {
         phase = "checkpoint the first real edit after cold restoration"
         action("Photos")
         rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
-        action("Earlier ←")
+        action("← Earlier")
         val initial = requireNotNull(GifStore.decode(meta.getString("baseline")))
         val afterDocument = initial.copy(photoDirection = GifPhotoDirection.REVERSE)
         await("one actual move updates the current document") { current == afterDocument }
         awaitPreview(Color.RED)
-        val after = awaitRoot(afterDocument)
+        val after = awaitRoot(afterDocument, 0)
         val next = requireNotNull(after.draft).capture
         assertEquals(prior.revision + 1, next.revision)
         assertEquals(prior.session.identity, next.session.identity)
@@ -466,10 +467,11 @@ class GifPendingRootTest {
         } finally { rule.mainClock.autoAdvance = automatic }
     }
 
-    private fun awaitRoot(document: GifDocument): GifRootRecoveryStore.Snapshot {
+    private fun awaitRoot(document: GifDocument, photoIndex: Int): GifRootRecoveryStore.Snapshot {
         await("the complete native root is durable", 30_000L) {
             GifRootRecoveryStore.read(storage).draft?.capture?.let {
-                it.document == document && it.session.photoChromeVisible
+                it.document == document && it.session.photoChromeVisible &&
+                    it.session.photoTool == GifTool.FRAMES && it.session.photoIndex == photoIndex
             } == true
         }
         return GifRootRecoveryStore.read(storage)
