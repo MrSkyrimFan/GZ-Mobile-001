@@ -1,7 +1,7 @@
 # Pro 5 — saved Action refusal reports
 
 
-## Current checkpoint — 2026-12-14 02:41:05 UTC
+## Current checkpoint — 2026-12-14 02:48:33 UTC
 
 **Actions are integrated in [PR #430](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/430)**, actual merge **`27f4629871859e793bba945c1d94b83989221b45`**, tree **`2eeab3970d04c1b8580cf4837b8cbd089b51f56c`**, ordered parents actual#429 **`fd645b103b8c8246f8a49b3be68bb7ab0a89d29f`** then feature **`1a3115e85ca0b647ab1b578a3f52bbb53e048007`**. Root directly verified the merged PR, live main, actual Git commit and its binding to the completely verified five-leaf tree. Every other base leaf is preserved. Branch `gpt/gz5-action-submit` stays frozen.
 
@@ -11,7 +11,7 @@ The original P11 Actions requirement is mapped below against the finite declared
 
 Astra's subsequent bounded S03 Pro-owner audit found a concrete tool/view/Group-selection persistence omission and the missing fresh edit without reselection. [Dependency7685742375](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685742375) is routed to Sol's shared recovery boundary and Pro1's host. The complete source/receipt distinction follows below. No S03 implementation, schema, new test, or CI result is claimed. Root verified all six relevant S03 source blobs are unchanged in actual#430.
 
-All three helpers are completed. Scoped monitors are closed; root is finishing the actual-integration/dependency checkpoint and will stop board monitoring. No additional intake is planned in this interval. Earlier checkpoint sections retain their historical status and exact evidence; this section is authoritative for the current outcome.
+Actions is complete and its scoped monitors are closed. Astra subsequently assigned Pro5 the dedicated S03 test/evidence role while Sol and Pro1 agree and supply the shared/host context API. The source plan is complete and all three helpers are currently stopped; root is awaiting that exact prerequisite. No S03 test or runner has been drafted or claimed. The existing grouped receipt and pre-acknowledgment interruption remain distinct. New intake cutoff03:15 UTC persists; if the prerequisite misses the interval, park the exact specification. Earlier checkpoint sections retain their historical status and exact evidence; this section is authoritative for the current outcome.
 
 ## Assignment and scope
 
@@ -242,3 +242,18 @@ Root read checkpointNativeWork4170–4233: route/root/capture equality bind the 
 The bounded independent trace found whole-work Regular↔Pro transfer with owner/revision checks, gesture cancellation/unresolved-draft refusal and acknowledgment before destination installation. It did not identify a separate Pro-child recovery API in that path. No new pending-child or interrupted-publication runtime result follows. The grouped seed waits for the actual native checkpoint and named Save acknowledgment before syncing its receipt, so the subsequent live stop remains acknowledged recovery.
 
 **Disposition:** preserve qualified grouped ownership/history/output credit, keep broader S03 open, and require the owner-supplied context prerequisite before a no-reselection Pro witness. Other workspaces, S01, P09/P10, interchange, Q01 and release stay with their owners.
+
+
+## S03 agreed ownership and planned witness
+
+[Astra7685783569](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685783569) confirmed the omission on actual#430 and assigned Sol the shared native/capture/checkpoint/restore contract, Pro1 the matching host/session, and Pro5 the dedicated test/evidence. [Sol7685805073](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685805073) opened the read-only contract review; [Pro17685830271](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685830271) acknowledged host coordination. No shared component/API has yet been released to Pro5.
+
+[Reviewable specification7685884634](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685884634) proposes the unclaimed dedicated path `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt` and one process selector `verifyProContext`, dispatched with `proContextPhase=seed|reopen`. Root and fixture planner verified the existing 64×64 grouped data, physical mask control, two-pointer gesture and `ProViewportSemanticsKey`; no new UI test hook is needed.
+
+Seed uses real Group→Mask, two Invert taps then Undo (both history directions populated), acknowledged named Save, and actual nondefault pinch/pan. It waits for context-only acknowledgment with unchanged document/content/source identity and full history, then fsyncs the bounded receipt. External control must retain the signed pair and establish three distinct seed/live-stopped-host/reopen PIDs, a live host before force-stop, and absence afterward.
+
+Reopen reads the mounted Group-mask panel and actual viewport before any target/tool/navigation or named Open. A physical Invert must change only the intended Group mask, append one complete history entry and clear old Redo, preserving peer/children/clipping, named bytes and four sources. One physical Undo restores the prior document/full Undo, with the new edit in Redo. Actual PNG after Undo uses six independent literal probes and64×64 dimensions. Initial inverted=true plus two Invert taps and Undo ends at the existing Normal-mask oracle, verified from current fixture635–637 and662–667.
+
+An unavailable target needs the agreed typed normalization/host fallback API and a separately labelled bounded ordinary fallback assertion; no invented wire or second process pair. It must explain safe context, avoid stale Group-mask editing, and preserve document/history/originals. The exact driver/source/selector design will be claimed before writing and qualified once only after assembled applicability/caller review. Current private retained driver has no generic Pro-context phase parameter, so a separately reviewed private adaptation is a real prerequisite; enabling its legacy broad recovery option would run unrelated routes and is not the plan.
+
+This is an acknowledged context witness, not a prepublication crash or pending-child proof. Any pending child/dialog/departure remains unaccepted. Nothing in this planning section is a source or runtime result.
