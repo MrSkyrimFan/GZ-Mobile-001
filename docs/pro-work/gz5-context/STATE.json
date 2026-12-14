@@ -1,226 +1,108 @@
 {
-  "format": "gz5-s03-stopped-handoff-v2",
-  "status": "STOPPED_SOURCE_ONLY_NOT_READY",
-  "checkpoint_utc": "2026-12-14 03:49:27 UTC",
-  "assignment_comment": 7686515535,
-  "active_comment": 7686570805,
-  "delivery_utc": "2026-12-14T03:25:07.074Z",
-  "original_intake_cutoff_utc": "2026-12-14T05:15:00Z",
-  "superseded_by_halt": {
-    "effective_utc": "2026-12-14T03:42:06Z",
-    "comment": 7686813146,
-    "clarifications": [
-      7686846013,
-      7686901548
-    ],
-    "ack": 7686826445
-  },
-  "source_review_base": {
-    "commit": "cd282f90f6d9bb6171d706e012a8384871edeb91",
-    "tree": "2ebcb8661f2b88562751eab08c18ab1065fb4ae8",
+  "format": "gz5-s03-resume-v3",
+  "status": "ACTIVE_SOURCE_PREPARATION_HOST_HELD",
+  "checkpoint_utc": "2026-12-14 18:00:13 UTC",
+  "base": {
+    "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
     "parents": [
-      "0bce75df8cf4dd5deebe5fcf7afd6c2147b2c547",
-      "7db5ec6f4264e53629a6b594455ae5076b4e543f"
+      "cd282f90f6d9bb6171d706e012a8384871edeb91",
+      "1ac1cccf0fc9fa47379aef541920d291e4b80394"
     ],
-    "verified_at_utc": "2026-12-14 03:47:55 UTC",
-    "verification": "Main, full untruncated tree, ordered parents and exactly eight native144 changes verified; all other #434 leaves/modes preserved."
+    "verified_at_utc": "2026-12-14T17:51:31Z",
+    "verification": "Actual#436 full1145-entry untruncated tree and ordered parents checked;15 changed leaves since#435; S03 preimages/private/build inputs preserved."
   },
-  "last_coordination": {
-    "read_at_utc": "2026-12-14 03:47:55 UTC",
-    "last_comment": 7686901548,
-    "sole_open_pr": 436,
-    "head": "1ac1cccf0fc9fa47379aef541920d291e4b80394",
-    "boundary": "Sol owns sole closing integration. No PR or merge after #436. Later main must be reconciled only after explicit resume; no foreign CI read."
+  "shared_source_component": {
+    "ref": "gpt/gz5-s03-shared",
+    "commit": "786fab33f7e51bccdd5e6842149fd18bea8d45f2",
+    "tree": "8c1c2e842b36b22b24a01341fdadfab4ce78d083",
+    "parent": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "paths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "blob": "da866128fd0037204ad2390380316289da292176"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+        "blob": "b99e66cc269cbd3076db7b97db2af899e44e0d79"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "blob": "75b4b96748e823ee60c68a691a59ea1cb433f7f7"
+      }
+    ],
+    "status": "Exact released Sol3 source; not a dispatchable application."
   },
-  "notes_branch": "gpt/gz5-context-notes",
-  "prior_notes_commit": "20fb615a8d571b57b9ab51bc94dde229db0e91aa",
-  "previous_interval": {
-    "checkpoint_comment": 7686446624,
-    "notes_commit": "198a6d40bdd384c2e5216e351606fc393bd6db6a",
-    "status": "Frozen; previous Actions remains integrated/Qualified. No Actions replay."
+  "canon_composition": {
+    "owner": "PRO5 parent writer / PRO2 Canon applicability",
+    "proof": {
+      "canonHunks": 2,
+      "s03Hunks": 11,
+      "bothOrdersExact": true,
+      "canonical": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+      "s03": "75b4b96748e823ee60c68a691a59ea1cb433f7f7",
+      "combined": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1"
+    },
+    "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
+    "status": "Detached union; independent review/Pro2 sequence pending. Not in S03 component."
   },
-  "application_ref": null,
+  "source_findings": [
+    {
+      "id": "s03-none",
+      "component": "host9881",
+      "status": "Held, awaiting Pro1",
+      "detail": "Typed None/lostGroup must stay unselected; retained state must exclude install-only cue."
+    },
+    {
+      "id": "s03-group-backing",
+      "component": "host9881/fixturea78",
+      "status": "Reported7708760058; finalhost reconciliation",
+      "detail": "Preserve separate backing layer for valid Group across full native-state cold restore/history; fixture starts1, held restore maps0."
+    },
+    {
+      "id": "s03-save-readiness",
+      "component": "fixturea78 maskControl",
+      "status": "Author to correct after finalhost confirms order",
+      "detail": "Durable Save receipt can precede busy=false; await exact enabled Invert/expected state within existing15s."
+    }
+  ],
   "application_commit": null,
-  "check_ref": null,
   "check_commit": null,
-  "signed_input": null,
   "run": null,
   "pr": null,
   "ci": {
-    "owner": "PRO 5",
-    "state": "No S03 run or signed input ever started in this interval.",
+    "owner": "PRO5",
+    "state": "No S03 run or signed input started.",
     "last_status_request_utc": null,
-    "monitoring": "Stopped; old Actions monitors remained closed. No other-lane CI read."
-  },
-  "owned_files": [
-    {
-      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
-      "blob": "a78d13e6aeaafcc03bebbb85188bfc6299b0afbd",
-      "mode": "100644",
-      "status": "Final source-only draft; author/root/independent reviewed, conditional on held host."
-    },
-    {
-      "path": ".github/scripts/gz5-pro-context.sh",
-      "blob": "f746c2b2139cf758529c033a9975f08a9ab56057",
-      "mode": "100755",
-      "status": "Frozen private driver; source-reviewed, not executed."
-    },
-    {
-      "path": ".github/workflows/android-sharded-pilot.yml",
-      "blob": "6599e7eade9ef967c2070c2450fdb913350e38be",
-      "mode": "100644",
-      "status": "Frozen private template with unbound app/tree placeholders; unpublished."
-    }
-  ],
-  "shared_components": [
-    {
-      "owner": "Sol",
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
-      "blob": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
-      "preimage": "547860374ba103fa767835cc1fd545a5add18b70",
-      "status": "SOURCE REVIEWED; canonical state plus separate transient diagnostic; not runtime-qualified."
-    },
-    {
-      "owner": "Sol",
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
-      "blob": "da866128fd0037204ad2390380316289da292176",
-      "preimage": "00832f6e70c520da99630083edde8203414a66a3",
-      "status": "SOURCE REVIEWED on native144; canonical prepared state and both empty guards retained; not runtime-qualified."
-    },
-    {
-      "owner": "Sol",
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
-      "blob": "75b4b96748e823ee60c68a691a59ea1cb433f7f7",
-      "preimage": "132d86af766935ddbd38a1ba696e0ba13289ebe3",
-      "status": "SOURCE REVIEWED on #435; stateForInstall at four prepared boundaries; live capture strips diagnostic; actual retained pairing, remount and Save pins retained. Reconcile any later shared edits only after resume."
-    },
-    {
-      "owner": "Pro1",
-      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
-      "blob": "9881e293c2457566560f386c5a8364f357d0d2a6",
-      "head": "67eeb476aa8588b49af30e3af0f5ce3b642a9eaa",
-      "branch": "gpt/gz6-s03-p11-host",
-      "preimage": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
-      "status": "HELD; earlier clearance superseded. Needs actual unselected explicit None and canonical retained live context. Pro1 acknowledged finite source-only correction/park in7686896407; no replacement was available at this handoff."
-    }
-  ],
-  "private_overlay": [
-    {
-      "path": ".github/scripts/android-attach-logcat-timings.py",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
-    },
-    {
-      "path": ".github/scripts/android-instrumentation-receipt.py",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
-    },
-    {
-      "path": ".github/scripts/android-process-recovery.sh",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
-    },
-    {
-      "path": ".github/scripts/android-shard-inventory.py",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
-    },
-    {
-      "path": ".github/scripts/android-shard-runner.sh",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
-    },
-    {
-      "path": ".github/scripts/android-test-with-receipts.sh",
-      "mode": "100644",
-      "type": "blob",
-      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
-    },
-    {
-      "path": ".github/scripts/gz5-pro-context.sh",
-      "mode": "100755",
-      "type": "blob",
-      "sha": "f746c2b2139cf758529c033a9975f08a9ab56057"
-    }
-  ],
-  "inherited_runner_inputs": {
-    "raw_preparer": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
-    "canonical_workflow": "82c3788c5248ace8419e2e143f344586e0931b76",
-    "raw_seed_run": 49195566616,
-    "raw_seed_artifact": 16710551479,
-    "raw_seed_test_apk_sha256": "3eee3318ec5a37a6295c44642b0a1641ec93c39a1222c9630687c525ec85e7ea"
-  },
-  "planned_selectors": {
-    "ordinary": [
-      "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
-      "com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork"
-    ],
-    "external_method": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
-    "external_phases": [
-      "seed",
-      "reopen"
-    ],
-    "api_levels": [
-      29,
-      35
-    ],
-    "state": "Planned only; no qualification has occurred."
-  },
-  "review": {
-    "fixture": "a78d13e6aeaafcc03bebbb85188bfc6299b0afbd",
-    "driver": "f746c2b2139cf758529c033a9975f08a9ab56057",
-    "source": "Author/root/independent review completed; no new concrete source defect in dedicated fixture or driver. Shared b99/da866/75b source clear. All conditional on the held Pro host None/retained-state correction; no combined source clearance or compile/runtime claim.",
-    "test_method_count": 2,
-    "external_suffix_identical_to": "9551b4179f305288c01f65e1e6fe45ea6cb267d5",
-    "helpers": "All three helpers completed finite STOP handoffs; no helper monitoring or edits remain."
-  },
-  "shared_review": {
-    "model": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
-    "codec": "da866128fd0037204ad2390380316289da292176",
-    "coordinator": "75b4b96748e823ee60c68a691a59ea1cb433f7f7",
-    "scope": "Root and independent source review: canonical Prepared.state; runtime-only stateForInstall diagnostic; all four prepared installation routes; raw cold and Bring normalization; live capture clears transient bit; exact pairing/remount/Save guards retained; native144 guards retained.",
-    "remaining": "Pro1 host9881 is held for actual None semantics and canonical retained context; new compatible host required. No runtime check."
+    "monitoring": "None. No Actions replay or other-lane CI read."
   },
   "helpers": [
     {
-      "name": "actions_fixture",
-      "status": "Completed finite STOP handoff",
-      "result": "a78 fixture exact readback and final bounded review; no refs or CI."
+      "name": "actions_contract",
+      "status": "Completed unchanged harness source review; no edits/CI."
     },
     {
-      "name": "actions_contract",
-      "status": "Completed finite STOP handoff",
-      "result": "f746 driver,6599 template, six unchanged support overlays; no CI."
+      "name": "actions_fixture",
+      "status": "Sole fixture author pending correctedhost."
     },
     {
       "name": "actions_review",
-      "status": "Completed finite STOP handoff",
-      "result": "Final dedicated fixture/shared source review clear conditionally; held host unresolved; no writes or CI."
+      "status": "Independent Canon/finalhost source review."
     }
   ],
   "remaining_blockers": [
-    "Host9881 remains explicitly held for actual unselected None and runtime-only retained-context behavior; final compatible Pro1 release must be read and jointly reviewed.",
-    "Owner safe halt explicitly parks pre-dispatch S03; no fresh qualification, triggering branch, PR or merge tonight.",
-    "No assembled app/check or signed JVM/Android evidence exists. Source clearance is not READY."
+    "Corrected Pro1 host including None/canonical cue and Group backing selection.",
+    "Final composed fixture/parent/host source review and current-base assembly.",
+    "Full signed JVM/build/API29/API35 ordinary and interrupted-process proof; no READY/slot."
   ],
-  "first_next_action": "Only after Lance explicitly resumes through Astra: read this stopped record, live #251/current AGENTS/PARALLEL, verify actual main and owner components once, obtain/reconcile Pro1's final compatible S03 host (including any source-only finish after this stop), retain all newer shared edits, then complete exact joint source preflight before the single bounded signed qualification. Do not dispatch stale9881.",
-  "resume_sequence": [
-    "Reconcile later main, including #436 if merged, and all exact shared preimages without dropping owner edits.",
-    "Review final Pro host against explicit None, invalid single cue, quiet canonical reopen, legacy behavior, same-owner Save and actual retained document pairing.",
-    "Compose only the dedicated fixture and released owner components on current compatible app base; bind unchanged private template and driver with exact eight private leaves.",
-    "Run one compatible signed input with original unfiltered JVM/build/signing/RAW/heap/raw/JUnit/durable gates; two ordinary methods plus separate seed/reopen each API. Root sole new evidence reader.",
-    "Report exact READY or concrete failure/blocker under new authorization; Sol integrates. No Actions replay."
-  ],
-  "limits": [
-    "No S03 compilation, JVM, signing, Android, process-recovery or PNG passing result.",
-    "No combined application source clearance until held host is resolved.",
-    "No shared production source edits by Pro5; owner components only read/snapshotted in private notes.",
-    "No handset, Video, release, PR, application/check publication, or runtime gate.",
-    "All helper work and monitoring stopped. Root ends edits and coordination after durable STOPPED readback/comment."
-  ]
+  "next": "Obtain corrected Pro1 host, finish fixture readiness correction and joint review; reconcile Canon with Pro2/live main; assemble/bind one scoped signed input.",
+  "delivery_utc": "2026-12-14T17:51:01Z",
+  "intake_cutoff_utc": "2026-12-14T21:35:00Z",
+  "handoff_deadline_utc": "2026-12-14T21:49:00Z",
+  "previous": {
+    "comment": 7686954306,
+    "notes_commit": "ff5a3f5b4ac2d33553e5b603608e965e1cb4034d",
+    "source_blob": "e338405f06467d108c7df01feeb06ae3fc996805",
+    "status": "Immutable. Explicit resume supersedes previous halt only within current assignment."
+  }
 }
