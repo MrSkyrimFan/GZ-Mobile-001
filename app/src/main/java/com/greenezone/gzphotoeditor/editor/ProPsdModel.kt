@@ -98,7 +98,13 @@ internal class ProPsdPixels private constructor(
     }
 }
 
-internal data class ProPsdUserMask(val plane: ProImportedPixelMask, val enabled: Boolean)
+internal data class ProPsdUserMask(
+    val plane: ProImportedPixelMask, val enabled: Boolean, val density: Int = 255
+) {
+    init {
+        require(density in 0..255)
+    }
+}
 
 /** A standard user mask with independent absolute pixel bounds on an isolated folder. */
 internal data class ProPsdFolderMask(

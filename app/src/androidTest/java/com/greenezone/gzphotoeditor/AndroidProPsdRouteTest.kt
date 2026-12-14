@@ -1831,11 +1831,30 @@ class AndroidProPsdRouteTest {
                     bitmap.recycle()
                 }
             }
-            fun export(destination: Uri): ByteArray {
+            val keptMaskNote = "PSD keeps this group mask as a separate user mask."
+            val bakedMaskNote = keptMaskNote + " Native paint, inversion and density settings are baked into its samples; " +
+                "keep native work to retain those settings."
+            fun reviewed(document: ProDocument, baked: Boolean) =
+                ProPsdNativeBridge.prepareExport(context, document, "Group mask review").also { planned ->
+                    val note = planned.notes.single {
+                        it.recordId == group(document).id && it.detail.startsWith(keptMaskNote)
+                    }
+                    assertEquals(if (baked) bakedMaskNote else keptMaskNote, note.detail)
+                }
+            fun reviewedFolder(document: ProDocument) = standardFolder(ByteArrayOutputStream().also {
+                ProPsdCodec.write(reviewed(document, baked = true).document, it)
+            }.toByteArray())
+            fun export(destination: Uri, baked: Boolean = false): ByteArray {
                 exportOwner = work.document.value
                 rule.runOnIdle { work.destinationUri = destination }
                 option("Export PSD…")
                 waitText("Export PSD")
+                rule.onNodeWithTag("pro-psd-review").assertExists()
+                val row = group(work.document.value).name + " — " + if (baked) bakedMaskNote else keptMaskNote
+                waitText(row)
+                rule.onNodeWithText(row, substring = false).performScrollTo().assertIsDisplayed()
+                if (!baked) rule.onNodeWithText("Native paint, inversion and density settings are baked", substring = true)
+                    .assertDoesNotExist()
                 assertArrayEquals(sentinel, bytes(destination))
                 touch("Choose destination…")
                 waitText("PSD document exported.", substring = true)
@@ -1902,11 +1921,12 @@ class AndroidProPsdRouteTest {
                         it.recordId == owner.id && it.detail == "Inactive group mask remains in the native project."
                     })
                 }
-                val acceptedPsd = ProPsdNativeBridge.prepareExport(context, originalWork, "Active raster group").document
+                val acceptedPsd = reviewed(originalWork, baked = false).document
                 assertEquals(base.plane, (acceptedPsd.roots.single() as ProPsdFolder).userMask?.raster)
 
                 val partialMask = requireNotNull(variants.groupMask(owner.id, native.copy(density = 128)))
-                val partial = ProRaster.renderOutput(context, originalWork.copy(layerTree = partialMask), canvas, preview = false)
+                val partialDocument = originalWork.copy(layerTree = partialMask)
+                val partial = ProRaster.renderOutput(context, partialDocument, canvas, preview = false)
                 try {
                     assertEquals(listOf(127, 159, 223, 255), listOf(17, 27, 37, 47).map { x ->
                         Color.alpha(partial.getPixel(x, 31))
@@ -1914,8 +1934,15 @@ class AndroidProPsdRouteTest {
                 } finally {
                     partial.recycle()
                 }
+                val partialFolder = reviewedFolder(partialDocument)
+                assertEquals(listOf(0, 0, 64, 64, 255, 0), partialFolder.maskHeader)
+                val partialSamples = requireNotNull(partialFolder.maskSamples)
+                assertEquals(listOf(127, 159, 223, 255), listOf(17, 27, 37, 47).map { x ->
+                    partialSamples[31 * 64 + x]
+                })
                 val invertedMask = requireNotNull(variants.groupMask(owner.id, native.copy(inverted = true)))
-                val inverted = ProRaster.renderOutput(context, originalWork.copy(layerTree = invertedMask), canvas, preview = false)
+                val invertedDocument = originalWork.copy(layerTree = invertedMask)
+                val inverted = ProRaster.renderOutput(context, invertedDocument, canvas, preview = false)
                 try {
                     assertEquals(listOf(0, 255, 191, 63, 0), listOf(11, 17, 27, 37, 47).map { x ->
                         Color.alpha(inverted.getPixel(x, 31))
@@ -1923,6 +1950,13 @@ class AndroidProPsdRouteTest {
                 } finally {
                     inverted.recycle()
                 }
+
+                val invertedFolder = reviewedFolder(invertedDocument)
+                assertEquals(listOf(0, 0, 64, 64, 255, 0), invertedFolder.maskHeader)
+                val invertedSamples = requireNotNull(invertedFolder.maskSamples)
+                assertEquals(listOf(0, 255, 191, 63, 0), listOf(11, 17, 27, 37, 47).map { x ->
+                    invertedSamples[31 * 64 + x]
+                })
 
                 rule.openProTool("Layers")
                 tag("pro-group-${owner.id}")
@@ -1976,6 +2010,7 @@ class AndroidProPsdRouteTest {
                     .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 rule.waitUntil(18_000) { work.session.value.saveTarget.savedRef?.name == named }
                 val saved = requireNotNull(ProStore.loadNamed(context, named))
+                assertEquals(named, saved.project.name)
                 assertEquals(edited, saved.content.document)
                 rule.runOnIdle {
                     work.document.value = ProDocument()
@@ -1984,12 +2019,13 @@ class AndroidProPsdRouteTest {
                 }
                 waitText("Open a photo or create a canvas from Options.")
                 option("Open project…")
+                waitText(named)
                 touch(named, scroll = true)
                 rule.waitUntil(18_000) {
                     work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
                 }
                 pixels(work.document.value, at27 = 255, at37 = 0, at17 = 0)
-                val exported = export(editedOutput)
+                val exported = export(editedOutput, baked = true)
                 val folder = standardFolder(exported)
                 assertEquals(listOf(0, 0, 64, 64, 255, 0), folder.maskHeader)
                 val samples = requireNotNull(folder.maskSamples)
