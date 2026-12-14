@@ -176,6 +176,7 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularDrawState
 import com.greenezone.gzphotoeditor.editor.NativeRegularStrokeMode
 import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeProState
+import com.greenezone.gzphotoeditor.editor.NativeProViewContext
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkPrepared
@@ -716,7 +717,7 @@ fun PhotoEditorScreen(
         coldExport?.takeIf { it.workspace == ExportWorkspace.PRO && it.restoreNativeDraft }
             ?.let(PendingProExportRecipe::recoverProject)
     }
-    var proRelinkGeneration by remember { mutableIntStateOf(0) }
+    var proMountGeneration by remember { mutableIntStateOf(0) }
     var proDocument by remember { mutableStateOf(recoveredPro?.document ?: ProDocument()) }
     var proSession by remember {
         val restored = recoveredPro?.let {
@@ -2975,28 +2976,51 @@ fun PhotoEditorScreen(
         startPhotoPackage(RegularPhotoPackageAction.Save(state.uri, recipe, exact, withOriginal))
     }
 
+    fun settledProView(session: ProWorkspaceSession, document: ProDocument): NativeProViewContext? {
+        val view = session.settledContext ?: return null
+        val workId = session.saveTarget.workId
+        val contentRevision = session.contentRevision
+        val sourceRevision = session.sourceRevision
+        // The child can publish a new document before the corresponding session.
+        if (session.settledContextDocument != document) {
+            return NativeProViewContext.neutral(workId, contentRevision, sourceRevision)
+        }
+        val settled = view.normalizedFor(document, workId, contentRevision, sourceRevision)
+        // The first-install cue belongs to the mounted host, outside durable Save snapshots.
+        return if (settled.selectionUnavailable) settled.copy(selectionUnavailable = false) else settled
+    }
+
     fun captureProWork(): NativeProState? {
-        if (!proSession.documentEstablished && proDocument.layers.isEmpty() &&
-            proSession.history.undo.isEmpty() && proSession.history.redo.isEmpty()) return null
+        val session = proSession
+        val document = proDocument
+        if (!session.documentEstablished && document.layers.isEmpty() &&
+            session.history.undo.isEmpty() && session.history.redo.isEmpty()) return null
         return NativeProState(
-            ownerId = proSession.ownerId,
-            document = proDocument,
-            documentEstablished = proSession.documentEstablished,
-            contentRevision = proSession.contentRevision,
-            sourceRevision = proSession.sourceRevision,
-            selectedLayer = proSession.selectedLayer,
-            saveTarget = proSession.saveTarget,
-            nextWorkId = proSession.nextWorkId,
-            entry = proSession.entryDocument,
-            reset = proSession.resetDocument,
-            baselines = proSession.baselines,
-            history = proSession.history
+            ownerId = session.ownerId,
+            document = document,
+            documentEstablished = session.documentEstablished,
+            contentRevision = session.contentRevision,
+            sourceRevision = session.sourceRevision,
+            selectedLayer = session.selectedLayer,
+            saveTarget = session.saveTarget,
+            nextWorkId = session.nextWorkId,
+            entry = session.entryDocument,
+            reset = session.resetDocument,
+            baselines = session.baselines,
+            history = session.history,
+            settledContext = settledProView(session, document)
         )
     }
 
     fun captureNativeWork(mode: NativeWorkMode): NativeWorkState {
         val regular = captureRegularWork()
-        val pro = captureProWork()
+        val capturedPro = captureProWork()
+        val receiptPro = if (mode == NativeWorkMode.PRO) proWorkingSaveReceipt?.expected?.pro else null
+        // View settlement alone must not change an otherwise exact Save acknowledgment.
+        val pinnedView = receiptPro?.let { expected ->
+            capturedPro?.copy(settledContext = expected.settledContext)?.takeIf { it == expected }
+        }
+        val pro = pinnedView ?: capturedPro
         val current = nativeActive?.state?.takeIf {
             when (mode) {
                 NativeWorkMode.REGULAR -> regular != null && it.regular?.ownerId == regular.ownerId
@@ -3062,13 +3086,20 @@ fun PhotoEditorScreen(
     }
 
     fun applyNativeProWork(pro: NativeProState?, initialNotice: String? = null) {
+        val settledView = pro?.let {
+            it.settledContext?.normalizedFor(it.document, it.saveTarget.workId, it.contentRevision, it.sourceRevision)
+        }
         proDocument = pro?.document ?: ProDocument()
+        // Use the reference Compose kept when the decoded document is structurally equal.
+        val installedDocument = proDocument
         proSession = if (pro == null) ProWorkspaceSession() else ProWorkspaceSession(
             documentEstablished = pro.documentEstablished, selectedLayer = pro.selectedLayer,
             history = pro.history, resetDocument = pro.reset, saveTarget = pro.saveTarget,
             nextWorkId = pro.nextWorkId, entryDocument = pro.entry, baselines = pro.baselines,
             ownerId = pro.ownerId, contentRevision = pro.contentRevision, sourceRevision = pro.sourceRevision,
-            initialNotice = initialNotice
+            initialNotice = initialNotice,
+            settledContext = settledView,
+            settledContextDocument = installedDocument.takeIf { settledView != null }
         )
     }
 
@@ -3413,7 +3444,11 @@ fun PhotoEditorScreen(
                     onAcknowledged?.invoke()
                     nativeCatalog = saved.value
                     nativeActive = saved.value.active?.let { NativeWorkLoaded(it.ref, work.state) }
-                    applyNativeWork(work.state, photo)
+                    val remountProDraft = mode == NativeWorkMode.PRO && resume != null &&
+                        work.state.pro?.let { it.ownerId == proSession.ownerId && it.settledContext != null } == true
+                    applyNativeWork(work.stateForInstall(), photo)
+                    // An explicit draft can restore only a view, with the same owner and edit revision.
+                    if (remountProDraft) proMountGeneration++
                     workspaceNavigation = workspaceNavigation.open(mode.workspace())
                     true
                 }
@@ -3871,11 +3906,14 @@ fun PhotoEditorScreen(
             val state = previous?.let { captureNativeWork(NativeWorkMode.PRO) }
             val expected = state?.pro?.takeIf {
                 it.nativeOwnerKey() == session.nativeOwnerKey() &&
-                    it.contentRevision == session.contentRevision && it.document == captured
+                    it.ownerId == session.ownerId && it.saveTarget.workId == session.saveTarget.workId &&
+                    it.contentRevision == session.contentRevision && it.sourceRevision == session.sourceRevision &&
+                    it.document == captured
             }
             previous to if (expected == null) null else checkNotNull(state).copy(
                 pro = expected.copy(reset = session.resetDocument, selectedLayer = session.selectedLayer,
-                    saveTarget = session.saveTarget, baselines = session.baselines, history = session.history))
+                    saveTarget = session.saveTarget, baselines = session.baselines, history = session.history,
+                    settledContext = settledProView(session, captured)))
         }
         if (previous == null) return withContext(Dispatchers.IO) {
             ProNamedSaveOutcome(ProStore.saveNamed(context, intent, captured, session.resetDocument))
@@ -4341,9 +4379,17 @@ fun PhotoEditorScreen(
     }
 
     val waitingProSave = proWorkingSaveReceipt
+    val proCheckpointSession = proSession.takeIf { workspaceNavigation.current == WorkspaceMode.PRO }
+    val proCheckpointView = proCheckpointSession?.let { session ->
+        // Keep the exact Save receipt's view as the effect key until the receipt completes.
+        if (waitingProSave != null) waitingProSave.expected.pro?.settledContext
+        else settledProView(session, proDocument)
+    }
     LaunchedEffect(nativeActive?.ref?.id, workspaceNavigation.current, contentRevision,
         proSession.contentRevision, proSession.selectedLayer, activePhotoProject,
-        proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave, settledRegularViewport) {
+        proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave, settledRegularViewport,
+        proCheckpointSession?.ownerId, proCheckpointSession?.saveTarget?.workId,
+        proCheckpointSession?.sourceRevision, proCheckpointView) {
         var failure: NativeWorkFailure? = NativeWorkFailure.STALE
         try {
             if (!canCheckpointNativeWork()) return@LaunchedEffect
@@ -4809,7 +4855,7 @@ fun PhotoEditorScreen(
     }
 
     if (workspaceNavigation.current == WorkspaceMode.PRO) {
-        key(proSession.ownerId, proRelinkGeneration) {
+        key(proSession.ownerId, proMountGeneration) {
             ProWorkspaceScreenContent(
                 document = proDocument,
                 onDocument = { proDocument = it },
@@ -4906,9 +4952,9 @@ fun PhotoEditorScreen(
                             },
                             onCommitted = { catalog ->
                                 nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, work.state)
-                                applyNativeWork(work.state, photo, initialProNotice = "Original relinked. Layer edits preserved.")
+                                applyNativeWork(work.stateForInstall(), photo, initialProNotice = "Original relinked. Layer edits preserved.")
                                 photo = null
-                                proRelinkGeneration++
+                                proMountGeneration++
                             })
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -4962,7 +5008,7 @@ fun PhotoEditorScreen(
                                 },
                                 onCommitted = { catalog ->
                                     nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, work.state)
-                                    applyNativeProWork(work.state.pro, initialNotice = "Pro project opened")
+                                    applyNativeProWork(work.stateForInstall().pro, initialNotice = "Pro project opened")
                                 })
                         }
                     } finally {
@@ -5017,7 +5063,7 @@ fun PhotoEditorScreen(
                     if (staged != null && staged.ref == loaded.project && catalog != null) {
                         nativeCatalog = catalog
                         nativeActive = catalog.active?.let { NativeWorkLoaded(it.ref, staged.work.state) }
-                        applyNativeWork(staged.work.state, staged.photo, initialProNotice = "Pro project opened")
+                        applyNativeWork(staged.work.stateForInstall(), staged.photo, initialProNotice = "Pro project opened")
                     } else {
                         staged?.photo?.discard()
                     }

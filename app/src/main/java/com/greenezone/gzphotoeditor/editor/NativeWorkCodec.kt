@@ -80,7 +80,15 @@ internal class NativeWorkCodec(
             require(state.link?.precisionProfile == null && state.link?.derivative?.precisionPng16 == null)
         }
         val regularState = state.regular?.let(::encodeRegularState)
-        val proState = state.pro?.let(::encodeProState)
+        val normalizedView = state.pro?.let { pro ->
+            pro.settledContext?.let { normalizeProView(pro, it) }
+        }
+        // Keep the first-install diagnostic out of the manifest and its canonical state.
+        val durablePro = state.pro?.let { pro ->
+            if (normalizedView == null) pro
+            else pro.copy(settledContext = normalizedView.copy(selectionUnavailable = false))
+        }
+        val proState = durablePro?.let(::encodeProState)
         val link = state.link?.let { current ->
             val originRegular = current.regularOrigin ?: state.regular?.let { regular(it.document) }
             val originPro = current.proOrigin ?: current.derivative?.parent
@@ -97,7 +105,8 @@ internal class NativeWorkCodec(
         val bytes = json.toString().toByteArray(Charsets.UTF_8)
         val ref = NativeManifestRef(NativeWorkFiles.digest(bytes))
         files.put(files.manifest(ref.sha), bytes, NativeWorkFiles.MAX_INDEX_BYTES)
-        return NativeWorkPrepared(ref, state.copy(link = link))
+        return NativeWorkPrepared(ref, state.copy(pro = durablePro, link = link),
+            proSelectionUnavailable = normalizedView?.selectionUnavailable == true)
     }
 
     fun open(ref: NativeManifestRef): JSONObject {
@@ -726,6 +735,7 @@ internal class NativeWorkCodec(
                         })
                 }
             })
+            state.settledContext?.let { put("settledContext", encodeProView(it)) }
         }
 
     private fun decodeProState(json: JSONObject): NativeProState {
@@ -733,7 +743,7 @@ internal class NativeWorkCodec(
         val history = readHistory(json.getJSONObject("history"), NativeWorkFiles.MAX_HISTORY, ::decodeProHistory)
         val baselines = json.getJSONArray("baselines")
         require(baselines.length() <= 2 * NativeWorkFiles.MAX_HISTORY + 1)
-        return NativeProState(
+        val state = NativeProState(
             checkedKey(json.getString("owner")), document, json.getBoolean("established"),
             validRevision(json.getLong("contentRevision")), validRevision(json.getLong("sourceRevision")),
             selected(json.getInt("selected"), document), decodeTarget(json.getJSONObject("target")),
@@ -749,6 +759,95 @@ internal class NativeWorkCodec(
             },
             ProHistory(history.first, history.second)
         )
+        if (!json.has("settledContext")) return state
+        val view = try {
+            readProView(requireNotNull(json.optJSONObject("settledContext")))
+        } catch (_: IllegalArgumentException) {
+            // A bad optional view must not make an otherwise healthy document inaccessible.
+            NativeProViewContext.neutral(state.saveTarget.workId, state.contentRevision, state.sourceRevision).copy(selectionUnavailable = true)
+        }
+        return state.copy(settledContext = normalizeProView(state, view))
+    }
+
+    private fun normalizeProView(state: NativeProState, view: NativeProViewContext): NativeProViewContext =
+        view.normalizedFor(state.document, state.saveTarget.workId, state.contentRevision, state.sourceRevision)
+
+    private fun encodeProView(view: NativeProViewContext): JSONObject {
+        val target = when (val selection = view.target) {
+            is NativeProViewTarget.Group -> JSONObject().put("kind", "group").put("id", selection.id)
+            is NativeProViewTarget.Leaf -> JSONObject().put("kind", "leaf").put("id", selection.id)
+            NativeProViewTarget.None -> JSONObject().put("kind", "none")
+        }
+        return JSONObject().put("workId", view.workId)
+            .put("contentRevision", view.contentRevision).put("sourceRevision", view.sourceRevision)
+            .put("target", target).put("tool", view.tool.name).apply {
+                view.viewport?.let { viewport ->
+                    val basis = JSONObject().put("aspect", viewport.basis.aspect.name)
+                        .put("background", viewport.basis.background.name).apply {
+                            viewport.basis.sourceAspectRatio?.let { put("sourceAspect", it.toRawBits()) }
+                            viewport.basis.canvasSize?.let { put("size", sizeJson(it)) }
+                        }
+                    put("viewport", JSONObject().put("zoom", viewport.zoom.toRawBits())
+                        .put("x", viewport.x.toRawBits()).put("y", viewport.y.toRawBits()).put("basis", basis))
+                }
+            }
+    }
+
+    private fun readProView(json: JSONObject): NativeProViewContext {
+        val hasViewport = json.has("viewport")
+        require(json.length() == (if (hasViewport) 6 else 5))
+        fun revision(key: String): Long = validRevision(when (val value = json.opt(key)) {
+            is Int -> value.toLong()
+            is Long -> value
+            else -> throw IllegalArgumentException("Invalid Pro view revision.")
+        })
+        return NativeProViewContext(
+            revision("workId"), revision("contentRevision"), revision("sourceRevision"),
+            readProViewTarget(requireNotNull(json.optJSONObject("target"))),
+            NativeProContextTool.valueOf(requireNotNull(json.opt("tool") as? String)),
+            if (hasViewport) readProViewViewport(requireNotNull(json.optJSONObject("viewport"))) else null
+        )
+    }
+
+    private fun readProViewTarget(json: JSONObject): NativeProViewTarget {
+        val kind = json.opt("kind")
+        if (kind == "none") {
+            require(json.length() == 1)
+            return NativeProViewTarget.None
+        }
+        require(json.length() == 2)
+        val id = requireNotNull(json.opt("id") as? String)
+        require(ProMath.validId(id))
+        return when (kind) {
+            "group" -> NativeProViewTarget.Group(id)
+            "leaf" -> NativeProViewTarget.Leaf(id)
+            else -> throw IllegalArgumentException("Invalid Pro view target.")
+        }
+    }
+
+    private fun readProViewViewport(json: JSONObject): NativeProContextViewport {
+        require(json.length() == 4)
+        fun component(source: JSONObject, key: String): Float =
+            Float.fromBits(requireNotNull(source.opt(key) as? Int))
+        val basis = requireNotNull(json.optJSONObject("basis"))
+        val hasSourceAspect = basis.has("sourceAspect")
+        val hasSize = basis.has("size")
+        require(basis.length() == 2 + (if (hasSourceAspect) 1 else 0) + (if (hasSize) 1 else 0))
+        val sourceAspect = if (hasSourceAspect) component(basis, "sourceAspect").also {
+            require(ProMath.validSourceAspect(it))
+        } else null
+        val size = if (hasSize) {
+            val dimensions = requireNotNull(basis.optJSONObject("size"))
+            require(dimensions.length() == 2)
+            ProPixelSize(requireNotNull(dimensions.opt("width") as? Int),
+                requireNotNull(dimensions.opt("height") as? Int))
+        } else null
+        val setup = ProCanvasSetup(
+            ProAspect.valueOf(requireNotNull(basis.opt("aspect") as? String)),
+            ProBackground.valueOf(requireNotNull(basis.opt("background") as? String)),
+            sourceAspect, size
+        )
+        return NativeProContextViewport(component(json, "zoom"), component(json, "x"), component(json, "y"), setup)
     }
 
     private fun encodeProHistory(entry: ProHistoryEntry): JSONObject = JSONObject()

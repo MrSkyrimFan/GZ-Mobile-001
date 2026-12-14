@@ -932,6 +932,9 @@ private data class ProDepartureRequest(
     val discard: Boolean = false
 )
 
+private const val PRO_VIEW_FALLBACK_NOTICE =
+    "Saved selection is unavailable. Showing Layers."
+
 internal data class ProWorkspaceSession(
     val documentEstablished: Boolean = false,
     val selectedLayer: Int = 0,
@@ -964,7 +967,9 @@ internal data class ProWorkspaceSession(
     val brushStylusTilt: Boolean = false,
     val moveGuideSnap: Boolean = false,
     val artboardRulers: Boolean = false,
-    val initialNotice: String? = null
+    val initialNotice: String? = null,
+    val settledContext: NativeProViewContext? = null,
+    val settledContextDocument: ProDocument? = null
 )
 
 internal data class ProNamedSaveOutcome(
@@ -1112,28 +1117,46 @@ internal fun ProWorkspaceScreenContent(
     val intendedExportSize = ProMath.intendedCanvasSize(document)
     val safeExportSize = intendedExportSize.within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget)
     val scope = rememberCoroutineScope()
+    val restoredContext = remember {
+        session.settledContext?.let { saved ->
+            if (session.settledContextDocument === document) {
+                saved.normalizedFor(document, session.saveTarget.workId,
+                    session.contentRevision, session.sourceRevision)
+            } else {
+                NativeProViewContext.neutral(session.saveTarget.workId,
+                    session.contentRevision, session.sourceRevision).copy(selectionUnavailable = true)
+            }
+        }
+    }
     var selected by remember {
-        mutableIntStateOf(session.selectedLayer.coerceIn(
-            0, document.layers.lastIndex.coerceAtLeast(0)
-        ))
+        mutableIntStateOf(when (val target = restoredContext?.target) {
+            is NativeProViewTarget.Leaf -> document.indexOfLayerId(target.id).coerceAtLeast(0)
+            NativeProViewTarget.None -> -1
+            else -> session.selectedLayer.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0))
+        })
     }
     var section by remember {
-        mutableStateOf(if (session.section == ProSection.BLEND) ProSection.LAYERS else session.section)
+        mutableStateOf(when (restoredContext?.tool) {
+            NativeProContextTool.LAYERS -> ProSection.LAYERS
+            NativeProContextTool.MASK -> ProSection.MASK
+            NativeProContextTool.PIXEL -> ProSection.PIXEL
+            null -> if (session.section == ProSection.BLEND) ProSection.LAYERS else session.section
+        })
     }
     var showLayerProperties by remember {
-        mutableStateOf(session.section == ProSection.BLEND || session.layerPropertiesOpen)
+        mutableStateOf(restoredContext == null && (session.section == ProSection.BLEND || session.layerPropertiesOpen))
     }
     val toolStripState = rememberLazyListState()
-    var transform by remember { mutableStateOf(session.transform) }
+    var transform by remember { mutableStateOf(if (restoredContext == null) session.transform else ProTransform.SIZE) }
     var chrome by remember { mutableStateOf(session.chromeVisible) }
     var expanded by remember { mutableStateOf(session.panelExpanded) }
-    var finishedOutput by remember { mutableStateOf(document.linkedFinishes.isNotEmpty()) }
+    var finishedOutput by remember { mutableStateOf(restoredContext == null && document.linkedFinishes.isNotEmpty()) }
     var showFile by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<Pair<ProLayerEditOwner, String>?>(null) }
     var grouping by remember { mutableStateOf<ProHierarchySelection?>(null) }
     var showArrangement by remember { mutableStateOf(false) }
     var arrangementRequest by remember { mutableStateOf<ProArrangementRequest?>(null) }
-    var activeGroupId by remember { mutableStateOf<String?>(null) }
+    var activeGroupId by remember { mutableStateOf((restoredContext?.target as? NativeProViewTarget.Group)?.id) }
     var renameGroup by remember { mutableStateOf<Pair<ProGroupEdit, String>?>(null) }
     var groupOffset by remember { mutableStateOf<ProGroupEdit?>(null) }
     var groupOpacityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Float>?>(null) }
@@ -1182,9 +1205,13 @@ internal fun ProWorkspaceScreenContent(
         mutableStateOf<Pair<ProOrderedEffectTarget, ProOrderedEffectSetting>?>(null)
     }
     var resetGeneration by remember { mutableIntStateOf(0) }
+    val restoredViewportPending = remember { AtomicBoolean(restoredContext != null) }
     var viewport by remember(document.canvasAspectRatio, resetGeneration) {
         mutableStateOf(
-            if (resetGeneration == 0 && document.canvasAspectRatio == session.viewportAspect) session.viewport
+            if (restoredViewportPending.getAndSet(false)) {
+                restoredContext?.viewport?.let { ProViewport(it.zoom, it.x, it.y) } ?: ProViewport()
+            } else if (restoredContext == null && resetGeneration == 0 &&
+                document.canvasAspectRatio == session.viewportAspect) session.viewport
             else ProViewport()
         )
     }
@@ -1205,6 +1232,12 @@ internal fun ProWorkspaceScreenContent(
     val ownerId = remember { session.ownerId }
     var contentRevision by remember { mutableLongStateOf(session.contentRevision) }
     var sourceRevision by remember { mutableLongStateOf(session.sourceRevision) }
+    var retainedSettledContext by remember {
+        mutableStateOf(restoredContext?.let {
+            if (it.selectionUnavailable) it.copy(selectionUnavailable = false) else it
+        })
+    }
+    var retainedContextDocument by remember { mutableStateOf(document, referentialEqualityPolicy()) }
     var pendingDeparture by remember { mutableStateOf<ProDepartureRequest?>(null) }
     var departureStage by remember { mutableStateOf(ProDepartureStage.PROMPT) }
     var retrySave by remember { mutableStateOf<ProSaveRequest?>(null) }
@@ -1287,7 +1320,13 @@ internal fun ProWorkspaceScreenContent(
     // Keep each mode's raster and pending render separate from the other mode's canvas.
     var preview by remember(showingFinishedOutput) { mutableStateOf<Bitmap?>(null) }
     var rendering by remember(showingFinishedOutput) { mutableStateOf(false) }
-    val projectDialogs = remember { ProProjectDialogState(session.initialNotice) }
+    val projectDialogs = remember {
+        val initialNotice = if (restoredContext?.selectionUnavailable == true &&
+            session.initialNotice?.contains(PRO_VIEW_FALLBACK_NOTICE) != true) {
+            listOfNotNull(session.initialNotice, PRO_VIEW_FALLBACK_NOTICE).joinToString(" ")
+        } else session.initialNotice
+        ProProjectDialogState(initialNotice)
+    }
     var busy by projectDialogs.busy
     var exporting by projectDialogs.exporting
     var notice by projectDialogs.notice
@@ -1327,7 +1366,7 @@ internal fun ProWorkspaceScreenContent(
         activeGroup?.id, activeGroup?.mask?.id, activeGroup?.mask?.enabled) {
         mutableStateOf(ProEditableMaskView.COMPOSITE)
     }
-    val active = document.layers.getOrNull(selected).takeIf { activeGroup == null }
+    val active = document.layers.getOrNull(selected).takeIf { activeGroupId == null }
     val composedCubicEditing = cubicEditing?.takeIf { editing ->
         section == ProSection.STYLE && active?.let { layer ->
             layer.visible && layer.opacity > 0f && layer.cubicPath?.let { editing.node(it) != null } == true
@@ -1666,8 +1705,10 @@ internal fun ProWorkspaceScreenContent(
         baselines = baselines.filterKeys { it in retainedWork }
         onDocument(next)
     }
+    // An unselected view stays local; native history retains its legacy bounded ordinal.
     fun historyEntry(current: ProDocument = document) =
-        ProHistoryEntry(current, resetDocument, selected, saveTarget)
+        ProHistoryEntry(current, resetDocument,
+            selected.coerceIn(0, current.layers.lastIndex.coerceAtLeast(0)), saveTarget)
 
     fun canEditDocument() = !busy && !exporting && pendingDeparture == null && subjectBackgroundRequest == null &&
         layeredExportReview == null && layeredImportReview == null && effectActionState == null && subjectOutline == null &&
@@ -1714,7 +1755,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "This group composition exceeds the current rendering budget."
             return false
         }
-        history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, nextSelection, nextTarget))
+        history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset,
+            nextSelection.coerceIn(0, next.layers.lastIndex.coerceAtLeast(0)), nextTarget))
         resetDocument = nextReset
         saveTarget = nextTarget
         layerEditDraft = null
@@ -2385,6 +2427,22 @@ internal fun ProWorkspaceScreenContent(
         cloneDonorReviewWork = ProCloneDonorReviewWork.HealCapture(review, plan)
     }
 
+    fun refreshCloneDonor(review: ProCloneDonorReview) {
+        val operation = review.operation ?: return
+        val raw = review.raw ?: return
+        if (review.kind != ProAuthoredRepairKind.CLONE || operation.sampling == ProCloneSampling.ORIGINAL ||
+            review.stack == null || !ownsDocumentDeck() || !ownsCloneDonorReview(review) ||
+            cloneDonorReviewWork != null || review.replacement != null ||
+            layerEditDraft !== raw || layerEditFrame?.draft !== raw) return
+        val plan = ProCloneDonorResample.prepareRefresh(review.original, operation,
+            ProAuthoredClone.documentDonorPixels(review.owner.document))
+        if (plan == null) {
+            cloneDonorReview = review.copy(issue = "The saved donor could not be refreshed. The existing repair was kept.")
+            return
+        }
+        cloneDonorReviewWork = ProCloneDonorReviewWork.Capture(review, plan)
+    }
+
     fun pickReplacementDonor(review: ProCloneDonorReview, point: BrushPoint, width: Int, height: Int) {
         val operation = review.operation ?: return
         val raw = review.raw ?: return
@@ -2477,9 +2535,14 @@ internal fun ProWorkspaceScreenContent(
                     }
                     if (cloneDonorReviewWork === request && ownsCloneDonorReview(review) &&
                         layerEditDraft === review.raw && layerEditFrame?.draft === review.raw) {
-                        val revised = ProLayerEditDraft(owner, owner.layer.copy(authoredClone = recipe))
-                        layerEditDraft = revised
-                        cloneDonorReview = review.copy(replacement = revised, after = true, issue = null)
+                        if (recipe === review.original) {
+                            cloneDonorReview = review.copy(
+                                issue = "The saved donor is unchanged. The existing repair was kept.")
+                        } else {
+                            val revised = ProLayerEditDraft(owner, owner.layer.copy(authoredClone = recipe))
+                            layerEditDraft = revised
+                            cloneDonorReview = review.copy(replacement = revised, after = true, issue = null)
+                        }
                     }
                 }
                 is ProCloneDonorReviewWork.HealCapture -> {
@@ -3000,9 +3063,9 @@ internal fun ProWorkspaceScreenContent(
         val tree = owner.original.layerTree ?: return
         val moved = tree.moveGroupStack(group.id, offset) ?: return
         val next = owner.original.withLayerTree(moved)
-        val leaf = owner.original.layers.getOrNull(selected)?.layerId ?: return
-        val nextSelection = next.indexOfLayerId(leaf)
-        if (nextSelection >= 0 && ownsGroupEdit(owner) && commit(next, nextSelection = nextSelection)) {
+        val leaf = owner.original.layers.getOrNull(selected)?.layerId
+        val nextSelection = leaf?.let { next.indexOfLayerId(it) } ?: -1
+        if ((leaf == null || nextSelection >= 0) && ownsGroupEdit(owner) && commit(next, nextSelection = nextSelection)) {
             selected = nextSelection
             finishedOutput = false
         }
@@ -3358,23 +3421,105 @@ internal fun ProWorkspaceScreenContent(
         showAdd = false
     }
 
-    fun workspaceSnapshot(): ProWorkspaceSession = ProWorkspaceSession(
-        documentEstablished = documentEstablished || resetDocument != null ||
-            document.layers.isNotEmpty() || history.undo.isNotEmpty() || history.redo.isNotEmpty(),
-        selectedLayer = selected.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0)),
-        section = section, transform = transform, viewport = viewport,
-        viewportAspect = document.canvasAspectRatio, history = history, resetDocument = resetDocument,
-        chromeVisible = chrome, panelExpanded = expanded,
-        layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
-        brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
-        brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
-        brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap, artboardRulers = artboardRulers,
-        eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
-        retouchRadius = retouchRadius, retouchStrength = retouchStrength,
-        saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
-        baselines = baselines, ownerId = ownerId, contentRevision = contentRevision,
-        sourceRevision = sourceRevision
-    )
+    fun canCaptureSettledContext(): Boolean {
+        if (section !in setOf(ProSection.LAYERS, ProSection.MASK, ProSection.PIXEL) ||
+            !canEditDocument() || showingFinishedOutput ||
+            latestDocument !== document || latestSession.ownerId != ownerId ||
+            latestSession.saveTarget.workId != saveTarget.workId ||
+            latestSession.contentRevision != contentRevision || latestSession.sourceRevision != sourceRevision ||
+            composedContentRevision != contentRevision || composedSection != section) return false
+        if (showFile || showHelp || showProjects || showSave || showExport || showExportRecovery ||
+            confirmDelete || pendingSavedDelete != null || pendingReplace != null || retrySave != null ||
+            inlineSaveAcknowledgement != null || projectDialogs.saveRejectedTarget.value != null ||
+            linkedOriginalsRequest != null || addPickerOwner != null || exportLaunchId != null ||
+            packageReviewOwner != null || showAdd || showLayerProperties || showArrangement ||
+            rename != null || renameGroup != null || grouping != null || groupOffset != null) return false
+        if (dragStart != null || layerEditDraft != null || preciseTarget != null || advancedTransformOwner != null ||
+            activeStroke != null || selectionStart != null || selectionBeforeDrag != null ||
+            groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
+            groupMaskCopy.request != null || groupMaskPainting || pendingEffectSlider != null ||
+            maskStroke != null || maskPreparation != null || effectMaskStroke != null ||
+            groupFilterEditor != null || effectMaskEditor != null || effectMaskRequest != null ||
+            effectMaskRangeCopy != null || effectMaskBaseEdit != null || showOrderedEffects ||
+            canvasSizeEdit != null || cubicEditing != null || cubicGesture != null || cubicBooleanDraft != null) return false
+        if (showSavedSelections || showSavedColorRanges || showRefinement || channelEdit != null ||
+            draftSelection != null || compoundSelection != null || polygonSelection != null ||
+            colorRangeNameEdit != null || colorRangeRecall != null || colorRangeOwner != null ||
+            colorRangeRefinementReview != null || colorRangeRefinementApply != null ||
+            maskCorrectionReview != null || maskCorrectionApply != null ||
+            insetBevelOpening != null || insetBevelDraft != null || insetBevelApply != null ||
+            cloneGesture != null || cloneDonorRequest != null || cloneDonorReview != null ||
+            cloneDonorReviewWork != null || fillReview != null || fillApplication != null ||
+            retouchSource != null || retouchSourceImage != null ||
+            subjectStroke != null || subjectTask != null || subjectOpacityEdit != null ||
+            subjectDefringe != null || hasUnappliedSubjectGuides() ||
+            localTone.isOpen || localTone.working || liquifyState.showLiquify ||
+            liquifyState.liquifyOpening != null || liquifyState.liquifyStroke != null ||
+            liquifyState.liquifyAreaCapture != null || liquifyState.liquifyStrengthEdit != null ||
+            liquifyState.retextureEdit != null || liquifyState.retextureGesture != null ||
+            liquifyState.retextureApplying != null) return false
+        return true
+    }
+
+    fun captureSettledContext(): NativeProViewContext? {
+        val tool = when (section) {
+            ProSection.LAYERS -> NativeProContextTool.LAYERS
+            ProSection.MASK -> NativeProContextTool.MASK
+            ProSection.PIXEL -> NativeProContextTool.PIXEL
+            else -> return null
+        }
+        val groupId = activeGroupId
+        val target = when {
+            groupId != null -> {
+                if (document.layerTree?.node(groupId) !is ProLayerNode.Group) return null
+                NativeProViewTarget.Group(groupId)
+            }
+            selected < 0 -> return NativeProViewContext.neutral(saveTarget.workId, contentRevision, sourceRevision)
+            document.layers.isEmpty() -> {
+                if (tool != NativeProContextTool.LAYERS) return null
+                NativeProViewTarget.None
+            }
+            else -> NativeProViewTarget.Leaf(document.layers.getOrNull(selected)?.layerId ?: return null)
+        }
+        val view = if (target == NativeProViewTarget.None) null else
+            NativeProContextViewport(viewport.zoom, viewport.x, viewport.y, ProCanvasSetup.from(document))
+        return NativeProViewContext(saveTarget.workId, contentRevision, sourceRevision, target, tool, view)
+            .takeIf { it.normalizedFor(document, saveTarget.workId, contentRevision, sourceRevision) === it }
+    }
+
+    fun settledContextForSnapshot(): NativeProViewContext? {
+        if (canCaptureSettledContext()) return captureSettledContext()
+        if (retainedContextDocument !== document || latestSession.ownerId != ownerId ||
+            latestSession.saveTarget.workId != saveTarget.workId ||
+            latestSession.contentRevision != contentRevision || latestSession.sourceRevision != sourceRevision) return null
+        return retainedSettledContext?.takeIf {
+            it.normalizedFor(document, saveTarget.workId, contentRevision, sourceRevision) === it
+        }?.let {
+            if (it.selectionUnavailable) it.copy(selectionUnavailable = false) else it
+        }
+    }
+
+    fun workspaceSnapshot(): ProWorkspaceSession {
+        val settled = settledContextForSnapshot()
+        return ProWorkspaceSession(
+            documentEstablished = documentEstablished || resetDocument != null ||
+                document.layers.isNotEmpty() || history.undo.isNotEmpty() || history.redo.isNotEmpty(),
+            selectedLayer = selected.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0)),
+            section = section, transform = transform, viewport = viewport,
+            viewportAspect = document.canvasAspectRatio, history = history, resetDocument = resetDocument,
+            chromeVisible = chrome, panelExpanded = expanded,
+            layerPropertiesOpen = section == ProSection.LAYERS && showLayerProperties,
+            brushColor = brushColor, brushSize = brushSize, brushOpacity = brushOpacity,
+            brushDynamicsEnabled = brushDynamicsEnabled, brushSettings = brushSettings,
+            brushStylusTilt = brushStylusTilt, moveGuideSnap = moveGuideSnap, artboardRulers = artboardRulers,
+            eraserMode = eraserMode, selectionKind = selectionKind, retouchKind = retouchKind,
+            retouchRadius = retouchRadius, retouchStrength = retouchStrength,
+            saveTarget = saveTarget, nextWorkId = nextWorkId, entryDocument = entryDocument,
+            baselines = baselines, ownerId = ownerId, contentRevision = contentRevision,
+            sourceRevision = sourceRevision, settledContext = settled,
+            settledContextDocument = document.takeIf { settled != null }
+        )
+    }
     fun persistSession() { onSession(workspaceSnapshot()) }
 
     fun installMetadata(next: ProWorkspaceSession) {
@@ -3385,7 +3530,13 @@ internal fun ProWorkspaceScreenContent(
         entryDocument = next.entryDocument ?: entryDocument
         baselines = next.baselines
         nextWorkId = next.nextWorkId
-        selected = next.selectedLayer
+        val view = next.settledContext?.takeIf { next.settledContextDocument === document }
+            ?.normalizedFor(document, next.saveTarget.workId, next.contentRevision, next.sourceRevision)
+        selected = if (view?.target == NativeProViewTarget.None) -1 else next.selectedLayer
+        if (view?.target == NativeProViewTarget.None) {
+            retainedSettledContext = if (view.selectionUnavailable) view.copy(selectionUnavailable = false) else view
+            retainedContextDocument = document
+        }
     }
 
     fun cancelGesture(): Boolean {
@@ -4318,11 +4469,14 @@ internal fun ProWorkspaceScreenContent(
         val current = historyEntry(latestDocument)
         val (restored, nextHistory) = (if (undo) history.undo(current) else history.redo(current))
             ?: return
+        val keepUnselected = selected < 0 && activeGroupId == null &&
+            restored.saveTarget.workId == current.saveTarget.workId &&
+            restored.saveTarget.nativeOwnerId == current.saveTarget.nativeOwnerId
         clearToolDrafts()
         history = nextHistory
         resetDocument = restored.resetDocument
         saveTarget = restored.saveTarget
-        selected = restored.selectionAfter(current)
+        selected = if (keepUnselected) -1 else restored.selectionAfter(current)
         entryDocument = baselines[saveTarget.workId]?.entryDocument ?: restored.document
         publishDocument(restored.document)
     }
@@ -4906,7 +5060,15 @@ internal fun ProWorkspaceScreenContent(
         val exact = sameOwner && owns(request.token) && latestDocument == request.document
         // A completed update may advance the baseline without taking over newer work's target.
         if (sameOwner && (exact || saveTarget.savedRef?.id == project.id)) {
-            installMetadata(workspaceSnapshot().saved(request.document, project))
+            val saved = workspaceSnapshot().saved(request.document, project)
+            if (exact) {
+                history = saved.history
+                saveTarget = saved.saveTarget
+                baselines = saved.baselines
+                entryDocument = saved.entryDocument ?: entryDocument
+            } else {
+                installMetadata(saved)
+            }
         }
         val recoveryFailure = if (exact && awaitWorkingRecovery != null) {
             val savedSession = workspaceSnapshot()
@@ -5245,13 +5407,29 @@ internal fun ProWorkspaceScreenContent(
     // A tracked gesture still holds a history entry with the previous save target.
     val inlineSaveReady = inlineSaveAcknowledgement != null && dragStart == null && layerEditDraft == null
     SideEffect {
+        val lostGroup = activeGroupId?.let { document.layerTree?.node(it) !is ProLayerNode.Group } == true
+        var unavailableIncomingContext = false
         // A same-owner replacement can arrive while pointer input still owns its old draft.
         if (session.ownerId == ownerId && session.contentRevision > contentRevision) {
+            unavailableIncomingContext = session.settledContext?.let {
+                session.settledContextDocument !== document ||
+                    it.normalizedFor(document, session.saveTarget.workId,
+                        session.contentRevision, session.sourceRevision).selectionUnavailable
+            } == true
             clearToolDrafts()
             installMetadata(session)
             documentEstablished = session.documentEstablished
             contentRevision = session.contentRevision
             sourceRevision = session.sourceRevision
+        }
+        if (lostGroup || unavailableIncomingContext) {
+            clearToolDrafts()
+            selected = -1
+            section = ProSection.LAYERS
+            viewport = ProViewport()
+            retainedSettledContext = NativeProViewContext.neutral(saveTarget.workId, contentRevision, sourceRevision)
+            retainedContextDocument = document
+            notice = PRO_VIEW_FALLBACK_NOTICE
         }
         val acknowledgement = inlineSaveAcknowledgement
         var settled = false
@@ -5267,6 +5445,10 @@ internal fun ProWorkspaceScreenContent(
                 entryDocument = saved.entryDocument ?: entryDocument
             }
             settled = !ownsSave || inlineSaveReady
+        }
+        if (canCaptureSettledContext()) {
+            retainedSettledContext = captureSettledContext()
+            retainedContextDocument = document
         }
         persistSession()
         if (settled && acknowledgement != null) onInlineSaveAcknowledged(acknowledgement)
@@ -9862,6 +10044,9 @@ internal fun ProWorkspaceScreenContent(
                                         kind = review.kind,
                                         onRefresh = if (review.kind == ProAuthoredRepairKind.HEAL) {
                                             { review.operation?.let { captureHealDonor(review, it.stroke.donor) } }
+                                        } else if (review.kind == ProAuthoredRepairKind.CLONE &&
+                                            review.operation?.sampling?.let { it != ProCloneSampling.ORIGINAL } == true) {
+                                            { refreshCloneDonor(review) }
                                         } else null)
                                 } else if (repairKind != null && ProAuthoredClone.basisFor(active) != null) {
                                     val healing = repairKind == ProAuthoredRepairKind.HEAL
