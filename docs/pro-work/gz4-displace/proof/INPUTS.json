@@ -1,0 +1,266 @@
+{
+  "schema": "gz-pro4-displacement-input-v1",
+  "recordedAt": "2026-12-14 18:34:58 UTC",
+  "phase": "accepted-runtime-pending",
+  "base": "6a51c2c116599ac62a5d9af627d2fea5ccda156b",
+  "baseTree": "32afdc25ad069e0be328086f40229d3097d39f90",
+  "application": {
+    "commit": "33ea62f09d3ca9765c914928d56aad85e2326129",
+    "tree": "157df51ad8109c2f77e7d92bf85272c7c6be2fdb",
+    "branch": "gpt/gz4-displace-app",
+    "leaves": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
+        "sha": "c3cf80cd3b384ab2f86bd0871834780f3fdaac5d"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+        "sha": "e0650fbfad3958a2f741dfa2105dfcacd9129e4b"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceRangeTest.kt",
+        "sha": "f45b32228bf76512b254c7b1008061513fb7e7a4"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceUiTest.kt",
+        "sha": "fed59087c63f9f4edbb32aa9f93fffc7b8837aea"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceCodecTest.kt",
+        "sha": "a99f2d305c28b3a118fc2be16e969556c8c6d7e8"
+      }
+    ]
+  },
+  "check": {
+    "commit": "5f7c70753e1c676b4db63b08929f90b0eb5c2e0b",
+    "tree": "623ca1da034594dd5ee0bd36c3129c79a9e93eca",
+    "branch": "gpt/gz4-check-displace",
+    "parent": "33ea62f09d3ca9765c914928d56aad85e2326129",
+    "leaves": [
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "sha": "c752c5ad765570bb96d08eb237b6ec944aa51088"
+      },
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      }
+    ]
+  },
+  "methods": [
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#incomingRangesUsePreviousDestinationAndKeepPreStackMapForBothAxes",
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedRefinedRangePaintAndStrengthStayAtDestinationThroughBothAxesAndPreview",
+    "com.greenezone.gzphotoeditor.ProDisplaceRangeTest#copiedMaskBudgetAndReaderFailuresRecoverWithoutChangingSourceOrAlpha",
+    "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145KeepsSameInstanceFeaturesAndEarlierCanonicalBytes",
+    "com.greenezone.gzphotoeditor.ProDisplaceCodecTest#native145NamedRefusalKeepsHealthyWorkAndAllowsRecovery",
+    "com.greenezone.gzphotoeditor.ProDisplaceUiTest#incomingRangeAndCopiedMaskKeepDisplacementEditable"
+  ],
+  "run": {
+    "id": 49361168460,
+    "attempt": 1,
+    "event": "push",
+    "publicationRequest": "2026-12-14 18:31:12 UTC",
+    "discoveryStart": "2026-12-14 18:31:21 UTC",
+    "lastStatusRequest": "2026-12-14 18:34:58 UTC",
+    "soleReader": "PRO 4 root",
+    "watchOpen": true,
+    "jobs": [
+      {
+        "id": 151908352341,
+        "name": "inputs",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_id": 49361168460,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Verify the application source pin",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Check the two runner selector modes before provisioning an emulator",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Select the exact affected mounted tests",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Run sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8
+          },
+          {
+            "name": "Run gradle/actions/setup-gradle@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9
+          },
+          {
+            "name": "Verify brand and no forbidden permissions",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10
+          },
+          {
+            "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Extract all eleven unchanged raw camera originals from the verified Pro 4 test APK",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Verify existing and provision missing RAW fixtures",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Verify JVM and assemble one exact app and instrumentation pair",
+            "status": "in_progress",
+            "conclusion": null,
+            "number": 14
+          },
+          {
+            "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+            "status": "pending",
+            "conclusion": null,
+            "number": 15
+          },
+          {
+            "name": "Post Run gradle/actions/setup-gradle@v4",
+            "status": "pending",
+            "conclusion": null,
+            "number": 28
+          },
+          {
+            "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+            "status": "pending",
+            "conclusion": null,
+            "number": 29
+          },
+          {
+            "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "status": "pending",
+            "conclusion": null,
+            "number": 30
+          }
+        ]
+      }
+    ]
+  },
+  "sourceReviews": {
+    "raster": {
+      "verdict": "SOURCE CLEAR",
+      "commit": "aa1fe70f711552ccc35a31df70ab3c774a6666ca",
+      "blob": "f45b32228bf76512b254c7b1008061513fb7e7a4",
+      "reviewer": "p10_raster_review",
+      "base": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+      "runtime": false
+    },
+    "ui": {
+      "verdict": "SOURCE CLEAR",
+      "commit": "ec5eb3e4ad4e8e1b16bd1a59e52c6f7d8c5f50f4",
+      "blob": "fed59087c63f9f4edbb32aa9f93fffc7b8837aea",
+      "reviewer": "p10_ui_review",
+      "host": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+      "base": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+      "runtime": false
+    },
+    "codec": {
+      "verdict": "SOURCE CLEAR",
+      "commit": "6dd4162d83d7b90406fa17d02e5ef251008f608f",
+      "blob": "a99f2d305c28b3a118fc2be16e969556c8c6d7e8",
+      "reviewer": "p10_raster_review",
+      "rootClear": true,
+      "runtime": false
+    }
+  },
+  "composedReview": {
+    "verdict": "SOURCE CLEAR",
+    "reviewer": "p10_ui_review",
+    "app": "33ea62f09d3ca9765c914928d56aad85e2326129",
+    "check": "5f7c70753e1c676b4db63b08929f90b0eb5c2e0b",
+    "allTwelveSourcesExact": true
+  },
+  "preflightFindings": {
+    "original": "85b1f0ea945c8a8d3d14cd94707d669a9ee6ea77",
+    "corrected": "6dd4162d83d7b90406fa17d02e5ef251008f608f",
+    "comments": [
+      7709350321,
+      7709411391
+    ],
+    "resolved": "source only",
+    "ciAttemptBeforeCorrection": false
+  },
+  "artifactVerifier": {
+    "path": "/workspace/scratch/ab394a9662d7/p4_receipts/VERIFY_APK.py",
+    "blob": "e6b5931dd881c9c60dbef93215eff533b4bfd689",
+    "sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e",
+    "release": 7709472076
+  },
+  "result": null,
+  "limits": [
+    "No runtime result yet",
+    "Controlled codec loader is not provider access",
+    "Generated142/143/144 predecessor controls supplement retained historical qualification",
+    "No process-death or physical capacity claim",
+    "No PR or merge authority"
+  ]
+}
