@@ -282,7 +282,8 @@ private data class GifPhotoPreviewRequest(
     val owner: WorkspaceOperationToken,
     val document: GifDocument,
     val index: Int,
-    val appearance: GifCaptionStack?
+    val appearance: GifCaptionStack?,
+    val verificationRetry: Int
 )
 
 private data class GifPhotoPausedView(
@@ -684,6 +685,7 @@ private fun GifMakerRouteContent(
     var acknowledgedPhotoView by remember { mutableStateOf(recoveredPhotoView) }
     var trimStartId by remember { mutableStateOf<String?>(null) }
     var photoPreview by remember { mutableStateOf<Pair<GifPhotoPreviewRequest, Bitmap>?>(null) }
+    var photoVerificationRetry by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf("") }
     var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
@@ -1025,6 +1027,9 @@ private fun GifMakerRouteContent(
                     if (photoId != null) custody.rebindPhoto(frame, next, history)
                     commit(next)
                     persistPhotoSession()
+                } else if (photoPreview == null) {
+                    // The same original can return at its existing locator without an authored edit.
+                    photoVerificationRetry++
                 }
                 notice = if (expected == null) "Original photo verified."
                     else "Original photo relinked. Frame timing is kept."
@@ -1321,13 +1326,14 @@ private fun GifMakerRouteContent(
         }
     }
     val previewIndex = index
-    val previewRequest = remember(photoViewOwner, document, previewIndex, displayedCue) {
-        GifPhotoPreviewRequest(photoViewOwner, document, previewIndex, displayedCue)
+    val previewRequest = remember(photoViewOwner, document, previewIndex, displayedCue, photoVerificationRetry) {
+        GifPhotoPreviewRequest(photoViewOwner, document, previewIndex, displayedCue, photoVerificationRetry)
     }
     LaunchedEffect(previewRequest) {
         val (owner, requestedDocument, requestedIndex, appearance) = previewRequest
         if (requestedIndex !in requestedDocument.frames.indices) { photoPreview = null; return@LaunchedEffect }
-        fun stillCurrent() = custody.matches(owner) && custody.current === requestedDocument && index == requestedIndex
+        fun stillCurrent() = custody.matches(owner) && custody.current === requestedDocument && index == requestedIndex &&
+            photoVerificationRetry == previewRequest.verificationRetry
         try {
             val frame = withContext(Dispatchers.Default) {
                 val decoding = currentCoroutineContext()
