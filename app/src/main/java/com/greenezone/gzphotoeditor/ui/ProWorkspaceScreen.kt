@@ -717,7 +717,8 @@ private data class ProFillReview(
     val operation: ProCloneOperation? = null,
     val draft: ProLayerEditDraft? = null,
     val after: Boolean = false,
-    val strength: Int? = null
+    val strength: Int? = null,
+    val kind: ProAuthoredRepairKind = ProAuthoredRepairKind.FILL
 )
 
 private class ProFillApplication(val review: ProFillReview)
@@ -1509,7 +1510,7 @@ internal fun ProWorkspaceScreenContent(
         val review = fillReview ?: return
         fillApplication = null
         if (layerEditDraft === review.draft) layerEditDraft = null
-        fillReview = ProFillReview(review.owner, review.original)
+        fillReview = ProFillReview(review.owner, review.original, kind = review.kind)
     }
 
     fun closeFillReview() {
@@ -1873,6 +1874,7 @@ internal fun ProWorkspaceScreenContent(
     fun setCloneDonor(layer: ProLayer?, point: BrushPoint, width: Int, height: Int): Boolean {
         val kind = authoredRepairKind ?: return false
         if (section != ProSection.RETOUCH || !kind.needsDonor || layer == null || cloneDonorReview != null ||
+            fillReview != null ||
             !layer.visible || layer.opacity <= 0f) return false
         val owner = layerEditOwner(layer) ?: return false
         val target = ProAuthoredClone.basisFor(layer) ?: return false
@@ -2199,23 +2201,41 @@ internal fun ProWorkspaceScreenContent(
         latestSession.ownerId == ownerId && latestSession.contentRevision <= contentRevision
 
     fun ownsFillReview(review: ProFillReview): Boolean =
-        fillReview === review && section == ProSection.RETOUCH && authoredRepairKind == ProAuthoredRepairKind.FILL &&
-            chrome && expanded && ownsLayerEdit(review.owner) && review.owner.layer.authoredClone === review.original
+        fillReview === review && section == ProSection.RETOUCH && authoredRepairKind == review.kind &&
+            chrome && expanded && ownsLayerEdit(review.owner) &&
+            (if (review.kind == ProAuthoredRepairKind.HEAL) review.owner.layer.authoredHeal
+                else review.owner.layer.authoredClone) === review.original
 
-    fun openFillReview(layer: ProLayer) {
-        if (!ownsDocumentDeck() || authoredRepairKind != ProAuthoredRepairKind.FILL || fillReview != null ||
-            cloneGesture != null || cloneCapture != null || layerEditDraft != null || !layer.visible ||
-            layer.opacity <= 0f) return
+    fun openFillReview(layer: ProLayer, kind: ProAuthoredRepairKind = ProAuthoredRepairKind.FILL) {
+        if (!ownsDocumentDeck() || authoredRepairKind != kind ||
+            kind !in setOf(ProAuthoredRepairKind.FILL, ProAuthoredRepairKind.CLONE,
+                ProAuthoredRepairKind.HEAL, ProAuthoredRepairKind.PATCH) ||
+            fillReview != null || cloneDonorReview != null || cloneDonorReviewWork != null ||
+            cloneDonorRequest != null || cloneGesture != null || cloneCapture != null ||
+            layerEditDraft != null || !layer.visible || layer.opacity <= 0f) return
         val owner = layerEditOwner(layer) ?: return
-        val original = layer.authoredClone?.takeIf { record ->
-            record.recipe.operations.any { it.kind == ProCloneOperationKind.HARMONIC_FILL }
-        } ?: return
-        fillReview = ProFillReview(owner, original)
+        val original = (if (kind == ProAuthoredRepairKind.HEAL) layer.authoredHeal else layer.authoredClone)
+            ?.takeIf { record ->
+                record.recipe.operations.any {
+                    it.kind == if (kind == ProAuthoredRepairKind.FILL) ProCloneOperationKind.HARMONIC_FILL
+                        else ProCloneOperationKind.DONOR
+                }
+            } ?: return
+        fillReview = ProFillReview(owner, original, kind = kind)
+    }
+
+    fun selectRepairStrength(review: ProFillReview, operation: ProCloneOperation) {
+        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null ||
+            review.kind == ProAuthoredRepairKind.FILL || operation.kind != ProCloneOperationKind.DONOR ||
+            review.original.recipe.operations.none { it === operation }) return
+        if (layerEditDraft === review.draft) layerEditDraft = null
+        fillReview = review.copy(operation = operation, draft = null, after = true,
+            strength = operation.stroke.strength)
     }
 
     fun previewFillRemoval(review: ProFillReview, operation: ProCloneOperation) {
         if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null ||
-            operation.kind != ProCloneOperationKind.HARMONIC_FILL ||
+            review.kind != ProAuthoredRepairKind.FILL || operation.kind != ProCloneOperationKind.HARMONIC_FILL ||
             review.original.recipe.operations.none { it === operation }) return
         val remaining = review.original.recipe.operations.filterNot { it.id == operation.id }
         val record = if (remaining.isEmpty()) null else review.original.copy(recipe = ProCloneRecipe(remaining))
@@ -2233,10 +2253,11 @@ internal fun ProWorkspaceScreenContent(
             strength !in 1..255 || review.strength == strength) return
         val operation = review.operation ?: return
         val draft = if (strength == operation.stroke.strength) null else {
-            val replacement = operation.copy(stroke = operation.stroke.copy(strength = strength))
-            val operations = review.original.recipe.operations.map { if (it === operation) replacement else it }
-            val record = review.original.copy(recipe = ProCloneRecipe(operations))
-            ProLayerEditDraft(review.owner, review.owner.layer.copy(authoredClone = record))
+            val record = ProRepairStrength.preview(review.original, operation, strength) ?: return
+            val updated = if (review.kind == ProAuthoredRepairKind.HEAL) {
+                review.owner.layer.copy(authoredHeal = record)
+            } else review.owner.layer.copy(authoredClone = record)
+            ProLayerEditDraft(review.owner, updated)
         }
         layerEditDraft = draft
         fillReview = review.copy(draft = draft, after = true, strength = strength)
@@ -2269,17 +2290,22 @@ internal fun ProWorkspaceScreenContent(
                 commit(withEditedLayer(review.owner, draft.layer))) {
                 preview = frame.bitmap
                 closeFillReview()
-                notice = if (review.strength == null) "Fill removed." else "Fill strength updated."
+                notice = if (review.kind != ProAuthoredRepairKind.FILL) "Repair strength updated."
+                    else if (review.strength == null) "Fill removed." else "Fill strength updated."
             }
         } catch (canceled: CancellationException) {
             throw canceled
         } catch (_: OutOfMemoryError) {
             if (fillApplication === request && ownsFillReview(review)) {
-                notice = "There is not enough memory to verify this photo. The fill was kept."
+                notice = if (review.kind == ProAuthoredRepairKind.FILL) {
+                    "There is not enough memory to verify this photo. The fill was kept."
+                } else "There is not enough memory to verify this photo. The repair was kept."
             }
         } catch (_: Exception) {
             if (fillApplication === request && ownsFillReview(review)) {
-                notice = "The original photo could not be verified. The fill was kept."
+                notice = if (review.kind == ProAuthoredRepairKind.FILL) {
+                    "The original photo could not be verified. The fill was kept."
+                } else "The original photo could not be verified. The repair was kept."
             }
         } finally {
             if (fillApplication === request) fillApplication = null
@@ -2315,8 +2341,9 @@ internal fun ProWorkspaceScreenContent(
         val kind = authoredRepairKind ?: return
         if (!ownsDocumentDeck() || !chrome || !expanded ||
             (kind != ProAuthoredRepairKind.CLONE && kind != ProAuthoredRepairKind.HEAL) ||
-            cloneDonorReview != null || cloneCapture != null || cloneGesture != null || cloneDonorRequest != null ||
-            layerEditDraft != null || !canEditCapturedDonors(layer, latestDocument, kind)) return
+            cloneDonorReview != null || fillReview != null || cloneCapture != null ||
+            cloneGesture != null || cloneDonorRequest != null || layerEditDraft != null ||
+            !canEditCapturedDonors(layer, latestDocument, kind)) return
         val exact = layerEditOwner(layer) ?: return
         val original = donorReviewRecord(layer, kind) ?: return
         cloneDonorReview = ProCloneDonorReview(exact, original, kind)
@@ -9784,7 +9811,8 @@ internal fun ProWorkspaceScreenContent(
                                     ProFillReviewPanel(
                                         layerName = active.name,
                                         fills = review.original.recipe.operations.filter {
-                                            it.kind == ProCloneOperationKind.HARMONIC_FILL
+                                            it.kind == if (review.kind == ProAuthoredRepairKind.FILL)
+                                                ProCloneOperationKind.HARMONIC_FILL else ProCloneOperationKind.DONOR
                                         },
                                         selected = review.operation,
                                         strength = review.strength,
@@ -9792,7 +9820,10 @@ internal fun ProWorkspaceScreenContent(
                                         ready = ready,
                                         verifying = fillApplication?.review === review,
                                         enabled = available,
-                                        onSelect = { previewFillRemoval(review, it) },
+                                        onSelect = {
+                                            if (review.kind == ProAuthoredRepairKind.FILL) previewFillRemoval(review, it)
+                                            else selectRepairStrength(review, it)
+                                        },
                                         onAdjustStrength = {
                                             review.operation?.let { previewFillStrength(review, it.stroke.strength) }
                                         },
@@ -9805,7 +9836,8 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onCancelSelection = { if (ownsFillReview(review)) clearFillSelection() },
-                                        onClose = { if (ownsFillReview(review)) closeFillReview() }
+                                        onClose = { if (ownsFillReview(review)) closeFillReview() },
+                                        kind = review.kind
                                     )
                                 } else if (shownCloneDonorReview != null) {
                                     val review = shownCloneDonorReview
@@ -9893,6 +9925,11 @@ internal fun ProWorkspaceScreenContent(
                                         onEditFills = if (repairKind == ProAuthoredRepairKind.FILL &&
                                             record?.recipe?.operations?.any { it.kind == ProCloneOperationKind.HARMONIC_FILL } == true) {
                                             { openFillReview(active) }
+                                        } else null,
+                                        onEditStrength = if (repairKind in setOf(ProAuthoredRepairKind.CLONE,
+                                                ProAuthoredRepairKind.HEAL, ProAuthoredRepairKind.PATCH) &&
+                                            record?.recipe?.operations?.any { it.kind == ProCloneOperationKind.DONOR } == true) {
+                                            { openFillReview(active, repairKind) }
                                         } else null
                                     )
                                 } else {
