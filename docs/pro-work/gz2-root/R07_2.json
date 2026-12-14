@@ -1,0 +1,149 @@
+{
+  "recorded_at": "2026-12-14 20:42:32 UTC",
+  "role": "PRO 2",
+  "status": "SOURCE_CLEAR; INDEPENDENT_R07_QUALIFICATION; AFFECTED_SUBMISSION_HELD",
+  "authority": [
+    7712791360,
+    7712964737,
+    7712970466,
+    7713189477
+  ],
+  "previous": {
+    "run": 49382928837,
+    "attempt": 1,
+    "archive": "11455064befb04892e614fa9ef31f9a1ca4c36b6",
+    "input": "3fffffdf507e1f858df7d7ab837f72d43fea4aab",
+    "check": "474801e39132528f9e6f54b78f91c69e20221743",
+    "boundary": "compileDebugAndroidTestKotlin; required signed pair absent; both selected Android methods unreached",
+    "errors": [
+      "2026-12-14T20:22:19.8859868Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2140:67 Unresolved reference 'bytes'.",
+      "2026-12-14T20:22:19.8862505Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2547:53 Argument type mismatch: actual type is 'Context', but 'File' was expected.",
+      "2026-12-14T20:22:19.8865281Z e: file:///home/runner/work/GZ-Mobile-001/GZ-Mobile-001/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt:2640:53 Argument type mismatch: actual type is 'Context', but 'File' was expected."
+    ]
+  },
+  "component": {
+    "branch": "gpt/gz2-profile-test",
+    "head": "7e78371c3633b04c0a13c00050fdcfd2c3abf32e",
+    "tree": "4bf4890f4d2f220515aab0eb2343930246de7df6",
+    "parent": "61e07f87304be94296145fddec863ebe49b2d8f6",
+    "fixture": "74196234625e0442ffe3a32013a4b72b4e042b9f",
+    "changes": [
+      "precision.bytes -> precision.byteLength",
+      "two PendingExportJournal(fixture.storage) -> PendingExportJournal(fixture.storage.filesDir)"
+    ],
+    "allOtherSourceUnchanged": true
+  },
+  "application": {
+    "branch": "gpt/gz2-profile-app2",
+    "head": "3e905a6b8ea3b89a3afeb1db2b15c2ad7b13af77",
+    "tree": "6c9911e89b24a8019d74bcec395d6ba97e9ae3a7",
+    "parent": "3fffffdf507e1f858df7d7ab837f72d43fea4aab",
+    "actual441Difference": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+        "old": "ae5cf1c357c6731f239f82b9717c371379f1a595",
+        "next": "74196234625e0442ffe3a32013a4b72b4e042b9f"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+        "old": "da866128fd0037204ad2390380316289da292176",
+        "next": "a91e6e630fe0174d558af05bfb12628cd70540e7"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt",
+        "old": "1517cf37731adb285e77e1b9f36f0c7145af5868",
+        "next": "bed12df244ca427d8bd81e1340d21c0c285e40ac"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPrecisionBridge.kt",
+        "old": "2f5da4d62401f702b8b2550c7e1f11369d94b7ac",
+        "next": "8461d2da958d4b27e6c1cefbac020a4e891d13a5"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+        "old": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+        "next": "6fc39be8885b4308c7f68d51b0dc940e3e71fb5a"
+      }
+    ],
+    "otherExistingLeavesUnchanged": 1093
+  },
+  "check": {
+    "branch": "gpt/gz2-check-profile2",
+    "head": "6cb621408bb4bc5d1bc8b808a864182079a6be83",
+    "tree": "b0aea995ba3830a0cb6ed2db9a4aaa909262929e",
+    "parent": "3e905a6b8ea3b89a3afeb1db2b15c2ad7b13af77",
+    "published": false,
+    "workflow": "49126f15896af206ad29f0072ccc6fe3708b2a72",
+    "changes": [
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "old": "7b94c2fec1c525cf6a0fcbaab3e9ea8d99691a3a",
+        "next": "49126f15896af206ad29f0072ccc6fe3708b2a72"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt",
+        "old": "f78f267fb19d4d6497ceb2975355349e0faa1d80",
+        "next": "74196234625e0442ffe3a32013a4b72b4e042b9f"
+      }
+    ],
+    "workflowSubstitutions": [
+      [
+        "name: Verify Pro 2 layered profile custody",
+        "name: Verify Pro 2 corrected layered profile custody"
+      ],
+      [
+        "branches: [\"gpt/gz2-check-profile\"]",
+        "branches: [\"gpt/gz2-check-profile2\"]"
+      ],
+      [
+        "PILOT_APP_COMMIT: 3fffffdf507e1f858df7d7ab837f72d43fea4aab",
+        "PILOT_APP_COMMIT: 3e905a6b8ea3b89a3afeb1db2b15c2ad7b13af77"
+      ],
+      [
+        "EXPECTED_APPLICATION_TREE: 6cdcf2d8c14011dfb4ff8a477700d0061770e01a",
+        "EXPECTED_APPLICATION_TREE: 6c9911e89b24a8019d74bcec395d6ba97e9ae3a7"
+      ]
+    ],
+    "other6SupportScriptsUnchanged": true
+  },
+  "selectors": [
+    "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3PrecisionCarriesPointwiseColorThroughNamedReopen",
+    "com.greenezone.gzphotoeditor.AndroidRegularTiffSharpeningRouteTest#layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody"
+  ],
+  "api": [
+    29,
+    35
+  ],
+  "inheritedSourceProof": {
+    "archive": "00456eaad247c5ad625611baaf0b483ae5ba5f54",
+    "oracleScriptSHA256": "b803443b174c107cde8d386fa40794cf55d047d93e5ac1b7849770db5f387573",
+    "oracleResultSHA256": "42149f79eb4b91972dd8364adf08e63ac0e435946c73fb5ff2b0bbce26f699fe",
+    "runtimeClaim": false
+  },
+  "compileDeclarations": {
+    "RegularPrecisionSource": "6879924885aceda39e869f5c65ad059eb379e82a:Identity.byteLength Long",
+    "PendingExportJournal": "6c6c33387db709a6e4b693bc8c0add30576b4176:constructor File",
+    "fixtureStorage": "ca9616e3b7458638dc56fb082ba5d2753a2b9935:Context"
+  },
+  "currentHold": {
+    "comment": 7712964737,
+    "owner": "Pro1 corrective Pro host; Pro5 shared parent/Store and sole joint proof; Astra slots/merge",
+    "disposition": "No READY/submission carrying obsolete host; later composition must use owner released corrections."
+  },
+  "review": {
+    "root": "Full untruncated app/check trees, parents/ref, exact5path delta vs441 and exact2path delta vs failed check; exact4workflow substitutions; source3callsite reversal retained from prior confirmed read",
+    "independent": {
+      "reviewer": "r07_hold_review",
+      "verdict": "CLEAR",
+      "exactCallsiteCorrection": true,
+      "unchangedLeaves": 1097,
+      "workflowFourChangesOnly": true,
+      "scope": "Standalone named Open acknowledges prepared snapshot before apply; Pro→Regular supplies document/session together; Regular→Pro prepares and acknowledges complete NativeProState before mounting; linked named reopen acknowledges prepared state before applyNativeWork. Neither selected method enters local Pro document editing; no S03 first-candidate or context credit. Final READY needs owner-released corrective composition."
+    },
+    "rootHoldDecision": "Agree independent scope can be qualified; no stale host/parent READY or carry. Actual current441 five R07 leaf differences and corrected fixture unchanged otherwise."
+  },
+  "cutoff": {
+    "intake": "2026-12-14T21:35:00Z",
+    "final": "2026-12-14T21:49:00Z"
+  }
+}
