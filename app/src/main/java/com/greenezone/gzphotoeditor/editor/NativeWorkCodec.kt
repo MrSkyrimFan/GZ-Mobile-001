@@ -100,6 +100,12 @@ internal class NativeWorkCodec(
         regularState?.let { json.put("regular", it) }
         proState?.let { json.put("pro", it) }
         link?.let { json.put("link", encodeLink(it, profiled)) }
+        // Reading a Pro ref retains its finishes; isolate detection from legacy collection.
+        if (NativeWorkCodec(files, checkBudget).usesLayeredAssignment(state)) {
+            require(layered && isLayeredLinkVersion(version))
+            link?.proOrigin?.let(::pro)
+            json.put("version", LAYERED_ASSIGNED_LINK_VERSION).put(LAYERED_BASE_VERSION, version)
+        }
         json.put("records", JSONArray(keptRecords.toList()))
         json.put("derivatives", JSONArray(keptDerivatives.toList()))
         val bytes = json.toString().toByteArray(Charsets.UTF_8)
@@ -116,7 +122,7 @@ internal class NativeWorkCodec(
             .also { state ->
                 val regular = state.optJSONObject("regular")
                 val precision = regular?.optJSONObject(PRECISION_SOURCE)
-                val version = state.get("version")
+                val version = admissionVersion(state)
                 val profiled = separatesSourceProfile(version)
                 require(profiled || state.optJSONObject("link")?.has(LINK_SOURCE_PROFILE) != true)
                 require(version == ASSIGNED_PNG_PRECISION_VERSION || version == ASSIGNED_TIFF_PRECISION_VERSION ||
@@ -238,7 +244,7 @@ internal class NativeWorkCodec(
     fun decode(ref: NativeManifestRef): NativeWorkState = decode(open(ref))
 
     private fun decode(json: JSONObject): NativeWorkState {
-        val version = json.get("version")
+        val version = admissionVersion(json)
         val tiff = version == TIFF_LINK_VERSION
         val profiled = separatesSourceProfile(version)
         val format = when (version) {
@@ -303,6 +309,9 @@ internal class NativeWorkCodec(
             verifyLayeredPrecisionLink(state, requireNotNull(precisionProfile))
         } else if (precisionProfile != null) {
             verifyPrecisionLink(state, precisionProfile, if (profiled) null else managedPngLink(version), originalFormat(tiff))
+        }
+        require(usesLayeredAssignment(state) == (json.get("version") == LAYERED_ASSIGNED_LINK_VERSION)) {
+            "The retained layered profile assignment does not match the native work version."
         }
         return state
     }
@@ -374,6 +383,50 @@ internal class NativeWorkCodec(
         val baselines = work.baselines.values.asSequence().flatMap { sequenceOf(it.entryDocument, it.savedDocument) }
         return (sequenceOf(work.document, work.reset, work.entry) +
             entries.flatMap { sequenceOf(it.document, it.resetDocument) } + baselines).filterNotNull()
+    }
+
+    private fun usesLayeredAssignment(state: NativeWorkState): Boolean =
+        usesLayeredAssignment(retainedProDocuments(state.pro) +
+            sequenceOf(state.link?.derivative?.parent, state.link?.proOrigin).filterNotNull().map(::pro))
+
+    private fun usesLayeredAssignment(documents: Sequence<ProDocument>): Boolean =
+        documents.filter(ProPrecisionBridge::isLayeredPrecision)
+            .flatMap { it.linkedFinishes.asSequence() }
+            .distinctBy { it.sha }.any { finishRecipe(it).precisionProfile.assignedSource != null }
+
+    // Legacy named loaders read only the requested workspace, but must inspect every retained
+    // Pro context before accepting an old label. Do not add unrelated Regular admission checks.
+    private fun usesLayeredAssignment(root: JSONObject): Boolean {
+        fun refs(value: JSONObject, vararg keys: String): Sequence<NativeRevisionRef> =
+            keys.asSequence().filter(value::has).map { readRef(value.getJSONObject(it), NativeWorkMode.PRO) }
+        val references = sequence {
+            root.optJSONObject("pro")?.let { work ->
+                yieldAll(refs(work, "document", "reset", "entry"))
+                if (work.has("history")) {
+                    val history = work.getJSONObject("history")
+                    val undo = history.getJSONArray("undo")
+                    val redo = history.getJSONArray("redo")
+                    if (undo.length() + redo.length() > NativeWorkFiles.MAX_HISTORY) throw NativeWorkLimit()
+                    for (entries in listOf(undo, redo)) {
+                        for (index in 0 until entries.length()) {
+                            yieldAll(refs(entries.getJSONObject(index), "document", "reset"))
+                        }
+                    }
+                }
+                if (work.has("baselines")) {
+                    val baselines = work.getJSONArray("baselines")
+                    require(baselines.length() <= 2 * NativeWorkFiles.MAX_HISTORY + 1)
+                    for (index in 0 until baselines.length()) {
+                        yieldAll(refs(baselines.getJSONObject(index), "entry", "saved"))
+                    }
+                }
+            }
+            root.optJSONObject("link")?.let { link ->
+                link.optJSONObject("derivative")?.let { yieldAll(refs(it, "parent")) }
+                yieldAll(refs(link, "pro"))
+            }
+        }
+        return usesLayeredAssignment(references.map(::pro))
     }
 
     private fun usesTiffSource(state: NativeWorkState): Boolean =
@@ -690,10 +743,11 @@ internal class NativeWorkCodec(
     fun linkedRegular(name: String, ref: NativeManifestRef): SavedProject? {
         val root = open(ref)
         if (root.getString("mode") != NativeWorkMode.REGULAR.name) return null
-        if (separatesSourceProfile(root.get("version"))) {
+        if (separatesSourceProfile(admissionVersion(root))) {
             val current = requireNotNull(decode(root).regular)
             return SavedProject(name, current.uri, current.document, ref)
         }
+        require(!usesLayeredAssignment(root))
         val state = root.getJSONObject("regular")
         return SavedProject(name, sourceUri(state.getString("uri")),
             regular(readRef(state.getJSONObject("document"), NativeWorkMode.REGULAR)), ref)
@@ -702,11 +756,12 @@ internal class NativeWorkCodec(
     fun linkedPro(ref: NativeManifestRef): ProStore.SavedProject? {
         val root = open(ref)
         if (root.getString("mode") != NativeWorkMode.PRO.name) return null
-        if (separatesSourceProfile(root.get("version"))) {
+        if (separatesSourceProfile(admissionVersion(root))) {
             val current = requireNotNull(decode(root).pro)
             if (!ProMath.valid(current.document)) return null
             return ProStore.SavedProject(current.document, current.reset ?: current.document, ref)
         }
+        require(!usesLayeredAssignment(root))
         val state = root.getJSONObject("pro")
         val doc = pro(readRef(state.getJSONObject("document"), NativeWorkMode.PRO))
         val reset = state.optJSONObject("reset")?.let { pro(readRef(it, NativeWorkMode.PRO)) } ?: doc
@@ -949,6 +1004,19 @@ internal class NativeWorkCodec(
         else -> null
     }
 
+    private fun admissionVersion(json: JSONObject): Any {
+        val version = json.get("version")
+        if (version != LAYERED_ASSIGNED_LINK_VERSION) {
+            require(!json.has(LAYERED_BASE_VERSION))
+            return version
+        }
+        val base = json.opt(LAYERED_BASE_VERSION)
+        require(base is Int && isLayeredLinkVersion(base)) {
+            "A layered assignment requires an integer native base version from 27 through 38."
+        }
+        return base
+    }
+
     private fun isLayeredLinkVersion(version: Any): Boolean =
         version == LAYERED_PRECISION_LINK_VERSION || version == LAYERED_CONVERTED_LINK_VERSION ||
             version == LAYERED_EXTENDED_LINK_VERSION || version == LAYERED_DETAIL_LINK_VERSION ||
@@ -1172,6 +1240,8 @@ internal class NativeWorkCodec(
         private const val LAYERED_CLIP_LINK_VERSION = 37
         private const val LAYERED_GROUP_CLIP_LINK_VERSION = 38
         private const val CANON_500D_CR2_VERSION = 39
+        private const val LAYERED_ASSIGNED_LINK_VERSION = 40
+        private const val LAYERED_BASE_VERSION = "layeredBaseVersion"
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val ORDINARY_ORIGINAL_PROOF = "ordinaryOriginalProof"
