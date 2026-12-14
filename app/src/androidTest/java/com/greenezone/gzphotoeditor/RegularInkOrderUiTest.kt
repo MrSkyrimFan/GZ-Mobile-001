@@ -123,6 +123,8 @@ class RegularInkOrderUiTest {
                 val ordered = editor.awaitRegular {
                     it.ownerId == opened.ownerId && it.document.creative.frameShapeOrder?.any { entry ->
                         entry.kind == FrameShapeKind.INK
+                    } == true && it.viewport?.let { view ->
+                        view.tool == "SHAPES" && view.selectedObjectIndex == 0
                     } == true
                 }
                 assertActivated(clean, ordered.document, inlineFrame = false)
