@@ -49,6 +49,8 @@ class RegularInkOrderUiTest {
 
     @Test fun shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels() {
         val sourceBytes = solidPng()
+        val expectedOriginalProof = ProMaskSourceRef(
+            sha256(sourceBytes), sourceBytes.size.toLong(), ProPixelSize(320, 240))
         val sentinel = byteArrayOf(7, 23, 67)
         val clean = fixtureDocument(inlineFrame = false)
         val clear = InkStroke(listOf(BrushPoint(.95f, .95f)), thickness = .03f, erase = true)
@@ -173,6 +175,7 @@ class RegularInkOrderUiTest {
                 assertNull("This is an ordinary plain named record", named.content.linkedWork)
                 assertEquals(source, named.content.image)
                 assertEquals(erasedDocument, named.content.document)
+                assertEquals(expectedOriginalProof, named.content.ordinaryOriginalProof)
                 saved = editor.awaitRegular {
                     it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == erasedDocument
                 }
@@ -194,7 +197,7 @@ class RegularInkOrderUiTest {
                 }
                 assertEquals(erasedDocument, reopened.document)
                 assertEquals("Explicit plain named Open has fresh history", EditHistory(), reopened.history)
-                assertEquals(saved.ordinaryOriginalProof, reopened.ordinaryOriginalProof)
+                assertEquals(expectedOriginalProof, reopened.ordinaryOriginalProof)
                 val pixels = exportRegular(editor, fixture, reopenedOutput, sentinel)
                 assertWitness(pixels, ordered = true)
                 assertEquals("Left fragment remains below Shape", Color.RED, pixels.at(120, 96))
@@ -471,9 +474,17 @@ class RegularInkOrderUiTest {
     }
 
     private fun eraseOnlyFirstStroke() {
-        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
-        canvas.assertIsDisplayed().performClick()
-        compose.onNodeWithTag("photo-tools", useUnmergedTree = true).assertDoesNotExist()
+        val canvasDescription = "Photo editing canvas. Tap to hide or show tools."
+        val canvas = compose.onNodeWithContentDescription(canvasDescription)
+        val tools = compose.onNodeWithTag("photo-tools", useUnmergedTree = true)
+        canvas.assertIsDisplayed().assert(hasStateDescription("Editing controls shown"))
+            .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+        await("Hidden canvas and removed tools before Eraser") {
+            compose.onAllNodes(hasContentDescription(canvasDescription) and
+                hasStateDescription("Editing controls hidden")).fetchSemanticsNodes().size == 1 &&
+                compose.onAllNodesWithTag("photo-tools", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+        tools.assertDoesNotExist()
         val size = canvas.fetchSemanticsNode().size
         val scale = min(size.width / 320f, size.height / 240f)
         val w = 320f * scale
@@ -487,8 +498,16 @@ class RegularInkOrderUiTest {
             } finally { up() }
         }
         compose.waitForIdle()
-        if (!compose.onNodeWithTag("photo-tools", useUnmergedTree = true).isDisplayed()) canvas.performClick()
-        compose.onNodeWithTag("photo-tools", useUnmergedTree = true).assertIsDisplayed()
+        if (!tools.isDisplayed()) {
+            canvas.assert(hasStateDescription("Editing controls hidden"))
+                .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+        }
+        await("Shown canvas and visible tools after Eraser") {
+            compose.onAllNodes(hasContentDescription(canvasDescription) and
+                hasStateDescription("Editing controls shown")).fetchSemanticsNodes().size == 1 &&
+                tools.isDisplayed()
+        }
+        tools.assertIsDisplayed()
     }
 
     private fun saveRegularAs(editor: RegularDngEditor, name: String) {
