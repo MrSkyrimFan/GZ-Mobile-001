@@ -342,7 +342,7 @@
       "Source clearance is not runtime qualification.",
       "No held gesture or all-S03 row closure inferred.",
       "No shared publisher, schema, ProStore, ProWorkspaceScreen, MainActivity or global hook change in publication seam.",
-      "No PR/merge authorization; P10 retains priority; Pro3 owns Standard."
+      "No PR/merge authorization; P10 retains priority; Pro4 exclusively owns #441 Standard under7712303440; Pro3 refs frozen."
     ],
     "cutoffs": {
       "intake": "2026-12-14 21:35:00 UTC",
@@ -377,6 +377,13 @@
       "sha256": "2c8302e4f5fcd5980f876d79f4366ba9597209daa2e1bc924445df6f2b4a01e8",
       "scope": "R3 source-reviewed analysis utility with only6sourcepin constant substitutions; syntax clear. Not APK cryptography or CI provenance.",
       "path": "docs/pro-work/gz5-context/r4/VERIFY_RECEIPTS.py"
+    },
+    "integration_reader_transfer": {
+      "comment": 7712303440,
+      "ack": 7712336947,
+      "owner": "Pro4 exclusively for #441 Standard",
+      "prior_owner": "Pro3 unavailable/relieved; P11 proof/document refs frozen",
+      "scope": "No transfer of Pro5 scoped publication watch; Astra retains slots/merges."
     }
   },
   "helpers": [
@@ -388,7 +395,7 @@
     "R4changedfixture exacthead preflight livegate and single publication-only qualification.",
     "Released R07/PSD/R14 owner proofs stay separate.",
     "Planning-only S07 receiving policy agreement under7711939566; no schema/run expansion.",
-    "No Pro5 PR; Pro1#441 has current reservation and Pro3 alone reads Standard."
+    "No Pro5 PR; Pro1#441 has current reservation and Pro4 alone reads #441 Standard under7712303440."
   ],
   "coordination": {
     "Pro1": "Released Canon+S03 parent6c82 plus qualified Model/Codec/test in7710510181; preserve destination/host applicability.",
@@ -455,5 +462,12 @@
     "comment": 7712063057,
     "outcome": "Both seeds failed with held=false/claimed=false; no candidate observed; externalstop/fresh/recovery unreached; no production cause established.",
     "watch": "closed"
+  },
+  "current_reader_transfer": {
+    "comment": 7712303440,
+    "ack": 7712336947,
+    "owner": "Pro4 exclusively for #441 Standard",
+    "prior_owner": "Pro3 unavailable/relieved; P11 proof/document refs frozen",
+    "scope": "No transfer of Pro5 scoped publication watch; Astra retains slots/merges."
   }
 }
