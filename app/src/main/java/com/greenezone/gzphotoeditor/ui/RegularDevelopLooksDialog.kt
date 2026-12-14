@@ -129,6 +129,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
         return
     }
     val name = draftName
+    val normalizedName = name?.let(RegularLookFile::normalizedName)
     val matches = choice?.matches(session.inputProfile, session.document, session.raw) == true
     val currentApplyAuthority = applyAuthority
     val canApply = !busy && name == null && matches && selectedScopes.isNotEmpty()
@@ -151,9 +152,25 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                 }
                 if (name != null) {
                     item {
-                        OutlinedTextField(name, { draftName = it.take(RegularLookFile.MAX_NAME_LENGTH) },
+                        val guidance = if (name.isNotBlank() && normalizedName == null) {
+                            if (RegularLookFile.isNameOverLimit(name)) {
+                                "Use up to ${RegularLookFile.MAX_NAME_LENGTH} characters. Some symbols, like emoji, count as two."
+                            } else {
+                                "Remove unsupported characters from the look name."
+                            }
+                        } else null
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { draftName = it },
                             modifier = Modifier.fillMaxWidth().testTag(RegularDevelopLookTags.NAME),
-                            label = { Text("Look name") }, enabled = !busy, singleLine = true)
+                            label = { Text("Look name") },
+                            enabled = !busy,
+                            singleLine = true,
+                            isError = guidance != null,
+                            supportingText = if (guidance != null) {
+                                { Text(guidance) }
+                            } else null
+                        )
                     }
                     item {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -178,11 +195,13 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                     item {
                         Row {
                             TextButton(onClick = {
-                                if (!session.isCurrent() || busy || draftName != name) return@TextButton
+                                if (!session.isCurrent() || busy || draftName != name || normalizedName == null) {
+                                    return@TextButton
+                                }
                                 val included = savedExtraScopes
                                 busy = true
                                 scope.launch {
-                                    val result = RegularDevelopLooks.save(context, name, session.inputProfile, session.document,
+                                    val result = RegularDevelopLooks.save(context, normalizedName, session.inputProfile, session.document,
                                         included, raw = session.raw) {
                                         withContext(Dispatchers.Main.immediate) { session.isCurrent() }
                                     }
@@ -196,7 +215,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                                     }
                                     busy = false
                                 }
-                            }, enabled = !busy && RegularLookFile.normalizedName(name) != null,
+                            }, enabled = !busy && normalizedName != null,
                                 modifier = Modifier.testTag(RegularDevelopLookTags.SAVE)) { Text("Save") }
                             TextButton(onClick = {
                                 draftName = null

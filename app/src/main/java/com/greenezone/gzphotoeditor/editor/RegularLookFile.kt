@@ -38,8 +38,12 @@ internal object RegularLookFile {
     }
     private val curves = listOf(CurveChannel.MASTER, CurveChannel.RED, CurveChannel.GREEN, CurveChannel.BLUE)
 
+    fun isNameOverLimit(proposal: String): Boolean = canonicalName(proposal).length > MAX_NAME_LENGTH
+
+    private fun canonicalName(proposal: String): String = Normalizer.normalize(proposal.trim().replace(Regex("\\s+"), " "), Normalizer.Form.NFC)
+
     fun normalizedName(proposal: String): String? {
-        val name = Normalizer.normalize(proposal.trim().replace(Regex("\\s+"), " "), Normalizer.Form.NFC)
+        val name = canonicalName(proposal)
         if (name.isEmpty() || name.length > MAX_NAME_LENGTH || !Charsets.UTF_8.newEncoder().canEncode(name)) return null
         var at = 0
         while (at < name.length) {

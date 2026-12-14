@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -84,6 +85,65 @@ class AndroidRegularDngRouteTest {
         }
     }
 
+    @Test fun developLookNamingExplainsLengthAndUnsupportedCharacters() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bytes = RegularDngTestBytes.supported()
+        val validName = "RAW exposure and contrast 📷"
+        val nameLengthMessage = "Use up to 28 characters. Some symbols, like emoji, count as two."
+        val unsupportedMessage = "Remove unsupported characters from the look name."
+        RegularDngWorkspace(context).use { fixture ->
+            val input = fixture.sensor("develop-look-name", bytes)
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(input)
+                editor.exposureValue("+0.00")
+                val before = editor.awaitRegular {
+                    it.uri == input && it.precisionFormat == RegularPrecisionFormat.DNG && it.viewport == null
+                }
+                val library = runBlocking { RegularDevelopLooks.load(fixture.storage) }
+                assertTrue(library is RegularDevelopLooks.Result.Ready)
+                val looks = compose.onNodeWithText("Looks", substring = false)
+                if (!looks.isDisplayed()) looks.performScrollTo()
+                looks.assertIsDisplayed().assertIsEnabled().performClick()
+                editor.waitText("Save my look")
+                compose.onNodeWithText("Save my look", substring = false).assertIsEnabled().performClick()
+
+                val name = compose.onNodeWithTag(RegularDevelopLookTags.NAME)
+                val save = compose.onNodeWithTag(RegularDevelopLookTags.SAVE)
+                val invalidNames = listOf(
+                    "Develop look long name label!" to nameLengthMessage,
+                    "Develop look long name labe📷" to nameLengthMessage,
+                    "Unsupported\u200Dname" to unsupportedMessage
+                )
+                for ((proposal, expectedGuidance) in invalidNames) {
+                    if (!name.isDisplayed()) name.performScrollTo()
+                    name.performTextReplacement(proposal)
+                    assertEquals(proposal, name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                    val guidance = compose.onNodeWithText(expectedGuidance, useUnmergedTree = true)
+                    if (!guidance.isDisplayed()) guidance.performScrollTo()
+                    guidance.assertIsDisplayed()
+                    val otherGuidance = if (expectedGuidance == unsupportedMessage) nameLengthMessage else unsupportedMessage
+                    compose.onNodeWithText(otherGuidance, useUnmergedTree = true).assertDoesNotExist()
+                    save.assertIsNotEnabled()
+                }
+                assertEquals(library, runBlocking { RegularDevelopLooks.load(fixture.storage) })
+
+                if (!name.isDisplayed()) name.performScrollTo()
+                name.performTextReplacement(validName)
+                assertEquals(28, validName.length)
+                assertEquals(validName, name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                compose.onNodeWithText(nameLengthMessage, useUnmergedTree = true).assertDoesNotExist()
+                compose.onNodeWithText(unsupportedMessage, useUnmergedTree = true).assertDoesNotExist()
+                if (!save.isDisplayed()) save.performScrollTo()
+                save.assertIsEnabled().performClick()
+                editor.waitText("Develop look saved.")
+                val saved = runBlocking { RegularDevelopLooks.load(fixture.storage) } as RegularDevelopLooks.Result.Ready
+                assertEquals(validName, saved.looks.single().name)
+                assertEquals(before, editor.awaitRegular { it.ownerId == before.ownerId })
+                assertArrayEquals(bytes, fixture.read(input))
+            }
+        }
+    }
+
     @Test fun rawDevelopLookSurvivesReopenAndAppliesOnlySelectedCompatibleAdjustments() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val donorBytes = RegularDngTestBytes.supported()
@@ -91,13 +151,14 @@ class AndroidRegularDngRouteTest {
         val recipientIdentity = RegularDngTestBytes.linearRawIdentity
         val reduced = EditDocument(grade = Grade(exposure = -1f))
         val donorName = "Bayer Develop donor"
-        val lookName = "RAW Exposure and Tone"
+        val lookName = "RAW exposure and contrast 📷"
         val managedName = "Managed SDR look"
         RegularDngWorkspace(context).use { fixture ->
             val donor = fixture.sensor("look-donor", donorBytes)
             val recipient = fixture.sensor("look-recipient", recipientBytes)
             val sentinel = RegularDngTestBytes.destinationSentinel
             val output = fixture.png("raw-look-output", sentinel)
+            val toneOutput = fixture.png("raw-tone-look-output", sentinel)
             val managed = runBlocking {
                 RegularDevelopLooks.save(fixture.storage, managedName, RegularWorkingProfile.SRGB,
                     EditDocument(grade = Grade(exposure = .25f))) { true }
@@ -133,12 +194,18 @@ class AndroidRegularDngRouteTest {
                 selectDevelop("Looks")
                 editor.waitText("Save my look")
                 selectDevelop("Save my look")
-                compose.onNodeWithTag(RegularDevelopLookTags.NAME).performTextInput(lookName)
+                val nameField = compose.onNodeWithTag(RegularDevelopLookTags.NAME)
+                val saveLook = compose.onNodeWithTag(RegularDevelopLookTags.SAVE)
+                if (!nameField.isDisplayed()) nameField.performScrollTo()
+                nameField.performTextReplacement(lookName)
+                assertEquals(28, lookName.length)
+                assertEquals(lookName, nameField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                 compose.onNodeWithTag(RegularDevelopLookTags.include(Scope.WHITE_BALANCE)).assertDoesNotExist()
-                compose.onNodeWithTag(RegularDevelopLookTags.SAVE).assertIsEnabled().performClick()
+                if (!saveLook.isDisplayed()) saveLook.performScrollTo()
+                saveLook.assertIsEnabled().performClick()
                 editor.waitText("Develop look saved.")
                 selectDevelop("Close")
-                editor.saveProject(donorName)
+                editor.saveProject(donorName, scrollToCommand = true)
                 val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, donorName))
                 assertEquals(authored.document, saved.content.document)
                 editor.awaitRegular {
@@ -181,10 +248,52 @@ class AndroidRegularDngRouteTest {
                 compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsEnabled().performClick()
                 val applied = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == reduced }
                 assertEquals(listOf(opened.document), applied.history.undo)
-                editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
                 editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
                 RegularDngTestBytes.assertNativePngAtMinusOneEv(fixture.read(output),
                     intArrayOf(25_465, 25_465, 25_465))
+
+                editor.undo()
+                val beforeTone = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == opened.document &&
+                        it.history.redo == listOf(applied.document)
+                }
+                assertEquals(opened.history.undo, beforeTone.history.undo)
+                selectDevelop("Looks")
+                compose.onNodeWithTag(RegularDevelopLookTags.LIST).performScrollToKey(lookName)
+                compose.onNodeWithTag(RegularDevelopLookTags.look(lookName)).assertIsEnabled().performClick()
+                for (group in listOf(Scope.LIGHT, Scope.COLOR, Scope.CURVES)) {
+                    val choice = compose.onNodeWithTag(RegularDevelopLookTags.scope(group))
+                    if (!choice.isDisplayed()) choice.performScrollTo()
+                    choice.assertIsSelected().performClick()
+                }
+                val rawTone = compose.onNodeWithTag(RegularDevelopLookTags.scope(Scope.RAW_TONE))
+                if (!rawTone.isDisplayed()) rawTone.performScrollTo()
+                rawTone.assertIsSelected()
+                val applyTone = compose.onNodeWithTag(RegularDevelopLookTags.APPLY)
+                if (!applyTone.isDisplayed()) applyTone.performScrollTo()
+                applyTone.assertIsEnabled().performClick()
+                val toneOnly = beforeTone.document.copy(
+                    precisionTone = beforeTone.document.precisionTone.copy(contrast = .5f)
+                )
+                val toned = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == toneOnly }
+                assertEquals(beforeTone.history.undo + beforeTone.document, toned.history.undo)
+                assertTrue(toned.history.redo.isEmpty())
+                assertEquals(opened.uri, toned.uri)
+                assertEquals(opened.precisionFormat, toned.precisionFormat)
+                assertEquals(recipientIdentity, toned.precision)
+
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(toneOutput) { assertArrayEquals(sentinel, fixture.read(toneOutput)) }
+                compose.waitUntil(15_000) {
+                    journal.read(ExportWorkspace.PHOTO) == null && fixture.read(toneOutput).size > sentinel.size
+                }
+                editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                // The calibrated 0.25 linear gray encodes to 36,485 with Contrast, versus 35,199 at neutral.
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(fixture.read(toneOutput),
+                    intArrayOf(36_485, 36_485, 36_485))
                 assertArrayEquals(donorBytes, fixture.read(donor))
                 assertArrayEquals(recipientBytes, fixture.read(recipient))
             }
