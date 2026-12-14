@@ -1,5 +1,5 @@
 {
-  "status": "PREFLIGHT_CLEAR",
+  "status": "PUBLISHED_DISCOVERY_PENDING",
   "recorded_at": "2026-12-14 20:08:11 UTC",
   "source_authority_comment": 7712161106,
   "application": {
@@ -189,7 +189,7 @@
       }
     ],
     "workflow_sha": "d52d2eb9ef5d2619ab030d807f2eecdd30dd239d",
-    "published": false,
+    "published": true,
     "selectors": [
       "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels"
     ],
@@ -221,7 +221,8 @@
       }
     ],
     "template": "2d60025b60e5adb7594ffe0689eda56b2709fa9e",
-    "changed_workflow_lines": 5
+    "changed_workflow_lines": 5,
+    "publication_requested_at": "2026-12-14 20:14:10 UTC"
   },
   "selectors": [
     "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels"
@@ -349,8 +350,11 @@
   },
   "watch": {
     "owner": "PRO 4 root",
-    "active": false,
+    "active": true,
     "head": "7054d42b78035666c26627619424826f1000ce35",
-    "event": "push"
+    "event": "push",
+    "publication_requested_at": "2026-12-14 20:14:10 UTC",
+    "last_status_request": "2026-12-14 20:14:11 UTC",
+    "discovery_requested_at": "2026-12-14 20:14:11 UTC"
   }
 }
