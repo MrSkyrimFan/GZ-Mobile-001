@@ -196,8 +196,8 @@
     "nonGithubDelta": []
   },
   "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim",
-  "integrationConstraint": "P10 reservation first; Astra explicit named slot before own PR, no Pro merge. Refresh on actual later main preserving P10 and approved canonical documents. No full P09/S03, pre-ack publication or handset claim.",
-  "status": "CURRENT_BASE_READY_AWAITING_EXACT_SLOT_OPENING",
+  "integrationConstraint": "Clone/S03#441 integrated by Astra. Hardness remains separate. SuccessorPro3 owns subsequent assigned Standard/canonical records; Astra alone assigns slots/merges. No full P09/S03/pre-ack/handset credit.",
+  "status": "SCOPED_CLONE_ACKNOWLEDGED_CONTEXT_INTEGRATED",
   "pendingSelectors": [
     "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
     "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt",
@@ -362,7 +362,7 @@
       "status": "NEVER_TRIGGERED; refreshed to actual #437 before publication"
     }
   ],
-  "ready": true,
+  "ready": false,
   "evidence": {
     "input": "INPUTS.json",
     "inputLog": "INPUT_LOG.txt",
@@ -496,7 +496,8 @@
       }
     ],
     "readyComment": 7712072447,
-    "review": "root and independent exact carry CLEAR"
+    "review": "root and independent exact carry CLEAR",
+    "integratedAs": "bb5047d170615a0294d2448dfcd9bfc75b8812bd"
   },
   "s03Release": {
     "comment": 7710510181,
@@ -510,8 +511,8 @@
     "sourceSchedulingRiskComment": 7710997917
   },
   "currentBaseApplicability": {
-    "main": "7c9c55704fb24d958700532a995b3da0db9997ab",
-    "tree": "bf1c2164b421fd02a3d2bf152a860c2ecb4f38f7",
+    "main": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
     "review": "root and independent source/tree CLEAR",
     "unchangedExistingLeaves": 1089,
     "production439": "PSD import loss-note loop only; ordinary PNG routes do not enter",
@@ -546,7 +547,8 @@
         "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceUiTest.kt",
         "sha": "fed59087c63f9f4edbb32aa9f93fffc7b8837aea"
       }
-    ]
+    ],
+    "scope": "actual#441 verified exact published candidate tree/parents/9paths; runtime on original49361912974/49364074412"
   },
   "previousCandidates": [
     {
@@ -622,5 +624,30 @@
         }
       ]
     }
-  ]
+  ],
+  "integrated": {
+    "pr": 441,
+    "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+    "actual": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+    "parents": [
+      "7c9c55704fb24d958700532a995b3da0db9997ab",
+      "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+    ],
+    "mergeAt": "2026-12-14T20:14:56Z",
+    "sourceFiles": 9,
+    "unchanged": 1089,
+    "astraReceipt": 7712516653,
+    "standard": {
+      "reader": "Pro4 under explicit exclusive transfer7712303440",
+      "run": 49380033525,
+      "attempt": 1,
+      "job": 151975878962,
+      "checkout": "8f7eda67912811110a7e795d4a83351c5b828df5",
+      "proof": "0c7575830519b4801b5e60163b68fd07e579be3c",
+      "release": 7712467621,
+      "closed": true
+    },
+    "scope": "Clone refresh and completed acknowledged Pro context only; no whole P09/S03 exit."
+  }
 }

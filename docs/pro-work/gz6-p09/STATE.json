@@ -5,55 +5,24 @@
   "firstObservedClock": "2026-12-14T17:51:37Z",
   "intakeCutoff": "2026-12-14T21:35:00Z",
   "intervalPhase": "ACTIVE",
-  "phase": "CLONE_S03_CURRENT_BASE_READY_HARDNESS_QUALIFIED_SEPARATELY",
+  "phase": "CLONE_ACK_CONTEXT_INTEGRATED_HARDNESS_CURRENT_BASE_READY",
   "previousCheckpoint": {
     "comment": 7686997078,
     "notesCommit": "903d9451a29c06b6f12a19b6a9e8acc5ddb82ead",
     "state": "docs/pro-work/gz6-p09/STATE.json"
   },
   "lastVerifiedMain": {
-    "sha": "7c9c55704fb24d958700532a995b3da0db9997ab",
-    "tree": "bf1c2164b421fd02a3d2bf152a860c2ecb4f38f7",
-    "pr": 440,
+    "sha": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+    "pr": 441,
     "parents": [
-      "6f8ac3597230901ceead4cf4c16532de85a897cf",
-      "96c10a533f645865f56c5dd0ce1c72ccd84cc575"
-    ],
-    "exactPaths": [
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
-        "sha": "c3cf80cd3b384ab2f86bd0871834780f3fdaac5d"
-      },
-      {
-        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
-        "sha": "e0650fbfad3958a2f741dfa2105dfcacd9129e4b"
-      },
-      {
-        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
-        "sha": "bea4b19c57c13d275457f5f8c9da9507206296b7"
-      },
-      {
-        "path": "docs/WORK_LEDGER.md",
-        "sha": "36821470dc5814d72faeaabe812a780bdbab7170"
-      },
-      {
-        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceCodecTest.kt",
-        "sha": "a99f2d305c28b3a118fc2be16e969556c8c6d7e8"
-      },
-      {
-        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceRangeTest.kt",
-        "sha": "f45b32228bf76512b254c7b1008061513fb7e7a4"
-      },
-      {
-        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceUiTest.kt",
-        "sha": "fed59087c63f9f4edbb32aa9f93fffc7b8837aea"
-      }
+      "7c9c55704fb24d958700532a995b3da0db9997ab",
+      "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
     ],
     "guides": {
       "agents": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
       "handoff": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
-    },
-    "sourceApplicability": "Same-effect Displacement+range predicate absent from qualified Clone/S03 and Hardness/Fill documents; original runtime attribution retained; root/non-author CLEAR."
+    }
   },
   "ack": 7708578474,
   "notesBranch": "gpt/gz6-notes",
@@ -87,6 +56,31 @@
       "run": 49199910266,
       "eachApi": "7/7",
       "reader": "Pro4 only"
+    },
+    "cloneAcknowledgedContext441": {
+      "pr": 441,
+      "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+      "actual": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+      "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+      "parents": [
+        "7c9c55704fb24d958700532a995b3da0db9997ab",
+        "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+      ],
+      "mergeAt": "2026-12-14T20:14:56Z",
+      "sourceFiles": 9,
+      "unchanged": 1089,
+      "astraReceipt": 7712516653,
+      "standard": {
+        "reader": "Pro4 under explicit exclusive transfer7712303440",
+        "run": 49380033525,
+        "attempt": 1,
+        "job": 151975878962,
+        "checkout": "8f7eda67912811110a7e795d4a83351c5b828df5",
+        "proof": "0c7575830519b4801b5e60163b68fd07e579be3c",
+        "release": 7712467621,
+        "closed": true
+      },
+      "scope": "Clone refresh and completed acknowledged Pro context only; no whole P09/S03 exit."
     }
   },
   "native144": {
@@ -138,11 +132,11 @@
     "tree": "19a8b292383caabb23b71759c8ee5e2cbaf372e6",
     "hostBlob": "ca3ece492ce83fe6c9f1c59e8d73c6eb5b210004",
     "branch": "gpt/gz6-s03-host-fix",
-    "status": "SOURCE_RELEASED_PRO5_QUALIFICATION_PENDING",
+    "status": "ACKNOWLEDGED_CONTEXT_INTEGRATED_FIRST_PUBLICATION_SEPARATE",
     "qualified": false,
     "soleQualificationOwner": "Pro5",
     "sourceReview": "root plus three independent reviews CLEAR; ten exact reversible replacements +39/-12; only host changed, 1085 other leaves preserved",
-    "nextAction": "Pro5 final fixture/combined source readback and single joint signed qualification. No root S03 CI.",
+    "nextAction": "Pro5 owns changed fixture-first-publication input; root owns only any established Pro host/Store finding. No duplicate CI read.",
     "qualifiedOwnerRelease": {
       "comment": 7710510181,
       "run": 49364074412,
@@ -153,6 +147,44 @@
       "watch": "Pro5 CLOSED",
       "scope": "completed acknowledged context including live-stop/fresh-process recovery; first-unacknowledged publication separate",
       "sourceSchedulingRiskComment": 7710997917
+    },
+    "integratedAcknowledgedContext": {
+      "pr": 441,
+      "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+      "actual": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+      "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+      "parents": [
+        "7c9c55704fb24d958700532a995b3da0db9997ab",
+        "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+      ],
+      "mergeAt": "2026-12-14T20:14:56Z",
+      "sourceFiles": 9,
+      "unchanged": 1089,
+      "astraReceipt": 7712516653,
+      "standard": {
+        "reader": "Pro4 under explicit exclusive transfer7712303440",
+        "run": 49380033525,
+        "attempt": 1,
+        "job": 151975878962,
+        "checkout": "8f7eda67912811110a7e795d4a83351c5b828df5",
+        "proof": "0c7575830519b4801b5e60163b68fd07e579be3c",
+        "release": 7712467621,
+        "closed": true
+      },
+      "scope": "Clone refresh and completed acknowledged Pro context only; no whole P09/S03 exit."
+    },
+    "firstPublication": {
+      "failedRun": 49375408298,
+      "attempt": 1,
+      "disposition": 7712063057,
+      "proof": "79d487c6fa668ecaa45b0a2ab7793b4a9c847356",
+      "observed": "Both seeds failed before any candidate; intended live-stop/fresh/rollback unreached; no product cause established.",
+      "sourceDiagnosis": 7712164512,
+      "fixtureCorrection": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c",
+      "newApplication": "30a2be5a3347fd78ade39d8e0f3069c87bb29131",
+      "newCheck": "9d6051094513b74511866800a0fbe055f251a3bb",
+      "newOwner": "Pro5",
+      "newStatus": "Published at7712383354; root has not read CI and does not claim an outcome."
     }
   },
   "native145": {
@@ -597,26 +629,61 @@
       "base": "7c9c55704fb24d958700532a995b3da0db9997ab",
       "readyComment": 7712072447
     },
-    "readyScope": "Exact nine-leaf Clone/S03 candidate ca17/tree8ece on439; P10 reserved first; widerP09/S03 and unack publication separate"
+    "readyScope": "Exact nine-leaf Clone/S03 candidate ca17/tree8ece on439; P10 reserved first; widerP09/S03 and unack publication separate",
+    "integrated": {
+      "pr": 441,
+      "head": "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806",
+      "actual": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+      "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+      "parents": [
+        "7c9c55704fb24d958700532a995b3da0db9997ab",
+        "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+      ],
+      "mergeAt": "2026-12-14T20:14:56Z",
+      "sourceFiles": 9,
+      "unchanged": 1089,
+      "astraReceipt": 7712516653,
+      "standard": {
+        "reader": "Pro4 under explicit exclusive transfer7712303440",
+        "run": 49380033525,
+        "attempt": 1,
+        "job": 151975878962,
+        "checkout": "8f7eda67912811110a7e795d4a83351c5b828df5",
+        "proof": "0c7575830519b4801b5e60163b68fd07e579be3c",
+        "release": 7712467621,
+        "closed": true
+      },
+      "scope": "Clone refresh and completed acknowledged Pro context only; no whole P09/S03 exit."
+    }
   },
   "helpers": {
-    "bounds_review": "Completed native146 source and finite S07 planning; no active CI or write.",
-    "compat_review": "Completed fixture authoring and independent runner/native146 reviews; no active CI or write.",
-    "strength_review": "Completed independent actual440 nine-leaf carry review CLEAR; no active CI or write."
+    "bounds_review": "Completed exact staged Hardness carry review; stopped.",
+    "compat_review": "Completed prospective145/146/Hardness source applicability and host commutation review; stopped.",
+    "strength_review": "Completed actual440 nine-path carry review; stopped."
   },
   "monitors": {
-    "oldRootCiClosed": true,
-    "newRun": 49361912974,
-    "newCiLastRequest": "2026-12-14 18:52:32 UTC",
-    "lastRootCiEvidence": "2026-12-14T02:34:59Z",
+    "rootCIWatchActive": false,
+    "rootRuns": [
+      {
+        "id": 49361912974,
+        "attempt": 1,
+        "lastRemote": "2026-12-14T18:52:32Z",
+        "status": "CLOSED"
+      },
+      {
+        "id": 49372161747,
+        "attempt": 1,
+        "lastRemote": "2026-12-14T19:37:36Z",
+        "status": "CLOSED"
+      }
+    ],
+    "lastRootCiEvidence": "2026-12-14T19:37:36Z",
     "foreignCiReads": false,
-    "continuingWatch": false,
-    "backgroundCommands": false,
-    "timers": false,
     "boardWatchActive": true,
-    "ciWatchActive": false
+    "backgroundCommands": false,
+    "timers": false
   },
-  "nextAction": "Astra exact opening clearance for nine-path Clone/S03 on actual440, with Pro3 two approved canonical blobs if released together. Pro3 sole Standard reader and Astra sole merger. Keep qualified five-file Hardness component separate; reconcile on actual Clone integration before requesting next slot.",
+  "nextAction": "Await Astra next named slot decision for separate five-file Hardness3c340dee on actual441; successor Pro3 owns future Standard and approved canonical carry. Preserve P11 priority; root sole Pro host/Store responds only to actual findings. No new PR without exact acknowledgment.",
   "holds": [
     "No merge by Pro1; no PR without Astra named slot",
     "Pro5 sole S03 qualifier; Pro4 sole native145 joined qualifier",
@@ -753,7 +820,7 @@
       "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill",
       "com.greenezone.gzphotoeditor.AndroidProHarmonicFillTest#earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill"
     ],
-    "status": "SCOPED_HARDNESS_QUALIFIED",
+    "status": "SCOPED_QUALIFIED_CURRENT_BASE_READY",
     "rowClosed": false,
     "checkStatus": {
       "lastRequestAt": "2026-12-14 19:37:36 UTC",
@@ -933,6 +1000,57 @@
       "claim": 7711673330,
       "release": 7711879096,
       "review": "root/non-author exact five blobs and source applicability CLEAR; not final actual-main submission"
+    },
+    "currentCandidate": {
+      "head": "3c340dee4c3699e7fac7c99a21a45c89047a3077",
+      "tree": "408407099804e69982e9f18d8ef51f2f689c5492",
+      "base": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+      "branch": "gpt/gz6-hardness-441",
+      "paths": [
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+          "old": "f0529e29066c34939f822eb76f8d4339361f9c11",
+          "sha": "d6686e58174520014bbd3c3df7560482e25cbd5c"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "old": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
+          "sha": "ec5a259843df7e7488be0d9efeadf0449a5ad3ab"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairHardnessUiTest.kt",
+          "old": null,
+          "sha": "ba491b4baa61b79df76a2d3536bfbfa8aa7baf26"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairHardness.kt",
+          "old": null,
+          "sha": "b32cd28faa44a5ab39de26d36909b67860a3bb98"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairHardnessTest.kt",
+          "old": null,
+          "sha": "50f37ac844eeb61d3d266397e322d97974064313"
+        }
+      ],
+      "unchanged": 1096,
+      "total": 1101,
+      "readyComment": 7712579977,
+      "review": "root fulltree/ref/actual soleparent and independent complete stagedtree/source applicability CLEAR",
+      "pr": null
+    },
+    "prospective146Review": {
+      "reviewer": "compat_review",
+      "result": "CLEAR",
+      "scope": "Prospective source applicability only",
+      "host": "Both orders identical; sole21-character last-layer Delete cleanup added to exact qualified ec5. Fill removal retains photo layer.",
+      "store": "Full c419→e065→d434 patches compose exactly. Hardness/Fill constructors have nullcopyright and no same-effect displacement/range; prior encoded path retained.",
+      "limits": [
+        "No runtime on combined head",
+        "No new PSD/native146 qualification",
+        "No broaderP09 or handset claim"
+      ],
+      "noMutations": true
     }
   },
   "psdCopyright": {
@@ -967,12 +1085,12 @@
       "release": 7711463420
     },
     "joinedProof": {
-      "owner": "Pro3",
+      "owner": "Successor Pro3 under explicit7712352326/7712399617; original worker unavailable, prior refs frozen",
       "run": 49376195499,
       "attempt": 1,
       "source": "9a7dfc44afb38d64de5bc206757e2a69df7d8438",
       "check": "fe8e73241ae2fb684c182263455b383ea7a8b4b8",
-      "state": "Pro3 reports terminal; receipt verification pending; root has not read this CI",
+      "state": "Recovery of missing terminal receipts under7712427888; root has not read CI and does not claim qualification.",
       "comment": 7712026906
     }
   },
@@ -1010,6 +1128,64 @@
       "hostStore": "Pro1",
       "packagePlan": "Pro3"
     },
-    "retained": "Existing admission guard, limits, sender/populated receiver, single cleanup owner and one Exposure finish remain."
+    "retained": "Existing admission guard, limits, sender/populated receiver, single cleanup owner and one Exposure finish remain.",
+    "precisionAgreement": 7712503429,
+    "nextOwner": "Pro5 receiving entry/Reset/ownership/acknowledgment policy; no new schema/source/run."
+  },
+  "priorVerifiedMain": {
+    "sha": "7c9c55704fb24d958700532a995b3da0db9997ab",
+    "tree": "bf1c2164b421fd02a3d2bf152a860c2ecb4f38f7",
+    "pr": 440,
+    "parents": [
+      "6f8ac3597230901ceead4cf4c16532de85a897cf",
+      "96c10a533f645865f56c5dd0ce1c72ccd84cc575"
+    ],
+    "exactPaths": [
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProEffectStack.kt",
+        "sha": "c3cf80cd3b384ab2f86bd0871834780f3fdaac5d"
+      },
+      {
+        "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt",
+        "sha": "e0650fbfad3958a2f741dfa2105dfcacd9129e4b"
+      },
+      {
+        "path": "docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+        "sha": "bea4b19c57c13d275457f5f8c9da9507206296b7"
+      },
+      {
+        "path": "docs/WORK_LEDGER.md",
+        "sha": "36821470dc5814d72faeaabe812a780bdbab7170"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceCodecTest.kt",
+        "sha": "a99f2d305c28b3a118fc2be16e969556c8c6d7e8"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceRangeTest.kt",
+        "sha": "f45b32228bf76512b254c7b1008061513fb7e7a4"
+      },
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDisplaceUiTest.kt",
+        "sha": "fed59087c63f9f4edbb32aa9f93fffc7b8837aea"
+      }
+    ],
+    "guides": {
+      "agents": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+      "handoff": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b"
+    },
+    "sourceApplicability": "Same-effect Displacement+range predicate absent from qualified Clone/S03 and Hardness/Fill documents; original runtime attribution retained; root/non-author CLEAR."
+  },
+  "previousMonitorState": {
+    "oldRootCiClosed": true,
+    "newRun": 49361912974,
+    "newCiLastRequest": "2026-12-14 18:52:32 UTC",
+    "lastRootCiEvidence": "2026-12-14T02:34:59Z",
+    "foreignCiReads": false,
+    "continuingWatch": false,
+    "backgroundCommands": false,
+    "timers": false,
+    "boardWatchActive": true,
+    "ciWatchActive": false
   }
 }
