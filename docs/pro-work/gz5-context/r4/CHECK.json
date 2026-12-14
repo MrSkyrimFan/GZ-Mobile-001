@@ -6,8 +6,8 @@
   "active_comment": 7710082561,
   "assembly_comment": 7711299655,
   "preflight_claim_comment": 7711517802,
-  "status": "SOURCE_CLEAR_NOT_TRIGGERED",
-  "checkpoint_utc": "2026-12-14 20:08:48 UTC",
+  "status": "RUNNING",
+  "checkpoint_utc": "2026-12-14 20:15:33 UTC",
   "application": {
     "branch": "gpt/gz5-publish-app2",
     "commit": "30a2be5a3347fd78ade39d8e0f3069c87bb29131",
@@ -108,7 +108,7 @@
         "sha": "45131dc7cb11c020d2b3d301340fb47c9234b7bd"
       }
     ],
-    "published": false
+    "published": true
   },
   "workflow": "45131dc7cb11c020d2b3d301340fb47c9234b7bd",
   "driver": {
@@ -265,10 +265,14 @@
   "ci": {
     "owner": "PRO5",
     "event": "push",
-    "run": null,
-    "attempt": null,
-    "watch": "not_started",
-    "cadence_minutes": "3-5"
+    "run": 49381497426,
+    "attempt": 1,
+    "watch": "active",
+    "cadence_minutes": "3-5",
+    "publish_request_utc": "2026-12-14 20:10:21 UTC",
+    "initial_discovery_utc": "2026-12-14 20:10:23 UTC",
+    "last_status_request_utc": "2026-12-14 20:15:33 UTC",
+    "next_status_not_before": "2026-12-14T20:18:33.000Z"
   },
   "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
   "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
@@ -316,7 +320,7 @@
     "watch": "closed"
   },
   "receipt_analysis": {
-    "blob": null,
+    "blob": "93f6055aab3660af9f7ecf2adf3bbe663b8082a1",
     "sha256": "2c8302e4f5fcd5980f876d79f4366ba9597209daa2e1bc924445df6f2b4a01e8",
     "scope": "R3 source-reviewed analysis utility with only6sourcepin constant substitutions; syntax clear. Not APK cryptography or CI provenance.",
     "path": "docs/pro-work/gz5-context/r4/VERIFY_RECEIPTS.py"
@@ -326,6 +330,79 @@
     "ack": 7712336947,
     "owner": "Pro4 exclusively for #441 Standard",
     "prior_owner": "Pro3 unavailable/relieved; P11 proof/document refs frozen",
-    "scope": "No transfer of Pro5 scoped publication watch; Astra retains slots/merges."
+    "scope": "No transfer of Pro5 scoped publication watch; Astra retains slots/merges.",
+    "successor": {
+      "assignment": 7712352326,
+      "handoff": 7712399617,
+      "owner": "Successor Pro3 only for future assigned slots/49376195499 terminal recovery/docs",
+      "prior_refs": "frozen"
+    }
+  },
+  "current_base": {
+    "commit": "bb5047d170615a0294d2448dfcd9bfc75b8812bd",
+    "tree": "f3e2bf2344855a5fad95a20b9e781f4e700bfec5",
+    "parents": [
+      "7c9c55704fb24d958700532a995b3da0db9997ab",
+      "f4d2cd20b81702fd7b7ba26c455c75aab7ab8806"
+    ],
+    "root_read_utc": "2026-12-14 20:15:33 UTC",
+    "leaf_proof": {
+      "same": 1089,
+      "changes": [
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProCloneRefreshUiTest.kt",
+          "after": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+          "after": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt",
+          "before": "00832f6e70c520da99630083edde8203414a66a3",
+          "after": "da866128fd0037204ad2390380316289da292176",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkModel.kt",
+          "before": "547860374ba103fa767835cc1fd545a5add18b70",
+          "after": "b99e66cc269cbd3076db7b97db2af899e44e0d79",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProCloneDonorResample.kt",
+          "before": "c02cf77a0a788e4683eba37c99d665a12ac5f62c",
+          "after": "e6bbc6633014c62dcc54088e59a21d6886dc1f70",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt",
+          "before": "591a09c29cf8b530ad3809482e88240e19b2c8f3",
+          "after": "6c82f56d6bd2a95c899a96b1d083ceebb243e1f1",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCloneDonorReviewPanel.kt",
+          "before": "acaff2c932805f9ca99c1ba7565ee4fcb4574fa1",
+          "after": "08d00581b6493397df4e2183562977ba1a769475",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+          "before": "ab4f2526fd393a2c4d8818f72ad88341f317ab7f",
+          "after": "65fff4fce5a8e830a5d8b3dd0d2f2aa6d3ec6072",
+          "mode": "100644"
+        },
+        {
+          "path": "app/src/test/java/com/greenezone/gzphotoeditor/ProCloneRefreshTest.kt",
+          "after": "9ccb02b3aea3fc88c95ccd2bbe9f5733dd1df8fb",
+          "mode": "100644"
+        }
+      ],
+      "removed": []
+    },
+    "carry": "Pending R4 qualification and independent Clone applicability; no candidate source edit yet."
   }
 }

@@ -90,3 +90,12 @@ The changed fixture is **31f6c91098e7c695ce0ee75c72b8618bb7d34d1c**, source04e72
 Application **30a2be5a3347fd78ade39d8e0f3069c87bb29131**, tree **24d569e2bf95c045dc366cd0fc62cf7d97f85593**, soleactual440 **7c9c55704fb24d958700532a995b3da0db9997ab**. Exactly6releasedleaves,1,090otherexisting unchanged. Retains allP10files; displacement-range145 branches are absent from this ordinary Group-maskfixture. Detached check **9d6051094513b74511866800a0fbe055f251a3bb**, tree **db42354d5c63175a655b7d457a3314900b43ea2b**, soleapp parent,8.github overlays/1,095otherappleaves unchanged. Workflow **45131dc7cb11c020d2b3d301340fb47c9234b7bd** is R3 with only app/tree SHA substitutions; driverdc06 and sixsupportscripts/modes exact. Root/independent finalfullbinding review CLEAR. Triggerref not yet published.
 
 The new source does not establish a runtime outcome. R3run49375408298 and every unreached limit remain frozen in79d487c6. Exact preflight and source-only receipt-analyzer pin are in r4/CHECK.json and VERIFY_RECEIPTS.py. The analyzer body is R3 plus6pin constants only; APKcryptography/provenance remain separately verified. Occupied#441/Pro1priority and Pro3soleStandard ownership are preserved.
+
+
+## R4 run binding and actual #441 — 2026-12-14 20:15:33 UTC
+
+One corrected push run 49381497426/1 is bound to check9d605109/app30a2be5a, branch gpt/gz5-publish-check2. Initial discovery20:10:23 empty; scheduled discovery20:15:24 and raw run/jobs20:15:33 confirm exact head/branch/event/attempt; inputs151981078069 building. Root is sole reader; next status noearlier20:18:33. No passing claim. Original R3 failure is immutable79d487c6.
+
+Actual#441 main bb5047d170615a0294d2448dfcd9bfc75b8812bd/treef3e2bf2344855a5fad95a20b9e781f4e700bfec5 has ordered4407c9/f4d. Root fulltree proof: nine exact changed/added,1,089 unchanged leaves/types/modes,no removals. Current sourcecarry requires R4 result and independent Clone applicability. Pro4's #441 Standard ended7712467621. Successor Pro3 explicitly transferred7712352326/7712399617; prior refs frozen, no foreignCIread byroot. Board binding7712538154.
+
+S07 is source-planning only. Pro2 reconstruction7712503429 received. Source-only helpers assess fresh receiving Current/Reset/entry/owners/history/namedauthority, exact catalog/departure guard and in-ack cleanup transfer; no source/schema/newCI/variant. Original21:35/21:49UTC cutoffs remain.
