@@ -23,7 +23,7 @@
     "unitMethodCount": 2,
     "mountedMethodCount": 1
   },
-  "qualified": false,
+  "qualified": true,
   "run": {
     "id": 49361912974,
     "attempt": 1,
@@ -32,9 +32,9 @@
     "publishedAt": "2026-12-14 18:34:51 UTC",
     "accepted": 7709880272,
     "owner": "Pro1 sole CI reader",
-    "status": "in_progress",
-    "conclusion": null,
-    "lastRequest": "2026-12-14 18:38:39 UTC",
+    "status": "completed",
+    "conclusion": "success",
+    "lastRequest": "2026-12-14 18:52:32 UTC",
     "cadenceMinutes": "3–5",
     "foreignCiReads": false,
     "requests": [
@@ -47,8 +47,42 @@
         "at": "2026-12-14 18:38:39 UTC",
         "kind": "bind accepted run metadata",
         "run": 49361912974
+      },
+      {
+        "at": "2026-12-14 18:41:20 UTC",
+        "kind": "owned job status"
+      },
+      {
+        "at": "2026-12-14 18:44:22 UTC",
+        "kind": "owned status and artifact listing"
+      },
+      {
+        "at": null,
+        "between": [
+          "2026-12-14 18:44:22 UTC",
+          "2026-12-14 18:45:45 UTC"
+        ],
+        "kind": "completed input full log and ZIP; transient exact start lost at context refresh"
+      },
+      {
+        "at": "2026-12-14 18:47:05 UTC",
+        "kind": "owned job status; all three jobs completed/success"
+      },
+      {
+        "at": null,
+        "between": [
+          "2026-12-14 18:47:05 UTC",
+          "2026-12-14 18:47:56 UTC"
+        ],
+        "kind": "terminal run/artifact metadata, two full tier logs and two ZIP downloads; transient exact starts lost at context refresh"
+      },
+      {
+        "at": "2026-12-14 18:52:32 UTC",
+        "kind": "one reacquisition of three completed owned full job logs after transient functions cache reset; saved immediately locally, no status poll/rerun"
       }
-    ]
+    ],
+    "terminalUpdatedAt": "2026-12-14T18:47:05Z",
+    "watchClosed": true
   },
   "application": {
     "head": "fc8f2398671e9faca6b349b33353f0cfe9d52d9e",
@@ -162,8 +196,8 @@
     "nonGithubDelta": []
   },
   "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim",
-  "integrationConstraint": "Any submission carrying S03 requires Pro5's joint qualification and current-base review; shared preimage change requires owner reconciliation. Clone fixture source is being reconciled explicitly, never by ignoring context fields.",
-  "status": "RUNNING_SIGNED_QUALIFICATION",
+  "integrationConstraint": "Submission requires Pro5 corrected S03 qualification/release and current #438 shared-parent composition, current-base applicability and Astra named slot. Own Clone input stays immutable; no replay inferred.",
+  "status": "SCOPED_CLONE_QUALIFIED_SUBMISSION_DEPENDENCIES_OPEN",
   "pendingSelectors": [
     "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
     "com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest#realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt",
@@ -175,7 +209,11 @@
     "branchExists": true,
     "commit": "38be2294e0b1582bfd6344d6cf1322651c606276",
     "run": 49361912974,
-    "signedPair": null,
+    "signedPair": {
+      "app": "81a015294998ebb6372a1286fc23aa1046c06a8a9282c9e90fc98028441569df",
+      "test": "e0f95175e28f27884f3c31bbeeaa336ffe6fa359e8e92d5f445df62e8c74c649",
+      "certificate": "0d20a5068f3aba452375bea356b21e7deeb1955c19f431a6768b96d6603b5aa0"
+    },
     "templateCheck": "1b37d462e0151c03e031a318c28beb9cd3c0713c",
     "workflowTemplate": "ff77b8cb9bd0bce12372798715d49e954a493c49",
     "scripts": {
@@ -187,7 +225,7 @@
       "android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
     },
     "gates": "unfiltered JVM/build/signing/RAW; exact signed app/test pair; API29/35 256m/192m; 35/25min; actual raw starts/completions, JUnit, fresh-install, exits, input/tier ZIP provenance",
-    "status": "DISPATCHED after root/author/non-author source, fixture, runner and current-base readback; signed evidence pending"
+    "status": "COMPLETED_SCOPED_PASS"
   },
   "previousStop": {
     "comment": 7686997078,
@@ -308,7 +346,7 @@
       "commit": "39ff9606406c5300f3cbc5810f49e6aa01b12489",
       "tree": "63e0727380e34ef8bba8989e38f82515d17bd5a2",
       "blob": "d7ca6c2313067cf789a1f0cfcd7d937ba7f4cdcd",
-      "status": "AUTHOR_ROOT_NON_AUTHOR_SOURCE_CLEAR",
+      "status": "QUALIFIED_IN_SCOPED_CLONE_RUN",
       "contract": "Independently expected settled Layers/Leaf context before RETOUCH; null context/document after changed document/revision; complete history entries and full sessions.",
       "delta": "+79/-10 across nine reversible replacements against frozen prior fixture"
     },
@@ -323,5 +361,64 @@
       "checkTree": "89cd00e0ef3aba65611aa0e1f14194dc67d12312",
       "status": "NEVER_TRIGGERED; refreshed to actual #437 before publication"
     }
-  ]
+  ],
+  "ready": false,
+  "evidence": {
+    "input": "INPUTS.json",
+    "inputLog": "INPUT_LOG.txt",
+    "api29": "API29.json",
+    "api35": "API35.json",
+    "eachTier": {
+      "starts": 4,
+      "passes": 4,
+      "failures": 0,
+      "skips": 0,
+      "errors": 0
+    },
+    "artifacts": [
+      {
+        "id": 16795489133,
+        "name": "pilot-signed-inputs-and-shard-plan",
+        "size_in_bytes": 213449384,
+        "digest": "sha256:e2401ec3caf6314cc7be57a9dad9ace704a986536d527b9e88d15e4fb14074d6",
+        "run": 49361912974,
+        "head": "38be2294e0b1582bfd6344d6cf1322651c606276",
+        "branch": "gpt/gz6-check-clone-refresh",
+        "expired": false,
+        "localZipSizeDigestAndCrcVerified": true
+      },
+      {
+        "id": 16795859647,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 485255,
+        "digest": "sha256:479d137f82b36885addbae8d72d8c35a3c21e032298061b7fc9a96d7f4c2e6a3",
+        "run": 49361912974,
+        "head": "38be2294e0b1582bfd6344d6cf1322651c606276",
+        "branch": "gpt/gz6-check-clone-refresh",
+        "expired": false,
+        "localZipSizeDigestAndCrcVerified": true
+      },
+      {
+        "id": 16797805235,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1659522,
+        "digest": "sha256:162e1f4fa34d303bf81faa15d20502cf117c3bf10824ea471bd9df9e79f41d62",
+        "run": 49361912974,
+        "head": "38be2294e0b1582bfd6344d6cf1322651c606276",
+        "branch": "gpt/gz6-check-clone-refresh",
+        "expired": false,
+        "localZipSizeDigestAndCrcVerified": true
+      }
+    ],
+    "ordinaryExit": 0,
+    "captureExit": 0,
+    "guestExit": 0,
+    "api35DurableTerminal": "0\\n",
+    "freshInstall": true,
+    "heaps": {
+      "api29": "256m",
+      "api35": "192m"
+    }
+  },
+  "analysisRecord": "Environment-context refresh cleared transient analysis values before full CI logs were committed. Binary artifacts and artifact proofs were already local; immutable source and earlier exact input records were in963ccd7b. Three completed owned full job logs reacquired once at18:52:32UTC and immediately saved. No run/status restart or APK change. Unknown prior request starts remain bounded unknown rather than invented."
 }

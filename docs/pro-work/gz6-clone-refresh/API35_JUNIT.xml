@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="4" errors="0" failures="0" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.ProCloneRefreshUiTest" name="refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest" name="realAlignedCloneKeepsTheFirstDonorOffsetWhileFixedRestartsIt" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProContinuousCloneGestureTest" name="cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProHealReviseTest" name="refreshesSampledHealDonorAndReopens" />
+</testsuite>

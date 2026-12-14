@@ -1,5 +1,5 @@
 {
-  "status": "DISPATCHED_EVIDENCE_PENDING",
+  "status": "SCOPED_CLONE_QUALIFIED_SUBMISSION_DEPENDENCIES_OPEN",
   "preflightComment": 7709774035,
   "acceptedComment": 7709880272,
   "application": {
@@ -121,9 +121,9 @@
     "publishedAt": "2026-12-14 18:34:51 UTC",
     "accepted": 7709880272,
     "owner": "Pro1 sole CI reader",
-    "status": "in_progress",
-    "conclusion": null,
-    "lastRequest": "2026-12-14 18:38:39 UTC",
+    "status": "completed",
+    "conclusion": "success",
+    "lastRequest": "2026-12-14 18:52:32 UTC",
     "cadenceMinutes": "3–5",
     "foreignCiReads": false,
     "requests": [
@@ -136,8 +136,42 @@
         "at": "2026-12-14 18:38:39 UTC",
         "kind": "bind accepted run metadata",
         "run": 49361912974
+      },
+      {
+        "at": "2026-12-14 18:41:20 UTC",
+        "kind": "owned job status"
+      },
+      {
+        "at": "2026-12-14 18:44:22 UTC",
+        "kind": "owned status and artifact listing"
+      },
+      {
+        "at": null,
+        "between": [
+          "2026-12-14 18:44:22 UTC",
+          "2026-12-14 18:45:45 UTC"
+        ],
+        "kind": "completed input full log and ZIP; transient exact start lost at context refresh"
+      },
+      {
+        "at": "2026-12-14 18:47:05 UTC",
+        "kind": "owned job status; all three jobs completed/success"
+      },
+      {
+        "at": null,
+        "between": [
+          "2026-12-14 18:47:05 UTC",
+          "2026-12-14 18:47:56 UTC"
+        ],
+        "kind": "terminal run/artifact metadata, two full tier logs and two ZIP downloads; transient exact starts lost at context refresh"
+      },
+      {
+        "at": "2026-12-14 18:52:32 UTC",
+        "kind": "one reacquisition of three completed owned full job logs after transient functions cache reset; saved immediately locally, no status poll/rerun"
       }
-    ]
+    ],
+    "terminalUpdatedAt": "2026-12-14T18:47:05Z",
+    "watchClosed": true
   },
   "selectors": [
     "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
@@ -157,5 +191,63 @@
     "sha256": "01a3a176d42cce876bc95637b823d21a381f9624abb55dff1fa4568bc85bb53e",
     "source": "Pro3 release7709398615; verbatim artifact-only parser; original runner apksigner/provenance also required"
   },
-  "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim"
+  "limits": "No new sampling scope/schema/renderer/capacity; no handset or process-death claim",
+  "evidence": {
+    "input": "INPUTS.json",
+    "inputLog": "INPUT_LOG.txt",
+    "api29": "API29.json",
+    "api35": "API35.json",
+    "eachTier": {
+      "starts": 4,
+      "passes": 4,
+      "failures": 0,
+      "skips": 0,
+      "errors": 0
+    },
+    "artifacts": [
+      {
+        "id": 16795489133,
+        "name": "pilot-signed-inputs-and-shard-plan",
+        "size_in_bytes": 213449384,
+        "digest": "sha256:e2401ec3caf6314cc7be57a9dad9ace704a986536d527b9e88d15e4fb14074d6",
+        "run": 49361912974,
+        "head": "38be2294e0b1582bfd6344d6cf1322651c606276",
+        "branch": "gpt/gz6-check-clone-refresh",
+        "expired": false,
+        "localZipSizeDigestAndCrcVerified": true
+      },
+      {
+        "id": 16795859647,
+        "name": "pilot-precheck-api-29",
+        "size_in_bytes": 485255,
+        "digest": "sha256:479d137f82b36885addbae8d72d8c35a3c21e032298061b7fc9a96d7f4c2e6a3",
+        "run": 49361912974,
+        "head": "38be2294e0b1582bfd6344d6cf1322651c606276",
+        "branch": "gpt/gz6-check-clone-refresh",
+        "expired": false,
+        "localZipSizeDigestAndCrcVerified": true
+      },
+      {
+        "id": 16797805235,
+        "name": "pilot-precheck-api-35",
+        "size_in_bytes": 1659522,
+        "digest": "sha256:162e1f4fa34d303bf81faa15d20502cf117c3bf10824ea471bd9df9e79f41d62",
+        "run": 49361912974,
+        "head": "38be2294e0b1582bfd6344d6cf1322651c606276",
+        "branch": "gpt/gz6-check-clone-refresh",
+        "expired": false,
+        "localZipSizeDigestAndCrcVerified": true
+      }
+    ],
+    "ordinaryExit": 0,
+    "captureExit": 0,
+    "guestExit": 0,
+    "api35DurableTerminal": "0\\n",
+    "freshInstall": true,
+    "heaps": {
+      "api29": "256m",
+      "api35": "192m"
+    }
+  },
+  "integrationConstraint": "Submission requires Pro5 corrected S03 qualification/release and current #438 shared-parent composition, current-base applicability and Astra named slot. Own Clone input stays immutable; no replay inferred."
 }
