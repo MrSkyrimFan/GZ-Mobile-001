@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -184,6 +185,148 @@ class AndroidRegularPrecisionColorMixerRouteTest {
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertEquals(recovered, editor.awaitRegular { it.ownerId == recovered.ownerId })
             }
+        }
+    }
+
+    @Test fun redMixerSaturationAndLuminanceResetIndependentlyThroughNamedPng16() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photoRgba16()
+        val digest = MessageDigest.getInstance("SHA-256").digest(original)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(digest, original.size.toLong(), WIDTH, HEIGHT)
+        val name = "Reset Red mixer controls"
+        val sentinel = byteArrayOf(37, 15, 83)
+        val neutral = RegularPrecisionColorMixerEdits.NEUTRAL
+        val red = ColorMix(hue = 1f, saturation = 1f, luminance = -1f)
+        val blue = ColorMix(luminance = 1f)
+
+        fun select(label: String, group: String) {
+            val target = choice(label, group).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            target.performTouchInput { click(center) }
+            target.assertIsSelected()
+        }
+
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("mixer-reset-original", original)
+            val output = fixture.png("mixer-reset-output", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(uri)
+                val opened = editor.awaitRegular { it.uri == uri && it.precision == identity }
+                assertEquals(neutral, opened.document.precisionColorMixer)
+                editor.exposureValue("+0.00")
+                touch("Color mixer", scroll = true)
+
+                fun awaitEdit(previous: NativeRegularState, mixer: RegularPrecisionColorMixerEdits): NativeRegularState {
+                    val expected = previous.document.copy(precisionColorMixer = mixer)
+                    val next = editor.awaitRegular {
+                        it.ownerId == previous.ownerId && it.document == expected &&
+                            it.contentRevision == previous.contentRevision + 1
+                    }
+                    assertEquals(opened.uri, next.uri)
+                    assertEquals(opened.sourceId, next.sourceId)
+                    assertEquals(opened.sourceRevision, next.sourceRevision)
+                    assertEquals(identity, next.precision)
+                    assertEquals(opened.precisionFormat, next.precisionFormat)
+                    assertEquals(opened.savedRef, next.savedRef)
+                    assertEquals(opened.clean, next.clean)
+                    assertEquals(previous.history.undo + previous.document, next.history.undo)
+                    assertTrue(next.history.redo.isEmpty())
+                    return next
+                }
+
+                choice("Red", BANDS).assertIsSelected()
+                choice("Hue", AXES).assertIsSelected()
+                drag("Red hue", 30f)
+                val hue = awaitEdit(opened, neutral.withBand(ColorBand.RED, ColorMix(hue = red.hue)))
+                select("Saturation", AXES)
+                drag("Red saturation", 100f)
+                val saturation = awaitEdit(hue, neutral.withBand(ColorBand.RED, red.copy(luminance = 0f)))
+                select("Luminance", AXES)
+                drag("Red luminance", -1f)
+                val redAuthored = awaitEdit(saturation, neutral.withBand(ColorBand.RED, red))
+                select("Blue", BANDS)
+                drag("Blue luminance", 1f)
+                val mixer = neutral.withBand(ColorBand.RED, red).withBand(ColorBand.BLUE, blue)
+                val authored = awaitEdit(redAuthored, mixer)
+
+                select("Red", BANDS)
+                select("Saturation", AXES)
+                assertEquals(100f, value(slider("Red saturation")), 0f)
+                touch("Reset")
+                val saturationReset = awaitEdit(authored, mixer.withBand(ColorBand.RED, red.copy(saturation = 0f)))
+                assertEquals(0f, value(slider("Red saturation")), 0f)
+
+                select("Luminance", AXES)
+                assertEquals(-1f, value(slider("Red luminance")), 0f)
+                touch("Reset")
+                val bothReset = awaitEdit(saturationReset, mixer.withBand(ColorBand.RED, ColorMix(hue = red.hue)))
+                assertEquals(0f, value(slider("Red luminance")), 0f)
+
+                editor.undo()
+                editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == saturationReset.document &&
+                        it.history.undo == saturationReset.history.undo && it.history.redo == listOf(bothReset.document)
+                }
+                editor.undo()
+                editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == authored.document &&
+                        it.history.undo == authored.history.undo &&
+                        it.history.redo == listOf(bothReset.document, saturationReset.document)
+                }
+                editor.redo()
+                editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == saturationReset.document &&
+                        it.history.undo == saturationReset.history.undo && it.history.redo == listOf(bothReset.document)
+                }
+                editor.redo()
+                editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == bothReset.document && it.history == bothReset.history
+                }
+
+                editor.saveProject(name, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(uri, named.content.image)
+                assertEquals(bothReset.document, named.content.document)
+                saved = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == uri && it.precision == identity &&
+                        it.savedRef == named.project && it.document == bothReset.document && it.clean == bothReset.document
+                }
+            }
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular {
+                    it.ownerId == saved.ownerId && it.uri == uri && it.precision == identity &&
+                        it.savedRef == saved.savedRef && it.document == saved.document
+                }
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != cold.ownerId && it.uri == uri && it.precision == identity &&
+                        it.savedRef == cold.savedRef && it.document == cold.document && it.clean == cold.document
+                }
+                assertEquals(saved.precisionFormat, reopened.precisionFormat)
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(output) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(PendingExportPhase.PICKING, pending.phase)
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(reopened.document, request.edits)
+                    assertEquals(identity, request.precision)
+                    assertNull(pending.destination)
+                    assertArrayEquals(sentinel, fixture.read(output))
+                }
+                editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+            }
+            // Inverse/forward IEC sRGB and fixed XYZ Y: Red keeps the (1,.5,0) hue basis at
+            // original chroma and exposure. Blue keeps +1 EV. Green, gray and hidden RGB stay exact.
+            assertRows(fixture.read(output), intArrayOf(
+                49375, 44516, 38850, 65535, 36819, 31673, 25176, 22222,
+                16000, 52000, 16000, 50000, 32000, 32000, 32000, 45000,
+                22564, 22564, 65535, 65535, 64000, 24000, 24000, 0
+            ))
+            assertArrayEquals(original, fixture.read(uri))
         }
     }
 
