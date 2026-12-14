@@ -608,10 +608,41 @@ private fun GifMakerRouteContent(
     }
     val recovery = remember(recoveredExport) { recoveredExport?.let { PendingGifRecipe.decode(it.recipe) } }
     var restored by remember { mutableStateOf(recovery == null || session.route != null) }
+    var pendingPhotoHeld by remember { mutableStateOf(false) }
     if (!restored && recovery != null) {
+        if (pendingPhotoHeld) {
+            AlertDialog(
+                onDismissRequest = { restored = true },
+                title = { Text("GIF edits need recovery") },
+                text = { Text("Your previous export can be resumed separately. To review saved editing work, " +
+                    "choose Recover GIF project in Options.") },
+                confirmButton = {
+                    TextButton(onClick = { restored = true }) { Text("Continue", color = EditorMint) }
+                }
+            )
+        }
         LaunchedEffect(recovery) {
             val route = if (recovery.document.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
             val pending = requireNotNull(recoveredExport)
+            if (recovery.document.video == null &&
+                recovery.document.photoTrack?.frames?.all { it.sourceIdentity != null } == true
+            ) {
+                val native = try {
+                    rootRecovery.restorePendingPhoto(pending.nativeOwnerId ?: pending.id, onRecoverRoot)
+                } catch (canceled: CancellationException) {
+                    throw canceled
+                } catch (_: Exception) {
+                    GifRootRecoveryController.PendingPhotoRestore.HELD
+                }
+                when (native) {
+                    GifRootRecoveryController.PendingPhotoRestore.RESTORED -> return@LaunchedEffect
+                    GifRootRecoveryController.PendingPhotoRestore.HELD -> {
+                        pendingPhotoHeld = true
+                        return@LaunchedEffect
+                    }
+                    GifRootRecoveryController.PendingPhotoRestore.ABSENT -> Unit
+                }
+            }
             // A display name cannot identify a saved target. Only the exact
             // captured kind/UUID/name/version may restore its Update association.
             val named = recovery.savedProject?.let { expected ->
