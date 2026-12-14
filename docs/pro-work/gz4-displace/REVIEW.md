@@ -291,3 +291,20 @@ No new runner claim/write/publication occurred. Future qualification must retain
 5. Only passing applicable evidence permits current-base READY. Sol's slot acknowledgment and fresh whole-board/PR check precede any Pro4 PR. Sol alone integrates. The original two P10 outcomes and whole row remain open until their evidence exits are met.
 
 **STOPPED. No automatic resume or monitoring.**
+
+
+## Current-base carry — December 14, 19:04 UTC
+
+The qualified runtime remains **49361168460/1 on application33ea62f09d3ca9765c914928d56aad85e2326129 / tree157df51ad8109c2f77e7d92bf85272c7c6be2fdb**. Its watch is closed; no repeated CI read or replay accompanied this carry.
+
+Actual #438 is dfc19fce24a9e907117b1d0853aff7f7b4632783/treea4a8001dc0f509e8e9e9c76327f50d2bd7d105f1, ordered parents6a51c2c116599ac62a5d9af627d2fea5ccda156b and17059aa8d7ad8089b0b8a62d332b7cd09671ce23. Root and independent reviewer compared complete untruncated trees: nine Canon/R07 modifications,1,082 other leaves/modes unchanged. Direct P10 preimages and Pro host/raster/precision bridge/native model/codec are unchanged. The new Canon projected/decode and parent routes require RAW/calibration/standalone Regular inputs absent from the six selected ordinary PNG/direct-loader/direct-Pro methods. All five Canon production patches were reviewed; no scoped invalidation was found.
+
+Prepared **gpt/gz4-displace-ready →d87c299a430559f22a59e537458e3d398c5bc76f**, tree47025e7ed7453bd412883367cd82d3f54eaf1a08, soleactual#438parent. Root and independent readback (independent request18:54:55UTC) confirm exactly2modified+3added qualified paths,1,089 other existing leaves/modes retained and no.github overlay. All five complete bodies match signed33ea62. This is current-base source applicability, not a claim that the old runtime executed#438.
+
+[Qualified checkpoint7710209144](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710209144) and [current-base READY7710605108](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7710605108) preserve exact source/hashes/scope. Astra7710263849 accepted the original-row engineering exit on applicable integration, with PSD first and no premature count change. Pro3 alone prepares the two canonical documents; root must refresh on actual PSD, compare the exact Store145/import paths, compose the released documents and receive specific opening clearance. No PR or merge has occurred in this Pro4 lane.
+
+Prepared PSD f42eaa5d9cbb22f99d151e9df98a7dd9af41ebac compatibility was independently reviewed: the sole production delta is per-resource review-note construction in ProPsdNativeBridge1b33df5e. Materialization still delegates ORA, preserves masks/clipping/groups and uses ProStore.encode; it adds no native fields or qualifying Displacement effect. Store145 still triggers only for the same-instance authored range/refined-mask condition. This is prepared-source compatibility; actual merge readback remains required.
+
+### Analysis interruption record
+
+At the18:55environment refresh, transient in-memory analysis caches were cleared. The subsequent read-only expression reported TypeError on a missing cached content value; loss was confirmed18:55:37UTC. Several read-only orchestration attempts around the refresh reported “aborted before dispatch.” No source mutation, CI submission or accepted input was involved. Durable notes574f and carryd87c remained intact; bounded GitHub reads restored only active R14 design inputs, and both branch refs were subsequently verified. The three helpers were observed interrupted and explicitly resumed before new R14 authoring. No timestamps or qualification results were reconstructed from guesswork. All original logs/receipts remain in the immutable prior note revision.
