@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="4" errors="1" failures="1" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.ProPsdDensityTest" name="populatedPsdImportKeepsDensityEditableThroughHistoryNamedReopenAndOutputs" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProPsdDensityTest" name="independentDensityRecordsKeepRawPlanesAndRejectUnknownMaskParameters" />
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest" name="outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry">
+    <failure message="Android test status -2">java.lang.AssertionError: expected com.greenezone.gzphotoeditor.editor.ProPsdRejected to be thrown, but nothing was thrown
+	at org.junit.Assert.assertThrows(Assert.java:1028)
+	at org.junit.Assert.assertThrows(Assert.java:981)
+	at com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest.outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry(AndroidProPsdPixelMaskTest.kt:436)
+</failure>
+  </testcase>
+  <testcase classname="com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest" name="externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics" />
+  <system-err>Successful runner summary does not match completed tests: []</system-err>
+</testsuite>

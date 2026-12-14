@@ -1,0 +1,108 @@
+{
+  "artifact_id": 16709765765,
+  "archive_bytes": 1223832,
+  "archive_sha256": "5c1b7960d894d76b80886df36bf693517286c6a8d5711439f2b8a28d184f4af4",
+  "crc_verified": true,
+  "api": 35,
+  "heap": "192m",
+  "check": "a80d84a8293f75c8675e4369a1a654cdbf4a3b6a",
+  "application_tree": "2685638320d671ad120f8e3304c1091d2751962a",
+  "input_artifact_id": 16708484944,
+  "apks": {
+    "app.apk": "57752889b749488813dfb98825c037526b45372a1dbfc2f83e1bb3b68967a949",
+    "test.apk": "7a7342c5d4931eb039f1ddbc9ab88ec14e084a10531f8cc72224364c5f3e8a3f"
+  },
+  "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProPsdDensityTest#independentDensityRecordsKeepRawPlanesAndRejectUnknownMaskParameters",
+    "com.greenezone.gzphotoeditor.ProPsdDensityTest#populatedPsdImportKeepsDensityEditableThroughHistoryNamedReopenAndOutputs",
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics",
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry"
+  ],
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.ProPsdDensityTest#populatedPsdImportKeepsDensityEditableThroughHistoryNamedReopenAndOutputs",
+    "com.greenezone.gzphotoeditor.ProPsdDensityTest#independentDensityRecordsKeepRawPlanesAndRejectUnknownMaskParameters",
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry",
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics"
+  ],
+  "raw_passes": [
+    "com.greenezone.gzphotoeditor.ProPsdDensityTest#populatedPsdImportKeepsDensityEditableThroughHistoryNamedReopenAndOutputs",
+    "com.greenezone.gzphotoeditor.ProPsdDensityTest#independentDensityRecordsKeepRawPlanesAndRejectUnknownMaskParameters",
+    "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics"
+  ],
+  "raw_failures": [
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry",
+      "code": -2,
+      "status": {
+        "class": "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest",
+        "current": "3",
+        "id": "AndroidJUnitRunner",
+        "numtests": "4",
+        "stack": "java.lang.AssertionError: expected com.greenezone.gzphotoeditor.editor.ProPsdRejected to be thrown, but nothing was thrown",
+        "stream": "",
+        "test": "outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry"
+      }
+    }
+  ],
+  "raw_terminal_codes": [
+    -1
+  ],
+  "junit": {
+    "tests": 4,
+    "failures": 1,
+    "errors": 1,
+    "skipped": 0
+  },
+  "junit_cases": [
+    {
+      "method": "com.greenezone.gzphotoeditor.ProPsdDensityTest#populatedPsdImportKeepsDensityEditableThroughHistoryNamedReopenAndOutputs",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProPsdDensityTest#independentDensityRecordsKeepRawPlanesAndRejectUnknownMaskParameters",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry",
+      "failure": [
+        "java.lang.AssertionError: expected com.greenezone.gzphotoeditor.editor.ProPsdRejected to be thrown, but nothing was thrown\n\tat org.junit.Assert.assertThrows(Assert.java:1028)\n\tat org.junit.Assert.assertThrows(Assert.java:981)\n\tat com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest.outboundKeepsUnmaskedStraightPixelsAndEditableMaskWithVerifiedProviderRetry(AndroidProPsdPixelMaskTest.kt:436)\n"
+      ],
+      "error": [],
+      "skipped": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.AndroidProPsdPixelMaskTest#externalRawAndPackBitsKeepSeparateStraightChannelsAndRejectUnknownMaskSemantics",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    }
+  ],
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0",
+    "guest-terminal.txt": "0",
+    "guest-dispatch.exit-code.txt": "0"
+  },
+  "checks": {
+    "app-install.txt": true,
+    "test-install.txt": true,
+    "required_exits": true,
+    "durable_capture": true,
+    "raw_starts": true,
+    "raw_completions": false,
+    "raw_no_failure_skip": false,
+    "raw_terminal": true,
+    "guest_markers": true,
+    "junit_counts": false,
+    "junit_methods": true,
+    "junit_no_failure_skip": false,
+    "runner_status": false
+  },
+  "passed": false
+}
