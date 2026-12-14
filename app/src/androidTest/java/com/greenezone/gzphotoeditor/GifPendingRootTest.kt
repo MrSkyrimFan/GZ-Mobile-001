@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Movie
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -448,10 +449,12 @@ class GifPendingRootTest {
         await("the retained export review is available") {
             rule.onAllNodesWithText("Resume export", substring = false).fetchSemanticsNodes().size == 1
         }
-        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        // Send Back to the focused dialog window, not the underlying Activity dispatcher.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         await("the export review is dismissed without discarding it") {
             rule.onAllNodesWithText("Resume export", substring = false).fetchSemanticsNodes().isEmpty()
         }
+        rule.onNodeWithText("Unsaved changes", substring = false).assertDoesNotExist()
     }
 
     private fun deliverSource(uri: Uri?, notice: String) {
