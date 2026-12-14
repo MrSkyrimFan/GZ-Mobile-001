@@ -61,6 +61,9 @@ import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
+import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.DevelopDockTarget
 import com.greenezone.gzphotoeditor.ui.EditTab
 import java.io.File
 import java.io.IOException
@@ -1072,6 +1075,576 @@ class AndroidCollageInheritedDevelopTest {
                 assertEquals(Color.GREEN, decoded.getPixel(decoded.width * 7 / 8, decoded.height / 2))
             } finally { decoded.recycle() }
             assertArrayEquals(original, sourceFile.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test fun selectedTileSharpenAppliesOnlyAfterDoneAndSurvivesNamedPng() {
+        val activity = rule.activity
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "collage-sharpen-").toFile()
+        val mounted = mutableStateOf(true)
+        try {
+            val files = File(folder, "work").apply { check(mkdir()) }
+            val cache = File(folder, "cache").apply { check(mkdir()) }
+            val storage = object : ContextWrapper(activity) {
+                override fun getDataDir(): File = folder
+                override fun getFilesDir(): File = files
+                override fun getCacheDir(): File = cache
+            }
+            val photoWidth = 800
+            val photoHeight = 1600
+            val edge = photoWidth / 2
+            val dark = Color.rgb(96, 96, 96)
+            val light = Color.rgb(160, 160, 160)
+            val sourceFile = File(folder, "original.png")
+            val bitmap = Bitmap.createBitmap(photoWidth, photoHeight, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(dark)
+                Canvas(bitmap).drawRect(edge.toFloat(), 0f, photoWidth.toFloat(), photoHeight.toFloat(),
+                    Paint().apply { color = light })
+                sourceFile.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally {
+                bitmap.recycle()
+            }
+            val original = sourceFile.readBytes()
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", sourceFile)
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(original), original.size.toLong(),
+                ProPixelSize(photoWidth, photoHeight))
+            val sibling = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            val selected = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            assertNotEquals(sibling.id, selected.id)
+            val parent = CollageDocument(photos = listOf(sibling, selected),
+                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                    cornerRadius = 0f, quality = CollageQuality.STANDARD))
+            val edited = selected.edits.copy(grade = selected.edits.grade.copy(sharpen = .75f))
+            val applied = parent.copy(photos = listOf(sibling, selected.copy(edits = edited)))
+            val originalName = "Detail original collage"
+            val sharpenedName = "Detail sharpened collage"
+            assertTrue(CollageStore.save(storage, originalName, parent))
+            val namedOriginal = requireNotNull(CollageStore.loadNamed(storage, originalName))
+
+            val output = File(folder, "sharpened.png")
+            val sentinel = byteArrayOf(12, 27, 39)
+            output.writeBytes(sentinel)
+            val destination = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", output)
+            var launches = 0
+            val picker = object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(code: Int, contract: ActivityResultContract<I, O>,
+                        input: I, options: ActivityOptionsCompat?) {
+                        check(contract is ActivityResultContracts.StartActivityForResult && input is Intent)
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, input.action)
+                        assertEquals("image/png", input.type)
+                        launches++
+                        dispatchResult(code, Activity.RESULT_OK, Intent().setData(destination))
+                    }
+                }
+            }
+            val document = mutableStateOf(CollageDocument())
+            val session = mutableStateOf(CollageWorkspaceSession())
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(
+                    LocalContext provides storage, LocalActivityResultRegistryOwner provides picker
+                ) {
+                    CollageWorkspaceScreenContent(document.value, { document.value = it }, {}, {},
+                        session.value, { session.value = it })
+                }
+            }
+
+            fun openNamed(name: String, expected: CollageDocument) {
+                val saved = requireNotNull(CollageStore.loadNamed(storage, name))
+                assertEquals(expected, saved.content)
+                val previousOwner = rule.runOnIdle { session.value.documentId }
+                option("Open project…")
+                waitText(name)
+                tap(name)
+                dialogAction("Open")
+                rule.waitUntil(20_000) {
+                    val opened = session.value
+                    opened.documentId != previousOwner && opened.savedProject == saved.project &&
+                        document.value == expected
+                }
+                waitText("Saved collage opened")
+                rule.runOnIdle {
+                    assertNotEquals(previousOwner, session.value.documentId)
+                    assertEquals(saved.project, session.value.savedProject)
+                    assertEquals(expected, session.value.savedDocument)
+                    assertEquals(expected, document.value)
+                }
+            }
+
+            val target = DevelopDockTarget.Slider(EditTab.DETAIL, "Sharpen")
+            // Installing a fresh child advances its revision once. Finishing one Sharpen edit advances it again.
+            val editedRevision = 2L
+            fun awaitSharpenedChild(phase: String, parentOwner: String): CollageChildRecoveryStore.Draft {
+                var last: CollageChildRecoveryStore.Snapshot? = null
+                try {
+                    rule.waitUntil(20_000) {
+                        val snapshot = CollageChildRecoveryStore.read(storage)
+                        last = snapshot
+                        val draft = snapshot.draft
+                        draft != null && snapshot.version != null && draft.anchor.parentId == parentOwner &&
+                            draft.anchor.tileId == selected.id && draft.child.tool == EditTab.DETAIL.name &&
+                            draft.child.developTarget == target && draft.child.revision == editedRevision &&
+                            draft.child.edits == edited
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val draft = last?.draft
+                    val child = draft?.child
+                    val detail = if (draft == null) "last draft absent" else
+                        "version present=${last?.version != null}, parent matches=${draft.anchor.parentId == parentOwner}, " +
+                            "tile matches=${draft.anchor.tileId == selected.id}, owner=${child?.editorOwner}, " +
+                            "revision=${child?.revision}, tool=${child?.tool}, target=${child?.developTarget}, " +
+                            "Sharpen=${child?.edits?.grade?.sharpen}, recipe matches=${child?.edits == edited}, " +
+                            "undo=${child?.history?.undo?.size}, redo=${child?.history?.redo?.size}"
+                    timeout.addSuppressed(AssertionError("$phase Sharpen checkpoint after one edit. $detail"))
+                    throw timeout
+                }
+                return requireNotNull(last?.draft)
+            }
+
+            fun sharpenSlider() = rule.onNodeWithContentDescription("Adjust Sharpen", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+
+            fun mountSharpen(parentOwner: String) {
+                choose("collage-sections", "Photos")
+                choose("collage-photos", "Photo 2")
+                rule.onNodeWithText("Photo 2", substring = false).assertIsDisplayed().assertIsSelected()
+                editSelectedTile()
+                choose("photo-tools", "Detail")
+                val controls = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText("Clarity", substring = false) and hasClickAction())
+                val sharpen = hasText("Sharpen", substring = false) and hasClickAction()
+                rule.onNode(controls).performScrollToNode(sharpen)
+                val chip = rule.onNode(sharpen)
+                chip.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                chip.assertIsSelected()
+                assertEquals(0f, sharpenSlider().fetchSemanticsNode()
+                    .config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                assertNull("Selecting a control on a clean child must leave the recovery draft absent",
+                    CollageChildRecoveryStore.read(storage).draft)
+                rule.runOnIdle {
+                    assertEquals(parentOwner, session.value.documentId)
+                    assertEquals(namedOriginal.project, session.value.savedProject)
+                    assertEquals(parent, document.value)
+                }
+            }
+
+            fun adjustSharpen(phase: String, parentOwner: String): CollageChildRecoveryStore.Draft {
+                sharpenSlider().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.75f)) }
+                val after = awaitSharpenedChild(phase, parentOwner)
+                val child = after.child
+                assertEquals(uri.toString(), child.uri)
+                assertEquals(identity, child.source)
+                assertEquals(selected.edits, child.clean)
+                assertEquals("custom", child.activeLook)
+                assertEquals(listOf(selected.edits), child.history.undo)
+                assertTrue(child.history.redo.isEmpty())
+                assertNull(child.saved)
+                assertNull(child.savedOriginalUri)
+                assertEquals(parent, after.parent.document)
+                assertEquals(1, after.parent.session.selectedPhoto)
+                assertEquals(namedOriginal.project, after.parent.session.savedProject)
+                assertEquals(parentOwner, after.parent.session.documentId)
+                assertEquals(after.parent.session.tileRevisions[selected.id] ?: 0L, after.anchor.tileRevision)
+                val summary = hasAnyAncestor(hasTestTag("regular-adjustment-summary"))
+                rule.onNode(hasText("+0.75", substring = false) and summary).assertIsDisplayed()
+                rule.runOnIdle { assertEquals(parent, document.value) }
+                return after
+            }
+
+            openNamed(originalName, parent)
+            val parentOwner = rule.runOnIdle { session.value.documentId }
+            mountSharpen(parentOwner)
+            val first = adjustSharpen("First", parentOwner)
+            val beforeRoot = CollageRootRecoveryStore.read(storage)
+            assertEquals(first.anchor.parentVersion, beforeRoot.version)
+            assertEquals(first.parent, beforeRoot.draft)
+            assertTrue(first.parent.session.history.undo.isEmpty())
+            assertTrue(first.parent.session.history.redo.isEmpty())
+            cancelMountedTile("Cancel selected-tile Sharpen")
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(beforeRoot, CollageRootRecoveryStore.read(storage))
+            rule.runOnIdle { assertEquals(parent, document.value) }
+            assertEquals(namedOriginal, CollageStore.loadNamed(storage, originalName))
+
+            mountSharpen(parentOwner)
+            val fresh = adjustSharpen("Fresh", parentOwner)
+            assertNotEquals(first.child.editorOwner, fresh.child.editorOwner)
+            assertEquals(first.copy(child = first.child.copy(editorOwner = fresh.child.editorOwner)), fresh)
+            assertEquals(beforeRoot, CollageRootRecoveryStore.read(storage))
+            val done = hasText("Done", substring = false) and hasClickAction() and isEnabled() and
+                !hasAnyAncestor(isDialog())
+            rule.waitUntil(20_000) { rule.onAllNodes(done).fetchSemanticsNodes().size == 1 }
+            rule.onNode(done).assertIsDisplayed().performTouchInput { click(center) }
+            awaitParent("Apply selected-tile Sharpen")
+
+            val entry = first.parent
+            fun assertRoot(expected: CollageDocument, steps: Long,
+                undo: List<CollageDocument>, redo: List<CollageDocument>) {
+                val expectedSession = entry.session.copy(
+                    history = entry.session.history.copy(undo = undo, redo = redo),
+                    contentRevision = entry.session.contentRevision + steps,
+                    tileRevisions = entry.session.tileRevisions +
+                        (selected.id to ((entry.session.tileRevisions[selected.id] ?: 0L) + steps))
+                )
+                var actual: CollageRootRecoveryStore.Draft? = null
+                rule.waitUntil(20_000) {
+                    val draft = CollageRootRecoveryStore.read(storage).draft
+                    if (draft != null && draft.session.documentId == expectedSession.documentId &&
+                        draft.session.contentRevision == expectedSession.contentRevision &&
+                        draft.document == expected) actual = draft
+                    actual != null
+                }
+                assertEquals(entry.copy(document = expected, session = expectedSession), actual)
+                rule.runOnIdle { assertEquals(expected, document.value) }
+            }
+
+            assertRoot(applied, 1L, listOf(parent), emptyList())
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(entry.session.documentId, completed.ownerId)
+            assertEquals(selected.id, completed.selectedTileId)
+            assertEquals(applied, completed.document)
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            assertRoot(parent, 2L, emptyList(), listOf(applied))
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            assertRoot(applied, 3L, listOf(parent), emptyList())
+
+            saveProject("Save project as…", sharpenedName)
+            waitText("Collage project saved")
+            val namedSharpened = requireNotNull(CollageStore.loadNamed(storage, sharpenedName))
+            assertEquals(applied, namedSharpened.content)
+            assertEquals(namedOriginal, CollageStore.loadNamed(storage, originalName))
+            openNamed(originalName, parent)
+            openNamed(sharpenedName, applied)
+
+            val journal = PendingExportJournal(storage.filesDir)
+            option("Export image…")
+            tap("JPEG · JPG  ▾")
+            tap("PNG · Lossless")
+            assertArrayEquals(sentinel, output.readBytes())
+            tap("Save PNG")
+            rule.waitUntil(45_000) {
+                output.length() > sentinel.size && journal.read(ExportWorkspace.COLLAGE) == null &&
+                    rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.runOnIdle { assertEquals(1, launches) }
+            val bounds = BitmapFactory.Options()
+            val decoded = requireNotNull(BitmapFactory.decodeFile(output.path, bounds))
+            try {
+                assertEquals("image/png", bounds.outMimeType)
+                assertEquals(photoWidth * 2, decoded.width)
+                assertEquals(photoHeight, decoded.height)
+                val row = IntArray(decoded.width)
+                // A one-pixel neighbor across the 64-level edge shifts the 3x3 mean by 64/3.
+                // At .75 Sharpen and zero threshold, the response is (64/3) * .75 * 1.12 = 17.92.
+                val darkEdge = Color.rgb(78, 78, 78)
+                val lightEdge = Color.rgb(178, 178, 178)
+                for (y in listOf(photoHeight / 4, photoHeight / 2, photoHeight * 3 / 4)) {
+                    decoded.getPixels(row, 0, row.size, 0, y, row.size, 1)
+                    for (x in 0 until photoWidth) {
+                        val originalPixel = if (x < edge) dark else light
+                        assertEquals("Unedited sibling at ($x, $y)", originalPixel, row[x])
+                        val expected = when (x) {
+                            edge - 1 -> darkEdge
+                            edge -> lightEdge
+                            else -> originalPixel
+                        }
+                        assertEquals("Sharpened tile at ($x, $y)", expected, row[photoWidth + x])
+                    }
+                }
+            } finally {
+                decoded.recycle()
+            }
+            assertEquals(namedSharpened, CollageStore.loadNamed(storage, sharpenedName))
+            assertEquals(namedOriginal, CollageStore.loadNamed(storage, originalName))
+            assertArrayEquals(original, sourceFile.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test fun selectedTileGradingAndVignetteKeepOnlyTheirOwnEditsThroughNamedPng() {
+        val activity = rule.activity
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "collage-grade-vignette-").toFile()
+        val mounted = mutableStateOf(true)
+        try {
+            val files = File(folder, "work").apply { check(mkdir()) }
+            val cache = File(folder, "cache").apply { check(mkdir()) }
+            val storage = object : ContextWrapper(activity) {
+                override fun getDataDir(): File = folder
+                override fun getFilesDir(): File = files
+                override fun getCacheDir(): File = cache
+            }
+            val photoWidth = 800
+            val photoHeight = 1600
+            val gray = Color.rgb(128, 128, 128)
+            val originalFile = File(folder, "original.png")
+            val bitmap = Bitmap.createBitmap(photoWidth, photoHeight, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(gray)
+                originalFile.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally {
+                bitmap.recycle()
+            }
+            val original = originalFile.readBytes()
+            val authority = activity.packageName + ".nativework"
+            val uri = FileProvider.getUriForFile(activity, authority, originalFile)
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(original), original.size.toLong(),
+                ProPixelSize(photoWidth, photoHeight))
+            val sibling = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            val selected = CollagePhoto(uri.toString(), sourceIdentity = identity)
+            assertNotEquals(sibling.id, selected.id)
+            val parent = CollageDocument(photos = listOf(sibling, selected),
+                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                    cornerRadius = 0f, quality = CollageQuality.STANDARD))
+            val graded = selected.edits.copy(grade = selected.edits.grade.copy(midRed = .5f))
+            val edited = graded.copy(grade = graded.grade.copy(vignette = .75f))
+            val applied = parent.copy(photos = listOf(sibling, selected.copy(edits = edited)))
+            val originalName = "Grade original collage"
+            val editedName = "Grade and vignette"
+            assertTrue(CollageStore.save(storage, originalName, parent))
+            val namedOriginal = requireNotNull(CollageStore.loadNamed(storage, originalName))
+
+            val output = File(folder, "graded.png")
+            val sentinel = byteArrayOf(12, 27, 39)
+            output.writeBytes(sentinel)
+            val destination = FileProvider.getUriForFile(activity, authority, output)
+            var launches = 0
+            val picker = object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(code: Int, contract: ActivityResultContract<I, O>,
+                        input: I, options: ActivityOptionsCompat?) {
+                        check(contract is ActivityResultContracts.StartActivityForResult && input is Intent)
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, input.action)
+                        assertEquals("image/png", input.type)
+                        launches++
+                        dispatchResult(code, Activity.RESULT_OK, Intent().setData(destination))
+                    }
+                }
+            }
+            val document = mutableStateOf(CollageDocument())
+            val session = mutableStateOf(CollageWorkspaceSession())
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(
+                    LocalContext provides storage, LocalActivityResultRegistryOwner provides picker
+                ) {
+                    CollageWorkspaceScreenContent(document.value, { document.value = it }, {}, {},
+                        session.value, { session.value = it })
+                }
+            }
+
+            fun openNamed(name: String, expected: CollageDocument) {
+                val saved = requireNotNull(CollageStore.loadNamed(storage, name))
+                assertEquals(expected, saved.content)
+                val previousOwner = rule.runOnIdle { session.value.documentId }
+                option("Open project…")
+                waitText(name)
+                tap(name)
+                dialogAction("Open")
+                rule.waitUntil(20_000) {
+                    session.value.documentId != previousOwner && session.value.savedProject == saved.project &&
+                        document.value == expected
+                }
+                waitText("Saved collage opened")
+                rule.runOnIdle { assertEquals(expected, session.value.savedDocument) }
+            }
+
+            openNamed(originalName, parent)
+            val parentOwner = rule.runOnIdle { session.value.documentId }
+            val midtone = DevelopDockTarget.Slider(EditTab.GRADE, "Midtone red")
+            val vignette = DevelopDockTarget.Slider(EditTab.EFFECTS, "Vignette")
+
+            fun selectSlider(target: DevelopDockTarget.Slider, first: String): SemanticsNodeInteraction {
+                choose("photo-tools", target.tab.title)
+                val controls = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                    hasAnyDescendant(hasText(first, substring = false) and hasClickAction())
+                val item = hasText(target.name, substring = false) and hasClickAction()
+                rule.onNode(controls).performScrollToNode(item)
+                rule.onNode(item).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.onNode(item).assertIsSelected()
+                val slider = rule.onNodeWithContentDescription("Adjust ${target.name}", substring = false)
+                rule.waitUntil(20_000) { slider.isDisplayed() }
+                slider.assertIsEnabled()
+                assertEquals("Untouched ${target.name}", 0f, slider.fetchSemanticsNode()
+                    .config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                return slider
+            }
+
+            fun awaitEditedChild(phase: String, target: DevelopDockTarget.Slider, revision: Long,
+                expected: EditDocument, undo: List<EditDocument>): CollageChildRecoveryStore.Draft {
+                var last: CollageChildRecoveryStore.Snapshot? = null
+                try {
+                    rule.waitUntil(20_000) {
+                        val snapshot = CollageChildRecoveryStore.read(storage)
+                        last = snapshot
+                        val draft = snapshot.draft
+                        draft != null && snapshot.version != null && draft.anchor.parentId == parentOwner &&
+                            draft.anchor.tileId == selected.id && draft.child.tool == target.tab.name &&
+                            draft.child.developTarget == target && draft.child.revision == revision &&
+                            draft.child.edits == expected && draft.child.history.undo == undo &&
+                            draft.child.history.redo.isEmpty()
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val observed = last?.draft
+                    val child = observed?.child
+                    val detail = if (observed == null) "draft absent" else
+                        "version=${last?.version != null}, matching parent/tile=" +
+                            "${observed.anchor.parentId == parentOwner}/${observed.anchor.tileId == selected.id}, " +
+                            "rev=${child?.revision}, target=${child?.developTarget}, " +
+                            "red=${child?.edits?.grade?.midRed}, vignette=${child?.edits?.grade?.vignette}, " +
+                            "recipe matches=${child?.edits == expected}, undo=${child?.history?.undo?.size}, " +
+                            "redo=${child?.history?.redo?.size}"
+                    timeout.addSuppressed(AssertionError("$phase ${target.name} expected revision $revision. $detail"))
+                    throw timeout
+                }
+                return requireNotNull(last?.draft)
+            }
+
+            fun editGradeAndVignette(phase: String): CollageChildRecoveryStore.Draft {
+                choose("collage-sections", "Photos")
+                choose("collage-photos", "Photo 2")
+                rule.onNodeWithText("Photo 2", substring = false).assertIsDisplayed().assertIsSelected()
+                editSelectedTile()
+                val redSlider = selectSlider(midtone, "Shadow red")
+                assertNull("Selecting Grading on a clean child must not create a draft",
+                    CollageChildRecoveryStore.read(storage).draft)
+                rule.runOnIdle {
+                    assertEquals(parentOwner, session.value.documentId)
+                    assertEquals(namedOriginal.project, session.value.savedProject)
+                    assertEquals(parent, document.value)
+                }
+                redSlider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+                val afterRed = awaitEditedChild(phase, midtone, 2L, graded, listOf(selected.edits))
+
+                val vignetteSlider = selectSlider(vignette, "Fade")
+                vignetteSlider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.75f)) }
+                val afterBoth = awaitEditedChild(phase, vignette, 3L, edited, listOf(selected.edits, graded))
+                val child = afterBoth.child
+                assertEquals(afterRed.child.editorOwner, child.editorOwner)
+                assertEquals(afterRed.anchor, afterBoth.anchor)
+                assertEquals(uri.toString(), child.uri)
+                assertEquals(identity, child.source)
+                assertEquals(selected.edits, child.clean)
+                assertNull(child.saved)
+                assertNull(child.savedOriginalUri)
+                assertEquals(parent, afterBoth.parent.document)
+                assertEquals(namedOriginal.project, afterBoth.parent.session.savedProject)
+                assertEquals(1, afterBoth.parent.session.selectedPhoto)
+                assertEquals(afterBoth.parent.session.tileRevisions[selected.id] ?: 0L, afterBoth.anchor.tileRevision)
+                rule.runOnIdle { assertEquals(parent, document.value) }
+                return afterBoth
+            }
+
+            val first = editGradeAndVignette("Before Cancel")
+            val entryRoot = CollageRootRecoveryStore.read(storage)
+            assertEquals(first.anchor.parentVersion, entryRoot.version)
+            assertEquals(first.parent, entryRoot.draft)
+            assertTrue(first.parent.session.history.undo.isEmpty())
+            assertTrue(first.parent.session.history.redo.isEmpty())
+            cancelMountedTile("Cancel selected-tile Grading and Vignette")
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(entryRoot, CollageRootRecoveryStore.read(storage))
+            rule.runOnIdle { assertEquals(parent, document.value) }
+            assertEquals(namedOriginal, CollageStore.loadNamed(storage, originalName))
+
+            val fresh = editGradeAndVignette("Before Done")
+            assertNotEquals(first.child.editorOwner, fresh.child.editorOwner)
+            assertEquals(first.copy(child = first.child.copy(editorOwner = fresh.child.editorOwner)), fresh)
+            assertEquals(entryRoot, CollageRootRecoveryStore.read(storage))
+            val done = hasText("Done", substring = false) and hasClickAction() and isEnabled() and
+                !hasAnyAncestor(isDialog())
+            rule.waitUntil(20_000) { rule.onAllNodes(done).fetchSemanticsNodes().size == 1 }
+            rule.onNode(done).assertIsDisplayed().performTouchInput { click(center) }
+            awaitParent("Apply selected-tile Grading and Vignette")
+
+            fun assertRoot(expected: CollageDocument, steps: Long,
+                undo: List<CollageDocument>, redo: List<CollageDocument>) {
+                val entry = first.parent
+                val expectedSession = entry.session.copy(
+                    history = entry.session.history.copy(undo = undo, redo = redo),
+                    contentRevision = entry.session.contentRevision + steps,
+                    tileRevisions = entry.session.tileRevisions +
+                        (selected.id to ((entry.session.tileRevisions[selected.id] ?: 0L) + steps))
+                )
+                val wanted = entry.copy(document = expected, session = expectedSession)
+                var actual: CollageRootRecoveryStore.Draft? = null
+                try {
+                    rule.waitUntil(20_000) {
+                        actual = CollageRootRecoveryStore.read(storage).draft
+                        actual == wanted
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    timeout.addSuppressed(AssertionError("Root step $steps: owner matches=" +
+                        "${actual?.session?.documentId == parentOwner}, revision=${actual?.session?.contentRevision}, " +
+                        "selected tile recipe matches=${actual?.document?.photos?.getOrNull(1) == expected.photos[1]}"))
+                    throw timeout
+                }
+                rule.runOnIdle { assertEquals(expected, document.value) }
+            }
+
+            assertRoot(applied, 1L, listOf(parent), emptyList())
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            val completed = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(parentOwner, completed.ownerId)
+            assertEquals(selected.id, completed.selectedTileId)
+            assertEquals(applied, completed.document)
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            assertRoot(parent, 2L, emptyList(), listOf(applied))
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            assertRoot(applied, 3L, listOf(parent), emptyList())
+
+            saveProject("Save project as…", editedName)
+            waitText("Collage project saved")
+            val namedEdited = requireNotNull(CollageStore.loadNamed(storage, editedName))
+            assertEquals(applied, namedEdited.content)
+            openNamed(originalName, parent)
+            openNamed(editedName, applied)
+
+            val journal = PendingExportJournal(storage.filesDir)
+            option("Export image…")
+            tap("JPEG · JPG  ▾")
+            tap("PNG · Lossless")
+            assertArrayEquals(sentinel, output.readBytes())
+            tap("Save PNG")
+            rule.waitUntil(45_000) {
+                output.length() > sentinel.size && journal.read(ExportWorkspace.COLLAGE) == null &&
+                    rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.runOnIdle { assertEquals(1, launches) }
+            val bounds = BitmapFactory.Options()
+            val decoded = requireNotNull(BitmapFactory.decodeFile(output.path, bounds))
+            try {
+                assertEquals("image/png", bounds.outMimeType)
+                assertEquals(photoWidth * 2, decoded.width)
+                assertEquals(photoHeight, decoded.height)
+                // At gray 128 the midtone weight is one. Midtone red adds .5 * .16 * 255 = 20.4.
+                assertEquals("Grading at the undimmed center", Color.rgb(148, 128, 128),
+                    decoded.getPixel(photoWidth + photoWidth / 2, photoHeight / 2))
+                assertEquals("Unedited sibling center", gray, decoded.getPixel(photoWidth / 2, photoHeight / 2))
+                // At (40,80) the cell-local radius is about 1.27147 and the .75 vignette factor is .57983.
+                // Quantize the shaded channels after grading, giving (86,74,74).
+                assertEquals("Creative vignette on the selected tile", Color.rgb(86, 74, 74),
+                    decoded.getPixel(photoWidth + 40, 80))
+                assertEquals("Unedited sibling off center", gray, decoded.getPixel(40, 80))
+            } finally {
+                decoded.recycle()
+            }
+            assertEquals(namedEdited, CollageStore.loadNamed(storage, editedName))
+            assertEquals(namedOriginal, CollageStore.loadNamed(storage, originalName))
+            assertArrayEquals(original, originalFile.readBytes())
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
