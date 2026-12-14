@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "status": "FROZEN_SOURCE_CANDIDATE_PENDING_INDEPENDENT_REVIEW",
+  "author": "publish_fixture2",
+  "branch": "gpt/gz5-publish-frame",
+  "authorization": "https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7712164512",
+  "base": {
+    "commit": "2f5ed39807bc9b2837f34a20709f529bb2f23b80",
+    "tree": "3276e7147d7d3170db9fdf16b35f6a0b34de3f0b"
+  },
+  "ownedPaths": [
+    "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+    "docs/pro-work/gz5-publish-frame/DRAFT.json"
+  ],
+  "source": {
+    "preimage": "4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1",
+    "candidate": "31f6c91098e7c695ce0ee75c72b8618bb7d34d1c",
+    "mode": "100644",
+    "delta": "+3/-0"
+  },
+  "change": "Before the existing 200 ms wall-clock sleep, advance exactly one Compose main-clock frame only while the first same-root publication remains unclaimed. Two comment lines explain the clock and absence of a global idle wait or Store read.",
+  "diagnosis": {
+    "fixture": "The post-tap loop in preimage lines951-955 supplies only wall-clock sleep after physical Invert returned.",
+    "host": "ProWorkspace publishes the edited document at1698-1706/1758-1763 and session in SideEffect5388-5433.",
+    "parent": "PhotoEditorScreen 445ba06b07ee01df6706c7a11dba88c52b3b4a3f uses the Pro LaunchedEffect4390-4421 and forwards the observer4340-4341.",
+    "testClock": "MainTestClock drives recomposition; autoAdvance is synchronization-driven. Android input dispatch advances before events and runs current tasks after the final event, without supplying a subsequent frame. advanceTimeByFrame advances scheduler tasks on the UI thread without awaiting global idleness.",
+    "observer": "NativeWorkStore invokes the publication observer on Dispatchers.IO under the mutex; a frame tick does not synchronously await that held Store operation.",
+    "primarySourceRef": "androidx/androidx@b48c5fd0d59e8692328da0b897ca7246a97c73bd",
+    "primarySourcePaths": [
+      "compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/MainTestClock.kt",
+      "compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/AbstractMainTestClock.kt",
+      "compose/ui/ui-test/src/androidMain/kotlin/androidx/compose/ui/test/AndroidInputDispatcher.android.kt"
+    ],
+    "limit": "The failed run reported by root shows the touch helper returned and no candidate was claimed. It did not instrument the virtual clock or establish a null-context production publication."
+  },
+  "preserved": [
+    "Single physical Invert; no additional gesture or reselection.",
+    "FIRST same-root publication ownership and exact full-B assertion, including context.",
+    "All A/B raw pending/previous/catalog, history, named-work and original-media custody checks.",
+    "Observer hold, fsynced proof, chunk/marker protocol and fresh-process recovery body.",
+    "210-second seed wall deadline; 180-second observer hold; unchanged private driver with 30-second stop reserve.",
+    "All ordinary and completed seed/reopen source.",
+    "No Store read, semantics query, global idle wait, or alternate-candidate filter in the new wait logic.",
+    "After claimed becomes true, the loop no longer initiates frame advancement; failure polling and wall-clock sleep remain."
+  ],
+  "verification": {
+    "preimageMatchesFrozenBaseTree": true,
+    "literalWholeFileReversalExact": true,
+    "authoredDiffOnlyThreeInsertedLines": true,
+    "fullTreeExpected": "Frozen base plus fixture replacement and this private DRAFT only; readbacks reported to root after publication.",
+    "runtimeValidation": false,
+    "sourceOnly": true,
+    "noCIReads": true,
+    "noRunnerOrProductionEdits": true,
+    "noLocalCheckoutOrSourceMirror": true
+  },
+  "createdUtc": "2026-12-14T20:05:00Z"
+}

@@ -952,6 +952,9 @@ class ProContextRecoveryTest {
             val deadline = android.os.SystemClock.elapsedRealtime() + 210_000L
             while (android.os.SystemClock.elapsedRealtime() < deadline) {
                 failure.get()?.let { throw AssertionError("Held-publication observer failed", it) }
+                // Wall-clock sleep does not drive recomposition. Tick only until the first
+                // publication is claimed; this performs no global idle wait or Store read.
+                if (!claimed.get()) compose.mainClock.advanceTimeByFrame()
                 Thread.sleep(200)
             }
             throw AssertionError("Seed cannot pass normally; held=" + held.get() +
