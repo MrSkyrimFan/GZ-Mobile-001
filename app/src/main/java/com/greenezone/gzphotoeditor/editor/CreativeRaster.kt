@@ -206,6 +206,22 @@ object CreativeRaster {
                 (clusters.size - 1).coerceAtLeast(0) * gap
         }
 
+        fun indent(word: String, leading: String, maxWidth: Float): String {
+            val indented = leading + word
+            if (width(indented) <= maxWidth) return indented
+            // Keep a fitting first word whole. An oversized word still gets at least
+            // its first grapheme on this line instead of an indentation-only wrap.
+            val firstInk = if (width(word) <= maxWidth) word else parts(word).first()
+            var low = 0
+            var high = leading.length
+            while (low < high) {
+                val mid = (low + high + 1) / 2
+                if (width(leading.take(mid) + firstInk) <= maxWidth) low = mid
+                else high = mid - 1
+            }
+            return leading.take(low) + word
+        }
+
         fun fitPrefix(value: String, maxWidth: Float): Int {
             val clusters = parts(value)
             var end = 0
@@ -223,9 +239,18 @@ object CreativeRaster {
         val wrapped = ArrayList<String>()
         val cleaned = content.take(500).dropLastWhile { Character.isHighSurrogate(it) }
         for (paragraph in cleaned.split('\n')) {
+            if (paragraph.isBlank()) {
+                wrapped.add("")
+                continue
+            }
+            val leading = paragraph.takeWhile { it == ' ' }
             var line = ""
-            for (word in paragraph.split(' ')) {
-                val test = if (line.isEmpty()) word else "$line $word"
+            for ((index, word) in paragraph.drop(leading.length).split(' ').withIndex()) {
+                val test = when {
+                    index == 0 && leading.isNotEmpty() -> spacing.indent(word, leading, maxWidth)
+                    line.isEmpty() -> word
+                    else -> "$line $word"
+                }
                 if (line.isNotEmpty() && spacing.width(test) > maxWidth) {
                     wrapped.add(line)
                     line = word

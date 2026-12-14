@@ -3,6 +3,9 @@ package com.greenezone.gzphotoeditor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -330,6 +334,153 @@ class AndroidRegularTextParagraphRouteTest {
                 image.recycle()
             }
             assertArrayEquals(original, fixture.read(input))
+        }
+    }
+
+    @Test fun basicCaptionKeepsInteriorIndentAndSoftWrapThroughNamedPngExport() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val width = 640
+        val height = 480
+        val background = Color.rgb(20, 32, 55)
+        val original = ByteArrayOutputStream().also { bytes ->
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(background)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally { bitmap.recycle() }
+        }.toByteArray()
+
+        val size = .06f
+        val measure = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(TextFont.MONO.family, Typeface.NORMAL)
+            textSize = size * height
+        }
+        val nearEdge = "MMMMMMMMM"
+        val spaceAdvance = measure.measureText(" ")
+        val wrapWidth = measure.measureText(nearEdge) + spaceAdvance * .25f
+        assertTrue(spaceAdvance >= 4f && measure.measureText(" $nearEdge") > wrapWidth)
+        assertTrue(measure.measureText("  Ñandú") < wrapWidth)
+        assertTrue(measure.measureText("$nearEdge end") > wrapWidth)
+        val baseline = "TOP\nÑandú\n\n$nearEdge\nend"
+        val indented = "TOP\n  Ñandú\n   \n    $nearEdge end"
+        val caption = TextOverlay(content = baseline, x = .29f, width = wrapWidth / .94f / width,
+            height = .65f, size = size, font = TextFont.MONO, align = TextAlignment.LEFT)
+        val peer = TextOverlay(content = "Peer", x = .77f, y = .74f, width = .26f, height = .20f,
+            color = Color.YELLOW)
+        val entry = EditDocument(creative = CreativeDocument(text = listOf(caption, peer)))
+        val expected = entry.copy(creative = entry.creative.copy(text = listOf(caption.copy(content = indented), peer)))
+        val name = "Basic caption indentation"
+        val sentinel = byteArrayOf(27, 5, 19)
+        RegularDngWorkspace(target).use { fixture ->
+            val source = fixture.png("basic-caption-original", original)
+            val controlOutput = fixture.png("basic-caption-control", sentinel)
+            val reopenedOutput = fixture.png("basic-caption-reopened", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, source, entry))
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val opened = editor.awaitRegular { it.uri == source && it.savedRef != null && it.document == entry }
+                selectText()
+                editor.sendOrdinaryPng(controlOutput) { assertArrayEquals(sentinel, fixture.read(controlOutput)) }
+                editor.waitText("Saved 640 × 480", substring = true)
+                val layers = compose.onNodeWithTag("regular-text-layers")
+                layers.performScrollToNode(hasText("Text 1", substring = false))
+                val selected = compose.onNodeWithText("Text 1", substring = false)
+                selected.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                selected.assertIsSelected()
+                layers.performScrollToNode(hasText("Edit words", substring = false))
+                tap("Edit words")
+                val field = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                field.performSemanticsAction(SemanticsActions.SetText) { set ->
+                    assertTrue(set(AnnotatedString(indented)))
+                }
+                assertEquals(indented, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                tap("Apply")
+                val edited = editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected }
+                assertEquals(opened.history.undo + entry, edited.history.undo)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == entry }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == expected && it.history == edited.history }
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(source, named.content.image)
+                assertEquals(expected, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project &&
+                    it.document == expected && it.clean == expected }
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.awaitRegular { it.ownerId == saved.ownerId && it.uri == source &&
+                    it.savedRef == saved.savedRef && it.document == expected }
+                val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+                compose.waitUntil(15_000) { canvas.isDisplayed() }
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.uri == source &&
+                    it.savedRef == saved.savedRef && it.document == expected }
+                assertEquals(listOf(indented, peer.content), reopened.document.creative.text.map { it.content })
+                val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+                compose.waitUntil(15_000) { options.isDisplayed() }
+                editor.sendOrdinaryPng(reopenedOutput) { assertArrayEquals(sentinel, fixture.read(reopenedOutput)) }
+                editor.waitText("Saved 640 × 480", substring = true)
+            }
+
+            fun decode(uri: Uri): Bitmap {
+                val bytes = fixture.read(uri)
+                return requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            }
+            val control = decode(controlOutput)
+            val reopened = decode(reopenedOutput)
+            try {
+                assertEquals(width to height, control.width to control.height)
+                assertEquals(width to height, reopened.width to reopened.height)
+                // Only the second line moves. The whitespace-only third line consumes
+                // one row and the near-full-width word and its soft continuation keep
+                // their positions from the independently authored control.
+                val bounds = Rect()
+                val glyphs = "Ñandú"
+                measure.getTextBounds(glyphs, 0, glyphs.length, bounds)
+                val secondBaseline = height / 2f - 1.21f * measure.textSize -
+                    (measure.ascent() + measure.descent()) / 2f
+                val firstRow = (secondBaseline + bounds.top).toInt() - 2
+                val lastRow = (secondBaseline + bounds.bottom).toInt() + 2
+                val secondLine = firstRow..lastRow
+                fun inkSpan(bitmap: Bitmap): IntRange {
+                    val pixels = IntArray(width * secondLine.count())
+                    bitmap.getPixels(pixels, 0, width, 0, secondLine.first, width, secondLine.count())
+                    val ink = pixels.indices.filter { Color.red(pixels[it]) >= 200 }.map { it % width }
+                    assertTrue("Expected visible second-line text", ink.size >= 30)
+                    return ink.min()..ink.max()
+                }
+                val first = inkSpan(control)
+                val shifted = inkSpan(reopened)
+                val expectedShift = measure.measureText("  ")
+                assertEquals(expectedShift, (shifted.first - first.first).toFloat(), 2f)
+                assertEquals(expectedShift, (shifted.last - first.last).toFloat(), 2f)
+                val before = IntArray(width)
+                val after = IntArray(width)
+                var firstLineVisible = false
+                var wrappedLineVisible = false
+                var peerVisible = false
+                for (y in 0 until height) {
+                    if (y in secondLine) continue
+                    control.getPixels(before, 0, width, 0, y, width, 1)
+                    reopened.getPixels(after, 0, width, 0, y, width, 1)
+                    if (y < secondLine.first && before.any { Color.red(it) >= 200 }) firstLineVisible = true
+                    if (y > secondLine.last && before.any { Color.blue(it) >= 200 }) wrappedLineVisible = true
+                    if (before.any { Color.red(it) >= 200 && Color.green(it) >= 200 && Color.blue(it) <= 60 }) {
+                        peerVisible = true
+                    }
+                    assertArrayEquals("Unchanged first line, wrapped text and peer at row $y", before, after)
+                }
+                assertTrue("Expected unchanged first line, later text and separate yellow caption",
+                    firstLineVisible && wrappedLineVisible && peerVisible)
+            } finally {
+                control.recycle()
+                reopened.recycle()
+            }
+            assertArrayEquals(original, fixture.read(source))
         }
     }
 

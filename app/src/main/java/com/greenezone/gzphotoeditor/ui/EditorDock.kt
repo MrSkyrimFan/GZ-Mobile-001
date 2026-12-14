@@ -9,14 +9,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -38,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -283,7 +289,7 @@ private fun AutoAdjustmentButton(label: String, enabled: Boolean, onAdjust: (() 
     key(mounted) {
         TextButton(onClick = {
             if (mounted.value) onAdjust { mounted.value }
-        }, enabled = enabled) {
+        }, enabled = enabled, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
             Text(label, color = EditorMint)
         }
     }
@@ -847,7 +853,7 @@ private fun CropDeck(
         )
     }
 }
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SingleAdjustment(
     title: String,
@@ -864,35 +870,38 @@ internal fun SingleAdjustment(
     inlineAction: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(46.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                title,
-                color = EditorWhite,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                String.format(Locale.US, "%+.2f", value) + valueSuffix,
-                color = EditorMint, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 5.dp)
-            )
-            inlineAction?.invoke()
-            // A retained accessibility action must belong to the same mounted Reset control.
-            key(resetControlKey) {
-                TextButton(
-                    onClick = onReset,
-                    enabled = enabled,
-                    modifier = Modifier.width(70.dp).height(44.dp),
-                    contentPadding = PaddingValues(0.dp)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val actionsBelow = inlineAction != null && (maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.5f)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                maxItemsInEachRow = if (actionsBelow) 1 else 2
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).align(Alignment.CenterVertically)
+                        .testTag("regular-adjustment-summary"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Reset", color = EditorMint, fontSize = 12.sp, maxLines = 1)
+                    Text(title, color = EditorWhite, fontWeight = FontWeight.Medium, fontSize = 14.sp,
+                        modifier = Modifier.weight(1f))
+                    Text(String.format(Locale.US, "%+.2f", value) + valueSuffix,
+                        color = EditorMint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    inlineAction?.invoke()
+                    // A retained accessibility action must belong to the same mounted Reset control.
+                    key(resetControlKey) {
+                        TextButton(
+                            onClick = onReset,
+                            enabled = enabled,
+                            modifier = Modifier.sizeIn(minWidth = 70.dp, minHeight = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp)
+                        ) {
+                            Text("Reset", color = EditorMint, fontSize = 12.sp)
+                        }
+                    }
                 }
             }
         }
@@ -910,12 +919,15 @@ internal fun SingleAdjustment(
                 inactiveTrackColor = Color(0xFF505967)
             ),
             thumb = {
-                Box(
-                    Modifier.size(19.dp)
-                        .clip(CircleShape)
-                        .background(if (enabled) EditorMint else EditorMuted)
-                        .border(2.dp, Color(0xFF1C2530), CircleShape)
-                )
+                // Material measures the inner gesture area from the track and thumb slots.
+                Box(Modifier.width(19.dp).height(48.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(19.dp)
+                            .clip(CircleShape)
+                            .background(if (enabled) EditorMint else EditorMuted)
+                            .border(2.dp, Color(0xFF1C2530), CircleShape)
+                    )
+                }
             },
             track = { sliderState ->
                 Canvas(Modifier.fillMaxWidth().height(6.dp)) {

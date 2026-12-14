@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
@@ -29,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import java.io.DataOutputStream
@@ -218,6 +220,73 @@ class AndroidCollageTileRecoveryTest {
                 source?.let { resolver.delete(it, null, null) }
                 folder.deleteRecursively()
             }
+        }
+    }
+
+    @Test fun inaccessibleSecondPhotoReopensCollapsedToolsAndExposesTileRecoveryActions() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-missing-preview-").toFile()
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.isDirectory || providerRoot.mkdirs())
+        val sources = Files.createTempDirectory(providerRoot.toPath(), "collage-missing-preview-").toFile()
+        val storage = privateStorage(activity, folder)
+        val mounted = mutableStateOf(false)
+        val allowPreview = CompletableDeferred<Unit>()
+        try {
+            fun source(name: String, color: Int): Pair<File, CollagePhoto> {
+                val file = File(sources, name)
+                val image = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(color)
+                    file.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally { image.recycle() }
+                val bytes = file.readBytes()
+                val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
+                return file to CollagePhoto(uri.toString(), sourceIdentity = ProMaskSourceRef(
+                    NamedProjectIdentity.version(bytes), bytes.size.toLong(), ProPixelSize(48, 48)))
+            }
+
+            val (kept, first) = source("kept.png", Color.BLUE)
+            val (missing, second) = source("missing.png", Color.RED)
+            val keptBytes = kept.readBytes()
+            val original = CollageDocument(listOf(first, second))
+            val displayed = mutableStateOf(original)
+            assertTrue(missing.delete())
+            rule.setContent {
+                if (mounted.value) {
+                    val session = remember { mutableStateOf(CollageWorkspaceSession(entryDocument = original,
+                        selectedPhoto = 0, section = CollageSection.TEMPLATES, toolsExpanded = false)) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(displayed.value, { displayed.value = it }, {}, {},
+                            session.value, { session.value = it }, beforePreviewRender = { allowPreview.await() })
+                    }
+                }
+            }
+            rule.runOnIdle { mounted.value = true }
+            rule.onNodeWithTag("collage-tile-actions").assertDoesNotExist()
+            allowPreview.complete(Unit)
+
+            waitForText("Photo 2 is inaccessible. Relink its source or replace the tile.")
+            rule.onNodeWithText("Photo 2").assertIsSelected()
+            rule.onNodeWithTag("collage-controls-dock").performScrollToNode(hasTestTag("collage-tile-actions"))
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Relink source"))
+            rule.onNodeWithText("Relink source").assertIsDisplayed().assertIsEnabled()
+            choose("collage-tile-actions", "Replace")
+            waitForText("Replace selected photo?")
+            rule.onNodeWithText("Choose photo").assertIsEnabled()
+            dialogAction("Cancel")
+
+            rule.runOnIdle { assertEquals(original, displayed.value) }
+            assertArrayEquals(keptBytes, kept.readBytes())
+            assertFalse(missing.exists())
+        } finally {
+            allowPreview.complete(Unit)
+            if (mounted.value) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            check(sources.deleteRecursively())
+            check(folder.deleteRecursively())
         }
     }
 

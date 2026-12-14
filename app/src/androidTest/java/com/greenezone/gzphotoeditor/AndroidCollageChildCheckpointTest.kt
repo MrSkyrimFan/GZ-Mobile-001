@@ -1741,12 +1741,14 @@ class AndroidCollageChildCheckpointTest {
         val mounted = mutableStateOf(true)
         val displayed = mutableStateOf(CollageDocument())
         var selection: Uri? = null
+        var launches = 0
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
                     input: I, options: ActivityOptionsCompat?) {
                     check(contract is ActivityResultContracts.OpenDocument)
                     assertArrayEquals(arrayOf("image/*"), input as Array<*>)
+                    launches++
                     val uri = selection
                     if (uri == null) dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
                     else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
@@ -1792,12 +1794,25 @@ class AndroidCollageChildCheckpointTest {
                 }
             }
 
-            option("Resume tile editing…")
+            fun chooseSeparateOriginal(expectedLaunches: Int) {
+                option("Resume tile editing…")
+                waitText("Locate an original to resume tile editing")
+                rule.onNodeWithText("The saved tile edit for Photo 2 needs its original. " +
+                    "The collage’s originals were already checked.").assertIsDisplayed()
+                rule.runOnIdle {
+                    assertEquals(expectedLaunches, launches)
+                    assertEquals(CollageDocument(), displayed.value)
+                }
+                assertEquals(before, CollageChildRecoveryStore.read(storage))
+                assertEquals(parent, CollageRootRecoveryStore.read(storage))
+                dialog("Choose original")
+            }
+            chooseSeparateOriginal(0)
             waitText("Original selection canceled. Your tile editing draft is unchanged.")
             assertEquals(before, CollageChildRecoveryStore.read(storage))
             assertEquals(parent, CollageRootRecoveryStore.read(storage))
             rule.runOnIdle { selection = uri(changedFile) }
-            option("Resume tile editing…")
+            chooseSeparateOriginal(1)
             waitText("Could not verify the original photo. Your tile editing draft is unchanged.")
             assertEquals(before, CollageChildRecoveryStore.read(storage))
             assertEquals(parent, CollageRootRecoveryStore.read(storage))
@@ -1807,7 +1822,7 @@ class AndroidCollageChildCheckpointTest {
                 assertEquals(CollageDocument(), displayed.value)
                 selection = uri(replacementFile)
             }
-            option("Resume tile editing…")
+            chooseSeparateOriginal(2)
             waitText("Tile draft resumed")
             rule.runOnIdle { assertEquals(initial, displayed.value) }
             val recovered = requireNotNull(CollageChildRecoveryStore.read(storage).draft)
@@ -1891,12 +1906,14 @@ class AndroidCollageChildCheckpointTest {
         val mounted = mutableStateOf(true)
         val displayed = mutableStateOf(CollageDocument())
         var selection: Uri? = null
+        var launches = 0
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
                     input: I, options: ActivityOptionsCompat?) {
                     check(contract is ActivityResultContracts.OpenDocument)
                     assertArrayEquals(arrayOf("image/*"), input as Array<*>)
+                    launches++
                     val picked = selection
                     if (picked == null) dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
                     else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(picked))
@@ -1966,20 +1983,35 @@ class AndroidCollageChildCheckpointTest {
                 }
             }
 
-            if (!interrupted) {
+            fun chooseSharedOriginal(expectedLaunches: Int) {
                 option("Resume tile editing…")
+                waitText("Locate an original to resume tile editing")
+                rule.onNodeWithText("The requested original is used by Photo 2 in the saved collage " +
+                    "and by the saved tile edit.").assertIsDisplayed()
+                rule.runOnIdle {
+                    assertEquals(expectedLaunches, launches)
+                    assertEquals(CollageDocument(), displayed.value)
+                }
+                assertEquals(before, CollageChildRecoveryStore.read(storage))
+                assertEquals(parent, CollageRootRecoveryStore.read(storage))
+                assertEquals(other, CollageRootRecoveryStore.read(storage, otherSlot))
+                dialog("Choose original")
+            }
+            if (!interrupted) {
+                chooseSharedOriginal(0)
                 waitText("Original selection canceled. Your tile editing draft is unchanged.")
                 assertEquals(before, CollageChildRecoveryStore.read(storage))
                 assertEquals(parent, CollageRootRecoveryStore.read(storage))
                 rule.runOnIdle { selection = uri(neighbor) }
-                option("Resume tile editing…")
+                chooseSharedOriginal(1)
                 waitText("Could not verify the original photo. Your tile editing draft is unchanged.")
                 assertEquals(before, CollageChildRecoveryStore.read(storage))
                 assertEquals(parent, CollageRootRecoveryStore.read(storage))
                 rule.runOnIdle { selection = newUri }
+                chooseSharedOriginal(2)
+            } else {
+                option("Resume tile editing…")
             }
-
-            option("Resume tile editing…")
             waitText("Tile draft resumed")
             val adopted = initial.copy(photos = listOf(sibling, selected.copy(uri = newUri.toString())))
             rule.runOnIdle { assertEquals(adopted, displayed.value) }

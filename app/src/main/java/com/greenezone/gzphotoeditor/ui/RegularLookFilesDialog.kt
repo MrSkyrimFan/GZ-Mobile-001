@@ -42,7 +42,8 @@ private data class LookFileExport(val bytes: ByteArray, val original: Uri?)
 
 @Composable
 internal fun RegularLookFilesDialog(
-    saved: List<Look>, original: Uri?, onLibraryChanged: () -> Unit, onClose: () -> Unit
+    saved: List<Look>, original: Uri?, onLibraryChanged: () -> Unit, onClose: () -> Unit,
+    savedLookRevision: Long = SavedLooks.revisions.value
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -152,6 +153,10 @@ internal fun RegularLookFilesDialog(
                 TextButton(onClick = {
                     if (isBusy() || incoming != null) return@TextButton
                     val look = selected ?: return@TextButton
+                    if (!SavedLooks.isCurrent(savedLookRevision)) {
+                        status = "Saved looks changed. Select the look again."
+                        return@TextButton
+                    }
                     status = null
                     try {
                         val label = requireNotNull(RegularLookFile.normalizedName(look.name))
