@@ -58,6 +58,22 @@ class ProBevelRangeCodecTest {
             assertEquals(oldWire, ProStore.encode(project.resetDocument))
         }
 
+        // An independently authored earlier pointwise range can coexist with the old bevel.
+        val earlierPoint = JSONObject(oldWire).put("version", 47)
+        stack(earlierPoint).put("version", 3)
+        effect(earlierPoint, 0).put("brightnessRange",
+            JSONObject("""{"minimum":64,"maximum":191,"softness":0}"""))
+        val earlierPointWire = earlierPoint.toString()
+        val earlierPointDocument = requireNotNull(ProStore.decode(earlierPointWire))
+        assertEquals(earlierPointWire, ProStore.encode(earlierPointDocument))
+        val extendedPointDocument = replaceBevel(earlierPointDocument, oldBevel.copy(
+            brightnessRange = ProEffectBrightnessRange(80, 191, 16, ProEffectRangeChannel.RED)))
+        val extendedPointWire = ProStore.encode(extendedPointDocument)
+        assertEquals(142, JSONObject(extendedPointWire).getInt("version"))
+        assertEquals(extendedPointDocument, ProStore.decode(extendedPointWire))
+        assertEquals(earlierPointWire, ProStore.encode(
+            replaceBevel(requireNotNull(ProStore.decode(extendedPointWire)), oldBevel)))
+
         val range = ProEffectBrightnessRange(80, 191, 16, ProEffectRangeChannel.RED)
         val source = requireNotNull(oldBevel.insetBevel).source
         val mask = ProPaintedEffectMask(maskId, bevelId, layerId, placement, source,
@@ -103,6 +119,8 @@ class ProBevelRangeCodecTest {
             assertNull(label, ProStore.decode(raw.toString()))
             assertEquals("The valid native work remains recoverable after $label", valid, ProStore.decode(wire))
         }
+        reject("Unknown future format") { it.put("version", 143) }
+        reject("Fractional native version") { it.put("version", 142.5) }
         reject("Ranged photo bevel cannot claim v141") { it.put("version", 141) }
         reject("Ranged photo bevel cannot claim v36") { it.put("version", 36) }
         assertNull("v142 requires its photo bevel range", ProStore.decode(
@@ -157,6 +175,27 @@ class ProBevelRangeCodecTest {
         val invalidReset = JSONObject(oldWire).put("version", 142)
         assertNull("An invalid v142 reset must not silently fall back to the current work",
             ProStore.decodeProject(JSONObject(wire).put("resetDocument", invalidReset).toString()))
+        val missingStackReset = JSONObject(oldWire).put("version", 142)
+        missingStackReset.getJSONArray("layers").getJSONObject(0).remove("effectStack")
+        assertNull("A v142 reset without an effect stack cannot take legacy fallback",
+            ProStore.decodeProject(JSONObject(wire).put("resetDocument", missingStackReset).toString()))
+        val emptyReset = JSONObject().put("empty", true).put("version", 142)
+        assertNull("A v142 reset cannot bypass validation through empty",
+            ProStore.decodeProject(JSONObject(wire).put("resetDocument", emptyReset).toString()))
+
+        val reverseWire = ProStore.encodeProject(old, valid).toString(Charsets.UTF_8)
+        assertEquals(36, JSONObject(reverseWire).getInt("version"))
+        assertEquals(142, JSONObject(reverseWire).getJSONObject("resetDocument").getInt("version"))
+        val reverse = requireNotNull(ProStore.decodeProject(reverseWire))
+        assertEquals(oldWire, ProStore.encode(reverse.document))
+        assertEquals(valid, reverse.resetDocument)
+        val legacyOptional = JSONObject().put("version", 5).put("layers", JSONArray())
+        val legacyFallback = requireNotNull(ProStore.decodeProject(
+            JSONObject(oldWire).put("resetDocument", legacyOptional).toString()))
+        assertEquals("The earlier unstructured optional-baseline fallback is retained", old,
+            legacyFallback.document)
+        assertEquals(old, legacyFallback.resetDocument)
+
         val recovered = requireNotNull(ProStore.decodeProject(
             ProStore.encodeProject(valid, old).toString(Charsets.UTF_8)))
         assertEquals(valid, recovered.document)
