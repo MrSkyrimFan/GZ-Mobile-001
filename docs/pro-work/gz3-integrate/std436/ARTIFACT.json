@@ -1,0 +1,56 @@
+{
+  "metadata": {
+    "id": 16715398254,
+    "name": "gz-editor-pro-debug",
+    "size_in_bytes": 35651433,
+    "url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16715398254",
+    "archive_download_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/actions/artifacts/16715398254/zip",
+    "expired": false,
+    "created_at": "2026-12-14T03:51:08Z",
+    "expires_at": "2027-03-14T03:43:20Z",
+    "updated_at": "2026-12-14T03:51:08Z",
+    "digest": "sha256:79a3c5af5645f3c48aa08f95f277809ca9aedff013a71137f68558bae4d47669",
+    "workflow_run": {
+      "id": 49207272247,
+      "repository_id": 1466079323,
+      "head_repository_id": 1466079323,
+      "head_branch": "codex/frame-s06-carry",
+      "head_sha": "1ac1cccf0fc9fa47379aef541920d291e4b80394"
+    }
+  },
+  "zip": {
+    "bytes": 35651433,
+    "sha256": "79a3c5af5645f3c48aa08f95f277809ca9aedff013a71137f68558bae4d47669",
+    "entries": [
+      "app-debug.apk"
+    ],
+    "crc": "PASS"
+  },
+  "apk": {
+    "bytes": 71091880,
+    "sha256": "b4d4c7335e73945b984fa82aba4a29009f9fad167a51d3884d1492a267b3d8c2"
+  },
+  "verification": {
+    "status": "pending bounded producer-format support",
+    "initial_error": "Trailing data in signed data",
+    "initial_verifier_sha256": "b9ba1d0522cabbeec102c5ed18747b881e366abc95d388f4941bc39142ab4f3e",
+    "diagnosis": {
+      "signed_data_bytes": 808,
+      "digests_field_bytes": 44,
+      "certificates_field_bytes": 748,
+      "attributes_field_bytes": 0,
+      "remaining_bytes": 4,
+      "remaining_hex": "00000000",
+      "algorithm": "0x0103",
+      "outer_ids": [
+        "0x7109871a",
+        "0x42726577"
+      ]
+    }
+  },
+  "limits": [
+    "No separate certificate receipt/source stamp in canonical Standard artifact",
+    "Fresh runner debug signers are recorded per run, not assumed equal",
+    "v2 proof must complete before release recommendation"
+  ]
+}

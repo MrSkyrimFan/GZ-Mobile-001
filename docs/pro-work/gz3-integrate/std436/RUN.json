@@ -1,0 +1,18 @@
+{
+  "run": 49207272247,
+  "attempt": 1,
+  "event": "pull_request",
+  "head": "1ac1cccf0fc9fa47379aef541920d291e4b80394",
+  "verify_job": 151378487796,
+  "workflow_blob": "82c3788c5248ace8419e2e143f344586e0931b76",
+  "original_log_characters": 340324,
+  "checkout": "04e617090bc5bf825098749c6239d22d9baa6a44",
+  "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d",
+  "ordered_parents": [
+    "cd282f90f6d9bb6171d706e012a8384871edeb91",
+    "1ac1cccf0fc9fa47379aef541920d291e4b80394"
+  ],
+  "build": "BUILD SUCCESSFUL in7m07s; unfiltered JVM and both APK assemblies",
+  "standard_android": "skipped; no Android qualification extension",
+  "capability_probe": "read-only completed original Standard, no rerun"
+}

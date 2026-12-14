@@ -1,0 +1,99 @@
+{
+  "recorded_at": "2026-12-14 18:11:32 UTC",
+  "role": "Pro3",
+  "mode": "Reserve",
+  "assignment": 7708464027,
+  "standing": 7708655967,
+  "index": 7708488650,
+  "delivery": "2026-12-14T17:50:37Z",
+  "intake_cutoff": "2026-12-14T21:35:00Z",
+  "handoff_cutoff": "2026-12-14T21:49:00Z",
+  "owner_override": "Reserve continues until further notice; report refill to Lance, no automatic Sol reactivation",
+  "base": {
+    "commit": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "tree": "99d53b29cfe062ba1085fc5ad420171251ab397d"
+  },
+  "standard": {
+    "pr": 437,
+    "head": "56e6d99c5614ebd65640a912a5cf9adf5ca785a0",
+    "base": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "event": "pull_request",
+    "reader": "Pro3 root",
+    "slot": "7708861862",
+    "last_request_started": "2026-12-14 18:08:02 UTC",
+    "last_request_reason": "initial discovery binding and jobs",
+    "id": 49355732796,
+    "attempt": 1,
+    "status": "in_progress",
+    "conclusion": null,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49355732796"
+  },
+  "psd": {
+    "app": "3a609650c1f35decaff69ff57b7e9e25a6e8b044",
+    "tree": "ea7853a4a24aa3219620ba1b898a00f358e8f65d",
+    "base": "3e9d6020bd193586139dd2a1eba6b0db2d22e09e",
+    "check": "4e08a8e6d5f96fd7459c125769bb9fa165bb7e4e",
+    "check_tree": "6b8f931bc254cacfc7af3b14e54859a276420846",
+    "branch": "gpt/gz3-check-resource",
+    "event": "push",
+    "id": 49355105313,
+    "attempt": 1,
+    "status": "in_progress",
+    "publication_started": "2026-12-14 18:01:59 UTC",
+    "last_request_started": "2026-12-14 18:08:02 UTC",
+    "evidence_owner": "Pro3 root",
+    "selectors": [
+      "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#literalResourcesKeepIdentityOrderAndExistingAdmissionBounds",
+      "com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery"
+    ],
+    "scope": "two PSD resource methods; original JVM/build/signing; API29/35",
+    "monitoring": "owned foreground only; no helper reads",
+    "last_request_reason": "scheduled first scoped build/tier status",
+    "conclusion": null,
+    "url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49355105313",
+    "workflow_id": 435313715,
+    "created_at": "2026-12-14T18:02:03Z",
+    "accepted_read_completed": "2026-12-14 18:04:56 UTC"
+  },
+  "canonical": {
+    "commit": "2af1437b1e0e3f26e22cbf167a4536a974d535f0",
+    "tree": "69b130e607d04c257b125fa7eafd8350f3cc8e62",
+    "branch": "gpt/gz3-ledger-436",
+    "blobs": {
+      "docs/PRE_VIDEO_CHILD_EVIDENCE.md": "445a497533eb0e56ead35ae2d89083adb34d9948",
+      "docs/WORK_LEDGER.md": "eeb19e65c228278bdac6ad396f8c9c7d6c56f1b9"
+    },
+    "scope": "436 exact integration plus separately qualified unmerged Canon/R07; all statuses/old failures unchanged",
+    "review": "root and co-author consistency clear; separate non-author pending",
+    "carry": "Astra approved compatible product carry only; not occupied437"
+  },
+  "guides": {
+    "source": "CLEAR",
+    "commit": "614a4a5d3203a06f161c0028fd6367a70a655c1b",
+    "decision": "7708655967",
+    "insertion_only": true,
+    "ag": "ce50188d5bd0bdc7b7064c0851f6e02274a29880",
+    "parallel": "c41a92b5742fecf717310e5d54aa4efc6e20ff8b",
+    "approval": "pending Astra and separate non-author",
+    "independent_non_author": "actions_review CLEAR",
+    "astra_review_comment": 7709050407,
+    "carry": "pending Astra"
+  },
+  "capability": {
+    "connector": "metadata/full log/Git objects/artifact materialization verified",
+    "local_apk": "initial strict reader failed on official producer's optional empty fourth LP element; bounded source-supported parser revision pending",
+    "initial_verifier_sha256": "b9ba1d0522cabbeec102c5ed18747b881e366abc95d388f4941bc39142ab4f3e",
+    "failure": "Trailing data in signed data",
+    "no_signer_success_claimed": true,
+    "no_release_recommendation": true
+  },
+  "board_through": "2026-12-14T18:07:00Z",
+  "authority": "Astra alone slots/merges; original submitters own acknowledged PRs; root sole Standard/PSD reader",
+  "holds": [
+    "S03 host/fixture corrected joint preflight pending",
+    "no handset, Video or release",
+    "no PR without Astra named slot",
+    "Sol parked"
+  ],
+  "counts": "18 implementation +5 awaiting qualification =23"
+}
