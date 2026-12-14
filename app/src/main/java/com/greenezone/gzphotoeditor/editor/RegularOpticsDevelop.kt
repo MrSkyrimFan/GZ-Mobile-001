@@ -33,7 +33,8 @@ internal fun RegularDevelopSource.writeDevelopedPng(
         return writePng(destination, exposure, checkActive)
     }
     val colorSpace = PrecisionTiff16.ColorSpace.SRGB
-    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, w, h ->
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory,
+        originalPngDelivery = true) { source, w, h ->
         val delivery = source.withDeliverySharpening(w, h, colorSpace, sharpenOutput, checkActive)
         PrecisionPng16.writeLinearSrgb(
             w, h, destination, hasAlpha = delivery.hasAlpha,
@@ -112,6 +113,26 @@ internal fun RegularDevelopSource.developedProxy(
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
     val display = PrecisionTiff16.ColorSpace.SRGB
+    val lens = document.precisionLens
+    val calibrationProfile = lens.calibrationProfile
+    if (proof == null && this is RegularRawCameraSource && format == RegularPrecisionFormat.CANON_450D_CR2 &&
+        calibrationProfile != null && document.copy(precisionLens = RegularLensEdits()).hasExposureOnlyPrecisionDevelop()) {
+        require(document.supportsPrecisionRecipe())
+        require(calibrationProfile.matchesSource(format, identity)) { "The lens calibration does not match this source." }
+        val nativeWidth = identity.width
+        val nativeHeight = identity.height
+        val longer = maxOf(nativeWidth, nativeHeight)
+        val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
+        val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
+        val source = canon450dOpticalPreviewRows(checkActive)
+        val optics = RegularOptics.forCanon450dProjectedPreview(width, lens.calibration(nativeWidth, nativeHeight),
+            source.read)
+        // Keep interpolation on the native grid and omit only destination sites the display cannot sample.
+        val projected = RegularLinearRows(hasAlpha = false) { y, row ->
+            optics.writeRow((2 * y + 1) * nativeHeight / (2 * height), row, checkActive)
+        }
+        return projected.toPrecisionSdrProxy(width, height, maxEdge, exposure, checkActive)
+    }
     val sampled = proof?.sampleSpace(document.precisionProfile, inputWorkingProfile(), display) ?: display
     return withDevelopedRows(sampled, document, checkActive, scratchDirectory, maxEdge) {
             source, sourceWidth, sourceHeight ->
@@ -125,10 +146,13 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     checkActive: () -> Unit,
     scratchDirectory: File?,
     previewEdge: Int? = null,
+    originalPngDelivery: Boolean = false,
     output: (RegularLinearRows, Int, Int) -> T
 ): T {
     require(document.verticalUpright == 0f && document.horizontalUpright == 0f && document.supportsPrecisionRecipe())
-    document.precisionLens.calibrationProfile?.let {
+    val lensEdits = document.precisionLens
+    val calibrationProfile = lensEdits.calibrationProfile
+    calibrationProfile?.let {
         require(it.matchesSource(format, identity)) { "The lens calibration does not match this source." }
     }
     val profile = document.precisionProfile
@@ -136,9 +160,16 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
         profile.working(requireNotNull(inputWorkingProfile()) { "This source cannot use a working-profile edit." }).space
     val unbalanced = if (profile.isNeutral) linearRows(colorSpace, checkActive) else profiledRows(profile, checkActive)
     val source = unbalanced.withPrecisionWhiteBalance(identity.width, identity.height, document, working, checkActive)
-    val optical = if (document.precisionLens.isNeutral) source else {
-        val lens = RegularOptics(identity.width, identity.height, source.hasAlpha,
-            document.precisionLens.calibration(identity.width, identity.height), source.read)
+    val optical = if (lensEdits.isNeutral) source else {
+        val calibration = lensEdits.calibration(identity.width, identity.height)
+        val lens = if (originalPngDelivery && previewEdge == null && calibrationProfile != null &&
+            this is RegularRawCameraSource &&
+            format == RegularPrecisionFormat.CANON_450D_CR2 && !source.hasAlpha
+        ) {
+            RegularOptics.forCanon450dNativeDelivery(calibration, source.read)
+        } else {
+            RegularOptics(identity.width, identity.height, source.hasAlpha, calibration, source.read)
+        }
         RegularLinearRows(source.hasAlpha) { y, row -> lens.writeRow(y, row, checkActive) }
     }
     val perspective = document.precisionPerspective

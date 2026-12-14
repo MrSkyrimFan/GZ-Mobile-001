@@ -129,13 +129,24 @@ internal data class RegularLensCalibration(
  * Pulls undistorted output pixels from the original linear RGB(A) grid. A short source-row cache
  * belongs to one sequential render. A failed or canceled row never updates the destination.
  */
-internal class RegularOptics(
+internal class RegularOptics private constructor(
     private val width: Int,
     private val height: Int,
     private val hasAlpha: Boolean,
     private val calibration: RegularLensCalibration,
+    private val previewColumns: IntArray?,
+    private val useCanon450dWindow: Boolean,
     private val readSourceRow: (Int, FloatArray) -> Unit
 ) {
+    constructor(
+        width: Int,
+        height: Int,
+        hasAlpha: Boolean,
+        calibration: RegularLensCalibration,
+        readSourceRow: (Int, FloatArray) -> Unit
+    ) : this(width, height, hasAlpha, calibration, previewColumns = null,
+        useCanon450dWindow = false, readSourceRow = readSourceRow)
+
     init {
         require(width in 1..MAX_EDGE && height in 1..MAX_EDGE &&
             width.toLong() * height <= MAX_PIXELS)
@@ -144,51 +155,73 @@ internal class RegularOptics(
     private val channels = if (hasAlpha) 4 else 3
     private val quadraticShading = calibration.quadraticShading
     private val rowSize = width * channels
-    private val output = FloatArray(rowSize)
+    private val output = FloatArray((previewColumns?.size ?: width) * channels)
     private val sample = DoubleArray(2)
     private val cache = Array(minOf(
-        height, MAX_CACHE_ROWS, MAX_CACHE_FLOATS / rowSize,
+        height,
+        if (useCanon450dWindow) (CANON_450D_SAMPLE_FLOATS - output.size) / rowSize
+        else minOf(MAX_CACHE_ROWS, MAX_CACHE_FLOATS / rowSize),
         maxOf(MIN_CACHE_ROWS, calibration.sourceRowWindow(height))
     )) { FloatArray(rowSize) }
     private val rows = IntArray(cache.size) { -1 }
+    private val slotsByRow = if (useCanon450dWindow) IntArray(height) { -1 } else null
     private val use = LongArray(cache.size)
     private var generation = 0L
 
     fun writeRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
-        require(y in 0 until height && destination.size >= rowSize)
+        require(y in 0 until height && destination.size >= output.size)
         checkActive()
+        val columns = previewColumns
         if (calibration.neutral) {
-            sourceRow(y, checkActive).copyInto(output)
-        } else {
-            val lens = calibration
-            val ny = ((y + .5) / height - lens.centerY) / lens.focalY
-            for (x in 0 until width) {
-                if (x and 31 == 0) checkActive()
-                val nx = ((x + .5) / width - lens.centerX) / lens.focalX
-                val r2 = nx * nx + ny * ny
-                val r4 = r2 * r2
-                val r6 = r4 * r2
-                val common = 1.0 + lens.radial1 * r2 + lens.radial2 * r4 + lens.radial3 * r6
-                val tangentX = 2 * lens.tangent1 * nx * ny + lens.tangent2 * (r2 + 2 * nx * nx)
-                val tangentY = lens.tangent1 * (r2 + 2 * ny * ny) + 2 * lens.tangent2 * nx * ny
-                val greenX = (lens.centerX + lens.focalX * (nx * common + tangentX)) * width - .5
-                val greenY = (lens.centerY + lens.focalY * (ny * common + tangentY)) * height - .5
-                val dx = nx * r2 * lens.focalX * width
-                val dy = ny * r2 * lens.focalY * height
-                val shading = 1.0 + quadraticShading * r2 + lens.shading2 * r4 + lens.shading3 * r6
-                val offset = x * channels
-                sampleChannel(greenX, greenY, 1, checkActive)
-                output[offset + 1] = (sample[0] / shading).toFloat()
-                if (hasAlpha) output[offset + 3] = sample[1].toFloat()
-                sampleChannel(greenX + dx * lens.redRadial, greenY + dy * lens.redRadial, 0, checkActive)
-                output[offset] = (sample[0] / shading).toFloat()
-                sampleChannel(greenX + dx * lens.blueRadial, greenY + dy * lens.blueRadial, 2, checkActive)
-                output[offset + 2] = (sample[0] / shading).toFloat()
+            val source = sourceRow(y, checkActive)
+            if (columns == null) {
+                source.copyInto(output)
+            } else {
+                for (index in columns.indices) {
+                    if (index and 31 == 0) checkActive()
+                    val offset = columns[index] * channels
+                    source.copyInto(output, index * channels, offset, offset + channels)
+                }
             }
+        } else if (columns == null) {
+            warpRow(y, width, checkActive) { it }
+        } else {
+            warpRow(y, columns.size, checkActive) { columns[it] }
         }
         require(output.all { it.isFinite() }) { "The correction produced a nonfinite sample." }
         checkActive()
         output.copyInto(destination)
+    }
+
+    private inline fun warpRow(
+        y: Int, columnCount: Int, noinline checkActive: () -> Unit, nativeColumn: (Int) -> Int
+    ) {
+        val lens = calibration
+        val ny = ((y + .5) / height - lens.centerY) / lens.focalY
+        for (column in 0 until columnCount) {
+            if (column and 31 == 0) checkActive()
+            val x = nativeColumn(column)
+            val nx = ((x + .5) / width - lens.centerX) / lens.focalX
+            val r2 = nx * nx + ny * ny
+            val r4 = r2 * r2
+            val r6 = r4 * r2
+            val common = 1.0 + lens.radial1 * r2 + lens.radial2 * r4 + lens.radial3 * r6
+            val tangentX = 2 * lens.tangent1 * nx * ny + lens.tangent2 * (r2 + 2 * nx * nx)
+            val tangentY = lens.tangent1 * (r2 + 2 * ny * ny) + 2 * lens.tangent2 * nx * ny
+            val greenX = (lens.centerX + lens.focalX * (nx * common + tangentX)) * width - .5
+            val greenY = (lens.centerY + lens.focalY * (ny * common + tangentY)) * height - .5
+            val dx = nx * r2 * lens.focalX * width
+            val dy = ny * r2 * lens.focalY * height
+            val shading = 1.0 + quadraticShading * r2 + lens.shading2 * r4 + lens.shading3 * r6
+            val offset = column * channels
+            sampleChannel(greenX, greenY, 1, checkActive)
+            output[offset + 1] = (sample[0] / shading).toFloat()
+            if (hasAlpha) output[offset + 3] = sample[1].toFloat()
+            sampleChannel(greenX + dx * lens.redRadial, greenY + dy * lens.redRadial, 0, checkActive)
+            output[offset] = (sample[0] / shading).toFloat()
+            sampleChannel(greenX + dx * lens.blueRadial, greenY + dy * lens.blueRadial, 2, checkActive)
+            output[offset + 2] = (sample[0] / shading).toFloat()
+        }
     }
 
     private fun sampleChannel(x: Double, y: Double, channel: Int, checkActive: () -> Unit) {
@@ -221,12 +254,14 @@ internal class RegularOptics(
     }
 
     private fun sourceRow(y: Int, checkActive: () -> Unit): FloatArray {
-        val found = rows.indexOf(y)
+        val found = slotsByRow?.get(y) ?: rows.indexOf(y)
         if (found >= 0) {
             use[found] = ++generation
             return cache[found]
         }
         val slot = rows.indexOf(-1).takeIf { it >= 0 } ?: use.indices.minBy { use[it] }
+        val evicted = rows[slot]
+        if (evicted >= 0) slotsByRow?.set(evicted, -1)
         rows[slot] = -1
         val row = cache[slot]
         row.fill(Float.NaN)
@@ -236,6 +271,7 @@ internal class RegularOptics(
         if (hasAlpha) require((3 until row.size step channels).all { row[it] in 0f..1f })
         checkActive()
         rows[slot] = y
+        slotsByRow?.set(y, slot)
         use[slot] = ++generation
         return row
     }
@@ -247,5 +283,28 @@ internal class RegularOptics(
         private const val MAX_CACHE_ROWS = 64
         // Retain the previous worst-case sample payload of twelve maximum-width RGBA rows.
         private const val MAX_CACHE_FLOATS = MIN_CACHE_ROWS * MAX_EDGE * 4
+        // Both Canon optical paths budget the source window and their own output row together.
+        private const val CANON_450D_SAMPLE_FLOATS = 8 * 1024 * 1024 / 4
+
+        fun forCanon450dProjectedPreview(
+            previewWidth: Int, calibration: RegularLensCalibration, readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics {
+            require(previewWidth in 1..PrecisionPng16.MAX_EDGE)
+            val camera = CanonCr2Layout.EOS_450D
+            val columns = IntArray(previewWidth) { (2 * it + 1) * camera.outputWidth / (2 * previewWidth) }
+            return forCanon450d(calibration, columns, readSourceRow)
+        }
+
+        fun forCanon450dNativeDelivery(
+            calibration: RegularLensCalibration, readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics = forCanon450d(calibration, null, readSourceRow)
+
+        private fun forCanon450d(
+            calibration: RegularLensCalibration, previewColumns: IntArray?, readSourceRow: (Int, FloatArray) -> Unit
+        ): RegularOptics {
+            val camera = CanonCr2Layout.EOS_450D
+            return RegularOptics(camera.outputWidth, camera.outputHeight, false, calibration, previewColumns,
+                useCanon450dWindow = true, readSourceRow = readSourceRow)
+        }
     }
 }
