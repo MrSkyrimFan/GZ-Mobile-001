@@ -1,5 +1,5 @@
 {
-  "status": "IN_PROGRESS_SOURCE_ONLY",
+  "status": "FROZEN_SOURCE_REVIEWED_NOT_RUNTIME_QUALIFIED",
   "author": "publish_fixture2",
   "base": "3b82b996e501c06eaf7458e3689ead12570549f8",
   "baseTree": "3a0b76e28ceff82765743e451a07ef18b145a599",
@@ -9,7 +9,7 @@
     "test": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
     "driver": "f746c2b2139cf758529c033a9975f08a9ab56057"
   },
-  "updatedUtc": "2026-12-14 19:26:01 UTC",
+  "updatedUtc": "2026-12-14 19:30:12 UTC",
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "handoff": "2026-12-14T21:49:00Z",
@@ -31,19 +31,69 @@
   ],
   "knownRisk": "Strict first B can expose source scheduling risk of null/old settled context; no skipping, weakening, or production edit.",
   "remaining": [
-    "Independent driver/source review and any corrections",
-    "Claimed-only full-tree readbacks",
-    "Root composed-source qualification"
+    "Root composes fixture with frozen production seam2c8, strips private paths from application tree, binds private driver/workflow, and owns qualification."
   ],
   "limits": "No compilation, runtime, CI status, logs, artifacts, PR, merge, local checkout or source mirror. Root solely owns CI and composition.",
   "sourceCheckpoint": {
-    "commit": "485aa3cc9e452003038de30d6b1990f4e1eb18ec",
-    "testBlob": "f2d7361ef04c39cffd11b9e7a9132b14f9744914",
-    "driverBlob": "354c958141f9442e72e6edc32280a72490725b8f"
+    "commit": "accf9ace11af1c4a0b4410c636c1fd88e59d245c",
+    "tree": "f09e1033becdc9fb8d09705dffb52f0cc9822aed",
+    "parent": "39ace9044b765ce898507e8af3b831ecd13981e9",
+    "testBlob": "4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1",
+    "driverBlob": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a"
   },
   "completed": [
     "Fixture source candidate with independent A/B and strict first callback, raw checks before recover, isolated real parent, fresh edit/Undo/literal PNG/custody. Original method bodies preserved; 2 @Test unchanged. Source-only, not compiled.",
     "Publication-only private driver source with copied d159 package/sign/install/API/heap/readiness gates, continuous held proof capture, strict ordered/digested raw receipt parser, exact two-PID stop chronology, actual aborted instrumentation raw proof and ordinary completed fresh reopen gates.",
-    "In-memory analysis-only bash -n and guest sh -n success; all 8 embedded Python blocks parse. No source execution/filesystem write."
-  ]
+    "In-memory analysis-only bash -n and guest sh -n success; all 8 embedded Python blocks parse. No source execution/filesystem write.",
+    "Final source-only reviewer and root review CLEAR; exact readback of test/driver and complete untruncated tree confirms only three claimed paths differ.",
+    "Final driver guard reserves 30 seconds remaining hold for bounded last PID check and force-stop; source frozen by root. Bash syntax rechecked without execution."
+  ],
+  "review": {
+    "independent": "publish_review2: source CLEAR through accf9ace, including last 30-second hold-margin guard",
+    "root": "Root completed fixture/driver source review with no discrepancy; freeze ordered",
+    "runtimeCredit": false
+  },
+  "readback": {
+    "testContentExact": true,
+    "driverContentExact": true,
+    "fullTreeTruncated": false,
+    "baselineLeaves": 1092,
+    "finalLeaves": 1094,
+    "unchangedExistingLeaves": 1091,
+    "claimedOnlyDiff": [
+      {
+        "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt",
+        "before": {
+          "sha": "c2d63dcf13a608f14aedbc5644d75793583b40d8",
+          "mode": "100644"
+        },
+        "after": {
+          "sha": "4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1",
+          "mode": "100644"
+        }
+      },
+      {
+        "path": ".github/scripts/gz5-pro-context.sh",
+        "before": null,
+        "after": {
+          "sha": "dc06aad4121eb691b799dcceb5e8dbf945e0d66a",
+          "mode": "100644"
+        }
+      },
+      {
+        "path": "docs/pro-work/gz5-publish/DRAFT.json",
+        "before": null,
+        "after": {
+          "sha": "c0a64eec9cf07e1cbea16444db598d0545046d31",
+          "mode": "100644"
+        }
+      }
+    ],
+    "preservation": {
+      "qualifiedTestEntirePreimageRecovered": true,
+      "oldHelpersIdentical": true,
+      "oldThreePidSequenceIdentical": true,
+      "setupGatesIdentical": true
+    }
+  }
 }
