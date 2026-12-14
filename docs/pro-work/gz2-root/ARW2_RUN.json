@@ -1,0 +1,72 @@
+{
+  "role": "Pro2 sole evidence reader",
+  "application": {
+    "branch": "gpt/gz2-arw2-app",
+    "author_branch": "gpt/gz2-arw2-src",
+    "head": "918911fcca7c04ac518da6741f3465339dae2ebe",
+    "tree": "a2c38632c6e0ba527120b9241e0c710ad71db2fd",
+    "parent": "ad65d8c702c2cf5675c2c416b621a8967f958983",
+    "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt",
+    "old_blob": "107dd6330e0a0bd792e4f38952c49b8685ab22fc",
+    "blob": "1d964b9927d92df467f24515291157401934e286",
+    "added": 142,
+    "removed": 2,
+    "unchanged_other_leaves": 1091,
+    "all_later_assertions_and_original_helpers_exact": true
+  },
+  "check": {
+    "branch": "gpt/gz2-check-arw2",
+    "head": "20c935a80cc72062aceac19419a82a60a6c544de",
+    "tree": "baf223c08b23a6e4fa6425b98b8372ba3b1daad6",
+    "parent": "918911fcca7c04ac518da6741f3465339dae2ebe",
+    "published": false,
+    "app_leaves": 1092,
+    "check_leaves": 1098,
+    "overlays": [
+      {
+        "path": ".github/scripts/android-attach-logcat-timings.py",
+        "mode": "100644",
+        "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+      },
+      {
+        "path": ".github/scripts/android-instrumentation-receipt.py",
+        "mode": "100644",
+        "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+      },
+      {
+        "path": ".github/scripts/android-process-recovery.sh",
+        "mode": "100644",
+        "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+      },
+      {
+        "path": ".github/scripts/android-shard-inventory.py",
+        "mode": "100644",
+        "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+      },
+      {
+        "path": ".github/scripts/android-shard-runner.sh",
+        "mode": "100644",
+        "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+      },
+      {
+        "path": ".github/scripts/android-test-with-receipts.sh",
+        "mode": "100644",
+        "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+      },
+      {
+        "path": ".github/workflows/android-sharded-pilot.yml",
+        "mode": "100644",
+        "sha": "1769631c34dfacc9783b1b97a10db1677676d2f8"
+      }
+    ]
+  },
+  "discovery_requests": [],
+  "status_requests": [],
+  "completion_requests": [],
+  "watch": {
+    "active": false,
+    "published": false,
+    "reader": "Pro2 root",
+    "last_request": null
+  }
+}
