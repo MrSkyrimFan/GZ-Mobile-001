@@ -148,7 +148,8 @@ data class ProDocument(
     val linkedFinishes: List<ProLinkedFinishRef> = emptyList(),
     val layerTree: ProLayerTree? = null,
     val savedSelections: ProSavedSelections = ProSavedSelections(),
-    val savedColorRanges: ProSavedColorRanges = ProSavedColorRanges()
+    val savedColorRanges: ProSavedColorRanges = ProSavedColorRanges(),
+    val oraExternalText: ProOraExternalText? = null
 ) {
     val canvasAspectRatio: Float get() = canvasSize?.aspect ?: sourceAspectRatio ?: aspect.ratio
 }
@@ -517,6 +518,7 @@ object ProMath {
             (document.sourceCanvasSetup?.sourceAspectRatio?.let(::validSourceAspect) != false) &&
             (document.sourceCanvasSetup?.canvasSize?.aspect?.let(::validSourceAspect) != false) &&
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
+            (document.oraExternalText == null || document.layers.isNotEmpty()) &&
             (document.layers.size in 1..MAX_LAYERS || sizedBlankCanvas(document)) &&
             validHierarchy(document) &&
             document.layers.all { layer ->

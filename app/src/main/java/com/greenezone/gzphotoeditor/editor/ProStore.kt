@@ -163,6 +163,9 @@ object ProStore {
     private const val GROUP_FILTER_OPACITY_VERSION = 141
     private const val PHOTO_BEVEL_RANGE_VERSION = 142
     private const val GROUP_STYLE_MASK_VERSION = 143
+    private const val ORA_EXTERNAL_TEXT_VERSION = 144
+    private const val ORA_EXTERNAL_TEXT = "oraExternalText"
+    private const val MAX_ORA_EXTERNAL_TEXT_BASE64 = 349_528
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -234,6 +237,22 @@ object ProStore {
 
     private fun JSONObject.pixelSize(key: String): ProPixelSize? = optJSONObject(key)?.let {
         ProPixelSize(it.getInt("width"), it.getInt("height"))
+    }
+
+    private fun JSONObject.readOraExternalText(version: Int): ProOraExternalText? {
+        if (!has(ORA_EXTERNAL_TEXT)) {
+            require(version != ORA_EXTERNAL_TEXT_VERSION)
+            return null
+        }
+        require(version >= ORA_EXTERNAL_TEXT_VERSION)
+        val record = get(ORA_EXTERNAL_TEXT) as JSONObject
+        require(record.length() == 2 && (record.get("path") as String) == ProOraExternalText.PATH)
+        val encoded = record.get("bytes") as String
+        require(encoded.length <= MAX_ORA_EXTERNAL_TEXT_BASE64)
+        val bytes = Base64.getDecoder().decode(encoded)
+        require(bytes.size <= ProOraExternalText.MAX_BYTES &&
+            Base64.getEncoder().encodeToString(bytes) == encoded)
+        return ProOraExternalText.fromBytes(bytes)
     }
 
     private fun ProPaintedMask.toJson(checkActive: () -> Unit): JSONObject = JSONObject()
@@ -1450,6 +1469,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.oraExternalText != null -> ORA_EXTERNAL_TEXT_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupStyleMask } == true ->
                     GROUP_STYLE_MASK_VERSION
                 document.layers.any { layer ->
@@ -1641,6 +1661,10 @@ object ProStore {
                     document.linkedFinishes.forEach { items.put(NativeWorkCodec.encodeFinish(it)) }
                 })
             }
+            document.oraExternalText?.let {
+                put(ORA_EXTERNAL_TEXT, JSONObject().put("path", ProOraExternalText.PATH)
+                    .put("bytes", Base64.getEncoder().encodeToString(it.copyBytes())))
+            }
             put("background", document.background.name)
             put("layers", layers)
             document.layerTree?.let { put(LAYER_TREE, it.roots.toHierarchyJson()) }
@@ -1670,6 +1694,7 @@ object ProStore {
             JsonReader(StringReader(data)).use { reader ->
                 reader.isLenient = true
                 val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
+                if (document.usesOraExternalTextWire() && data.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
                 decode(document, recoverLegacyRecipe)
             }
         } catch (_: Exception) { null }
@@ -1821,10 +1846,11 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_STYLE_MASK_VERSION) return null
+            if (version !in 1..ORA_EXTERNAL_TEXT_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
+            val oraExternalText = obj.readOraExternalText(version)
             val savedColorRanges = if (version == SAVED_COLOR_RANGES_VERSION ||
                 (version > SAVED_COLOR_RANGES_VERSION && obj.has(ProSavedColorRangesCodec.FIELD))) {
                 ProSavedColorRangesCodec.decode(obj.getJSONObject(ProSavedColorRangesCodec.FIELD),
@@ -2111,7 +2137,7 @@ object ProStore {
                 obj.optJSONArray("linkedFinishes")?.let { items ->
                     require(items.length() <= ProMath.MAX_LINKED_FINISHES)
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
-                }.orEmpty(), tree, savedSelections, savedColorRanges)
+                }.orEmpty(), tree, savedSelections, savedColorRanges, oraExternalText = oraExternalText)
                 .takeIf { ProMath.valid(it) &&
                     (version >= GROUP_FREEHAND_MASK_VERSION ||
                         !ProLayerPrecision.hasGroupedFreehandPhotoPerspective(it)) &&
@@ -2197,7 +2223,7 @@ object ProStore {
         if (resetDocument == null || resetDocument == document) return encoded.toByteArray(Charsets.UTF_8)
         val baseline = if (resetDocument.layers.isEmpty()) {
             require(resetDocument.layerTree == null && resetDocument.savedSelections.channels.isEmpty() &&
-                resetDocument.savedColorRanges.ranges.isEmpty())
+                resetDocument.savedColorRanges.ranges.isEmpty() && resetDocument.oraExternalText == null)
             JSONObject().apply {
                 put("empty", true)
                 put("aspect", resetDocument.aspect.name)
@@ -2218,6 +2244,9 @@ object ProStore {
             JsonReader(StringReader(data)).use { reader ->
                 reader.isLenient = true
                 val document = readProjectObject(reader, allowLegacyTrailing = true) ?: return null
+                if ((document.usesOraExternalTextWire() ||
+                    document.optJSONObject(RESET_DOCUMENT)?.usesOraExternalTextWire() == true) &&
+                    data.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_BYTES) return null
                 decodeProject(document, data.length)
             }
         } catch (_: Exception) { null }
@@ -2225,7 +2254,13 @@ object ProStore {
 
     private fun decodeProject(json: JSONObject, encodedChars: Int): SavedProject? {
         if (encodedChars > MAX_PROJECT_BYTES) return null
-        val reset = json.remove(RESET_DOCUMENT) as? JSONObject
+        val resetValue = json.remove(RESET_DOCUMENT)
+        val reset = resetValue as? JSONObject
+        if (json.usesOraExternalTextWire() || reset?.usesOraExternalTextWire() == true) {
+            if (resetValue != null && reset == null) return null
+            if (json.toString().toByteArray(Charsets.UTF_8).size > MAX_BYTES ||
+                reset?.toString()?.toByteArray(Charsets.UTF_8)?.size?.let { it > MAX_BYTES } == true) return null
+        }
         if (encodedChars > MAX_BYTES) {
             if (reset == null || json.toString().length > MAX_BYTES ||
                 reset.toString().length > MAX_BYTES
@@ -2239,7 +2274,8 @@ object ProStore {
                     it.usesBackdropGradientWire() || it.usesImportedPixelMaskWire() ||
                     it.usesSelectionInversionWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
                     it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
-                    it.usesPaintedLinkedSelectionWire() || it.usesPhotoMaskDensityWire()) return null
+                    it.usesPaintedLinkedSelectionWire() || it.usesPhotoMaskDensityWire() ||
+                    it.usesOraExternalTextWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -2256,7 +2292,8 @@ object ProStore {
                     it.usesBrushDynamicsWire() || it.usesBackdropGradientWire() ||
                     it.usesImportedPixelMaskWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
                     it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
-                    it.usesSelectionInversionWire() || it.usesPaintedLinkedSelectionWire() || it.usesPhotoMaskDensityWire()
+                    it.usesSelectionInversionWire() || it.usesPaintedLinkedSelectionWire() || it.usesPhotoMaskDensityWire() ||
+                    it.usesOraExternalTextWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -2340,7 +2377,7 @@ object ProStore {
         if (!ProMath.valid(document) || (linkedWork == null && document.linkedFinishes.isNotEmpty()) ||
             resetDocument?.let {
                 if (it.layers.isEmpty()) it.layerTree != null || it.savedSelections.channels.isNotEmpty() ||
-                    it.savedColorRanges.ranges.isNotEmpty()
+                    it.savedColorRanges.ranges.isNotEmpty() || it.oraExternalText != null
                 else !ProMath.valid(it)
             } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
@@ -2743,6 +2780,9 @@ object ProStore {
     private fun JSONObject.usesSavedColorRangesWire(): Boolean =
         has(ProSavedColorRangesCodec.FIELD) || optInt("version", -1) == SAVED_COLOR_RANGES_VERSION
 
+    private fun JSONObject.usesOraExternalTextWire(): Boolean =
+        has(ORA_EXTERNAL_TEXT) || optInt("version", -1) == ORA_EXTERNAL_TEXT_VERSION
+
     private fun readProjectObject(reader: JsonReader, allowLegacyTrailing: Boolean = false): JSONObject? {
         var repeatedName = false
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
@@ -2752,7 +2792,8 @@ object ProStore {
             usesBackdropGradientWire() || usesImportedPixelMaskWire() || usesPaintedStrokeOpacityWire() ||
             usesOriginalIdentityWire() || usesSavedColorRangesWire() || usesPaintedStrokePressureWire() ||
             usesMaskStrokeFlowWire() || usesSelectionInversionWire() || usesPaintedLinkedSelectionWire() ||
-            usesPhotoMaskDensityWire() || optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
+            usesPhotoMaskDensityWire() || usesOraExternalTextWire() ||
+            optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null
         if ((strict || !allowLegacyTrailing) && reader.peek() != JsonToken.END_DOCUMENT) return null
