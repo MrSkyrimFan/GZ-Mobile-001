@@ -1,5 +1,5 @@
 {
-  "status": "SOURCE DRAFT — intake checkpoint; no implementation or runtime claims",
+  "status": "SOURCE DRAFT — reviewed encode/decode/named loader and model contracts; no production edits or runtime claims",
   "base": "2c8b41b819946c1190f484cabd77dd0ebcc43215",
   "branch": "gpt/gz5-r07-src",
   "contract": [
@@ -20,5 +20,11 @@
     "Change only Store layered-finish explanation, preserving exact S03 publication observer."
   ],
   "protected": "No model/controller/ProStore/renderer/source/budget/geometry/publisher changes. No CI, artifacts, logs, PR or merge; root owns those and parent UI.",
-  "next": "Read codec/store at base and inspect all relevant encode/decode/load context gates before implementation."
+  "next": "Complete separate PSD guard component, then implement agreed R07 wrapper/detection/load gates and Store explanation.",
+  "review": {
+    "legacyBytes": "Plan an isolated NativeWorkCodec inspector for assignment detection after existing collection, so new pro(ref)/keepFinish reads cannot reorder or add old manifest records/derivatives.",
+    "context": "retainedProDocuments already covers current/reset/entry, both history documents/resetDocuments and all baseline documents. Explicitly add derivative.parent and link.proOrigin; filter consuming doc with ProPrecisionBridge.isLayeredPrecision before recipes/dedup.",
+    "admission": "Resolve outer40 to strict Int base27..38 in structural open and full decode; keep exact old switches/validation. End full decode with equality of actual retained assignment capability and outer40. Named old-label fast paths need a focused retained-context gate without unrelated one-photo admission expansion.",
+    "independentComponent": "Root assigned separate PSD empty-document guard on gpt/gz5-psd-guard, same2c8b base; write/readback that two-line component then resume R07. Do not inject PSD property dependency into R07."
+  }
 }
