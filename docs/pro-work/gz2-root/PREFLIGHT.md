@@ -1,3 +1,80 @@
+# PRO 2 STOPPED — unfinished qualification checkpoint
+
+Checkpoint evidence assembled **2026-12-14 03:03:56 UTC**. Fresh interval started **2026-12-14 01:08:24UTC**. **New intake closed03:00UTC**; after that boundary only the already-terminal result was diagnosed and archived. No new case, source edit, retry or PR follows. **NOT READY.** No feature PR opened, no merge or delivery. Source helpers clock_review, recovery_review and timing_review completed and stopped; root's four run monitors are closed, no outstanding local command/timer. Final exact#251 stop follows readback.
+
+## Exact source/checkpoint
+
+| Ref or object | SHA / scope |
+|---|---|
+| Last verified actualmain#431 at02:59:36 | ae939a0eacf51007e3ae8c296ee92c11dcaa1b83; treeb1e59eeeab43d3be565a5272e4001d70077bb40d |
+| Current application gpt/gz2-clip-app | **1ae4736cf34517a47558db4bc80097b36b8a8e65**; tree**74bd9203a9ba96ad9347f1381bcba5946d169dcb**; soleparent#429fd645b103b8c8246f8a49b3be68bb7ab0a89d29f |
+| Frozen affected check gpt/gz2-check-clip | **a0bb2f5282d83593eb382c08b4a1d88762473a3e**; tree**b62187e9669e6bc3ee8933c0487a4e9f41ba921c**; immediateappchild |
+| Final source-clear imported-GIF fixture component gpt/gz2-pending-clip | 865b0df4eed356ccc97186ff4b131ab4fe31e606; blobea9f1e43c91b6097becf8af3c05b5104c74370f7 |
+| Pending production component gpt/gz2-pending-prod | cfac9a25ce5d8c41b3988dc43072a961c38fd9f2; tree132003bc37e50d19449624a00dc6b8bf8b51fa43 |
+| Photo pending fixture gpt/gz2-pending-fixture | 976f81bbc0c710bb3b37b1e8331cc294cd8ea5ef; blob32bd5c2b203eacb3e9e2a44139f35258cf269979 |
+| Original source/native batch gpt/gz2-root-recovery | 17e55b1644b14b9f06eb56b4450265580a6ca26c; treec5413bad892fd9816ff1b314e6a30156534f167b |
+
+Eight claimed application leaves only; private runner/evidence are excluded:
+- app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingClipTest.kt — ea9f1e43c91b6097becf8af3c05b5104c74370f7
+- app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingRootTest.kt — 32bd5c2b203eacb3e9e2a44139f35258cf269979
+- app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPhotoRelinkTest.kt — ce2edecbbf0716347f99ccfb8efab5ab15f62ca7
+- app/src/androidTest/java/com/greenezone/gzphotoeditor/GifRootPublishTest.kt — 5a9995f144ebbfa199eee0c96c77f571ccb2e049
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt — 4ddb57ccaa4319d05e0201e8589ef68d59867c46
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootPublishProbe.kt — 66f7995854c04d73765c72d68ad4c60b288c3e11
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryController.kt — 9e90b166d517e8183753508231fcab5852cffc6b
+- app/src/main/java/com/greenezone/gzphotoeditor/ui/GifRootRecoveryStore.kt — 11c0a086d3892e2abb1a91a7e5137d01dba4bf7d
+
+#430 and#431 actualparents/trees/full changed inputs were reviewed by root and independentreader. All8GIFpreimages are unchanged. Source applicability is clear at those bases but no current-base candidate was published or runtime-qualified; do not label1ae4736c as based on#431. Other owners may advance main after this stopped checkpoint.
+
+## Qualification totals — preserve separate signed scopes
+
+| Run | Android29 | Android35 | Disposition |
+|---|---|---|---|
+| R1 **49193080480** |2starts,1pass,1failure; JUnit2/1failure/1convertererror/0skip|same|S01 same-locator photo recovery passes. Native setup was not seeded because private host incorrectly trusted adb exec-out exit on missing file; corrected helper, no native pass credit here.|
+| R2 **49197565716** |notstarted|notstarted|Canonical RAW download timed out before JVM/build/signing. Full failure retained; verified own11-asset seed corrected environment bootstrap without changing canonical verifier.|
+| R3 **49198342905** |3starts,2passes,1failure; JUnit3/1failure/1convertererror/0skip|same|Actual native interruption and photo pending recovery pass. Imported GIF failed initial preview because fixture applicationContext pointed outside provider snapshot root.|
+| R4 **49200795602** |1start,0passes,1failure; JUnit1/1failure/1convertererror/0skip|same|Initial preview correction worked; exact later Ping-pong unselected semantics assertion fails at215. No completed imported-GIF journey credit.|
+
+**Three distinct methods per tier are passing across R1 and R3.** Intentional interrupted seed starts are not completed test passes. No entire failed run is relabeled green. Previous#420/run49171595571 timing2/2perAPI and#423/run49177731558 source3/3perAPI retain their separate already-integrated scope; G04/G05 historical receipts are retained without replay or reinterpretation.
+
+## R4 exact terminal boundary and diagnosis
+
+At02:59:36 run49200795602 was completed/failure; final artifact/log evidence transition began03:00:08 and completed with actualdownloads/CRC by03:01:02. No later status/CI poll. Input151357640495 passed unfilteredJVM/build6m57s and exact signing/source gates. API29job151360473634 andAPI35job151360473660 both failed at **GifPendingClipTest.kt215**, after first coldmount and before the new Ping-pong edit.
+
+Passed assertions before that boundary, recorded only as partial progress: actual named import/initialred preview; pausedReverseblue preview; actual frozen encodedBGRstage and protected-source destination refusal; later acknowledged forward native document/revision5 with fullUndo/Redo and Playbackframe1; firstcoldmount exact currentdocument+fullsession equality; real reviewdismissal; actualgreen frame1preview; unchanged native root. Frozenrequest/stage and healthy named/original bytes were retained up to this point.
+
+The failing node on both tiers has Text=Ping-pong and OnClick but **no Selected property**, rather than Selected=true. Actual VideoGifScreen passes clip.pingPong to DockChip. Actual shared EditorDock.kt blobd8ae7ddc096bb2191bcfe86b88d75a7a7cc4dd9f applies `Modifier.semantics { this.selected = true }` only when selected, and no selection semantics when inactive. The fixture's `assertIsNotSelected()` requires an explicit false property; that assertion is therefore incompatible with the actual inactive control. The captured/current source already records pingPong=false. This is a source-confirmed test assertion mismatch, **not evidence that recovery enabled Ping-pong**. It was missed by author/root/independent preflight; preserve the failure. No sharedUI/product control change is authorized or needed by this evidence.
+
+Unreached and still required: actual fresh Ping-pong edit with one revision advance, Undo/Redo, secondcoldmount, Retryoldexport then currentnativeexport and independent final timing/pixel checks. Do not claim those outcomes from this failed method. Coldcomposition remains distinct from process death.
+
+## R4 archive and signing identities
+
+| Artifact | Actualbytes | SHA256 |
+|---|---:|---|
+| signedinput16712149126 |213102600|3225a7498a83597f7d1b2d1000c548ef0d28691b6775f6916413b14f0f9ab16e|
+| API29 16712547651 |390439|778cc4369638b9c2f93af58d27a1de547a32896b3f4d413fc04bba93a6d4dc79|
+| API35 16713205460 |968753|7b98342300e7a35e73794c9cdc224013eee95d1775e3d7a9c49a70e35ec986de|
+
+APKv2 signatures/protectedcontentdigests/own certificate binding verified independently; app6a9e8981ca4cade1a584cd3035dca4fd935e53dc0804113907b2dd919f02bfa1; teste7e58b85b07254a3b15c53a6dd66ae779ced854bc26a449f1ca4f6b90446f9ef; signer377753a7e4927ce390faea773389e2ae11e55c70fd6f35cfc5e9c6a605ea5333. Both tierZIPsizes/SHA/CRC, input/tree/singleselector/APKs/package/install/256m192m bindings are exact. Ordinary/capture/guest transport exits0 (API35terminal0) coexist with the preserved actual testfailure; runner/JUnit correctly fail the gate. All raw/JUnit/full logs and full independent receipt outputs are adjacent R4 files.
+
+## First action after a fresh authorized interval
+
+1. Reconcile live#251, main, current role instructions, reservations and the immutable refs above. Leave Pro1/P09, Pro3/P11, Pro4effects, Pro5context and Solshared work with owners. No APK/handset/Video/release work.
+2. Read the exact R4raw/JUnit failure and unchanged DockChip semantics; claim only existing GifPendingClipTest.kt before correction. Use an assertion matching its actual inactive semantics and the typed current clip state, preserving actual enabledcontrol/click, all document/history/revision checks and independentoutputs. The later real transition to selected Ping-pong remains meaningful. Do not edit sharedEditorDock or remove the downstream user workflow.
+3. Author/root/independent final-method review, then one compatible affected-only qualification of the **same imported-GIF method on both tiers**. Preserve R1S01/R3native+photo passes and all failures; no replay of those completed methods/stop phases. Original unfilteredbuild/signing/RAW/budgets/heaps remain. Reuse existing private ordinary wrapper; no new report family or driver.
+4. If the method passes, verify exact archives/signatures/raw/JUnit/exits, carry only the8claimedGIFleaves to actualmain after applicability review, post completecurrent-baseREADY and follow normal Solslot/ownsubmission rules. This checkpoint has **no READY reservation or PR**. Do not integrate unqualified1ae4736c on the strength of partial R4 assertions.
+
+GIF-only disposition against the original S01/S02/S03 rows:
+- S01: first actual gap was a restored exact original at an unchanged photo locator leaving failed preview unmounted. R1's passing mounted method proves retry without authored edit/remount; Cancel/wrong bytes, ownership/history, named reopen and actual byte-identical GIF are retained. #423 source pin/actual output protections remain unchanged; no physical provider-grant claim.
+- S02: existing store publication already keeps candidate and prior healthy root distinct. The new default-null GIF-only probe exposes its real precommit boundary. R3 confirms a live process was stopped while candidate revision5 remained unacknowledged; a fresh PID reads exact prior revision4, then real Undo/Redo and new edit publish an actual GIF. This credits interrupted native root publication, not every legacy/new/invalid recipe schema.
+- S03/G04: pending frozen export previously repopulated native owner at revision0 and could lose newer acknowledged editing context/history and prevent next revision publication. Restore the fully verified matching native capture under the existing publication order. Unverifiable/foreign/retired root holds for explicit recovery; original frozen export is independently retryable. R3 photo path proves two real live stops, three PIDs, missing/changed-source refusal/recovery, exactly one new edit/revision, and different frozen/current actual outputs. R4 imported animated-GIF path is only cold-composition proof unless its new run completes; no extra process-stop credit.
+- G04/G05 prior acknowledged process, source/history relink, legacy-v4 adoption and provider/output receipts retain their exact declared scope and are not rerun or upgraded into interrupted publication. No new schema/migration support or physical grant/handset acceptance is claimed.
+- Remaining all-owner S01/S02/S03 and canonical status/tally belong to Sol and the respective owners. Pro5/Pro1/Sol Pro-context prerequisite, Regular/Collage/shared work are separate. No whole-row closure by this GIF handoff.
+
+---
+
+Historical active/preflight/input records follow, without erasing their pending-time status:
+
 # R4 signed input verified — 2026-12-14 02:57 UTC
 
 Affected-only run49200795602 input151357640495 passed original unfiltered JVM/build in6m57s. Actual artifact16712149126 is213102600bytes, archiveSHA3225a7498a83597f7d1b2d1000c548ef0d28691b6775f6916413b14f0f9ab16e, CRCs/eightentries/exact source/tree/one selector verified. Independently verified actualAPKv2RSA signatures, protectedcontentdigests, binarypackage and owncertificate/receiptbinding. App6a9e8981ca4cade1a584cd3035dca4fd935e53dc0804113907b2dd919f02bfa1; teste7e58b85b07254a3b15c53a6dd66ae779ced854bc26a449f1ca4f6b90446f9ef; common signer377753a7e4927ce390faea773389e2ae11e55c70fd6f35cfc5e9c6a605ea5333. R4_INPUT.json holds complete actualproof; R4_LOG_INPUT.txt keeps completebuildlog.
