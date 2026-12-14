@@ -421,8 +421,12 @@ class GifRootPublishTest {
             rule.runOnIdle {
                 assertEquals(fresh, current)
                 assertEquals(expectedOwner, retained.identity)
-                assertEquals(finalRoot.draft?.capture?.session?.history, retained.history)
             }
+            // Ordinary edit/history callbacks update the durable capture without republishing onSession.
+            val afterExport = requireNotNull(GifRootRecoveryStore.read(storage).draft).capture
+            assertEquals(fresh, afterExport.document)
+            assertEquals(expectedOwner, afterExport.session.identity)
+            assertEquals(finalRoot.draft?.capture?.session?.history, afterExport.session.history)
             assertEquals(named, GifStore.loadNamed(storage, namedName))
             assertArrayEquals(decode(recorded.getString("namedBytes")), payload(namedFile))
             assertSources(recorded, sources)
