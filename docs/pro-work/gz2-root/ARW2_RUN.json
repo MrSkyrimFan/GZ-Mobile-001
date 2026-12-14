@@ -72,14 +72,29 @@
     {
       "requested_at": "2026-12-14 20:14:50 UTC",
       "kind": "run_jobs"
+    },
+    {
+      "requested_at": "2026-12-14 20:17:52 UTC",
+      "kind": "run_jobs"
     }
   ],
-  "completion_requests": [],
+  "completion_requests": [
+    {
+      "requested_at": "2026-12-14 20:18:01 UTC",
+      "kind": "input_log_and_artifact_metadata",
+      "job": 151979611673
+    },
+    {
+      "requested_at": "2026-12-14 20:18:11 UTC",
+      "kind": "input_artifact_download",
+      "artifact": 16804657046
+    }
+  ],
   "watch": {
     "active": true,
     "published": true,
     "reader": "Pro2 root",
-    "last_request": "2026-12-14 20:14:50 UTC"
+    "last_request": "2026-12-14 20:17:52 UTC"
   },
   "publication_requested_at": "2026-12-14 20:08:20 UTC",
   "binding_requested_at": "2026-12-14 20:11:33 UTC",
@@ -308,5 +323,14 @@
       "releases_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/releases{/id}",
       "deployments_url": "https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/deployments"
     }
+  },
+  "input_verification": {
+    "completed_at": "2026-12-14 20:19:10 UTC",
+    "artifact_id": 16804657046,
+    "zip_sha256": "09eb7bdd944f2ee7885f8ed10691b2ae0bfcea1a28d86611c928031df9f60491",
+    "app_sha": "1a3a98324410528c3759b79e2e2e2301f7b6481c8971c4196edc7c92155d25ed",
+    "test_sha": "2fd281a8fe859bb759079f418e48b860753cb70ed4923ae15a46598257697a6a",
+    "fullproof": "INPUT2.json",
+    "log": "INPUT2_LOG.txt"
   }
 }
