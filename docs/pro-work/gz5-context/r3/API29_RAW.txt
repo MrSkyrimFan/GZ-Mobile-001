@@ -1,0 +1,50 @@
+GZ_PRO_CONTEXT_START=publish-seed
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProContextRecoveryTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.ProContextRecoveryTest:
+INSTRUMENTATION_STATUS: test=verifyProContext
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProContextRecoveryTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Seed cannot pass normally; held=false, firstPublicationClaimed=false, last=physical Invert from Normal
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.publishSeed$lambda$1(ProContextRecoveryTest.kt:957)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest$$ExternalSyntheticLambda35.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.withPublicationParent(ProContextRecoveryTest.kt:1125)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.publishSeed(ProContextRecoveryTest.kt:900)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.verifyProContext(ProContextRecoveryTest.kt:68)
+
+INSTRUMENTATION_STATUS: stream=
+Error in verifyProContext(com.greenezone.gzphotoeditor.ProContextRecoveryTest):
+java.lang.AssertionError: Seed cannot pass normally; held=false, firstPublicationClaimed=false, last=physical Invert from Normal
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.publishSeed$lambda$1(ProContextRecoveryTest.kt:957)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest$$ExternalSyntheticLambda35.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.withPublicationParent(ProContextRecoveryTest.kt:1125)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.publishSeed(ProContextRecoveryTest.kt:900)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.verifyProContext(ProContextRecoveryTest.kt:68)
+
+INSTRUMENTATION_STATUS: test=verifyProContext
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 217.204
+There was 1 failure:
+1) verifyProContext(com.greenezone.gzphotoeditor.ProContextRecoveryTest)
+java.lang.AssertionError: Seed cannot pass normally; held=false, firstPublicationClaimed=false, last=physical Invert from Normal
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.publishSeed$lambda$1(ProContextRecoveryTest.kt:957)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest$$ExternalSyntheticLambda35.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.withPublicationParent(ProContextRecoveryTest.kt:1125)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.publishSeed(ProContextRecoveryTest.kt:900)
+	at com.greenezone.gzphotoeditor.ProContextRecoveryTest.verifyProContext(ProContextRecoveryTest.kt:68)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+GZ_PRO_CONTEXT_EXIT=publish-seed:0

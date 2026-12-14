@@ -1,7 +1,7 @@
 {
   "format": "gz5-s03-resume-v4",
   "status": "ACKNOWLEDGED_PRO_CONTEXT_QUALIFIED_PUBLICATION_PHASE_IN_PROGRESS",
-  "checkpoint_utc": "2026-12-14 19:47:36 UTC",
+  "checkpoint_utc": "2026-12-14 20:00:37 UTC",
   "assignment_comment": 7708464027,
   "active_comment": 7710082561,
   "delivery_utc": "2026-12-14T17:51:01Z",
@@ -525,8 +525,8 @@
     "active_comment": 7710082561,
     "assembly_comment": 7711299655,
     "preflight_claim_comment": 7711517802,
-    "status": "RUNNING",
-    "checkpoint_utc": "2026-12-14 19:39:16 UTC",
+    "status": "FAILED_NO_OBSERVED_FIRST_PUBLICATION",
+    "checkpoint_utc": "2026-12-14 20:00:37 UTC",
     "application": {
       "branch": "gpt/gz5-publish-app1",
       "commit": "2f5ed39807bc9b2837f34a20709f529bb2f23b80",
@@ -747,17 +747,21 @@
     },
     "ci": {
       "owner": "PRO5",
-      "watch": "active",
+      "watch": "closed",
       "run": 49375408298,
       "attempt": 1,
       "event": "push",
       "publish_request_utc": "2026-12-14 19:40:20 UTC",
       "initial_discovery_utc": "2026-12-14 19:40:22 UTC",
       "initial_discovery_result": "no run yet",
-      "next_status_not_before": "2026-12-14T19:49:55.000Z",
+      "next_status_not_before": null,
       "cadence_minutes": "3-5",
       "binding_request_utc": "2026-12-14 19:43:36 UTC",
-      "last_status_request_utc": "2026-12-14 19:46:55 UTC"
+      "last_status_request_utc": "2026-12-14 19:56:20 UTC",
+      "conclusion": "failure",
+      "terminal_status_request_utc": "2026-12-14 19:56:20 UTC",
+      "completion_evidence_request_utc": "2026-12-14 19:56:30 UTC",
+      "artifact_acquisition_request_utc": "2026-12-14 19:56:35 UTC"
     },
     "scope": "First actual parent Invert after acknowledged A; strict full B at verified catalog before pending-marker removal. Fsynced raw A/B/previous/pending custody; actual live resumed PID, externally forced stop and absence; raw inspection before fresh recovery, exact rollback A/old Redo/context, first unreselected edit/history/Undo/literal PNG/named/original custody.",
     "expected_abort": "Seed must start exactly once, not complete or pass; actual interruption and real guest-shell result retained. Only fresh reopen gets passing raw/JUnit/required-zero/API35durable-terminal credit.",
@@ -779,6 +783,31 @@
     "cutoffs": {
       "intake": "2026-12-14 21:35:00 UTC",
       "handoff": "2026-12-14 21:49:00 UTC"
+    },
+    "outcome": {
+      "raw_per_tier": {
+        "starts": 1,
+        "failed_completions": 1,
+        "passes": 0
+      },
+      "held": false,
+      "first_publication_claimed": false,
+      "first_candidate_context": "UNKNOWN: observer not reached",
+      "fresh_phase": "unreached",
+      "junit": "No fresh JUnit; conversion missing-raw is a secondary consequence",
+      "expected_external_abort": false,
+      "seed_shell_exit": 0,
+      "first_failure": "ProContextRecoveryTest.kt:957; Seed cannot pass normally; held=false, firstPublicationClaimed=false, last=physical Invert from Normal",
+      "diagnosis": "Pending source-only trace; no product cause inferred",
+      "prior_evidence": "R1 failure and R2 acknowledged-context qualification remain intact"
+    },
+    "source_diagnosis": {
+      "status": "Source defect identified; bounded correction review pending",
+      "fixture": "4a40cf2a8ec35d5d1eaef1fdefb3fbd0559d7ae1",
+      "lines": "949-955,1348-1350",
+      "finding": "After physical Invert returns, the seed polls wall time using only Thread.sleep. It does not advance the Compose rule virtual clock required for recomposition and parent checkpoint LaunchedEffect4390-4410.",
+      "primary_reference": "https://developer.android.com/develop/ui/compose/testing/synchronization",
+      "scope": "Explains why the test wait cannot establish progress. No observed candidate and no application defect inferred; no production edit or unchanged retry."
     }
   },
   "qualification": {
@@ -866,10 +895,14 @@
     }
   },
   "current_base": {
-    "commit": "6f8ac3597230901ceead4cf4c16532de85a897cf",
-    "tree": "08fb9fd9399b3d5383b3c369d9d6d00c15c37dd1",
-    "pr": 439,
-    "verified_utc": "2026-12-14 19:39:16 UTC"
+    "commit": "7c9c55704fb24d958700532a995b3da0db9997ab",
+    "tree": "bf1c2164b421fd02a3d2bf152a860c2ecb4f38f7",
+    "parents": [
+      "6f8ac3597230901ceead4cf4c16532de85a897cf",
+      "96c10a533f645865f56c5dd0ce1c72ccd84cc575"
+    ],
+    "verified_utc": "2026-12-14 19:55:56 UTC",
+    "pr": 440
   },
   "notes_latest_parent": "43f771938cd3813c08db2942790649d7e82d3345",
   "shared_dependencies": {
