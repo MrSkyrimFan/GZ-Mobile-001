@@ -97,7 +97,7 @@ class ProPassOpacityUiTest {
             })
             passPath.writeText(JSONObject(passWire).put("version", 14).toString())
             val wrongStep = library.read().single { it.id == pass.id } as ProActionLibraryEntry.Unavailable
-            assertEquals("This saved action contains an unsupported step.", wrongStep.reason)
+            assertEquals("Step 1 · Photo visibility: This saved action contains an unsupported step.", wrongStep.reason)
             passPath.writeText(JSONObject(passWire).put("version", Int.MAX_VALUE).toString())
             val future = library.read().single { it.id == pass.id } as ProActionLibraryEntry.Unavailable
             assertEquals("This saved action uses a newer or unsupported version.", future.reason)

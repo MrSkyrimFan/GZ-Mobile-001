@@ -91,7 +91,7 @@ class AndroidProEffectActionRouteTest {
             tag("pro-effect-actions-open")
             waitText("Saved actions")
             tag("pro-effect-action-${id(70)}")
-            waitText("This saved action contains an unsupported step.")
+            waitText("Step 1 · Ordered effects: This saved action contains an unsupported step.")
             tag("pro-effect-action-save-open")
             waitText("Save effect action")
             rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Studio contrast")
@@ -834,7 +834,7 @@ class AndroidProEffectActionRouteTest {
             assertArrayEquals(expectedWire.toByteArray(Charsets.UTF_8), actionBytes)
             val unknown = JSONObject(expectedWire.replace("setIsolatedGroupOpacity", "unknownGroupStep"))
             val exception = runCatching { ProActionCodec.decode(unknown, action.id) }.exceptionOrNull()
-            assertEquals("This saved action contains an unsupported step.", exception?.message)
+            assertEquals("Step 1 · Isolated group opacity: This saved action contains an unsupported step.", exception?.message)
             val invalid = JSONObject(expectedWire)
             invalid.getJSONArray("steps").getJSONObject(0).put("opacityBits", Float.NaN.toRawBits())
             assertTrue(runCatching { ProActionCodec.decode(invalid, action.id) }.isFailure)
@@ -2017,7 +2017,7 @@ class AndroidProEffectActionRouteTest {
                 val failure = runCatching {
                     ProActionCodec.decode(JSONObject(packet).put("version", oldVersion), action.id)
                 }.exceptionOrNull()
-                assertEquals("This saved action version does not support Offset shadow ranges.", failure?.message)
+                assertEquals("Step 1 · Ordered effects · Effect 2: This saved action version does not support Offset shadow ranges.", failure?.message)
             }
             val unqualified = JSONObject(packet)
             unqualified.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(1).remove("range")
