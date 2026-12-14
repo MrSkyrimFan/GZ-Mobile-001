@@ -3455,13 +3455,16 @@ fun PhotoEditorScreen(
     }
 
     suspend fun prepareMountedCanonNamedPhoto(
-        state: NativeWorkState, named: NamedProjectRef, departure: PhotoDeparture
+        state: NativeWorkState, named: NamedProjectRef, departure: PhotoDeparture,
+        onPreparationStage: ((String) -> Unit)?
     ): PreparedRegularPhoto? {
         if (onDoneCollagePhoto != null || departure.kind != PhotoDepartureKind.OPEN_PROJECT ||
             !isStandaloneRegular(state)) return null
         val regular = state.regular ?: return null
         val expected = regular.precision ?: return null
-        if (regular.savedRef != named || regular.precisionFormat != RegularPrecisionFormat.CANON_450D_CR2 ||
+        val supportedCanon = regular.precisionFormat == RegularPrecisionFormat.CANON_450D_CR2 ||
+            regular.precisionFormat == RegularPrecisionFormat.CANON_40D_CR2
+        if (regular.savedRef != named || !supportedCanon ||
             regular.document.precisionLens.calibrationProfile == null ||
             regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX) ||
             regular.uri.authority == context.packageName + ".nativework") return null
@@ -3489,12 +3492,14 @@ fun PhotoEditorScreen(
         }
 
         if (!ownsPreview()) return null
+        onPreparationStage?.invoke("40D named mounted preview source verification started")
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
             val input = resolver.openInputStream(regular.uri) ?: throw IOException("The RAW original is unavailable.")
             input.use { RegularPrecisionSource.verifyOriginal(it, expected) { job.ensureActive() } }
         }
         if (!ownsPreview()) return null
+        onPreparationStage?.invoke("40D named mounted preview copy started")
 
         // The staged open can be discarded independently of the still-mounted editor.
         var neutralCopy: Bitmap? = null
@@ -3513,6 +3518,7 @@ fun PhotoEditorScreen(
             val bitmap = neutralCopy ?: return null
             val preview = editedCopy ?: return null
             val prepared = PreparedRegularPhoto(bitmap, dimensions, preview, camera)
+            onPreparationStage?.invoke("40D named mounted preview reused")
             neutralCopy = null
             editedCopy = null
             return prepared
@@ -3527,6 +3533,12 @@ fun PhotoEditorScreen(
         regularDeparture: PhotoDeparture? = null,
         onSourceUnavailable: suspend (NativeWorkState) -> Unit = {}
     ): PreparedNamedWorkspace? {
+        val mounted40dObserver = onNativeRestoreStage?.takeIf {
+            regularDeparture?.kind == PhotoDepartureKind.OPEN_PROJECT && onDoneCollagePhoto == null &&
+                precisionSource?.format == RegularPrecisionFormat.CANON_40D_CR2 &&
+                document.precisionLens.calibrationProfile != null
+        }
+        mounted40dObserver?.invoke("40D named manifest load started")
         val recovered = when (val loaded = nativeStore.loadNamed(manifest, named)) {
             is NativeWorkResult.Ok -> loaded.value
             is NativeWorkResult.Failed -> {
@@ -3534,6 +3546,13 @@ fun PhotoEditorScreen(
                 return null
             }
         }
+        val named40dObserver = mounted40dObserver?.takeIf {
+            isStandaloneRegular(recovered) && recovered.regular?.let { regular ->
+                regular.savedRef == named && regular.precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 &&
+                    regular.document.precisionLens.calibrationProfile != null
+            } == true
+        }
+        named40dObserver?.invoke("40D named manifest loaded")
         val prepared = when (val result = nativeStore.prepare(recovered)) {
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> {
@@ -3544,8 +3563,14 @@ fun PhotoEditorScreen(
         var photo: PreparedRegularPhoto? = null
         var transferred = false
         try {
-            photo = regularDeparture?.let { prepareMountedCanonNamedPhoto(prepared.state, named, it) }
-                ?: prepareNativePhoto(prepared.state, recoveredOwner = true)
+            named40dObserver?.invoke("40D named work staged")
+            photo = regularDeparture?.let {
+                prepareMountedCanonNamedPhoto(prepared.state, named, it, named40dObserver)
+            } ?: run {
+                named40dObserver?.invoke("40D named full preparation started")
+                prepareNativePhoto(prepared.state, recoveredOwner = true, onPreparationStage = named40dObserver)
+            }
+            named40dObserver?.invoke("40D named photo prepared")
             val result = PreparedNamedWorkspace(named, prepared, photo)
             transferred = true
             return result
