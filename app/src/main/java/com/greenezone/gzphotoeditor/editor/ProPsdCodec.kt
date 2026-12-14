@@ -13,6 +13,8 @@ internal object ProPsdCodec {
 
     private const val USER_MASK_CHANNEL = -2
     private const val USER_MASK_DISABLED = 2
+    private const val USER_MASK_PARAMETERS = 16
+    private const val USER_MASK_DENSITY = 1
     private const val LAYER_HIDDEN = 0x02
     private const val GROUP_OPEN = 1
     private const val GROUP_CLOSED = 2
@@ -20,7 +22,7 @@ internal object ProPsdCodec {
 
     private data class Channel(val id: Int, val bytes: Int)
     private data class SectionDivider(val type: Int, val compositing: ProGroupCompositing)
-    private data class UserMaskHeader(val outside: Int, val enabled: Boolean)
+    private data class UserMaskHeader(val outside: Int, val enabled: Boolean, val density: Int = 255)
     private data class LayerMaskHeader(
         val offsetX: Int, val offsetY: Int, val size: ProPixelSize, val mask: UserMaskHeader
     )
@@ -358,6 +360,12 @@ internal object ProPsdCodec {
                 requirePsd(allowed, "Layer $name has an active unsupported setting $key.", id)
                 if (key == "clbl") blendClipsAsGroup = value == 1
                 tag.zeroPadding(3, "layer setting $key")
+                if (value == 0 && key == "clbl") {
+                    notes += "The independent clipped-layer blend setting remains only in the original PSD."
+                }
+                if (value == 0 && key == "infx") {
+                    notes += "The interior-effects blend setting remains only in the original PSD."
+                }
             }
             else -> throw ProPsdRejected("Layer $name contains unsupported PSD record $key.", id)
         }
@@ -408,12 +416,21 @@ internal object ProPsdCodec {
             "Layer $name needs its independent pixel mask bounds inside an on-canvas source layer.", id)
         val outside = input.u8()
         val flags = input.u8()
-        requirePsd((outside == 0 || outside == 255) && (flags == 0 || flags == USER_MASK_DISABLED),
+        val supportedFlags = flags == 0 || flags == USER_MASK_DISABLED ||
+            flags == USER_MASK_PARAMETERS || flags == (USER_MASK_PARAMETERS or USER_MASK_DISABLED)
+        requirePsd((outside == 0 || outside == 255) && supportedFlags,
             "Layer $name has unsupported positioning or blending flags on its pixel mask.", id)
-        input.zeroPadding(2, "user mask")
+        val density = if (flags and USER_MASK_PARAMETERS != 0) {
+            requirePsd(input.u8() == USER_MASK_DENSITY,
+                "Layer $name has unsupported pixel mask parameters.", id)
+            input.u8()
+        } else {
+            input.zeroPadding(2, "user mask")
+            255
+        }
         return LayerMaskHeader(maskLeft - left, maskTop - top,
             if (sameBounds) size else ProPixelSize(maskRight - maskLeft, maskBottom - maskTop),
-            UserMaskHeader(outside, flags == 0))
+            UserMaskHeader(outside, flags and USER_MASK_DISABLED == 0, density))
     }
 
     private fun layerMask(
@@ -430,7 +447,7 @@ internal object ProPsdCodec {
                 }
             }
         }
-        return ProPsdUserMask(ProImportedPixelMask(leaf, outside, full), header.mask.enabled)
+        return ProPsdUserMask(ProImportedPixelMask(leaf, outside, full), header.mask.enabled, header.mask.density)
     }
 
     private fun readFolderMask(input: ProPsdInput, name: String, id: Int?, canvas: ProPixelSize): FolderMaskHeader {
@@ -643,8 +660,15 @@ internal object ProPsdCodec {
                 writeInt(layer.y + pixels.height)
                 writeInt(layer.x + pixels.width)
                 writeByte(userMask.plane.outside)
-                writeByte(if (userMask.enabled) 0 else USER_MASK_DISABLED)
-                writeShort(0)
+                val maskFlags = if (userMask.enabled) 0 else USER_MASK_DISABLED
+                if (userMask.density == 255) {
+                    writeByte(maskFlags)
+                    writeShort(0)
+                } else {
+                    writeByte(maskFlags or USER_MASK_PARAMETERS)
+                    writeByte(USER_MASK_DENSITY)
+                    writeByte(userMask.density)
+                }
             }
             writeInt(0)
             writePascal(layer.name.map { if (it.code in 32..126) it else '?' }.joinToString("").toByteArray(Charsets.US_ASCII), 4)
