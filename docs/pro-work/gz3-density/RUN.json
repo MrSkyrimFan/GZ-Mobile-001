@@ -80,7 +80,7 @@
     "check": "6b238032ae7566544217c20eff36737d79b915d9",
     "check_tree": "1c6a8495327179e349715698c4925ac54cfee2ea",
     "branch": "gpt/gz3-check-ora",
-    "status": "in_progress: both Android tier jobs started, no method result credited",
+    "status": "completed",
     "selectors": [
       "com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership",
       "com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport"
@@ -91,9 +91,9 @@
     "attempt": 1,
     "event": "push",
     "publication_started": "2026-12-14 02:49:33 UTC",
-    "last_request_started": "2026-12-14 02:56:24 UTC",
+    "last_request_started": "2026-12-14 02:59:47 UTC",
     "input_job": 151358475302,
-    "monitoring": "active: root sole reader",
+    "monitoring": "closed: terminal success; signed inputs, both raw/JUnit/exits verified",
     "request_log": [
       {
         "at": "2026-12-14 02:49:34 UTC",
@@ -118,6 +118,18 @@
       {
         "at": "2026-12-14 02:56:24 UTC",
         "reason": "Completed input boundary: materialize retained signed input artifact16712772277"
+      },
+      {
+        "at": "2026-12-14 02:59:24 UTC",
+        "reason": "Scheduled native status after >=3min; before intake close"
+      },
+      {
+        "at": "2026-12-14 02:59:42 UTC",
+        "reason": "Terminal native run boundary: final artifact metadata and full API29/API35 logs"
+      },
+      {
+        "at": "2026-12-14 02:59:47 UTC",
+        "reason": "Terminal native receipt boundary: materialize both retained tier artifacts"
       }
     ],
     "source_review": "root/author/independent exact eight leaves, seven private leaves and typed APIs clear",
@@ -127,6 +139,14 @@
     "input_artifact": 16712772277,
     "api29_job": 151360720396,
     "api35_job": 151360720367,
-    "input_verified": true
+    "input_verified": true,
+    "conclusion": "success",
+    "updated_at": "2026-12-14T02:59:04Z",
+    "tier_artifacts": [
+      16712659510,
+      16712957828
+    ],
+    "qualified_methods_per_tier": 2,
+    "intake_closed": "2026-12-14T03:00:00Z"
   }
 }

@@ -1,0 +1,72 @@
+{
+  "artifact_id": 16712659510,
+  "archive_bytes": 409632,
+  "archive_sha256": "169fad5806c6a1c99b58a4dd0a759996084089e190576b7d443d51ec89c1c38f",
+  "crc_verified": true,
+  "api": 29,
+  "heap": "256m",
+  "check": "6b238032ae7566544217c20eff36737d79b915d9",
+  "application_tree": "2bbeed96c7e1b7d56f0fbfd738168d606dda1e52",
+  "input_artifact_id": 16712772277,
+  "apks": {
+    "app.apk": "ab1873f3d8b3e8ba092ef376429fc6ed21e2d0e4bfc969cb23b01399ce561638",
+    "test.apk": "2ec6ffe5b2cf5b9f2df8ca1feefc801f5193023b5931853e8c519e168b8f4f0a"
+  },
+  "package": "com.greenezone.gzphotoeditor.phonetest.v29",
+  "selectors": [
+    "com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership",
+    "com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport"
+  ],
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport",
+    "com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership"
+  ],
+  "raw_passes": [
+    "com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport",
+    "com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership"
+  ],
+  "raw_failures": [],
+  "raw_terminal_codes": [
+    -1
+  ],
+  "junit": {
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "junit_cases": [
+    {
+      "method": "com.greenezone.gzphotoeditor.ProOraCustodyTest#populatedOraImportKeepsOpaqueCustodyThroughNamedReopenEditAndExport",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    },
+    {
+      "method": "com.greenezone.gzphotoeditor.ProOraCustodyTest#nativeOpaqueCustodyKeepsExactBytesAndRejectsInvalidOwnership",
+      "failure": [],
+      "error": [],
+      "skipped": 0
+    }
+  ],
+  "exits": {
+    "ordinary.exit-code.txt": "0",
+    "ordinary.capture-exit-code.txt": "0",
+    "ordinary.guest-exit-proof.txt": "0"
+  },
+  "checks": {
+    "app-install.txt": true,
+    "test-install.txt": true,
+    "required_exits": true,
+    "raw_starts": true,
+    "raw_completions": true,
+    "raw_no_failure_skip": true,
+    "raw_terminal": true,
+    "guest_markers": true,
+    "junit_counts": true,
+    "junit_methods": true,
+    "junit_no_failure_skip": true,
+    "runner_status": true
+  },
+  "passed": true
+}

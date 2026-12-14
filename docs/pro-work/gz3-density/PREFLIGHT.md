@@ -102,3 +102,10 @@ Exactcheck6b238032ae7566544217c20eff36737d79b915d9, tree1c6a8495327179e349715698
 Native app8724a592/check6b238032 final full pins/types/source review CLEAR: root, author and independent reviewer. Actual base bridge0906bdd reviewed; no reliance on pending PSDb504. Published02:49:33UTC, run49201051711 attempt1 discovered02:52:53 and full identity02:53:09, exact branch/event/head/workflow. Input151358475302 source/selector/RAW passed, unfiltered JVM/build executing. No Android result yet. All helpers stopped; root sole CI reader.
 
 Actual#431ae939a0e/treeb1e59eee ordered merge parents read, full11-path delta independently cleared for five PSD and two ORA methods. Exactly seven qualified PSD leaves carried to85c9f322497f1dbf9c0a59a103cbead4a94075cc/tree6f72df778e0c37f39b26ce039621c3289f1402f6/sole#431parent; every other base leaf/mode unchanged. Sol7685925091 slot, claim7685977638, fullqueue02:53:09 before own PR432. This carry is not a new runtime. Source/check/evidence scopes remain distinct.
+
+
+## Native terminal qualification and stopped current-base carry
+
+Run49201051711 attempt1 terminalsuccess02:59:04. Original JVM/build4m54s, exact two raw starts/passes and JUnit2/0/0/0 on each API29/API35; all inputs/archive/signature/fresh-install/heap/exits verified. Finalartifactrequest02:59:47; monitoringclosed. Input16712772277,tier16712659510/16712957828 and full logs/raw/JUnit retained inora/.
+
+Intakeclosed03:00UTC. Existing handoff only: claim7686112484 copies exact eight qualified owned/released blobs tod59b6091b68ac55533f6ce8594226bbaef27514b/treef3f38898e7dff0391c47174d7db07e68e1184d5a/soleactual#431ae939a0e. Full nontruncated tree/ref/parent and all other base leaf/modes verified. Actual#431 preimages exact; prior root/independent full11-path applicability retained. No new runtime of carried head, no native PR/slot yet. Preserve432→Pro1Strength→Pro4style priority, newer owner host/codec and native144/143 composition. No helper or CI monitoring remains.
