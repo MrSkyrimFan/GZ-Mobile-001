@@ -206,6 +206,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -850,7 +851,12 @@ fun PhotoEditorScreen(
     var showProjects by remember { mutableStateOf(false) }
     var draftName by remember { mutableStateOf("") }
     var selectedProject by remember { mutableStateOf<NamedProjectRef?>(null) }
-    var savedLooks by remember { mutableStateOf(SavedLooks.load(context)) }
+    var savedLookLibrary by remember(context) { mutableStateOf(SavedLooks.snapshot(context)) }
+    LaunchedEffect(context) {
+        SavedLooks.revisions.collectLatest {
+            savedLookLibrary = withContext(Dispatchers.IO) { SavedLooks.snapshot(context) }
+        }
+    }
     var savedProjects by remember { mutableStateOf(emptyList<SavedPhotoProjectMetadata>()) }
 
     if (registerCollageChildCloseState != null) {
@@ -1748,7 +1754,7 @@ fun PhotoEditorScreen(
                 if (lookSaveToken !== token) return@launch
                 when (outcome) {
                     SavedLooks.SaveResult.Saved -> {
-                        savedLooks = SavedLooks.load(context)
+                        savedLookLibrary = SavedLooks.snapshot(context)
                         closeLookSave()
                         notice = if (target == null) "Custom look saved" else "Custom look replaced"
                     }
@@ -2588,6 +2594,7 @@ fun PhotoEditorScreen(
         onPublished: (() -> Unit)? = null,
         releaseImports: (() -> Unit)? = null,
         showMovedFolder: Boolean = false,
+        unchanged: String? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
@@ -2662,7 +2669,7 @@ fun PhotoEditorScreen(
                             showSnapshot(latest, latest != null && latest.identity == expected.identity)
                             catalogStatus = when {
                                 latest == null -> "Could not verify the current catalog."
-                                latest.identity == expected.identity -> success
+                                latest.identity == expected.identity -> unchanged ?: success
                                 else -> "The catalog changed. Check the refreshed entries before trying again."
                             }
                             return@launch
@@ -3348,7 +3355,8 @@ fun PhotoEditorScreen(
     suspend fun publishPreparedWork(work: NativeWorkPrepared, photo: PreparedRegularPhoto?,
         mode: NativeWorkMode, stillOwned: () -> Boolean,
         displaced: NativeWorkPrepared? = null, resume: NativeWorkRef? = null,
-        catalogOriginal: CatalogNamedOriginal? = null, onAcknowledged: (() -> Unit)? = null
+        catalogOriginal: CatalogNamedOriginal? = null, onAcknowledged: (() -> Unit)? = null,
+        openedRegular: NativeRegularNamedOpen? = null
     ): Boolean {
         val catalog = when (val recovered = readNativeCatalogForTransition()) {
             is NativeWorkResult.Ok -> recovered.value
@@ -3377,11 +3385,19 @@ fun PhotoEditorScreen(
 
         suspend fun acknowledge(): Boolean =
             when (val saved = if (catalogOriginal == null) {
-                nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode)
+                nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode,
+                    openedRegular = openedRegular)
             } else acknowledgeCatalogOriginal(catalogOriginal)) {
                 is NativeWorkResult.Failed -> {
-                    nativeOpenError = if (catalogOriginal == null) nativeWorkMessage(saved.reason)
-                        else catalogNamedOriginalError(saved.reason)
+                    if (openedRegular != null && saved.reason == NativeWorkFailure.STALE) {
+                        if (stillOwned()) {
+                            cancelDeparture()
+                            nativeOpenError = "The saved project or current work changed. Open the project again."
+                        }
+                    } else {
+                        nativeOpenError = if (catalogOriginal == null) nativeWorkMessage(saved.reason)
+                            else catalogNamedOriginalError(saved.reason)
+                    }
                     false
                 }
                 is NativeWorkResult.Ok -> {
@@ -3393,7 +3409,7 @@ fun PhotoEditorScreen(
                     true
                 }
             }
-        if (onAcknowledged == null && catalogOriginal == null) return acknowledge()
+        if (onAcknowledged == null && catalogOriginal == null && openedRegular == null) return acknowledge()
         // Finish installing work after the durable acknowledgement once publication starts.
         currentCoroutineContext().ensureActive()
         return withContext(NonCancellable) { acknowledge() }
@@ -5089,6 +5105,7 @@ fun PhotoEditorScreen(
                     selectedCollectionTarget = mutation.selectedCollectionTarget,
                     collectionSelectionToken = mountedCollectionSelection,
                     showMovedFolder = mutation.showMovedFolder,
+                    unchanged = mutation.unchanged,
                     change = mutation.change
                 )
             }
@@ -5149,6 +5166,8 @@ fun PhotoEditorScreen(
         busy = busy,
         exporting = exporting,
         collageChildTool = selectedTab.takeIf { onDoneCollagePhoto != null },
+        standaloneToolScrollKey = if (onDoneCollagePhoto != null) null
+            else if (precisionSource == null) selectedTab else dockPrecisionControl.takeIf { recoverStandaloneRegular },
         onHeaderHeight = { topChromeHeight = it },
         onDockHeight = { bottomChromeHeight = it },
         canvas = {
@@ -5573,7 +5592,10 @@ fun PhotoEditorScreen(
                 onBack = if (child) ::requestTileBack else if (hasPhoto ||
                     workspaceNavigation.previewBack() != null) ::requestRegularBack else null,
                 workspaceSelectionEnabled = !child || onRequestCollageWorkspace != null,
-                deleteScope = if (child) "Clears the entire working collage and its pending photo edits." else null
+                deleteScope = if (child) "Clears the entire working collage and its pending photo edits." else null,
+                exportDetail = if (hasPhoto && !child && precisionSource != null && !isHdrSource) {
+                    "16-bit PNG. For TIFF, use Export 16-bit TIFF."
+                } else null
             )
             if (isHdrSource) {
                 val sourceLabel = if (isHdrMerge) "Scene-linear HDR" else "HDR PQ source"
@@ -5797,6 +5819,12 @@ fun PhotoEditorScreen(
                 val stickerSliderOwner = if (stickerSliderDraft != null) {
                     remember(dockOwner, dockRevision, dockGesture, dockStickerSelection, dockStickerId) { Any() }
                 } else null
+                val displayedLookLibrary = savedLookLibrary
+                val displayedActiveLook = activeLook.takeUnless { key ->
+                    key.startsWith("saved-") && displayedLookLibrary.looks.none {
+                        key == "saved-" + it.name && document.grade == it.grade
+                    }
+                } ?: "custom"
                 CompositionLocalProvider(LocalStickerSliderOwner provides stickerSliderOwner) {
                     RegularPhotoDock(
                         state = RegularDockState(
@@ -5804,8 +5832,9 @@ fun PhotoEditorScreen(
                             document = document,
                             original = dockSource,
                             thumbnails = previewState.filterThumbs,
-                            savedLooks = savedLooks,
-                            activeLook = activeLook,
+                            savedLooks = displayedLookLibrary.looks,
+                            savedLookRevision = displayedLookLibrary.revision,
+                            activeLook = displayedActiveLook,
                             busy = busy || exporting,
                             privacyIndex = selectedPrivacy,
                             isStandalone = onDoneCollagePhoto == null,
@@ -5916,7 +5945,11 @@ fun PhotoEditorScreen(
                                     dockCropAdjustment = target.takeUnless { it == CropAdjustment.STRAIGHTEN }
                                 }
                             } else null,
-                            onSelectLook = { key, grade ->
+                            onSelectLook = selectLook@{ key, grade ->
+                                if (key.startsWith("saved-") && !SavedLooks.isCurrent(displayedLookLibrary.revision)) {
+                                    notice = "Saved looks changed. Select the look again."
+                                    return@selectLook
+                                }
                                 if (onDoneCollagePhoto == null || ownsDockTarget()) applyLook(key, grade)
                             },
                             onAutoTone = { isMounted ->
@@ -5926,7 +5959,7 @@ fun PhotoEditorScreen(
                                 dockSource?.let { autoAdjust(EditTab.COLOR, dockOwner, dockRevision, it, dockDocument, isMounted) }
                             },
                             onSaveLook = ::saveLook,
-                            onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
+                            onSavedLooksChanged = { savedLookLibrary = SavedLooks.snapshot(context) },
                             onSaveProject = { saveProject() },
                             onProjects = ::openProjects,
                             onOpen = ::openPicker,
@@ -6555,10 +6588,20 @@ fun PhotoEditorScreen(
                                                     showProjects = false
                                                 }
                                             }
-                                            if (staged != null && publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
-                                                    stillOwned = { pendingDeparture == captured && departureOwned(captured) })) {
-                                                adopted = true
-                                                cancelDeparture()
+                                            if (staged != null) {
+                                                val openedRegular = if (onDoneCollagePhoto == null &&
+                                                    isStandaloneRegular(staged.work.state)
+                                                ) NativeRegularNamedOpen(staged.ref, manifest) else null
+                                                if (publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
+                                                        stillOwned = {
+                                                            pendingDeparture == captured && departureOwned(captured) &&
+                                                                (openedRegular == null || selectedProject == expected &&
+                                                                    workspaceNavigation.current == WorkspaceMode.PHOTO)
+                                                        },
+                                                        openedRegular = openedRegular)) {
+                                                    adopted = true
+                                                    cancelDeparture()
+                                                }
                                             }
                                         } finally {
                                             if (!adopted) staged?.photo?.discard()

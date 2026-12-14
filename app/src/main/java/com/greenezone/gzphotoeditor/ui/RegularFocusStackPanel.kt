@@ -671,7 +671,7 @@ internal fun RegularFocusStackPanel(
                 }
                 preview?.let { current ->
                     RegularFocusPreviewDisplay(current.proof, selectedPhotos, !working && !pickPending,
-                        onDiscard = {
+                        discardLabel = "Discard preview", onDiscard = {
                             if (!working && !pickPending && preview === current) {
                                 clearPreview()
                                 status = null
@@ -1038,7 +1038,8 @@ private fun FocusInputRevisionPreview(
         status?.let { Text(it, modifier = Modifier.testTag("$tag-status")) }
         val rendered = preview
         if (rendered != null) {
-            RegularFocusPreviewDisplay(requireNotNull(rendered.proof), emptyList(), true, onDismiss)
+            RegularFocusPreviewDisplay(requireNotNull(rendered.proof), emptyList(), canDiscard = true,
+                discardLabel = "Discard revision", onDiscard = onDismiss)
             Button(onClick = {
                 if (preview === rendered) {
                     preview = null
@@ -1233,7 +1234,9 @@ private fun FocusRegionRevisionDialog(
                 Text(if (drafts.size == 1) "Preview revised region" else "Preview revised regions")
             }
         } else {
-            RegularFocusPreviewDisplay(requireNotNull(rendered.proof), emptyList(), !working, ::discardPreview)
+            RegularFocusPreviewDisplay(requireNotNull(rendered.proof), emptyList(), canDiscard = !working,
+                discardLabel = "Clear preview", onDiscard = ::discardPreview)
+            Text("Region edits stay in this draft.", style = MaterialTheme.typography.bodySmall)
             Button(onClick = {
                 if (!working && preview === rendered) {
                     preview = null

@@ -50,6 +50,7 @@ internal fun RegularPhotoWorkspaceFrame(
     busy: Boolean,
     exporting: Boolean,
     collageChildTool: EditTab?,
+    standaloneToolScrollKey: Enum<*>? = null,
     onHeaderHeight: (Int) -> Unit,
     onDockHeight: (Int) -> Unit,
     canvas: @Composable () -> Unit,
@@ -99,16 +100,12 @@ internal fun RegularPhotoWorkspaceFrame(
                     footer()
                 }
             }
-            if (collageChildTool == null) {
-                regularChrome()
-            } else {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    if (maxHeight <= 400.dp) {
-                        CompactCollageChildChrome(collageChildTool, headerBackground, dockBackground,
-                            onHeaderHeight, onDockHeight, header, dock, footer)
-                    } else {
-                        regularChrome()
-                    }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (maxHeight <= 400.dp && (!showEmptyPhotoFooter || collageChildTool != null)) {
+                    CompactPhotoChrome(collageChildTool, standaloneToolScrollKey, headerBackground, dockBackground,
+                        onHeaderHeight, onDockHeight, header, dock, footer)
+                } else {
+                    regularChrome()
                 }
             }
         }
@@ -135,8 +132,9 @@ internal fun RegularPhotoWorkspaceFrame(
 }
 
 @Composable
-private fun CompactCollageChildChrome(
-    tool: EditTab,
+private fun CompactPhotoChrome(
+    collageChildTool: EditTab?,
+    standaloneToolScrollKey: Enum<*>?,
     headerBackground: Brush,
     dockBackground: Color,
     onHeaderHeight: (Int) -> Unit,
@@ -146,7 +144,7 @@ private fun CompactCollageChildChrome(
     footer: @Composable ColumnScope.() -> Unit
 ) {
     val controlsScroll = rememberScrollState()
-    LaunchedEffect(tool) { controlsScroll.scrollTo(0) }
+    LaunchedEffect(collageChildTool, standaloneToolScrollKey) { controlsScroll.scrollTo(0) }
     val controlsHeight = remember { mutableIntStateOf(0) }
     val footerHeight = remember { mutableIntStateOf(0) }
     val safeDrawing = WindowInsets.safeDrawing
@@ -176,7 +174,7 @@ private fun CompactCollageChildChrome(
                         .testTag("regular-compact-controls")
                         .verticalScroll(controlsScroll)
                 ) {
-                    CompositionLocalProvider(LocalCompactPhotoControls provides true) { dock() }
+                    CompositionLocalProvider(LocalCompactPhotoControls provides (collageChildTool != null)) { dock() }
                 }
             }
         }

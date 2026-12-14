@@ -17,10 +17,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -524,8 +524,32 @@ class AndroidLinkedCollageWorkflowTest {
             assertEquals(Color.MAGENTA, expected[80 * 160 + 80])
             assertEquals(Color.BLUE, expected[25 * 160 + 25])
             val picker = Picker()
-            current = recipe
-            rule.setContent { mount(recipe, picker) }
+            val mounted = mutableStateOf(recipe.copy(photos = recipe.photos.map { it.copy(edits = EditDocument()) }))
+            current = mounted.value
+            rule.setContent { mount(mounted, picker) }
+
+            rule.onNodeWithText("Options").assertIsDisplayed().performTouchInput { click(center) }
+            val linked = rule.onNodeWithTag("workspace-command-export_alternate")
+            val heldLinkedSave = requireNotNull(linked.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            rule.runOnIdle {
+                mounted.value = recipe
+                current = recipe
+            }
+            val customStickerReason = "Custom stickers require Save collage with originals…"
+            linked.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+                .assert(hasText(customStickerReason, substring = false))
+                .performTouchInput { click(center) }
+            linked.assertIsDisplayed().assertIsNotEnabled()
+            assertEquals(0, picker.exportCount)
+
+            rule.runOnIdle { assertTrue(heldLinkedSave()) }
+            linked.assertDoesNotExist()
+            waitFor(customStickerReason)
+            assertEquals(0, picker.exportCount)
+            assertEquals(recipe, current)
+            assertArrayEquals(originBytes, requireNotNull(resolver.openInputStream(photo)).use { it.readBytes() })
+
             physicalOption("Save collage with originals…")
             rule.waitUntil(30_000) { picker.exportCount == 1 }
             val alias = photo.buildUpon().appendQueryParameter("fixture-alias", "1").build()
@@ -564,12 +588,21 @@ class AndroidLinkedCollageWorkflowTest {
             rule.activityRule.scenario.recreate()
             rule.activityRule.scenario.onActivity { it.setContent { mount(CollageDocument(), restored) } }
             physicalOption("Open project…")
+            rule.onNodeWithText("Portable files restore the layout and applied edits. Undo starts with new edits.",
+                substring = false).performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Open collage with originals…").performScrollTo().assertIsDisplayed()
                 .performTouchInput { click(center) }
             rule.waitUntil(15_000) { restored.importCount == 1 }
             rule.runOnIdle { restored.deliver(archive) }
             waitFor("Collage package opened")
-            assertEquals(listOf(placement), current.photos.single().edits.creative.stickers)
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+            rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
+            assertEquals(recipe.layout, current.layout)
+            val adopted = current.photos.single()
+            assertEquals(listOf(placement), adopted.edits.creative.stickers)
+            assertArrayEquals(originBytes, requireNotNull(resolver.openInputStream(Uri.parse(adopted.uri))).use {
+                it.readBytes()
+            })
             val owned = EmbeddedCollageFile.packagedArtworkCandidates(context, art.sha256).single()
             assertArrayEquals(artBytes, owned.readBytes())
             assertArrayEquals(artBytes, store.portable(art.sha256) {}.source().use { it.readBytes() })
@@ -611,11 +644,14 @@ class AndroidLinkedCollageWorkflowTest {
     }
 
     @Composable private fun mount(initial: CollageDocument, picker: Picker) {
+        mount(remember { mutableStateOf(initial) }, picker)
+    }
+
+    @Composable private fun mount(document: MutableState<CollageDocument>, picker: Picker) {
         CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
             MaterialTheme {
-                var document by remember { mutableStateOf(initial) }
-                CollageWorkspaceScreen(document,
-                    onDocument = { document = it; current = it },
+                CollageWorkspaceScreen(document.value,
+                    onDocument = { document.value = it; current = it },
                     onBack = {})
             }
         }

@@ -1327,6 +1327,97 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun reportsAlreadyMatchingGroupRatingsFlagsAndLabelsWithoutChangingCatalogOrWork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val firstBytes = png(8, 27)
+            val secondBytes = png(8, 54)
+            val firstUri = fixture.createMedia(firstBytes)
+            val secondUri = fixture.createMedia(secondBytes)
+            val first = UUID.randomUUID()
+            val second = UUID.randomUUID()
+            val checked = listOf(first, second)
+            fun accepted(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+
+            fixture.changeCatalog { initial ->
+                val imported = accepted(initial.importOriginal(asset(firstUri, firstBytes), first,
+                    UUID.randomUUID(), "Lakeshore"))
+                val pair = accepted(imported.importOriginal(asset(secondUri, secondBytes), second,
+                    UUID.randomUUID(), "Ridge", document = EditDocument(grade = Grade(exposure = -.4f))))
+                fun matchingMetadata(item: RegularCatalog.Item) = item.metadata.copy(
+                    rating = 4, flag = RegularCatalog.Flag.PICKED, colorLabel = RegularCatalog.ColorLabel.BLUE)
+                val firstItem = requireNotNull(pair.item(first))
+                val seededFirst = accepted(pair.updateItem(first, firstItem.version, matchingMetadata(firstItem)))
+                val secondItem = requireNotNull(seededFirst.item(second))
+                seededFirst.updateItem(second, secondItem.version, matchingMetadata(secondItem))
+            }
+            val before = fixture.verifiedCatalogSnapshot()
+            assertNotNull(before.identity)
+            val beforeData = before.catalog.dehydrate()
+            for (id in checked) {
+                val item = requireNotNull(before.catalog.item(id))
+                assertEquals(4, item.metadata.rating)
+                assertEquals(RegularCatalog.Flag.PICKED, item.metadata.flag)
+                assertEquals(RegularCatalog.ColorLabel.BLUE, item.metadata.colorLabel)
+            }
+
+            fun applyMatchingChoice(
+                actionTag: String, title: String, applyLabel: String, choiceTag: String, suffix: Int,
+                choiceText: String, feedback: String
+            ) {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(actionTag)
+                panelAction(actionTag)
+                awaitText(title)
+                val apply = compose.onNode(hasText(applyLabel, substring = false) and hasAnyAncestor(isDialog()))
+                apply.assertIsNotEnabled()
+                for (id in checked) {
+                    compose.onNodeWithTag(Tags.collectionCandidate(id)).assertIsDisplayed().assertIsOff()
+                        .performClick().assertIsOn()
+                }
+                apply.assertIsNotEnabled()
+                panelAction(choiceTag)
+                compose.onNodeWithTag("$choiceTag-$suffix").assertIsDisplayed().assertTextContains(choiceText)
+                    .performClick()
+                apply.assertIsEnabled().performClick()
+                awaitText(feedback)
+                compose.onNodeWithTag(Tags.STATUS).assertIsDisplayed().assertTextEquals(feedback)
+                compose.onNodeWithText(title).assertDoesNotExist()
+                val after = fixture.verifiedCatalogSnapshot()
+                assertEquals(before.identity, after.identity)
+                assertEquals(beforeData, after.catalog.dehydrate())
+                assertArrayEquals(firstBytes, fixture.read(firstUri))
+                assertArrayEquals(secondBytes, fixture.read(secondUri))
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(first)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == firstUri }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                val dirty = awaitNative(fixture) {
+                    it.ownerId == opened.ownerId && it.document != opened.document && it.viewport == null
+                }
+
+                openCatalog()
+                applyMatchingChoice(Tags.RATE_PHOTOS, "Rate photos", "Apply rating",
+                    Tags.GROUP_RATING, 4, "4 stars", "The selected photos already match the chosen rating.")
+                assertEquals(dirty, fixture.native())
+                applyMatchingChoice(Tags.FLAG_PHOTOS, "Flag photos", "Apply flag",
+                    Tags.GROUP_FLAG, 0, "Picked", "The selected photos already match the chosen flag.")
+                assertEquals(dirty, fixture.native())
+                applyMatchingChoice(Tags.LABEL_PHOTOS, "Label photos", "Apply label",
+                    Tags.GROUP_LABEL, 4, "Blue", "The selected photos already match the chosen color label.")
+                assertEquals(dirty, fixture.native())
+            }
+        }
+    }
+
     @Test fun ratesCheckedCatalogPhotosTogetherWithoutChangingTheirEdits() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
@@ -8272,8 +8363,10 @@ class AndroidRegularCatalogRouteTest {
 
         fun pendingExport(): PendingExport? = PendingExportJournal(storage.filesDir).read(ExportWorkspace.PHOTO)
 
-        fun catalog(): RegularCatalog = runBlocking {
-            durableStep("reading the Regular catalog") { catalogSnapshot().catalog }
+        fun catalog(): RegularCatalog = verifiedCatalogSnapshot().catalog
+
+        fun verifiedCatalogSnapshot(): RegularCatalogStore.Snapshot = runBlocking {
+            durableStep("reading the Regular catalog") { catalogSnapshot() }
         }
 
         fun changeCatalog(change: (RegularCatalog) -> RegularCatalog.Update) = runBlocking {
