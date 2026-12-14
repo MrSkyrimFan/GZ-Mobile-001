@@ -2137,7 +2137,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 assertEquals(RegularPrecisionFormat.PNG16, regular.precisionFormat)
                 assertEquals(derivative.uri, regular.uri)
                 assertEquals(derivative.sha, regular.precision?.sha256)
-                assertEquals(derivative.bytes, regular.precision?.bytes)
+                assertEquals(derivative.bytes, regular.precision?.byteLength)
                 assertEquals(ProPrecisionBridge.photoRef(requireNotNull(regular.precision), outputProfile),
                     derivative.precisionPng16)
                 val bytes = fixture.read(regular.uri)
@@ -2544,7 +2544,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assignedBytes = fixture.read(srgbOutput)
                     base.assertSameSamples(DeliveryPng(assignedBytes))
                     assertBase(DeliveryPng(assignedBytes))
-                    assertNull(PendingExportJournal(fixture.storage).read(ExportWorkspace.PHOTO))
+                    assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                     assertEquals(assignedReturn, activeWork())
                     assertOriginals()
 
@@ -2637,7 +2637,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val delivered = DeliveryPng(fixture.read(p3Output), profile)
                     rendered.assertSameSamples(delivered)
                     assertConverted(delivered, base)
-                    assertNull(PendingExportJournal(fixture.storage).read(ExportWorkspace.PHOTO))
+                    assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                     assertEquals(beforeExport, activeWork())
                     assertArrayEquals(initialBytes, fixture.read(requireNotNull(neutralWork.regular).uri))
                     assertArrayEquals(assignedDerivativeBytes, fixture.read(requireNotNull(assignedReturn.regular).uri))
