@@ -1,6 +1,6 @@
 {
   "recorded_at": "2026-12-14 20:16:28 UTC",
-  "status": "DIAGNOSTIC_RUNNING; NO_NEW_ANDROID_RESULT",
+  "status": "DIAGNOSTIC_TERMINAL_FAILURE; SOURCE_BOUNDARY_IDENTIFIED",
   "role": "Pro2 sole evidence reader",
   "claim": 7711568853,
   "original": {
@@ -118,12 +118,13 @@
     "api29_replay": false
   },
   "watch": {
-    "active": true,
+    "active": false,
     "published": true,
     "reader": "Pro2 root",
-    "last_request": "2026-12-14 20:14:50 UTC"
+    "last_request": "2026-12-14 20:20:55 UTC",
+    "closed_at": "2026-12-14 20:20:55 UTC"
   },
-  "next": "Final board read and preflight; publish once and timestamp first discovery. No PR or Standard slot.",
+  "next": "Root source diagnosis/proposal; no unchanged retry. Shared dependencies through Pro5.",
   "cutoffs": {
     "intake": "2026-12-14T21:35:00Z",
     "final": "2026-12-14T21:49:00Z"
@@ -136,5 +137,41 @@
       "2026-12-14 20:08:26 UTC",
       "2026-12-14 20:11:32 UTC"
     ]
+  },
+  "outcome": {
+    "run": 49381081545,
+    "attempt": 1,
+    "raw_codes": [
+      1,
+      -2
+    ],
+    "junit": {
+      "name": "Android ordinary shard",
+      "tests": "1",
+      "errors": "1",
+      "failures": "1",
+      "skipped": "0"
+    },
+    "seconds": "20.908",
+    "diagnosis": {
+      "boundary": "At deadline prepublication hook absent, catalogrevision0 with noactive ref; exactsource/precision predicate unreached. Java worker RUNNABLE in RAW neutral displayProxy preparation.",
+      "observed_picker_ms": 2221,
+      "observed_wait_ms": 15005,
+      "polls": 1001,
+      "stale_loads": 0,
+      "publication_at": null,
+      "app_pid": 3807,
+      "stack": [
+        "RegularRawCameraSource.display:117",
+        "RegularRawCameraSource.displayProxies:105",
+        "RegularRawCameraSource.displayProxy:61",
+        "RegularOpticsDevelop.developedProxy:112",
+        "RegularProSwitch.precisionDisplay:196",
+        "RegularProSwitch.prepareDecodedPrecisionPhoto:164"
+      ],
+      "limits": "Single failure snapshot locates active work at deadline; it does not apportion total elapsed time or prove only this work consumed it. Duplicated logcat/tail lines are one same-timestamp diagnostic event."
+    },
+    "artifact": 16805388007,
+    "sha": "9fa3908179e0ce3b5c43d7eb5dfd1a84d4487398b573ed8a32ef5d5c0142a204"
   }
 }
