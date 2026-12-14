@@ -102,13 +102,54 @@ internal class CanonCr2Sensor private constructor(
     private val previewSamples by lazy { PreviewSamples(layout, blackLevels, whiteLevel, samples) }
 
     fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
-        require(layout == CanonCr2Layout.EOS_450D || layout == CanonCr2Layout.EOS_500D)
-        val camera = if (layout == CanonCr2Layout.EOS_450D) RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
-            else RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+        val camera = when (layout) {
+            CanonCr2Layout.EOS_40D -> RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14
+            CanonCr2Layout.EOS_450D -> RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14
+            CanonCr2Layout.EOS_500D -> RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+            else -> throw IllegalArgumentException("This Canon camera has no sparse preview renderer.")
+        }
+        val redGain = 1.0 / asShotNeutral[0]
+        val blueGain = 1.0 / asShotNeutral[2]
+        if (layout == CanonCr2Layout.EOS_40D) {
+            // The 40D full row interpolates raw codes before applying the camera's black and white levels.
+            val black = camera.blackLevel
+            val range = (camera.whiteLevel - black).toDouble()
+            camera.writeDemosaicedCameraRow(
+                y, 0, columns.size, target, redGain, blueGain,
+                { x, row -> rawSample(x, row).toDouble() }, { (it - black) / range }, checkActive, columns = columns
+            )
+        } else {
+            camera.writeDemosaicedCameraRow(
+                y, 0, columns.size, target, redGain, blueGain, previewSamples::at, { it }, checkActive, columns = columns
+            )
+        }
+    }
+
+    private val canon40dProjectedSamples by lazy { RawPreviewSamples(layout, samples) }
+
+    fun write40dProjectedCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
+        require(layout == CanonCr2Layout.EOS_40D)
+        val camera = RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14
+        val black = camera.blackLevel
+        val range = (camera.whiteLevel - black).toDouble()
+        // Average the raw codes before applying the registered 40D normalization and gains.
         camera.writeDemosaicedCameraRow(
             y, 0, columns.size, target, 1.0 / asShotNeutral[0], 1.0 / asShotNeutral[2],
-            previewSamples::at, { it }, checkActive, columns
+            canon40dProjectedSamples::at, { (it - black) / range }, checkActive, columns = columns
         )
+    }
+
+    private class RawPreviewSamples(layout: CanonCr2Layout, private val samples: ShortArray) {
+        private val offsets = IntArray(layout.sensorWidth) { x ->
+            val sliceStart = minOf(x / layout.sliceWidth, layout.fullSlices) * layout.sliceWidth
+            sliceStart * layout.sensorHeight + x - sliceStart
+        }
+        private val strides = IntArray(layout.sensorWidth) { x ->
+            if (x < layout.fullSlices * layout.sliceWidth) layout.sliceWidth else layout.lastSliceWidth
+        }
+
+        fun at(x: Int, y: Int): Double =
+            (samples[offsets[x] + y * strides[x]].toInt() and 0xffff).toDouble()
     }
 
     private class PreviewSamples(
