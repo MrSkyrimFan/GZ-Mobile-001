@@ -90,7 +90,7 @@ class GifPendingClipTest {
         storage = object : ContextWrapper(rule.activity) {
             override fun getFilesDir(): File = state
             override fun getCacheDir(): File = File(state, "cache")
-            override fun getApplicationContext(): Context = this
+            override fun getApplicationContext(): Context = target.applicationContext
         }
         check(storage.cacheDir.mkdirs())
         picker = Picker()
