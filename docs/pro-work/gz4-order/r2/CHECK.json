@@ -1,5 +1,5 @@
 {
-  "status": "RUNNING",
+  "status": "FAILED_PRESERVED_DIAGNOSIS",
   "recorded_at": "2026-12-14 20:08:11 UTC",
   "source_authority_comment": 7712161106,
   "application": {
@@ -360,16 +360,17 @@
   },
   "watch": {
     "owner": "PRO 4 root",
-    "active": true,
+    "active": false,
     "head": "7054d42b78035666c26627619424826f1000ce35",
     "event": "push",
     "publication_requested_at": "2026-12-14 20:14:10 UTC",
-    "last_status_request": "2026-12-14 20:20:55 UTC",
+    "last_status_request": "2026-12-14 20:24:10 UTC",
     "discovery_requested_at": "2026-12-14 20:14:11 UTC",
     "run_id": 49382266675,
     "attempt": 1,
-    "last_evidence_request": "2026-12-14 20:21:11 UTC",
-    "artifact_acquisition_requested_at": "2026-12-14 20:21:28 UTC"
+    "last_evidence_request": "2026-12-14 20:24:23 UTC",
+    "artifact_acquisition_requested_at": "2026-12-14 20:21:28 UTC",
+    "closed_at": "2026-12-14 20:24:10 UTC"
   },
   "actual441carry": {
     "head": "9b646526bf574cab3568aeefe2f1cdd7e115f339",
@@ -436,5 +437,292 @@
     "all11raw": "verified",
     "manifest": "literal app/test package,min29,target36;app0.12.17code29",
     "original_log_chars": 364180
+  },
+  "outcomes": {
+    "api29": {
+      "starts": 1,
+      "passes": 0,
+      "failures": 1,
+      "boundary": "UIee144:476 assertDoesNotExist photo-tools found1 node after semanticcanvasclick, beforephysicalEraser",
+      "archive": {
+        "artifact_id": 16805214126,
+        "zip_bytes": 415011,
+        "zip_sha256": "5ba8ee7eb62e4be9b80b720e5d951ca37464da273964153db8cf863939ab2878",
+        "crc": "verified",
+        "members": [
+          {
+            "name": "api-level.txt",
+            "bytes": 3
+          },
+          {
+            "name": "apks.sha256",
+            "bytes": 173
+          },
+          {
+            "name": "app-install.txt",
+            "bytes": 36
+          },
+          {
+            "name": "app-signature.txt",
+            "bytes": 955
+          },
+          {
+            "name": "application-tree.txt",
+            "bytes": 41
+          },
+          {
+            "name": "checkout.txt",
+            "bytes": 41
+          },
+          {
+            "name": "guest-setup.txt",
+            "bytes": 1452
+          },
+          {
+            "name": "heap.txt",
+            "bytes": 5
+          },
+          {
+            "name": "methods.csv",
+            "bytes": 102
+          },
+          {
+            "name": "ordinary/TEST-android-shard.xml",
+            "bytes": 1957
+          },
+          {
+            "name": "ordinary.capture-exit-code.txt",
+            "bytes": 2
+          },
+          {
+            "name": "ordinary.exit-code.txt",
+            "bytes": 2
+          },
+          {
+            "name": "ordinary.guest-exit-proof.txt",
+            "bytes": 2
+          },
+          {
+            "name": "ordinary.instrumentation.txt",
+            "bytes": 5691
+          },
+          {
+            "name": "ordinary.launch.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "ordinary.logcat.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "ordinary.logcat.txt",
+            "bytes": 2745625
+          },
+          {
+            "name": "packages.txt",
+            "bytes": 179
+          },
+          {
+            "name": "pre-instrumentation-dex-verification.txt",
+            "bytes": 143
+          },
+          {
+            "name": "preinstall-package-absence.txt",
+            "bytes": 162
+          },
+          {
+            "name": "runner-status.txt",
+            "bytes": 34
+          },
+          {
+            "name": "test-install.txt",
+            "bytes": 36
+          },
+          {
+            "name": "test-signature.txt",
+            "bytes": 955
+          }
+        ]
+      }
+    },
+    "api35": {
+      "starts": 1,
+      "passes": 0,
+      "failures": 1,
+      "boundary": "UIee144:197 expectednullordinaryOriginalProof vs actualProMaskSourceRef9ec8dbec895bytes320x240 afterexplicitnamedOpen",
+      "archive": {
+        "artifact_id": 16805227403,
+        "zip_bytes": 1164628,
+        "zip_sha256": "1eb868b54eb082e31dcfe0dc456d4e859e820db6bed5743c92622cb730dc63aa",
+        "crc": "verified",
+        "members": [
+          {
+            "name": "api-level.txt",
+            "bytes": 3
+          },
+          {
+            "name": "apks.sha256",
+            "bytes": 173
+          },
+          {
+            "name": "app-install.txt",
+            "bytes": 36
+          },
+          {
+            "name": "app-signature.txt",
+            "bytes": 955
+          },
+          {
+            "name": "application-tree.txt",
+            "bytes": 41
+          },
+          {
+            "name": "checkout.txt",
+            "bytes": 41
+          },
+          {
+            "name": "guest-capture-status.txt",
+            "bytes": 55
+          },
+          {
+            "name": "guest-dispatch.exit-code.txt",
+            "bytes": 2
+          },
+          {
+            "name": "guest-dispatch.txt",
+            "bytes": 0
+          },
+          {
+            "name": "guest-instrumentation.sh",
+            "bytes": 593
+          },
+          {
+            "name": "guest-launch-readiness.txt",
+            "bytes": 34
+          },
+          {
+            "name": "guest-launcher.txt",
+            "bytes": 0
+          },
+          {
+            "name": "guest-script-push.txt",
+            "bytes": 99
+          },
+          {
+            "name": "guest-stderr-retrieval.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "guest-stdout-retrieval.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "guest-terminal-retrieval.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "guest-terminal.txt",
+            "bytes": 2
+          },
+          {
+            "name": "heap.txt",
+            "bytes": 5
+          },
+          {
+            "name": "home-readiness.txt",
+            "bytes": 411
+          },
+          {
+            "name": "launch-readiness.txt",
+            "bytes": 407
+          },
+          {
+            "name": "methods.csv",
+            "bytes": 102
+          },
+          {
+            "name": "ordinary/TEST-android-shard.xml",
+            "bytes": 1535
+          },
+          {
+            "name": "ordinary-legacy-shell-readiness.txt",
+            "bytes": 39
+          },
+          {
+            "name": "ordinary-shell-readiness.txt",
+            "bytes": 153
+          },
+          {
+            "name": "ordinary.capture-exit-code.txt",
+            "bytes": 2
+          },
+          {
+            "name": "ordinary.exit-code.txt",
+            "bytes": 2
+          },
+          {
+            "name": "ordinary.guest-exit-proof.txt",
+            "bytes": 2
+          },
+          {
+            "name": "ordinary.instrumentation.txt",
+            "bytes": 4453
+          },
+          {
+            "name": "ordinary.launch.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "ordinary.logcat-tail.txt",
+            "bytes": 288563
+          },
+          {
+            "name": "ordinary.logcat-tail.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "ordinary.logcat.stderr.txt",
+            "bytes": 0
+          },
+          {
+            "name": "ordinary.logcat.txt",
+            "bytes": 8746690
+          },
+          {
+            "name": "ordinary.selector-transfer.txt",
+            "bytes": 83
+          },
+          {
+            "name": "packages.txt",
+            "bytes": 179
+          },
+          {
+            "name": "preinstall-package-absence.txt",
+            "bytes": 162
+          },
+          {
+            "name": "runner-status.txt",
+            "bytes": 34
+          },
+          {
+            "name": "test-install.txt",
+            "bytes": 36
+          },
+          {
+            "name": "test-signature.txt",
+            "bytes": 955
+          }
+        ]
+      }
+    },
+    "prior_selection_failure": "Corrected selection positiveassertion passedbothtiers",
+    "api29_reached": "activation/fullhistory/noop/UndoRedo/orderedPNG",
+    "api35_reached": "also physicalEraser/splitIDs/slot/history/namedSave/workingrecovery/newnamedowner/freshhistory",
+    "unreached": {
+      "api29": "physicalEraserandlater",
+      "api35": "finalreopenedPNGandfinalsourcebytes"
+    },
+    "qualified": false,
+    "source_diagnosis": "Bothoutcomes grouped, source-onlyauthor/non-authortracing; no newinput/sourcechangeyet. API35 expectedlegacy-nulltoauthenticatedproofcontract established, finalassertionproposalpending."
   }
 }

@@ -1,0 +1,86 @@
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.RegularInkOrderUiTest:
+INSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed: assertDoesNotExist.
+Reason: Did not expect any node but found '1' node that satisfies: (TestTag = 'photo-tools')
+Node found:
+Node #237 at (l=0.0, t=1678.0, r=1080.0, b=1807.0)px, Tag: 'photo-tools'
+CollectionInfo = 'CollectionInfo(rowCount=1, columnCount=15)'
+HorizontalScrollAxisRange = 'ScrollAxisRange(value=4657.0, maxValue=4757.0, reverseScrolling=false)'
+IsTraversalGroup = 'true'
+Shape = 'androidx.compose.foundation.HorizontalScrollableClipShape@3a5f83f'
+Actions = [GetScrollViewportLength, IndexForKey, ScrollBy, ScrollByOffset, ScrollToIndex]
+Has 6 children, 5 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExist(SemanticsNodeInteraction.kt:101)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.eraseOnlyFirstStroke(RegularInkOrderUiTest.kt:476)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:154)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)
+
+INSTRUMENTATION_STATUS: stream=
+Error in shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest):
+java.lang.AssertionError: Failed: assertDoesNotExist.
+Reason: Did not expect any node but found '1' node that satisfies: (TestTag = 'photo-tools')
+Node found:
+Node #237 at (l=0.0, t=1678.0, r=1080.0, b=1807.0)px, Tag: 'photo-tools'
+CollectionInfo = 'CollectionInfo(rowCount=1, columnCount=15)'
+HorizontalScrollAxisRange = 'ScrollAxisRange(value=4657.0, maxValue=4757.0, reverseScrolling=false)'
+IsTraversalGroup = 'true'
+Shape = 'androidx.compose.foundation.HorizontalScrollableClipShape@3a5f83f'
+Actions = [GetScrollViewportLength, IndexForKey, ScrollBy, ScrollByOffset, ScrollToIndex]
+Has 6 children, 5 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExist(SemanticsNodeInteraction.kt:101)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.eraseOnlyFirstStroke(RegularInkOrderUiTest.kt:476)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:154)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)
+
+INSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 23.443
+There was 1 failure:
+1) shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest)
+java.lang.AssertionError: Failed: assertDoesNotExist.
+Reason: Did not expect any node but found '1' node that satisfies: (TestTag = 'photo-tools')
+Node found:
+Node #237 at (l=0.0, t=1678.0, r=1080.0, b=1807.0)px, Tag: 'photo-tools'
+CollectionInfo = 'CollectionInfo(rowCount=1, columnCount=15)'
+HorizontalScrollAxisRange = 'ScrollAxisRange(value=4657.0, maxValue=4757.0, reverseScrolling=false)'
+IsTraversalGroup = 'true'
+Shape = 'androidx.compose.foundation.HorizontalScrollableClipShape@3a5f83f'
+Actions = [GetScrollViewportLength, IndexForKey, ScrollBy, ScrollByOffset, ScrollToIndex]
+Has 6 children, 5 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExist(SemanticsNodeInteraction.kt:101)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.eraseOnlyFirstStroke(RegularInkOrderUiTest.kt:476)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$0(RegularInkOrderUiTest.kt:154)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$ph7NF4KbPM-mlOt6bXzSF9DSJEI(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda9.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:70)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

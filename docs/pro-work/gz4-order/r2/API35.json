@@ -1,0 +1,294 @@
+{
+  "api": 35,
+  "heap": "192m",
+  "qualified": false,
+  "gates": {
+    "api": true,
+    "heap": true,
+    "checkout": true,
+    "application_tree": true,
+    "selector_order": true,
+    "actual_apk_hashes": true,
+    "exact_tier_apk_paths": true,
+    "app_signature": true,
+    "app_install": true,
+    "test_signature": true,
+    "test_install": true,
+    "fresh_install": true,
+    "packages": true,
+    "exact_raw_starts": true,
+    "exact_raw_passes": false,
+    "raw_only_start_and_pass": false,
+    "raw_summary": false,
+    "exact_junit": false,
+    "junit_counts": false,
+    "ordinary.exit-code.txt": true,
+    "ordinary.capture-exit-code.txt": true,
+    "ordinary.guest-exit-proof.txt": true,
+    "runner_status": false,
+    "guest_terminal": true,
+    "guest_dispatch": true,
+    "guest_capture": true,
+    "guest_stderr": true
+  },
+  "archive": {
+    "artifact_id": 16805227403,
+    "zip_bytes": 1164628,
+    "zip_sha256": "1eb868b54eb082e31dcfe0dc456d4e859e820db6bed5743c92622cb730dc63aa",
+    "crc": "verified",
+    "members": [
+      {
+        "name": "api-level.txt",
+        "bytes": 3
+      },
+      {
+        "name": "apks.sha256",
+        "bytes": 173
+      },
+      {
+        "name": "app-install.txt",
+        "bytes": 36
+      },
+      {
+        "name": "app-signature.txt",
+        "bytes": 955
+      },
+      {
+        "name": "application-tree.txt",
+        "bytes": 41
+      },
+      {
+        "name": "checkout.txt",
+        "bytes": 41
+      },
+      {
+        "name": "guest-capture-status.txt",
+        "bytes": 55
+      },
+      {
+        "name": "guest-dispatch.exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "guest-dispatch.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-instrumentation.sh",
+        "bytes": 593
+      },
+      {
+        "name": "guest-launch-readiness.txt",
+        "bytes": 34
+      },
+      {
+        "name": "guest-launcher.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-script-push.txt",
+        "bytes": 99
+      },
+      {
+        "name": "guest-stderr-retrieval.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-stdout-retrieval.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-terminal-retrieval.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "guest-terminal.txt",
+        "bytes": 2
+      },
+      {
+        "name": "heap.txt",
+        "bytes": 5
+      },
+      {
+        "name": "home-readiness.txt",
+        "bytes": 411
+      },
+      {
+        "name": "launch-readiness.txt",
+        "bytes": 407
+      },
+      {
+        "name": "methods.csv",
+        "bytes": 102
+      },
+      {
+        "name": "ordinary/TEST-android-shard.xml",
+        "bytes": 1535
+      },
+      {
+        "name": "ordinary-legacy-shell-readiness.txt",
+        "bytes": 39
+      },
+      {
+        "name": "ordinary-shell-readiness.txt",
+        "bytes": 153
+      },
+      {
+        "name": "ordinary.capture-exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.exit-code.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.guest-exit-proof.txt",
+        "bytes": 2
+      },
+      {
+        "name": "ordinary.instrumentation.txt",
+        "bytes": 4453
+      },
+      {
+        "name": "ordinary.launch.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat-tail.txt",
+        "bytes": 288563
+      },
+      {
+        "name": "ordinary.logcat-tail.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat.stderr.txt",
+        "bytes": 0
+      },
+      {
+        "name": "ordinary.logcat.txt",
+        "bytes": 8746690
+      },
+      {
+        "name": "ordinary.selector-transfer.txt",
+        "bytes": 83
+      },
+      {
+        "name": "packages.txt",
+        "bytes": 179
+      },
+      {
+        "name": "preinstall-package-absence.txt",
+        "bytes": 162
+      },
+      {
+        "name": "runner-status.txt",
+        "bytes": 34
+      },
+      {
+        "name": "test-install.txt",
+        "bytes": 36
+      },
+      {
+        "name": "test-signature.txt",
+        "bytes": 955
+      }
+    ]
+  },
+  "application": "ec8d63785f575c620d8a5f8de9445a2bcce32991",
+  "checkout": "7054d42b78035666c26627619424826f1000ce35",
+  "application_tree": "d31f35c7e767c31591e245bb453a11816be6d1ef",
+  "app_sha256": "cc2811dc2686f621875c73a8dfac3fe6f83b488fbed215fd602143a7890c8e72",
+  "test_sha256": "caaa02194e0270b6aad7fcae49fdf95b9c7752e1eba599c220818c9582614f94",
+  "certificate_sha256": "33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea",
+  "public_key_sha256": "9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884",
+  "raw_starts": [
+    "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels"
+  ],
+  "raw_passes": [],
+  "raw_events": [
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest",
+      "current": "1",
+      "id": "AndroidJUnitRunner",
+      "numtests": "1",
+      "stream": "",
+      "test": "shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+      "code": 1
+    },
+    {
+      "class": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest",
+      "current": "1",
+      "id": "AndroidJUnitRunner",
+      "numtests": "1",
+      "stack": "java.lang.AssertionError: expected:<null> but was:<ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))>",
+      "stream": "",
+      "test": "shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels",
+      "code": -2
+    }
+  ],
+  "junit": {
+    "attributes": {
+      "name": "Android ordinary shard",
+      "tests": "1",
+      "errors": "1",
+      "failures": "1",
+      "skipped": "0"
+    },
+    "methods": [
+      "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels"
+    ],
+    "problems": [
+      "<failure message=\"Android test status -2\">java.lang.AssertionError: expected:&lt;null&gt; but was:&lt;ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))&gt;\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)\n</failure>\n  "
+    ]
+  },
+  "receipt_files": {
+    "api-level.txt": "35\n",
+    "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+    "guest-terminal-retrieval.stderr.txt": "",
+    "test-install.txt": "Performing Streamed Install\nSuccess\n",
+    "ordinary.exit-code.txt": "0\n",
+    "app-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea\nSigner #1 certificate SHA-1 digest: 3fba0603c68155f8e2cce2c0356d3704781a4905\nSigner #1 certificate MD5 digest: bfcf00f7e61d76aa66dcd9ce87bec8c4\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884\nSigner #1 public key SHA-1 digest: 6427bfdfd1545b972a097049ec97be55b3aa9f17\nSigner #1 public key MD5 digest: ff18ab74d849d301aef64e2aa0b45d7f\n",
+    "application-tree.txt": "d31f35c7e767c31591e245bb453a11816be6d1ef\n",
+    "home-readiness.txt": "Resolved Home: com.google.android.apps.nexuslauncher/.NexusLauncherActivity\nHome focus sample 1: Window{d1dc93b u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nHome focus sample 2: Window{d1dc93b u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}\nStock Home input focus verified. Launcher restarted: false\n",
+    "guest-launch-readiness.txt": "/system/bin/setsid\n/system/bin/am\n",
+    "ordinary.instrumentation.txt": "GZ_SHARD_INSTRUMENTATION_START\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stream=\ncom.greenezone.gzphotoeditor.RegularInkOrderUiTest:\nINSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest\nINSTRUMENTATION_STATUS: current=1\nINSTRUMENTATION_STATUS: id=AndroidJUnitRunner\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected:<null> but was:<ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)\n\nINSTRUMENTATION_STATUS: stream=\nError in shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest):\njava.lang.AssertionError: expected:<null> but was:<ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)\n\nINSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_RESULT: stream=\n\nTime: 36.865\nThere was 1 failure:\n1) shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest)\njava.lang.AssertionError: expected:<null> but was:<ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)\n\nFAILURES!!!\nTests run: 1,  Failures: 1\n\n\nINSTRUMENTATION_CODE: -1\n\nGZ_SHARD_INSTRUMENTATION_EXIT=0\n",
+    "ordinary-shell-readiness.txt": "Non-PTY shell and ActivityManager sample 1: user 0\nNon-PTY shell and ActivityManager sample 2: user 0\nNon-PTY shell and ActivityManager sample 3: user 0\n",
+    "guest-instrumentation.sh": "#!/system/bin/sh\nset -u\nfolder=${0%/*}\nmkdir \"$folder/claimed\" || exit 1\nresult=1\n{\n  printf 'GZ_SHARD_INSTRUMENTATION_START\\n'\n  if selectors=$(cat \"$1\") && [ -n \"$selectors\" ]; then\n    /system/bin/am instrument -w -r -e class \"$selectors\" \"$2\"\n    result=$?\n  else\n    echo 'Could not read the assigned instrumentation selectors.' >&2\n  fi\n  printf '\\nGZ_SHARD_INSTRUMENTATION_EXIT=%s\\n' \"$result\"\n} > \"$folder/ordinary.instrumentation.txt\" 2> \"$folder/ordinary.launch.stderr.txt\"\nprintf '%s\\n' \"$result\" > \"$folder/terminal.partial\" && mv \"$folder/terminal.partial\" \"$folder/terminal.txt\"\n",
+    "ordinary.launch.stderr.txt": "",
+    "heap.txt": "192m\n",
+    "test-signature.txt": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nSigner #1 certificate DN: C=US, O=Android, CN=Android Debug\nSigner #1 certificate SHA-256 digest: 33b8015fd75def110d001fd3997f32b0336a4ad8afe057eaffada72fefadedea\nSigner #1 certificate SHA-1 digest: 3fba0603c68155f8e2cce2c0356d3704781a4905\nSigner #1 certificate MD5 digest: bfcf00f7e61d76aa66dcd9ce87bec8c4\nSigner #1 key algorithm: RSA\nSigner #1 key size (bits): 2048\nSigner #1 public key SHA-256 digest: 9f8495fa4db2b156c616875ada692bfb83e1776f2bfc36874ba8e2c11b123884\nSigner #1 public key SHA-1 digest: 6427bfdfd1545b972a097049ec97be55b3aa9f17\nSigner #1 public key MD5 digest: ff18ab74d849d301aef64e2aa0b45d7f\n",
+    "checkout.txt": "7054d42b78035666c26627619424826f1000ce35\n",
+    "ordinary.selector-transfer.txt": "selector SHA-256: cca70504b35acb73a12dfb7dbbc6fde95c55ccc3962e9087ba6dc575ace8f841\n",
+    "apks.sha256": "cc2811dc2686f621875c73a8dfac3fe6f83b488fbed215fd602143a7890c8e72  pilot-input/app.apk\ncaaa02194e0270b6aad7fcae49fdf95b9c7752e1eba599c220818c9582614f94  pilot-input/test.apk\n",
+    "guest-dispatch.txt": "",
+    "app-install.txt": "Performing Streamed Install\nSuccess\n",
+    "preinstall-package-absence.txt": "preinstall package query: pm list packages -u --user 0\ncom.greenezone.gzphotoeditor.phonetest.v29: absent\ncom.greenezone.gzphotoeditor.phonetest.v29.test: absent\n",
+    "launch-readiness.txt": "package:/data/app/~~7iF5Hd6CwTpC3uQxfPYqUg==/com.greenezone.gzphotoeditor.phonetest.v29-HUTWP6EPQpm-i8G74zR5fQ==/base.apk\npackage:/data/app/~~-cDbV3e8OlmI7SBpkqpCSA==/com.greenezone.gzphotoeditor.phonetest.v29.test-rvwI-3PpZy1lFVHDrUBTdA==/base.apk\n0\ninstrumentation:com.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner (target=com.greenezone.gzphotoeditor.phonetest.v29)\n",
+    "guest-script-push.txt": "pilot-receipts/guest-instrumentation.sh: 1 file pushed, 0 skipped. 12.5 MB/s (593 bytes in 0.000s)\n",
+    "guest-stdout-retrieval.stderr.txt": "",
+    "ordinary.logcat-tail.stderr.txt": "",
+    "ordinary.logcat.stderr.txt": "",
+    "guest-terminal.txt": "0\n",
+    "methods.csv": "com.greenezone.gzphotoeditor.RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\n",
+    "ordinary.capture-exit-code.txt": "0\n",
+    "guest-dispatch.exit-code.txt": "0\n",
+    "ordinary-legacy-shell-readiness.txt": "GZ_SHARD_PROBE\n0\nGZ_SHARD_PROBE_EXIT=0\n",
+    "ordinary.guest-exit-proof.txt": "0\n",
+    "guest-launcher.txt": "",
+    "packages.txt": "com.greenezone.gzphotoeditor.phonetest.v29\ncom.greenezone.gzphotoeditor.phonetest.v29.test\ncom.greenezone.gzphotoeditor.phonetest.v29.test/androidx.test.runner.AndroidJUnitRunner\n",
+    "runner-status.txt": "ordinary=1\nrecovery=not-requested\n",
+    "guest-stderr-retrieval.stderr.txt": "",
+    "ordinary/TEST-android-shard.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"1\" failures=\"1\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.RegularInkOrderUiTest\" name=\"shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels\">\n    <failure message=\"Android test status -2\">java.lang.AssertionError: expected:&lt;null&gt; but was:&lt;ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))&gt;\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)\n\tat com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)\n\tat com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)\n</failure>\n  </testcase>\n  <system-err>Successful runner summary does not match completed tests: []</system-err>\n</testsuite>"
+  },
+  "logcat_files": {
+    "ordinary.logcat-tail.txt": {
+      "bytes": 288563,
+      "sha256": "20239d07376a95b165f925d3606971d323a42705751da4ee9b6f3c9b03170f5b"
+    },
+    "ordinary.logcat.txt": {
+      "bytes": 8746690,
+      "sha256": "5f7bf5c920bd640f42910010411d1653b1dfd522e9dfa4c50e0713c1c9c9285d"
+    }
+  }
+}

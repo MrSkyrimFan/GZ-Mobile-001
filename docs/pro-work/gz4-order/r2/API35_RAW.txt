@@ -1,0 +1,65 @@
+GZ_SHARD_INSTRUMENTATION_START
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.greenezone.gzphotoeditor.RegularInkOrderUiTest:
+INSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.RegularInkOrderUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected:<null> but was:<ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)
+
+INSTRUMENTATION_STATUS: stream=
+Error in shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest):
+java.lang.AssertionError: expected:<null> but was:<ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)
+
+INSTRUMENTATION_STATUS: test=shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 36.865
+There was 1 failure:
+1) shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(com.greenezone.gzphotoeditor.RegularInkOrderUiTest)
+java.lang.AssertionError: expected:<null> but was:<ProMaskSourceRef(sha256=9ec8dbec3c2d7946d81cf7c1343f97c16fb68f98b70d0ba3492126b297b21c31, bytes=895, size=ProPixelSize(width=320, height=240))>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels$lambda$0$1(RegularInkOrderUiTest.kt:197)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.$r8$lambda$VZ2rfQB2ulIMkY_S_rhRCf0DqMU(Unknown Source:0)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest$$ExternalSyntheticLambda10.invoke(D8$$SyntheticClass:0)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:603)
+	at com.greenezone.gzphotoeditor.RegularDngWorkspace.withEditor(AndroidRegularDngFixture.kt:594)
+	at com.greenezone.gzphotoeditor.RegularInkOrderUiTest.shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels(RegularInkOrderUiTest.kt:187)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+GZ_SHARD_INSTRUMENTATION_EXIT=0
