@@ -1,3 +1,40 @@
+## R5 preflight — fresh authorized Pro 2 interval, 2026-12-14 03:19:18 UTC
+
+This section supersedes the **stopped scheduling state** below, not its historical results. Lance resumed Pro 2 under Astra [7686243504](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686243504). Acknowledgment and sole code claim: [7686273152](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7686273152). Prompt delivery recorded by Astra as 03:09:00.285UTC; first clock03:09:27UTC; new intake closes05:00UTC December14.
+
+### Exact correction and source clearance
+
+- Frozen R4 application: `1ae4736cf34517a47558db4bc80097b36b8a8e65`, tree`74bd9203a9ba96ad9347f1381bcba5946d169dcb`.
+- Final R5 application: **`e65d32cc3185bd9c64c6eb2e99d0d2815992445f`**, tree **`09bea9b03d85ca553b699d2ed9152238825e17a1`**, branch`gpt/gz2-clip-fix`.
+- Sole changed application leaf:`app/src/androidTest/java/com/greenezone/gzphotoeditor/GifPendingClipTest.kt`; preimage`ea9f1e43c91b6097becf8af3c05b5104c74370f7`, final **`be1dd0b6cb646990d68d7ffa8859b263799878ad`**.
+- First correction6eade46b adds the required SemanticsProperties import and checks typed`pingPong=false`, enabled exact control and absence of Selected. EditorDock installs Selected only when true; the previous assertIsNotSelected incorrectly required a present false value. Positive selected assertion after the second cold mount is unchanged.
+- Final e65d32cc adds stage absence to the existing45-second frozen-output completion wait. Production clears the journal on IO before returning to Main to delete its stage, so the prior wait could observe an intermediate cleanup state. This was a source-ordering finding before dispatch, not another runtime failure. The later explicit stage-absence assertion remains.
+- Root and independent timing reviewer read the entire fixture/imports/control contract, all native revision/history/UndoRedo/session comparisons and remaining source/output expectations. Recovery reviewer independently traced retry identity and stage readiness, exact original/named custody, independent GIF container and Movie full-pixel/timing oracles, then verified the exact final small delta. Source-clear only; no pass credited yet.
+
+### Complete affected method and retained coverage
+
+Only `com.greenezone.gzphotoeditor.GifPendingClipTest#pendingClipKeepsNewerNativeWorkAcrossColdMounts` will run once per tier. It must complete typed inactive recovery, fresh Ping-pong edit with revision+1/full-history changes, actual Undo/Redo, second cold mount with positive selected control, frozen older Retry output, and distinct current-native output. Frozen output must be320×320 BGR with31/47/23cs holds (1010ms), current output320×320 RGBG with23/47/31/47cs (1480ms), both loop2. Exact stage/output bytes, every decoded pixel, source/named bytes and full native root custody remain asserted.
+
+This clip method is **cold composition**, never external process death. The real interrupted-publication and externally stopped pending-photo journeys remain the separate passing R3 evidence below. Preserve R1 same-source pass, R3 two native/photo passes, R2 infrastructure-only failure and both first R3/R4 clip failures. No successful selector or external phase will be replayed.
+
+### Exact private wrapper
+
+- Unpublished check **`5c303f3d986235c0b44830d2e4a063e6dc576f24`**, tree **`68f49e7f3f9cf7c265d827a32f28af4c2fb72d00`**, sole parent exactly R5 application above.
+- Planned ref`gpt/gz2-check-inactive`; workflow blob **`5d32b1fc400f7047d8197ac46e2bd6de4ca5705f`**.
+- Complete root and independent check-tree comparisons contain exactly the same six R4 private script blobs plus workflow. All application bytes/modes preserved. Reversing only the branch, application and application-tree substitutions reproduces the entire R4 workflow. No other selector or phase hook.
+- Existing unfiltered JVM/build, one signed APK pair, all11 original camera RAWs from verified R1 testAPK and unchanged canonical verifier, signing/source/selector/raw/JUnit/exit gates remain. API29 heap256m, API35 heap192m;35-minute input and25-minute tier budgets; ordinary-only recoveryfalse. Root YAML/source checks passed.
+- Root is sole run/artifact/log reader. Record timestamps before discovery/status; default cadence≥3minutes. Read full input/tier archives before credit. Private R5 evidence stays in this notes branch.
+
+### Live base and integration limits
+
+Resume verified actual#4329dd9057b/tree6f72df77, current AGENTS35fc2991/PARALLELaf6c45c8. Through03:17:07 board read, #433 actually merged asd538c8d2/treeee801415, and Pro4#434 owns Standard. Pro3 native custody remains stopped with its later P11 component preserved. No GIF-specific hold was present. Independent #431→#432 full-tree/caller review found the seven PSD leaves do not change any relevant source, native publication/journal or photo/imported-GIF encoder input. That is applicability, not new runtime credit. #433/#434 later-base review is separate before READY.
+
+No shared Dock/production changes, handset, Video or release. No PR or reservation yet. Sol alone integrates; Pro2 opens its own prepared current-base PR only after explicit slot acknowledgment and a fresh complete queue/head/base read.
+
+---
+
+## Preserved prior stopped checkpoint and R1–R4 evidence
+
 ## Final repo reconciliation — 2026-12-14 03:04:39 UTC
 
 Actual main advanced to **#432 9dd9057b4e0a5429144993f596f241900d268089**, tree**6f72df778e0c37f39b26ce039621c3289f1402f6**, orderedparentsae939a0eacf51007e3ae8c296ee92c11dcaa1b83 then 85c9f322497f1dbf9c0a59a103cbead4a94075cc. Root read the live ref and actual Git commit. Full#251 overlap02:58:04 through03:04:16, last**7686167816**, reconciles Sol's#432merge and next slot acknowledgment forPro1Strength, thenPro4styles, with stoppedPro3native custody later. No open PRs at this read, and no Pro2 PR or READY reservation. All seven Pro2 refs listed below were re-read and match. No#432carry/applicability/runtime claim is made; nextauthorizedresume must reconcile any newer main. Existing review is clear through#431.
