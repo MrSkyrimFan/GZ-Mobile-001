@@ -91,6 +91,7 @@ import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.ProHistory
 import com.greenezone.gzphotoeditor.editor.ProWorkBaseline
 import com.greenezone.gzphotoeditor.editor.NativeManifestRef
+import com.greenezone.gzphotoeditor.editor.NativeProViewContext
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkCodec
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
@@ -2336,6 +2337,53 @@ class AndroidRegularTiffSharpeningRouteTest {
                 }
                 assertRejected("Untruthful base tier", variant(assigned.manifest) { it.put("layeredBaseVersion", 27) })
                 val neutralManifest = roundTrip(base, 27)
+                // An independent one-photo origin must not alter legacy finish collection.
+                // The old link encoder retained only the origin; every later link ref already exists.
+                val neutralBytes = files.manifest(neutralManifest.sha).readBytes()
+                val neutralText = String(neutralBytes, Charsets.UTF_8)
+                val neutralJson = JSONObject(neutralText)
+                fun orderedDigests(json: JSONObject, field: String): List<String> =
+                    json.getJSONArray(field).let { refs -> (0 until refs.length()).map { refs.getString(it) } }
+                val neutralRecords = orderedDigests(neutralJson, "records")
+                val neutralDerivatives = orderedDigests(neutralJson, "derivatives")
+                val neutralLink = requireNotNull(base.link)
+                val neutralDerivative = requireNotNull(neutralLink.derivative)
+                val independentFinish = onePhoto.linkedFinishes.single()
+                assertEquals(1, onePhoto.layers.size)
+                assertEquals(neutralDerivative.parent.sha, independentFinish.proParentSha)
+                assertTrue(requireNotNull(neutralLink.regularOrigin).sha in neutralRecords)
+                assertTrue(neutralDerivative.parent.sha in neutralRecords)
+                assertTrue(independentFinish.derivativeSha in neutralDerivatives)
+                assertFalse(independentFinish.sha in neutralRecords)
+                // Materialize the origin in a separate codec before the candidate collector exists.
+                val singlePhotoOrigin = NativeWorkCodec(files).pro(onePhoto)
+                assertFalse(singlePhotoOrigin.sha in neutralRecords)
+                assertTrue(neutralRecords.isNotEmpty())
+                val oldOriginText = neutralJson.getJSONObject("link").getJSONObject("pro").toString()
+                val newOriginText = "{\"sha\":\"" + singlePhotoOrigin.sha +
+                    "\",\"bytes\":" + singlePhotoOrigin.bytes + "}"
+                val oldRecordsText = neutralJson.getJSONArray("records").toString()
+                val newRecordsText = oldRecordsText.dropLast(1) + ",\"" + singlePhotoOrigin.sha + "\"]"
+                fun replaceLegacyFragment(text: String, before: String, after: String): String {
+                    val at = text.indexOf(before)
+                    assertTrue("Legacy fragment must occur exactly once",
+                        at >= 0 && at == text.lastIndexOf(before))
+                    return text.replaceRange(at, at + before.length, after)
+                }
+                val expectedOrigin = replaceLegacyFragment(neutralText,
+                    "\"pro\":" + oldOriginText, "\"pro\":" + newOriginText)
+                val expectedBytes = replaceLegacyFragment(expectedOrigin,
+                    "\"records\":" + oldRecordsText, "\"records\":" + newRecordsText)
+                    .toByteArray(Charsets.UTF_8)
+                val isolated = roundTrip(base.copy(link = neutralLink.copy(proOrigin = singlePhotoOrigin)), 27)
+                val isolatedBytes = files.manifest(isolated.sha).readBytes()
+                val isolatedJson = JSONObject(String(isolatedBytes, Charsets.UTF_8))
+                assertArrayEquals(expectedBytes, isolatedBytes)
+                assertEquals(NativeWorkFiles.digest(expectedBytes), isolated.sha)
+                assertEquals(neutralRecords + singlePhotoOrigin.sha, orderedDigests(isolatedJson, "records"))
+                assertEquals(neutralDerivatives, orderedDigests(isolatedJson, "derivatives"))
+                assertFalse(independentFinish.sha in orderedDigests(isolatedJson, "records"))
+                assertArrayEquals(neutralBytes, files.manifest(neutralManifest.sha).readBytes())
                 assertRejected("Extra field on old label", variant(neutralManifest) { it.put("layeredBaseVersion", 27) })
                 assertRejected("Version 40 without retained capability", variant(neutralManifest) {
                     it.put("version", 40)
@@ -2406,7 +2454,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                         (originalPro.history.undo + ProHistoryEntry(originalPro.document, originalPro.reset,
                             originalPro.selectedLayer, originalPro.saveTarget)).takeLast(35), emptyList())
                     assertEquals(originalPro.copy(document = pro.document,
-                        contentRevision = originalPro.contentRevision + 1, history = expectedHistory), pro)
+                        contentRevision = originalPro.contentRevision + 1, history = expectedHistory,
+                        settledContext = originalPro.settledContext?.let {
+                            NativeProViewContext.neutral(originalPro.saveTarget.workId,
+                                originalPro.contentRevision + 1, originalPro.sourceRevision)
+                        }), pro)
                     assertEquals(regular, activeWork().regular)
                     assertEquals(neutralWork.link, activeWork().link)
                     assigned = saveAs(editor, assignedName)
@@ -2530,7 +2582,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                         (reopened.history.undo + ProHistoryEntry(reopened.document, reopened.reset,
                             reopened.selectedLayer, reopened.saveTarget)).takeLast(35), emptyList())
                     assertEquals(reopened.copy(document = finished.document,
-                        contentRevision = reopened.contentRevision + 1, history = expectedHistory), finished)
+                        contentRevision = reopened.contentRevision + 1, history = expectedHistory,
+                        settledContext = reopened.settledContext?.let {
+                            NativeProViewContext.neutral(reopened.saveTarget.workId,
+                                reopened.contentRevision + 1, reopened.sourceRevision)
+                        }), finished)
                     assertEquals(edited, activeWork().regular)
                     assertEquals(assignedReturn.link, activeWork().link)
                     converted = saveAs(editor, convertedName)
