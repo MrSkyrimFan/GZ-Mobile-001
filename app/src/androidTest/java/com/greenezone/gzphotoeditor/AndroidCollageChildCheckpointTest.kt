@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ContentValues
+import android.content.Context
 import android.app.Activity
 import android.content.Intent
 import android.content.ContextWrapper
@@ -59,6 +60,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Looks
+import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -76,8 +78,13 @@ import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.MixerTarget
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -90,13 +97,24 @@ class AndroidCollageChildCheckpointTest {
     @Test fun unfinishedTileRestoresItsOwnEditHistoryBeforeAnyParentApply() {
         val activity = rule.activity
         val phase = InstrumentationRegistry.getArguments().getString("gzCollageChildPhase", "full")
-        require(phase in setOf("full", "seed", "resume"))
+        val heldSeed = phase == "held-done-seed"
+        val heldResume = phase == "held-done-resume"
+        val heldDone = heldSeed || heldResume
+        val resume = phase == "resume" || heldResume
+        require(heldDone || phase in setOf("full", "seed", "resume"))
         val folder = if (phase == "full") {
             Files.createTempDirectory(activity.cacheDir.toPath(), "collage-child-ui-").toFile()
-        } else File(activity.filesDir, "collage-child-process-proof").also {
-            if (phase == "seed") check(it.mkdir()) else check(it.isDirectory)
+        } else {
+            val name = if (heldDone) "collage-child-held-done-proof" else "collage-child-process-proof"
+            File(activity.filesDir, name).also {
+                if (resume) check(it.isDirectory) else check(it.mkdir())
+            }
         }
         val marker = File(folder, "seed-pid")
+        val heldReceipt = File(folder, "held-done")
+        val writeAttempts = AtomicInteger()
+        val heldBeforeWrite = CompletableDeferred<Unit>()
+        val holdPublication = CompletableDeferred<Unit>()
         val storage = object : ContextWrapper(activity) {
             override fun getFilesDir() = folder
         }
@@ -115,6 +133,36 @@ class AndroidCollageChildCheckpointTest {
             }
         }
 
+        fun heldCollageChip(tag: String, label: String): SemanticsNodeInteraction {
+            val strip = hasTestTag(tag)
+            val action = hasText(label, substring = false) and hasClickAction()
+            rule.onNode(strip).performScrollTo().performScrollToNode(action)
+            return rule.onNode(action and hasAnyAncestor(strip)).assertIsDisplayed().assertIsEnabled()
+        }
+
+        fun editTileToGolden(label: String) {
+            if (heldSeed) {
+                heldCollageChip("collage-sections", "Photos").performClick().assertIsSelected()
+                heldCollageChip("collage-photos", label).performClick().assertIsSelected()
+                heldCollageChip("collage-tile-actions", "Edit selected").performClick()
+
+                val looks = hasTestTag("regular-look-tiles")
+                val goldenPreset = hasContentDescription("Preset look Golden", substring = false) and hasClickAction()
+                rule.waitUntil(24_000) { rule.onAllNodes(looks).fetchSemanticsNodes().size == 1 }
+                val lookStrip = rule.onNode(looks)
+                if (!lookStrip.isDisplayed()) lookStrip.performScrollTo()
+                lookStrip.performScrollToNode(goldenPreset)
+                rule.onNode(goldenPreset and hasAnyAncestor(looks))
+                    .assertIsDisplayed().assertIsEnabled().performClick().assertIsSelected()
+                return
+            }
+            choose("collage-sections", "Photos")
+            tap(label)
+            choose("collage-tile-actions", "Edit selected")
+            waitText("Golden")
+            tap("Golden")
+        }
+
         try {
             rule.setContent {
                 if (mounted.value) key(epoch.intValue) {
@@ -124,12 +172,20 @@ class AndroidCollageChildCheckpointTest {
                         CollageWorkspaceScreenContent(document.value, {
                             document.value = it
                             work.value = it
-                        }, {}, {}, session.value, { session.value = it })
+                        }, {}, {}, session.value, { session.value = it }, beforeCompletedTileWrite = {
+                            if (heldDone) {
+                                val attempt = writeAttempts.incrementAndGet()
+                                if (heldSeed && attempt == 2) {
+                                    heldBeforeWrite.complete(Unit)
+                                    holdPublication.await()
+                                }
+                            }
+                        })
                     }
                 }
             }
 
-            if (phase != "resume") {
+            if (!resume) {
                 val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, "gz-child-resume-" + UUID.randomUUID() + ".png")
@@ -149,14 +205,52 @@ class AndroidCollageChildCheckpointTest {
                 tap("Child draft original")
                 dialog("Open")
                 waitText("Saved collage opened")
-                choose("collage-sections", "Photos")
-                tap("Photo 2")
-                choose("collage-tile-actions", "Edit selected")
-                waitText("Golden")
-                tap("Golden")
+                if (heldSeed) {
+                    val first = named.photos.first()
+                    editTileToGolden("Photo 1")
+                    awaitChild {
+                        it.anchor.tileId == first.id && it.child.edits == first.edits.copy(grade = golden) &&
+                            it.child.history.undo == listOf(first.edits)
+                    }
+                    tap("Done")
+                    val firstApplied = collageWithGoldenTile(named, 0, golden)
+                    rule.waitUntil(30_000) {
+                        work.value == firstApplied &&
+                            CollageRootRecoveryStore.read(storage).draft?.document == firstApplied
+                    }
+                    assertEquals(1, writeAttempts.get())
+                    assertNull(CollageChildRecoveryStore.read(storage).draft)
+                    assertEquals(first.id, CollageTileRecoveryStore.read(storage).draft?.selectedTileId)
+                }
+                editTileToGolden("Photo 2")
                 awaitChild {
                     it.anchor.tileId == named.photos[1].id && it.child.edits.grade == golden &&
                         it.child.history.undo.singleOrNull() == named.photos[1].edits
+                }
+                if (heldSeed) {
+                    val baseline = requireNotNull(CollageStore.loadNamed(storage, "Child draft original"))
+                    assertEquals(named, baseline.content)
+                    val before = heldDoneCheckpoint(storage)
+                    val prior = assertHeldDoneBaseline(before, baseline, golden)
+                    rule.runOnIdle { assertEquals(prior, work.value) }
+                    tap("Done")
+                    rule.waitUntil(30_000) { heldBeforeWrite.isCompleted }
+                    waitText("Applying tile edit…")
+                    rule.onNodeWithText("Applying tile edit…").assertIsDisplayed()
+                    assertEquals("Done reached the existing pre-write hook for the second tile", 2, writeAttempts.get())
+                    rule.runOnIdle { assertEquals(prior, work.value) }
+                    assertEquals(before, heldDoneCheckpoint(storage))
+                    assertEquals(baseline, CollageStore.loadNamed(storage, baseline.project.name))
+                    assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+                    val pid = Process.myPid()
+                    val receipt = before.identity(baseline.project.version, originalPixels)
+                    FileOutputStream(heldReceipt).use {
+                        it.write("$pid $receipt\n".toByteArray(Charsets.UTF_8))
+                        it.fd.sync()
+                    }
+                    Log.i("GzCollageChildProcess", "held-done-at-write pid=$pid $receipt")
+                    CountDownLatch(1).await(120, TimeUnit.SECONDS)
+                    error("The runner did not stop the live Collage Done at its pre-write hook.")
                 }
                 val receipt = CollageChildRecoveryStore.read(storage)
                 val parent = CollageRootRecoveryStore.read(storage)
@@ -177,6 +271,64 @@ class AndroidCollageChildCheckpointTest {
             val draft = requireNotNull(received.draft)
             val named = requireNotNull(CollageStore.loadNamed(storage, "Child draft original"))
             val uri = Uri.parse(named.content.photos.first().uri).also { source = it }
+            if (heldResume) {
+                val before = heldDoneCheckpoint(storage)
+                val prior = assertHeldDoneBaseline(before, named, golden)
+                assertEquals(received, before.child)
+                val receipt = before.identity(named.project.version, originalPixels)
+                val seed = heldReceipt.readLines().single()
+                val seedPid = seed.substringBefore(' ').toInt()
+                assertTrue("The seed had a real app PID", seedPid > 0)
+                assertNotEquals(seedPid, Process.myPid())
+                assertEquals("The exact seed documents and original survived the stop", "$seedPid $receipt", seed)
+                assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+
+                option("Resume tile editing…")
+                waitText("Tile draft resumed")
+                rule.runOnIdle { assertEquals(prior, work.value) }
+                rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+                assertEquals(before.root, CollageRootRecoveryStore.read(storage))
+                assertEquals(before.completed, CollageTileRecoveryStore.read(storage))
+                tap("Done")
+
+                val applied = collageWithGoldenTile(prior, 1, golden)
+                rule.waitUntil(30_000) {
+                    work.value == applied && CollageRootRecoveryStore.read(storage).draft?.document == applied
+                }
+                assertEquals("Fresh Done entered the real pre-write hook once", 1, writeAttempts.get())
+                val after = heldDoneCheckpoint(storage)
+                val root = requireNotNull(after.root.draft)
+                val done = requireNotNull(after.completed.draft)
+                val priorRoot = requireNotNull(before.root.draft)
+                assertEquals(priorRoot.session.documentId, root.session.documentId)
+                assertEquals(priorRoot.session.savedProject, root.session.savedProject)
+                assertEquals(priorRoot.session.savedDocument, root.session.savedDocument)
+                assertEquals(priorRoot.session.contentRevision + 1, root.session.contentRevision)
+                assertEquals(listOf(named.content, prior), root.session.history.undo)
+                assertTrue(root.session.history.redo.isEmpty())
+                assertEquals(draft.anchor.parentId, done.ownerId)
+                assertEquals(draft.anchor.tileId, done.selectedTileId)
+                assertEquals(applied, done.document)
+                assertNotEquals(before.completed.version, after.completed.version)
+                assertEquals(before.resumed, after.resumed)
+                assertNull("The applied child's raw pending record is retired", after.child.draft)
+                assertEquals(named, CollageStore.loadNamed(storage, named.project.name))
+
+                rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                rule.runOnIdle { assertEquals(prior, work.value) }
+                rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                rule.waitUntil(30_000) {
+                    work.value == applied && CollageRootRecoveryStore.read(storage).draft?.let {
+                        it.document == applied && it.session.contentRevision == root.session.contentRevision + 2 &&
+                            it.session.history.undo == listOf(named.content, prior) && it.session.history.redo.isEmpty()
+                    } == true
+                }
+                assertEquals(named, CollageStore.loadNamed(storage, named.project.name))
+                assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+                Log.i("GzCollageChildProcess",
+                    "held-done-reopened seedPid=$seedPid pid=${Process.myPid()} $receipt freshApply=true oneUndo=true")
+                return
+            }
             if (phase == "resume") {
                 val seed = marker.readLines()
                 assertNotEquals(seed[0].toInt(), Process.myPid())
@@ -323,6 +475,66 @@ class AndroidCollageChildCheckpointTest {
                 folder.deleteRecursively()
             }
         }
+    }
+
+    private data class HeldDoneCheckpoint(
+        val root: CollageRootRecoveryStore.Snapshot,
+        val resumed: CollageRootRecoveryStore.Snapshot,
+        val completed: CollageTileRecoveryStore.Snapshot,
+        val child: CollageChildRecoveryStore.Snapshot
+    ) {
+        fun identity(namedVersion: String, original: ByteArray) =
+            "root=${requireNotNull(root.version)} resumed=${resumed.version ?: "absent"} " +
+                "completed=${requireNotNull(completed.version)} child=${requireNotNull(child.version)} " +
+                "named=$namedVersion original=${NamedProjectIdentity.version(original)}"
+    }
+
+    private fun heldDoneCheckpoint(storage: Context) = HeldDoneCheckpoint(
+        CollageRootRecoveryStore.read(storage),
+        CollageRootRecoveryStore.read(storage, CollageRootRecoveryStore.Slot.RESUMED_TILE),
+        CollageTileRecoveryStore.read(storage),
+        CollageChildRecoveryStore.read(storage)
+    )
+
+    private fun collageWithGoldenTile(document: CollageDocument, index: Int, grade: Grade): CollageDocument =
+        document.copy(photos = document.photos.mapIndexed { photoIndex, photo ->
+            if (photoIndex == index) photo.copy(edits = photo.edits.copy(grade = grade)) else photo
+        })
+
+    private fun assertHeldDoneBaseline(
+        checkpoint: HeldDoneCheckpoint,
+        named: NamedProject<CollageDocument>,
+        golden: Grade
+    ): CollageDocument {
+        val original = named.content
+        val prior = collageWithGoldenTile(original, 0, golden)
+        val root = requireNotNull(checkpoint.root.draft)
+        val completed = requireNotNull(checkpoint.completed.draft)
+        val pending = requireNotNull(checkpoint.child.draft)
+        val tile = original.photos[1]
+        assertEquals(prior, root.document)
+        assertEquals(named.project, root.session.savedProject)
+        assertEquals(original, root.session.savedDocument)
+        assertEquals(listOf(original), root.session.history.undo)
+        assertTrue(root.session.history.redo.isEmpty())
+        assertNull(checkpoint.resumed.draft)
+        assertNull(checkpoint.resumed.version)
+        assertEquals(root.session.documentId, completed.ownerId)
+        assertEquals(original.photos.first().id, completed.selectedTileId)
+        assertEquals(prior, completed.document)
+        assertEquals(checkpoint.root.version, pending.anchor.parentVersion)
+        assertEquals(checkpoint.completed.version, pending.anchor.completedTileVersion)
+        assertEquals(root.session.documentId, pending.anchor.parentId)
+        assertEquals(tile.id, pending.anchor.tileId)
+        assertEquals(root.session.tileRevisions[tile.id] ?: 0L, pending.anchor.tileRevision)
+        assertTrue(pending.child.editorOwner.isNotBlank())
+        assertEquals(root, pending.parent)
+        assertEquals(tile.uri, pending.child.uri)
+        assertEquals(tile.sourceIdentity, pending.child.source)
+        assertEquals(tile.edits.copy(grade = golden), pending.child.edits)
+        assertEquals(listOf(tile.edits), pending.child.history.undo)
+        assertTrue(pending.child.history.redo.isEmpty())
+        return prior
     }
 
     @Test fun unfinishedTileResumesItsOrangeSaturationControlBeforeApplyingOnlyThatTile() {

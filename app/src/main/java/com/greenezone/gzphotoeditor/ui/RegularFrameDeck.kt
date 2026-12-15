@@ -61,7 +61,8 @@ internal fun RegularFrameDeck(
     }
     fun ownsControl() = mounted.value && displayedRevision == controlRevision
 
-    val showFrameOrder = frame != null && creative.shapes.isNotEmpty()
+    val canPlaceFrameBehindInk = creative.canPlaceFrameBehindInk
+    val showFrameOrder = frame != null && (creative.shapes.isNotEmpty() || creative.strokes.any { !it.erase })
     LazyRow(
         Modifier.fillMaxWidth().height(if (showFrameOrder) 48.dp else 46.dp).testTag("regular-frame-controls"),
         contentPadding = PaddingValues(horizontal = 10.dp),
@@ -91,7 +92,9 @@ internal fun RegularFrameDeck(
                     key(frameOwnerRevision) {
                         val request = frameOrder
                         val beforeShape = creative.shapeInFrontOfFrame
-                        val canOrder = creative.strokes.none { it.erase }
+                        val beforeInk = creative.inkInFrontOfFrame
+                        val canOrder = creative.strokes.none { it.erase } &&
+                            (creative.shapes.isNotEmpty() || canPlaceFrameBehindInk)
                         fun changeOrder(next: () -> CreativeDocument) {
                             if (request != null && frameOrder === request && ownsControl() &&
                                 currentEnabled && request.document === currentDocument) {
@@ -104,11 +107,11 @@ internal fun RegularFrameDeck(
                                 bindAccessibilityAction = true,
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("regular-frame-order")) {
-                                if (ownsControl() && currentEnabled && currentDocument === document) {
+                                if (canOrder && ownsControl() && currentEnabled && currentDocument === document) {
                                     frameOrder = FrameOrderRequest(document)
                                 }
                             }
-                            DropdownMenu(expanded = request != null && request.document === document && enabled,
+                            DropdownMenu(expanded = request != null && request.document === document && enabled && canOrder,
                                 onDismissRequest = { if (frameOrder === request) frameOrder = null }) {
                                 val front = !creative.frameIsInline
                                 DropdownMenuItem(
@@ -129,6 +132,22 @@ internal fun RegularFrameDeck(
                                             changeOrder { creative.placeFrameBehind(index) }
                                         }
                                     )
+                                }
+                                if (canPlaceFrameBehindInk) {
+                                    creative.strokes.forEachIndexed { index, stroke ->
+                                        val placed = stroke.id != null && stroke.id == beforeInk
+                                        DropdownMenuItem(
+                                            text = { Text("Behind stroke ${index + 1}") },
+                                            enabled = !placed,
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                                .testTag("regular-frame-behind-ink-$index")
+                                                .semantics { selected = placed },
+                                            trailingIcon = if (placed) ({ Text("✓") }) else null,
+                                            onClick = {
+                                                if (!placed) changeOrder { creative.placeFrameBehindInk(index) }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
