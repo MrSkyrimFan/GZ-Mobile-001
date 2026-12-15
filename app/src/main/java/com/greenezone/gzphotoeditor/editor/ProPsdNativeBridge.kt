@@ -244,16 +244,18 @@ internal object ProPsdNativeBridge {
             if (resource.id == ProPsdLimits.ICC_RESOURCE) continue
             checkActive()
             val number = resource.id.toString(16).uppercase().padStart(4, '0')
-            val detail = if (resource.id == ProPsdCopyright.RESOURCE_ID) {
-                if (copyright != null) {
+            val isCopyright = resource.id == ProPsdCopyright.RESOURCE_ID
+            val retainsCopyright = isCopyright && copyright != null
+            val detail = when {
+                retainsCopyright ->
                     "The copyright flag and its original resource name are retained with the native project and included in new PSD exports."
-                } else {
+                isCopyright ->
                     "This copyright flag uses an unsupported encoding. The original bytes remain only in the source PSD. Saving this project or exporting a new PSD does not include this resource."
-                }
-            } else {
-                "The original bytes remain only in the source PSD. Saving this project or exporting a new PSD does not include this resource."
+                else ->
+                    "The original bytes remain only in the source PSD. Saving this project or exporting a new PSD does not include this resource."
             }
-            notes += ProOraRecordNote(null, "PSD resource 0x$number", detail)
+            notes += ProOraRecordNote(null, "PSD resource 0x$number", detail,
+                requiresImportConfirmation = !retainsCopyright && resource.id != ProPsdLimits.ICC_UNTAGGED_RESOURCE)
         }
         val assets = linkedMapOf<String, ProOraPng>()
         val masks = linkedMapOf<String, ProPsdImportedMask>()

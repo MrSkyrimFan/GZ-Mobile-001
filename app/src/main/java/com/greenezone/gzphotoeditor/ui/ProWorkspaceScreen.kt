@@ -917,7 +917,27 @@ private sealed interface ProDestination {
     data class RelinkOriginal(val id: String, val source: ProMaskSourceRef) : ProDestination
     data class RelinkTypedOriginal(val layer: ProLayer) : ProDestination
 }
-private data class ProLayeredImportReview(val format: ProLayeredFormat, val notes: List<ProOraRecordNote>)
+private sealed interface ProLayeredImportReview {
+    val format: ProLayeredFormat
+    val notes: List<ProOraRecordNote>
+
+    data class Details(
+        override val format: ProLayeredFormat,
+        override val notes: List<ProOraRecordNote>
+    ) : ProLayeredImportReview
+
+    class Pending(
+        override val format: ProLayeredFormat,
+        val departure: ProDepartureRequest,
+        opened: ProLayeredOpened
+    ) : ProLayeredImportReview {
+        override val notes = opened.notes
+        private var staged: ProLayeredOpened? = opened
+
+        // The UI thread transfers the prepared sources to one teardown or confirmation.
+        fun take(): ProLayeredOpened? = staged.also { staged = null }
+    }
+}
 private data class ProLinkedOriginalsRequest(
     val departure: ProDepartureRequest,
     val plan: LinkedProProjectFile.Plan
@@ -4633,6 +4653,30 @@ internal fun ProWorkspaceScreenContent(
         pendingDeparture = null
         departureStage = ProDepartureStage.PROMPT
     }
+    fun closeLayeredImportReview() {
+        if (busy) return
+        val review = layeredImportReview ?: return
+        layeredImportReview = null
+        if (review is ProLayeredImportReview.Pending) {
+            val abandoned = review.take()
+            if (pendingDeparture?.token == review.departure.token) cancelDeparture()
+            if (abandoned != null) {
+                scope.launch(NonCancellable + Dispatchers.IO) { abandoned.discardUnadopted() }
+            }
+            notice = "Import canceled. Current work kept."
+        }
+    }
+
+    DisposableEffect(projectDialogs) {
+        onDispose {
+            // The picker can transfer a review before a frame observes it.
+            val pending = projectDialogs.layeredImportReview.value as? ProLayeredImportReview.Pending
+            pending?.take()?.let { abandoned ->
+                scope.launch(NonCancellable + Dispatchers.IO) { abandoned.discardUnadopted() }
+            }
+        }
+    }
+
     fun cancelSave() {
         if (busy) return
         showSave = false
@@ -4901,7 +4945,7 @@ internal fun ProWorkspaceScreenContent(
                 subjectOutlineResult = null
             }
             layeredExportReview != null -> closeLayeredExportReview()
-            layeredImportReview != null -> layeredImportReview = null
+            layeredImportReview != null -> closeLayeredImportReview()
             pendingReplace != null || showSave -> cancelSave()
             pendingDeparture != null -> cancelDeparture()
             showFile -> showFile = false
@@ -5480,6 +5524,37 @@ internal fun ProWorkspaceScreenContent(
         return true
     }
 
+    fun confirmLayeredImport(review: ProLayeredImportReview.Pending) {
+        if (busy || layeredImportReview !== review) return
+        busy = true
+        scope.launch {
+            val prepared = review.take()
+            if (prepared == null) {
+                busy = false
+                return@launch
+            }
+            layeredImportReview = null
+            var adopted = false
+            try {
+                val selected = prepared.selectedLayerId?.let(prepared.document::indexOfLayerId)?.takeIf { it >= 0 }
+                adopted = finishDeparture(review.departure, prepared.document, prepared.reset,
+                    preparedSelection = selected, prepareSourceAdoption = prepared::prepareAdoption,
+                    adoptPreparedSources = prepared::adopted)
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (_: OutOfMemoryError) {
+                cancelDeparture()
+                notice = "Not enough memory to open this ${review.format.label} file. Current work kept."
+            } catch (_: Exception) {
+                cancelDeparture()
+                notice = "Could not open this ${review.format.label} file. Current work kept."
+            } finally {
+                if (!adopted) withContext(NonCancellable + Dispatchers.IO) { prepared.discardUnadopted() }
+                busy = false
+            }
+        }
+    }
+
     // A tracked gesture still holds a history entry with the previous save target.
     val inlineSaveReady = inlineSaveAcknowledgement != null && dragStart == null && layerEditDraft == null
     SideEffect {
@@ -5842,11 +5917,18 @@ internal fun ProWorkspaceScreenContent(
                         return@launch
                     }
                     val prepared = requireNotNull(opened)
+                    if (prepared.notes.any { it.requiresImportConfirmation } &&
+                        pendingDeparture?.token == request.token &&
+                        ownsCapture(request.token, request.document, request.session)) {
+                        layeredImportReview = ProLayeredImportReview.Pending(format, request, prepared)
+                        opened = null
+                        return@launch
+                    }
                     val target = prepared.selectedLayerId?.let(prepared.document::indexOfLayerId)?.takeIf { it >= 0 }
                     adopted = finishDeparture(request, prepared.document, prepared.reset, preparedSelection = target,
                         prepareSourceAdoption = prepared::prepareAdoption, adoptPreparedSources = prepared::adopted)
-                    if (adopted) {
-                        if (prepared.notes.isNotEmpty()) layeredImportReview = ProLayeredImportReview(format, prepared.notes)
+                    if (adopted && prepared.notes.isNotEmpty()) {
+                        layeredImportReview = ProLayeredImportReview.Details(format, prepared.notes)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -5959,8 +6041,18 @@ internal fun ProWorkspaceScreenContent(
                 scope.launch {
                     try {
                         val loaded = withContext(Dispatchers.IO) {
-                            ProStore.loadNamed(context, action.name)?.let {
-                                NamedProject(it.project, ProImageGeometry.recover(resolver, it.content))
+                            val job = currentCoroutineContext()
+                            ProStore.loadNamed(context, action.name)?.let { named ->
+                                val saved = named.content
+                                val originals = (saved.document.layers + saved.resetDocument.layers)
+                                    .filter { it.kind == ProLayerKind.IMAGE }
+                                    .distinctBy { it.uri to it.boundPhotoSource() }
+                                for (layer in originals) {
+                                    ProOraSourceStore.verifySource(context, Uri.parse(layer.uri), layer.boundPhotoSource()) {
+                                        job.ensureActive()
+                                    }
+                                }
+                                NamedProject(named.project, ProImageGeometry.recover(resolver, saved))
                             }
                         }
                         fun ownsOpen() = pendingDeparture?.token == request.token &&
@@ -5995,6 +6087,10 @@ internal fun ProWorkspaceScreenContent(
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
+                    } catch (_: ProMaskSource.Changed) {
+                        cancelDeparture()
+                        openError = "An imported layer no longer matches its saved original. Restore the original layer before trying again. Current work kept."
+                        showProjects = true
                     } catch (_: OutOfMemoryError) {
                         cancelDeparture()
                         openError = "Not enough memory to open this project. Current work kept."
@@ -10703,14 +10799,17 @@ internal fun ProWorkspaceScreenContent(
             )
         }
         layeredImportReview?.let { review ->
+            val pending = review as? ProLayeredImportReview.Pending
             ProOraReviewDialog(
-                title = "${review.format.label} import details",
-                warning = "The opened layers are ready. The selected ${review.format.outputNoun} stays unchanged.",
+                title = if (pending != null) "Review ${review.format.label} import" else "${review.format.label} import details",
+                warning = if (pending != null) {
+                    "Some records stay only in the original file. Review what will carry over before opening it as layers."
+                } else "The opened layers are ready. The selected ${review.format.outputNoun} stays unchanged.",
                 notes = review.notes,
-                confirmLabel = "Done",
-                onConfirm = { layeredImportReview = null },
-                onDismiss = { layeredImportReview = null },
-                cancelLabel = null,
+                confirmLabel = if (pending != null) "Open as layers" else "Done",
+                onConfirm = { if (pending != null) confirmLayeredImport(pending) else closeLayeredImportReview() },
+                onDismiss = ::closeLayeredImportReview,
+                cancelLabel = if (pending != null) "Cancel" else null,
                 format = review.format
             )
         }
