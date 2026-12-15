@@ -821,6 +821,54 @@ class AndroidRegularDngRouteTest {
         )
     }
 
+    @Test fun actualLinearRawStageTwoVignetteFollowsGainMapsAndPrecedesPlaneDeltas() {
+        val originalIdentity = RegularDngTestBytes.gainMappedLinearRawIdentity
+        fun vignette(centerX: Double): ByteArray {
+            val parameterBytes = 7 * Double.SIZE_BYTES
+            return ByteBuffer.allocate(16 + parameterBytes).order(ByteOrder.BIG_ENDIAN).apply {
+                putInt(3).putInt(0x01030000).putInt(0).putInt(parameterBytes)
+                putDouble(1.0)
+                repeat(4) { putDouble(0.0) }
+                putDouble(centerX).putDouble(.5)
+            }.array()
+        }
+
+        fun columnDelta(plane: Int, delta: Float): ByteArray {
+            val count = originalIdentity.width
+            val parameterBytes = 36 + count * Float.SIZE_BYTES
+            return ByteBuffer.allocate(16 + parameterBytes).order(ByteOrder.BIG_ENDIAN).apply {
+                putInt(11).putInt(0x01030000).putInt(0).putInt(parameterBytes)
+                putInt(0).putInt(0).putInt(0).putInt(0)
+                putInt(plane).putInt(1).putInt(1).putInt(1)
+                putInt(count)
+                repeat(count) { putFloat(delta) }
+            }.array()
+        }
+
+        val deltas = arrayOf(columnDelta(0, .125f), columnDelta(1, .0625f), columnDelta(2, .03125f))
+        val source = linearRawWithStageTwoOps(vignette(.5), *deltas)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = originalIdentity.copy(sha256 = digest, byteLength = source.size.toLong())
+        // The gain maps leave camera planes (.25, .125, .0625). Apply the radial gain G before
+        // the plane offsets so neutral balancing and -1 EV give (G + .5) / 16 in every channel.
+        // The active 3 x 4 pixel centers give these sRGB codes. Swapping the deltas before
+        // the vignette would give 27_096 at an outer corner instead of 25_586.
+        val expected = arrayOf(
+            intArrayOf(25_586, 24_599, 25_586),
+            intArrayOf(23_562, 22_466, 23_562)
+        )
+        verifyCalibratedDngRoute(
+            source, identity,
+            malformedReplacement = linearRawWithStageTwoOps(vignette(Double.NaN), *deltas),
+            channelTolerance = 1, reexportNamed = true,
+            expectedAtMinusOneEv = { column, row ->
+                val sample = expected[minOf(row, identity.height - 1 - row)][column]
+                intArrayOf(sample, sample, sample)
+            }
+        )
+    }
+
     private fun linearRawWithPolynomial(invalidCoefficient: Boolean = false): ByteArray {
         val polynomial = ByteBuffer.allocate(76).apply {
             putInt(8).putInt(0x01030000).putInt(0).putInt(60)
