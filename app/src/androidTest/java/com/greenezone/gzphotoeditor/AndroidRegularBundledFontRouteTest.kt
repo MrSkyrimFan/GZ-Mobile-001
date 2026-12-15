@@ -12,6 +12,7 @@ import android.graphics.fonts.FontStyle
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -69,6 +70,133 @@ class AndroidRegularBundledFontRouteTest {
     @Test fun devanagariFontKeepsShapedTextThroughNamedReopenAndPng() =
         verifySelectedFont(Devanagari, "ईँ क्षि त्र ज्ञ\nCafé 日本語", "Bundled Devanagari",
             TextDirection.LTR, expectsDifferentPixels = false)
+
+    @Test fun devanagariStyleBoldUsesTheLicensedFaceThroughNamedReopenAndPng() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "Named Devanagari Bold"
+        val original = source()
+        val sentinel = byteArrayOf(32, 13, 68)
+        val layer = TextOverlay(content = "ईँ क्षि त्र ज्ञ", font = Devanagari, width = .88f,
+            height = .45f, size = .14f)
+        val entry = EditDocument(creative = CreativeDocument(text = listOf(layer)))
+        val expected = entry.copy(creative = entry.creative.copy(text = listOf(layer.copy(bold = true))))
+
+        fun ink(pixels: IntArray) = BooleanArray(pixels.size) { Color.red(pixels[it]) > 120 }
+
+        // Load one physical face at a time from the installed APK. Do not use the editor's face resolver or raster.
+        fun reference(apk: ZipFile, filename: String, weight: Int): BooleanArray {
+            val resource = requireNotNull(apk.getEntry("gz_fonts/noto_sans_deva_2_007/" + filename))
+            val bytes = apk.getInputStream(resource).use { it.readBytes() }
+            val storage = ByteBuffer.allocateDirect(bytes.size)
+            storage.put(bytes)
+            storage.flip()
+            val family = FontFamily.Builder(Font.Builder(storage).build()).build()
+            val face = Typeface.CustomFallbackBuilder(family)
+                .setStyle(FontStyle(weight, FontStyle.FONT_SLANT_UPRIGHT))
+                .setSystemFallback("sans-serif")
+                .build()
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = face
+                textSize = layer.size * 320f
+                color = Color.WHITE
+            }
+            val words = layer.content
+            val advance = paint.getRunAdvance(words, 0, words.length, 0, words.length, false, words.length)
+            assertTrue("The reference must fit one line at its authored size.", advance < 360 * layer.width * .94f)
+            assertTrue(paint.textSize * 1.21f < 320 * layer.height)
+            val baseline = layer.y * 320 - (paint.ascent() + paint.descent()) / 2f
+            val bitmap = newBitmap()
+            return try {
+                Canvas(bitmap).drawTextRun(words, 0, words.length, 0, words.length,
+                    layer.x * 360 - advance / 2f, baseline, false, paint)
+                ink(bitmapPixels(bitmap))
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        val (normalReference, boldReference) = ZipFile(context.applicationInfo.sourceDir).use { apk ->
+            reference(apk, "NotoDeva-Regular.ttf", FontStyle.FONT_WEIGHT_NORMAL) to
+                reference(apk, "NotoDeva-Bold.ttf", FontStyle.FONT_WEIGHT_BOLD)
+        }
+        val different = normalReference.indices.filter { normalReference[it] != boldReference[it] }
+        assertTrue("The independent faces must produce distinguishable shaped masks.", different.size >= 100)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val input = fixture.png("devanagari-style-source", original)
+            val normalOutput = fixture.png("devanagari-normal", sentinel)
+            val boldOutput = fixture.png("devanagari-bold-reopened", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, input, entry))
+            lateinit var saved: NativeRegularState
+
+            fun showStyle() {
+                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text", substring = false))
+                tap("Text")
+                compose.onNodeWithTag("regular-text-controls").performScrollToIndex(2)
+                tap("Style")
+            }
+
+            fun export(editor: RegularDngEditor, destination: Uri) {
+                editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved 360 × 320", substring = true)
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name, scrollToCommand = true)
+                val normal = editor.awaitRegular { it.uri == input && it.savedRef != null && it.document == entry }
+                export(editor, normalOutput)
+                showStyle()
+                tap("Bold")
+                val bold = editor.awaitRegular {
+                    it.ownerId == normal.ownerId && it.document.creative.text.singleOrNull()?.bold == true
+                }
+                assertEquals(expected, bold.document)
+                assertEquals(normal.history.undo + entry, bold.history.undo)
+                assertTrue(bold.history.redo.isEmpty())
+                compose.onNodeWithText("Bold", substring = false).assertIsDisplayed().assertIsSelected()
+                editor.undo()
+                editor.awaitRegular { it.ownerId == normal.ownerId && it.document == entry }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == normal.ownerId && it.document == expected && it.history == bold.history }
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(input, named.content.image)
+                assertEquals(expected, named.content.document)
+                saved = editor.awaitRegular {
+                    it.ownerId == normal.ownerId && it.savedRef == named.project && it.document == expected && it.clean == expected
+                }
+            }
+
+            fixture.withEditor(compose) { editor ->
+                val restored = editor.awaitRegular { it.ownerId == saved.ownerId &&
+                    it.savedRef == saved.savedRef && it.uri == input && it.document == expected }
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != restored.ownerId &&
+                    it.savedRef == restored.savedRef && it.uri == input && it.document == expected }
+                assertEquals(Devanagari, reopened.document.creative.text.single().font)
+                assertTrue(reopened.document.creative.text.single().bold)
+                showStyle()
+                compose.onNodeWithText("Bold", substring = false).assertIsDisplayed().assertIsSelected()
+                export(editor, boldOutput)
+            }
+
+            fun assertFace(label: String, output: Uri, expectedInk: BooleanArray) {
+                val decoded = pixels(fixture.read(output))
+                assertEquals(Base, decoded.first())
+                val actual = ink(decoded)
+                val common = expectedInk.indices.count { expectedInk[it] && actual[it] }
+                assertTrue("$label must match the independent shaped glyphs.",
+                    common > .9 * expectedInk.count { it } && common > .9 * actual.count { it })
+                assertTrue("$label must use the expected weight where the two faces differ.",
+                    different.count { actual[it] == expectedInk[it] } > .8 * different.size)
+            }
+
+            assertFace("Normal", normalOutput, normalReference)
+            assertFace("Reopened Bold", boldOutput, boldReference)
+            assertArrayEquals(original, fixture.read(input))
+        }
+    }
 
     @Test fun thaiWeightsShapeCombiningMarksAndSurviveNamedAndPortableOpen() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext

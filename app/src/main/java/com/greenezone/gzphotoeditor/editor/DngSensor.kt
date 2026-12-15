@@ -76,9 +76,16 @@ internal object DngSensor {
     private const val LOSSLESS_JPEG = 7L
     private const val MIN_STANDARD_JPEG_DNG_VERSION = 0x01010000
     private const val MAX_DNG_VERSION = 0x01070100
+    private const val OUTPUT_REFERRED_CALIBRATION_MESSAGE = "Output-referred DNG color is unsupported."
 
     class Malformed(message: String) : IOException(message)
-    class Unsupported(message: String) : IOException(message)
+    class Unsupported(message: String, val reason: Reason) : IOException(message) {
+        // Calibration carries its technical message from sensor inspection to the color transform.
+        constructor(message: String) : this(message,
+            if (message == OUTPUT_REFERRED_CALIBRATION_MESSAGE) Reason.OUTPUT_REFERRED_CALIBRATION else Reason.OTHER)
+
+        enum class Reason { OTHER, CFA_LAYOUT, OUTPUT_REFERRED_CALIBRATION }
+    }
 
     /** Independent of whether the sensor samples can be inspected. */
     sealed interface CalibrationSupport {
@@ -684,7 +691,7 @@ internal object DngSensor {
         val secondIlluminant = illuminant2?.let { DngCalibrationIlluminant.fromTag(it) }
 
         val reason = when {
-            colorimetricReference != 0L -> "Output-referred DNG color is unsupported."
+            colorimetricReference != 0L -> OUTPUT_REFERRED_CALIBRATION_MESSAGE
             ifd0.has(FORWARD_MATRIX_3) -> "Alternate DNG ForwardMatrix profiles are unsupported."
             unsupportedCalibrationMatrices.any(ifd0::has) || unsupportedCalibrationIlluminants.any(ifd0::has) ->
                 "More than one DNG color calibration is unsupported with reduction, custom or third-set tags."
@@ -745,8 +752,9 @@ internal object DngSensor {
 
     private fun readBayer(raw: Directory): BayerPattern {
         val dims = raw.integers(33_421, 2, shortType)
-        supported(dims.contentEquals(longArrayOf(2, 2)) &&
-            raw.integer(50_711, SHORT, default = 1) == 1L, "Only rectangular 2 by 2 CFA is supported.")
+        if (!dims.contentEquals(longArrayOf(2, 2)) || raw.integer(50_711, SHORT, default = 1) != 1L) {
+            throw Unsupported("Only rectangular 2 by 2 CFA is supported.", Unsupported.Reason.CFA_LAYOUT)
+        }
         val byteType = intArrayOf(BYTE)
         supported(!raw.has(50_710) ||
             raw.integers(50_710, 3, byteType).contentEquals(longArrayOf(0, 1, 2)),

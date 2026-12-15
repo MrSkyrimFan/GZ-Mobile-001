@@ -72,9 +72,9 @@ object CollageRaster {
                     source = decoded
                     val creative = photo.edits.creative
                     val frame = creative.frame
-                    val behindShape = creative.shapeInFrontOfFrame != null
+                    val inlineFrame = creative.frameIsInline
                     val mode = collage.layout.cellMode
-                    val result = if (behindShape) {
+                    val result = if (inlineFrame) {
                         ImagePipeline.renderWithFrameBounds(decoded, photo.edits, stickers, cancelCheck) { w, h ->
                             val photoRect = photoDestination(cell, w, h, mode)
                             val visible = RectF(photoRect)
@@ -98,7 +98,7 @@ object CollageRaster {
                     try {
                         canvas.clipPath(clipPath)
                         canvas.drawBitmap(result, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
-                        if (frame != null && !behindShape) {
+                        if (frame != null && !inlineFrame) {
                             cancelCheck?.invoke()
                             val visiblePhoto = RectF(dest)
                             if (visiblePhoto.intersect(cell)) RegularFrameRaster.draw(canvas, frame, visiblePhoto)

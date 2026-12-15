@@ -42,6 +42,7 @@ import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -51,9 +52,11 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -95,13 +98,44 @@ class AndroidRegularPhotoPackageRouteTest {
                 val damaged = sending.photoPackage("damaged", bytes.copyOf().also {
                     it[it.lastIndex] = (it.last().toInt() xor 0x80).toByte()
                 })
+                // The v1 archive stores a big-endian recipe length, a 64-byte ASCII digest,
+                // the recipe, then the big-endian original length. Only that last field changes.
+                val recipeLengthAt = "GZREGULAR-PHOTO-1\n".length
+                val recipeSize = ByteBuffer.wrap(bytes).getInt(recipeLengthAt)
+                assertTrue(recipeSize in 1..RegularPortablePhotoRecipe.MAX_BYTES)
+                val originalLengthAt = recipeLengthAt + Int.SIZE_BYTES + 64 + recipeSize
+                assertEquals(original.size.toLong(), ByteBuffer.wrap(bytes).getLong(originalLengthAt))
+                val oversizedBytes = bytes.copyOf().apply {
+                    ByteBuffer.wrap(this).putLong(originalLengthAt, 56L * 1_024 * 1_024 + 1L)
+                }
+                val oversized = sending.photoPackage("over-budget-original", oversizedBytes)
                 sending.removeOwned(negative)
                 RegularDngWorkspace(context).use { receiving ->
-                    val prior = receiving.png("prior", RegularDngTestBytes.regularPng())
+                    val priorBytes = RegularDngTestBytes.regularPng()
+                    val prior = receiving.png("prior", priorBytes)
                     val destination = receiving.png("developed", byteArrayOf(12, 25, 36, 49))
                     val name = "Portable DNG"
                     lateinit var mounted: NativeRegularState
                     lateinit var saved: NativeRegularState
+                    val priorName = "Protected receiver"
+                    val priorNamedEdit = EditDocument(mirrored = true)
+                    assertTrue(ProjectStore.save(receiving.storage, priorName, prior, priorNamedEdit))
+                    val priorNamed = requireNotNull(ProjectStore.loadNamed(receiving.storage, priorName))
+                    assertEquals(prior, priorNamed.content.image)
+                    assertEquals(priorNamedEdit, priorNamed.content.document)
+                    val namedShelf = requireNotNull(ProjectStore.listMetadata(receiving.storage))
+                    assertTrue(namedShelf.any { it.project == priorNamed.project && it.readable })
+                    val vault = File(receiving.storage.applicationContext.filesDir, "regular-package-sources-v1")
+                    fun retainedOriginals() = vault.list()?.toSet().orEmpty()
+                    val vaultBefore = retainedOriginals()
+                    assertArrayEquals(oversizedBytes, sending.read(oversized))
+                    val overBudget = assertThrows(IOException::class.java) {
+                        RegularPortablePhotoFile.open(receiving.storage, oversized) {}.close()
+                    }
+                    assertEquals("Reject the declared length before trying to read original bytes",
+                        "The original exceeds the photo package byte budget.", overBudget.message)
+                    assertEquals("Parser refusal leaves the private package vault intact", vaultBefore, retainedOriginals())
+
                     RegularPortablePhotoFile.open(receiving.storage, packageUri) {}.use { verified ->
                         assertArrayEquals(original, receiving.read(verified.uri))
                         assertEquals(captured.precision, verified.precision)
@@ -109,6 +143,37 @@ class AndroidRegularPhotoPackageRouteTest {
                     receiving.withEditor(compose) { editor ->
                         editor.openOrdinary(prior)
                         val previous = editor.awaitRegular { it.uri == prior }
+                        val catalog = runBlocking { receiving.store.recover() }
+                        assertTrue("The receiving editor must have an acknowledged catalog", catalog is NativeWorkResult.Ok)
+                        val leases = runBlocking { receiving.store.outstandingStageLeasesForTest() }
+                        val rejected = "This photo package could not be opened. Your current edits are unchanged."
+                        val unexpected = listOf("Original photo needed", "Original photos needed", "Photo package opened")
+                        editor.openPhotoPackage(oversized)
+                        compose.waitUntil("Oversized original is refused from the actual package picker", 15_000) {
+                            val wrongPath = unexpected.firstOrNull { label ->
+                                compose.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty()
+                            }
+                            if (wrongPath != null) fail("Oversized photo package took an unexpected path: $wrongPath")
+                            compose.onAllNodesWithText(rejected, substring = false).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        compose.onNodeWithText(rejected, substring = false).assertIsDisplayed()
+                        assertEquals("Budget refusal preserves the entire receiving editor",
+                            previous, editor.awaitRegular { it.ownerId == previous.ownerId })
+                        assertEquals("No replacement or draft is published",
+                            catalog, runBlocking { receiving.store.recover() })
+                        assertEquals("Budget refusal retains no native stage",
+                            leases, runBlocking { receiving.store.outstandingStageLeasesForTest() })
+                        assertEquals("Budget refusal retains no package originals or extraction folder",
+                            vaultBefore, retainedOriginals())
+                        assertEquals("The exact existing receiver project is preserved",
+                            priorNamed, ProjectStore.loadNamed(receiving.storage, priorNamed.project))
+                        assertEquals("The named-project browser membership and versions are unchanged",
+                            namedShelf, ProjectStore.listMetadata(receiving.storage))
+                        editor.assertLaunchCounts(dng = 0, ordinary = 1, destination = 0)
+                        assertArrayEquals(priorBytes, receiving.read(prior))
+                        assertArrayEquals(oversizedBytes, sending.read(oversized))
+                        assertArrayEquals(bytes, sending.read(packageUri))
+
                         editor.openPhotoPackage(damaged)
                         editor.waitText("This photo package could not be opened", substring = true)
                         assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })

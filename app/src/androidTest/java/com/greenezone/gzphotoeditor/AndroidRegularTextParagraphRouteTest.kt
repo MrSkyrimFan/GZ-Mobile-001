@@ -484,6 +484,147 @@ class AndroidRegularTextParagraphRouteTest {
         }
     }
 
+    @Test fun firstLineCaptionIndentSurvivesApplyUndoAndNamedPngExport() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val width = 640
+        val height = 480
+        val background = Color.rgb(20, 32, 55)
+        val original = ByteArrayOutputStream().also { bytes ->
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(background)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally {
+                bitmap.recycle()
+            }
+        }.toByteArray()
+        val words = "Ñandú"
+        val authored = "  $words\nSECOND"
+        val caption = TextOverlay(content = "Before\nSECOND", x = .32f, y = .37f, width = .46f,
+            height = .32f, size = .06f, font = TextFont.MONO, align = TextAlignment.LEFT)
+        val peer = TextOverlay(content = "Peer", x = .78f, y = .76f, width = .25f, height = .20f,
+            color = Color.YELLOW)
+        val entry = EditDocument(creative = CreativeDocument(text = listOf(caption, peer)))
+        val expected = entry.copy(creative = entry.creative.copy(text = listOf(caption.copy(content = authored), peer)))
+        val name = "First line caption indent"
+        val sentinel = byteArrayOf(27, 41, 19)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("first-line-original", original)
+            val beforePng = fixture.png("first-line-before", sentinel)
+            val afterPng = fixture.png("first-line-reopened", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, source, entry))
+            lateinit var saved: NativeRegularState
+
+            fun export(editor: RegularDngEditor, destination: Uri) {
+                editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved $width × $height", substring = true)
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name, scrollToCommand = true)
+                val prior = editor.awaitRegular { it.uri == source && it.savedRef != null && it.document == entry }
+                export(editor, beforePng)
+                selectText()
+                val layers = compose.onNodeWithTag("regular-text-layers")
+                layers.performScrollToNode(hasText("Text 1", substring = false))
+                compose.onNodeWithText("Text 1", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithText("Text 1", substring = false).assertIsSelected()
+                layers.performScrollToNode(hasText("Edit words", substring = false))
+                tap("Edit words")
+                val field = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                field.performSemanticsAction(SemanticsActions.SetText) { set -> assertTrue(set(AnnotatedString(authored))) }
+                assertEquals(authored, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                tap("Apply")
+                val edited = editor.awaitRegular {
+                    it.ownerId == prior.ownerId && it.contentRevision > prior.contentRevision &&
+                        it.document.creative.text.firstOrNull()?.content != caption.content
+                }
+                assertEquals(authored, edited.document.creative.text.first().content)
+                assertEquals(expected, edited.document)
+                assertEquals(prior.history.undo + entry, edited.history.undo)
+                assertTrue(edited.history.redo.isEmpty())
+                editor.undo()
+                editor.awaitRegular { it.ownerId == prior.ownerId && it.document == entry }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == prior.ownerId && it.document == expected && it.history == edited.history }
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(source, named.content.image)
+                assertEquals(expected, named.content.document)
+                saved = editor.awaitRegular {
+                    it.ownerId == prior.ownerId && it.savedRef == named.project && it.document == expected && it.clean == expected
+                }
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef && it.document == expected }
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.uri == source && it.document == expected
+                }
+                assertEquals(listOf(authored, peer.content), reopened.document.creative.text.map { it.content })
+                export(editor, afterPng)
+            }
+
+            val measure = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(TextFont.MONO.family, Typeface.NORMAL)
+                textSize = caption.size * height
+            }
+            val leading = measure.measureText("  ")
+            val rowHeight = 1.21f * measure.textSize
+            assertTrue(leading > 8f)
+            assertTrue(measure.measureText("  $words") < caption.width * width * .94f)
+            assertTrue(measure.measureText("SECOND") < caption.width * width * .94f)
+            assertTrue(rowHeight * 2 < caption.height * height)
+            val firstBaseline = caption.y * height - rowHeight / 2f - (measure.ascent() + measure.descent()) / 2f
+            val glyphBounds = Rect()
+            measure.getTextBounds(words, 0, words.length, glyphBounds)
+            val unindentedLeft = caption.x * width - caption.width * width / 2f + glyphBounds.left
+            val expectedLeft = unindentedLeft + leading
+            val oldBounds = Rect()
+            measure.getTextBounds("Before", 0, "Before".length, oldBounds)
+            val firstRow = (firstBaseline + minOf(glyphBounds.top, oldBounds.top)).toInt() - 2
+            val lastRow = (firstBaseline + maxOf(glyphBounds.bottom, oldBounds.bottom)).toInt() + 2
+
+            fun decode(uri: Uri): Bitmap = requireNotNull(
+                fixture.read(uri).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            )
+            val before = decode(beforePng)
+            val after = decode(afterPng)
+            try {
+                assertEquals(width to height, before.width to before.height)
+                assertEquals(width to height, after.width to after.height)
+                val ink = IntArray(width * (lastRow - firstRow + 1))
+                after.getPixels(ink, 0, width, 0, firstRow, width, lastRow - firstRow + 1)
+                val white = ink.indices.filter { Color.red(ink[it]) >= 200 }.map { it % width }
+                assertTrue("The authored first line must have visible ink.", white.size >= 30)
+                assertEquals("First-line ink must move by two measured mono spaces.", expectedLeft, white.min().toFloat(), 2f)
+                val oldRow = IntArray(width)
+                val newRow = IntArray(width)
+                var secondLineVisible = false
+                var peerVisible = false
+                for (y in 0 until height) {
+                    if (y in firstRow..lastRow) continue
+                    before.getPixels(oldRow, 0, width, 0, y, width, 1)
+                    after.getPixels(newRow, 0, width, 0, y, width, 1)
+                    if (oldRow.any { Color.red(it) >= 200 && Color.blue(it) >= 200 }) secondLineVisible = true
+                    if (oldRow.any { Color.red(it) >= 200 && Color.green(it) >= 200 && Color.blue(it) <= 60 }) {
+                        peerVisible = true
+                    }
+                    assertArrayEquals("Second line and separate caption stay exact at row $y", oldRow, newRow)
+                }
+                assertTrue("The unchanged second line and sibling must both be visible.", secondLineVisible && peerVisible)
+            } finally {
+                before.recycle()
+                after.recycle()
+            }
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
     @Test fun realJustificationIsEditableAndExportsItsNamedReopenedCaption() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val original = ByteArrayOutputStream().also { bytes ->

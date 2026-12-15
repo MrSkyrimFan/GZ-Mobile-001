@@ -57,7 +57,8 @@ data class InkStroke(
     val color: Int = -1,
     val thickness: Float = .012f,
     val opacity: Float = 1f,
-    val erase: Boolean = false
+    val erase: Boolean = false,
+    val id: UUID? = null
 )
 
 enum class ShapeKind(val label: String) {
@@ -79,7 +80,7 @@ data class ShapeOverlay(
     val id: UUID? = null
 )
 
-enum class FrameShapeKind { FRAME, SHAPE }
+enum class FrameShapeKind { FRAME, SHAPE, INK }
 
 data class FrameShapeLayer(val kind: FrameShapeKind, val id: UUID)
 
@@ -93,27 +94,82 @@ data class CreativeDocument(
 ) {
     init {
         if (frameShapeOrder == null) {
-            require(frame?.id == null && shapes.none { it.id != null })
+            require(frame?.id == null && shapes.none { it.id != null } && strokes.none { it.id != null })
         } else {
             require(frameShapeOrder.isNotEmpty() && frameShapeOrder.map { it.id }.distinct().size == frameShapeOrder.size)
             require(frameShapeOrder.filter { it.kind == FrameShapeKind.FRAME }.map { it.id } ==
                 if (frame == null) emptyList() else listOf(requireNotNull(frame.id)))
             require(frameShapeOrder.filter { it.kind == FrameShapeKind.SHAPE }.map { it.id } ==
                 shapes.map { requireNotNull(it.id) })
-            require(shapeInFrontOfFrame == null || strokes.none { it.erase })
+            val inkIds = frameShapeOrder.filter { it.kind == FrameShapeKind.INK }.map { it.id }
+            if (inkIds.isEmpty()) {
+                // Plain and v27 keep anonymous ink and the historical CLEAR raster path.
+                require(strokes.none { it.id != null })
+                require(!frameIsInline || strokes.none { it.erase })
+            } else {
+                require(shapes.size <= CreativeRaster.MAX_SHAPES && strokes.size <= CreativeRaster.MAX_INK)
+                require(inkIds == strokes.map { requireNotNull(it.id) })
+                require(strokes.all(::validOrderedInk))
+            }
         }
     }
+
+    internal val hasInkOrder: Boolean
+        get() = frameShapeOrder?.any { it.kind == FrameShapeKind.INK } == true
+
+    internal val frameIsInline: Boolean
+        get() {
+            val order = frameShapeOrder ?: return false
+            val index = order.indexOfFirst { it.kind == FrameShapeKind.FRAME }
+            return index >= 0 && index < order.lastIndex
+        }
 
     internal val shapeInFrontOfFrame: UUID?
         get() {
             val order = frameShapeOrder ?: return null
-            val frameIndex = order.indexOfFirst { it.kind == FrameShapeKind.FRAME }
-            return if (frameIndex < 0) null else order.getOrNull(frameIndex + 1)?.id
+            val index = order.indexOfFirst { it.kind == FrameShapeKind.FRAME }
+            return if (index < 0) null else order.getOrNull(index + 1)
+                ?.takeIf { it.kind == FrameShapeKind.SHAPE }?.id
         }
+
+    /** Identifies an ordinary drawing only when a cross-object order is actually requested. */
+    internal fun placeShapeAboveInk(shapeIndex: Int, inkIndex: Int): IndexedValue<CreativeDocument>? {
+        if (shapeIndex !in shapes.indices || inkIndex !in strokes.indices ||
+            shapes.size > CreativeRaster.MAX_SHAPES || strokes.size > CreativeRaster.MAX_INK ||
+            strokes.any { !validOrderedInk(it) }) return null
+        val used = (shapes.mapNotNull { it.id } + strokes.mapNotNull { it.id } + listOfNotNull(frame?.id))
+            .toMutableSet()
+        val identifiedShapes = shapes.map { if (it.id == null) it.copy(id = freshId(used)) else it }
+        val identifiedInk = strokes.map { if (it.id == null) it.copy(id = freshId(used)) else it }
+        val identifiedFrame = frame?.let { if (it.id == null) it.copy(id = freshId(used)) else it }
+        val order = if (hasInkOrder) requireNotNull(frameShapeOrder).toMutableList() else {
+            val previous = frameShapeOrder ?: (identifiedShapes.map {
+                FrameShapeLayer(FrameShapeKind.SHAPE, requireNotNull(it.id))
+            } + listOfNotNull(identifiedFrame?.id?.let { FrameShapeLayer(FrameShapeKind.FRAME, it) }))
+            val insertion = if (previous.lastOrNull()?.kind == FrameShapeKind.FRAME) previous.lastIndex else previous.size
+            previous.toMutableList().apply {
+                addAll(insertion, identifiedInk.map { FrameShapeLayer(FrameShapeKind.INK, requireNotNull(it.id)) })
+            }
+        }
+        val selectedId = requireNotNull(identifiedShapes[shapeIndex].id)
+        val inkId = requireNotNull(identifiedInk[inkIndex].id)
+        val selected = FrameShapeLayer(FrameShapeKind.SHAPE, selectedId)
+        order.remove(selected)
+        order.add(order.indexOfFirst { it.kind == FrameShapeKind.INK && it.id == inkId } + 1, selected)
+        val next = orderedCopy(order, identifiedShapes, identifiedInk, identifiedFrame)
+        return IndexedValue(next.shapes.indexOfFirst { it.id == selectedId }, if (next == this) this else next)
+    }
 
     internal fun placeFrameBehind(shapeIndex: Int): CreativeDocument {
         val oldFrame = frame ?: return this
         if (shapeIndex !in shapes.indices || strokes.any { it.erase }) return this
+        if (hasInkOrder) {
+            val order = requireNotNull(frameShapeOrder).filterNot { it.kind == FrameShapeKind.FRAME }.toMutableList()
+            val target = requireNotNull(shapes[shapeIndex].id)
+            order.add(order.indexOfFirst { it.kind == FrameShapeKind.SHAPE && it.id == target },
+                FrameShapeLayer(FrameShapeKind.FRAME, requireNotNull(oldFrame.id)))
+            return if (order == frameShapeOrder) this else copy(frameShapeOrder = order)
+        }
         val identifiedFrame = if (oldFrame.id == null) oldFrame.copy(id = UUID.randomUUID()) else oldFrame
         val identifiedShapes = shapes.map { if (it.id == null) it.copy(id = UUID.randomUUID()) else it }
         val order = identifiedShapes.map { FrameShapeLayer(FrameShapeKind.SHAPE, requireNotNull(it.id)) }.toMutableList()
@@ -124,32 +180,151 @@ data class CreativeDocument(
     internal fun bringFrameToFront(): CreativeDocument {
         val order = frameShapeOrder ?: return this
         val frameLayer = order.singleOrNull { it.kind == FrameShapeKind.FRAME } ?: return this
-        return copy(frameShapeOrder = order.filterNot { it == frameLayer } + frameLayer)
+        val next = order.filterNot { it == frameLayer } + frameLayer
+        return if (next == order) this else copy(frameShapeOrder = next)
     }
 
     internal fun withFrame(next: RegularFrame?): CreativeDocument {
+        if (next == frame) return this
         val order = frameShapeOrder ?: return copy(frame = next)
-        val updated = next?.let { if (it.id == null) it.copy(id = UUID.randomUUID()) else it }
+        val used = order.mapTo(mutableSetOf()) { it.id }
+        val updated = next?.let { if (it.id == null) it.copy(id = freshId(used)) else it }
         if (updated?.id == frame?.id) return copy(frame = updated)
-        val nextOrder = order.filter { it.kind == FrameShapeKind.SHAPE }.toMutableList()
+        val nextOrder = order.filterNot { it.kind == FrameShapeKind.FRAME }.toMutableList()
         updated?.id?.let { nextOrder.add(FrameShapeLayer(FrameShapeKind.FRAME, it)) }
         return copy(frame = updated, frameShapeOrder = nextOrder.takeIf { it.isNotEmpty() })
     }
 
-    internal fun withShapes(next: List<ShapeOverlay>): CreativeDocument {
+    internal fun withShapes(next: List<ShapeOverlay>, movedIndex: Int? = null): CreativeDocument {
+        if (next == shapes) return this
         val order = frameShapeOrder ?: return copy(shapes = next)
-        val identified = next.map { if (it.id == null) it.copy(id = UUID.randomUUID()) else it }
-        val nextOrder = identified.map { FrameShapeLayer(FrameShapeKind.SHAPE, requireNotNull(it.id)) }.toMutableList()
-        val frameIndex = order.indexOfFirst { it.kind == FrameShapeKind.FRAME }
-        if (frameIndex >= 0) {
-            val ids = nextOrder.mapTo(mutableSetOf()) { it.id }
-            val remainingBelow = order.take(frameIndex).count { it.id in ids }
-            val oldShapeIds = shapes.mapTo(mutableSetOf()) { it.id }
-            val firstAbove = nextOrder.asSequence().filter { it.id in oldShapeIds }.drop(remainingBelow).firstOrNull()
-            val insertAt = firstAbove?.let(nextOrder::indexOf) ?: nextOrder.size
-            nextOrder.add(insertAt, order[frameIndex])
+        if (!hasInkOrder) {
+            val identified = next.map { if (it.id == null) it.copy(id = UUID.randomUUID()) else it }
+            val nextOrder = identified.map { FrameShapeLayer(FrameShapeKind.SHAPE, requireNotNull(it.id)) }.toMutableList()
+            val frameIndex = order.indexOfFirst { it.kind == FrameShapeKind.FRAME }
+            if (frameIndex >= 0) {
+                val ids = nextOrder.mapTo(mutableSetOf()) { it.id }
+                val remainingBelow = order.take(frameIndex).count { it.id in ids }
+                val oldShapeIds = shapes.mapTo(mutableSetOf()) { it.id }
+                val firstAbove = nextOrder.asSequence().filter { it.id in oldShapeIds }.drop(remainingBelow).firstOrNull()
+                val insertAt = firstAbove?.let(nextOrder::indexOf) ?: nextOrder.size
+                nextOrder.add(insertAt, order[frameIndex])
+            }
+            return copy(shapes = identified, frameShapeOrder = nextOrder.takeIf { it.isNotEmpty() })
         }
-        return copy(shapes = identified, frameShapeOrder = nextOrder.takeIf { it.isNotEmpty() })
+        if (next.size > CreativeRaster.MAX_SHAPES) return this
+        val used = order.mapTo(mutableSetOf()) { it.id }
+        val identified = next.map { if (it.id == null) it.copy(id = freshId(used)) else it }
+        val oldIds = shapes.map { requireNotNull(it.id) }
+        val nextIds = identified.map { requireNotNull(it.id) }
+        if (nextIds.distinct().size != nextIds.size ||
+            nextIds.any { id -> id !in oldIds && order.any { it.id == id } }) return this
+        val nextOrder = if (movedIndex != null) {
+            movedOrder(FrameShapeKind.SHAPE, oldIds, nextIds, movedIndex) ?: return this
+        } else {
+            if (nextIds.filter { it in oldIds } != oldIds.filter { it in nextIds }) return this
+            order.filterNot { it.kind == FrameShapeKind.SHAPE && it.id !in nextIds }.toMutableList().apply {
+                for ((index, id) in nextIds.withIndex()) {
+                    if (id in oldIds) continue
+                    val previous = nextIds.getOrNull(index - 1)
+                    val following = nextIds.drop(index + 1).firstOrNull { nextId -> any { it.id == nextId } }
+                    val insertion = when {
+                        previous != null -> indexOfFirst { it.id == previous } + 1
+                        following != null -> indexOfFirst { it.id == following }
+                        else -> indexOfFirst { it.kind == FrameShapeKind.INK }.takeIf { it >= 0 } ?: size
+                    }
+                    add(insertion, FrameShapeLayer(FrameShapeKind.SHAPE, id))
+                }
+            }
+        }
+        return orderedCopy(nextOrder, identified)
+    }
+
+    /** Geometry/deletion preserves slots. A reorder names the original selected index. */
+    internal fun withStrokes(next: List<InkStroke>, movedIndex: Int? = null): CreativeDocument {
+        if (next == strokes) return this
+        if (!hasInkOrder) return copy(strokes = next)
+        if (next.size > CreativeRaster.MAX_INK || next.any { !validOrderedInk(it) || it.id == null }) return this
+        val oldIds = strokes.map { requireNotNull(it.id) }
+        val nextIds = next.map { requireNotNull(it.id) }
+        if (nextIds.distinct().size != nextIds.size || nextIds.any { it !in oldIds }) return this
+        val order = if (movedIndex != null) {
+            movedOrder(FrameShapeKind.INK, oldIds, nextIds, movedIndex) ?: return this
+        } else {
+            if (nextIds != oldIds.filter { it in nextIds }) return this
+            requireNotNull(frameShapeOrder).filterNot { it.kind == FrameShapeKind.INK && it.id !in nextIds }
+        }
+        return orderedCopy(order, nextInk = next)
+    }
+
+    /** New paint is in front of existing paint, but a terminal Frame remains above text/stickers. */
+    internal fun appendInk(ink: InkStroke): CreativeDocument {
+        if (strokes.size >= CreativeRaster.MAX_INK || !validOrderedInk(ink)) return this
+        if (!hasInkOrder) return copy(strokes = strokes + ink.copy(id = null))
+        val order = requireNotNull(frameShapeOrder).toMutableList()
+        val identified = ink.copy(id = freshId(order.mapTo(mutableSetOf()) { it.id }))
+        val insertion = if (order.lastOrNull()?.kind == FrameShapeKind.FRAME) order.lastIndex else order.size
+        order.add(insertion, FrameShapeLayer(FrameShapeKind.INK, requireNotNull(identified.id)))
+        return orderedCopy(order, nextInk = strokes + identified)
+    }
+
+    /** Fragment lineage is explicit; never guess that a fresh stroke is an Eraser fragment. */
+    internal fun withErasedStrokes(result: InkMath.EraseResult): CreativeDocument {
+        if (result.capacityExceeded || result.strokes == strokes) return this
+        if (!hasInkOrder) return copy(strokes = result.strokes)
+        if (result.replacements.map { it.original } != strokes ||
+            result.replacements.flatMap { it.fragments } != result.strokes) return this
+        val replacements = result.replacements.associateBy { requireNotNull(it.original.id) }
+        val order = requireNotNull(frameShapeOrder).flatMap { entry ->
+            if (entry.kind != FrameShapeKind.INK) listOf(entry) else {
+                replacements.getValue(entry.id).fragments.map {
+                    FrameShapeLayer(FrameShapeKind.INK, requireNotNull(it.id))
+                }
+            }
+        }
+        return orderedCopy(order, nextInk = result.strokes)
+    }
+
+    private fun movedOrder(
+        kind: FrameShapeKind, oldIds: List<UUID>, nextIds: List<UUID>, movedIndex: Int
+    ): List<FrameShapeLayer>? {
+        val selected = oldIds.getOrNull(movedIndex) ?: return null
+        val destination = nextIds.indexOf(selected)
+        if (destination !in (movedIndex - 1)..(movedIndex + 1) || nextIds.size != oldIds.size ||
+            nextIds.filterNot { it == selected } != oldIds.filterNot { it == selected }) return null
+        val order = requireNotNull(frameShapeOrder)
+        if (destination == movedIndex) return order
+        val entry = FrameShapeLayer(kind, selected)
+        val movingForward = destination > movedIndex
+        val target = nextIds[destination + if (movingForward) -1 else 1]
+        return order.filterNot { it == entry }.toMutableList().apply {
+            val index = indexOfFirst { it.kind == kind && it.id == target }
+            add(index + if (movingForward) 1 else 0, entry)
+        }
+    }
+
+    private fun orderedCopy(
+        order: List<FrameShapeLayer>, nextShapes: List<ShapeOverlay> = shapes,
+        nextInk: List<InkStroke> = strokes, nextFrame: RegularFrame? = frame
+    ): CreativeDocument {
+        val shapeById = nextShapes.associateBy { requireNotNull(it.id) }
+        val inkById = nextInk.associateBy { requireNotNull(it.id) }
+        return copy(
+            shapes = order.filter { it.kind == FrameShapeKind.SHAPE }.map { shapeById.getValue(it.id) },
+            strokes = order.filter { it.kind == FrameShapeKind.INK }.map { inkById.getValue(it.id) },
+            frame = nextFrame, frameShapeOrder = order.takeIf { it.isNotEmpty() }
+        )
+    }
+
+    private fun validOrderedInk(ink: InkStroke): Boolean =
+        !ink.erase && ink.points.size in 1..ProStrokeSampling.MAX_POINTS &&
+            ink.thickness in .0015f..0.16f && ink.opacity in 0f..1f &&
+            ink.points.all { it.x in 0f..1f && it.y in 0f..1f }
+
+    private fun freshId(used: MutableSet<UUID>): UUID {
+        var id: UUID
+        do { id = UUID.randomUUID() } while (!used.add(id))
+        return id
     }
 }
 
