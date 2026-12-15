@@ -1161,6 +1161,10 @@ fun PhotoEditorScreen(
                                 "If the file contains a JPEG, use View DNG embedded preview. Your current work is unchanged."
                         DngSensor.Unsupported.Reason.OUTPUT_REFERRED_CALIBRATION ->
                             "This DNG uses output-referred color. Choose a scene-referred DNG for Regular Develop."
+                        DngSensor.Unsupported.Reason.REQUIRED_OPCODE ->
+                            "This DNG requires a RAW correction that Regular Develop does not support. " +
+                                "Your current work is unchanged. " +
+                                "Choose another DNG, or use View DNG embedded preview if the file contains a JPEG."
                         else -> null
                     }
                     notice = when {

@@ -81,16 +81,32 @@ class DngSensorTest {
             for (y in 0 until 9) for (x in 0 until 9) {
                 assertEquals(forward.linearSample(x, y), withOptional.linearSample(x, y), 0f)
             }
-            assertThrows(DngSensor.Unsupported::class.java) {
+            val unsupportedMessage = "This DNG Stage 1 opcode or version is unsupported."
+            val requiredUnknown = assertThrows(DngSensor.Unsupported::class.java) {
                 DngSensor.decode(source(stageOne(4, 6, optionalFlags = 2)))
             }
-            val wrongVersion = stageOne(4, 6, optionalFlags = 1).also {
+            assertEquals(DngSensor.Unsupported.Reason.REQUIRED_OPCODE, requiredUnknown.reason)
+            assertEquals(unsupportedMessage, requiredUnknown.message)
+
+            val optionalWrongVersion = stageOne(4, 6, optionalFlags = 1).also {
                 // The second record claims to be FixBadPixelsList with the wrong defining version.
                 ByteBuffer.wrap(it).putInt(48, 5).putInt(52, 0x01040000)
             }
-            assertThrows(DngSensor.Unsupported::class.java) {
-                DngSensor.decode(source(wrongVersion))
+            val optionalRefusal = assertThrows(DngSensor.Unsupported::class.java) {
+                DngSensor.decode(source(optionalWrongVersion))
             }
+            assertEquals(DngSensor.Unsupported.Reason.OTHER, optionalRefusal.reason)
+            assertEquals(unsupportedMessage, optionalRefusal.message)
+
+            val requiredWrongVersion = stageOne(4, 6).also {
+                // Change only the second required list's defining version, leaving its payload intact.
+                ByteBuffer.wrap(it).putInt(52, 0x01040000)
+            }
+            val requiredRefusal = assertThrows(DngSensor.Unsupported::class.java) {
+                DngSensor.decode(source(requiredWrongVersion))
+            }
+            assertEquals(DngSensor.Unsupported.Reason.REQUIRED_OPCODE, requiredRefusal.reason)
+            assertEquals(unsupportedMessage, requiredRefusal.message)
             assertThrows(DngSensor.Malformed::class.java) {
                 DngSensor.decode(source(stageOne(4, 6).copyOf(91)))
             }

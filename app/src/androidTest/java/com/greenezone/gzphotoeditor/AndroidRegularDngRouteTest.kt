@@ -775,6 +775,13 @@ class AndroidRegularDngRouteTest {
             put(byteArrayOf(1, 2, 3))
         }.array()
         val source = linearRawWithStageTwoOps(scale, redDelta, optional, greenDelta, blueDelta)
+        // The third 32-bit opcode-header field contains flags. Clear only the optional bit.
+        val required = ByteBuffer.wrap(optional.copyOf()).putInt(2 * Int.SIZE_BYTES, 0).array()
+        val requiresUnsupportedOpcode = linearRawWithStageTwoOps(scale, redDelta, required, greenDelta, blueDelta)
+        assertEquals(source.size, requiresUnsupportedOpcode.size)
+        val flagByte = source.indices.single { source[it] != requiresUnsupportedOpcode[it] }
+        assertEquals(1.toByte(), source[flagByte])
+        assertEquals(0.toByte(), requiresUnsupportedOpcode[flagByte])
         val digest = MessageDigest.getInstance("SHA-256").digest(source)
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         val identity = originalIdentity.copy(sha256 = digest, byteLength = source.size.toLong())
@@ -785,7 +792,8 @@ class AndroidRegularDngRouteTest {
             minusOneEv = intArrayOf(18_173, 18_173, 18_173),
             oddRowMinusOneEv = intArrayOf(12_710, 12_710, 12_710),
             malformedReplacement = linearRawWithStageTwoOps(scale, redDelta, optional, invalid, blueDelta),
-            reexportNamed = true
+            reexportNamed = true,
+            requiredOpcodeReplacement = requiresUnsupportedOpcode
         )
     }
 
@@ -1463,6 +1471,7 @@ class AndroidRegularDngRouteTest {
         reexportNamed: Boolean = false,
         oddRowMinusOneEv: IntArray? = null,
         oddColumnMinusOneEv: IntArray? = null,
+        requiredOpcodeReplacement: ByteArray? = null,
         expectedAtMinusOneEv: ((Int, Int) -> IntArray)? = null
     ) {
         val dimensions = "${identity.width} × ${identity.height}"
@@ -1534,6 +1543,30 @@ class AndroidRegularDngRouteTest {
                     assertArrayEquals(nativePng, fixture.read(output))
                 }
 
+                if (requiredOpcodeReplacement != null) {
+                    val required = fixture.sensor("required-opcode", requiredOpcodeReplacement)
+                    val brightened = EditDocument(grade = Grade(exposure = 1f))
+                    editor.setExposure(1f, "+1.00")
+                    editor.undo()
+                    editor.exposureValue("-1.00")
+                    val before = editor.awaitRegular {
+                        it.ownerId == savedWorking.ownerId && it.savedRef == saved.project &&
+                            it.uri == source && it.precision == identity && it.document == reduced && it.clean == reduced &&
+                            it.viewport == savedWorking.viewport && it.history.undo == listOf(initial) &&
+                            it.history.redo == listOf(brightened)
+                    }
+                    editor.openDng(required)
+                    editor.waitText(REQUIRED_OPCODE_REFUSAL)
+                    compose.onNodeWithText(REQUIRED_OPCODE_REFUSAL, substring = false).assertIsDisplayed()
+                    editor.exposureValue("-1.00")
+                    assertEquals("Required opcode refusal preserves the full working state", before,
+                        editor.awaitRegular { it.ownerId == before.ownerId })
+                    assertEquals(saved, ProjectStore.loadNamed(fixture.storage, PROJECT))
+                    assertArrayEquals(requiredOpcodeReplacement, fixture.read(required))
+                    assertArrayEquals(sourceBytes, fixture.read(source))
+                    assertArrayEquals(nativePng, fixture.read(output))
+                }
+
                 editor.openOrdinary(ordinary)
                 compose.waitUntil(15_000) {
                     compose.onAllNodesWithTag("photo-tools", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -1568,14 +1601,17 @@ class AndroidRegularDngRouteTest {
                     assertArrayEquals(nativePng, fixture.read(reopenedOutput))
                     assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
                 }
-                editor.assertLaunchCounts(dng = if (malformedReplacement == null) 1 else 2, ordinary = 1,
-                    destination = if (reexportNamed) 2 else 1)
+                val expectedDngPicks = 1 + listOfNotNull(malformedReplacement, requiredOpcodeReplacement).size
+                editor.assertLaunchCounts(dng = expectedDngPicks, ordinary = 1, destination = if (reexportNamed) 2 else 1)
             }
         }
     }
 
     private companion object {
         const val PROJECT = "Named calibrated DNG fixture"
+        const val REQUIRED_OPCODE_REFUSAL = "This DNG requires a RAW correction that Regular Develop does not support. " +
+            "Your current work is unchanged. " +
+            "Choose another DNG, or use View DNG embedded preview if the file contains a JPEG."
         const val DUAL_PROFILE_SHA256 = "f0ef7dbb04d804355f05facf463507eda357c6a14bf09382492e9a250284be94"
         const val D50_PROFILE_SHA256 = "7771c99464bba7bd2ce0606b521784f2fc77e8caf12f840297fac4cd8f0bc128"
     }
