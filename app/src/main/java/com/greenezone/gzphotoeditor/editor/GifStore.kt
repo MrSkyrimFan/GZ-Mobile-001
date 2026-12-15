@@ -237,7 +237,7 @@ object GifStore {
                 if (times != null && times.length() > GifVideoMath.MAX_OUTPUT_FRAMES) return null
                 val duration = v.optLong("durationMs", 0)
                 val stamps = if (times == null) emptyList() else (0 until times.length()).map { times.getLong(it) }
-                if (stamps.any { it !in 0 until duration } || stamps.indices.any { it > 0 && stamps[it] <= stamps[it - 1] }) return null
+                if (!validSourceTimes(stamps, duration)) return null
                 GifVideoClip(
                     uri = v.optString("uri", ""),
                     durationMs = duration,
@@ -442,6 +442,15 @@ object GifStore {
         })
     }
 
+    private fun validSourceTimes(stamps: List<Long>, duration: Long): Boolean {
+        var previous = -1L
+        for (time in stamps) {
+            if (time <= previous || time >= duration) return false
+            previous = time
+        }
+        return true
+    }
+
     private fun exactLong(item: JSONObject, key: String): Long {
         val value = item.get(key)
         require(value is Int || value is Long)
@@ -503,7 +512,9 @@ object GifStore {
 
     @Synchronized private fun write(context: Context, input: String, doc: GifDocument,
         intent: ProjectSaveIntent?, replaceExisting: Boolean): ProjectSaveResult {
-        if (!GifMath.valid(doc)) return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
+        val clip = doc.video
+        if ((clip != null && !validSourceTimes(clip.sourceTimesMs, clip.durationMs)) || !GifMath.valid(doc))
+            return ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
         if (intent?.expectedProject?.kind?.let { it != ProjectKind.GIF } == true)
             return ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED)
         return try {
