@@ -969,8 +969,34 @@ internal data class ProWorkspaceSession(
     val artboardRulers: Boolean = false,
     val initialNotice: String? = null,
     val settledContext: NativeProViewContext? = null,
-    val settledContextDocument: ProDocument? = null
+    val settledContextDocument: ProDocument? = null,
+    val checkpointBinding: ProCheckpointBinding? = null
 )
+
+/** Process-local proof that the document and its complete session were composed together.
+ * An equal recipe installed from another root must earn its own binding. */
+internal class ProCheckpointBinding(private val document: ProDocument, session: ProWorkspaceSession) {
+    private val ownerId = session.ownerId
+    private val nativeOwner = session.nativeOwnerKey()
+    private val workId = session.saveTarget.workId
+    private val contentRevision = session.contentRevision
+    private val sourceRevision = session.sourceRevision
+
+    fun matches(candidate: ProDocument, session: ProWorkspaceSession): Boolean =
+        document === candidate && ownerId == session.ownerId && nativeOwner == session.nativeOwnerKey() &&
+            workId == session.saveTarget.workId && contentRevision == session.contentRevision &&
+            sourceRevision == session.sourceRevision
+
+    override fun equals(other: Any?): Boolean = other is ProCheckpointBinding &&
+        document === other.document && ownerId == other.ownerId && nativeOwner == other.nativeOwner &&
+        workId == other.workId && contentRevision == other.contentRevision && sourceRevision == other.sourceRevision
+
+    override fun hashCode(): Int = java.util.Objects.hash(
+        System.identityHashCode(document), ownerId, nativeOwner, workId, contentRevision, sourceRevision)
+}
+
+internal fun ProWorkspaceSession.isCheckpointReadyFor(document: ProDocument): Boolean =
+    checkpointBinding?.matches(document, this) == true
 
 internal data class ProNamedSaveOutcome(
     val result: ProjectSaveResult,
@@ -1312,7 +1338,8 @@ internal fun ProWorkspaceScreenContent(
     var retouchKind by remember { mutableStateOf(session.retouchKind) }
     var retouchRadius by remember { mutableFloatStateOf(session.retouchRadius) }
     var retouchStrength by remember { mutableFloatStateOf(session.retouchStrength) }
-    val latestDocument by rememberUpdatedState(document)
+    val latestDocument by remember { mutableStateOf(document, referentialEqualityPolicy()) }
+        .also { it.value = document }
     val latestSession by rememberUpdatedState(session)
     var showAdd by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
@@ -3501,7 +3528,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun workspaceSnapshot(): ProWorkspaceSession {
         val settled = settledContextForSnapshot()
-        return ProWorkspaceSession(
+        val snapshot = ProWorkspaceSession(
             documentEstablished = documentEstablished || resetDocument != null ||
                 document.layers.isNotEmpty() || history.undo.isNotEmpty() || history.redo.isNotEmpty(),
             selectedLayer = selected.coerceIn(0, document.layers.lastIndex.coerceAtLeast(0)),
@@ -3519,7 +3546,22 @@ internal fun ProWorkspaceScreenContent(
             sourceRevision = sourceRevision, settledContext = settled,
             settledContextDocument = document.takeIf { settled != null }
         )
+        // Echo new local clocks first. Only the matching composition can authorize a checkpoint.
+        val incoming = latestSession
+        if (latestDocument !== document || composedContentRevision != contentRevision ||
+            incoming.ownerId != ownerId || incoming.nativeOwnerKey() != snapshot.nativeOwnerKey() ||
+            incoming.saveTarget.workId != saveTarget.workId || incoming.contentRevision != contentRevision ||
+            incoming.sourceRevision != sourceRevision) return snapshot
+        return snapshot.copy(checkpointBinding = ProCheckpointBinding(document, snapshot))
     }
+
+    fun readySnapshot(): ProWorkspaceSession? {
+        val snapshot = workspaceSnapshot()
+        if (snapshot.isCheckpointReadyFor(document)) return snapshot
+        notice = "Your latest edit is still settling. Try again."
+        return null
+    }
+
     fun persistSession() { onSession(workspaceSnapshot()) }
 
     fun installMetadata(next: ProWorkspaceSession) {
@@ -4555,6 +4597,10 @@ internal fun ProWorkspaceScreenContent(
         token.ownerId == "$ownerId:${saveTarget.workId}:$sourceRevision" &&
             token.contentRevision == contentRevision
 
+    fun ownsCapture(token: WorkspaceOperationToken, captured: ProDocument, snapshot: ProWorkspaceSession): Boolean =
+        owns(token) && latestDocument === captured && snapshot.isCheckpointReadyFor(captured) &&
+            snapshot.checkpointBinding?.matches(captured, latestSession) == true
+
     fun cancelDeparture() {
         linkedOriginalsRequest = null
         pendingDeparture = null
@@ -4580,7 +4626,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         if (hasUnresolvedToolDraft()) return
-        val snapshot = workspaceSnapshot()
+        val snapshot = readySnapshot() ?: return
         pendingDeparture = ProDepartureRequest(operationToken(), document, snapshot, destination)
         val opensPackage = destination is ProDestination.ImportLayered && destination.format.isNativePortable
         departureStage = if (destination !is ProDestination.RelinkTypedOriginal &&
@@ -4912,16 +4958,18 @@ internal fun ProWorkspaceScreenContent(
                 return
             }
             if (hasUnresolvedToolDraft()) return
+            val snapshot = readySnapshot() ?: return
             showFile = false
             showAdd = false
-            transfer(latestDocument, workspaceSnapshot())
+            transfer(document, snapshot)
         } else requestDeparture(ProDestination.Switch(mode))
     }
 
     fun openWorkingDraft(key: String) {
         if (!canEditDocument() || cancelGesture() || hasUnresolvedToolDraft()) return
+        val snapshot = readySnapshot() ?: return
         showProjects = false
-        onOpenWorkingDraft?.invoke(key, latestDocument, workspaceSnapshot())
+        onOpenWorkingDraft?.invoke(key, document, snapshot)
     }
 
     suspend fun revokeNativeRestoration(nativeOwner: String): Boolean {
@@ -5057,7 +5105,7 @@ internal fun ProWorkspaceScreenContent(
         awaitWorkingRecovery: (suspend (ProWorkspaceSession) -> NativeWorkFailure?)?
     ) {
         val sameOwner = request.token.ownerId == operationToken().ownerId
-        val exact = sameOwner && owns(request.token) && latestDocument == request.document
+        val exact = sameOwner && ownsCapture(request.token, request.document, request.session)
         // A completed update may advance the baseline without taking over newer work's target.
         if (sameOwner && (exact || saveTarget.savedRef?.id == project.id)) {
             val saved = workspaceSnapshot().saved(request.document, project)
@@ -5093,7 +5141,7 @@ internal fun ProWorkspaceScreenContent(
             cancelDeparture()
         }
         notice = when {
-            !exact || !owns(request.token) || latestDocument != request.document ->
+            !exact || !ownsCapture(request.token, request.document, request.session) ->
                 "Captured Pro revision saved. Newer work remains unsaved."
             recoveryFailure != null -> "Pro project saved. Working recovery could not be updated."
             else -> "Editable Pro project saved"
@@ -5103,7 +5151,7 @@ internal fun ProWorkspaceScreenContent(
     fun saveProject(request: ProSaveRequest) {
         if (projectDialogs.saveRejectedTarget.value != null) return
         if (busy || exporting) return
-        if (!owns(request.token) || latestDocument != request.document) {
+        if (!ownsCapture(request.token, request.document, request.session)) {
             cancelSave()
             notice = "The work changed. Choose Save again for the current document."
             return
@@ -5171,7 +5219,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val departure = pendingDeparture
-        if (departure != null && (!owns(departure.token) || document != departure.document)) {
+        if (departure != null && !ownsCapture(departure.token, departure.document, departure.session)) {
             cancelDeparture()
             notice = "The work changed. Choose the departure again."
             return
@@ -5180,14 +5228,15 @@ internal fun ProWorkspaceScreenContent(
         retrySave = null
         projectDialogs.saveRejectedTarget.value = null
         projectDialogs.saveRejectedReason.value = null
+        val snapshot = readySnapshot() ?: return
         val ref = saveTarget.savedRef
         val token = departure?.token ?: operationToken()
         if (!asCopy && ref != null) {
-            if (!linkedDraftDirty && !workspaceSnapshot().isDirty(document) && departure == null) {
+            if (!linkedDraftDirty && !snapshot.isDirty(document) && departure == null) {
                 notice = "Already saved."
                 return
             }
-            saveProject(ProSaveRequest(ref.name, document, workspaceSnapshot(), token,
+            saveProject(ProSaveRequest(ref.name, document, snapshot, token,
                 ProjectSaveIntent.Update(ref)))
         } else {
             draftName = if (asCopy) saveTarget.name?.let { "$it copy" }.orEmpty() else ""
@@ -5198,7 +5247,7 @@ internal fun ProWorkspaceScreenContent(
     fun saveRejectedAsCopy(request: ProSaveRequest) {
         if (projectDialogs.saveRejectedTarget.value !== request ||
             projectDialogs.saveRejectedReason.value != ProjectSaveFailure.TARGET_CHANGED || busy || exporting) return
-        if (!owns(request.token) || latestDocument != request.document) {
+        if (!ownsCapture(request.token, request.document, request.session)) {
             cancelSave()
             notice = "The work changed. Choose Save again for the current document."
             return
@@ -5232,7 +5281,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun submitSaveName() {
         if (projectDialogs.saveRejectedTarget.value != null) return
-        val request = retrySave ?: ProSaveRequest(draftName, document, workspaceSnapshot(),
+        val request = retrySave ?: ProSaveRequest(draftName, document, readySnapshot() ?: return,
             pendingDeparture?.token ?: operationToken(), ProjectSaveIntent.Create(draftName))
         saveProject(request)
     }
@@ -5302,7 +5351,7 @@ internal fun ProWorkspaceScreenContent(
         adoptPreparedSources: (() -> Unit)? = null
     ): Boolean {
         if (pendingDeparture?.token?.operationId != request.token.operationId ||
-            !owns(request.token) || latestDocument != request.document) {
+            !ownsCapture(request.token, request.document, request.session)) {
             cancelDeparture()
             notice = "The work changed. The pending action was canceled."
             return false
@@ -5310,7 +5359,7 @@ internal fun ProWorkspaceScreenContent(
         if (prepared != null && prepareSourceAdoption != null) {
             withContext(Dispatchers.IO) { prepareSourceAdoption() }
             if (pendingDeparture?.token?.operationId != request.token.operationId ||
-                !owns(request.token) || latestDocument != request.document) {
+                !ownsCapture(request.token, request.document, request.session)) {
                 cancelDeparture()
                 notice = "The work changed. The pending action was canceled."
                 return false
@@ -5326,7 +5375,7 @@ internal fun ProWorkspaceScreenContent(
                 return false
             }
             if (pendingDeparture?.token?.operationId != request.token.operationId ||
-                !owns(request.token) || latestDocument != request.document) {
+                !ownsCapture(request.token, request.document, request.session)) {
                 cancelDeparture()
                 notice = "The work changed. The pending action was canceled."
                 return false
@@ -5732,7 +5781,7 @@ internal fun ProWorkspaceScreenContent(
                 notice = "${format.label} import canceled. Current work kept."
                 return@openLayered
             }
-            if (uri.scheme != "content" || !owns(request.token) || latestDocument != request.document) {
+            if (uri.scheme != "content" || !ownsCapture(request.token, request.document, request.session)) {
                 cancelDeparture()
                 notice = "The ${format.label} picker no longer owns this work."
                 return@openLayered
@@ -5756,8 +5805,8 @@ internal fun ProWorkspaceScreenContent(
                     }
                     val linkPlan = linked
                     if (linkPlan != null) {
-                        if (pendingDeparture?.token == request.token && owns(request.token) &&
-                            latestDocument === request.document) {
+                        if (pendingDeparture?.token == request.token &&
+                            ownsCapture(request.token, request.document, request.session)) {
                             linkedOriginalsRequest = ProLinkedOriginalsRequest(request, linkPlan)
                         } else {
                             cancelDeparture()
@@ -5802,7 +5851,7 @@ internal fun ProWorkspaceScreenContent(
         scope.launch {
             fun ownsRelink(): Boolean =
                 pendingDeparture?.token?.operationId == request.token.operationId &&
-                    owns(request.token) && latestDocument == request.document
+                    ownsCapture(request.token, request.document, request.session)
 
             try {
                 val relink = relinkTypedOriginal
@@ -5822,7 +5871,7 @@ internal fun ProWorkspaceScreenContent(
     LaunchedEffect(pendingDeparture?.token?.operationId, departureStage) {
         val request = pendingDeparture ?: return@LaunchedEffect
         if (departureStage != ProDepartureStage.READY) return@LaunchedEffect
-        if (!owns(request.token) || document != request.document) {
+        if (!ownsCapture(request.token, request.document, request.session)) {
             cancelDeparture()
             notice = "The work changed. Choose the action again."
             return@LaunchedEffect
@@ -5887,8 +5936,8 @@ internal fun ProWorkspaceScreenContent(
                                 NamedProject(it.project, ProImageGeometry.recover(resolver, it.content))
                             }
                         }
-                        fun ownsOpen() = pendingDeparture?.token == request.token && owns(request.token) &&
-                            latestDocument == request.document
+                        fun ownsOpen() = pendingDeparture?.token == request.token &&
+                            ownsCapture(request.token, request.document, request.session)
                         if (loaded == null) {
                             cancelDeparture()
                             openError = "Project unreadable or unavailable. Current work kept."
@@ -10698,7 +10747,7 @@ internal fun ProWorkspaceScreenContent(
                 saveDisabledReason = if (emptySetup) "Add a layer before saving this setup." else null,
                 onSave = { startSave() },
                 onDiscard = {
-                    if (owns(request.token) && document == request.document) {
+                    if (ownsCapture(request.token, request.document, request.session)) {
                         pendingDeparture = request.copy(discard = true)
                         departureStage = ProDepartureStage.READY
                     } else cancelDeparture()

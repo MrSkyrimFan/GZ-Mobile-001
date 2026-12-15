@@ -33,6 +33,7 @@ import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.ProSection
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.isCheckpointReadyFor
 import com.greenezone.gzphotoeditor.ui.ProViewport
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import kotlinx.coroutines.runBlocking
@@ -47,6 +48,9 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
@@ -65,6 +69,8 @@ class ProContextRecoveryTest {
             null, "ordinary" -> verifyOrdinaryContext()
             "seed" -> seed()
             "reopen" -> reopen()
+            "publish-seed" -> publishSeed()
+            "publish-reopen" -> publishReopen()
             else -> error("Unknown proContextPhase: " + phase)
         }
     }
@@ -151,12 +157,25 @@ class ProContextRecoveryTest {
                     await(kind + ": settled target, tool, viewport and paired document") {
                         val current = session.value
                         val context = current.settledContext
-                        current.selectedLayer == expectedSelection && current.section == expectedTool &&
+                        current.isCheckpointReadyFor(document) &&
+                            current.selectedLayer == expectedSelection && current.section == expectedTool &&
                             current.viewport == expectedViewport && current.settledContextDocument === document &&
                             context != null &&
                             context.tool == (if (legacy) NativeProContextTool.MASK else NativeProContextTool.LAYERS)
                     }
                     val current = compose.runOnIdle { session.value }
+                    assertTrue(current.isCheckpointReadyFor(document))
+                    assertFalse("Equal recipes cannot authorize a different instance",
+                        current.isCheckpointReadyFor(document.copy()))
+                    assertFalse(current.copy(ownerId = "changed").isCheckpointReadyFor(document))
+                    assertFalse(current.copy(saveTarget = current.saveTarget.copy(
+                        nativeOwnerId = "other-native-owner")).isCheckpointReadyFor(document))
+                    assertFalse(current.copy(saveTarget = current.saveTarget.copy(
+                        workId = current.saveTarget.workId + 1)).isCheckpointReadyFor(document))
+                    assertFalse(current.copy(contentRevision = current.contentRevision + 1).isCheckpointReadyFor(document))
+                    assertFalse(current.copy(sourceRevision = current.sourceRevision + 1).isCheckpointReadyFor(document))
+                    assertTrue(current.copy(settledContext = null, settledContextDocument = null)
+                        .isCheckpointReadyFor(document))
                     val currentContext = requireNotNull(current.settledContext)
                     assertEquals(kind + ": stable target preserves the None/legacy distinction",
                         if (legacy) NativeProViewTarget.Leaf(requireNotNull(document.layers[1].layerId))
@@ -169,7 +188,8 @@ class ProContextRecoveryTest {
                     assertEquals(currentContext, currentContext.normalizedFor(document, pro.saveTarget.workId,
                         pro.contentRevision, pro.sourceRevision))
                     assertEquals(input.copy(selectedLayer = expectedSelection, section = expectedTool,
-                        viewport = expectedViewport, settledContext = currentContext, settledContextDocument = document), current)
+                        viewport = expectedViewport, settledContext = currentContext, settledContextDocument = document),
+                        current.copy(checkpointBinding = null))
                     assertEquals(document, compose.runOnIdle { liveDocument.value })
                     assertEquals(0, compose.runOnIdle { documentCalls })
                     assertEquals(expectedViewport, viewport())
@@ -188,16 +208,18 @@ class ProContextRecoveryTest {
                     if (!legacy) {
                         val noneSession = input.copy(selectedLayer = 0, section = ProSection.LAYERS,
                             viewport = ProViewport(), settledContext = neutral, settledContextDocument = document)
-                        assertEquals(kind + ": complete neutral state before navigation", noneSession, current)
+                        assertEquals(kind + ": complete neutral state before navigation", noneSession,
+                            current.copy(checkpointBinding = null))
                         for ((tool, section) in listOf("Mask" to ProSection.MASK,
                             "Effects" to ProSection.PIXEL, "Layers" to ProSection.LAYERS)) {
                             compose.openProTool(tool)
                             val expected = noneSession.copy(section = section)
                             await(kind + ": " + tool + " keeps None, complete history and document clocks") {
-                                session.value == expected && liveDocument.value == document &&
+                                session.value.isCheckpointReadyFor(document) &&
+                                    session.value.copy(checkpointBinding = null) == expected && liveDocument.value === document &&
                                     session.value.settledContextDocument === document && documentCalls == 0
                             }
-                            assertEquals(expected, compose.runOnIdle { session.value })
+                            assertEquals(expected, compose.runOnIdle { session.value.copy(checkpointBinding = null) })
                             assertEquals(document, compose.runOnIdle { liveDocument.value })
                             assertEquals(0, compose.runOnIdle { documentCalls })
                             assertEquals(ProViewport(), viewport())
@@ -234,12 +256,13 @@ class ProContextRecoveryTest {
                             val (command, expectedDocument, expectedSession) = transition
                             history(command)
                             await(kind + ": " + command + " retains None and exact history with current clocks") {
-                                liveDocument.value == expectedDocument && session.value == expectedSession &&
+                                liveDocument.value === expectedDocument && session.value.isCheckpointReadyFor(expectedDocument) &&
+                                    session.value.copy(checkpointBinding = null) == expectedSession &&
                                     session.value.settledContextDocument === expectedDocument &&
                                     documentCalls == index + 1
                             }
                             assertEquals(expectedDocument, compose.runOnIdle { liveDocument.value })
-                            assertEquals(expectedSession, compose.runOnIdle { session.value })
+                            assertEquals(expectedSession, compose.runOnIdle { session.value.copy(checkpointBinding = null) })
                             assertEquals(index + 1, compose.runOnIdle { documentCalls })
                             assertNoTarget(expectedDocument)
                             assertEquals(ProViewport(), viewport())
@@ -383,6 +406,8 @@ class ProContextRecoveryTest {
                 parked, runBlocking { ok(store.load(requireNotNull(after.active).ref)) }.state)
         }
 
+        verifyReturningView(storage, parked)
+
         // Author one historical optional-view failure while preserving the codec's valid root,
         // document/history records, owner clocks and source references. No catalog is hand-edited.
         val files = NativeWorkFiles(storage)
@@ -461,6 +486,74 @@ class ProContextRecoveryTest {
             assertEquals(parked, runBlocking { ok(store.load(after.drafts.single().ref)) }.state)
         }
         // The caller owns this isolated files directory; every parent closes before its cleanup.
+    }
+
+    /** Hold the verified Layers write while the actual host returns to Mask with unchanged edit clocks. */
+    private fun verifyReturningView(storage: Context, a: NativeWorkState) {
+        val store = NativeWorkStore(storage)
+        val files = NativeWorkFiles(storage)
+        val pro = requireNotNull(a.pro)
+        val view = requireNotNull(pro.settledContext)
+        val expectedViewport = requireNotNull(view.viewport)
+        val b = a.copy(pro = pro.copy(settledContext = view.copy(tool = NativeProContextTool.LAYERS)))
+        val armed = AtomicBoolean(false)
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val observed = AtomicReference<NativeWorkState?>(null)
+        val failure = AtomicReference<Throwable?>(null)
+        val observer: (File) -> Unit = { path ->
+            if (armed.compareAndSet(true, false)) {
+                try {
+                    val row = JSONObject(String(path.readBytes(), Charsets.UTF_8)).getJSONObject("active")
+                    observed.set(NativeWorkCodec(files).decode(NativeManifestRef(row.getString("manifest"))))
+                    held.countDown()
+                    check(release.await(15, TimeUnit.SECONDS)) { "Mask was not restored while Layers was held" }
+                } catch (error: Throwable) {
+                    failure.set(error)
+                    held.countDown()
+                }
+            }
+        }
+        withPublicationParent(storage, observer) {
+            waitText(GROUP_NAME + " · Group mask")
+            maskControl("Inverted").assertIsEnabled()
+            assertViewport(expectedViewport, viewport())
+            val before = awaitWork(store, "returning-view Mask A acknowledged", a) { it.state == a }
+            settlePublicationA(files, a)
+            try {
+                armed.set(true)
+                compose.openProTool("Layers")
+                compose.onNodeWithTag("pro-group-" + id(5)).assertIsSelected()
+                await("first verified view-only Layers B held") { held.count == 0L }
+                failure.get()?.let { throw AssertionError("Could not hold Layers B", it) }
+                assertEquals("Only the settled tool may change", b, observed.get())
+                // No Store read while its publication mutex is held.
+                compose.openProTool("Mask")
+                waitText(GROUP_NAME + " · Group mask")
+                maskControl("Inverted").assertIsEnabled()
+                assertViewport(expectedViewport, viewport())
+                compose.waitForIdle()
+                assertNull("Release must follow the live return to Mask A", failure.get())
+            } finally {
+                armed.set(false)
+                release.countDown()
+            }
+            val after = awaitWork(store, "returned Mask A acknowledged after held Layers B", a) {
+                it.ref.revision >= before.ref.revision + 2 && it.state == a
+            }
+            failure.get()?.let { throw AssertionError("Held view publication failed", it) }
+            assertEquals(before.ref.revision + 2, after.ref.revision)
+            assertEquals(before.ref.id, after.ref.id)
+            assertNoPublicationMetadata(files.catalog)
+            maskControl("Inverted").assertIsEnabled()
+            assertViewport(expectedViewport, viewport())
+        }
+        withParent(storage) {
+            waitText(GROUP_NAME + " · Group mask")
+            maskControl("Inverted").assertIsEnabled()
+            assertViewport(expectedViewport, viewport())
+            assertEquals("Reopening keeps the exact returned Mask A", a, requireNotNull(read(store)).state)
+        }
     }
 
     private fun withParent(storage: Context, verify: () -> Unit) {
@@ -769,6 +862,509 @@ class ProContextRecoveryTest {
             originals.forEach { target.contentResolver.delete(it, null, null) }
             receipt.delete()
             proofRoot.deleteRecursively()
+        }
+    }
+
+
+    // A separate process pair witnesses the first unacknowledged publication. These
+    // files are isolated from the qualified ordinary and completed-process paths.
+    private val publicationHome get() = File(target.filesDir, "pro-publish-host")
+    private val publicationProof get() = File(target.filesDir, "pro-publish-proof")
+    private val publicationReceipt get() = File(publicationProof, "held.json")
+    private val publicationResult get() = File(target.filesDir, "pro-publish-result.json")
+
+    private data class PublicationArm(
+        val a: NativeWorkState, val b: NativeWorkState, val catalogA: ByteArray,
+        val record: String
+    )
+
+    private fun publishSeed() {
+        assertFalse("Resolve the preceding publication fixture before starting another", publicationHome.exists())
+        assertFalse("The held-publication proof must be fresh", publicationProof.exists())
+        check(!publicationResult.exists() || publicationResult.delete())
+        NativeWorkFiles.mkdir(publicationHome)
+        NativeWorkFiles.mkdir(publicationProof)
+        val isolated = storage(publicationHome)
+        val store = NativeWorkStore(isolated)
+        assertEmptyLane(store)
+        val started = android.os.SystemClock.elapsedRealtime()
+        val owned = mutableListOf<Uri>()
+        val original = fixture(owned)
+        val normal = withMask(original, false)
+        assertTrue(ProStore.save(isolated, PROJECT_NAME, normal))
+        val named = requireNotNull(ProStore.loadNamed(isolated, PROJECT_NAME))
+        assertEquals(PROJECT_NAME, named.project.name)
+        val initial = initial(original, named.project)
+        val first = requireNotNull(initial.pro)
+        val reset = requireNotNull(first.reset)
+        val context = NativeProViewContext(first.saveTarget.workId, 11L, first.sourceRevision,
+            NativeProViewTarget.Group(id(5)), NativeProContextTool.MASK,
+            NativeProContextViewport(2f, .4f, .6f, ProCanvasSetup.from(normal)))
+        val a = initial.copy(pro = first.copy(document = normal, contentRevision = 11L,
+            baselines = mapOf(first.saveTarget.workId to ProWorkBaseline(original, normal)),
+            history = ProHistory(
+                undo = listOf(ProHistoryEntry(original, reset, 1, first.saveTarget)),
+                redo = listOf(ProHistoryEntry(withMask(normal, false, enabled = false),
+                    reset, 1, first.saveTarget))), settledContext = context))
+        val before = requireNotNull(a.pro)
+        val b = publicationEdit(a)
+        assertEquals(1, before.history.undo.size)
+        assertEquals(1, before.history.redo.size)
+        assertEquals(original, before.entry)
+        assertEquals(reset, before.reset)
+        assertEquals(normal, named.content.document)
+        publish(store, a)
+        val files = NativeWorkFiles(isolated)
+        val arm = AtomicReference<PublicationArm?>(null)
+        val claimed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val failure = AtomicReference<Throwable?>(null)
+        val held = java.util.concurrent.atomic.AtomicBoolean(false)
+        val observer: (File) -> Unit = { candidate ->
+            val expected = arm.get()
+            if (expected != null) {
+                try {
+                    assertEquals(files.catalog.canonicalFile, candidate.canonicalFile)
+                    val raw = candidate.readBytes()
+                    val row = JSONObject(String(raw, Charsets.UTF_8)).getJSONObject("active")
+                    // An unrelated root is never evidence for this publication.
+                    if (row.getString("id") == expected.a.id) {
+                        val actual = NativeWorkCodec(files).decode(NativeManifestRef(row.getString("manifest")))
+                        assertEquals("The first same-root publication retains the native owner",
+                            expected.a.pro?.ownerId, actual.pro?.ownerId)
+                        assertEquals("The first same-root publication retains its work owner",
+                            expected.a.pro?.saveTarget?.nativeOwnerId, actual.pro?.saveTarget?.nativeOwnerId)
+                        assertTrue("Exactly the first subsequent same-root publication is inspected",
+                            claimed.compareAndSet(false, true))
+                        assertEquals("FIRST publication must already be complete B, including Group/Mask context; " +
+                            "no intermediate candidate may commit. Actual: " + describe(actual), expected.b, actual)
+                        val proof = JSONObject(expected.record)
+                        val rawPrevious = File(candidate.path + ".save-previous").readBytes()
+                        val rawPending = File(candidate.path + ".save-pending").readBytes()
+                        assertArrayEquals("The previous catalog is the exact settled A", expected.catalogA, rawPrevious)
+                        assertRawPublication(isolated, expected.a, expected.b, expected.catalogA,
+                            raw, rawPrevious, rawPending, proof)
+                        assertPublicationCustody(isolated, proof, before.document, rawOnly = true)
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        proof.put("heldElapsedMs", now).put("holdDeadlineElapsedMs", now + 180_000L)
+                            .put("rawCandidate", encode64(raw)).put("rawPrevious", encode64(rawPrevious))
+                            .put("rawPending", encode64(rawPending))
+                            .put("candidateSha", digest(raw)).put("previousSha", digest(rawPrevious))
+                            .put("pendingSha", digest(rawPending))
+                            .put("heldPublicationVerified", true).put("firstSameRootPublication", true)
+                            .put("namedVerified", true).put("originalsVerified", true)
+                        writePublicationBytes(File(publicationProof, "catalog-a.json"), expected.catalogA)
+                        writePublicationBytes(File(publicationProof, "candidate.json"), raw)
+                        writePublicationBytes(File(publicationProof, "previous.json"), rawPrevious)
+                        writePublicationBytes(File(publicationProof, "pending.json"), rawPending)
+                        val proofBytes = proof.toString().toByteArray(Charsets.UTF_8)
+                        assertTrue("The exact fsynced proof stays within the bounded log envelope",
+                            proofBytes.size in 1..256 * 1024)
+                        writePublicationBytes(publicationReceipt, proofBytes)
+                        NativeWorkFiles.syncDirectory(publicationProof)
+                        val chunks = encode64(proofBytes).chunked(1600)
+                        chunks.forEachIndexed { index, chunk ->
+                            Log.i(TAG, "publish-held-chunk=" + index + "/" + chunks.size + ":" + chunk)
+                        }
+                        // This is the one success-of-observation marker, never a test-pass marker.
+                        Log.i(TAG, "publish-held proof=" + JSONObject()
+                            .put("schema", 1).put("seedPid", Process.myPid()).put("rootId", expected.a.id)
+                            .put("hostComponent", proof.getString("hostComponent"))
+                            .put("proofSha", digest(proofBytes)).put("chunks", chunks.size)
+                            .put("heldElapsedMs", now).put("holdDeadlineElapsedMs", now + 180_000L))
+                        held.set(true)
+                        // The Store mutex and pending marker remain held. No Store operation,
+                        // Compose wait, named recovery helper or normal return is allowed here.
+                        while (android.os.SystemClock.elapsedRealtime() < now + 180_000L) {
+                            Thread.sleep(200)
+                        }
+                        throw AssertionError("The external driver did not stop the live held publication within 180 seconds")
+                    }
+                } catch (problem: Throwable) {
+                    failure.set(problem)
+                    Log.e(TAG, "publish-observer-failed: " + problem.message)
+                    throw problem
+                }
+            }
+        }
+        // Retain the isolated files and media on an aborted/failed seed for diagnosis.
+        // Only the successful fresh-process phase owns their eventual cleanup.
+        withPublicationParent(isolated, observer) { host ->
+            awaitWork(store, "publication A installed exactly in the actual parent", a) { it.state == a }
+            waitText(GROUP_NAME + " · Group mask")
+            maskControl("Normal").assertIsDisplayed().assertIsEnabled()
+            assertViewport(requireNotNull(context.viewport), viewport())
+            compose.onNodeWithText(UNAVAILABLE_NOTICE, substring = false).assertDoesNotExist()
+            val snapshotFiles = NativeWorkFiles(storage(File(publicationProof, "state")))
+            val preparedA = NativeWorkCodec(snapshotFiles).encode(a)
+            val preparedB = NativeWorkCodec(snapshotFiles).encode(b)
+            assertEquals(a, NativeWorkCodec(snapshotFiles).decode(preparedA.manifest))
+            assertEquals(b, NativeWorkCodec(snapshotFiles).decode(preparedB.manifest))
+            val namedRaw = namedBytes(isolated, PROJECT_NAME)
+            val proof = JSONObject().put("schema", 1).put("seedPid", Process.myPid())
+                .put("hostComponent", host.componentName.flattenToString())
+                .put("seedStartedElapsedMs", started).put("rootId", a.id)
+                .put("ownerId", before.ownerId).put("nativeOwnerId", before.saveTarget.nativeOwnerId)
+                .put("workId", before.saveTarget.workId).put("sourceRevision", before.sourceRevision)
+                .put("contentRevisionA", before.contentRevision).put("contentRevisionB", before.contentRevision + 1)
+                .put("targetId", id(5)).put("namedName", PROJECT_NAME)
+                .put("namedId", named.project.id).put("namedVersion", named.project.version)
+                .put("namedBytes", encode64(namedRaw)).put("namedSha", digest(namedRaw))
+                .put("manifestA", preparedA.manifest.sha).put("manifestB", preparedB.manifest.sha)
+                .put("manifestBytesA", encode64(snapshotFiles.manifest(preparedA.manifest.sha).readBytes()))
+                .put("manifestBytesB", encode64(snapshotFiles.manifest(preparedB.manifest.sha).readBytes()))
+                .put("sources", JSONArray(owned.map { uri ->
+                    val raw = bytes(uri)
+                    JSONObject().put("uri", uri.toString()).put("sha", digest(raw))
+                        .put("bytes", raw.size).put("originalBytes", encode64(raw))
+                }))
+            val codec = NativeWorkCodec(snapshotFiles)
+            val recordShas = listOf(preparedA.manifest, preparedB.manifest).flatMap { manifest ->
+                val rows = codec.open(manifest).getJSONArray("records")
+                List(rows.length()) { rows.getString(it) }
+            }.distinct().sorted()
+            proof.put("records", JSONArray(recordShas.map { sha ->
+                JSONObject().put("sha", sha).put("raw", encode64(snapshotFiles.record(sha).readBytes()))
+            }))
+            assertPublicationCustody(isolated, proof, before.document)
+            compose.waitForIdle()
+            val frozen = settlePublicationA(files, a)
+            val catalog = JSONObject(String(frozen, Charsets.UTF_8))
+            proof.put("catalogRevisionA", catalog.getLong("revision"))
+                .put("catalogRevisionB", catalog.getLong("revision") + 1)
+                .put("rawCatalogA", encode64(frozen)).put("catalogASha", digest(frozen))
+                .put("armElapsedMs", android.os.SystemClock.elapsedRealtime())
+            assertTrue("The mounted host is the real ComponentActivity",
+                host.javaClass == ComponentActivity::class.java)
+            assertEquals(target.packageName + "/androidx.activity.ComponentActivity",
+                host.componentName.flattenToString())
+            arm.set(PublicationArm(a, b, frozen, proof.toString()))
+            invert("Normal")
+            // Avoid all Store and UI idling calls after arming. The driver owns termination.
+            val deadline = android.os.SystemClock.elapsedRealtime() + 210_000L
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                failure.get()?.let { throw AssertionError("Held-publication observer failed", it) }
+                // Wall-clock sleep does not drive recomposition. Tick only until the first
+                // publication is claimed; this performs no global idle wait or Store read.
+                if (!claimed.get()) compose.mainClock.advanceTimeByFrame()
+                Thread.sleep(200)
+            }
+            throw AssertionError("Seed cannot pass normally; held=" + held.get() +
+                ", firstPublicationClaimed=" + claimed.get() + ", last=" + lastPhase)
+        }
+        throw AssertionError("Held-publication seed returned without external process termination")
+    }
+
+    private fun publishReopen() {
+        assertTrue("A durable held-publication receipt is required", publicationReceipt.isFile)
+        val proof = JSONObject(publicationReceipt.readText(Charsets.UTF_8))
+        val seedPid = proof.getInt("seedPid")
+        val reopenPid = Process.myPid()
+        assertNotEquals("The stopped held process cannot also perform recovery", seedPid, reopenPid)
+        val isolated = storage(publicationHome)
+        val files = NativeWorkFiles(isolated)
+        val snapshot = NativeWorkCodec(NativeWorkFiles(storage(File(publicationProof, "state"))))
+        val a = snapshot.decode(NativeManifestRef(proof.getString("manifestA")))
+        val b = snapshot.decode(NativeManifestRef(proof.getString("manifestB")))
+        assertEquals("B is independently the single expected Invert of A", publicationEdit(a), b)
+        val before = requireNotNull(a.pro)
+        val context = requireNotNull(before.settledContext)
+        assertEquals(NativeProViewTarget.Group(id(5)), context.target)
+        assertEquals(NativeProContextTool.MASK, context.tool)
+        assertTrue(requireNotNull(context.viewport).zoom > 1f)
+        assertEquals(1, before.history.undo.size)
+        assertEquals(1, before.history.redo.size)
+
+        // This entire raw check precedes constructing or calling any Store recovery API,
+        // any named-project read, or mounting the real parent.
+        val rawA = decode64(proof.getString("rawCatalogA"))
+        val candidate = files.catalog.readBytes()
+        val previous = File(files.catalog.path + ".save-previous").readBytes()
+        val pending = File(files.catalog.path + ".save-pending").readBytes()
+        assertArrayEquals(decode64(proof.getString("rawCandidate")), candidate)
+        assertArrayEquals(decode64(proof.getString("rawPrevious")), previous)
+        assertArrayEquals(decode64(proof.getString("rawPending")), pending)
+        assertRawPublication(isolated, a, b, rawA, candidate, previous, pending, proof)
+        assertPublicationCustody(isolated, proof, before.document, rawOnly = true)
+        val rawCheckedAt = android.os.SystemClock.elapsedRealtime()
+        val store = NativeWorkStore(isolated)
+        val catalog = runBlocking { ok(store.recover()) }
+        assertEquals(proof.getLong("catalogRevisionA"), catalog.revision)
+        assertEquals(NativeWorkRef(a.id, proof.getLong("catalogRevisionA")),
+            requireNotNull(catalog.active).ref)
+        assertEquals(NativeWorkMode.PRO, catalog.route)
+        assertTrue(catalog.drafts.isEmpty())
+        assertTrue(catalog.retiredOwnerIds.isEmpty())
+        assertArrayEquals("Ordinary recovery restores byte-identical A", rawA, files.catalog.readBytes())
+        assertNoPublicationMetadata(files.catalog)
+        val recovered = runBlocking { ok(store.load(requireNotNull(catalog.active).ref)) }
+        assertEquals("Recovery retains A's old Redo, complete baselines and exact Group/Mask context", a, recovered.state)
+        assertPublicationCustody(isolated, proof, before.document)
+        var completed = false
+        try {
+            withPublicationParent(isolated) { host ->
+                val restored = awaitWork(store, "fresh actual parent installs exact rolled-back A", a) { it.state == a }
+                waitText(GROUP_NAME + " · Group mask")
+                maskControl("Normal").assertIsDisplayed().assertIsEnabled()
+                assertViewport(requireNotNull(context.viewport), viewport())
+                compose.onNodeWithText(UNAVAILABLE_NOTICE, substring = false).assertDoesNotExist()
+                // No Layers, Group, tool, named Open or viewport reselection occurs here.
+                invert("Normal")
+                val edited = awaitWork(store, "fresh first unreselected Invert publishes exact B", b) { it.state == b }
+                val after = requireNotNull(edited.state.pro)
+                assertEquals(before.history.undo + ProHistoryEntry(before.document, before.reset,
+                    before.selectedLayer, before.saveTarget), after.history.undo)
+                assertTrue(after.history.redo.isEmpty())
+                assertEquals(before.document.layers, after.document.layers)
+                assertEquals(before.document.layerTree?.roots?.last(), after.document.layerTree?.roots?.last())
+                maskControl("Inverted").assertIsEnabled()
+                assertViewport(requireNotNull(context.viewport), viewport())
+                assertPublicationCustody(isolated, proof, before.document)
+                history("Undo")
+                val undone = awaitWork(store, "one Undo restores A content and the exact replacement Redo") {
+                    val current = it.state.pro
+                    val view = current?.settledContext
+                    current?.document == before.document && current.contentRevision == after.contentRevision + 1 &&
+                        view != null && view == view.normalizedFor(current.document, current.saveTarget.workId,
+                            current.contentRevision, current.sourceRevision)
+                }
+                val undo = requireNotNull(undone.state.pro)
+                val expectedHistory = ProHistory(before.history.undo, listOf(
+                    ProHistoryEntry(after.document, after.reset, after.selectedLayer, after.saveTarget)))
+                assertEquals(expectedHistory, undo.history)
+                assertEquals(a.copy(pro = before.copy(contentRevision = after.contentRevision + 1,
+                    history = expectedHistory, settledContext = null)),
+                    undone.state.copy(pro = undo.copy(settledContext = null)))
+                assertNotEquals(before.history.redo, undo.history.redo)
+                val undoContext = requireNotNull(undo.settledContext)
+                when (val selected = undoContext.target) {
+                    is NativeProViewTarget.Leaf -> assertEquals(
+                        before.document.layers[undo.selectedLayer].layerId, selected.id)
+                    is NativeProViewTarget.Group ->
+                        assertTrue(before.document.layerTree?.node(selected.id) is ProLayerNode.Group)
+                    NativeProViewTarget.None -> assertEquals(NativeProContextTool.LAYERS, undoContext.tool)
+                }
+                undoContext.viewport?.let { assertViewport(it, viewport()) }
+                    ?: assertEquals(ProViewport(), viewport())
+                assertPublicationCustody(isolated, proof, before.document)
+                exportPublicationAndCheck(isolated)
+                assertPublicationCustody(isolated, proof, before.document)
+                val result = JSONObject().put("schema", 1).put("mode", "publication")
+                    .put("seedPid", seedPid).put("reopenPid", reopenPid).put("rootId", a.id)
+                    .put("ownerId", before.ownerId).put("nativeOwnerId", before.saveTarget.nativeOwnerId)
+                    .put("workId", before.saveTarget.workId).put("sourceRevision", before.sourceRevision)
+                    .put("catalogRevisionA", proof.getLong("catalogRevisionA"))
+                    .put("catalogRevisionB", proof.getLong("catalogRevisionB"))
+                    .put("restoredRevision", restored.ref.revision).put("finalRevision", undone.ref.revision)
+                    .put("targetId", id(5)).put("hostComponent", host.componentName.flattenToString())
+                    .put("heldProofSha", digest(publicationReceipt.readBytes()))
+                    .put("rawCheckedElapsedMs", rawCheckedAt)
+                    .put("heldPublicationVerified", true).put("rawBeforeRecoveryVerified", true)
+                    .put("rollbackExactA", true).put("firstEditWithoutReselection", true)
+                    .put("undoRestored", true).put("pngVerified", true)
+                    .put("namedVerified", true).put("originalsVerified", true)
+                writeJson(publicationResult, result)
+                NativeWorkFiles.syncDirectory(target.filesDir)
+                Log.i(TAG, "publish-reopen proof=" + result)
+            }
+            completed = true
+        } finally {
+            if (completed) {
+                // Both parent compositions are gone; successful fresh recovery owns cleanup.
+                val rows = proof.getJSONArray("sources")
+                for (index in 0 until rows.length()) {
+                    target.contentResolver.delete(Uri.parse(rows.getJSONObject(index).getString("uri")), null, null)
+                }
+                publicationHome.deleteRecursively()
+                publicationProof.deleteRecursively()
+            }
+        }
+    }
+
+    private fun publicationEdit(a: NativeWorkState): NativeWorkState {
+        val pro = requireNotNull(a.pro)
+        val view = requireNotNull(pro.settledContext)
+        return a.copy(pro = pro.copy(document = withMask(pro.document, true),
+            contentRevision = pro.contentRevision + 1,
+            history = ProHistory(pro.history.undo + ProHistoryEntry(pro.document, pro.reset,
+                pro.selectedLayer, pro.saveTarget), emptyList()),
+            settledContext = view.copy(contentRevision = pro.contentRevision + 1)))
+    }
+
+    private fun withPublicationParent(
+        isolated: Context, observer: ((File) -> Unit)? = null, verify: (ComponentActivity) -> Unit
+    ) {
+        val stage = AtomicReference("not mounted")
+        val mounted = AtomicReference<ComponentActivity?>(null)
+        ActivityScenario.launch(ComponentActivity::class.java).use { activity ->
+            activity.onActivity { host ->
+                mounted.set(host)
+                host.setContent {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides host,
+                        LocalContext provides isolated) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(recoverStandaloneRegular = true,
+                                onNativeRestoreStage = { stage.set(it) },
+                                onVerifiedProCheckpoint = observer)
+                        }
+                    }
+                }
+            }
+            await("publication actual parent reports Editor marked ready") {
+                lastPhase = "publication parent restoration: " + stage.get()
+                stage.get() == "Editor marked ready"
+            }
+            waitText("Photo Pro ▾")
+            waitCanvas()
+            assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED, activity.state)
+            verify(requireNotNull(mounted.get()))
+        }
+    }
+
+    private fun settlePublicationA(files: NativeWorkFiles, a: NativeWorkState): ByteArray {
+        var stable = ByteArray(0)
+        var since = android.os.SystemClock.elapsedRealtime()
+        await("exact acknowledged A catalog remains stable for one second before arming") {
+            val raw = files.catalog.readBytes()
+            val active = JSONObject(String(raw, Charsets.UTF_8)).getJSONObject("active")
+            val state = NativeWorkCodec(files).decode(NativeManifestRef(active.getString("manifest")))
+            if (!raw.contentEquals(stable) || state != a ||
+                File(files.catalog.path + ".save-pending").exists() ||
+                File(files.catalog.path + ".save-previous").exists()) {
+                stable = raw
+                since = android.os.SystemClock.elapsedRealtime()
+                false
+            } else android.os.SystemClock.elapsedRealtime() - since >= 1_000L
+        }
+        assertNoPublicationMetadata(files.catalog)
+        return stable
+    }
+
+    private fun assertRawPublication(
+        isolated: Context, a: NativeWorkState, b: NativeWorkState, rawA: ByteArray,
+        candidate: ByteArray, previous: ByteArray, pending: ByteArray, proof: JSONObject
+    ) {
+        val files = NativeWorkFiles(isolated)
+        assertArrayEquals(rawA, previous)
+        assertFalse(rawA.contentEquals(candidate))
+        val old = JSONObject(String(rawA, Charsets.UTF_8))
+        val next = JSONObject(String(candidate, Charsets.UTF_8))
+        val marker = JSONObject(String(pending, Charsets.UTF_8))
+        assertEquals(setOf("version", "previous", "next"), marker.keys().asSequence().toSet())
+        assertEquals(1, marker.getInt("version"))
+        assertEquals(digest(previous), marker.getString("previous"))
+        assertEquals(digest(candidate), marker.getString("next"))
+        assertEquals(proof.getLong("catalogRevisionA"), old.getLong("revision"))
+        assertEquals(old.getLong("revision") + 1, next.getLong("revision"))
+        assertEquals(proof.getLong("catalogRevisionB"), next.getLong("revision"))
+        for ((body, expected, manifestKey) in listOf(Triple(old, a, "manifestA"), Triple(next, b, "manifestB"))) {
+            assertEquals(setOf("version", "revision", "drafts", "retired", "active", "route"),
+                body.keys().asSequence().toSet())
+            assertEquals(1, body.getInt("version"))
+            assertEquals("PRO", body.getString("route"))
+            assertEquals(0, body.getJSONArray("drafts").length())
+            assertEquals(0, body.getJSONArray("retired").length())
+            val row = body.getJSONObject("active")
+            assertEquals(setOf("id", "revision", "mode", "manifest", "owners", "modes"),
+                row.keys().asSequence().toSet())
+            assertEquals(expected.id, row.getString("id"))
+            assertEquals(body.getLong("revision"), row.getLong("revision"))
+            assertEquals("PRO", row.getString("mode"))
+            assertEquals(listOf("PRO"), jsonStrings(row.getJSONArray("modes")))
+            assertEquals(setOf(requireNotNull(expected.pro).ownerId,
+                requireNotNull(expected.pro?.saveTarget?.nativeOwnerId)),
+                jsonStrings(row.getJSONArray("owners")).toSet())
+            assertEquals(proof.getString(manifestKey), row.getString("manifest"))
+            val manifest = NativeManifestRef(row.getString("manifest"))
+            assertEquals(expected, NativeWorkCodec(files).decode(manifest))
+            val expectedBytes = decode64(proof.getString(if (manifestKey == "manifestA")
+                "manifestBytesA" else "manifestBytesB"))
+            assertEquals(manifest.sha, digest(expectedBytes))
+            assertArrayEquals(expectedBytes, files.manifest(manifest.sha).readBytes())
+        }
+        // No pending/previous auxiliary AtomicFile state may change which bytes are authoritative.
+        for (suffix in listOf(".bak", ".new", ".save-pending.bak", ".save-pending.new",
+            ".save-previous.bak", ".save-previous.new")) {
+            assertFalse("Ambiguous raw publication path: " + suffix, File(files.catalog.path + suffix).exists())
+        }
+    }
+
+    private fun assertNoPublicationMetadata(catalog: File) {
+        for (suffix in listOf(".bak", ".new", ".save-pending", ".save-pending.bak",
+            ".save-pending.new", ".save-previous", ".save-previous.bak", ".save-previous.new")) {
+            assertFalse("Settled catalog retains transaction metadata: " + suffix, File(catalog.path + suffix).exists())
+        }
+    }
+
+    private fun assertPublicationCustody(
+        isolated: Context, proof: JSONObject, document: ProDocument, rawOnly: Boolean = false
+    ) {
+        val name = proof.getString("namedName")
+        val expectedNamed = decode64(proof.getString("namedBytes"))
+        assertEquals(proof.getString("namedSha"), digest(expectedNamed))
+        assertArrayEquals(expectedNamed, namedBytes(isolated, name))
+        if (!rawOnly) {
+            val named = requireNotNull(ProStore.loadNamed(isolated, name))
+            assertEquals(name, named.project.name)
+            assertEquals(proof.getString("namedId"), named.project.id)
+            assertEquals(proof.getString("namedVersion"), named.project.version)
+            assertEquals(document, named.content.document)
+        }
+        val rows = proof.getJSONArray("sources")
+        assertEquals(4, rows.length())
+        val originals = List(rows.length()) { Uri.parse(rows.getJSONObject(it).getString("uri")) }
+        assertOriginals(document, originals)
+        for (index in 0 until rows.length()) {
+            val row = rows.getJSONObject(index)
+            val actual = bytes(Uri.parse(row.getString("uri")))
+            assertEquals(row.getLong("bytes"), actual.size.toLong())
+            assertEquals(row.getString("sha"), digest(actual))
+            assertArrayEquals(decode64(row.getString("originalBytes")), actual)
+        }
+    }
+
+    private fun jsonStrings(array: JSONArray) = List(array.length()) { array.getString(it) }
+    private fun encode64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
+    private fun decode64(text: String): ByteArray = Base64.getDecoder().decode(text)
+    private fun writePublicationBytes(file: File, bytes: ByteArray) {
+        NativeWorkFiles.mkdir(requireNotNull(file.parentFile))
+        FileOutputStream(file).use { it.write(bytes); it.fd.sync() }
+    }
+
+    private fun exportPublicationAndCheck(isolated: Context) {
+        val destination = media { it.write(byteArrayOf(31, 47, 59, 71)) }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                    intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(destination))
+                } else null
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            option("Export image…")
+            textButton("JPEG · JPG  ▾")
+            textButton("PNG · Lossless")
+            textButton("Save PNG")
+            waitText("Exported 64 × 64. Original media unchanged.")
+            assertEquals(1, monitor.hits)
+            assertNull(PendingExportJournal(isolated.filesDir).read(ExportWorkspace.PRO))
+            val png = bytes(destination)
+            assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                assertEquals(0xbfff0000.toInt(), decoded.getPixel(16, 24))
+                assertEquals(0xbf00ff00.toInt(), decoded.getPixel(16, 46))
+                assertEquals(0xbf0000ff.toInt(), decoded.getPixel(29, 24))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(32, 32))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(48, 24))
+                assertEquals(Color.MAGENTA, decoded.getPixel(54, 52))
+            } finally { decoded.recycle() }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            target.contentResolver.delete(destination, null, null)
         }
     }
 
