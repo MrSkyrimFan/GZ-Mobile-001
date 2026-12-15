@@ -309,7 +309,7 @@ internal object ProPsdNativeBridge {
     private fun importFolderMask(groupId: String, size: ProPixelSize, mask: ProPsdFolderMask): ProGroupMask {
         val id = UUID.nameUUIDFromBytes(("psd-folder-user-mask:" + groupId).toByteArray(Charsets.UTF_8)).toString()
         mask.raster?.let {
-            return ProGroupMask(id, groupId, size, enabled = mask.enabled,
+            return ProGroupMask(id, groupId, size, enabled = mask.enabled, density = mask.density,
                 pixelBase = ProGroupMaskPixelBase(mask.left, mask.top, it))
         }
         val rect = ProSelectionShape.Rectangle(mask.left.toDouble() / size.width, mask.top.toDouble() / size.height,
@@ -330,10 +330,10 @@ internal object ProPsdNativeBridge {
             requirePsd(ProPsdLimits.supports(canvas) && mask.artboard == canvas,
                 "PSD group $name needs its original artboard size for an exact editable pixel mask.")
             val base = pixelBase.plane
-            if (mask.coverage.strokes.isEmpty() && !mask.inverted && mask.density == 255) {
+            if (mask.coverage.strokes.isEmpty() && !mask.inverted) {
                 requirePsd(base.size.pixelCount <= remainingSamples, "PSD group $name exceeds the total editable mask size.")
                 return FolderMaskExport(ProPsdFolderMask(pixelBase.left, pixelBase.top, pixelBase.left + base.size.width,
-                    pixelBase.top + base.size.height, base.outside, null, mask.enabled, base))
+                    pixelBase.top + base.size.height, base.outside, null, mask.enabled, base, density = mask.density))
             }
             requirePsd(ProImportedPixelMask.supports(canvas),
                 "PSD group $name has pixel-mask edits that need a full artboard above the editable mask limit.")

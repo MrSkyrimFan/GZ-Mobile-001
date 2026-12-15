@@ -228,7 +228,8 @@ internal object ProPsdCodec {
             }
             val first = plane.first()
             val outside = header.mask.outside
-            val uniformSample = if (ProPsdFolderMask.supportsCoverage(outside, first.toInt() and 255)) {
+            val uniformSample = if (header.mask.density == 255 &&
+                ProPsdFolderMask.supportsCoverage(outside, first.toInt() and 255)) {
                 var uniform = true
                 for (index in plane.indices) {
                     if ((index and 0x3fff) == 0) checkActive()
@@ -242,7 +243,7 @@ internal object ProPsdCodec {
             checkActive()
             val raster = if (uniformSample == null) ProImportedPixelMask(header.size, outside, plane) else null
             result = ProPsdFolderMask(header.x, header.y, header.x + header.size.width, header.y + header.size.height,
-                outside, uniformSample, header.mask.enabled, raster)
+                outside, uniformSample, header.mask.enabled, raster, density = header.mask.density)
         }
         return result
     }
@@ -463,10 +464,18 @@ internal object ProPsdCodec {
         requirePsd(ProImportedPixelMask.supports(size), "PSD folder $name has an oversized group mask.", id)
         val outside = input.u8()
         val flags = input.u8()
-        requirePsd((outside == 0 || outside == 255) && (flags == 0 || flags == USER_MASK_DISABLED),
+        val supportedFlags = flags == 0 || flags == USER_MASK_DISABLED ||
+            flags == USER_MASK_PARAMETERS || flags == (USER_MASK_PARAMETERS or USER_MASK_DISABLED)
+        requirePsd((outside == 0 || outside == 255) && supportedFlags,
             "PSD folder $name has unsupported group mask positioning or blending flags.", id)
-        input.zeroPadding(2, "group user mask")
-        return FolderMaskHeader(left, top, size, UserMaskHeader(outside, flags == 0))
+        val density = if (flags and USER_MASK_PARAMETERS != 0) {
+            requirePsd(input.u8() == USER_MASK_DENSITY, "PSD folder $name has unsupported group mask parameters.", id)
+            input.u8()
+        } else {
+            input.zeroPadding(2, "group user mask")
+            255
+        }
+        return FolderMaskHeader(left, top, size, UserMaskHeader(outside, flags and USER_MASK_DISABLED == 0, density))
     }
 
     private fun taggedFields(data: ProPsdInput): Map<String, ProPsdInput> {
@@ -713,8 +722,15 @@ internal object ProPsdCodec {
                 writeInt(mask.bottom)
                 writeInt(mask.right)
                 writeByte(mask.outside)
-                writeByte(if (mask.enabled) 0 else USER_MASK_DISABLED)
-                writeShort(0)
+                val flags = if (mask.enabled) 0 else USER_MASK_DISABLED
+                if (mask.density == 255) {
+                    writeByte(flags)
+                    writeShort(0)
+                } else {
+                    writeByte(flags or USER_MASK_PARAMETERS)
+                    writeByte(USER_MASK_DENSITY)
+                    writeByte(mask.density)
+                }
             }
             writeInt(0)
             val name = folder?.name ?: "</Layer group>"

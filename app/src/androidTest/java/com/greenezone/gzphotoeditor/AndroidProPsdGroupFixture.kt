@@ -12,7 +12,7 @@ internal object AndroidProPsdGroupFixture {
     data class FolderMask(
         val left: Int, val top: Int, val right: Int, val bottom: Int,
         val outside: Int = 255, val flags: Int = 0, val sample: Int = 128, val mixed: Boolean = false,
-        val samples: List<Int>? = null
+        val samples: List<Int>? = null, val density: Int? = null, val parameterFlags: Int = 1
     ) {
         val pixelCount: Int get() = (right - left) * (bottom - top)
 
@@ -96,7 +96,11 @@ internal object AndroidProPsdGroupFixture {
                         writeInt(folderMask.right)
                         writeByte(folderMask.outside)
                         writeByte(folderMask.flags)
-                        writeShort(0)
+                        val density = folderMask.density
+                        if (density == null) writeShort(0) else {
+                            writeByte(folderMask.parameterFlags)
+                            writeByte(density)
+                        }
                     }
                     writeInt(0)
                     writeByte(name.size)
@@ -199,7 +203,8 @@ internal object AndroidProPsdGroupFixture {
         val maskHeader: List<Int>? = null, val maskChannelSize: Int? = null, val hasNativeId: Boolean = false,
         val maskSamples: List<Int>? = null,
         val recordBlend: String = "norm",
-        val sectionBlend: String? = null
+        val sectionBlend: String? = null,
+        val maskTailBytes: List<Int>? = null
     )
 
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
@@ -230,14 +235,13 @@ internal object AndroidProPsdGroupFixture {
             val extra = data.int
             val end = data.position() + extra
             val mask = data.int
-            val maskHeader = if (mask == 20) {
+            val (maskHeader, maskTailBytes) = if (mask == 20) {
                 val bounds = List(4) { data.int }
                 val fields = List(2) { data.get().toInt() and 255 }
-                skip(2)
-                bounds + fields
+                (bounds + fields) to List(2) { data.get().toInt() and 255 }
             } else {
                 skip(mask)
-                null
+                null to null
             }
             val ranges = data.int
             skip(ranges)
@@ -262,7 +266,7 @@ internal object AndroidProPsdGroupFixture {
                 if (bytesInTag % 2 != 0) skip(1)
             }
             LayerHeader(type, opacity, flags, clipping, maskHeader, channels.singleOrNull { it.first == -2 }?.second,
-                hasNativeId, recordBlend = recordBlend, sectionBlend = sectionBlend) to channels
+                hasNativeId, recordBlend = recordBlend, sectionBlend = sectionBlend, maskTailBytes = maskTailBytes) to channels
         }
         return inspected.map { (header, channels) ->
             if (!includeFolderSamples && !includeRasterSamples) header
