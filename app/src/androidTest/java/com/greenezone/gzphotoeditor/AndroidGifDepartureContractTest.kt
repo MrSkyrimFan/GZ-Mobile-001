@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -533,6 +534,17 @@ class AndroidGifDepartureContractTest {
             }
         }
 
+        fun injectForPicker(
+            picker: PickerBackWindow, edge: PickerBackEdge,
+            whileHeld: ((downTime: Long) -> Unit)? = null
+        ) {
+            assertEquals("The expected picker must own focus before the $edge gesture",
+                picker, currentPickerBackFocus(automation))
+            assertEquals("Secure navigation_mode must be gestural before the $edge gesture",
+                2, Settings.Secure.getInt(activity.contentResolver, "navigation_mode", -1))
+            injectPickerBackGesture(automation, displaySize, edge, whileHeld)
+        }
+
         fun dismissPicker(picker: PickerBackWindow) {
             awaitPickerBackFocus(automation, "verified picker before uncredited cleanup") { it == picker }
             Log.i("GzS04PickerFocus", "Dismissing the verified picker with uncredited key Back.")
@@ -549,7 +561,7 @@ class AndroidGifDepartureContractTest {
                 PickerBackEdge.LEFT to "LEFT_COMMITTED", PickerBackEdge.RIGHT to "RIGHT_COMMITTED"
             )) {
                 val picker = openPicker()
-                injectPickerBackGesture(automation, displaySize, edge)
+                injectForPicker(picker, edge)
                 val returned = awaitEditor("editor after $edge edge commit")
                 openWindow = null
                 Log.i("GzS04Picker", "$marker picker=$picker editor=$returned")
@@ -557,7 +569,7 @@ class AndroidGifDepartureContractTest {
             }
 
             val thirdPicker = openPicker()
-            injectPickerBackGesture(automation, displaySize, PickerBackEdge.LEFT, whileHeld = { downTime ->
+            injectForPicker(thirdPicker, PickerBackEdge.LEFT, whileHeld = { downTime ->
                 val witness = requirePickerHalfBackRecognition(automation, thirdPicker, downTime)
                 Log.i("GzS04Picker", "HALF_RECOGNIZED picker=$thirdPicker witness=$witness")
             })
