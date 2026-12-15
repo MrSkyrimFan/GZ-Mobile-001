@@ -609,8 +609,13 @@ object ProRaster {
             val bitmapEdits = if (color == null) layer.edits else ProPrecisionBridge.bitmapEditsAfterDevelop(layer.edits)
             return LoadedLayer(bitmap, bitmapEdits)
         }
-        val bitmap = if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
-            else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
+        val checkActive = cancel ?: {}
+        val managed = context?.let { ProOraSourceStore.snapshot(it, uri, expected, checkActive) }
+        val bitmap = when {
+            managed != null -> managed.use { it.decode(edge, pixels, checkActive).bitmap }
+            expected == null -> ImagePipeline.decode(resolver, uri, edge, pixels)
+            else -> ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, checkActive).bitmap
+        }
         return LoadedLayer(bitmap, layer.edits)
     }
 

@@ -167,12 +167,19 @@ internal object ProOraInterop {
                 }
             } else ProOraLimits.blend(layer.blend, layer.layerId)
         }
+        fun openSource(uri: String, edge: Int, pixels: Long, expected: ProMaskSourceRef?): ProMaskSource.Opened {
+            val source = Uri.parse(uri)
+            return ProOraSourceStore.snapshot(context, source, expected, checkActive)
+                ?.use { it.decode(edge, pixels, checkActive) }
+                ?: ProMaskSource.open(context, source, edge, pixels, expected, checkActive)
+        }
+
         val frozenSources = linkedMapOf<String, ProMaskSourceRef>()
         for (layer in layers.filter { it.kind == ProLayerKind.IMAGE }) {
             checkActive()
             val expected = layer.boundPhotoSource()
             val reference = frozenSources[layer.uri] ?: try {
-                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, expected, checkActive)
+                val opened = openSource(layer.uri, 1, 1, expected)
                 try { opened.source } finally { opened.bitmap.recycle() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -188,8 +195,7 @@ internal object ProOraInterop {
         fun render(document: ProDocument, record: String? = null): Bitmap = try {
             ProRaster.renderWithLoader(document, size.width, size.height, preview = false, cancel = checkActive) {
                     layer, edge, pixels ->
-                ProMaskSource.open(context, Uri.parse(layer.uri), edge, pixels, frozenSources.getValue(layer.uri),
-                    checkActive).bitmap
+                openSource(layer.uri, edge, pixels, frozenSources.getValue(layer.uri)).bitmap
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
