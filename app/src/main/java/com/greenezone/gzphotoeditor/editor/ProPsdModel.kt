@@ -110,15 +110,15 @@ internal data class ProPsdUserMask(
 internal data class ProPsdFolderMask(
     val left: Int, val top: Int, val right: Int, val bottom: Int,
     val outside: Int, val sample: Int?, val enabled: Boolean,
-    val raster: ProImportedPixelMask? = null
+    val raster: ProImportedPixelMask? = null, val density: Int = 255
 ) {
     val size: ProPixelSize
 
     init {
         require(left >= 0 && top >= 0 && left < right && top < bottom)
         size = ProPixelSize(right - left, bottom - top)
-        require(ProImportedPixelMask.supports(size) && (outside == 0 || outside == 255))
-        require(if (raster == null) sample != null && supportsCoverage(outside, sample)
+        require(ProImportedPixelMask.supports(size) && (outside == 0 || outside == 255) && density in 0..255)
+        require(if (raster == null) density == 255 && sample != null && supportsCoverage(outside, sample)
             else sample == null && raster.size == size && raster.outside == outside)
     }
 
