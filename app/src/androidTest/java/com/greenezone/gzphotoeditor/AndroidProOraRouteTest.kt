@@ -498,6 +498,255 @@ class AndroidProOraRouteTest {
         }
     }
 
+    @Test
+    fun saveAndSaveAsRefuseChangedImportedLayerUntilItsOriginalIsRestored() {
+        val suffix = UUID.randomUUID().toString().take(8)
+        val name = "ORA save " + suffix
+        val copyName = "ORA copy " + suffix
+        val starter = ProDocument(listOf(shape(lowerId)), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val work = Work(starter.copy(layers = listOf(starter.layers.single().copy(x = .625f))), starter)
+        val owned = mutableListOf<Uri>()
+        val sourceDirectories = mutableSetOf<String>()
+        val namesBefore = ProStore.names(context)
+        check(name !in namesBefore && copyName !in namesBefore)
+        val namedRoot = File(context.filesDir, "gz_pro_projects").canonicalFile
+        fun namedFile(projectName: String): File {
+            val stem = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(projectName.toByteArray(Charsets.UTF_8))
+            return File(namedRoot, "$stem.gzpro")
+        }
+        val priorFile = namedFile(name)
+        val copyFile = namedFile(copyName)
+        fun projectFiles(base: File) = namedRoot.listFiles().orEmpty()
+            .filter { it.name == base.name || it.name.startsWith(base.name + ".") }
+            .map { it.name }.toSet()
+        check(projectFiles(priorFile).isEmpty() && projectFiles(copyFile).isEmpty())
+
+        fun await(phase: String, condition: () -> Boolean) {
+            try {
+                rule.waitUntil(18_000) { condition() }
+            } catch (error: Throwable) {
+                val state = rule.runOnIdle { work.session.value }
+                throw AssertionError("$phase failed with target ${state.saveTarget.savedRef?.name}, " +
+                    "revision ${state.contentRevision}, Undo ${state.history.undo.size}, " +
+                    "Redo ${state.history.redo.size}").also { it.initCause(error) }
+            }
+        }
+
+        fun dialogText(label: String) = hasText(label, substring = false) and hasAnyAncestor(isDialog())
+
+        fun enterSaveName(projectName: String) {
+            rule.onNode(dialogText("Save Pro project")).assertIsDisplayed()
+            val field = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            field.assertIsDisplayed().assertIsEnabled().performTextReplacement(projectName)
+            field.assertTextContains(projectName, substring = false)
+            rule.onNode(dialogText("Save")).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun awaitCheckpoint(phase: String, expectedDocument: ProDocument) {
+            await(phase) {
+                work.document.value == expectedDocument &&
+                    work.session.value.checkpointBinding?.matches(work.document.value, work.session.value) == true
+            }
+        }
+
+        try {
+            val red = controlledLeaf(Color.RED)
+            val green = controlledLeaf(Color.GREEN)
+            assertEquals(red.size, green.size)
+            assertNotEquals(NativeWorkFiles.digest(red), NativeWorkFiles.digest(green))
+            assertPngPixel(red, ProPixelSize(16, 16), Color.RED)
+            assertPngPixel(green, ProPixelSize(16, 16), Color.GREEN)
+            val archiveBytes = externalArchive(ProOraPngCodec.inspect(red, checkActive = {}))
+            val archive = media(owned, "save.ora", archiveBytes)
+            work.selectedImport = archive
+            mount(work)
+            option("Import OpenRaster…")
+            waitText("Unsaved Pro changes")
+            touch("Discard")
+            waitText("OpenRaster opened as a new Pro document.")
+            val imported = rule.runOnIdle { work.document.value }
+            val uris = imported.layers.map { Uri.parse(it.uri) }
+            uris.filter { it.pathSegments.firstOrNull() == "ora-sources" }
+                .mapNotNull { it.pathSegments.getOrNull(1) }.forEach { sourceDirectories.add(it) }
+            assertEquals(listOf("Lower", "Upper"), imported.layers.map { it.name })
+            assertEquals(1, work.openCount)
+            assertEquals(1, sourceDirectories.size)
+            assertEquals(listOf(Color.RED, Color.BLUE, Color.TRANSPARENT), sampled(imported))
+            val lower = uris.first()
+            val upper = uris.last()
+            val upperBytes = read(upper)
+            assertArrayEquals(red, read(lower))
+            val sourceRoot = File(context.filesDir, "ora-sources-v1").canonicalFile
+            val sourceDir = File(sourceRoot, sourceDirectories.single()).canonicalFile
+            check(sourceDir.parentFile == sourceRoot && sourceDir.name == sourceDirectories.single())
+            val managedLeaf = File(sourceDir, NativeWorkFiles.digest(red) + ".png")
+            check(lower.pathSegments == listOf("ora-sources", sourceDir.name, managedLeaf.name))
+            check(ProOraSourceStore.requireSource(context, lower) && NativeWorkFiles.regular(managedLeaf))
+
+            fun replaceSource(bytes: ByteArray) {
+                val stage = File.createTempFile("ora-save-fixture-", ".tmp", sourceDir)
+                try {
+                    FileOutputStream(stage).use { stream ->
+                        stream.write(bytes)
+                        stream.fd.sync()
+                    }
+                    Files.move(stage.toPath(), managedLeaf.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    assertArrayEquals("Exact managed URI reads the fixture substitution", bytes, read(lower))
+                } finally {
+                    stage.delete()
+                }
+            }
+
+            awaitCheckpoint("Imported composition can authorize the initial Save", imported)
+            option("Save project")
+            enterSaveName(name)
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(imported, saved.content.document)
+            assertEquals(imported, saved.content.resetDocument)
+            assertEquals(saved.project, rule.runOnIdle { work.session.value.saveTarget.savedRef })
+            val savedBytes = priorFile.readBytes()
+            assertEquals(saved.project.version, NativeWorkFiles.digest(savedBytes))
+            val priorFiles = projectFiles(priorFile)
+            val occupiedNames = ProStore.names(context)
+            assertEquals((namesBefore + name).toSet(), occupiedNames.toSet())
+
+            fun withOpacity(value: Float) =
+                imported.copy(layers = listOf(imported.layers.first().copy(opacity = value), imported.layers.last()))
+
+            fun changeOpacity(value: Float, expected: ProDocument) {
+                val before = rule.runOnIdle { work.session.value }
+                rule.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { apply -> assertTrue(apply(value)) }
+                awaitCheckpoint("Opacity $value commits in the same owner", expected)
+                rule.runOnIdle {
+                    assertEquals(before.contentRevision + 1, work.session.value.contentRevision)
+                    assertEquals(before.sourceRevision, work.session.value.sourceRevision)
+                    assertEquals(before.history.undo.size + 1, work.session.value.history.undo.size)
+                }
+            }
+
+            rule.selectProLayer("Lower")
+            rule.openProTool("Blend")
+            val dirty = withOpacity(.5f)
+            val later = withOpacity(.75f)
+            changeOpacity(.5f, dirty)
+            changeOpacity(.75f, later)
+            rule.onNodeWithContentDescription("Undo", substring = false)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            awaitCheckpoint("Undo leaves the earlier unsaved edit and a Redo entry", dirty)
+            val (priorSession, publications) = rule.runOnIdle { work.session.value to work.publicationCount }
+            assertNotEquals(saved.content.document, dirty)
+            assertEquals(saved.project, priorSession.saveTarget.savedRef)
+            assertEquals(imported, priorSession.history.undo.last().document)
+            assertEquals(later, priorSession.history.redo.last().document)
+
+            fun assertRefused(phase: String) {
+                val notice = "An imported layer no longer matches its original. " +
+                    "Restore the original layer before saving. Current work kept."
+                val refusal = dialogText(notice)
+                val returnToEdits = dialogText("Return to edits")
+                await("$phase shows the restore instruction and enabled Return to edits") {
+                    rule.onAllNodes(refusal).fetchSemanticsNodes().size == 1 &&
+                        rule.onAllNodes(returnToEdits and isEnabled()).fetchSemanticsNodes().size == 1
+                }
+                rule.onNode(dialogText("Pro project not saved")).assertIsDisplayed()
+                rule.onNode(refusal).assertIsDisplayed()
+                rule.onNode(dialogText("Save")).assertDoesNotExist()
+                rule.onNode(dialogText("Replace project")).assertDoesNotExist()
+                assertArrayEquals("$phase keeps saved bytes while the refusal is visible", savedBytes, priorFile.readBytes())
+                assertTrue("$phase creates no copy while the refusal is visible", projectFiles(copyFile).isEmpty())
+                rule.onNode(returnToEdits).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                await("$phase returns to the same editor") {
+                    rule.onAllNodes(refusal).fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithText("Options", substring = false).fetchSemanticsNodes().size == 1
+                }
+                rule.runOnIdle {
+                    assertEquals("$phase keeps the full dirty owner, history and view", priorSession, work.session.value)
+                    assertEquals("$phase keeps the dirty document", dirty, work.document.value)
+                    assertEquals("$phase publishes no work", publications, work.publicationCount)
+                    assertEquals(1, work.openCount)
+                    assertEquals(0, work.createCount)
+                }
+                assertEquals("$phase leaves the same named payload files", priorFiles, projectFiles(priorFile))
+                assertTrue("$phase creates no new payload or transaction files", projectFiles(copyFile).isEmpty())
+                assertArrayEquals("$phase preserves existing named bytes", savedBytes, priorFile.readBytes())
+                assertEquals(saved, ProStore.loadNamed(context, name))
+                assertEquals(occupiedNames, ProStore.names(context))
+                assertNull(ProStore.loadNamed(context, copyName))
+                assertArrayEquals(green, read(lower))
+                assertArrayEquals(upperBytes, read(upper))
+                assertArrayEquals(archiveBytes, read(archive))
+            }
+
+            try {
+                replaceSource(green)
+                option("Save project")
+                assertRefused("Named Update")
+                option("Save project as…")
+                enterSaveName(copyName)
+                assertRefused("Save As")
+            } finally {
+                replaceSource(red)
+            }
+
+            option("Save project")
+            await("A new explicit Update acknowledges the restored original") {
+                val target = work.session.value.saveTarget.savedRef
+                target != null && target.id == saved.project.id && target.version != saved.project.version
+            }
+            waitText("Editable Pro project saved")
+            val updated = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(saved.project.id, updated.project.id)
+            assertEquals(name, updated.project.name)
+            assertEquals(updated.project.version, NativeWorkFiles.digest(priorFile.readBytes()))
+            assertEquals(dirty, updated.content.document)
+            assertEquals(imported, updated.content.resetDocument)
+            assertEquals(occupiedNames, ProStore.names(context))
+            assertNull(ProStore.loadNamed(context, copyName))
+            rule.runOnIdle {
+                assertEquals(dirty, work.document.value)
+                assertEquals(publications, work.publicationCount)
+                assertEquals(updated.project, work.session.value.saveTarget.savedRef)
+            }
+
+            val oldOwner = rule.runOnIdle { work.session.value.ownerId }
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.route.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            val beforeReopen = rule.runOnIdle { work.publicationCount }
+            option("Open project…")
+            waitText(name)
+            touch(name, scroll = true)
+            waitText("Pro project opened")
+            awaitCheckpoint("Fresh named Open restores the acknowledged edit", dirty)
+            rule.runOnIdle {
+                assertNotEquals(oldOwner, work.session.value.ownerId)
+                assertEquals(updated.project, work.session.value.saveTarget.savedRef)
+                assertEquals(imported, work.session.value.resetDocument)
+                assertEquals(beforeReopen + 1, work.publicationCount)
+                assertEquals(1, work.openCount)
+                assertEquals(0, work.createCount)
+            }
+            val reopened = rule.runOnIdle { work.document.value }
+            assertEquals(listOf(Color.argb(128, 255, 0, 0), Color.BLUE, Color.TRANSPARENT), sampled(reopened))
+            assertArrayEquals(red, read(lower))
+            assertArrayEquals(upperBytes, read(upper))
+            assertArrayEquals(archiveBytes, read(archive))
+        } finally {
+            unmount(work)
+            ProStore.delete(context, copyName)
+            ProStore.delete(context, name)
+            sourceDirectories.forEach(::deleteFixtureSources)
+            owned.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
     private fun mount(work: Work, environment: Context = context) {
         val owner = picker(work)
         rule.setContent {
