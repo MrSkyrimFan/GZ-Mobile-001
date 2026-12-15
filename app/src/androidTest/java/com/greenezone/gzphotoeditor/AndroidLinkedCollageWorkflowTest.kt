@@ -92,13 +92,15 @@ class AndroidLinkedCollageWorkflowTest {
             publish(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "$suffix-$label.gzcollage", LinkedCollageFile.MIME, data)
         fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
         val name = "Linked test " + suffix.take(10)
+        val receiverName = "Linked receiver " + suffix.take(10)
         try {
             val redBytes = raster(Color.RED)
             val blueBytes = raster(Color.BLUE)
             val red = photo("red", redBytes)
             val copy = photo("copy", redBytes)
             val blue = photo("blue", blueBytes)
-            val wrong = photo("wrong", raster(Color.GREEN))
+            val wrongBytes = raster(Color.GREEN)
+            val wrong = photo("wrong", wrongBytes)
             val sentinel = byteArrayOf(20, 81, 77)
             val occupied = file("occupied", sentinel)
             val archive = file("portable", ByteArray(0))
@@ -160,6 +162,38 @@ class AndroidLinkedCollageWorkflowTest {
             val tampered = encoded.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
             assertThrows(IOException::class.java) { LinkedCollageFile.open(context, tampered.inputStream()) {} }
 
+            // Change a checksum byte, leaving the recognized header and readable recipe untouched.
+            val prefix = "GZCOLLAGE-LINK-1\n".toByteArray(Charsets.US_ASCII)
+            assertArrayEquals(prefix, encoded.copyOfRange(0, prefix.size))
+            val damagedBytes = encoded.copyOf().apply { this[prefix.size] = (this[prefix.size].toInt() xor 1).toByte() }
+            val damagedArchive = file("damaged-checksum", damagedBytes)
+            assertTrue(CollageStore.save(context, receiverName, original))
+            val savedReceiver = requireNotNull(CollageStore.loadNamed(context, receiverName))
+            assertEquals(original, savedReceiver.content)
+
+            physicalOption("Open project…")
+            rule.onNodeWithText("Open linked collage file…", substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil("Damaged linked file was requested through Open project", 15_000) { picker.importCount == 1 }
+            rule.runOnIdle { picker.deliver(damagedArchive) }
+            val checksumFailure = "The linked collage file is incomplete or changed."
+            rule.waitUntil("Damaged checksum must be reported before offering original relink", 30_000) {
+                rule.onAllNodesWithText(checksumFailure, substring = false).fetchSemanticsNodes().size == 1
+            }
+            rule.onNodeWithText(checksumFailure, substring = false).assertIsDisplayed()
+            rule.onNodeWithText("Relink original photos", substring = false).assertDoesNotExist()
+            rule.onNodeWithText("Keep your collage edits?", substring = false).assertDoesNotExist()
+            assertEquals("Checksum failure must not launch an original picker", 0, picker.sourceCount)
+            assertEquals("Rejected linked archive must preserve the populated receiver", original, current)
+            assertEquals("Rejected linked archive must preserve the receiver's named copy", savedReceiver,
+                CollageStore.loadNamed(context, receiverName))
+            assertArrayEquals(encoded, bytes(archive))
+            assertArrayEquals(damagedBytes, bytes(damagedArchive))
+            assertArrayEquals(redBytes, bytes(red))
+            assertArrayEquals(redBytes, bytes(copy))
+            assertArrayEquals(blueBytes, bytes(blue))
+            assertArrayEquals(wrongBytes, bytes(wrong))
+
             val restored = Picker()
             current = CollageDocument()
             rule.activityRule.scenario.recreate()
@@ -205,7 +239,11 @@ class AndroidLinkedCollageWorkflowTest {
             assertArrayEquals(redBytes, bytes(copy))
             assertArrayEquals(blueBytes, bytes(blue))
             assertArrayEquals(sentinel, bytes(occupied))
+            assertArrayEquals(damagedBytes, bytes(damagedArchive))
+            assertEquals(savedReceiver, CollageStore.loadNamed(context, receiverName))
+            assertEquals("The rejected transfer must not launch a late original picker", 0, picker.sourceCount)
         } finally {
+            CollageStore.delete(context, receiverName)
             CollageStore.delete(context, name)
             media.forEach { resolver.delete(it, null, null) }
         }
