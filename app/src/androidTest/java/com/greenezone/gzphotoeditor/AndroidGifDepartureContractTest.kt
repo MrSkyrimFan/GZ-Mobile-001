@@ -300,7 +300,7 @@ class AndroidGifDepartureContractTest {
         photoTwo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         fun assertPhotoTwoSelected() {
             photoTwo.assertIsDisplayed().assertIsSelected()
-            photoOne.assertIsNotSelected()
+            photoOne.assertIsDisplayed().assertIsEnabled().assert(!isSelected())
         }
         fun assertLiveHistoryControls() {
             rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
