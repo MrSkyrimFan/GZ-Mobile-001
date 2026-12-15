@@ -74,8 +74,8 @@ class CollageReopenUiTest {
             rule.onNodeWithContentDescription("Undo").performClick()
             rule.runOnIdle { assertEquals(listOf(first, second), observed.photos) }
 
-            actions.performScrollToNode(hasText("Remove"))
-            rule.onNodeWithText("Remove").performClick()
+            actions.performScrollToNode(hasText("Remove photo"))
+            rule.onNodeWithText("Remove photo").performClick()
             rule.runOnIdle { assertEquals(listOf(second), observed.photos) }
         } finally {
             source.recycle()
