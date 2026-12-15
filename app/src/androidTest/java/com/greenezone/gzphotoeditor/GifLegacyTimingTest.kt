@@ -231,6 +231,18 @@ class GifLegacyTimingTest {
             val firstSession = rule.runOnIdle { retained }
 
             editCue()
+            input.performTextClearance()
+            expectDraft("")
+            apply.assertIsNotEnabled()
+            input.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+            val emptyGuidance = rule.onNode(hasText("Enter caption text to apply.", substring = false) and dialog)
+            emptyGuidance.performScrollTo().assertIsDisplayed()
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+
+            val onlySpaces = "   "
+            input.performTextReplacement(onlySpaces)
+            expectBlocked(onlySpaces, "Remove spaces or line breaks from the start or end.")
+
             val leadingWhitespace = " " + cue.text
             input.performTextReplacement(leadingWhitespace)
             expectBlocked(leadingWhitespace, "Remove spaces or line breaks from the start or end.")
