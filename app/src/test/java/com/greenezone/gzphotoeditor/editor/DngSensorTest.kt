@@ -377,6 +377,38 @@ class DngSensorTest {
         }
     }
 
+    @Test fun stageTwoRadialVignettePreservesOptionalUnknownVersionAndBayerRules() {
+        fun opcode(version: Int, flags: Int, center: Double = .5): ByteArray =
+            ByteBuffer.allocate(4 + 16 + 7 * Double.SIZE_BYTES).apply {
+                putInt(1).putInt(3).putInt(version).putInt(flags).putInt(7 * Double.SIZE_BYTES)
+                putDouble(1.0)
+                repeat(4) { putDouble(0.0) }
+                putDouble(center).putDouble(.5)
+            }.array()
+        val understood = 0x01030000
+        val newer = 0x01040000
+        fun read(bytes: ByteArray, planes: Int = 3) =
+            DngGainMap.read(bytes, newer, 3, 4, planes) {}
+
+        for (flags in listOf(0, 1)) {
+            val radial = read(opcode(understood, flags)).single()
+            for (plane in 0..2) {
+                assertEquals(.76, radial.apply(0, 0, plane, .5), 1e-12)
+                assertEquals(1.0, radial.apply(0, 0, plane, .75), 0.0)
+            }
+            assertThrows(DngSensor.Malformed::class.java) {
+                read(opcode(understood, flags, Double.NaN))
+            }
+        }
+        assertTrue(read(opcode(newer, 1)).isEmpty())
+        assertThrows(DngSensor.Unsupported::class.java) { read(opcode(newer, 0)) }
+        assertTrue(read(opcode(understood, 1), planes = 1).isEmpty())
+        assertThrows(DngSensor.Unsupported::class.java) { read(opcode(understood, 0), planes = 1) }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngGainMap.readStageThree(opcode(newer, 1), newer, 3, 4) {}
+        }
+    }
+
     private fun gainMap(
         top: Int, left: Int, bottom: Int, right: Int, rowPitch: Int, colPitch: Int,
         height: Int, width: Int, origin: Double, spacing: Double, vararg gains: Float,
