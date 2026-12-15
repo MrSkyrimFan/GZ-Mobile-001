@@ -1,0 +1,77 @@
+name: Diagnose S07 Android-test classfile
+
+on:
+  push:
+    branches: ["codex/s07-d8-classfile-diag-1215"]
+
+permissions:
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: ed9a223a59f9e24a4428708e6cf20672a23c88e8
+  EXPECTED_APPLICATION_TREE: c709319ea75b9d22441299e5352fd2f9c3fbdb3b
+  ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+
+jobs:
+  classfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+      - name: Verify exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p s07-classfile
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          test "$(git diff --name-only "$PILOT_APP_COMMIT" HEAD)" = .github/workflows/android-sharded-pilot.yml
+          git rev-parse HEAD "$PILOT_APP_COMMIT" "$PILOT_APP_COMMIT^{tree}" > s07-classfile/source.txt
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+      - name: Generate Android instrumented-test Kotlin classfiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          { java -version; gradle --version; } > s07-classfile/toolchain.txt 2>&1
+          gradle --no-daemon --console=plain :app:compileDebugAndroidTestKotlin --dry-run \
+            2>&1 | tee s07-classfile/task-plan.txt
+          forbidden='(^|[[:space:]]):app:(dexBuilder[^[:space:]]*|merge[^[:space:]]*Dex[^[:space:]]*|assemble[^[:space:]]*|packageDebug(AndroidTest)?|validateSigning[^[:space:]]*|sign[^[:space:]]*|test[^[:space:]]*UnitTest|connected[^[:space:]]*)[[:space:]]'
+          if grep -Eq "$forbidden" s07-classfile/task-plan.txt; then
+            echo "The compiler-only task graph includes an out-of-scope task."
+            exit 1
+          fi
+          gradle --no-daemon --no-build-cache --stacktrace --console=plain :app:compileDebugAndroidTestKotlin \
+            2>&1 | tee s07-classfile/compile.log
+      - name: Decode the original D8 input class and stack maps
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=app/build/intermediates/built_in_kotlinc/debugAndroidTest/compileDebugAndroidTestKotlin/classes
+          class="$base/com/greenezone/gzphotoeditor/AndroidProLinkedProjectTest.class"
+          test -f "$class"
+          cp -- "$class" s07-classfile/
+          (cd s07-classfile && sha256sum AndroidProLinkedProjectTest.class > class.sha256)
+          javap -p -v -c -l "$class" > s07-classfile/AndroidProLinkedProjectTest.javap.txt
+          awk '
+            /^  [^ ].*\([^()]*\).*;$/ || /^  static \{\};$/ { method = $0; ordinal = 0 }
+            /^[[:space:]]+[0-9]+:[[:space:]]+[a-z]/ {
+              if ($0 ~ /:[[:space:]]+aload[[:space:]]+28([[:space:]]|$)/)
+                printf "%s | zero-based javap opcode %d | %s\n", method, ordinal, $0
+              ordinal += 1
+            }
+          ' s07-classfile/AndroidProLinkedProjectTest.javap.txt > s07-classfile/aload-28-sites.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: s07-d8-android-test-classfile
+          path: s07-classfile/
+          if-no-files-found: error
