@@ -1,0 +1,170 @@
+{
+  "pins": {
+    "APP": "c81f3d470bcd9c9313d89a15b04422f514692cd1",
+    "TREE": "9fdf49f9be79eab5158c470464d5d6f416f8ea73",
+    "CHECK": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+    "CHECK_TREE": "673a09790f93ca76f4bf828b44049432b4b20c3c",
+    "WORKFLOW": "33b5ac62eda3697feeff1f7db8a0838a6fda4cd1",
+    "DRIVER": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+    "FIXTURE": "ced3281ea948ff76ef0c9384df5d5094a68862ad"
+  },
+  "branch": "gpt/gz3-hard-check-1215",
+  "application": {
+    "sha": "c81f3d470bcd9c9313d89a15b04422f514692cd1",
+    "tree": "9fdf49f9be79eab5158c470464d5d6f416f8ea73",
+    "parent": "bc85b3d54b03092da1e2cf05ef1fac5b1de83243"
+  },
+  "check": {
+    "sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+    "tree": "673a09790f93ca76f4bf828b44049432b4b20c3c",
+    "parent": "c81f3d470bcd9c9313d89a15b04422f514692cd1"
+  },
+  "raw_source_blob": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+  "raw": [
+    {
+      "sha": "8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38",
+      "filename": "canon_350d_raw_pixls_758.cr2",
+      "bytes": 0
+    },
+    {
+      "sha": "e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a",
+      "filename": "canon_450d_raw_pixls_1353.cr2",
+      "bytes": 0
+    },
+    {
+      "sha": "0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595",
+      "filename": "canon_400d_raw_pixls_1764.cr2",
+      "bytes": 0
+    },
+    {
+      "sha": "775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be",
+      "filename": "canon_40d_raw_pixls_2101.cr2",
+      "bytes": 0
+    },
+    {
+      "sha": "fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f",
+      "filename": "canon_30d_raw_pixls_1791.cr2",
+      "bytes": 0
+    },
+    {
+      "sha": "08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c",
+      "filename": "canon_1000d_raw_pixls_1616.cr2",
+      "bytes": 0
+    },
+    {
+      "sha": "db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033",
+      "filename": "canon_20d_raw_pixls_1018.cr2",
+      "bytes": 7489116
+    },
+    {
+      "sha": "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1",
+      "filename": "sony_a7s_iii_raw_pixls_5417.arw",
+      "bytes": 26533888
+    },
+    {
+      "sha": "0b57eb8b0dece6f63d4ea61660279488121c9a0aa250113852fa84c051c6da3e",
+      "filename": "canon_500d_raw_pixls_911.cr2",
+      "bytes": 19156997
+    },
+    {
+      "sha": "19690738ec7f3d0a80dbc50c6a5ee49eae38978cd42cb8f410551b0a3ae134a3",
+      "filename": "canon_t1i_pixls_1222.cr2",
+      "bytes": 23440801
+    },
+    {
+      "sha": "bf089ee834e39316d803488b404ca39846e4ba65a6d65603ffc57052cfdebd3e",
+      "filename": "canon_kiss_pixls_1258.cr2",
+      "bytes": 22438430
+    }
+  ],
+  "application_files": [
+    {
+      "path": "app/src/androidTest/java/com/greenezone/gzphotoeditor/ProRepairHardnessUiTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ced3281ea948ff76ef0c9384df5d5094a68862ad"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRepairHardness.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b32cd28faa44a5ab39de26d36909b67860a3bb98"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProAuthoredClonePanel.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d6686e58174520014bbd3c3df7560482e25cbd5c"
+    },
+    {
+      "path": "app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a906b8d3a69f88e643a7aa38648f8528bfc4a9a7"
+    },
+    {
+      "path": "app/src/test/java/com/greenezone/gzphotoeditor/editor/ProRepairHardnessTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "50f37ac844eeb61d3d266397e322d97974064313"
+    }
+  ],
+  "overlays": [
+    {
+      "path": ".github/scripts/android-attach-logcat-timings.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c61a3a018585071499b0a30f162772f9c641718"
+    },
+    {
+      "path": ".github/scripts/android-instrumentation-receipt.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "788062131dd6045f37009023d2ed5c8186ca0cbe"
+    },
+    {
+      "path": ".github/scripts/android-process-recovery.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d7b5e76032f5d31a766f56292c4c0852071aa4f"
+    },
+    {
+      "path": ".github/scripts/android-shard-inventory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "365acb5086c6730d7b5df2dbccc54d69798b9e7f"
+    },
+    {
+      "path": ".github/scripts/android-shard-runner.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d15967071a593016100c3bf5ad075a13ecbf3f0c"
+    },
+    {
+      "path": ".github/scripts/android-test-with-receipts.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "325d691689f5bf4c3367c6c0ea676cf18537b1fd"
+    },
+    {
+      "path": ".github/workflows/android-sharded-pilot.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "33b5ac62eda3697feeff1f7db8a0838a6fda4cd1"
+    }
+  ],
+  "selectors": {
+    "precheck": [
+      "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+      "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+      "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+      "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength"
+    ]
+  },
+  "prior": [
+    "49372161747/1",
+    "49625668546/1",
+    "49631791813/1"
+  ],
+  "hold": "7712964737 corrective prerequisite met on exact #446 under 7748614323"
+}
