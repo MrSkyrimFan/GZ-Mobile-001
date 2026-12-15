@@ -3188,7 +3188,7 @@ fun PhotoEditorScreen(
     fun regularBringUnavailable(source: NativeWorkState): String? {
         if (source.mode != NativeWorkMode.REGULAR || source.supportsPrecisionBring()) return null
         return if (source.link?.isLayeredPrecision == true) {
-            "Bring supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion for this layered 16-bit composition."
+            "Bring supports Exposure, White Balance, Tone, Curves, Color, Detail, profile assignment and working-profile conversion for this layered 16-bit composition."
         } else {
             "Bring to Pro is unavailable for this work. Bring supports exposure, color profiles, white balance, " +
                 "tone, curves and color adjustments on supported 16-bit PNG and TIFF photos."

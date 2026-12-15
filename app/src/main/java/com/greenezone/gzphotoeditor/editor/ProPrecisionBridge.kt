@@ -115,8 +115,9 @@ internal object ProPrecisionBridge {
     fun supportsLinkedFinish(recipe: EditDocument): Boolean =
         supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits()))
 
+    // Replay assignment and conversion in order from the preceding delivered RGB16 samples.
     fun supportsLayeredFinish(recipe: EditDocument): Boolean =
-        recipe.precisionProfile.assignedSource == null && supportsLinkedFinish(recipe)
+        supportsLinkedFinish(recipe)
 
     fun outputProfile(input: RegularWorkingProfile, finishes: List<EditDocument>): RegularWorkingProfile =
         finishes.fold(input) { profile, recipe -> recipe.precisionProfile.working(profile) }
