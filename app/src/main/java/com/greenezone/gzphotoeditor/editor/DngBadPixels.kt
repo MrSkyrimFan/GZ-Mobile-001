@@ -217,12 +217,16 @@ internal class DngBadPixels private constructor(
                     val operation = bytes.slice().order(ByteOrder.BIG_ENDIAN)
                     operation.limit(length)
                     bytes.position(bytes.position() + length)
+                    val optional = flags and 1 != 0
                     if (opcode != FIX_BAD_PIXELS_LIST && opcode != FIX_BAD_PIXELS_CONSTANT) {
-                        if (flags and 1 != 0) return@repeat
-                        throw DngSensor.Unsupported("This DNG Stage 1 opcode or version is unsupported.")
+                        if (optional) return@repeat
+                        throw DngSensor.Unsupported("This DNG Stage 1 opcode or version is unsupported.",
+                            DngSensor.Unsupported.Reason.REQUIRED_OPCODE)
                     }
                     if (minimum != REQUIRED_VERSION || version < minimum) {
-                        throw DngSensor.Unsupported("This DNG Stage 1 opcode or version is unsupported.")
+                        val reason = if (optional) DngSensor.Unsupported.Reason.OTHER
+                            else DngSensor.Unsupported.Reason.REQUIRED_OPCODE
+                        throw DngSensor.Unsupported("This DNG Stage 1 opcode or version is unsupported.", reason)
                     }
                     add(readSelection(operation, opcode, rawPhase, width, bitsPerSample, active, checkActive))
                     malformedUnless(!operation.hasRemaining())

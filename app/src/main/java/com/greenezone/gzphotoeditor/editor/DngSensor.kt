@@ -84,7 +84,7 @@ internal object DngSensor {
         constructor(message: String) : this(message,
             if (message == OUTPUT_REFERRED_CALIBRATION_MESSAGE) Reason.OUTPUT_REFERRED_CALIBRATION else Reason.OTHER)
 
-        enum class Reason { OTHER, CFA_LAYOUT, OUTPUT_REFERRED_CALIBRATION }
+        enum class Reason { OTHER, CFA_LAYOUT, OUTPUT_REFERRED_CALIBRATION, REQUIRED_OPCODE }
     }
 
     /** Independent of whether the sensor samples can be inspected. */

@@ -1,8 +1,11 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContentValues
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,7 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -24,12 +30,17 @@ import com.greenezone.gzphotoeditor.editor.CurveChannel
 import com.greenezone.gzphotoeditor.editor.CurveMath
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProHistory
+import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
+import java.util.UUID
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,11 +58,14 @@ class AndroidProInlineDockTest {
             ProLayer("", name = "Upper adjustment", kind = ProLayerKind.ADJUSTMENT)
         ), canvasSize = ProPixelSize(64, 64), background = ProBackground.WHITE)
 
-    private fun mount(initial: ProDocument, narrow: Boolean):
-        Pair<androidx.compose.runtime.MutableState<ProDocument>,
-            androidx.compose.runtime.MutableState<ProWorkspaceSession>> {
+    private fun mount(
+        initial: ProDocument,
+        narrow: Boolean,
+        startingSession: ProWorkspaceSession = ProWorkspaceSession(panelExpanded = false)
+    ): Pair<androidx.compose.runtime.MutableState<ProDocument>,
+        androidx.compose.runtime.MutableState<ProWorkspaceSession>> {
         val document = mutableStateOf(initial)
-        val session = mutableStateOf(ProWorkspaceSession(panelExpanded = false))
+        val session = mutableStateOf(startingSession)
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, if (narrow) 2f else density.fontScale)) {
@@ -260,6 +274,137 @@ class AndroidProInlineDockTest {
             assertEquals(.7f, document.value.layers.last().x, .001f)
             assertEquals(initial.layers.dropLast(1), document.value.layers.dropLast(1))
             assertEquals(2, session.value.history.undo.size)
+        }
+    }
+
+    @Test fun compactPopulatedStripReachesSubjectBetweenEffectsAndCanvas() {
+        rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        rule.waitUntil(5_000) {
+            rule.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
+        val resolver = rule.activity.contentResolver
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-pro-nav-${System.nanoTime()}.png")
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }))
+        try {
+            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.GREEN)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            } finally { bitmap.recycle() }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            val original = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            val size = ProPixelSize(64, 64)
+            val photo = ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Source photo",
+                layerId = UUID.randomUUID().toString()), size, placementId = UUID.randomUUID().toString())
+            val adjustment = ProLayer("", name = "Upper adjustment", kind = ProLayerKind.ADJUSTMENT,
+                layerId = UUID.randomUUID().toString())
+            val initial = ProDocument(layers = listOf(photo, adjustment), canvasSize = size,
+                background = ProBackground.WHITE)
+            val initialHistory = ProHistory(
+                undo = listOf(ProHistoryEntry(initial.copy(background = ProBackground.BLACK), selectedLayer = 1)),
+                redo = listOf(ProHistoryEntry(initial.copy(background = ProBackground.TRANSPARENT), selectedLayer = 1))
+            )
+            val (document, session) = mount(initial, narrow = true,
+                startingSession = ProWorkspaceSession(documentEstablished = true, entryDocument = initial,
+                    resetDocument = initial, history = initialHistory, panelExpanded = false))
+            rule.onNodeWithTag("workspace-tools").assertIsEnabled().performTouchInput { click(center) }
+            val layer = rule.onNodeWithTag("pro-layer-1").performScrollTo()
+            layer.assertIsNotSelected().performTouchInput { click(center) }
+            layer.assertIsSelected()
+            val (beforeDocument, beforeSession) = rule.runOnIdle { document.value to session.value }
+            assertEquals(1, beforeSession.selectedLayer)
+            assertEquals(initialHistory, beforeSession.history)
+
+            val stripTag = "pro-tool-strip"
+            val strip = rule.onNodeWithTag(stripTag).assertIsDisplayed()
+            val tabs = hasAnyAncestor(hasTestTag(stripTag)) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+            val minimum = 48 * rule.activity.resources.displayMetrics.density
+
+            fun visibleLabels(): List<String> {
+                val viewport = strip.fetchSemanticsNode().boundsInRoot
+                return rule.onAllNodes(tabs).fetchSemanticsNodes()
+                    .mapNotNull { node ->
+                        val label = node.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text
+                        val visible = node.boundsInRoot.intersect(viewport)
+                        if (label != null && visible.width > 0f && visible.height > 0f) visible.left to label else null
+                    }.sortedBy { it.first }.map { it.second }
+            }
+
+            fun neighbors(first: String, second: String): Boolean {
+                val labels = visibleLabels()
+                val index = labels.indexOf(first)
+                return index >= 0 && labels.getOrNull(index + 1) == second
+            }
+
+            fun reachable(label: String): Boolean {
+                val node = rule.onAllNodes(tabs and hasText(label, substring = false))
+                    .fetchSemanticsNodes().singleOrNull() ?: return false
+                val visible = node.boundsInRoot.intersect(strip.fetchSemanticsNode().boundsInRoot)
+                return visible.width + 1 >= maxOf(minimum, node.size.width.toFloat()) &&
+                    visible.height + 1 >= maxOf(minimum, node.size.height.toFloat())
+            }
+
+            fun scrollUntil(description: String, toEnd: Boolean, reached: () -> Boolean) {
+                repeat(14) {
+                    if (reached()) return
+                    strip.performTouchInput {
+                        if (toEnd) swipeLeft(startX = width * .72f, endX = width * .44f, durationMillis = 550)
+                        else swipeRight(startX = width * .28f, endX = width * .56f, durationMillis = 550)
+                    }
+                }
+                assertTrue("Expected $description. Visible peers: ${visibleLabels()}", reached())
+            }
+
+            fun checkSelection(label: String) {
+                rule.onNode(tabs and hasText(label, substring = false)).assertIsSelected()
+                rule.onAllNodes(tabs and isSelected()).assertCountEquals(1)
+                rule.onAllNodesWithTag("pro-active-deck").assertCountEquals(1)
+                rule.onAllNodes(isDialog()).assertCountEquals(0)
+                rule.runOnIdle {
+                    assertEquals(beforeDocument, document.value)
+                    assertEquals(beforeSession.selectedLayer, session.value.selectedLayer)
+                    assertEquals(beforeSession.ownerId, session.value.ownerId)
+                    assertEquals(beforeSession.saveTarget, session.value.saveTarget)
+                    assertEquals(beforeSession.history, session.value.history)
+                    assertEquals(beforeSession.contentRevision, session.value.contentRevision)
+                    assertEquals(beforeSession.sourceRevision, session.value.sourceRevision)
+                }
+            }
+
+            assertFalse("Subject should initially require horizontal scrolling", visibleLabels().contains("Subject"))
+            scrollUntil("a reachable Effects tab", toEnd = true) { reachable("Effects") }
+            rule.onNode(tabs and hasText("Effects", substring = false))
+                .assertIsEnabled().performTouchInput { click(center) }
+            checkSelection("Effects")
+            scrollUntil("Effects immediately before Subject", toEnd = true) { neighbors("Effects", "Subject") }
+            scrollUntil("a reachable Subject immediately before Canvas", toEnd = true) {
+                neighbors("Subject", "Canvas") && reachable("Subject")
+            }
+            rule.onNode(tabs and hasText("Subject", substring = false))
+                .assertIsNotSelected().assertIsEnabled().performTouchInput { click(center) }
+            checkSelection("Subject")
+            rule.onNodeWithTag("pro-subject-panel").assertExists()
+            rule.onNodeWithTag("pro-subject-status").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("Select an image layer to cut out its subject.")
+
+            scrollUntil("a reachable Effects tab to return", toEnd = false) { reachable("Effects") }
+            rule.onNode(tabs and hasText("Effects", substring = false))
+                .assertIsEnabled().performTouchInput { click(center) }
+            checkSelection("Effects")
+            rule.onNodeWithTag("pro-subject-status").assertDoesNotExist()
+            rule.onNodeWithTag("pro-ordered-effects-open").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            rule.onNodeWithTag("pro-canvas").assertIsDisplayed()
+            assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            resolver.delete(uri, null, null)
         }
     }
 
