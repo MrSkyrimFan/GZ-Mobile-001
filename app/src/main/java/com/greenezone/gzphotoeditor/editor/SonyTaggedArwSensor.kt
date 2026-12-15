@@ -34,6 +34,15 @@ internal class SonyTaggedArwSensor private constructor(
             (rawSample(x, row) - floor).toDouble() / (variant.whiteLevel - floor)
         }, { it }, checkActive)
 
+    /** Develop only the native sites sampled by the preview, retaining their full sensor neighbors. */
+    fun writePreviewCameraRow(y: Int, columns: IntArray, target: FloatArray, checkActive: () -> Unit) {
+        require(columns.all { it in 0 until variant.width })
+        variant.writeDemosaicedCameraRow(y, 0, columns.size, target, redGain, blueGain, { x, row ->
+            val floor = black[(row and 1) * 2 + (x and 1)]
+            (rawSample(x, row) - floor).toDouble() / (variant.whiteLevel - floor)
+        }, { it }, checkActive, columns = columns)
+    }
+
     companion object {
         const val MAX_BYTES = 40 * 1024 * 1024
 
@@ -95,6 +104,14 @@ internal class SonyTaggedArwSensor private constructor(
             val blueGain = gains[3] / green
             checkArw(redGain in .125..8.0 && blueGain in .125..8.0,
                 "The Sony RAW as-shot white balance is outside the supported calibration.")
+            // Sparse preview columns must not hide malformed words the full native reader would reject.
+            // The validated buffer is private and immutable; keep each native accessor's range check too.
+            for (index in 0 until count / 2) {
+                if ((index and 4095) == 0) checkActive()
+                checkArw((data.getShort(strip + index * 2).toInt() and 0xffff) <= white,
+                    "A Sony RAW sample exceeds the registered 14-bit range.")
+            }
+            checkActive()
             return SonyTaggedArwSensor(variant, sha, size, data, strip, black, redGain, blueGain)
         }
     }
