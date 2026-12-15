@@ -589,6 +589,85 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun staticCaptionKeepsWholeEmojiAtNamedGifSaveBoundary() {
+        val suffix = UUID.randomUUID().toString().take(8)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-caption-$suffix.gif", "image/gif") { out ->
+            val colors = listOf(Color.RED, Color.BLUE)
+            val recipe = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(out, recipe) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val name = "Caption $suffix"
+        try {
+            val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val original = VideoGifSource.document(context, source)
+            val originalClip = requireNotNull(original.video)
+            var latest = original
+            var publications = 0
+            show(original) { latest = it; publications++ }
+            waitFrame(1)
+
+            fun applyCaption(label: String, entered: String, expected: String): GifDocument {
+                rule.onNodeWithText("Caption", substring = false).performScrollTo().performClick()
+                rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled().performClick()
+                val input = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                input.performTextReplacement(entered)
+                assertEquals("The editor must show only the accepted whole characters", expected,
+                    input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                rule.onNode(hasText("Apply", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsEnabled().performClick()
+                val edited = rule.runOnIdle { latest }
+                assertEquals(expected, edited.edits.creative.text.single().content)
+                assertEquals(originalClip, edited.video)
+                return edited
+            }
+
+            fun saveAndReopen(expected: GifDocument, first: Boolean): NamedProjectRef {
+                rule.onNodeWithText("Options", substring = false).performClick()
+                rule.onNodeWithText("Save project", substring = false).performClick()
+                if (first) {
+                    rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                    rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performClick()
+                }
+                rule.waitUntil(15_000) {
+                    GifStore.loadNamed(context, name)?.content == expected &&
+                        rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+                }
+                val saved = requireNotNull(GifStore.loadNamed(context, name))
+                val beforeOpen = rule.runOnIdle { publications }
+                rule.onNodeWithText("Options", substring = false).performClick()
+                rule.onNodeWithText("Open project…", substring = false).performClick()
+                rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
+                    .performScrollTo().assertIsEnabled().performClick()
+                rule.waitUntil(15_000) { rule.runOnIdle { publications > beforeOpen && latest == expected } }
+                waitFrame(1)
+                assertEquals(expected.edits.creative.text.single().content,
+                    rule.runOnIdle { latest.edits.creative.text.single().content })
+                assertEquals(originalClip.schedule, rule.runOnIdle { requireNotNull(latest.video).schedule })
+                assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+                return saved.project
+            }
+
+            val emoji = "\uD83D\uDE42"
+            val fits = "a".repeat(158) + emoji
+            val prefix = "a".repeat(159)
+            val crosses = prefix + emoji
+            assertEquals(160, fits.length)
+            assertEquals(161, crosses.length)
+            val first = saveAndReopen(applyCaption("Add caption", fits, fits), first = true)
+            val second = saveAndReopen(applyCaption("Edit caption", crosses, prefix), first = false)
+            assertEquals(first.id, second.id)
+            assertNotEquals(first.version, second.version)
+        } finally {
+            GifStore.deleteProject(context, name)
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun timedGraphicBarUsesKeyedTimeAndColorsInActualGifSave() =
         verifyTimedGraphicBar(editOpacity = false)
 
