@@ -2046,15 +2046,15 @@ private fun GifMakerRouteContent(
             }
         },
         onIdentifyDelete = { name ->
-            withContext(Dispatchers.IO) { GifStore.loadNamed(context, name)?.project }
+            withContext(Dispatchers.IO) { GifStore.identifyNamedDelete(context, name) }
         },
         onDelete = { expected ->
             val deleted = withContext(Dispatchers.IO) { GifStore.deleteNamed(context, expected) }
             deleted.also {
                 if (deleted) {
                     finishPhotoTiming()
-                    custody.detach(expected.name)
-                    history = history.withoutSavedProject(expected.name)
+                    custody.detach(expected.project.name)
+                    history = history.withoutSavedProject(expected.project.name)
                     savedNames = GifStore.names(context)
                     persistPhotoSession()
                 }

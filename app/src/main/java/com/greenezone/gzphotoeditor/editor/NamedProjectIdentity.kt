@@ -3,10 +3,13 @@ package com.greenezone.gzphotoeditor.editor
 import android.content.Context
 import androidx.core.util.AtomicFile
 import org.json.JSONObject
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.FilterInputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Base64
@@ -66,10 +69,12 @@ internal val ProjectSaveIntent.expectedProject: NamedProjectRef?
  * Callers hold their store lock across identity, validation and payload IO.
  */
 internal object NamedProjectIdentity {
-    private fun file(context: Context, kind: ProjectKind, name: String): File {
+    private fun file(
+        context: Context, kind: ProjectKind, name: String, createDirectory: Boolean = true
+    ): File {
         val directory = File(context.filesDir,
             "named-project-identities/" + kind.name.lowercase(Locale.ROOT))
-        if (!directory.isDirectory && !directory.mkdirs())
+        if (createDirectory && !directory.isDirectory && !directory.mkdirs())
             throw IOException("Project identity directory is unavailable")
         val key = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(name.toByteArray(Charsets.UTF_8))
@@ -113,6 +118,29 @@ internal object NamedProjectIdentity {
 
     fun reference(context: Context, kind: ProjectKind, name: String, version: String): NamedProjectRef =
         NamedProjectRef(kind, reserve(context, kind, name, payloadExists = true), name, version)
+
+    /** Read an already published identity. The caller holds its named store lock and owns the payload digest. */
+    fun existingReference(context: Context, kind: ProjectKind, name: String, version: String): NamedProjectRef? {
+        if (version.length != 64 || version.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+        return try {
+            val base = file(context, kind, name, createDirectory = false)
+            if (!Files.isRegularFile(base.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+                !Files.notExists(File(base.path + ".bak").toPath(), LinkOption.NOFOLLOW_LINKS) ||
+                !Files.notExists(File(base.path + ".new").toPath(), LinkOption.NOFOLLOW_LINKS)
+            ) return null
+            val id = DataInputStream(base.inputStream()).use { input ->
+                val bytes = ByteArray(36)
+                input.readFully(bytes)
+                if (input.read() != -1) return null
+                canonicalId(bytes.toString(Charsets.UTF_8))
+            }
+            NamedProjectRef(kind, id, name, version)
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
 
     /** Existing legacy callers may delete by name; any later create still gets a new UUID. */
     fun forget(context: Context, kind: ProjectKind, name: String) {

@@ -33,12 +33,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProjectSaveFailure
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreen
+import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
+import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
+import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -190,6 +196,198 @@ class AndroidGifProjectIdentityTest {
         assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
     }
 
+    @Test fun malformedVideoTimesOpenKeepsDirtyNamedGifAndLegacyOpenReindexes() = withProjects { storage ->
+        val workingSource = video("gif_sample_2sec_h264.mp4")
+        val targetSource = video("gif_portrait_motion_fixture.mp4")
+        assertNotEquals(workingSource, targetSource)
+        val originals = listOf(workingSource, targetSource).associateWith { uri ->
+            requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        }
+        val workingInput = VideoGifSource.document(storage, workingSource)
+        val workingClip = requireNotNull(workingInput.video)
+        val workingBytes = originals.getValue(workingSource)
+        val fingerprint = GifVideoFingerprint(NamedProjectIdentity.version(workingBytes), workingBytes.size.toLong())
+        val working = workingInput.copy(video = workingClip.copy(fingerprint = fingerprint))
+        val workingName = "Working video"
+        val malformedName = "Malformed times"
+        val legacyName = "Legacy v2 video"
+        assertTrue(GifStore.save(storage, workingName, working))
+        val savedWorking = requireNotNull(GifStore.loadNamed(storage, workingName))
+        assertEquals(working, savedWorking.content)
+
+        fun namedFile(name: String): File {
+            val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+            return File(storage.filesDir, "gz_gif_projects/$key.gzgif")
+        }
+
+        val targetDocument = VideoGifSource.document(storage, targetSource)
+        val indexed = requireNotNull(targetDocument.video)
+        assertTrue(indexed.sourceTimesMs.size > 2)
+        val currentWire = GifStore.encode(targetDocument)
+        assertEquals(5, JSONObject(currentWire).getInt("version"))
+        assertEquals("A current recipe accepts its exact integral timestamp array",
+            targetDocument, GifStore.decode(currentWire))
+        fun withTimes(value: Any): String = JSONObject(currentWire).apply {
+            getJSONObject("video").put("times", value)
+        }.toString()
+        val emptyTimes = requireNotNull(GifStore.decode(withTimes(JSONArray())))
+        assertEquals(targetDocument.copy(video = indexed.copy(sourceTimesMs = emptyList())), emptyTimes)
+        val firstStamp = indexed.sourceTimesMs.first()
+        for (invalid in listOf(firstStamp.toString(), firstStamp.toDouble() + 0.5, JSONObject.NULL)) {
+            val times = JSONArray(indexed.sourceTimesMs).put(0, invalid)
+            assertNull("A present timestamp must be an exact integer", GifStore.decode(withTimes(times)))
+        }
+        namedFile(malformedName).writeText(withTimes(JSONObject()), Charsets.UTF_8)
+
+        val legacyClip = indexed.copy(
+            startMs = indexed.sourceTimesMs[1], endMs = indexed.durationMs, fps = 8,
+            displayWidth = null, displayHeight = null
+        )
+        val legacy = targetDocument.copy(video = legacyClip)
+        // The 43effa41 v2 writer emitted these seven clip fields without source timestamps or geometry.
+        val legacyWire = JSONObject().apply {
+            put("version", 2)
+            put("delayMs", legacy.delayMs)
+            put("size", legacy.size.name)
+            put("fit", legacy.fit.name)
+            put("aspect", legacy.aspect.name)
+            put("forever", legacy.forever)
+            put("frames", JSONArray(legacy.frames))
+            put("video", JSONObject().apply {
+                put("uri", legacyClip.uri)
+                put("durationMs", legacyClip.durationMs)
+                put("startMs", legacyClip.startMs)
+                put("endMs", legacyClip.endMs)
+                put("fps", legacyClip.fps)
+                put("speed", legacyClip.speedPercent)
+                put("reverse", legacyClip.reverse)
+            })
+        }.toString()
+        assertTrue(requireNotNull(GifStore.decode(legacyWire)?.video).sourceTimesMs.isEmpty())
+        namedFile(legacyName).writeText(legacyWire, Charsets.UTF_8)
+        val records = listOf(workingName, malformedName, legacyName).associateWith { name ->
+            namedFile(name).readBytes()
+        }
+        fun assertFilesIntact() {
+            records.forEach { (name, bytes) -> assertArrayEquals(name, bytes, namedFile(name).readBytes()) }
+            originals.forEach { (uri, bytes) ->
+                assertArrayEquals(uri.toString(), bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+        }
+
+        var retained = GifWorkspaceSession()
+        current = GifDocument()
+        rule.setContent {
+            val base = LocalContext.current
+            val context = remember(base) { isolate(base, storage.filesDir) }
+            var document by remember { mutableStateOf(GifDocument()) }
+            var session by remember { mutableStateOf(GifWorkspaceSession()) }
+            CompositionLocalProvider(LocalContext provides context) {
+                GifMakerScreenContent(document, { document = it; current = it }, {}, {},
+                    session, { session = it; retained = it })
+            }
+        }
+
+        val dialog = hasAnyAncestor(isDialog())
+        val options = hasText("Options", substring = false) and hasClickAction() and isEnabled()
+        val open = hasText("Open project…", substring = false) and hasClickAction() and isEnabled()
+        fun chooseSaved(name: String) {
+            rule.waitUntil(15_000) { rule.onAllNodes(options).fetchSemanticsNodes().size == 1 }
+            rule.onNode(options).assertIsDisplayed().performClick()
+            rule.waitUntil(15_000) { rule.onAllNodes(open).fetchSemanticsNodes().size == 1 }
+            rule.onNode(open).assertIsDisplayed().performClick()
+            val row = hasText(name, substring = false) and hasClickAction() and isEnabled() and dialog
+            rule.onNode(row).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+        }
+        fun acceptProvisionalDiscard() {
+            rule.onNode(hasText("Save the current GIF project before leaving these edits?", substring = false) and dialog)
+                .assertIsDisplayed()
+            rule.onNode(hasText("Discard", substring = false) and hasClickAction() and dialog)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        chooseSaved(workingName)
+        waitVideo(workingSource, false)
+        assertEquals(savedWorking.project, rule.runOnIdle { retained.identity?.project })
+        val reverse = rule.onNode(hasText("Reverse", substring = false) and hasClickAction())
+        reverse.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        val dirty = working.copy(video = requireNotNull(working.video).copy(reverse = true))
+        rule.waitUntil(15_000) { current == dirty }
+        reverse.assertIsSelected().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { current == working }
+        val undo = rule.onNodeWithContentDescription("Undo", substring = false)
+        val redo = rule.onNodeWithContentDescription("Redo", substring = false)
+        undo.assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { current == dirty }
+
+        val selected = 2
+        val count = GifVideoMath.frameCount(requireNotNull(dirty.video))
+        assertTrue(count > selected)
+        val scrub = rule.onNodeWithContentDescription("Scrub GIF frames", substring = false)
+        scrub.performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(selected.toFloat())) }
+        val preview = hasContentDescription("GIF preview, frame ${selected + 1}", substring = false)
+        rule.waitUntil(15_000) { rule.onAllNodes(preview).fetchSemanticsNodes().size == 1 }
+        rule.onNode(preview).assertIsDisplayed()
+        val selectedLabel = rule.onNodeWithText("Frame ${selected + 1} of $count", substring = false)
+        selectedLabel.performScrollTo().assertIsDisplayed()
+
+        // The real recovery checkpoint samples live history, owner and seek, even when no named Save fires.
+        rule.waitUntil(20_000) {
+            val capture = GifRootRecoveryStore.read(storage).draft?.capture
+            capture != null && capture.document == dirty && capture.session.videoPosition == selected &&
+                capture.session.videoSeek == selected && capture.session.history.undo.isNotEmpty() &&
+                capture.session.history.redo.isNotEmpty()
+        }
+        val checkpoint = GifRootRecoveryStore.read(storage)
+        val before = requireNotNull(checkpoint.draft).capture
+        val workingOwner = requireNotNull(before.session.identity)
+        assertEquals(savedWorking.project, workingOwner.project)
+        assertEquals(working, workingOwner.baseline)
+        assertEquals(working, before.session.history.undo.last().document)
+        assertEquals(working, before.session.history.redo.single().document)
+
+        chooseSaved(malformedName)
+        acceptProvisionalDiscard()
+        val unreadable = "Could not read the saved project or its source file."
+        awaitText(unreadable)
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() &&
+                rule.onAllNodes(options).fetchSemanticsNodes().size == 1 &&
+                rule.onAllNodes(preview).fetchSemanticsNodes().size == 1
+        }
+        rule.onNodeWithText(unreadable, substring = false).assertIsDisplayed()
+        rule.onNode(preview).assertIsDisplayed()
+        selectedLabel.performScrollTo().assertIsDisplayed()
+        reverse.assertIsSelected()
+        undo.assertIsEnabled()
+        redo.assertIsEnabled()
+        assertEquals(dirty, rule.runOnIdle { current })
+        assertEquals(workingOwner, rule.runOnIdle { retained.identity })
+        assertEquals(checkpoint, GifRootRecoveryStore.read(storage))
+        assertEquals(savedWorking, GifStore.loadNamed(storage, workingName))
+        assertFilesIntact()
+
+        chooseSaved(legacyName)
+        acceptProvisionalDiscard()
+        waitVideo(targetSource, false)
+        rule.waitUntil(15_000) {
+            current == legacy && rule.runOnIdle { retained.identity?.project?.name == legacyName }
+        }
+        val opened = requireNotNull(GifStore.loadNamed(storage, legacyName))
+        val openedOwner = requireNotNull(rule.runOnIdle { retained.identity })
+        assertEquals(opened.project, openedOwner.project)
+        assertNotEquals(workingOwner.ownerId, openedOwner.ownerId)
+        assertNotEquals(savedWorking.project.id, opened.project.id)
+        assertEquals(NamedProjectIdentity.version(records.getValue(legacyName)), opened.project.version)
+        assertEquals(legacy, opened.content)
+        val reopenedClip = requireNotNull(rule.runOnIdle { current.video })
+        assertEquals(indexed.sourceTimesMs, reopenedClip.sourceTimesMs)
+        assertEquals(GifVideoMath.frameTimesMs(legacyClip), GifVideoMath.frameTimesMs(reopenedClip))
+        assertEquals(GifVideoMath.frameDelaysMs(legacyClip), GifVideoMath.frameDelaysMs(reopenedClip))
+        assertFilesIntact()
+    }
+
     @Test fun photoRecipesKeepTheirPixelsAndTimingAcrossSaveAndFreshOpen() = withProjects { storage ->
         val red = photo("gz-project-red.png", Color.RED)
         val blue = photo("gz-project-blue.png", Color.BLUE)
@@ -318,6 +516,190 @@ class AndroidGifProjectIdentityTest {
         videoOpen("New GIF recipe")
         waitPhotoColor(Color.RED)
         assertEquals(working, current)
+    }
+
+    @Test fun unreadableNamedGifDeleteRejectsReplacementAndReclaimsOneSlot() = withProjects { storage ->
+        val red = photo("gz-unreadable-shelf-red.png", Color.RED)
+        val blue = photo("gz-unreadable-shelf-blue.png", Color.BLUE)
+        val originals = listOf(red, blue).associateWith { uri ->
+            requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        }
+        val recipe = GifDocument(frames = listOf(red.toString(), blue.toString()))
+        val protected = (1..11).associate { slot -> "Protected GIF $slot" to recipe.copy(delayMs = 350 + 10 * slot) }
+        val editingName = "Protected GIF 1"
+        val brokenName = "Broken saved GIF"
+        val newName = "Fresh shelf GIF"
+
+        fun namedFile(name: String): File {
+            val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+            return File(storage.filesDir, "gz_gif_projects/$key.gzgif")
+        }
+
+        protected.forEach { (name, document) -> assertTrue(GifStore.save(storage, name, document)) }
+        val protectedRecords = protected.keys.associateWith { name -> requireNotNull(GifStore.loadNamed(storage, name)) }
+        val protectedBytes = protected.keys.associateWith { name -> namedFile(name).readBytes() }
+        val created = GifStore.saveNamed(storage, ProjectSaveIntent.Create(brokenName), recipe)
+        assertTrue("The controlled record must first be acknowledged", created is ProjectSaveResult.Saved)
+        val acknowledged = (created as ProjectSaveResult.Saved).project
+        assertEquals(acknowledged, GifStore.loadNamed(storage, brokenName)?.project)
+        val controlled = namedFile(brokenName)
+        val acknowledgedBytes = controlled.readBytes()
+        assertEquals(acknowledged.version, NamedProjectIdentity.version(acknowledgedBytes))
+
+        fun removeRootFrames(bytes: ByteArray): ByteArray {
+            val malformed = JSONObject(bytes.toString(Charsets.UTF_8)).apply {
+                assertNotNull("The acknowledged recipe must contain root frames", remove("frames"))
+            }.toString().toByteArray(Charsets.UTF_8)
+            controlled.writeBytes(malformed)
+            assertArrayEquals(malformed, controlled.readBytes())
+            assertNull(GifStore.loadNamed(storage, brokenName))
+            return malformed
+        }
+
+        val malformedBytes = removeRootFrames(acknowledgedBytes)
+        val fullShelf = protected.keys + brokenName
+        assertEquals(fullShelf, GifStore.names(storage).toSet())
+
+        mount(storage.filesDir)
+        videoOpen(editingName)
+        waitPhotoColor(Color.RED)
+        rule.onNodeWithText("Timing", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Play once", substring = false).assertIsDisplayed().performClick()
+        val working = protected.getValue(editingName).copy(forever = false)
+        rule.waitUntil(15_000) { current == working }
+
+        val dialog = hasAnyAncestor(isDialog())
+        fun dialogText(text: String) = hasText(text, substring = false) and dialog
+        fun dialogAction(text: String) = dialogText(text) and hasClickAction()
+        fun requireDialog(title: String) {
+            rule.waitUntil(15_000) { rule.onAllNodes(dialogText(title)).fetchSemanticsNodes().size == 1 }
+            rule.onAllNodes(isDialog()).assertCountEquals(1)
+            rule.onNode(dialogText(title)).assertIsDisplayed()
+        }
+        fun clickDialogAction(text: String) {
+            val action = dialogAction(text)
+            rule.onAllNodes(action).assertCountEquals(1)
+            rule.onNode(action).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        fun requireShelf(hasControlledRow: Boolean) {
+            requireDialog("Saved GIF projects")
+            rule.onAllNodes(dialogAction(brokenName)).assertCountEquals(if (hasControlledRow) 1 else 0)
+            rule.onAllNodes(hasContentDescription("Delete $brokenName", substring = false) and dialog)
+                .assertCountEquals(if (hasControlledRow) 1 else 0)
+        }
+        fun requestDelete() {
+            val delete = hasContentDescription("Delete $brokenName", substring = false) and hasClickAction() and dialog
+            rule.onAllNodes(delete).assertCountEquals(1)
+            rule.onNode(delete).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            requireDialog("Delete GIF project?")
+            rule.onNode(dialogText("Delete “$brokenName”? Your source media and current edits stay available."))
+                .assertIsDisplayed()
+            rule.onNode(dialogAction("Delete")).assertIsEnabled()
+        }
+        fun assertWorkingAndUnrelatedRecords() {
+            assertEquals(working, rule.runOnIdle { current })
+            protectedRecords.forEach { (name, record) ->
+                assertEquals(name, record, GifStore.loadNamed(storage, name))
+                assertArrayEquals(name, protectedBytes.getValue(name), namedFile(name).readBytes())
+            }
+            originals.forEach { (uri, bytes) ->
+                assertArrayEquals(uri.toString(), bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+        }
+        fun submitNewName() {
+            videoFile("Save project as…")
+            requireDialog("Save GIF project as")
+            val name = hasSetTextAction() and dialog
+            rule.onAllNodes(name).assertCountEquals(1)
+            rule.onNode(name).assertIsDisplayed().performTextReplacement(newName)
+            clickDialogAction("Save")
+        }
+
+        submitNewName()
+        requireDialog("GIF project not saved")
+        rule.onNode(dialogText("The saved GIF project list is full (12 projects). Delete a saved project to free a slot."))
+            .assertIsDisplayed()
+        clickDialogAction("Cancel")
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+        assertEquals(fullShelf, GifStore.names(storage).toSet())
+        assertNull(GifStore.loadNamed(storage, newName))
+
+        videoFile("Open project…")
+        requireShelf(hasControlledRow = true)
+        requestDelete()
+        clickDialogAction("Cancel")
+        requireShelf(hasControlledRow = true)
+        assertArrayEquals(malformedBytes, controlled.readBytes())
+        assertEquals(fullShelf, GifStore.names(storage).toSet())
+        assertWorkingAndUnrelatedRecords()
+
+        requestDelete()
+        // A whitespace-only change preserves the malformed structure while changing the raw digest.
+        val changedMalformedBytes = malformedBytes + "\n".toByteArray(Charsets.UTF_8)
+        assertFalse(JSONObject(changedMalformedBytes.toString(Charsets.UTF_8)).has("frames"))
+        val changedDigest = NamedProjectIdentity.version(changedMalformedBytes)
+        assertNotEquals(NamedProjectIdentity.version(malformedBytes), changedDigest)
+        controlled.writeBytes(changedMalformedBytes)
+        requireDialog("Delete GIF project?")
+        clickDialogAction("Delete")
+        requireShelf(hasControlledRow = true)
+        rule.onNode(dialogText("Could not delete this GIF project.")).assertIsDisplayed()
+        assertArrayEquals(changedMalformedBytes, controlled.readBytes())
+        assertNull(GifStore.loadNamed(storage, brokenName))
+        assertEquals(fullShelf, GifStore.names(storage).toSet())
+        assertWorkingAndUnrelatedRecords()
+
+        requestDelete()
+        // Replace binds the still-present, malformed bytes by their exact digest and existing UUID.
+        val stale = acknowledged.copy(version = changedDigest)
+        val replacement = recipe.copy(delayMs = 790)
+        val replaced = GifStore.saveNamed(storage, ProjectSaveIntent.Replace(stale), replacement)
+        assertTrue("The same named record must be replaced while confirmation is open", replaced is ProjectSaveResult.Saved)
+        val replacementRef = (replaced as ProjectSaveResult.Saved).project
+        val replacementBytes = controlled.readBytes()
+        assertEquals(stale.id, replacementRef.id)
+        assertEquals(stale.name, replacementRef.name)
+        assertNotEquals(stale.version, replacementRef.version)
+        assertEquals(replacementRef.version, NamedProjectIdentity.version(replacementBytes))
+        requireDialog("Delete GIF project?")
+        clickDialogAction("Delete")
+        requireShelf(hasControlledRow = true)
+        rule.onNode(dialogText("Could not delete this GIF project.")).assertIsDisplayed()
+        val loaded = requireNotNull(GifStore.loadNamed(storage, brokenName))
+        assertEquals(replacementRef, loaded.project)
+        assertEquals(replacement, loaded.content)
+        assertArrayEquals(replacementBytes, controlled.readBytes())
+        assertEquals(fullShelf, GifStore.names(storage).toSet())
+        assertWorkingAndUnrelatedRecords()
+
+        removeRootFrames(replacementBytes)
+        requestDelete()
+        clickDialogAction("Delete")
+        requireShelf(hasControlledRow = false)
+        rule.onNode(dialogText("Could not delete this GIF project.")).assertDoesNotExist()
+        assertFalse(controlled.exists())
+        assertNull(GifStore.loadNamed(storage, brokenName))
+        assertEquals(protected.keys, GifStore.names(storage).toSet())
+        assertWorkingAndUnrelatedRecords()
+        clickDialogAction("Close")
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+        waitPhotoColor(Color.RED)
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == protected.getValue(editingName) }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == working }
+        assertWorkingAndUnrelatedRecords()
+
+        submitNewName()
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() &&
+                GifStore.loadNamed(storage, newName)?.content == working
+        }
+        rule.onNodeWithText("GIF project saved", substring = false).assertIsDisplayed()
+        assertEquals(protected.keys + newName, GifStore.names(storage).toSet())
+        assertNull(GifStore.loadNamed(storage, brokenName))
+        assertWorkingAndUnrelatedRecords()
     }
 
     @Test fun stalePhotoUpdateAndReplaceRequireAnExplicitNewProject() = withProjects { storage ->
