@@ -185,6 +185,31 @@ internal class ProCloneStackSample private constructor(
             return left to top
         }
 
+        private fun visibleClippedPhotoId(
+            document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling
+        ): String? {
+            if (sampling != ProCloneSampling.VISIBLE || tree.roots.size != 2) return null
+            val target = tree.roots[0] as? ProLayerNode.Layer ?: return null
+            if (target.id != targetId || target.clippingBase != null) return null
+            val group = tree.roots[1] as? ProLayerNode.Group ?: return null
+            if (group.compositing != ProGroupCompositing.ISOLATED || !group.visible ||
+                group.opacity <= 0f || group.mask != null || group.effectStack != null ||
+                group.children.size != 2) return null
+
+            val base = group.children[0] as? ProLayerNode.Layer ?: return null
+            val clipped = group.children[1] as? ProLayerNode.Layer ?: return null
+            if (base.clippingBase != null || clipped.clippingBase != base.id) return null
+
+            // The scope filter must retain the base. Otherwise the clipped photo would lose its coverage.
+            val baseLayer = document.layers.getOrNull(document.indexOfLayerId(base.id)) ?: return null
+            val clippedLayer = document.layers.getOrNull(document.indexOfLayerId(clipped.id)) ?: return null
+            if (!listOf(baseLayer, clippedLayer).all {
+                    it.kind == ProLayerKind.IMAGE && it.visible && it.opacity > 0f &&
+                        it.blend == ProBlend.NORMAL && it.rotationDegrees == 0f && it.mask == null
+                }) return null
+            return clipped.id
+        }
+
         /** Each isolated ancestor masks its retained children before applying its own opacity. */
         private fun sampledGroupTree(
             document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling
@@ -211,12 +236,13 @@ internal class ProCloneStackSample private constructor(
                 ProCloneSampling.CURRENT_AND_BELOW -> throughTarget
                 ProCloneSampling.ORIGINAL -> return null
             }
+            val clippedPhotoId = visibleClippedPhotoId(document, tree, targetId, sampling)
             fun visibleNodes(nodes: List<ProLayerNode>, insideGroup: Boolean): List<ProLayerNode>? {
                 val participating = mutableListOf<ProLayerNode>()
                 for (node in nodes) {
                     when (node) {
                         is ProLayerNode.Layer -> {
-                            if (node.clippingBase != null) return null
+                            if (node.clippingBase != null && node.id != clippedPhotoId) return null
                             val layer = document.layers.getOrNull(document.indexOfLayerId(node.id)) ?: return null
                             if (insideGroup && layer.kind != ProLayerKind.IMAGE) return null
                             if (layer.visible && layer.opacity > 0f) participating += node
