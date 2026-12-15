@@ -118,7 +118,7 @@ class AndroidRegularPhotoPackageRouteTest {
                     lateinit var mounted: NativeRegularState
                     lateinit var saved: NativeRegularState
                     val priorName = "Protected receiver"
-                    val priorNamedEdit = EditDocument(flipHorizontal = true)
+                    val priorNamedEdit = EditDocument(mirrored = true)
                     assertTrue(ProjectStore.save(receiving.storage, priorName, prior, priorNamedEdit))
                     val priorNamed = requireNotNull(ProjectStore.loadNamed(receiving.storage, priorName))
                     assertEquals(prior, priorNamed.content.image)
