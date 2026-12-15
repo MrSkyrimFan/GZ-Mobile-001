@@ -415,10 +415,9 @@ class AndroidProInlineDockTest {
     }
 
     @Test fun defaultPopulatedStripEntersLayersWithTabThenActivatesSelect() {
-        val activity = rule.activity
-        rule.runOnIdle { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-        rule.waitUntil(5_000) {
-            activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        rule.waitUntil("current Pro activity reached landscape", 5_000) {
+            rule.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         }
         val initial = fixture()
         val history = ProHistory(
@@ -429,6 +428,15 @@ class AndroidProInlineDockTest {
             documentEstablished = true, selectedLayer = 1, entryDocument = initial, resetDocument = initial,
             history = history
         ))
+        val activity = rule.activity
+        val decor = rule.runOnUiThread { activity.window.decorView }
+        fun currentWindowFocused(): Boolean = rule.runOnUiThread {
+            !activity.isDestroyed && decor.isAttachedToWindow && decor.hasWindowFocus()
+        }
+        rule.waitUntil("current Pro activity window is attached and focused", 5_000) {
+            currentWindowFocused()
+        }
+
         val stripTag = "pro-tool-strip"
         val layersTag = "pro-tool-layers"
         val selectTag = "pro-tool-select"
@@ -450,8 +458,8 @@ class AndroidProInlineDockTest {
             return bounds.width + 1 >= maxOf(minimum, tab.size.width.toFloat()) &&
                 bounds.height + 1 >= maxOf(minimum, tab.size.height.toFloat())
         }
-        rule.waitUntil("focused Pro window and fully reachable default Layers", 5_000) {
-            rule.runOnUiThread { activity.hasWindowFocus() } && fullyReachable(layersTag)
+        rule.waitUntil("fully reachable default Layers in the mounted Pro strip", 5_000) {
+            fullyReachable(layersTag)
         }
         strip.assertIsDisplayed()
         assertEquals(LayoutDirection.Ltr, strip.fetchSemanticsNode().layoutInfo.layoutDirection)
@@ -477,7 +485,7 @@ class AndroidProInlineDockTest {
             rule.onAllNodes(isDialog()).assertCountEquals(0)
             assertCustody()
         }
-        fun inTouchMode(): Boolean = rule.runOnUiThread { activity.window.decorView.isInTouchMode }
+        fun inTouchMode(): Boolean = rule.runOnUiThread { decor.isInTouchMode }
         fun observeFocus(): String {
             val focus = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { node ->
                 val label = node.config.getOrNull(SemanticsProperties.TestTag)
@@ -503,7 +511,7 @@ class AndroidProInlineDockTest {
             SystemClock.uptimeMillis() < deadline
         ) {
             assertTrue("Pro lost window focus during Tab traversal. Started $initialFocus, recent $trace",
-                rule.runOnUiThread { activity.hasWindowFocus() })
+                currentWindowFocused())
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
             rule.waitForIdle()
             presses++
@@ -517,7 +525,7 @@ class AndroidProInlineDockTest {
             1, rule.onAllNodes(focusedTabs).fetchSemanticsNodes().size
         )
         assertFalse("The strip still reports touch mode after native Tab. Recent $trace", inTouchMode())
-        assertTrue(rule.runOnUiThread { activity.hasWindowFocus() })
+        assertTrue(currentWindowFocused())
         assertTrue("The first strip focus must land on the fully reachable Layers tab", fullyReachable(layersTag))
         assertTrue(
             "Expected first native strip entry on Layers. Started $initialFocus, recent $trace",
