@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="Android ordinary shard" tests="4" errors="0" failures="0" skipped="0">
+  <testcase classname="com.greenezone.gzphotoeditor.ProRepairHardnessUiTest" name="selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProRepairHardnessUiTest" name="cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProRepairStrengthUiTest" name="cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength" />
+  <testcase classname="com.greenezone.gzphotoeditor.ProRepairStrengthUiTest" name="selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery" />
+</testsuite>

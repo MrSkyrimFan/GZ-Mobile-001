@@ -1,0 +1,6 @@
+{
+  "ordinary.capture-exit-code.txt": "0\n",
+  "ordinary.exit-code.txt": "0\n",
+  "ordinary.guest-exit-proof.txt": "0\n",
+  "runner-status.txt": "ordinary=0\nrecovery=not-requested\n"
+}

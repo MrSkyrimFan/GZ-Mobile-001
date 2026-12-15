@@ -1,0 +1,70 @@
+{
+  "api": 35,
+  "app": "c81f3d470bcd9c9313d89a15b04422f514692cd1",
+  "archive": "b52908409add2e0b01e8bdcd6ecf1f50e8ad0bf6d45fd1971c6639dffb6fa9fa",
+  "attempt": 1,
+  "check": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+  "files": {
+    "ordinary.instrumentation.txt": "0781be574f1df93a5abedc6157e1b134e0a41c0b852e0407870506f34805f186",
+    "ordinary/TEST-android-shard.xml": "8f74611a649d7228449012c60cd87a7a720cc6dccbc2aef699359d5c1fce660e"
+  },
+  "heap": "192m",
+  "run": 49639570917,
+  "signed_sha256": [
+    "08364e585dae2890dbec5c3ba17342cf88399957fcfd8f02e1612e28c42044f0",
+    "a0a97ae935c3f74a68ae0e4ed27bbb58b8283b21b295a42dffd4deee233eed86"
+  ],
+  "verified": {
+    "junit": {
+      "passes": [
+        "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+        "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery"
+      ],
+      "seconds": null
+    },
+    "raw_events": [
+      [
+        "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+        1,
+        1
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealHardnessKeepsFrozenPixelsThroughRefusalAndRecovery",
+        1,
+        0
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+        2,
+        1
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness",
+        2,
+        0
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        3,
+        1
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        3,
+        0
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+        4,
+        1
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+        4,
+        0
+      ]
+    ]
+  }
+}

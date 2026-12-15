@@ -1,0 +1,9 @@
+{
+  "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+  "guest-dispatch.exit-code.txt": "0\n",
+  "guest-terminal.txt": "0\n",
+  "ordinary.capture-exit-code.txt": "0\n",
+  "ordinary.exit-code.txt": "0\n",
+  "ordinary.guest-exit-proof.txt": "0\n",
+  "runner-status.txt": "ordinary=0\nrecovery=not-requested\n"
+}

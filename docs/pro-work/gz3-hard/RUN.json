@@ -1,0 +1,510 @@
+{
+  "run": {
+    "id": 49639570917,
+    "run_attempt": 1,
+    "event": "push",
+    "head_sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+    "head_branch": "gpt/gz3-hard-check-1215",
+    "name": "Verify Pro repair Hardness and Strength on the recovery host",
+    "path": ".github/workflows/android-sharded-pilot.yml",
+    "created_at": "2026-12-15T20:27:03Z",
+    "updated_at": "2026-12-15T20:37:08Z",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49639570917",
+    "head_commit": {
+      "id": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+      "tree_id": "673a09790f93ca76f4bf828b44049432b4b20c3c",
+      "timestamp": "2026-12-15T20:24:12Z"
+    }
+  },
+  "statusRequests": [
+    "2026-12-15 20:27:10 UTC",
+    "2026-12-15 20:30:17 UTC",
+    "2026-12-15 20:34:51 UTC",
+    "2026-12-15 20:37:59 UTC"
+  ],
+  "jobs": {
+    "input": {
+      "id": 152882492444,
+      "name": "inputs",
+      "run_id": 49639570917,
+      "run_attempt": 1,
+      "head_sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T20:27:06Z",
+      "completed_at": "2026-12-15T20:32:37Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49639570917/job/152882492444",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T20:27:07Z",
+          "completed_at": "2026-12-15T20:27:09Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T20:27:09Z",
+          "completed_at": "2026-12-15T20:27:12Z"
+        },
+        {
+          "name": "Verify the application source pin",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T20:27:12Z",
+          "completed_at": "2026-12-15T20:27:12Z"
+        },
+        {
+          "name": "Check the two runner selector modes before provisioning an emulator",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T20:27:12Z",
+          "completed_at": "2026-12-15T20:27:12Z"
+        },
+        {
+          "name": "Select the four affected Hardness and Strength methods",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T20:27:12Z",
+          "completed_at": "2026-12-15T20:27:12Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T20:27:12Z",
+          "completed_at": "2026-12-15T20:27:12Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T20:27:12Z",
+          "completed_at": "2026-12-15T20:27:19Z"
+        },
+        {
+          "name": "Run sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T20:27:19Z",
+          "completed_at": "2026-12-15T20:27:21Z"
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-15T20:27:21Z",
+          "completed_at": "2026-12-15T20:27:29Z"
+        },
+        {
+          "name": "Verify brand and no forbidden permissions",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-15T20:27:29Z",
+          "completed_at": "2026-12-15T20:27:29Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-15T20:27:29Z",
+          "completed_at": "2026-12-15T20:27:34Z"
+        },
+        {
+          "name": "Extract all eleven canonical RAW originals from the verified Pro 5 test APK",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-15T20:27:34Z",
+          "completed_at": "2026-12-15T20:27:34Z"
+        },
+        {
+          "name": "Verify existing and provision missing RAW fixtures",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-15T20:27:34Z",
+          "completed_at": "2026-12-15T20:27:34Z"
+        },
+        {
+          "name": "Verify JVM and assemble one exact app and instrumentation pair",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-15T20:27:34Z",
+          "completed_at": "2026-12-15T20:32:28Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-15T20:32:28Z",
+          "completed_at": "2026-12-15T20:32:34Z"
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-15T20:32:34Z",
+          "completed_at": "2026-12-15T20:32:34Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-15T20:32:34Z",
+          "completed_at": "2026-12-15T20:32:35Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30,
+          "started_at": "2026-12-15T20:32:35Z",
+          "completed_at": "2026-12-15T20:32:35Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-15T20:32:35Z",
+          "completed_at": "2026-12-15T20:32:35Z"
+        }
+      ]
+    },
+    "hard29": {
+      "id": 152886479073,
+      "name": "Pro hardness API 29",
+      "run_id": 49639570917,
+      "run_attempt": 1,
+      "head_sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T20:32:39Z",
+      "completed_at": "2026-12-15T20:35:44Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49639570917/job/152886479073",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T20:32:40Z",
+          "completed_at": "2026-12-15T20:32:42Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T20:32:42Z",
+          "completed_at": "2026-12-15T20:32:47Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T20:32:47Z",
+          "completed_at": "2026-12-15T20:32:50Z"
+        },
+        {
+          "name": "Verify the exact shared app and test APK bytes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T20:32:50Z",
+          "completed_at": "2026-12-15T20:32:50Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T20:32:50Z",
+          "completed_at": "2026-12-15T20:32:50Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T20:32:50Z",
+          "completed_at": "2026-12-15T20:33:00Z"
+        },
+        {
+          "name": "Run sdkmanager \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T20:33:00Z",
+          "completed_at": "2026-12-15T20:33:02Z"
+        },
+        {
+          "name": "Enable KVM",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T20:33:02Z",
+          "completed_at": "2026-12-15T20:33:02Z"
+        },
+        {
+          "name": "Run the exact mounted workflows on each Android tier",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-15T20:33:02Z",
+          "completed_at": "2026-12-15T20:35:41Z"
+        },
+        {
+          "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-15T20:35:41Z",
+          "completed_at": "2026-12-15T20:35:41Z"
+        },
+        {
+          "name": "Verify exact precheck identities",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-15T20:35:41Z",
+          "completed_at": "2026-12-15T20:35:41Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-15T20:35:41Z",
+          "completed_at": "2026-12-15T20:35:42Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23,
+          "started_at": "2026-12-15T20:35:42Z",
+          "completed_at": "2026-12-15T20:35:42Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 24,
+          "started_at": "2026-12-15T20:35:42Z",
+          "completed_at": "2026-12-15T20:35:42Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25,
+          "started_at": "2026-12-15T20:35:42Z",
+          "completed_at": "2026-12-15T20:35:42Z"
+        }
+      ]
+    },
+    "hard35": {
+      "id": 152886479245,
+      "name": "Pro hardness API 35",
+      "run_id": 49639570917,
+      "run_attempt": 1,
+      "head_sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T20:32:40Z",
+      "completed_at": "2026-12-15T20:37:08Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49639570917/job/152886479245",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T20:32:41Z",
+          "completed_at": "2026-12-15T20:32:43Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T20:32:43Z",
+          "completed_at": "2026-12-15T20:32:47Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T20:32:47Z",
+          "completed_at": "2026-12-15T20:32:56Z"
+        },
+        {
+          "name": "Verify the exact shared app and test APK bytes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T20:32:56Z",
+          "completed_at": "2026-12-15T20:32:57Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T20:32:57Z",
+          "completed_at": "2026-12-15T20:32:57Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T20:32:57Z",
+          "completed_at": "2026-12-15T20:33:09Z"
+        },
+        {
+          "name": "Run sdkmanager \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T20:33:09Z",
+          "completed_at": "2026-12-15T20:33:10Z"
+        },
+        {
+          "name": "Enable KVM",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T20:33:10Z",
+          "completed_at": "2026-12-15T20:33:11Z"
+        },
+        {
+          "name": "Run the exact mounted workflows on each Android tier",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-15T20:33:11Z",
+          "completed_at": "2026-12-15T20:37:02Z"
+        },
+        {
+          "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-15T20:37:02Z",
+          "completed_at": "2026-12-15T20:37:02Z"
+        },
+        {
+          "name": "Verify exact precheck identities",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-15T20:37:02Z",
+          "completed_at": "2026-12-15T20:37:02Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-15T20:37:02Z",
+          "completed_at": "2026-12-15T20:37:05Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23,
+          "started_at": "2026-12-15T20:37:05Z",
+          "completed_at": "2026-12-15T20:37:05Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 24,
+          "started_at": "2026-12-15T20:37:05Z",
+          "completed_at": "2026-12-15T20:37:05Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25,
+          "started_at": "2026-12-15T20:37:05Z",
+          "completed_at": "2026-12-15T20:37:05Z"
+        }
+      ]
+    }
+  },
+  "artifacts": {
+    "input": {
+      "id": 16926038409,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "workflow_run": {
+        "id": 49639570917,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-hard-check-1215",
+        "head_sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4"
+      },
+      "size_in_bytes": 213728879,
+      "digest": "sha256:df55cd6c3ed3a0199f0147d6c0f638807b7cf97fb3676bc67fe78c249768bd45",
+      "created_at": "2026-12-15T20:32:34Z",
+      "expires_at": "2027-03-15T20:27:03Z"
+    },
+    "hard29": {
+      "id": 16927352117,
+      "name": "pilot-precheck-api-29",
+      "workflow_run": {
+        "id": 49639570917,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-hard-check-1215",
+        "head_sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4"
+      },
+      "size_in_bytes": 404303,
+      "digest": "sha256:a136e03f835ddee336dfbe0a71e1588be9c7e7f147dc446a860307ff5efb5ca7",
+      "created_at": "2026-12-15T20:35:42Z",
+      "expires_at": "2027-03-15T20:27:03Z"
+    },
+    "hard35": {
+      "id": 16928560756,
+      "name": "pilot-precheck-api-35",
+      "workflow_run": {
+        "id": 49639570917,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-hard-check-1215",
+        "head_sha": "6eed3a8caec5555bb30c67d6e2c5ba3b62b202f4"
+      },
+      "size_in_bytes": 1578895,
+      "digest": "sha256:b52908409add2e0b01e8bdcd6ecf1f50e8ad0bf6d45fd1971c6639dffb6fa9fa",
+      "created_at": "2026-12-15T20:37:04Z",
+      "expires_at": "2027-03-15T20:27:03Z"
+    }
+  }
+}
