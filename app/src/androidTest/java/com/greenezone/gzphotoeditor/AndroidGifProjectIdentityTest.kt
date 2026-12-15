@@ -35,6 +35,7 @@ import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreen
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -447,6 +448,88 @@ class AndroidGifProjectIdentityTest {
         rule.waitUntil(15_000) { current == working }
         waitPhotoColor(Color.RED)
         assertEquals(working, current)
+        originals.forEach { (uri, bytes) ->
+            assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        }
+    }
+
+    @Test fun failedNamedLegacyUpdateKeepsAcknowledgedGifOpenable() = withProjects { storage ->
+        val red = photo("gz-legacy-update-red.png", Color.RED)
+        val blue = photo("gz-legacy-update-blue.png", Color.BLUE)
+        val originals = listOf(red, blue).associateWith { uri ->
+            requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        }
+        val name = "Legacy GIF update"
+        val legacy = GifDocument(frames = listOf(red.toString(), blue.toString()), delayMs = 105)
+        assertTrue(GifStore.save(storage, name, legacy))
+        val before = requireNotNull(GifStore.loadNamed(storage, name))
+        val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+        val base = File(storage.filesDir, "gz_gif_projects/$key.gzgif")
+        val acknowledged = base.readBytes()
+        assertEquals(5, JSONObject(acknowledged.toString(Charsets.UTF_8)).getInt("version"))
+
+        fun adoptHolds(): GifDocument {
+            rule.onNodeWithText("Timing").performScrollTo().performClick()
+            rule.onNodeWithText("Set individual holds").performScrollTo().performClick()
+            rule.waitUntil(15_000) { current.photoTrack != null }
+            val draft = current
+            val track = requireNotNull(draft.photoTrack)
+            assertEquals(legacy.frames, track.frames.map { it.uri })
+            assertEquals(listOf(110, 110), track.frames.map { it.holdMs })
+            assertEquals(105, draft.delayMs)
+            return draft
+        }
+
+        mount(storage.filesDir)
+        videoOpen(name)
+        waitPhotoColor(Color.RED)
+        assertEquals(legacy, current)
+        val firstDraft = adoptHolds()
+        val obstruction = File(base.path + ".new")
+        assertTrue(obstruction.mkdir())
+        val otherFile = File(obstruction, "keep")
+        val otherBytes = byteArrayOf(17, 31, 53)
+        otherFile.writeBytes(otherBytes)
+
+        photoSave()
+        awaitText("GIF project not saved")
+        rule.onNodeWithText("Could not save this GIF project. Retry or cancel; your edits remain here.")
+            .assertIsDisplayed()
+        rule.onNodeWithText("Retry", substring = false).assertIsEnabled()
+        assertEquals(firstDraft, current)
+        assertArrayEquals(acknowledged, base.readBytes())
+        assertArrayEquals(otherBytes, otherFile.readBytes())
+        rule.onNodeWithText("Cancel", substring = false).performClick()
+        rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == legacy }
+        rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == firstDraft }
+
+        restartWorkspace()
+        videoOpen(name)
+        waitPhotoColor(Color.RED)
+        assertEquals(legacy, current)
+        assertEquals(before, GifStore.loadNamed(storage, name))
+        assertArrayEquals(acknowledged, base.readBytes())
+        assertArrayEquals(otherBytes, otherFile.readBytes())
+
+        assertTrue(otherFile.delete())
+        assertTrue(obstruction.delete())
+        val acceptedDraft = adoptHolds()
+        photoSave()
+        rule.waitUntil(15_000) { GifStore.loadNamed(storage, name)?.content == acceptedDraft }
+        awaitText("GIF project saved")
+        val after = requireNotNull(GifStore.loadNamed(storage, name))
+        assertEquals(before.project.id, after.project.id)
+        assertNotEquals(before.project.version, after.project.version)
+        assertEquals(6, JSONObject(base.readText(Charsets.UTF_8)).getInt("version"))
+        assertEquals(listOf(name), GifStore.names(storage))
+
+        restartWorkspace()
+        videoOpen(name)
+        waitPhotoColor(Color.RED)
+        assertEquals(acceptedDraft, current)
+        assertEquals(after, GifStore.loadNamed(storage, name))
         originals.forEach { (uri, bytes) ->
             assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         }
