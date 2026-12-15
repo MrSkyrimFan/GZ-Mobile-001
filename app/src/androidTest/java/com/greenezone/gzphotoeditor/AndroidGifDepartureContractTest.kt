@@ -281,8 +281,8 @@ class AndroidGifDepartureContractTest {
         val namedFile = File(context.filesDir, "gz_gif_projects/$projectKey.gzgif")
         val savedBytes = namedFile.readBytes()
 
-        fun assertExactOwner() {
-            assertCompressionHeaderOwner(owner)
+        fun assertExactOwner(revision: Long = owner.checkpoint.contentRevision) {
+            assertCompressionHeaderOwner(owner, revision)
             assertEquals(listOf(originalName), GifStore.names(context))
             assertEquals(saved, GifStore.loadNamed(context, originalName))
             assertArrayEquals(savedBytes, namedFile.readBytes())
@@ -301,6 +301,10 @@ class AndroidGifDepartureContractTest {
         fun assertPhotoTwoSelected() {
             photoTwo.assertIsDisplayed().assertIsSelected()
             photoOne.assertIsNotSelected()
+        }
+        fun assertLiveHistoryControls() {
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsDisplayed().assertIsEnabled()
         }
         assertPhotoTwoSelected()
         assertExactOwner()
@@ -346,6 +350,7 @@ class AndroidGifDepartureContractTest {
         }
         rule.onAllNodes(isDialog()).assertCountEquals(0)
         assertPhotoTwoSelected()
+        assertLiveHistoryControls()
         assertExactOwner()
 
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
@@ -368,7 +373,14 @@ class AndroidGifDepartureContractTest {
         }
         rule.onAllNodes(isPopup()).assertCountEquals(0)
         assertPhotoTwoSelected()
+        assertLiveHistoryControls()
         assertExactOwner()
+
+        val replayed = compressionHeaderHistory(owner.original, owner.edited)
+        val revisionDelta = 4L // Two Undo actions and two Redo actions.
+        assertCompressionHeaderCheckpoint(owner.emptyCheckpoint, replayed,
+            owner.emptyCheckpoint.contentRevision + revisionDelta)
+        assertExactOwner(owner.checkpoint.contentRevision + revisionDelta)
     }
 
     @Test fun rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput() = isolated { context ->
