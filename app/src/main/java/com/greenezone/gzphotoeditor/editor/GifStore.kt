@@ -4,8 +4,18 @@ import android.content.Context
 import android.util.AtomicFile
 import android.net.Uri
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.DataInputStream
 import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.Channels
+import java.nio.charset.CodingErrorAction
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardOpenOption.READ
 import java.util.Base64
 
 /** Local-only GIF projects: source references plus order, tempo and output options. */
@@ -27,7 +37,8 @@ object GifStore {
     private const val SHARED_ADAPTIVE_VERSION = 27
     private const val SHARED_ADAPTIVE_DIFFUSION_VERSION = 28
     private const val TIMED_BAR_OPACITY_VERSION = 29
-    private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
+    private const val PROJECT_DIRECTORY = "gz_gif_projects"
+    private fun folder(context: Context) = File(context.filesDir, PROJECT_DIRECTORY).also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
 
@@ -569,6 +580,94 @@ object GifStore {
             }
         }
     } catch (_: OutOfMemoryError) { null } catch (_: Exception) { null }
+
+    internal sealed class NamedDeleteTarget(val project: NamedProjectRef)
+    private class LoadedDeleteTarget(project: NamedProjectRef) : NamedDeleteTarget(project)
+    private class UnreadableBaseDeleteTarget(project: NamedProjectRef) : NamedDeleteTarget(project)
+
+    @Synchronized internal fun identifyNamedDelete(context: Context, input: String): NamedDeleteTarget? {
+        val base = namedDeleteBase(context, input)
+        val cleanBeforeLoad = base != null && isCleanDeleteBase(base)
+        loadNamed(context, input)?.let { return LoadedDeleteTarget(it.project) }
+        if (base == null || !cleanBeforeLoad) return null
+        return unreadableDeleteReference(context, input, base)?.let(::UnreadableBaseDeleteTarget)
+    }
+
+    @Synchronized internal fun deleteNamed(context: Context, target: NamedDeleteTarget): Boolean =
+        when (target) {
+            is LoadedDeleteTarget -> deleteNamed(context, target.project)
+            is UnreadableBaseDeleteTarget -> {
+                val expected = target.project
+                val base = namedDeleteBase(context, expected.name)
+                if (base == null || unreadableDeleteReference(context, expected.name, base) != expected)
+                    false
+                else try {
+                    // The confirmed base is the only payload. Do not run recovery on this path.
+                    Files.delete(base.toPath())
+                    NamedProjectIdentity.forget(context, ProjectKind.GIF, expected.name)
+                    true
+                } catch (_: IOException) {
+                    false
+                } catch (_: SecurityException) {
+                    false
+                }
+            }
+        }
+
+    private fun namedDeleteBase(context: Context, name: String): File? {
+        val key = id(name) ?: return null
+        return File(File(context.filesDir, PROJECT_DIRECTORY), "$key.gzgif")
+    }
+
+    private fun isCleanDeleteBase(base: File): Boolean = try {
+        val path = base.toPath()
+        if (!Files.isDirectory(path.parent, NOFOLLOW_LINKS) || !Files.isRegularFile(path, NOFOLLOW_LINKS))
+            false
+        else listOf(
+            ".bak", ".new",
+            ".save-pending", ".save-pending.bak", ".save-pending.new",
+            ".save-previous", ".save-previous.bak", ".save-previous.new",
+        ).all { suffix -> Files.notExists(path.resolveSibling(path.fileName.toString() + suffix), NOFOLLOW_LINKS) }
+    } catch (_: SecurityException) {
+        false
+    }
+
+    private fun unreadableDeleteReference(context: Context, name: String, base: File): NamedProjectRef? {
+        return try {
+            if (!isCleanDeleteBase(base)) return null
+            val bytes = Files.newByteChannel(base.toPath(), READ, NOFOLLOW_LINKS).use { channel ->
+                val length = channel.size()
+                if (length !in 1L..MAX_BYTES.toLong()) return null
+                val data = ByteArray(length.toInt())
+                val input = DataInputStream(Channels.newInputStream(channel))
+                input.readFully(data)
+                if (input.read() != -1 || channel.size() != length) return null
+                data
+            }
+            val text = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString()
+            if ('\u0000' in text) return null
+            val json = JSONTokener(text)
+            val recipe = json.nextValue() as? JSONObject ?: return null
+            if (json.nextClean() != '\u0000') return null
+            val version = recipe.opt("version") as? Int ?: return null
+            if (version !in 1..TIMED_BAR_OPACITY_VERSION) return null
+
+            // This required field is checked before any source/provider lookup.
+            if (recipe.optJSONArray("frames") != null || !isCleanDeleteBase(base)) return null
+            NamedProjectIdentity.existingReference(context, ProjectKind.GIF, name, NamedProjectIdentity.version(bytes))
+        } catch (_: JSONException) {
+            null
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+    }
 
     @Synchronized fun deleteNamed(context: Context, expected: NamedProjectRef): Boolean {
         if (expected.kind != ProjectKind.GIF) return false
