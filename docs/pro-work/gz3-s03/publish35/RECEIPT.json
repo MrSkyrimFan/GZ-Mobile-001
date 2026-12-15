@@ -1,0 +1,50 @@
+{
+  "api": 35,
+  "app": "3741418d89007a495da358edc1442990a2ffd357",
+  "archive": "3b0f011fe09303357f27e42bff93bead6f0c06fba853236462c89ac40217ca43",
+  "attempt": 1,
+  "check": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+  "evidence": {
+    "api": 35,
+    "api35_durable_terminal_zero": true,
+    "catalog_revisions": {
+      "a": 1,
+      "b": 2
+    },
+    "duration_seconds": 39.696945803,
+    "external_phase_invocations": 2,
+    "final_revision": 3,
+    "fresh_junit_passes": 1,
+    "fresh_raw_passes": 1,
+    "held_proof_sha256": "a2e7d1d706e9592ce4faff1b761c26b8de9d1fc527ea013a41b6fd1ee1aacb4e",
+    "ordinary_methods": 0,
+    "pids": {
+      "fresh": 4056,
+      "held_and_stopped": 3437
+    },
+    "restored_revision": 1,
+    "root_id": "pc-root-4bc81420-957e-4120-b41d-b6e325cb6de8",
+    "seed": {
+      "actual_guest_shell_exit": 0,
+      "interruption_reasons": [
+        "INSTRUMENTATION_RESULT: shortMsg=Process crashed."
+      ],
+      "raw_completions": 0,
+      "raw_starts": 1,
+      "result": "expected-external-abort"
+    }
+  },
+  "files": {
+    "pro-publication/publish-reopen/instrumentation.txt": "052d1e62679ce325fccd47e27cf23ca7cdab2f9de73285eed16ef968cf2dfbd1",
+    "pro-publication/publish-reopen/junit/TEST-pro-context.xml": "05d30d401883063c581da22627867160339391d4f5ed427019a86ef173a123a5",
+    "pro-publication/publish-seed/before-stop-instrumentation.txt": "a232ed432f54c92e8d4860eea4887ca0bbb1bf2054f30e5eca18563109178c36",
+    "pro-publication/publish-seed/instrumentation.txt": "a6631c7770b69ba407b0a9831da13d848dd39a4508b501c5ee91f219dd401d20"
+  },
+  "heap": "192m",
+  "jobResult": "success",
+  "run": 49625668546,
+  "signed_sha256": [
+    "4e3eebeeefb32aa6850f1505539501303eb9f141f362cc6621f56031448b85ed",
+    "3c17131d70c5fafc97401e359601e584e9482f5e2a2a27f3bebbb0d66ca8ea80"
+  ]
+}

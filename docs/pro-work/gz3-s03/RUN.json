@@ -1,0 +1,874 @@
+{
+  "run": {
+    "id": 49625668546,
+    "run_attempt": 1,
+    "event": "push",
+    "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+    "head_branch": "gpt/gz3-s03-check-1215",
+    "name": "Verify Pro 3 context and publication recovery",
+    "path": ".github/workflows/android-sharded-pilot.yml",
+    "created_at": "2026-12-15T19:18:57Z",
+    "updated_at": "2026-12-15T19:32:41Z",
+    "status": "completed",
+    "conclusion": "failure",
+    "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49625668546",
+    "head_commit": {
+      "id": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+      "tree_id": "c4743bc129d7861ed73bc4b6135fea6920858e16",
+      "timestamp": "2026-12-15T19:17:47Z"
+    }
+  },
+  "statusRequests": [
+    "2026-12-15 19:19:08 UTC",
+    "2026-12-15 19:22:45 UTC",
+    "2026-12-15 19:25:50 UTC",
+    "2026-12-15 19:28:59 UTC",
+    "2026-12-15 19:32:09 UTC",
+    "2026-12-15 19:35:14 UTC"
+  ],
+  "jobs": {
+    "input": {
+      "id": 152832645102,
+      "name": "inputs",
+      "run_id": 49625668546,
+      "run_attempt": 1,
+      "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T19:19:00Z",
+      "completed_at": "2026-12-15T19:26:43Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49625668546/job/152832645102",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T19:19:01Z",
+          "completed_at": "2026-12-15T19:19:05Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T19:19:05Z",
+          "completed_at": "2026-12-15T19:19:07Z"
+        },
+        {
+          "name": "Verify the application source pin",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T19:19:07Z",
+          "completed_at": "2026-12-15T19:19:07Z"
+        },
+        {
+          "name": "Check the two runner selector modes before provisioning an emulator",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T19:19:07Z",
+          "completed_at": "2026-12-15T19:19:07Z"
+        },
+        {
+          "name": "Select the exact context and publication methods",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T19:19:07Z",
+          "completed_at": "2026-12-15T19:19:08Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T19:19:08Z",
+          "completed_at": "2026-12-15T19:19:08Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T19:19:08Z",
+          "completed_at": "2026-12-15T19:19:19Z"
+        },
+        {
+          "name": "Run sdkmanager \"platforms;android-36\" \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T19:19:19Z",
+          "completed_at": "2026-12-15T19:19:20Z"
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-15T19:19:20Z",
+          "completed_at": "2026-12-15T19:19:31Z"
+        },
+        {
+          "name": "Verify brand and no forbidden permissions",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-15T19:19:31Z",
+          "completed_at": "2026-12-15T19:19:31Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-15T19:19:31Z",
+          "completed_at": "2026-12-15T19:19:37Z"
+        },
+        {
+          "name": "Extract all eleven canonical RAW originals from the verified Pro 5 test APK",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-15T19:19:37Z",
+          "completed_at": "2026-12-15T19:19:38Z"
+        },
+        {
+          "name": "Verify existing and provision missing RAW fixtures",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-15T19:19:38Z",
+          "completed_at": "2026-12-15T19:19:38Z"
+        },
+        {
+          "name": "Verify JVM and assemble one exact app and instrumentation pair",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-15T19:19:38Z",
+          "completed_at": "2026-12-15T19:26:31Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-15T19:26:31Z",
+          "completed_at": "2026-12-15T19:26:40Z"
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-15T19:26:40Z",
+          "completed_at": "2026-12-15T19:26:41Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-15T19:26:41Z",
+          "completed_at": "2026-12-15T19:26:41Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30,
+          "started_at": "2026-12-15T19:26:41Z",
+          "completed_at": "2026-12-15T19:26:41Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-15T19:26:41Z",
+          "completed_at": "2026-12-15T19:26:41Z"
+        }
+      ]
+    },
+    "context29": {
+      "id": 152838397334,
+      "name": "Pro context API 29",
+      "run_id": 49625668546,
+      "run_attempt": 1,
+      "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-15T19:26:46Z",
+      "completed_at": "2026-12-15T19:31:28Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49625668546/job/152838397334",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T19:26:47Z",
+          "completed_at": "2026-12-15T19:26:49Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T19:26:49Z",
+          "completed_at": "2026-12-15T19:26:52Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T19:26:52Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Verify the exact shared app and test APK bytes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:27:04Z"
+        },
+        {
+          "name": "Run sdkmanager \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T19:27:04Z",
+          "completed_at": "2026-12-15T19:27:06Z"
+        },
+        {
+          "name": "Enable KVM",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T19:27:06Z",
+          "completed_at": "2026-12-15T19:27:06Z"
+        },
+        {
+          "name": "Run the exact context or publication protocol",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 9,
+          "started_at": "2026-12-15T19:27:06Z",
+          "completed_at": "2026-12-15T19:31:24Z"
+        },
+        {
+          "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 10,
+          "started_at": "2026-12-15T19:31:24Z",
+          "completed_at": "2026-12-15T19:31:25Z"
+        },
+        {
+          "name": "Verify exact precheck identities",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-15T19:31:25Z",
+          "completed_at": "2026-12-15T19:31:25Z"
+        },
+        {
+          "name": "Convert fresh recovery messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-15T19:31:25Z",
+          "completed_at": "2026-12-15T19:31:25Z"
+        },
+        {
+          "name": "Verify publication recovery identities",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 13,
+          "started_at": "2026-12-15T19:31:25Z",
+          "completed_at": "2026-12-15T19:31:25Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-15T19:31:25Z",
+          "completed_at": "2026-12-15T19:31:26Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-15T19:31:26Z",
+          "completed_at": "2026-12-15T19:31:26Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-15T19:31:26Z",
+          "completed_at": "2026-12-15T19:31:26Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-15T19:31:26Z",
+          "completed_at": "2026-12-15T19:31:26Z"
+        }
+      ]
+    },
+    "context35": {
+      "id": 152838397413,
+      "name": "Pro context API 35",
+      "run_id": 49625668546,
+      "run_attempt": 1,
+      "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-15T19:26:46Z",
+      "completed_at": "2026-12-15T19:32:40Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49625668546/job/152838397413",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T19:26:47Z",
+          "completed_at": "2026-12-15T19:26:50Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T19:26:50Z",
+          "completed_at": "2026-12-15T19:26:52Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T19:26:52Z",
+          "completed_at": "2026-12-15T19:26:57Z"
+        },
+        {
+          "name": "Verify the exact shared app and test APK bytes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T19:26:57Z",
+          "completed_at": "2026-12-15T19:26:57Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T19:26:57Z",
+          "completed_at": "2026-12-15T19:26:58Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T19:26:58Z",
+          "completed_at": "2026-12-15T19:27:05Z"
+        },
+        {
+          "name": "Run sdkmanager \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T19:27:05Z",
+          "completed_at": "2026-12-15T19:27:07Z"
+        },
+        {
+          "name": "Enable KVM",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T19:27:07Z",
+          "completed_at": "2026-12-15T19:27:07Z"
+        },
+        {
+          "name": "Run the exact context or publication protocol",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 9,
+          "started_at": "2026-12-15T19:27:07Z",
+          "completed_at": "2026-12-15T19:32:35Z"
+        },
+        {
+          "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 10,
+          "started_at": "2026-12-15T19:32:35Z",
+          "completed_at": "2026-12-15T19:32:36Z"
+        },
+        {
+          "name": "Verify exact precheck identities",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-15T19:32:36Z",
+          "completed_at": "2026-12-15T19:32:36Z"
+        },
+        {
+          "name": "Convert fresh recovery messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-15T19:32:36Z",
+          "completed_at": "2026-12-15T19:32:36Z"
+        },
+        {
+          "name": "Verify publication recovery identities",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 13,
+          "started_at": "2026-12-15T19:32:36Z",
+          "completed_at": "2026-12-15T19:32:36Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-15T19:32:36Z",
+          "completed_at": "2026-12-15T19:32:37Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-15T19:32:37Z",
+          "completed_at": "2026-12-15T19:32:37Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-15T19:32:37Z",
+          "completed_at": "2026-12-15T19:32:38Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-15T19:32:38Z",
+          "completed_at": "2026-12-15T19:32:38Z"
+        }
+      ]
+    },
+    "publish29": {
+      "id": 152838397292,
+      "name": "Pro publication API 29",
+      "run_id": 49625668546,
+      "run_attempt": 1,
+      "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-15T19:26:46Z",
+      "completed_at": "2026-12-15T19:30:09Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49625668546/job/152838397292",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T19:26:47Z",
+          "completed_at": "2026-12-15T19:26:49Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T19:26:49Z",
+          "completed_at": "2026-12-15T19:26:52Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T19:26:52Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Verify the exact shared app and test APK bytes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:27:04Z"
+        },
+        {
+          "name": "Run sdkmanager \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T19:27:04Z",
+          "completed_at": "2026-12-15T19:27:05Z"
+        },
+        {
+          "name": "Enable KVM",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T19:27:05Z",
+          "completed_at": "2026-12-15T19:27:05Z"
+        },
+        {
+          "name": "Run the exact context or publication protocol",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 9,
+          "started_at": "2026-12-15T19:27:05Z",
+          "completed_at": "2026-12-15T19:30:06Z"
+        },
+        {
+          "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-15T19:30:06Z",
+          "completed_at": "2026-12-15T19:30:06Z"
+        },
+        {
+          "name": "Verify exact precheck identities",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-15T19:30:06Z",
+          "completed_at": "2026-12-15T19:30:06Z"
+        },
+        {
+          "name": "Convert fresh recovery messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-15T19:30:06Z",
+          "completed_at": "2026-12-15T19:30:06Z"
+        },
+        {
+          "name": "Verify publication recovery identities",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 13,
+          "started_at": "2026-12-15T19:30:06Z",
+          "completed_at": "2026-12-15T19:30:06Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-15T19:30:06Z",
+          "completed_at": "2026-12-15T19:30:07Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-15T19:30:07Z",
+          "completed_at": "2026-12-15T19:30:07Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-15T19:30:07Z",
+          "completed_at": "2026-12-15T19:30:08Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-15T19:30:08Z",
+          "completed_at": "2026-12-15T19:30:08Z"
+        }
+      ]
+    },
+    "publish35": {
+      "id": 152838397298,
+      "name": "Pro publication API 35",
+      "run_id": 49625668546,
+      "run_attempt": 1,
+      "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T19:26:46Z",
+      "completed_at": "2026-12-15T19:29:30Z",
+      "html_url": "https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49625668546/job/152838397298",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-15T19:26:47Z",
+          "completed_at": "2026-12-15T19:26:49Z"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-15T19:26:49Z",
+          "completed_at": "2026-12-15T19:26:53Z"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-15T19:26:53Z",
+          "completed_at": "2026-12-15T19:26:55Z"
+        },
+        {
+          "name": "Verify the exact shared app and test APK bytes",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-15T19:26:55Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:26:56Z"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-15T19:26:56Z",
+          "completed_at": "2026-12-15T19:27:05Z"
+        },
+        {
+          "name": "Run sdkmanager \"build-tools;36.0.0\"",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-15T19:27:05Z",
+          "completed_at": "2026-12-15T19:27:07Z"
+        },
+        {
+          "name": "Enable KVM",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-15T19:27:07Z",
+          "completed_at": "2026-12-15T19:27:07Z"
+        },
+        {
+          "name": "Run the exact context or publication protocol",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-15T19:27:07Z",
+          "completed_at": "2026-12-15T19:29:27Z"
+        },
+        {
+          "name": "Convert AndroidJUnitRunner messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-15T19:29:27Z",
+          "completed_at": "2026-12-15T19:29:27Z"
+        },
+        {
+          "name": "Verify exact precheck identities",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-15T19:29:27Z",
+          "completed_at": "2026-12-15T19:29:27Z"
+        },
+        {
+          "name": "Convert fresh recovery messages into a JUnit receipt",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-15T19:29:27Z",
+          "completed_at": "2026-12-15T19:29:27Z"
+        },
+        {
+          "name": "Verify publication recovery identities",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-15T19:29:27Z",
+          "completed_at": "2026-12-15T19:29:27Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-15T19:29:27Z",
+          "completed_at": "2026-12-15T19:29:28Z"
+        },
+        {
+          "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 27,
+          "started_at": "2026-12-15T19:29:28Z",
+          "completed_at": "2026-12-15T19:29:28Z"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-15T19:29:28Z",
+          "completed_at": "2026-12-15T19:29:28Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-15T19:29:28Z",
+          "completed_at": "2026-12-15T19:29:28Z"
+        }
+      ]
+    }
+  },
+  "artifacts": {
+    "input": {
+      "id": 16922170556,
+      "name": "pilot-signed-inputs-and-shard-plan",
+      "workflow_run": {
+        "id": 49625668546,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-s03-check-1215",
+        "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896"
+      },
+      "size_in_bytes": 213659192,
+      "digest": "sha256:56127ecc5e4f93d802b8b5694e49c645ddc457fced32d1732ab4c3fff3a33b97",
+      "created_at": "2026-12-15T19:26:40Z",
+      "expires_at": "2027-03-15T19:18:57Z"
+    },
+    "context29": {
+      "id": 16920743390,
+      "name": "pilot-precheck-context-api-29",
+      "workflow_run": {
+        "id": 49625668546,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-s03-check-1215",
+        "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896"
+      },
+      "size_in_bytes": 511412,
+      "digest": "sha256:3729c8fbb5612156486278403baea9781903093799fa74056f45d3402e19668b",
+      "created_at": "2026-12-15T19:31:26Z",
+      "expires_at": "2027-03-15T19:18:57Z"
+    },
+    "context35": {
+      "id": 16920683624,
+      "name": "pilot-precheck-context-api-35",
+      "workflow_run": {
+        "id": 49625668546,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-s03-check-1215",
+        "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896"
+      },
+      "size_in_bytes": 1902760,
+      "digest": "sha256:dacca4cdeada3da548bd74c468ba3d4b199862198a05ad98df82dc8b075b5fa6",
+      "created_at": "2026-12-15T19:32:37Z",
+      "expires_at": "2027-03-15T19:18:57Z"
+    },
+    "publish29": {
+      "id": 16919908935,
+      "name": "pilot-precheck-publication-api-29",
+      "workflow_run": {
+        "id": 49625668546,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-s03-check-1215",
+        "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896"
+      },
+      "size_in_bytes": 172049,
+      "digest": "sha256:3a73d30c01cf91b1cf2fdd8eb45bd4e4e60d4fa886d3e703a9a72ef1fdd9cfb3",
+      "created_at": "2026-12-15T19:30:07Z",
+      "expires_at": "2027-03-15T19:18:57Z"
+    },
+    "publish35": {
+      "id": 16921192030,
+      "name": "pilot-precheck-publication-api-35",
+      "workflow_run": {
+        "id": 49625668546,
+        "repository_id": 1466079323,
+        "head_repository_id": 1466079323,
+        "head_branch": "gpt/gz3-s03-check-1215",
+        "head_sha": "d3d55ff119d694449880c4d75dd8f4fccaf40896"
+      },
+      "size_in_bytes": 332918,
+      "digest": "sha256:3b0f011fe09303357f27e42bff93bead6f0c06fba853236462c89ac40217ca43",
+      "created_at": "2026-12-15T19:29:28Z",
+      "expires_at": "2027-03-15T19:18:57Z"
+    }
+  }
+}

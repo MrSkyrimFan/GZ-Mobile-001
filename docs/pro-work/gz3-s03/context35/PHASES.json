@@ -1,0 +1,12 @@
+{
+  "context-wrapper.completed-utc.txt": "2026-12-15T19:32:34Z\n",
+  "context-wrapper.exit-code.txt": "1\n",
+  "context-wrapper.started-utc.txt": "2026-12-15T19:29:39Z\n",
+  "guest-capture-status.txt": "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n",
+  "guest-dispatch.exit-code.txt": "0\n",
+  "guest-terminal.txt": "0\n",
+  "ordinary.capture-exit-code.txt": "0\n",
+  "ordinary.exit-code.txt": "0\n",
+  "ordinary.guest-exit-proof.txt": "0\n",
+  "runner-status.txt": "ordinary=1\nrecovery=not-requested\n"
+}

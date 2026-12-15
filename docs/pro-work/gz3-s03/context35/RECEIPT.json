@@ -1,0 +1,95 @@
+{
+  "api": 35,
+  "app": "3741418d89007a495da358edc1442990a2ffd357",
+  "archive": "dacca4cdeada3da548bd74c468ba3d4b199862198a05ad98df82dc8b075b5fa6",
+  "attempt": 1,
+  "check": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+  "evidence": {
+    "externalPhases": "unreached",
+    "failures": [
+      {
+        "actualChars": 5500,
+        "exact": false,
+        "expectedNullPairChars": 51462,
+        "method": "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        "priorTool": "LAYERS"
+      },
+      {
+        "actualChars": 28644,
+        "exact": true,
+        "expectedNullPairChars": 28644,
+        "method": "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+        "priorTool": "LAYERS"
+      }
+    ],
+    "passes": [
+      "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
+      "com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork",
+      "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
+      "com.greenezone.gzphotoeditor.AndroidU1ReviewProSaveTest#canceledInlineProSaveAcknowledgesOnlyItsCapturedRevisionAndReusesTheNamedTarget"
+    ],
+    "raw": [
+      [
+        "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
+        "1"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
+        "0"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork",
+        "1"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork",
+        "0"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
+        "1"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
+        "0"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        "1"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        "-2"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+        "1"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+        "-2"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.AndroidU1ReviewProSaveTest#canceledInlineProSaveAcknowledgesOnlyItsCapturedRevisionAndReusesTheNamedTarget",
+        "1"
+      ],
+      [
+        "com.greenezone.gzphotoeditor.AndroidU1ReviewProSaveTest#canceledInlineProSaveAcknowledgesOnlyItsCapturedRevisionAndReusesTheNamedTarget",
+        "0"
+      ]
+    ],
+    "summaryError": "Successful runner summary does not match completed tests: []",
+    "wrapper": 1
+  },
+  "files": {
+    "ordinary.instrumentation.txt": "b2175c8fa0c4e53687206ee58d69f7f33c05068fab2ab897946d33765d9a1975",
+    "ordinary/TEST-android-shard.xml": "82e5940bfcc752a5dee0f27fdab3942d7fa83432f94cf3456869a81025a218c3"
+  },
+  "heap": "192m",
+  "jobResult": "failure",
+  "run": 49625668546,
+  "signed_sha256": [
+    "4e3eebeeefb32aa6850f1505539501303eb9f141f362cc6621f56031448b85ed",
+    "3c17131d70c5fafc97401e359601e584e9482f5e2a2a27f3bebbb0d66ca8ea80"
+  ]
+}

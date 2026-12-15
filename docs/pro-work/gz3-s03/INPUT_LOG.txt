@@ -1,0 +1,32 @@
+Original job 152832645102 decoded UTF-8 log SHA-256 485f1df1ddd8892135eecad64ce32c84e67d229b2fe521270f259dc7ff41de21, 365878 bytes. Exact selected lines in original order follow.
+2026-12-15T19:19:07.8189008Z d3d55ff119d694449880c4d75dd8f4fccaf40896
+2026-12-15T19:19:37.1123164Z SHA256 digest of downloaded artifact is 500df7cf0dc56c859561216d67ea331e8a62a21e4a9815f00596a782f66b9106
+2026-12-15T19:19:38.2017173Z app/src/androidTest/assets/raw_samples/canon_350d_raw_pixls_758.cr2: OK
+2026-12-15T19:19:38.2201226Z app/src/androidTest/assets/raw_samples/canon_450d_raw_pixls_1353.cr2: OK
+2026-12-15T19:19:38.2326717Z app/src/androidTest/assets/raw_samples/canon_400d_raw_pixls_1764.cr2: OK
+2026-12-15T19:19:38.2447051Z app/src/androidTest/assets/raw_samples/canon_40d_raw_pixls_2101.cr2: OK
+2026-12-15T19:19:38.2554251Z app/src/androidTest/assets/raw_samples/canon_30d_raw_pixls_1791.cr2: OK
+2026-12-15T19:19:38.2676127Z app/src/androidTest/assets/raw_samples/canon_1000d_raw_pixls_1616.cr2: OK
+2026-12-15T19:19:38.2768104Z app/src/androidTest/assets/raw_samples/canon_20d_raw_pixls_1018.cr2: OK
+2026-12-15T19:19:38.3061302Z app/src/androidTest/assets/raw_samples/sony_a7s_iii_raw_pixls_5417.arw: OK
+2026-12-15T19:19:38.3289341Z app/src/androidTest/assets/raw_samples/canon_500d_raw_pixls_911.cr2: OK
+2026-12-15T19:19:38.3552441Z app/src/androidTest/assets/raw_samples/canon_t1i_pixls_1222.cr2: OK
+2026-12-15T19:19:38.3810125Z app/src/androidTest/assets/raw_samples/canon_kiss_pixls_1258.cr2: OK
+2026-12-15T19:24:17.5663070Z > Task :app:testDebugUnitTest
+2026-12-15T19:24:24.4702176Z > Task :app:assembleDebug
+2026-12-15T19:26:28.3634803Z > Task :app:assembleDebugAndroidTest
+2026-12-15T19:26:28.4642163Z BUILD SUCCESSFUL in 6m 49s
+2026-12-15T19:26:28.9372245Z app/src/androidTest/assets/raw_samples/canon_350d_raw_pixls_758.cr2: OK
+2026-12-15T19:26:29.0183857Z app/src/androidTest/assets/raw_samples/canon_450d_raw_pixls_1353.cr2: OK
+2026-12-15T19:26:29.1681238Z app/src/androidTest/assets/raw_samples/canon_400d_raw_pixls_1764.cr2: OK
+2026-12-15T19:26:29.2425170Z app/src/androidTest/assets/raw_samples/canon_40d_raw_pixls_2101.cr2: OK
+2026-12-15T19:26:29.3196118Z app/src/androidTest/assets/raw_samples/canon_30d_raw_pixls_1791.cr2: OK
+2026-12-15T19:26:29.3991284Z app/src/androidTest/assets/raw_samples/canon_1000d_raw_pixls_1616.cr2: OK
+2026-12-15T19:26:29.4715114Z app/src/androidTest/assets/raw_samples/canon_20d_raw_pixls_1018.cr2: OK
+2026-12-15T19:26:29.5408511Z app/src/androidTest/assets/raw_samples/sony_a7s_iii_raw_pixls_5417.arw: OK
+2026-12-15T19:26:29.8182246Z app/src/androidTest/assets/raw_samples/canon_500d_raw_pixls_911.cr2: OK
+2026-12-15T19:26:29.9651662Z app/src/androidTest/assets/raw_samples/canon_t1i_pixls_1222.cr2: OK
+2026-12-15T19:26:30.1464779Z app/src/androidTest/assets/raw_samples/canon_kiss_pixls_1258.cr2: OK
+2026-12-15T19:26:40.5386461Z SHA256 digest of uploaded artifact zip is 56127ecc5e4f93d802b8b5694e49c645ddc457fced32d1732ab4c3fff3a33b97
+2026-12-15T19:26:40.9391510Z Artifact pilot-signed-inputs-and-shard-plan.zip successfully finalized. Artifact ID 16922170556
+2026-12-15T19:26:40.9393462Z Artifact pilot-signed-inputs-and-shard-plan has been successfully uploaded! Final size is 213659192 bytes. Artifact ID is 16922170556

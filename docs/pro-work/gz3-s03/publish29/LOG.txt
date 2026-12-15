@@ -1,0 +1,17 @@
+Original job 152838397292 decoded UTF-8 log SHA-256 1b586aa5fc0dc386f7e20f540435ec1b467b51028c1c86d3aa8968b94e774b0e, 215089 bytes. Exact selected lines in original order follow.
+2026-12-15T19:26:52.5539971Z d3d55ff119d694449880c4d75dd8f4fccaf40896
+2026-12-15T19:26:56.4444755Z SHA256 digest of downloaded artifact is 56127ecc5e4f93d802b8b5694e49c645ddc457fced32d1732ab4c3fff3a33b97
+2026-12-15T19:26:56.4784811Z d3d55ff119d694449880c4d75dd8f4fccaf40896
+2026-12-15T19:29:54.0674977Z INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProContextRecoveryTest
+2026-12-15T19:29:54.0679861Z INSTRUMENTATION_STATUS: test=verifyProContext
+2026-12-15T19:29:54.0680357Z INSTRUMENTATION_STATUS_CODE: 1
+2026-12-15T19:30:03.5325106Z INSTRUMENTATION_STATUS: class=com.greenezone.gzphotoeditor.ProContextRecoveryTest
+2026-12-15T19:30:03.5462497Z INSTRUMENTATION_STATUS: test=verifyProContext
+2026-12-15T19:30:03.5472433Z INSTRUMENTATION_STATUS_CODE: 0
+2026-12-15T19:30:03.7046751Z OK (1 test)
+2026-12-15T19:30:03.7193199Z INSTRUMENTATION_CODE: -1
+2026-12-15T19:30:04.5603582Z Fresh recovery must emit exactly one independent proof after ordinary completion.
+2026-12-15T19:30:04.5691368Z ##[error]The process '/usr/bin/sh' failed with exit code 1
+2026-12-15T19:30:07.3250469Z SHA256 digest of uploaded artifact zip is 3a73d30c01cf91b1cf2fdd8eb45bd4e4e60d4fa886d3e703a9a72ef1fdd9cfb3
+2026-12-15T19:30:07.6758335Z Artifact pilot-precheck-publication-api-29.zip successfully finalized. Artifact ID 16919908935
+2026-12-15T19:30:07.6759303Z Artifact pilot-precheck-publication-api-29 has been successfully uploaded! Final size is 172049 bytes. Artifact ID is 16919908935

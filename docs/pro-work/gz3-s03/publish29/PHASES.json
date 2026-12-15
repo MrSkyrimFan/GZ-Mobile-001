@@ -1,0 +1,21 @@
+{
+  "context-wrapper.completed-utc.txt": "2026-12-15T19:30:04Z\n",
+  "context-wrapper.exit-code.txt": "1\n",
+  "context-wrapper.started-utc.txt": "2026-12-15T19:28:53Z\n",
+  "pro-publication/publish-reopen/capture.exit-code.txt": "0\n",
+  "pro-publication/publish-reopen/completed-utc.txt": "2026-12-15T19:30:04Z\n",
+  "pro-publication/publish-reopen/guest-exit-proof.txt": "0\n",
+  "pro-publication/publish-reopen/invocation.txt": "selector=com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext\nargument=proContextPhase\nphase=publish-reopen\n",
+  "pro-publication/publish-reopen/junit-conversion.exit-code.txt": "0\n",
+  "pro-publication/publish-reopen/junit/TEST-pro-context.xml": "<?xml version='1.0' encoding='utf-8'?>\n<testsuite name=\"Android ordinary shard\" tests=\"1\" errors=\"0\" failures=\"0\" skipped=\"0\">\n  <testcase classname=\"com.greenezone.gzphotoeditor.ProContextRecoveryTest\" name=\"verifyProContext\" />\n</testsuite>",
+  "pro-publication/publish-reopen/launcher.exit-code.txt": "0\n",
+  "pro-publication/publish-reopen/logcat-clear.exit-code.txt": "0\n",
+  "pro-publication/publish-reopen/started-utc.txt": "2026-12-15T19:29:51Z\n",
+  "pro-publication/publish-seed/aborted-proof.json": "{\n  \"actualLiveStopVerified\": true,\n  \"argument\": \"proContextPhase=publish-seed\",\n  \"catalogRevisionA\": 1,\n  \"catalogRevisionB\": 2,\n  \"contentRevisionA\": 11,\n  \"contentRevisionB\": 12,\n  \"guestShellExit\": 0,\n  \"interruptionReasons\": [\n    \"INSTRUMENTATION_RESULT: shortMsg=Process crashed.\"\n  ],\n  \"method\": \"com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext\",\n  \"nativeOwnerId\": \"pc-owner-5534961e-2613-4dfd-99c2-cd924e8e5823/7\",\n  \"normalSuccess\": false,\n  \"ownerId\": \"pc-owner-5534961e-2613-4dfd-99c2-cd924e8e5823\",\n  \"result\": \"expected-external-abort\",\n  \"rootId\": \"pc-root-9dc06c74-ae03-457f-bd9b-8bacf73eafb2\",\n  \"seedPid\": 7817,\n  \"sourceRevision\": 2,\n  \"starts\": 1,\n  \"testCompletions\": 0,\n  \"workId\": 7\n}\n",
+  "pro-publication/publish-seed/guest-completed-utc.txt": "2026-12-15T19:29:50Z\n",
+  "pro-publication/publish-seed/guest-dispatch.exit-code.txt": "0\n",
+  "pro-publication/publish-seed/guest-started-utc.txt": "2026-12-15T19:29:39Z\n",
+  "pro-publication/publish-seed/guest-terminal.txt": "0\n",
+  "pro-publication/publish-seed/invocation.txt": "selector=com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext\nargument=proContextPhase\nphase=publish-seed\n",
+  "pro-publication/publish-seed/logcat-clear.exit-code.txt": "0\n"
+}

@@ -1,0 +1,86 @@
+{
+  "api": 29,
+  "app": "3741418d89007a495da358edc1442990a2ffd357",
+  "archive": "3a73d30c01cf91b1cf2fdd8eb45bd4e4e60d4fa886d3e703a9a72ef1fdd9cfb3",
+  "attempt": 1,
+  "check": "d3d55ff119d694449880c4d75dd8f4fccaf40896",
+  "evidence": {
+    "boundary": "post-reopen mixed log rejection, no successful aggregate",
+    "freshRawAndJUnit": 1,
+    "interruption": {
+      "actualLiveStopVerified": true,
+      "argument": "proContextPhase=publish-seed",
+      "catalogRevisionA": 1,
+      "catalogRevisionB": 2,
+      "contentRevisionA": 11,
+      "contentRevisionB": 12,
+      "guestShellExit": 0,
+      "interruptionReasons": [
+        "INSTRUMENTATION_RESULT: shortMsg=Process crashed."
+      ],
+      "method": "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
+      "nativeOwnerId": "pc-owner-5534961e-2613-4dfd-99c2-cd924e8e5823/7",
+      "normalSuccess": false,
+      "ownerId": "pc-owner-5534961e-2613-4dfd-99c2-cd924e8e5823",
+      "result": "expected-external-abort",
+      "rootId": "pc-root-9dc06c74-ae03-457f-bd9b-8bacf73eafb2",
+      "seedPid": 7817,
+      "sourceRevision": 2,
+      "starts": 1,
+      "testCompletions": 0,
+      "workId": 7
+    },
+    "orderedNs": [
+      1797362980048315888,
+      1797362989536696653,
+      1797362990043435730,
+      1797362990083182993,
+      1797362990144374438,
+      1797362990316339928,
+      1797362991396374441,
+      1797363004507162121
+    ],
+    "priorRows": 68,
+    "rawFresh": {
+      "catalogRevisionA": 1,
+      "catalogRevisionB": 2,
+      "finalRevision": 3,
+      "firstEditWithoutReselection": true,
+      "heldProofSha": "199cd7a55bdcb6a270c3a4a9d2747fc2423f36f40c486709d64b3dabacb73158",
+      "heldPublicationVerified": true,
+      "hostComponent": "com.greenezone.gzphotoeditor.phonetest.v29/androidx.activity.ComponentActivity",
+      "mode": "publication",
+      "namedVerified": true,
+      "nativeOwnerId": "pc-owner-5534961e-2613-4dfd-99c2-cd924e8e5823/7",
+      "originalsVerified": true,
+      "ownerId": "pc-owner-5534961e-2613-4dfd-99c2-cd924e8e5823",
+      "pngVerified": true,
+      "rawBeforeRecoveryVerified": true,
+      "rawCheckedElapsedMs": 85585,
+      "reopenPid": 8209,
+      "restoredRevision": 1,
+      "rollbackExactA": true,
+      "rootId": "pc-root-9dc06c74-ae03-457f-bd9b-8bacf73eafb2",
+      "schema": 1,
+      "seedPid": 7817,
+      "sourceRevision": 2,
+      "targetId": "68000000-0000-4000-8000-000000000005",
+      "undoRestored": true,
+      "workId": 7
+    },
+    "wrapper": 1
+  },
+  "files": {
+    "pro-publication/publish-reopen/instrumentation.txt": "cfc419bf6c10482ea7bf039f73db729ce620ec3489e25fdf79f860a3ab5e2cfc",
+    "pro-publication/publish-reopen/junit/TEST-pro-context.xml": "05d30d401883063c581da22627867160339391d4f5ed427019a86ef173a123a5",
+    "pro-publication/publish-seed/before-stop-instrumentation.txt": "a232ed432f54c92e8d4860eea4887ca0bbb1bf2054f30e5eca18563109178c36",
+    "pro-publication/publish-seed/instrumentation.txt": "a6631c7770b69ba407b0a9831da13d848dd39a4508b501c5ee91f219dd401d20"
+  },
+  "heap": "256m",
+  "jobResult": "failure",
+  "run": 49625668546,
+  "signed_sha256": [
+    "4e3eebeeefb32aa6850f1505539501303eb9f141f362cc6621f56031448b85ed",
+    "3c17131d70c5fafc97401e359601e584e9482f5e2a2a27f3bebbb0d66ca8ea80"
+  ]
+}

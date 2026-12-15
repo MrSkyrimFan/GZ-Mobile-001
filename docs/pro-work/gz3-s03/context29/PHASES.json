@@ -1,0 +1,9 @@
+{
+  "context-wrapper.completed-utc.txt": "2026-12-15T19:31:23Z\n",
+  "context-wrapper.exit-code.txt": "1\n",
+  "context-wrapper.started-utc.txt": "2026-12-15T19:28:18Z\n",
+  "ordinary.capture-exit-code.txt": "0\n",
+  "ordinary.exit-code.txt": "0\n",
+  "ordinary.guest-exit-proof.txt": "0\n",
+  "runner-status.txt": "ordinary=1\nrecovery=not-requested\n"
+}
