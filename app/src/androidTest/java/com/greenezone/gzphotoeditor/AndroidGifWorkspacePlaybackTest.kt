@@ -635,7 +635,7 @@ class AndroidGifWorkspacePlaybackTest {
                 }
                 rule.waitUntil(15_000) {
                     GifStore.loadNamed(context, name)?.content == expected &&
-                        rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+                        rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
                 }
                 val saved = requireNotNull(GifStore.loadNamed(context, name))
                 val beforeOpen = rule.runOnIdle { publications }
