@@ -1,0 +1,474 @@
+name: Verify Pro 3 context and publication recovery
+
+on:
+  push:
+    branches: ["gpt/gz3-s03-check-1215"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: 3741418d89007a495da358edc1442990a2ffd357
+  EXPECTED_APPLICATION_TREE: 324f798f00d4c40f21de7bf4785c7614383401dc
+  ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 16
+      - name: Verify the application source pin
+        run: |
+          bash -n .github/scripts/android-shard-runner.sh
+          bash -n .github/scripts/android-test-with-receipts.sh
+          bash -n .github/scripts/gz5-pro-context.sh
+          test "$(git hash-object .github/scripts/android-shard-runner.sh)" = d15967071a593016100c3bf5ad075a13ecbf3f0c
+          test "$(git hash-object .github/scripts/android-process-recovery.sh)" = 8d7b5e76032f5d31a766f56292c4c0852071aa4f
+          test "$(git hash-object .github/scripts/prepare-camera-raw-fixtures.sh)" = f96606bb747b970fca010abf83d2f8332cdfb3a7
+          python3 - <<'PY'
+          import runpy
+          from decimal import Decimal
+          
+          planner = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          baseline = {f"fixture.{name}#test": Decimal(weight) for name, weight in zip("ABCDE", "98765")}
+          sha = planner["digest"](baseline)
+          legacy = planner["build_plan"](baseline, sha, [])
+          assert [item["classes"] for item in legacy["shards"]] == [
+              ["fixture.A", "fixture.D", "fixture.E"], ["fixture.B", "fixture.C"],
+          ]
+          assert legacy == planner["build_plan"](baseline, sha, [], 2)
+          four = planner["build_plan"](baseline, sha, ["fixture.E#new"], 4)
+          assert [item["classes"] for item in four["shards"]] == [
+              ["fixture.A"], ["fixture.B"], ["fixture.C"], ["fixture.D", "fixture.E"],
+          ]
+          full, shards = planner["validate_plan"](four)
+          assert set().union(*shards) == set(baseline) | {"fixture.E#new"}
+          assert sum(map(len, shards)) == len(full)
+          assert planner["verified_summary"](full, shards, shards)["full"]["sha256"] == planner["digest"](full)
+          for invalid in (shards[:-1], [shards[0], shards[0], *shards[2:]]):
+              try:
+                  planner["verified_summary"](full, shards, invalid)
+              except ValueError:
+                  continue
+              raise AssertionError("Accepted incomplete or duplicate shard results")
+          baseline_six = {**baseline, "fixture.F#test": Decimal("4")}
+          six = planner["build_plan"](baseline_six, planner["digest"](baseline_six), ["fixture.F#new"], 6)
+          full_six, shards_six = planner["validate_plan"](six)
+          assert len(shards_six) == 6 and all(shards_six)
+          assert set().union(*shards_six) == set(baseline_six) | {"fixture.F#new"}
+          assert planner["verified_summary"](full_six, shards_six, shards_six)["result"] == "passed"
+          for invalid in (shards_six[:-1], [shards_six[0], shards_six[0], *shards_six[2:]]):
+              try:
+                  planner["verified_summary"](full_six, shards_six, invalid)
+              except ValueError:
+                  continue
+              raise AssertionError("Accepted incomplete or duplicate six-shard results")
+          PY
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+      - name: Check the two runner selector modes before provisioning an emulator
+        run: |
+          temp_dir=$(mktemp -d "${RUNNER_TEMP}/gz-android-selectors.XXXXXX")
+          mkdir -p "$temp_dir/sdk/build-tools/36.0.0"
+          printf '#!/usr/bin/env bash\nexit 73\n' > "$temp_dir/sdk/build-tools/36.0.0/apksigner"
+          chmod +x "$temp_dir/sdk/build-tools/36.0.0/apksigner"
+          printf x > "$temp_dir/placeholder.apk"
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest' > "$temp_dir/classes"
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest#onlyMethod' > "$temp_dir/methods"
+          probe() {
+            local label=$1 expected=$2 status=0
+            shift 2
+            ANDROID_HOME="$temp_dir/sdk" bash .github/scripts/android-shard-runner.sh \
+              --receipts "$temp_dir/$label" --apk "$temp_dir/placeholder.apk" \
+              --test-apk "$temp_dir/placeholder.apk" "$@" > "$temp_dir/$label.log" 2>&1 || status=$?
+            if [[ "$expected" == reject ]]; then
+              [[ "$status" != 0 && "$status" != 73 && ! -d "$temp_dir/$label" ]]
+            else
+              [[ "$status" == 73 ]] && cmp "$temp_dir/$expected" "$temp_dir/$label/$expected.csv"
+            fi || { cat "$temp_dir/$label.log"; return 1; }
+          }
+          probe class-ok classes --with-recovery true --classes "$temp_dir/classes"
+          probe method-ok methods --with-recovery false --methods "$temp_dir/methods"
+          probe mixed reject --with-recovery false --classes "$temp_dir/classes" --methods "$temp_dir/methods"
+          probe repeated reject --with-recovery false --classes "$temp_dir/classes" --classes "$temp_dir/classes"
+          probe empty reject --with-recovery false --methods ''
+          probe recovery-with-method reject --with-recovery true --methods "$temp_dir/methods"
+      - name: Select the exact context and publication methods
+        run: |
+          mkdir -p pilot-input
+          printf '%s\n' 'com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext,com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork,com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal,com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery,com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength,com.greenezone.gzphotoeditor.AndroidU1ReviewProSaveTest#canceledInlineProSaveAcknowledgesOnlyItsCapturedRevisionAndReusesTheNamedTarget' > pilot-input/context-methods.csv
+          printf '%s\n' 'com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext' > pilot-input/publication-methods.csv
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+      - name: Verify brand and no forbidden permissions
+        run: |
+          reject_matches() {
+            local status
+            if grep -R -nE "$@"; then
+              return 1
+            else
+              status=$?
+              if [ "$status" -ne 1 ]; then
+                return "$status"
+              fi
+            fi
+          }
+          reject_matches 'ChromaVale|Focavera|com[.]greenezone[.](chromavale|focavera)' app/src/main app/build.gradle.kts settings.gradle.kts
+          reject_matches 'android[.]permission[.](INTERNET|READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' app/src/main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: raw-fixture-seed
+          run-id: 49195566616
+          github-token: ${{ github.token }}
+      - name: Extract all eleven canonical RAW originals from the verified Pro 5 test APK
+        run: |
+          printf '%s  %s\n' '3eee3318ec5a37a6295c44642b0a1641ec93c39a1222c9630687c525ec85e7ea' raw-fixture-seed/test.apk | sha256sum --check --strict
+          printf '%s\n' 'run=49195566616 artifact=16710551479 name=pilot-signed-inputs-and-shard-plan' > pilot-input/raw-source.txt
+          python3 - <<'PY'
+          import hashlib
+          import re
+          import zipfile
+          from pathlib import Path
+
+          source = Path(".github/scripts/prepare-camera-raw-fixtures.sh").read_text().replace("\\\n", " ")
+          fixtures = re.findall(
+              r"^download_fixture '[^']+'[ \t]+'([0-9a-f]{64})'[ \t]+'([^']+)'(?:[ \t]+([0-9]+))?$",
+              source, re.MULTILINE)
+          if len(fixtures) != 11 or len({name for _, name, _ in fixtures}) != 11:
+              raise SystemExit("Expected the exact eleven canonical RAW fixtures.")
+          assets = Path("app/src/androidTest/assets/raw_samples")
+          assets.mkdir(parents=True, exist_ok=True)
+          manifest = []
+          with zipfile.ZipFile("raw-fixture-seed/test.apk") as archive:
+              for digest, name, size in fixtures:
+                  if Path(name).name != name:
+                      raise SystemExit("Unexpected RAW fixture path.")
+                  entry = archive.getinfo("assets/raw_samples/" + name)
+                  if (size and entry.file_size != int(size)) or entry.file_size > (int(size) if size else 25165824):
+                      raise SystemExit("Unexpected RAW fixture size: " + name)
+                  checksum = hashlib.sha256()
+                  with archive.open(entry) as incoming, (assets / name).open("wb") as output:
+                      for block in iter(lambda: incoming.read(1024 * 1024), b""):
+                          checksum.update(block)
+                          output.write(block)
+                  if checksum.hexdigest() != digest:
+                      raise SystemExit("RAW fixture digest mismatch: " + name)
+                  manifest.append(digest + "  " + name)
+          Path("pilot-input/raw-fixtures.sha256").write_text("\n".join(manifest) + "\n")
+          PY
+      - name: Verify existing and provision missing RAW fixtures
+        run: bash .github/scripts/prepare-camera-raw-fixtures.sh
+      - name: Verify JVM and assemble one exact app and instrumentation pair
+        run: |
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk
+          while read -r digest fixture; do
+            printf '%s  %s\n' "$digest" "app/src/androidTest/assets/raw_samples/$fixture" | sha256sum --check --strict
+            cmp -- "app/src/androidTest/assets/raw_samples/$fixture" \
+              <(unzip -p pilot-input/test.apk "assets/raw_samples/$fixture")
+          done < pilot-input/raw-fixtures.sha256
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          app_id="$("$aapt" dump badging pilot-input/app.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
+          test_id="$("$aapt" dump badging pilot-input/test.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
+          [[ "$app_id" == com.greenezone.gzphotoeditor.phonetest.v* && "$test_id" == "$app_id.test" ]]
+          unzip -Z1 pilot-input/app.apk | grep -Fx 'classes.dex'
+          "$signer" verify --verbose --print-certs --min-sdk-version 29 pilot-input/app.apk > pilot-input/app-signature.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt
+          "$signer" verify --verbose --print-certs pilot-input/test.apk > pilot-input/test-signature.txt
+          (cd pilot-input && sha256sum app.apk test.apk > apks.sha256)
+          git rev-parse HEAD > pilot-input/pilot-checkout.txt
+          git rev-parse "$PILOT_APP_COMMIT^{tree}" > pilot-input/application-tree.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input/
+          if-no-files-found: error
+
+  exact-repair-precheck:
+    name: Pro ${{ matrix.mode }} API ${{ matrix.api }}
+    needs: inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+        mode: [context, publication]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+      - name: Verify the exact shared app and test APK bytes
+        run: |
+          mkdir -p pilot-receipts
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          cmp pilot-input/pilot-checkout.txt pilot-receipts/checkout.txt
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact context or publication protocol
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/gz5-pro-context.sh
+            --mode ${{ matrix.mode == 'context' && 'completed' || 'publication' }}
+            --methods pilot-input/${{ matrix.mode }}-methods.csv
+            --receipts pilot-receipts
+            --durable-guest ${{ matrix.api == 35 && 'true' || 'false' }}
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: ${{ always() && matrix.mode == 'context' }}
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - name: Verify exact precheck identities
+        if: ${{ success() && matrix.mode == 'context' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import runpy
+          from datetime import datetime
+          from pathlib import Path
+
+          expected = Path("pilot-input/context-methods.csv").read_text().strip().split(",")
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          receipts = Path("pilot-receipts")
+          inputs = Path("pilot-input")
+          shard_api = os.environ["GZ_SHARD_API"]
+          expected_heap = "256m" if shard_api == "29" else "192m"
+          if (receipts / "api-level.txt").read_text().strip() != shard_api or (receipts / "heap.txt").read_text().strip() != expected_heap:
+              raise SystemExit("Precheck guest API and heap do not match.")
+          for witness in ("ordinary.exit-code.txt", "ordinary.capture-exit-code.txt", "ordinary.guest-exit-proof.txt"):
+              if (receipts / witness).read_text().strip() != "0":
+                  raise SystemExit("Precheck launcher or capture failed: " + witness)
+          if shard_api == "35" and (receipts / "guest-terminal.txt").read_text() != "0\n":
+              raise SystemExit("Android 15 precheck lacks a successful guest terminal receipt.")
+          for witness, other in (("checkout.txt", "pilot-checkout.txt"), ("application-tree.txt", "application-tree.txt")):
+              if (receipts / witness).read_text() != (inputs / other).read_text():
+                  raise SystemExit("Precheck exact source stamp differs: " + witness)
+          if [line.split()[0] for line in (receipts / "apks.sha256").read_text().splitlines()] != [line.split()[0] for line in (inputs / "apks.sha256").read_text().splitlines()]:
+              raise SystemExit("Precheck signed APK byte identities differ from the build.")
+          observed = inventory["read_reports"](Path("pilot-receipts/ordinary"), require_passed=True)
+          if not expected or len(set(expected)) != len(expected) or set(observed) != set(expected):
+              raise SystemExit("Expected every exact affected method, with zero skips or failures.")
+
+          exact_ordinary = [
+              "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext",
+              "com.greenezone.gzphotoeditor.ProContextRecoveryTest#invalidTargetsFallBackWithoutChangingNamedWork",
+              "com.greenezone.gzphotoeditor.ProCloneRefreshUiTest#refreshesSavedCloneAfterDonorEditAndRecoversFromSourceRefusal",
+              "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+              "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+              "com.greenezone.gzphotoeditor.AndroidU1ReviewProSaveTest#canceledInlineProSaveAcknowledgesOnlyItsCapturedRevisionAndReusesTheNamedTarget",
+          ]
+          if expected != exact_ordinary:
+              raise SystemExit("The ordinary context selector list changed.")
+          if (receipts / "context-wrapper.exit-code.txt").read_text().strip() != "0":
+              raise SystemExit("The Pro context wrapper did not finish successfully.")
+          context = receipts / "pro-context"
+          phase_method = "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext"
+          times = {}
+          for phase in ("seed", "reopen"):
+              phase_dir = context / phase
+              for witness in ("launcher.exit-code.txt", "capture.exit-code.txt",
+                              "guest-exit-proof.txt", "junit-conversion.exit-code.txt"):
+                  if (phase_dir / witness).read_text().strip() != "0":
+                      raise SystemExit("Failed context phase witness: " + phase + "/" + witness)
+              if shard_api == "35" and (phase_dir / "guest-terminal.txt").read_text() != "0\n":
+                  raise SystemExit("Android 15 context phase lacks a successful durable terminal: " + phase)
+              phase_observed = inventory["read_reports"](phase_dir / "junit", require_passed=True)
+              if set(phase_observed) != {phase_method}:
+                  raise SystemExit("Expected exactly one successful external phase method: " + phase)
+              for boundary in ("started", "completed"):
+                  times[phase + "-" + boundary] = datetime.fromisoformat(
+                      (phase_dir / (boundary + "-utc.txt")).read_text().strip().replace("Z", "+00:00"))
+              if times[phase + "-started"] > times[phase + "-completed"]:
+                  raise SystemExit("Context phase timestamps are reversed.")
+          resumed = datetime.fromisoformat((context / "host-resumed-utc.txt").read_text().strip().replace("Z", "+00:00"))
+          stopped = datetime.fromisoformat((context / "force-stopped-utc.txt").read_text().strip().replace("Z", "+00:00"))
+          if not (times["seed-completed"] <= resumed <= stopped <= times["reopen-started"]):
+              raise SystemExit("The live-host stop is not between the successful external phases.")
+          result = json.loads((context / "result.json").read_text())
+          pids = [result[key] for key in ("seedPid", "stoppedHostPid", "reopenPid")]
+          if result["result"] != "passed" or any(type(pid) is not int or pid <= 0 for pid in pids) or len(set(pids)) != 3:
+              raise SystemExit("Missing three distinct successful Pro process witnesses.")
+          if result["ordinaryMethods"] != 6 or result["externalPhaseInvocations"] != 2:
+              raise SystemExit("Ordinary method and external invocation counts differ.")
+          if (context / "status.txt").read_text() != "ordinary=0\nseed=0\nexternal-live-stop=0\nreopen=0\n":
+              raise SystemExit("The Pro context phase chain did not succeed.")
+          PY
+      - name: Convert fresh recovery messages into a JUnit receipt
+        if: ${{ always() && matrix.mode == 'publication' }}
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/pro-publication/publish-reopen/instrumentation.txt \
+            --output pilot-receipts/pro-publication/publish-reopen/junit/TEST-pro-context.xml
+      - name: Verify publication recovery identities
+        if: ${{ success() && matrix.mode == 'publication' }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import runpy
+          from pathlib import Path
+          
+          receipts = Path("pilot-receipts")
+          inputs = Path("pilot-input")
+          root = receipts / "pro-publication"
+          seed = root / "publish-seed"
+          fresh = root / "publish-reopen"
+          selector = "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext"
+          def need(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+          def read_json(path):
+              def unique(pairs):
+                  result = {}
+                  for key, value in pairs:
+                      need(key not in result, "Duplicate receipt key: " + key)
+                      result[key] = value
+                  return result
+              return json.loads(path.read_text(), object_pairs_hook=unique)
+          def zero(path):
+              need(path.read_text() == "0\n", "Required zero receipt failed: " + str(path))
+          need((inputs / "publication-methods.csv").read_text() == selector + "\n", "Unexpected publication selector.")
+          need((root / "phase-method.txt").read_text() == selector + "\n", "External selector differs.")
+          need((root / "phase-arguments.txt").read_text() ==
+               "proContextPhase=publish-seed\nproContextPhase=publish-reopen\n", "Unexpected external phase arguments.")
+          api = os.environ["GZ_SHARD_API"]
+          need(api in ("29", "35"), "Unsupported API.")
+          need((receipts / "api-level.txt").read_text().strip() == api and
+               (receipts / "heap.txt").read_text().strip() == ("256m" if api == "29" else "192m"), "API/heap mismatch.")
+          for current, source in (("checkout.txt", "pilot-checkout.txt"), ("application-tree.txt", "application-tree.txt")):
+              need((receipts / current).read_bytes() == (inputs / source).read_bytes(), "Exact source identity differs.")
+          built = [line.split() for line in (inputs / "apks.sha256").read_text().splitlines()]
+          used = [line.split() for line in (receipts / "apks.sha256").read_text().splitlines()]
+          need(len(built) == len(used) == 2 and
+               [row[0] for row in built] == [row[0] for row in used] and
+               [row[1] for row in built] == ["app.apk", "test.apk"] and
+               [row[1] for row in used] == ["pilot-input/app.apk", "pilot-input/test.apk"], "Signed input byte identities differ.")
+          zero(receipts / "context-wrapper.exit-code.txt")
+          zero(seed / "logcat-clear.exit-code.txt")
+          zero(seed / "guest-dispatch.exit-code.txt")
+          for name in ("launcher.exit-code.txt", "capture.exit-code.txt", "guest-exit-proof.txt",
+                       "junit-conversion.exit-code.txt", "logcat-clear.exit-code.txt"):
+              zero(fresh / name)
+          if api == "35":
+              zero(fresh / "guest-terminal.txt")
+              zero(fresh / "guest-dispatch.exit-code.txt")
+              need((fresh / "guest-capture-status.txt").read_text() ==
+                   "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0\n", "Incomplete durable guest capture.")
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          observed = inventory["read_reports"](fresh / "junit", require_passed=True)
+          need(set(observed) == {selector}, "Expected one successful fresh recovery method with zero skips.")
+          raw = (fresh / "instrumentation.txt").read_text().replace("\r", "")
+          pending = {}
+          events = []
+          for line in raw.splitlines():
+              if line.startswith("INSTRUMENTATION_STATUS: "):
+                  key, sep, value = line[len("INSTRUMENTATION_STATUS: "):].partition("=")
+                  if sep:
+                      pending[key] = value
+              elif line.startswith("INSTRUMENTATION_STATUS_CODE: "):
+                  code = int(line.rsplit(" ", 1)[1])
+                  if code in (1, 0, -1, -2, -3, -4):
+                      events.append((code, pending.get("class", "") + "#" + pending.get("test", "")))
+                  pending = {}
+          need(events == [(1, selector), (0, selector)], "Fresh raw start/completion does not match the one exact method.")
+          held = read_json(seed / "held-proof.json")
+          aborted = read_json(seed / "aborted-proof.json")
+          restored = read_json(fresh / "pro-context-result.json")
+          result = read_json(root / "result.json")
+          chronology = read_json(root / "chronology.json")
+          need(aborted["result"] == "expected-external-abort" and aborted["starts"] == 1 and
+               aborted["testCompletions"] == 0 and aborted["normalSuccess"] is False and
+               aborted["actualLiveStopVerified"] is True and aborted["interruptionReasons"],
+               "Stopped seed lacks its actual expected interruption.")
+          need(aborted["method"] == selector and aborted["argument"] == "proContextPhase=publish-seed",
+               "Interrupted seed selector differs.")
+          need(type(aborted["guestShellExit"]) is int and
+               int((seed / "guest-terminal.txt").read_text()) == aborted["guestShellExit"],
+               "Actual interrupted guest result differs; it is not treated as a passing phase.")
+          need(result["result"] == "passed" and result["mode"] == "publication" and
+               result["ordinaryMethods"] == 0 and result["externalPhaseInvocations"] == 2, "Unexpected phase inventory.")
+          identity = ("seedPid", "rootId", "ownerId", "nativeOwnerId", "workId", "sourceRevision",
+                      "contentRevisionA", "contentRevisionB", "catalogRevisionA", "catalogRevisionB")
+          for key in identity:
+              need(result[key] == held[key] == aborted[key] == chronology[key], "Held identity mismatch: " + key)
+          for key in ("seedPid", "rootId", "ownerId", "nativeOwnerId", "workId", "sourceRevision",
+                      "catalogRevisionA", "catalogRevisionB"):
+              need(restored[key] == held[key], "Fresh process recovered another candidate: " + key)
+          need(type(result["seedPid"]) is int and type(result["reopenPid"]) is int and
+               result["seedPid"] > 0 and result["reopenPid"] > 0 and result["seedPid"] != result["reopenPid"] and
+               result["reopenPid"] == restored["reopenPid"] == chronology["reopenPid"], "Two distinct PIDs are required.")
+          need(restored["heldProofSha"] == hashlib.sha256((seed / "held-proof.raw.json").read_bytes()).hexdigest(),
+               "Fresh process did not read the fsynced proof bytes.")
+          need(held["firstSameRootPublication"] is True and held["contentRevisionB"] == held["contentRevisionA"] + 1 and
+               held["catalogRevisionB"] == held["catalogRevisionA"] + 1, "First exact B was not held.")
+          for field in ("heldPublicationVerified", "rawBeforeRecoveryVerified", "rollbackExactA",
+                        "firstEditWithoutReselection", "undoRestored", "pngVerified", "namedVerified", "originalsVerified"):
+              need(result[field] is True and restored[field] is True, "Missing recovery observation: " + field)
+          need(result["targetId"] == restored["targetId"] == "68000000-0000-4000-8000-000000000005",
+               "Wrong recovered Group target.")
+          need(chronology["actualLiveStopVerified"] is True and chronology["absentBeforeFreshProcess"] is True,
+               "Missing live stop/absence proof.")
+          ordered = ("seed-dispatch", "held-observed", "live-resumed", "force-stop-start",
+                     "force-stop-return", "pid-absent", "reopen-dispatch", "reopen-completed")
+          times = [int((root / (event + ".ns.txt")).read_text()) for event in ordered]
+          need(all(b > a for a, b in zip(times, times[1:])), "Stop/reopen chronology is not ordered.")
+          need(chronology["eventsUnixNs"] == dict(zip(ordered, times)), "Chronology receipt differs from original stamps.")
+          need(chronology["preStopGuestUptimeMs"] + 30000 < chronology["holdDeadlineElapsedMs"],
+               "Held publication did not reserve the required stop interval.")
+          need((root / "status.txt").read_text() ==
+               "held-publication=0\nexternal-live-stop=0\nexpected-abort=0\nreopen=0\n", "Publication chain is incomplete.")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-precheck-${{ matrix.mode }}-api-${{ matrix.api }}
+          path: pilot-receipts/
+          if-no-files-found: error
