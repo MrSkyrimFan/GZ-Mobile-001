@@ -1,12 +1,12 @@
 # GZ Editor Pro — single active work ledger
 
-> **Work and qualification ledger.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification) · [Historical December 7 return](handoff-2026-12-07/RETURN.md). The integrated handset APK remains held.
+> **Work and qualification ledger.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification) · [Historical December 7 return](handoff-2026-12-07/RETURN.md). The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
 ## Current integrated application and qualification
 
-See the [active batch](#active-batch) for the latest integrated scope and [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for current exact integration receipts. The historical broad and scoped qualifications below remain attached to their own application revisions.
+See the [active batch](#active-batch) for the latest integrated scope and [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for current exact integration receipts. The historical broad and scoped qualifications below remain attached to their own application revisions.
 
 ### Current owner execution rules
 
@@ -2103,7 +2103,7 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-Follow Lance’s latest direction through Astra and check [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue. Compare [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) with the active batch below and use the exact revisions and evidence for the authorized work. Continue the first unfinished decision or action. Keep the confirmed issues, changes and checks together until the batch has a disposition. Update this checkpoint when the result changes. [Repository batching rules](../AGENTS.md#batching-and-verification).
+Follow Lance’s latest direction through Astra and check [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for the live queue. Compare [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) with the active batch below and use the exact revisions and evidence for the authorized work. Continue the first unfinished decision or action. Keep the confirmed issues, changes and checks together until the batch has a disposition. Update this checkpoint when the result changes. [Repository batching rules](../AGENTS.md#batching-and-verification).
 
 ### December 6 safe halt
 
@@ -2183,6 +2183,8 @@ The current broad successful qualification remains PR #143. The final integrated
 **P11 portable managed-source custody.** [49668562928/1](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752892516) passed the exact selected method once per Android tier on signed app `80e031767d3f781c2456692db2b2f183cdf0bc70`. The actual linked and embedded export actions refuse modified private ORA bytes before review, destination or journal publication, while retaining the user's work. After exact restoration, embedded export and Open into an unsaved copy preserve independent copied source digest, bytes, pixels, Current and Reset, and Undo. The already-live shared reader `f853f5a6` matches the verified input. Positive linked delivery, ordinary Save and wider P11 stay open.
 
 **S02 malformed video GIF named Open.** [49667726322/1](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752861909) passed the exact selected method once per Android tier on signed app `551cf4538cd502fbba3a56258fdb9c4abc17ddc3`. Bad stored timing produces an unreadable notice with the current selection, dirty work, recovery checkpoint and original/saved bytes intact. A fresh v2 Open without a timing array recovers the exact timestamp schedule and named ownership. Integral and optional empty arrays remain admitted. The source-duration and duplicate writer protections from #458 are preserved separately. Wider S02 and explicit unreadable Delete remain open. **11 implementation + 5 awaiting qualification = 16.**
+
+**S02 explicit removal of an acknowledged unreadable GIF save.** [49673294208/1](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753568339) passed the exact mounted photo-GIF method once on each Android tier on signed app `dfffc3516f9a37ad82cf5dd3679c4cfcedda8c2b`. At the 12-slot limit, Cancel preserves the entry. An exact stale confirmation refuses both a still-malformed same-ID version and a later valid same-ID replacement. Fresh explicit Delete frees only that slot while preserving current edits, live Undo/Redo, unrelated projects and original bytes. One intentional new save reuses the freed slot. The fallback requires a settled existing ID and a bounded, strictly decoded structurally unreadable file with a fresh locked digest. The prior GIF timing writer and mounted malformed-Open reader retain their separate evidence. Video and healthy/legacy Delete compatibility were source reviewed. Wider S02 stays open. **11 implementation + 5 awaiting qualification = 16.**
 
 **Exact #431–#438 integrations.**
 

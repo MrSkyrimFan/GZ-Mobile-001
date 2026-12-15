@@ -263,13 +263,13 @@ internal fun GifSavedProjectsDialog(
     names: List<String>,
     enabled: Boolean,
     onOpen: (String) -> Unit,
-    onIdentifyDelete: suspend (String) -> NamedProjectRef?,
-    onDelete: suspend (NamedProjectRef) -> Boolean,
+    onIdentifyDelete: suspend (String) -> GifStore.NamedDeleteTarget?,
+    onDelete: suspend (GifStore.NamedDeleteTarget) -> Boolean,
     onDismiss: () -> Unit,
     onOpenLinked: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
-    var deleteTarget by remember { mutableStateOf<NamedProjectRef?>(null) }
+    var deleteTarget by remember { mutableStateOf<GifStore.NamedDeleteTarget?>(null) }
     var deleteFailed by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     val interactive = enabled && !working
@@ -320,7 +320,7 @@ internal fun GifSavedProjectsDialog(
         AlertDialog(
             onDismissRequest = { if (interactive) deleteTarget = null },
             title = { Text("Delete GIF project?") },
-            text = { Text("Delete “${pending.name}”? Your source media and current edits stay available.") },
+            text = { Text("Delete “${pending.project.name}”? Your source media and current edits stay available.") },
             confirmButton = {
                 TextButton(enabled = interactive, onClick = {
                     working = true
