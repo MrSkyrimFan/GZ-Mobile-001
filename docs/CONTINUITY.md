@@ -1,6 +1,6 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Current project status.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
+> **Current project status.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 ## Owner direction and resume
 
@@ -10,7 +10,7 @@ For the current program, use [AGENTS](../AGENTS.md), [owner scope directive](coo
 
 The qualification record pins the exact application revisions, Android results and exercised APK. The supplied handset evidence belongs to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
-The December 6 resume is a historical event. The [work ledger](WORK_LEDGER.md#active-batch) records exact progress toward one integrated owner delivery, and [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) records the live queue. All 77 families and every required child remain in scope. [Retained December 6 checkpoint](WORK_LEDGER.md#december-6-safe-halt).
+The December 6 resume is a historical event. The [work ledger](WORK_LEDGER.md#active-batch) records exact progress toward one integrated owner delivery, and [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) records the live queue. All 77 families and every required child remain in scope. [Retained December 6 checkpoint](WORK_LEDGER.md#december-6-safe-halt).
 
 B2/F03 quantitative workload evidence, RV5, wider source/recovery/device requirements and formal gates remain. Four explicit locks precede Video; all-five acceptance precedes final English/Spanish onboarding; finished app and website precede Console; public publication needs explicit approval. Website work is not authorized here.
 

@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current project status.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
+> **Current project status.** Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 ## Current exact application gate
 
@@ -25,7 +25,7 @@ The checked PRO-01 items apply to their exact engineering run and demonstrated b
 
 ## Current complete pre-Video gate
 
-The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and [blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) define the remaining engineering scope. December 4 resumption and dispatch are [historical evidence](WORK_LEDGER.md#next-engineering-action--pre-video-completion). See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and the [work ledger](WORK_LEDGER.md#current-engineering-qualification) for qualification. The integrated acceptance package requires these exits:
+The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and [blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) define the remaining engineering scope. December 4 resumption and dispatch are [historical evidence](WORK_LEDGER.md#next-engineering-action--pre-video-completion). See [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for the live queue and the [work ledger](WORK_LEDGER.md#current-engineering-qualification) for qualification. The integrated acceptance package requires these exits:
 
 - [ ] Pro actually uses Regular's inline tool/deck pattern, with one canonical property home, explicit targets and actual full-panel pointer/accessibility evidence.
 - [ ] All required P01–P16 and R01–R18 children, remaining shared S01–S08 and G01–G08/C01–C04 outcomes are implemented and engineering-qualified; any essential unavailable external evidence is explicit, not a false completion.
