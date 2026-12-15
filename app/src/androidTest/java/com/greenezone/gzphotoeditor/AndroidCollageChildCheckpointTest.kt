@@ -133,7 +133,29 @@ class AndroidCollageChildCheckpointTest {
             }
         }
 
+        fun heldCollageChip(tag: String, label: String): SemanticsNodeInteraction {
+            val strip = hasTestTag(tag)
+            val action = hasText(label, substring = false) and hasClickAction()
+            rule.onNode(strip).performScrollTo().performScrollToNode(action)
+            return rule.onNode(action and hasAnyAncestor(strip)).assertIsDisplayed().assertIsEnabled()
+        }
+
         fun editTileToGolden(label: String) {
+            if (heldSeed) {
+                heldCollageChip("collage-sections", "Photos").performClick().assertIsSelected()
+                heldCollageChip("collage-photos", label).performClick().assertIsSelected()
+                heldCollageChip("collage-tile-actions", "Edit selected").performClick()
+
+                val looks = hasTestTag("regular-look-tiles")
+                val goldenPreset = hasContentDescription("Preset look Golden", substring = false) and hasClickAction()
+                rule.waitUntil(24_000) { rule.onAllNodes(looks).fetchSemanticsNodes().size == 1 }
+                val lookStrip = rule.onNode(looks)
+                if (!lookStrip.isDisplayed()) lookStrip.performScrollTo()
+                lookStrip.performScrollToNode(goldenPreset)
+                rule.onNode(goldenPreset and hasAnyAncestor(looks))
+                    .assertIsDisplayed().assertIsEnabled().performClick().assertIsSelected()
+                return
+            }
             choose("collage-sections", "Photos")
             tap(label)
             choose("collage-tile-actions", "Edit selected")
