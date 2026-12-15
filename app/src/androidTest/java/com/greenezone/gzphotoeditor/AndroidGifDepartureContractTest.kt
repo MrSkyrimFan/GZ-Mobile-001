@@ -15,6 +15,7 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -2844,6 +2845,12 @@ class AndroidGifDepartureContractTest {
     @Test fun cancelingHeldVideoReadKeepsVideoOwnerAndHistory() =
         verifyCanceledVideoInput(priorVideo = true)
 
+    @Test fun repeatedSystemBackCancelsHeldSourceWithPhotoEditsIntact() =
+        verifyCanceledVideoInput(priorVideo = false, systemBack = true)
+
+    @Test fun repeatedSystemBackCancelsHeldSourceWithVideoEditsIntact() =
+        verifyCanceledVideoInput(priorVideo = true, systemBack = true)
+
     private fun verifyOrdinaryVideoInput(priorVideo: Boolean) = isolated { context ->
         val source = videoInputSource("g01-real.mp4")
         val originalBytes = bytes(source)
@@ -2918,7 +2925,10 @@ class AndroidGifDepartureContractTest {
         }
     }
 
-    private fun verifyCanceledVideoInput(priorVideo: Boolean) = isolated { context ->
+    private fun verifyCanceledVideoInput(
+        priorVideo: Boolean,
+        systemBack: Boolean = false
+    ) = isolated { context ->
         val source = videoInputSource("g01-late-frame.mp4")
         val originalBytes = bytes(source)
         val plan = VideoInputPlan(holdFirstFrame = true)
@@ -2934,21 +2944,42 @@ class AndroidGifDepartureContractTest {
             assertEquals(32 to 24, probe.frames.single().size)
             assertFalse(probe.frames.single().bitmap.isRecycled)
             assertEquals(0, probe.closeCalls.get())
-            if (priorVideo) {
-                rule.onNodeWithText("Cancel source check", substring = false)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            when {
+                systemBack -> instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                priorVideo -> rule.onNodeWithText("Cancel source check", substring = false)
                     .assertIsDisplayed().assertIsEnabled().performClick()
-            } else back()
+                else -> back()
+            }
+            rule.onNodeWithText("Canceling source check…", substring = false).assertIsDisplayed()
+            rule.onNodeWithText("Source check canceled.", substring = false).assertDoesNotExist()
+            rule.onNodeWithText("Cancel source check", substring = false).assertIsNotEnabled()
+            if (systemBack) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                rule.onNodeWithText("Canceling source check…", substring = false).assertIsDisplayed()
+                rule.onNodeWithText("Discard", substring = false).assertDoesNotExist()
+            }
+            assertEquals(0, probe.closeCalls.get())
             assertVideoInputOwner(context, owner)
             // Return a real picture after UI cancellation, like a noninterruptible native read.
             plan.release.countDown()
             rule.waitUntil(15_000) {
-                probe.closedAsExpected() && probe.frames.single().bitmap.isRecycled
+                probe.closedAsExpected() && probe.frames.single().bitmap.isRecycled &&
+                    rule.onAllNodesWithText("Source check canceled.", substring = false)
+                        .fetchSemanticsNodes().isNotEmpty()
             }
+            rule.onNodeWithText("Canceling source check…", substring = false).assertDoesNotExist()
             compressionHeaderReady(owner.preview)
             assertVideoInputOwner(context, owner)
             assertEquals("Cancellation must not try an alternate reader", 1, readers.attempts(source).size)
             assertTrue(readers.adoptions.isEmpty())
-            assertVideoInputHistory(context, owner, 0L)
+            val revisionDelta = assertVideoInputHistory(context, owner, 0L)
+            if (systemBack) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                rule.onNodeWithText("Discard", substring = false).assertIsDisplayed().assertIsEnabled()
+                rule.onNodeWithText("Cancel", substring = false).performClick()
+                assertVideoInputOwner(context, owner, revisionDelta)
+            }
             // The canceled request must not keep the departure gate or next picker occupied.
             compressionHeaderOption("Open video…")
             val next = picker.sourceCodes.size + 1
@@ -2956,7 +2987,7 @@ class AndroidGifDepartureContractTest {
             rule.waitUntil(15_000) { picker.sourceCodes.size == next }
             rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.last(), null)) }
             compressionHeaderReady(owner.preview)
-            assertVideoInputOwner(context, owner, 6L)
+            assertVideoInputOwner(context, owner, revisionDelta)
             assertArrayEquals(originalBytes, bytes(source))
         }
     }

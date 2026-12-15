@@ -541,10 +541,15 @@ object GifStore {
         val key = name?.let(::id)
         if (name == null || key == null) null else {
             val file = File(folder(context), "$key.gzgif")
-            // Identification for a named delete must not recover/rename a backup
-            // or remove an unexpected staging directory before deletion can refuse it.
-            val blocked = listOf(file, File(file.path + ".bak"), File(file.path + ".new"))
-                .any { it.exists() && !it.isFile }
+            val backup = File(file.path + ".bak")
+            val staging = File(file.path + ".new")
+            // A staging obstruction can coexist with a healthy published base.
+            // Keep ambiguous backup states untouched and let the shared reader
+            // verify the acknowledged payload without removing the obstruction.
+            val obstructedStage = staging.exists() && !staging.isFile
+            val blocked = (file.exists() && !file.isFile) || (backup.exists() && !backup.isFile) ||
+                (obstructedStage && (backup.exists() || !file.isFile ||
+                    NamedProjectIdentity.hasPendingPublication(file)))
             if (blocked) null else NamedProjectIdentity.readPayload(file, MAX_BYTES.toLong()) { stream, _ ->
                 readProject(stream.bufferedReader(Charsets.UTF_8).readText(), context)
             }?.let { loaded ->
