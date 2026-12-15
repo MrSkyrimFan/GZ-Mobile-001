@@ -1777,6 +1777,218 @@ class AndroidProPsdRouteTest {
         }
 
     @Test
+    fun mountedPsdFolderMaskKeepsSeparateDensityAcrossNamedReopenAndExport() =
+        withOwnedPsdDocuments("folder-mask-density-") { seed ->
+            val canvas = ProPixelSize(64, 64)
+            val uniformName = "Uniform density"
+            val mixedName = "Mixed density"
+            val uniformSamples = List(16 * 16) { 64 }
+            val mixedSamples = List(16 * 16) { if (it % 16 < 8) 32 else 224 }
+            val uniform = AndroidProPsdGroupFixture.FolderMask(
+                8, 16, 24, 32, outside = 255, flags = 18, sample = 64, density = 128
+            )
+            val mixed = AndroidProPsdGroupFixture.FolderMask(
+                40, 16, 56, 32, outside = 0, flags = 16, samples = mixedSamples, density = 128
+            )
+            fun wire(uniformMask: AndroidProPsdGroupFixture.FolderMask) = AndroidProPsdGroupFixture.bytes(listOf(
+                AndroidProPsdGroupFixture.Entry(21, "</Layer group>", 3),
+                AndroidProPsdGroupFixture.Entry(12, "Red child", 0, color = Color.RED, width = 32, height = 48),
+                AndroidProPsdGroupFixture.Entry(21, uniformName, 1, folderMask = uniformMask),
+                AndroidProPsdGroupFixture.Entry(22, "</Layer group>", 3),
+                AndroidProPsdGroupFixture.Entry(13, "Blue child", 0, left = 32, color = Color.BLUE,
+                    width = 32, height = 48),
+                AndroidProPsdGroupFixture.Entry(22, mixedName, 1, folderMask = mixed)
+            ), canvasWidth = canvas.width, canvasHeight = canvas.height)
+
+            fun assertDensityRecords(psd: ByteArray, uniformFlags: Int) {
+                val headers = AndroidProPsdGroupFixture.rawLayerHeaders(psd, includeFolderSamples = true)
+                    .filter { it.maskHeader != null }
+                assertEquals(2, headers.size)
+                val uniformRecord = headers.single { it.maskHeader?.get(1) == 8 }
+                val mixedRecord = headers.single { it.maskHeader?.get(1) == 40 }
+                assertEquals(listOf(16, 8, 32, 24, 255, uniformFlags), uniformRecord.maskHeader)
+                assertEquals(listOf(16, 40, 32, 56, 0, 16), mixedRecord.maskHeader)
+                assertEquals(listOf(1, 128), uniformRecord.maskTailBytes)
+                assertEquals(listOf(1, 128), mixedRecord.maskTailBytes)
+                assertEquals(uniformSamples, uniformRecord.maskSamples)
+                assertEquals(mixedSamples, mixedRecord.maskSamples)
+            }
+
+            val original = wire(uniform)
+            assertDensityRecords(original, uniformFlags = 18)
+            fun canonical(input: ByteArray) = ByteArrayOutputStream().also {
+                ProPsdCodec.write(ProPsdCodec.read(ByteArrayInputStream(input)), it)
+            }.toByteArray()
+            val legacy = canonical(wire(uniform.copy(flags = 2, density = null)))
+            assertArrayEquals(legacy, canonical(wire(uniform.copy(density = 255))))
+            val legacyMask = AndroidProPsdGroupFixture.rawLayerHeaders(legacy)
+                .single { it.maskHeader?.get(1) == 8 }
+            assertEquals(listOf(16, 8, 32, 24, 255, 2), legacyMask.maskHeader)
+            assertEquals(listOf(0, 0), legacyMask.maskTailBytes)
+            val relative = assertThrows(ProPsdRejected::class.java) {
+                ProPsdCodec.read(ByteArrayInputStream(wire(uniform.copy(flags = 19))))
+            }
+            assertEquals(21, relative.layerId)
+            assertTrue(relative.message.orEmpty().contains("positioning"))
+            val feather = assertThrows(ProPsdRejected::class.java) {
+                ProPsdCodec.read(ByteArrayInputStream(wire(uniform.copy(parameterFlags = 3))))
+            }
+            assertEquals(21, feather.layerId)
+            assertTrue(feather.message.orEmpty().contains("group mask parameters"))
+
+            val source = seed("density.psd", original)
+            val sentinel = byteArrayOf(37, 51, 83)
+            val destination = seed("density-export", sentinel)
+            val work = Work(ProDocument(), ProDocument()).apply {
+                importUri = source
+                destinationUri = destination
+            }
+            val named = "PSD mask density " + System.nanoTime().toString().takeLast(10)
+            val sourceFolders = mutableSetOf<String>()
+            val journal = PendingExportJournal(context.filesDir)
+            var mounted = false
+            var exportOwner: ProDocument? = null
+
+            fun group(document: ProDocument, name: String) =
+                requireNotNull(document.layerTree).roots.filterIsInstance<ProLayerNode.Group>().single { it.name == name }
+
+            fun assertMask(document: ProDocument, name: String, left: Int, outside: Int, enabled: Boolean, samples: List<Int>) {
+                val owner = group(document, name)
+                val mask = requireNotNull(owner.mask)
+                assertEquals(owner.id, mask.groupId)
+                assertEquals(canvas, mask.artboard)
+                assertEquals(128, mask.density)
+                assertEquals(enabled, mask.enabled)
+                assertFalse(mask.inverted)
+                assertNull(mask.selection)
+                val pixels = requireNotNull(mask.pixelBase)
+                assertEquals(left to 16, pixels.left to pixels.top)
+                assertEquals(ProPixelSize(16, 16), pixels.plane.size)
+                assertEquals(outside, pixels.plane.outside)
+                assertEquals(samples, pixels.plane.copySamples().map { it.toInt() and 255 })
+            }
+
+            fun assertPixels(document: ProDocument, uniformAlpha: Int) {
+                val bitmap = ProRaster.renderOutput(context, document, canvas, preview = false)
+                try {
+                    assertEquals(Color.argb(uniformAlpha, 255, 0, 0), bitmap.getPixel(8, 16))
+                    assertEquals(Color.RED, bitmap.getPixel(7, 16))
+                    assertEquals(Color.argb(143, 0, 0, 255), bitmap.getPixel(40, 16))
+                    assertEquals(Color.argb(239, 0, 0, 255), bitmap.getPixel(55, 16))
+                    assertEquals(Color.argb(127, 0, 0, 255), bitmap.getPixel(39, 16))
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+
+            fun openUniformMask(document: ProDocument) {
+                rule.openProTool("Layers")
+                val id = group(document, uniformName).id
+                rule.onNodeWithTag("pro-group-$id").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.openProTool("Mask")
+            }
+
+            fun toggleUniform(label: String, previous: ProDocument, next: ProDocument) {
+                val undo = rule.runOnIdle { work.session.value.history.undo }
+                touch(label, scroll = true)
+                rule.waitUntil(18_000) {
+                    val history = work.session.value.history
+                    work.document.value == next && history.undo.dropLast(1) == undo &&
+                        history.undo.lastOrNull()?.document == previous && history.redo.isEmpty()
+                }
+            }
+
+            try {
+                assertNull(journal.read(ExportWorkspace.PRO))
+                mount(work)
+                mounted = true
+                option("Import PSD…")
+                waitText("PSD import details")
+                touch("Done")
+                rule.waitUntil(18_000) { work.document.value.layers.size == 2 && work.document.value.layerTree != null }
+                val imported = rule.runOnIdle { work.document.value }
+                assertMask(imported, uniformName, 8, 255, false, uniformSamples)
+                assertMask(imported, mixedName, 40, 0, true, mixedSamples)
+                assertPixels(imported, uniformAlpha = 255)
+                val children = imported.layers.map { layer ->
+                    val uri = Uri.parse(layer.uri)
+                    assertTrue(ProOraSourceStore.requireSource(context, uri))
+                    sourceFolders += uri.pathSegments[1]
+                    uri to bytes(uri)
+                }
+
+                val owner = group(imported, uniformName)
+                val enabledMask = requireNotNull(owner.mask).copy(enabled = true)
+                val enabledTree = requireNotNull(requireNotNull(imported.layerTree).groupMask(owner.id, enabledMask))
+                val enabled = imported.copy(layerTree = enabledTree)
+                openUniformMask(imported)
+                toggleUniform("Enable group mask", imported, enabled)
+                assertPixels(enabled, uniformAlpha = 159)
+                toggleUniform("Disable group mask", enabled, imported)
+                assertPixels(imported, uniformAlpha = 255)
+
+                option("Save project")
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(named)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(18_000) { work.session.value.saveTarget.savedRef?.name == named }
+                val saved = requireNotNull(ProStore.loadNamed(context, named))
+                assertEquals(imported, saved.content.document)
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                touch(named, scroll = true)
+                rule.waitUntil(18_000) {
+                    work.document.value == imported && work.session.value.saveTarget.savedRef == saved.project
+                }
+                val reopened = rule.runOnIdle { work.document.value }
+                assertMask(reopened, uniformName, 8, 255, false, uniformSamples)
+                assertMask(reopened, mixedName, 40, 0, true, mixedSamples)
+                assertPixels(reopened, uniformAlpha = 255)
+
+                exportOwner = reopened
+                option("Export PSD…")
+                waitText("Export PSD")
+                assertArrayEquals(sentinel, bytes(destination))
+                touch("Choose destination…")
+                waitText("PSD document exported.", substring = true)
+                val exported = bytes(destination)
+                assertDensityRecords(exported, uniformFlags = 18)
+                assertEquals(Color.RED, AndroidProPsdGroupFixture.rawCompositePixel(exported, 8, 16))
+                assertEquals(Color.argb(143, 112, 112, 255), AndroidProPsdGroupFixture.rawCompositePixel(exported, 40, 16))
+                assertEquals(Color.argb(239, 16, 16, 255), AndroidProPsdGroupFixture.rawCompositePixel(exported, 55, 16))
+                assertEquals(Color.argb(127, 128, 128, 255), AndroidProPsdGroupFixture.rawCompositePixel(exported, 39, 16))
+
+                openUniformMask(reopened)
+                toggleUniform("Enable group mask", reopened, enabled)
+                assertPixels(enabled, uniformAlpha = 159)
+                assertEquals(saved, ProStore.loadNamed(context, named))
+                assertArrayEquals(original, bytes(source))
+                assertArrayEquals(exported, bytes(destination))
+                for ((uri, originalBytes) in children) assertArrayEquals(originalBytes, bytes(uri))
+                assertNull(journal.read(ExportWorkspace.PRO))
+            } finally {
+                if (mounted) {
+                    rule.runOnIdle { work.mounted.value = false }
+                    rule.waitForIdle()
+                }
+                val outstanding = journal.read(ExportWorkspace.PRO)
+                if (outstanding != null && exportOwner != null &&
+                    PendingProExportRecipe.recoverProject(outstanding)?.document == exportOwner) {
+                    journal.discard(outstanding)
+                    ProOraPreparedExport.decode(outstanding)?.stage?.let(ProOraExportTransfer(context)::discard)
+                }
+                ProStore.delete(context, named)
+                sourceFolders.forEach(::deleteOwnedSources)
+            }
+        }
+
+    @Test
     fun mountedNonuniformPsdFolderMaskRetainsSamplesAndReexportsOwnedPaint() =
         withOwnedPsdDocuments("folder-pixel-mask-") { seed ->
             val canvas = ProPixelSize(64, 64)
@@ -1841,8 +2053,8 @@ class AndroidProPsdRouteTest {
                     }
                     assertEquals(if (baked) bakedMaskNote else keptMaskNote, note.detail)
                 }
-            fun reviewedFolder(document: ProDocument) = standardFolder(ByteArrayOutputStream().also {
-                ProPsdCodec.write(reviewed(document, baked = true).document, it)
+            fun reviewedFolder(document: ProDocument, baked: Boolean = true) = standardFolder(ByteArrayOutputStream().also {
+                ProPsdCodec.write(reviewed(document, baked).document, it)
             }.toByteArray())
             fun export(destination: Uri, baked: Boolean = false): ByteArray {
                 exportOwner = work.document.value
@@ -1934,12 +2146,10 @@ class AndroidProPsdRouteTest {
                 } finally {
                     partial.recycle()
                 }
-                val partialFolder = reviewedFolder(partialDocument)
-                assertEquals(listOf(0, 0, 64, 64, 255, 0), partialFolder.maskHeader)
-                val partialSamples = requireNotNull(partialFolder.maskSamples)
-                assertEquals(listOf(127, 159, 223, 255), listOf(17, 27, 37, 47).map { x ->
-                    partialSamples[31 * 64 + x]
-                })
+                val partialFolder = reviewedFolder(partialDocument, baked = false)
+                assertEquals(listOf(12, 12, 52, 52, 255, 16), partialFolder.maskHeader)
+                assertEquals(listOf(1, 128), partialFolder.maskTailBytes)
+                assertEquals(plane, partialFolder.maskSamples)
                 val invertedMask = requireNotNull(variants.groupMask(owner.id, native.copy(inverted = true)))
                 val invertedDocument = originalWork.copy(layerTree = invertedMask)
                 val inverted = ProRaster.renderOutput(context, invertedDocument, canvas, preview = false)
