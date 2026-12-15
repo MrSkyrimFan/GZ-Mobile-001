@@ -185,7 +185,7 @@ The workstreams describe engineering dependencies for the existing required chil
 
 | Workstream | Result | Dependencies and parallel boundary |
 | --- | --- | --- |
-| A — familiar Pro presentation | Regular-style inline tool usage with all current Pro functions and guards preserved | Use the qualified inline baseline. The shared-path coordinator serializes dock, header and screen changes under the [active mode](PARALLEL_HANDOFF.md#standard-and-reserve-staffing). Disjoint model and test work follows the parallel handoff. |
+| A — familiar Pro presentation | Regular-style inline tool usage with all current Pro functions and guards preserved | Use the qualified inline baseline. Sol serializes shared dock, header and screen changes under the [Standard staffing rules](PARALLEL_HANDOFF.md#standard-staffing). Disjoint model and test work follows the parallel handoff. |
 | B — useful image masks | Explicit content/mask target, versioned coverage, correct alpha and usable mask editing | PR #70 records the historical stable-ID and source-geometry provenance. Work from the verified current base or approved dependency. Qualify basic coverage before brush UI. Group and filter masks wait for their renderer. Catalog and interchange can advance independently. |
 | C — full Pro foundation and tools | Tree/compositor/canvas, full P01–P11, then P12–P16 subject/deformation | Share one schema/render contract; parallelize disjoint algorithm/test modules. Complete required capacity/reference work, not just menus. |
 | D — photographic studio | R5 high precision/RAW/color/optics/merges and R6 catalog/batch/creativity/stickers | Start shared color/source/geometry contracts alongside Pro where file ownership permits. High-bit bridge/export requires the common precision contract. |
@@ -194,7 +194,7 @@ The workstreams describe engineering dependencies for the existing required chil
 
 Choose bounded internal PRs with functional exits for schema, renderer and UI work. Continue through the authorized workstreams as their dependencies qualify. Routine diagnosis, repair, testing, review, integration and continuation are already authorized.
 
-Raise a concrete conflict with Lance's intent, the code, observed results or remaining child evidence in [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251). Astra documents the reason, revised approach, affected checks and confirming evidence. The [active mode’s integrator](PARALLEL_HANDOFF.md#standard-and-reserve-staffing) integrates the correction. Preserve original observations, valid passes, agreed outcomes, resource and safety limits, required tests, owner locks and release decisions. Bring changes to those commitments or unresolved product intent to Lance. [Standing owner direction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663148720).
+Raise a concrete conflict with Lance's intent, the code, observed results or remaining child evidence in [#251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251). Astra documents the reason, revised approach, affected checks and confirming evidence. [Sol](PARALLEL_HANDOFF.md#standard-staffing) integrates the correction. Preserve original observations, valid passes, agreed outcomes, resource and safety limits, required tests, owner locks and release decisions. Bring changes to those commitments or unresolved product intent to Lance. [Standing owner direction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663148720).
 
 When a decision, input or access issue blocks work, record the exact affected exit, evidence, alternatives and recommended decision. Continue independent authorized work and keep the repository checkpoint current so a successor resumes the remaining work.
 
@@ -204,7 +204,7 @@ When a decision, input or access issue blocks work, record the exact affected ex
 - Native work covers versioned document, tree, coverage, effect, deformation and color records, codecs, sources, recovery, history and rendering contracts.
 - Algorithm work covers disjoint compositor, RAW/color, selection/retouch, media scheduling and batch modules against agreed native interfaces.
 - Independent verification covers known-answer fixtures, pointer and task tests, compatibility, output, process and provider evidence, and case inventories.
-- Follow the [Standard and Reserve staffing rules](PARALLEL_HANDOFF.md#standard-and-reserve-staffing) for exact path ownership, interface coordination, qualification review and canonical integration. Preserve independent review of the work and its evidence.
+- Follow the [Standard staffing rules](PARALLEL_HANDOFF.md#standard-staffing) for exact path ownership, interface coordination, qualification review and canonical integration. Preserve independent review of the work and its evidence.
 
 Apply the [branch and file rules](PARALLEL_HANDOFF.md#branch-and-file-rules) to assign one writer per path. The work labels above describe responsibilities. Reconcile active GZ instructions with exact repository references and preserve historical sections. Keep global agent settings, unrelated projects, access controls and higher-priority rules outside these changes. Cite only local instructions that were inspected.
 
