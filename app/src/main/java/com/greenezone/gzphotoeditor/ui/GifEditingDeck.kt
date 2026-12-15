@@ -62,7 +62,13 @@ internal fun GifCaptionDeck(
     if (input != null) AlertDialog(
         onDismissRequest = { input = null },
         title = { Text("Caption") },
-        text = { OutlinedTextField(input.orEmpty(), { input = it.take(160) }, label = { Text("Text on every frame") }) },
+        text = {
+            OutlinedTextField(
+                value = input.orEmpty(),
+                onValueChange = { text -> input = text.take(160).trimEnd { it.isHighSurrogate() } },
+                label = { Text("Text on every frame") }
+            )
+        },
         confirmButton = { TextButton(enabled = !input.isNullOrBlank(), onClick = {
             val item = caption ?: TextOverlay(y = .84f, width = .9f, bold = true, outline = .14f)
             commit(replace(item.copy(content = input.orEmpty().trim())))
