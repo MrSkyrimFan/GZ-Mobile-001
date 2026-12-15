@@ -644,7 +644,7 @@ class AndroidGifWorkspacePlaybackTest {
             fun applyCaption(expected: String): GifDocument {
                 expectText(expected)
                 guidance.assertDoesNotExist()
-                apply.assertIsDisplayed().assertIsEnabled().performClick()
+                apply.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 val edited = rule.runOnIdle { latest }
                 assertEquals(expected, edited.edits.creative.text.single().content)
                 assertEquals(originalClip, edited.video)
@@ -679,8 +679,8 @@ class AndroidGifWorkspacePlaybackTest {
             }
 
             val emoji = "\uD83D\uDE42"
-            val prefix = "a".repeat(78)
-            val suffixText = "z".repeat(80)
+            val prefix = " " + "a".repeat(77)
+            val suffixText = "z".repeat(79) + " "
             val fits = prefix + suffixText + emoji
             val crosses = prefix + suffixText + "z" + emoji
             assertEquals(160, fits.length)
@@ -694,7 +694,8 @@ class AndroidGifWorkspacePlaybackTest {
             openCaption("Edit caption")
             input.performTextReplacement(crosses)
             expectOverLimit(crosses)
-            rule.onNode(hasText("Cancel", substring = false) and dialog).assertIsEnabled().performClick()
+            rule.onNode(hasText("Cancel", substring = false) and dialog)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             assertEquals(firstDocument, rule.runOnIdle { latest })
             assertEquals(first, GifStore.loadNamed(context, name)?.project)
 
@@ -705,7 +706,7 @@ class AndroidGifWorkspacePlaybackTest {
             val inserted = prefix + emoji + suffixText + emoji
             expectOverLimit(inserted)
             input.performTextInputSelection(TextRange(inserted.length - emoji.length, inserted.length))
-            input.performKeyInput { pressKey(Key.Backspace) }
+            input.assertIsFocused().performKeyInput { pressKey(Key.Backspace) }
             val corrected = prefix + emoji + suffixText
             assertEquals(160, corrected.length)
             val second = saveAndReopen(applyCaption(corrected), first = false)

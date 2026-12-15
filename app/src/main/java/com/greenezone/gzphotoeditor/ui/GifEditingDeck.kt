@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -73,29 +74,33 @@ internal fun GifCaptionDeck(
             onDismissRequest = { input = null },
             title = { Text("Caption") },
             text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { input = it },
-                    modifier = Modifier.fillMaxWidth().then(if (overLimit) {
-                        Modifier.semantics { error(GIF_CAPTION_LIMIT_GUIDANCE) }
-                    } else Modifier),
-                    label = { Text("Text on every frame") },
-                    maxLines = 3,
-                    isError = overLimit,
-                    supportingText = {
-                        val count = "$length / $GIF_CAPTION_TEXT_LIMIT text units."
-                        if (overLimit) Text("$count $GIF_CAPTION_LIMIT_GUIDANCE",
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        else Text("$count Emoji can use more than one.")
-                    }
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { input = it },
+                        modifier = Modifier.fillMaxWidth().then(if (overLimit) {
+                            Modifier.semantics { error(GIF_CAPTION_LIMIT_GUIDANCE) }
+                        } else Modifier),
+                        label = { Text("Text on every frame") },
+                        maxLines = 3,
+                        isError = overLimit,
+                        supportingText = {
+                            Column {
+                                Text("$length / $GIF_CAPTION_TEXT_LIMIT text units.")
+                                if (overLimit) Text(GIF_CAPTION_LIMIT_GUIDANCE,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                else Text("Emoji can use more than one.")
+                            }
+                        }
+                    )
+                }
             },
             confirmButton = {
                 TextButton(enabled = draft.isNotBlank() && !overLimit, onClick = {
                     val text = input ?: return@TextButton
                     if (text.isBlank() || text.length > GIF_CAPTION_TEXT_LIMIT) return@TextButton
                     val item = caption ?: TextOverlay(y = .84f, width = .9f, bold = true, outline = .14f)
-                    commit(replace(item.copy(content = text.trim())))
+                    commit(replace(item.copy(content = text)))
                     input = null
                 }) { Text("Apply") }
             },
