@@ -40,7 +40,7 @@ internal fun ProLinkedOriginalsDialog(
     context: Context,
     isRelink: Boolean,
     ownsRequest: () -> Boolean,
-    onOpened: suspend (LinkedProProjectFile.Verified) -> Boolean,
+    onOpened: suspend (LinkedProProjectFile.Verified) -> String?,
     onCancel: () -> Unit
 ) {
     val owns by rememberUpdatedState(ownsRequest)
@@ -124,7 +124,7 @@ internal fun ProLinkedOriginalsDialog(
                             verified = plan.resolve(context, selected) { job.ensureActive() }
                         }
                         val ready = requireNotNull(verified)
-                        if (owns() && open(ready)) ready.adopted()
+                        if (owns()) error = open(ready)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: ProMaskSource.Changed) {

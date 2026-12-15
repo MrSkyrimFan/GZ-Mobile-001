@@ -918,9 +918,18 @@ private sealed interface ProDestination {
     data class RelinkTypedOriginal(val layer: ProLayer) : ProDestination
 }
 private data class ProLayeredImportReview(val format: ProLayeredFormat, val notes: List<ProOraRecordNote>)
+internal fun interface ProLinkedContinuationReceiver {
+    suspend fun publish(
+        archive: LinkedProProjectFile.Continuation,
+        original: LinkedProProjectFile.Verified
+    ): NativeWorkFailure?
+}
+
 private data class ProLinkedOriginalsRequest(
     val departure: ProDepartureRequest,
-    val plan: LinkedProProjectFile.Plan
+    val plan: LinkedProProjectFile.Plan,
+    val continuation: LinkedProProjectFile.Continuation? = null,
+    val receiver: ProLinkedContinuationReceiver? = null
 ) {
     val relinking: Boolean get() = departure.destination is ProDestination.RelinkOriginal
 }
@@ -1133,7 +1142,10 @@ internal fun ProWorkspaceScreenContent(
     relinkTypedOriginal: (suspend (ProLayer, Uri, () -> Boolean) -> NativeWorkFailure?)? = null,
     openStandaloneNamedProject: (suspend (
         NamedProject<ProStore.SavedProject>, ProStandaloneOpenSource, () -> Boolean
-    ) -> NativeWorkFailure?)? = null
+    ) -> NativeWorkFailure?)? = null,
+    captureLinkedContinuation: (suspend (ProStandaloneOpenSource, () -> Boolean) -> ProLinkedContinuationReceiver?)? = null,
+    captureLinkedContinuationExport: (suspend (ProDocument, ProWorkspaceSession, String?) ->
+        LinkedProProjectFile.ContinuationExport?)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -5817,7 +5829,7 @@ internal fun ProWorkspaceScreenContent(
             busy = true
             scope.launch {
                 var opened: ProLayeredOpened? = null
-                var linked: LinkedProProjectFile.Plan? = null
+                var linked: LinkedProProjectFile.Archive? = null
                 var adopted = false
                 try {
                     withContext(Dispatchers.IO) {
@@ -5826,18 +5838,38 @@ internal fun ProWorkspaceScreenContent(
                             ?: throw java.io.IOException("Could not read the selected ${format.label} file.")
                         input.buffered().use { stream ->
                             if (format == ProLayeredFormat.LINKED_PRO) {
-                                linked = LinkedProProjectFile.read(context, stream) { job.ensureActive() }
+                                linked = LinkedProProjectFile.readArchive(context, stream) { job.ensureActive() }
                             } else opened = format.open(context, uri, stream) { job.ensureActive() }
                         }
                     }
-                    val linkPlan = linked
-                    if (linkPlan != null) {
-                        if (pendingDeparture?.token == request.token &&
-                            ownsCapture(request.token, request.document, request.session)) {
-                            linkedOriginalsRequest = ProLinkedOriginalsRequest(request, linkPlan)
-                        } else {
+                    val archive = linked
+                    if (archive != null) {
+                        fun captured() = pendingDeparture?.token == request.token &&
+                            ownsCapture(request.token, request.document, request.session) &&
+                            departureStage == ProDepartureStage.LOADING
+                        if (!captured()) {
                             cancelDeparture()
                             notice = "The work changed. Open the linked project again."
+                            return@launch
+                        }
+                        when (archive) {
+                            is LinkedProProjectFile.Archive.Standalone -> {
+                                linkedOriginalsRequest = ProLinkedOriginalsRequest(request, archive.plan)
+                            }
+                            is LinkedProProjectFile.Continuation -> {
+                                val capture = captureLinkedContinuation
+                                    ?: throw java.io.IOException("Open linked continuation files in the main Pro workspace.")
+                                val source = ProStandaloneOpenSource(request.document, request.session, request.discard)
+                                val receiver = capture(source, ::captured)
+                                if (receiver == null || !captured()) {
+                                    cancelDeparture()
+                                    notice = "The work changed. Open the linked project again."
+                                } else {
+                                    linkedOriginalsRequest = ProLinkedOriginalsRequest(
+                                        request, archive.originalPlan(), archive, receiver
+                                    )
+                                }
+                            }
                         }
                         return@launch
                     }
@@ -6217,8 +6249,12 @@ internal fun ProWorkspaceScreenContent(
         val snapshot = document
         val token = operationToken()
         val baseline = resetDocument ?: snapshot
-        if (format.isNativePortable && (linkedPortableLineage ||
-                snapshot.linkedFinishes.isNotEmpty() || baseline.linkedFinishes.isNotEmpty())) {
+        val containsLineage = linkedPortableLineage ||
+            snapshot.linkedFinishes.isNotEmpty() || baseline.linkedFinishes.isNotEmpty()
+        val captureContinuation = captureLinkedContinuationExport?.takeIf {
+            format == ProLayeredFormat.LINKED_PRO && snapshot.linkedFinishes.size == 1
+        }
+        if (format.isNativePortable && containsLineage && captureContinuation == null) {
             notice = "Save this linked work as a native project to retain its Regular lineage."
             return
         }
@@ -6230,14 +6266,26 @@ internal fun ProWorkspaceScreenContent(
         } }.toSet()
         val name = saveTarget.name ?: "Photo Pro composition"
         val selectionId = active?.layerId
+        val sessionSnapshot = workspaceSnapshot()
         busy = true
         scope.launch {
             var prepared: ProOraPreparedExport? = null
             try {
+                val continuation = captureContinuation?.invoke(snapshot, sessionSnapshot, selectionId)
+                if (captureContinuation != null && continuation == null) {
+                    notice = "The linked work could not be captured. Keep it as a native project or prepare the linked export again."
+                    return@launch
+                }
                 withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
                     layeredTransfer.reconcile(exportJournal)
-                    prepared = layeredTransfer.prepare(snapshot, baseline, originals, name, selectionId, format) { job.ensureActive() }
+                    prepared = if (continuation == null) {
+                        layeredTransfer.prepare(snapshot, baseline, originals, name, selectionId, format) { job.ensureActive() }
+                    } else {
+                        layeredTransfer.prepareLinkedContinuation(snapshot, baseline, originals, name, continuation) {
+                            job.ensureActive()
+                        }
+                    }
                 }
                 if (owns(token) && latestDocument == snapshot) {
                     layeredReviewFailure = null
@@ -10665,13 +10713,25 @@ internal fun ProWorkspaceScreenContent(
             }
             key(link.departure.token.operationId) {
                 ProLinkedOriginalsDialog(link.plan, context, link.relinking, ::ownsLink, onOpened = { ready ->
-                    if (!ownsLink()) false else {
-                        val project = ready.project
-                        val target = ready.selectedLayerId?.let(project.document::indexOfLayerId)?.takeIf { it >= 0 }
-                        val adopted = finishDeparture(link.departure, project.document, project.resetDocument,
-                            replacementOnly = link.relinking, preparedSelection = target)
-                        if (!adopted && departureStage == ProDepartureStage.PROMPT) linkedOriginalsRequest = null
-                        adopted
+                    val continuation = link.continuation
+                    when {
+                        !ownsLink() -> "The current work changed. Cancel and open the linked project again."
+                        continuation != null -> when (requireNotNull(link.receiver).publish(continuation, ready)) {
+                            null -> null
+                            NativeWorkFailure.STALE -> "The current work changed. Cancel and open the linked project again."
+                            NativeWorkFailure.INVALID ->
+                                "The original matches, but the linked image could not be rebuilt. Choose a different linked project."
+                            else -> "The linked project could not be opened. Your current work is unchanged."
+                        }
+                        else -> {
+                            val project = ready.project
+                            val target = ready.selectedLayerId?.let(project.document::indexOfLayerId)?.takeIf { it >= 0 }
+                            val adopted = finishDeparture(link.departure, project.document, project.resetDocument,
+                                replacementOnly = link.relinking, preparedSelection = target)
+                            if (adopted) ready.adopted()
+                            if (!adopted && departureStage == ProDepartureStage.PROMPT) linkedOriginalsRequest = null
+                            null
+                        }
                     }
                 }, onCancel = {
                     if (ownsLink()) {
@@ -10690,7 +10750,9 @@ internal fun ProWorkspaceScreenContent(
                 },
                 warning = when (review.format) {
                     ProLayeredFormat.EMBEDDED_PRO -> "Includes the editable project, Reset state and original assets."
-                    ProLayeredFormat.LINKED_PRO -> "Includes editable layers and Reset state. To open it, choose matching originals."
+                    ProLayeredFormat.LINKED_PRO -> if (review.primary.linkedFinishes.isNotEmpty()) {
+                        "Keeps the editable Pro photo and its linked Regular Exposure. To open it, choose the matching original."
+                    } else "Includes editable layers and Reset state. To open it, choose matching originals."
                     else -> "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project."
                 },
                 notes = review.notes,
