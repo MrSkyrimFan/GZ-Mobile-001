@@ -132,11 +132,20 @@ class AndroidGifProjectIdentityTest {
         val source = video("gif_sample_2sec_h264.mp4")
         val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
         val original = VideoGifSource.document(target, source)
-        val clip = requireNotNull(original.video).copy(fps = 8)
+        val sourceClip = requireNotNull(original.video)
+        assertTrue(sourceClip.sourceTimesMs.size >= 2)
+        val trimEnd = sourceClip.startMs + (sourceClip.sourceTimesMs.last() - sourceClip.startMs) / 2
+        val clip = sourceClip.copy(endMs = trimEnd, fps = 8)
+        assertTrue("The saved trim must retain a source timestamp beyond its end",
+            clip.sourceTimesMs.any { it > clip.endMs && it < clip.durationMs })
+        val forwardTimes = GifVideoMath.frameTimesMs(clip)
+        assertTrue("The trimmed clip must have motion to reverse", forwardTimes.size >= 2)
+        assertTrue(forwardTimes.all { it in clip.startMs until clip.endMs })
         val project = original.copy(video = clip)
         val name = "Timestamp GIF"
-        assertTrue(clip.sourceTimesMs.size >= 2)
-        val saved = GifStore.saveNamed(storage, ProjectSaveIntent.Create(name), project) as ProjectSaveResult.Saved
+        val create = GifStore.saveNamed(storage, ProjectSaveIntent.Create(name), project)
+        assertTrue("Expected the trimmed recipe to save, got $create", create is ProjectSaveResult.Saved)
+        val saved = create as ProjectSaveResult.Saved
         val before = requireNotNull(GifStore.loadNamed(storage, name))
         assertEquals(saved.project, before.project)
         assertEquals(project, before.content)
@@ -158,10 +167,13 @@ class AndroidGifProjectIdentityTest {
         videoOpen(name)
         waitVideo(source, false)
         assertEquals(project, current)
-        assertEquals(GifVideoMath.frameTimesMs(clip), GifVideoMath.frameTimesMs(requireNotNull(current.video)))
+        assertEquals(forwardTimes, GifVideoMath.frameTimesMs(requireNotNull(current.video)))
         rule.onNodeWithText("Reverse", substring = false).assertIsEnabled().performClick()
         waitVideo(source, true)
         val edited = current
+        val reversedClip = requireNotNull(edited.video)
+        assertEquals(clip.endMs, reversedClip.endMs)
+        assertEquals(forwardTimes.asReversed(), GifVideoMath.frameTimesMs(reversedClip))
         videoSave()
         rule.waitUntil(15_000) {
             GifStore.loadNamed(storage, name)?.content == edited &&
@@ -174,7 +186,7 @@ class AndroidGifProjectIdentityTest {
         videoOpen(name)
         waitVideo(source, true)
         assertEquals(edited, current)
-        assertEquals(clip.sourceTimesMs, requireNotNull(current.video).sourceTimesMs)
+        assertEquals(sourceClip.sourceTimesMs, requireNotNull(current.video).sourceTimesMs)
         assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
     }
 
