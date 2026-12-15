@@ -439,6 +439,7 @@ internal fun CollageWorkspaceScreenContent(
     var savedHistory by remember { mutableStateOf(session.savedHistory) }
     var layoutGestureStart by remember { mutableStateOf<CollageDocument?>(null) }
     var layoutGestureLatest by remember { mutableStateOf<CollageDocument?>(null) }
+    var layoutAdjustmentGeneration by remember { mutableIntStateOf(0) }
     var section by remember { mutableStateOf(session.section) }
     var control by remember { mutableStateOf(session.control) }
     var toolsVisible by remember { mutableStateOf(session.toolsVisible) }
@@ -604,6 +605,8 @@ internal fun CollageWorkspaceScreenContent(
     }
     fun cancelLayout(): Boolean {
         val start = layoutGestureStart ?: return false
+        // Back can cancel the edit while the slider still owns the pointer stream.
+        layoutAdjustmentGeneration++
         onDocument(start)
         layoutGestureStart = null
         layoutGestureLatest = null
@@ -2568,14 +2571,18 @@ internal fun CollageWorkspaceScreenContent(
                                 val controlsScroll = rememberScrollState()
                                 LaunchedEffect(section) { controlsScroll.scrollTo(0) }
                                 val controlsEnabled = !busy()
+                                val displayedLayoutGeneration = layoutAdjustmentGeneration
                                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                                     .background(EditorSurface).testTag("collage-controls-dock")
                                     .windowInsetsPadding(horizontalInsets).verticalScroll(controlsScroll)) {
                                     CollageControls(
                                         document = document, selected = selected, section = section, control = control,
-                                        enabled = controlsEnabled,
-                                        onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
-                                        onLayoutFinished = ::finishLayout,
+                                        enabled = controlsEnabled, adjustmentGeneration = displayedLayoutGeneration,
+                                        onLayout = { if (layoutAdjustmentGeneration == displayedLayoutGeneration) changeLayout(it) },
+                                        onSlideLayout = { if (layoutAdjustmentGeneration == displayedLayoutGeneration) slideLayout(it) },
+                                        onLayoutFinished = {
+                                            if (layoutAdjustmentGeneration == displayedLayoutGeneration) finishLayout()
+                                        },
                                         onControl = { control = it },
                                         onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
                                         onReplace = ::requestReplace,
@@ -3037,6 +3044,7 @@ private fun CollageControls(
     section: CollageSection,
     control: FrameControl,
     enabled: Boolean,
+    adjustmentGeneration: Int,
     onLayout: (CollageLayout) -> Unit,
     onSlideLayout: (CollageLayout) -> Unit,
     onLayoutFinished: () -> Unit,
@@ -3100,16 +3108,18 @@ private fun CollageControls(
                 FrameControl.ROUND -> layout.copy(cornerRadius = v)
                 FrameControl.BORDER -> layout.copy(border = v)
             }
-            SingleAdjustment(
-                title = control.title,
-                value = value,
-                low = control.low,
-                high = control.high,
-                enabled = enabled,
-                onReset = { onLayout(update(0f)) },
-                onChange = { onSlideLayout(update(it)) },
-                onFinished = onLayoutFinished
-            )
+            key(adjustmentGeneration) {
+                SingleAdjustment(
+                    title = control.title,
+                    value = value,
+                    low = control.low,
+                    high = control.high,
+                    enabled = enabled,
+                    onReset = { onLayout(update(0f)) },
+                    onChange = { onSlideLayout(update(it)) },
+                    onFinished = onLayoutFinished
+                )
+            }
         }
         CollageSection.BACKGROUND -> {
             LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-backgrounds"),
